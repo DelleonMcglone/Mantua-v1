@@ -158,3 +158,26 @@ a record with no outcome row takes its outcome from the canonical final
 (tie → voided) and its closing reference from the last sportsbook
 observation before kickoff, at read time. Ledger rows stay as written.
 Tests: `settle-from-finals.test.ts`.
+
+## 10. November 1 reproduced from the ledger (2026-11-02, after the settlement fix)
+
+`/api/calibration?from=2026-11-01&to=2026-11-02` — 12 records, 11 games
+(one game carries two views), all settled from finals, none after kickoff:
+
+| Figure                       | Brief (owner, 10 games)  | Ledger (11 games)                                | Note                                                                                               |
+| ---------------------------- | ------------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Mantua picks                 | 7 right, 2 wrong, 1 pass | **7 right, 3 wrong, 1 pass** (10 picks)          | the extra game is the 11th                                                                         |
+| Book picks                   | 8                        | **8 of 11**                                      |                                                                                                    |
+| Mantua Brier                 | 0.202                    | **0.2005** (12 records) / 0.2059 (11 home views) | matches                                                                                            |
+| Book Brier                   | 0.165                    | **0.1780** (feed line at forecast time)          | the brief's 0.165 is a closing-line figure; nflverse closing on the 12 decided games scores 0.1699 |
+| Below the book               | 9 of 10                  | **8 of 11 (73%)**                                | mean −689 bps, median −1010                                                                        |
+| Paired Brier diff            | —                        | **+0.026**, 95% ≈ [−0.039, +0.091]               | market better on the point estimate; interval through zero                                         |
+| Home favourites (book > 50%) | —                        | 9 games: Mantua 6/9, book 7/9                    |                                                                                                    |
+
+Differences are explained, not forced: the ledger's reference is the
+feed's line **at forecast time** (the brief's own rule), the brief's
+0.165 was the close; the eleventh game was outside the owner's ten. The
+discount is confirmed on the slate (73% below the book, −689 bps) and,
+from §4, across the season (61%, −359 bps on results-only inputs).
+Eleven games decide nothing about which forecast is better; the interval
+says so.

@@ -28,3 +28,10 @@ Follow-up the same day: the live report showed November 1 as twelve
 pending rows (no Mantua market → no outcome row). Settled at read time
 from the canonical final and the last pre-kickoff observation
 (`settle-from-finals.ts`), so the reproduction can run.
+
+Reproduction (after the settlement fix): ledger November 1 window — 7/10
+picks with one pass (brief: 7, 2, 1), Mantua Brier 0.2005 (brief 0.202),
+book at forecast time 0.1780 (brief's 0.165 was the close; nflverse close
+0.1699), below the book in 8 of 11 (brief 9 of 10), mean gap −689 bps,
+paired Brier +0.026 [−0.039, +0.091]. Phase 1 complete; awaiting the
+owner's decision on Phase 2.
