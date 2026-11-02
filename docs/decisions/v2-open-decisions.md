@@ -1422,3 +1422,32 @@ reported per player (status, report date, games since, impact,
 rationale). The rule is a correctness rule, not a tuned weight: it cannot
 be back-tested because the ledger holds no injury history before
 2026-10-29, and it is recorded as such. The model version changes.
+
+## D-128 — Forecast cutoffs: observations at 24 h and 1 h before kickoff; 1 h is the primary benchmark (2026-11-02)
+
+**Context.** The calibration brief asked for a canonical pregame cutoff.
+The events table kept one book line and overwrote it, so "the market at
+forecast time" did not exist.
+
+**Decision (owner).** Every sportsbook quote is an append-only observation
+with its own timestamp and raw prices. Two labelled snapshots per game:
+the first inside 24 hours (early signal, later movement) and the first
+inside 1 hour (the primary evaluation benchmark). The closing line is the
+last observation before kickoff, decided at read time. Odds used in a
+forecast are never later than the forecast's own timestamp.
+
+## D-129 — No-vig method and odds sources: proportional normalization; ESPN live, nflverse closing; no paid provider (2026-11-02)
+
+**Context.** The brief asked which feeds are available and legally usable
+and which no-vig method to use.
+
+**Decision (owner, Phase 1).** Proportional normalization of both
+moneylines is the baseline (the method already tested in
+`espn-odds.ts`); alternates may be added for sensitivity. Live
+observations come from ESPN's scoreboard odds block (one named book per
+game, close/open fields, pregame only). The historical benchmark is
+nflverse's public `games.csv`: closing moneylines, no timestamps, no
+opening prices; licence terms were not found at the repository URLs
+checked and remain unverified — internal evaluation only until the owner
+confirms. No paid odds provider is contacted or integrated without
+approval.

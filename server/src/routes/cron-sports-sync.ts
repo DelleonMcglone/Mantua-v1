@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
+import { recordMarketObservations } from "../lib/sports/market-observations.ts";
 import {
   activeBreakerState,
   providerChainFor,
@@ -126,6 +127,19 @@ cronSportsSyncRouter.get(
         const nextEventsPersisted: unknown = next
           ? await upsertEvents(db, refresh.provider, league, next.events)
           : null;
+        // Task 081 — the daily pass records the opening observation for every
+        // scheduled game it sees (this week and next). Never on delayed data.
+        const marketObservations: unknown = refresh.delayed
+          ? null
+          : await recordMarketObservations(
+              db,
+              [...refresh.events, ...(next ? next.events : [])],
+              new Date(),
+              refresh.provider,
+            ).catch((err: unknown) => {
+              logger.warn({ league, err }, "sports-sync: market observations failed");
+              return { error: err instanceof Error ? err.message : String(err) };
+            });
         const planEvents = next ? [...refresh.events, ...next.plannable] : refresh.events;
         for (const chainId of chains) {
           // Market ids are chain-distinct (market-id.ts), so each chain
@@ -207,6 +221,7 @@ cronSportsSyncRouter.get(
           skippedProviders: skipped,
           events: eventsPersisted,
           nextWeekEvents: nextEventsPersisted,
+          marketObservations,
           reference,
           playByPlay,
           chains: perChain,

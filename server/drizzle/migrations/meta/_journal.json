@@ -239,6 +239,13 @@
       "when": 1792900000000,
       "tag": "0033_forecasts",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793750000000,
+      "tag": "0034_market_observations",
+      "breakpoints": true
     }
   ]
 }

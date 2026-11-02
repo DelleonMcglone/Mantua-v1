@@ -5,6 +5,7 @@ import { sharedCache } from "../lib/shared-cache.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
 import { forecastsCsv, readScoredRecords } from "../lib/forecast/calibration-read.ts";
 import { hitlReport, type HitlReport } from "../lib/forecast/hitl.ts";
+import { homeGapReport, type HomeGapReport } from "../lib/forecast/home-gap.ts";
 import { autonomyReadiness, type ReadinessReport } from "../lib/forecast/autonomy-readiness.ts";
 import { isScoreable, type ScoredRecord } from "../lib/forecast/scoring.ts";
 import { sliceReport, uniqueViews, type SliceReport } from "../lib/forecast/slices.ts";
@@ -16,8 +17,27 @@ import { sliceReport, uniqueViews, type SliceReport } from "../lib/forecast/slic
  *   GET /api/calibration        scores and slices over the whole ledger
  *   GET /api/ops/forecasts.csv  every record, for posting results publicly
  */
+/** `?from=YYYY-MM-DD&to=YYYY-MM-DD` → a UTC window on kickoff, or null, or "invalid". */
+export function kickoffWindow(
+  from: unknown,
+  to: unknown,
+): { from: Date; to: Date } | null | "invalid" {
+  if (from === undefined && to === undefined) return null;
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (typeof from !== "string" || !day.test(from)) return "invalid";
+  if (to !== undefined && (typeof to !== "string" || !day.test(to))) return "invalid";
+  const start = new Date(`${from}T00:00:00Z`);
+  const end =
+    to === undefined ? new Date(start.getTime() + 86_400_000) : new Date(`${to}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start)
+    return "invalid";
+  return { from: start, to: end };
+}
+
 export interface CalibrationReport extends SliceReport {
   generatedAt: number;
+  /** Task 081 — the home-team gap and the paired comparison with the book. */
+  homeGap: HomeGapReport;
   totals: {
     records: number;
     views: number;
@@ -48,6 +68,7 @@ export function buildCalibrationReport(
       afterKickoff: records.filter((r) => r.afterKickoff).length,
     },
     ...slices,
+    homeGap: homeGapReport(records),
     hitl: hitlReport(records),
     readiness: autonomyReadiness(slices.all, slices.byLeague),
   };
@@ -61,12 +82,25 @@ export function createCalibrationRouter(overrides: Partial<CalibrationDeps> = {}
   const deps: CalibrationDeps = { read: () => readScoredRecords(db), ...overrides };
   const router = Router();
 
-  router.get("/api/calibration", async (_req: Request, res: Response) => {
+  router.get("/api/calibration", async (req: Request, res: Response) => {
+    // Task 081 — an optional kickoff-date window (UTC, [from, to)) so one
+    // slate can be reproduced: ?from=2026-11-01&to=2026-11-02.
+    const window = kickoffWindow(req.query["from"], req.query["to"]);
+    if (window === "invalid") {
+      res.status(400).json({ error: "from/to must be YYYY-MM-DD", code: "BAD_REQUEST" });
+      return;
+    }
     try {
       const body = await sharedCache.getOrCompute(
-        "calibration:v1",
+        `calibration:v2:${window ? `${window.from.toISOString()}-${window.to.toISOString()}` : "all"}`,
         CALIBRATION_CACHE_MS,
-        async () => buildCalibrationReport(await deps.read()),
+        async () => {
+          const all = await deps.read();
+          const records = window
+            ? all.filter((r) => r.eventStartsAt >= window.from && r.eventStartsAt < window.to)
+            : all;
+          return buildCalibrationReport(records);
+        },
       );
       res.setHeader("Cache-Control", "public, max-age=60");
       res.json(body);

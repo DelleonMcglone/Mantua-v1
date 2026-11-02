@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
+import { recordMarketObservations } from "../lib/sports/market-observations.ts";
 import { activeBreakerState, liveProviderChainFor } from "../lib/sports/active-provider.ts";
 import { feedFreshnessSnapshot } from "../lib/sports/ingest.ts";
 import { refreshSlateWithFallback } from "../lib/sports/slate-fallback.ts";
@@ -103,6 +104,20 @@ cronLiveSyncRouter.get(
           refresh.events.map((e) => e.providerEventId),
         ).catch(() => []);
         const persisted: unknown = await upsertEvents(db, refresh.provider, league, refresh.events);
+        // Task 081 — every sportsbook quote is an observation with its own
+        // timestamp (open / t24 / t1 / tick). Never on delayed data.
+        let marketObservations: unknown = null;
+        if (!refresh.delayed) {
+          marketObservations = await recordMarketObservations(
+            db,
+            refresh.events,
+            new Date(),
+            refresh.provider,
+          ).catch((err: unknown) => {
+            logger.warn({ league, err }, "live-sync: market observations failed");
+            return { error: err instanceof Error ? err.message : String(err) };
+          });
+        }
         const gameAlerts = await runGameEventAlerts(db, push, league, before, refresh.events).catch(
           (err: unknown) => {
             logger.warn({ league, err }, "live-sync: game-event push failed");
@@ -141,6 +156,7 @@ cronLiveSyncRouter.get(
         }
         results[league] = {
           closingLines,
+          marketObservations,
           provider: refresh.provider,
           skippedProviders: skipped,
           ...(dates ? { backfillWindow: dates } : {}),
