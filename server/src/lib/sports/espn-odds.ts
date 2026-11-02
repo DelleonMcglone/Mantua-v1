@@ -35,6 +35,32 @@ export function spreadToHomeProbability(homeSpread: number): number {
  * the closing moneyline with the vig removed when both sides are posted,
  * else the point spread. Undefined when neither is usable.
  */
+/** Task 081 — the posted prices themselves (close, else open), for the observation ledger. */
+export function rawMoneylines(
+  competition: Rec,
+):
+  | {
+      provider: string | null;
+      homeMoneyline: string | null;
+      awayMoneyline: string | null;
+      spread: number | null;
+    }
+  | undefined {
+  const first = rec(arr(competition["odds"])[0]);
+  if (!first) return undefined;
+  const ml = rec(first["moneyline"]);
+  const side = (k: "home" | "away") => {
+    const s = rec(ml?.[k]);
+    return str(rec(s?.["close"])?.["odds"]) ?? str(rec(s?.["open"])?.["odds"]) ?? null;
+  };
+  return {
+    provider: str(rec(first["provider"])?.["name"]) ?? null,
+    homeMoneyline: side("home"),
+    awayMoneyline: side("away"),
+    spread: num(first["spread"]) ?? null,
+  };
+}
+
 export function impliedHomeWinProbabilityBps(competition: Rec): number | undefined {
   const first = rec(arr(competition["odds"])[0]);
   if (!first) return undefined;

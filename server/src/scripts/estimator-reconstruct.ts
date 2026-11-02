@@ -1,18 +1,16 @@
 /**
- * Task 079, slices 2–3 — rebuild the results-only part of the estimator for
- * every game of a season, using only finals that had ended before each
- * kickoff, and score it against outcomes.
+ * Tasks 079 / 081 — the results-only replay of the estimator for a season,
+ * scored against outcomes and against the market's CLOSING line.
  *
  *   npm run estimator:reconstruct -- [season=2026] [weeks=1-9]
  *   npm run estimator:reconstruct -- grid=1 train=1-4 test=5-7
  *
- * Reads ESPN's public scoreboard (no key, no secrets). The default prints a
- * Markdown report for the deployed weights. `grid=1` scores candidate
- * weights for the point-differential term (and a reduced record weight) on
- * the train weeks and the held-out test weeks separately, so a weight is
- * chosen on one and judged on the other. Partial inputs — no injuries, no
- * book line — so every number here is a lower bound, never the estimator's
- * score.
+ * Inputs: ESPN's public scoreboard for schedule and scores; nflverse's
+ * public `games.csv` for closing moneylines (no timestamps, no opening
+ * prices — a closing benchmark only; see docs/tasks/081 for coverage and
+ * licence notes). Every estimator input is built from finals that ended
+ * BEFORE each kickoff. Partial inputs — no injuries, no book line — so the
+ * estimator numbers here are a lower bound, never its score.
  */
 
 import {
@@ -21,6 +19,11 @@ import {
   type GameRow,
   type ReconstructedForecast,
 } from "../lib/forecast/reconstruct.ts";
+import {
+  NFLVERSE_GAMES_URL,
+  parseNflverseGames,
+  type NflverseGame,
+} from "../lib/forecast/nflverse.ts";
 
 const arg = (k: string, d: string): string =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
@@ -59,6 +62,13 @@ async function fetchWeek(season: string, week: number): Promise<GameRow[]> {
   return rows;
 }
 
+async function fetchNflverse(season: number): Promise<Map<string, NflverseGame>> {
+  const res = await fetch(NFLVERSE_GAMES_URL, { redirect: "follow" });
+  if (!res.ok) throw new Error(`nflverse ${String(res.status)}`);
+  const games = parseNflverseGames(await res.text(), season);
+  return new Map(games.filter((g) => g.espnId !== null).map((g) => [g.espnId as string, g]));
+}
+
 const fmt = (n: number | null, d = 4): string => (n === null ? "—" : n.toFixed(d));
 
 function reportLine(label: string, rows: readonly ReconstructedForecast[]): string {
@@ -66,7 +76,93 @@ function reportLine(label: string, rows: readonly ReconstructedForecast[]): stri
   return `| ${label} | ${String(s.n)} | ${fmt(s.brier)} | ${fmt(s.logLoss)} | ${fmt(s.favouriteHitRate, 3)} |`;
 }
 
-function report(season: string, from: number, to: number, games: GameRow[]): void {
+interface Paired {
+  id: string;
+  week: number | null;
+  agentBps: number;
+  closingBps: number;
+  homeWon: 0 | 1;
+}
+
+function pairWithMarket(
+  rows: readonly ReconstructedForecast[],
+  nv: Map<string, NflverseGame>,
+): Paired[] {
+  const out: Paired[] = [];
+  for (const r of rows) {
+    const g = nv.get(r.id);
+    if (r.outcome === null || !g || g.closingHomeBps === null) continue;
+    out.push({
+      id: r.id,
+      week: r.week,
+      agentBps: r.homeProbabilityBps,
+      closingBps: g.closingHomeBps,
+      homeWon: r.outcome,
+    });
+  }
+  return out;
+}
+
+function marketSection(pairs: readonly Paired[]): void {
+  const b = (p: number, y: number) => (p / 10_000 - y) ** 2;
+  const n = pairs.length;
+  if (n === 0) {
+    console.log("\nNo games with a closing line could be paired.");
+    return;
+  }
+  const agent = pairs.reduce((s, p) => s + b(p.agentBps, p.homeWon), 0) / n;
+  const market = pairs.reduce((s, p) => s + b(p.closingBps, p.homeWon), 0) / n;
+  const diffs = pairs.map((p) => b(p.agentBps, p.homeWon) - b(p.closingBps, p.homeWon));
+  const d = diffs.reduce((s, x) => s + x, 0) / n;
+  const sd = Math.sqrt(diffs.reduce((s, x) => s + (x - d) ** 2, 0) / Math.max(1, n - 1));
+  const half = (1.96 * sd) / Math.sqrt(n);
+  const gaps = pairs.map((p) => p.agentBps - p.closingBps);
+  const meanGap = gaps.reduce((s, x) => s + x, 0) / n;
+  const below = gaps.filter((g) => g < 0).length;
+  const mktPicks = pairs.filter((p) => p.closingBps !== 5000);
+  const mktHits = mktPicks.filter((p) => p.closingBps > 5000 === (p.homeWon === 1)).length;
+  console.log(
+    `\n## Against the closing line (nflverse, proportional no-vig) — ${String(n)} paired games\n`,
+  );
+  console.log("| Forecast | Brier | Favourite hit rate |");
+  console.log("|---|---|---|");
+  const agPicks = pairs.filter((p) => p.agentBps !== 5000);
+  const agHits = agPicks.filter((p) => p.agentBps > 5000 === (p.homeWon === 1)).length;
+  console.log(
+    `| Results-only estimator | ${fmt(agent)} | ${fmt(agPicks.length ? agHits / agPicks.length : null, 3)} (${String(agHits)}/${String(agPicks.length)}) |`,
+  );
+  console.log(
+    `| Closing line | ${fmt(market)} | ${fmt(mktPicks.length ? mktHits / mktPicks.length : null, 3)} (${String(mktHits)}/${String(mktPicks.length)}) |`,
+  );
+  console.log(
+    `\nPaired Brier difference (estimator − market): ${fmt(d)} [95% ≈ ${fmt(d - half)}, ${fmt(d + half)}]. Positive means the market was better.`,
+  );
+  console.log(
+    `Home gap (estimator − closing, home perspective): mean ${String(Math.round(meanGap))} bps; below the market in ${String(below)} of ${String(n)} games (${((100 * below) / n).toFixed(0)}%).`,
+  );
+  const weeks = [...new Set(pairs.map((p) => p.week))]
+    .filter((w): w is number => w !== null)
+    .sort((a, b) => a - b);
+  console.log("\n| Week | n | Estimator Brier | Market Brier | Mean gap bps |");
+  console.log("|---|---|---|---|---|");
+  for (const w of weeks) {
+    const ps = pairs.filter((p) => p.week === w);
+    const a = ps.reduce((s, p) => s + b(p.agentBps, p.homeWon), 0) / ps.length;
+    const m = ps.reduce((s, p) => s + b(p.closingBps, p.homeWon), 0) / ps.length;
+    const g = ps.reduce((s, p) => s + p.agentBps - p.closingBps, 0) / ps.length;
+    console.log(
+      `| ${String(w)} | ${String(ps.length)} | ${fmt(a)} | ${fmt(m)} | ${String(Math.round(g))} |`,
+    );
+  }
+}
+
+function report(
+  season: string,
+  from: number,
+  to: number,
+  games: GameRow[],
+  nv: Map<string, NflverseGame>,
+): void {
   const rows = reconstructSeason(games);
   const finals = rows.filter((r) => r.outcome !== null);
   console.log(
@@ -88,25 +184,9 @@ function report(season: string, from: number, to: number, games: GameRow[]): voi
         rows.filter((r) => r.week === w),
       ),
     );
-  const bins = new Map<number, { n: number; hits: number; sum: number }>();
-  for (const r of finals) {
-    const b = Math.min(9, Math.floor(r.homeProbabilityBps / 1000));
-    const cur = bins.get(b) ?? { n: 0, hits: 0, sum: 0 };
-    cur.n += 1;
-    cur.hits += r.outcome === 1 ? 1 : 0;
-    cur.sum += r.homeProbabilityBps;
-    bins.set(b, cur);
-  }
-  console.log("\n| Home prob. bin | n | Mean predicted | Home win rate |");
-  console.log("|---|---|---|---|");
-  for (const [b, v] of [...bins.entries()].sort((x, y) => x[0] - y[0])) {
-    console.log(
-      `| ${String(b * 10)}–${String(b * 10 + 10)}% | ${String(v.n)} | ${(v.sum / v.n / 100).toFixed(1)}% | ${((100 * v.hits) / v.n).toFixed(1)}% |`,
-    );
-  }
+  marketSection(pairWithMarket(rows, nv));
 }
 
-/** Candidate weights: margin bps per point × record gap bps. */
 function grid(games: GameRow[], train: [number, number], test: [number, number]): void {
   const inWeeks = (r: ReconstructedForecast, [a, b]: [number, number]) =>
     r.week !== null && r.week >= a && r.week <= b;
@@ -136,7 +216,7 @@ async function main(): Promise<void> {
   const games: GameRow[] = [];
   for (let w = from; w <= to; w += 1) games.push(...(await fetchWeek(season, w)));
   if (arg("grid", "0") === "1") grid(games, range(arg("train", "1-4")), range(arg("test", "5-7")));
-  else report(season, from, to, games);
+  else report(season, from, to, games, await fetchNflverse(Number(season)));
 }
 
 main().catch((err: unknown) => {

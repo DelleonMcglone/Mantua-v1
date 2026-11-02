@@ -2105,6 +2105,24 @@ async function analyzeMarketInner(
     opponent: opponent.name,
     timing,
     edge,
+    // Task 081 §3 — the four named probabilities, labelled, home perspective.
+    // Calibrated stays null until an out-of-sample result enables it (Phase 2).
+    probabilities: {
+      independentHomeBps:
+        side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
+      marketHomeBps: homeBook,
+      calibratedHomeBps: null,
+      calibrationVersion: null,
+      tradeFairHomeBps:
+        side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
+      tradeFairSource: "independent",
+      labels: {
+        independent: "Mantua's own estimator, no sportsbook input",
+        market: "sportsbook line from the feed, vig removed (reference, not executable)",
+        calibrated: "not enabled — Phase 2 of the calibration brief",
+        tradeFair: "the probability trading decisions use: independent, by decision",
+      },
+    },
     bookLine:
       bookBps === null
         ? null

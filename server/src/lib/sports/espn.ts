@@ -25,7 +25,7 @@ import {
   type SeasonType,
 } from "./provider.ts";
 import { LIVE_TTL_MS, PREGAME_TTL_MS, ResilientJson } from "./resilience.ts";
-import { impliedHomeWinProbabilityBps } from "./espn-odds.ts";
+import { impliedHomeWinProbabilityBps, rawMoneylines } from "./espn-odds.ts";
 import { parseInjuries, parseStandings } from "./espn-reference.ts";
 import type { ProviderFeed, ProviderInjuryReport, ProviderTeamStanding } from "./provider.ts";
 
@@ -192,6 +192,7 @@ export function parseEvent(raw: unknown, league: LeagueSlug): ProviderEvent {
   const homeScore = asNumber(homeRaw["score"]);
   const awayScore = asNumber(awayRaw["score"]);
   const probBps = parseHomeWinProbabilityBps(competition);
+  const rawOdds = probBps === undefined ? undefined : rawMoneylines(competition);
   const seasonType = mapEspnSeasonType(asRecord(event["season"])?.["type"]);
 
   return {
@@ -204,6 +205,7 @@ export function parseEvent(raw: unknown, league: LeagueSlug): ProviderEvent {
     ...(homeScore !== undefined ? { homeScore } : {}),
     ...(awayScore !== undefined ? { awayScore } : {}),
     ...(probBps !== undefined ? { homeWinProbabilityBps: probBps } : {}),
+    ...(rawOdds ? { rawOdds } : {}),
     ...(seasonType !== null ? { seasonType } : {}),
   };
 }
