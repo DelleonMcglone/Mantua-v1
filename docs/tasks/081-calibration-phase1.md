@@ -147,3 +147,14 @@ DST, no-vig). ESPN odds tests unchanged and passing.
    market available), with the caveat that closing ≠ forecast-time.
 3. Phase 4 first ablation: the home-field prior (250 bps vs a 1.5–2 point
    spread equivalent), since the measured discount points there.
+
+## 9. Settlement gap found and closed (second PR, 2026-11-02)
+
+The first deploy showed the November 1 slate as **twelve pending rows**:
+outcome rows are written only when a Mantua market resolves, and none of
+those games had a minted market, so the ledger could never score them.
+`lib/forecast/settle-from-finals.ts` + `settleFromFinals` in the reader:
+a record with no outcome row takes its outcome from the canonical final
+(tie → voided) and its closing reference from the last sportsbook
+observation before kickoff, at read time. Ledger rows stay as written.
+Tests: `settle-from-finals.test.ts`.
