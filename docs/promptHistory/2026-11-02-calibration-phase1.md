@@ -23,3 +23,8 @@ with a date window; nflverse closing-line benchmark in the replay
 (119 games: estimator 0.2413 vs close 0.2259, paired +0.0154 with an
 interval through zero; below the market in 61%, mean −359 bps). Decisions
 D-128, D-129.
+
+Follow-up the same day: the live report showed November 1 as twelve
+pending rows (no Mantua market → no outcome row). Settled at read time
+from the canonical final and the last pre-kickoff observation
+(`settle-from-finals.ts`), so the reproduction can run.
