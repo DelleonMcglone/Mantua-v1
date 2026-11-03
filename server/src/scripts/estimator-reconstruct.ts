@@ -30,6 +30,7 @@ import {
   scoreBlend,
   type BlendPair,
 } from "../lib/forecast/calibration-blend.ts";
+import { DEFAULT_ELO, regressToMean, runElo } from "../lib/forecast/elo.ts";
 
 const arg = (k: string, d: string): string =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
@@ -263,19 +264,116 @@ function calibration(
   );
 }
 
+/**
+ * Task 083 (Phase 4) — ablations, one weight at a time against the deployed
+ * baseline: home advantage, record prior, form weight. Chosen on the train
+ * weeks, judged on the test weeks, with the home gap against the closing
+ * line reported so attribution of the discount is visible.
+ */
+function ablate(
+  games: GameRow[],
+  nv: Map<string, NflverseGame>,
+  train: [number, number],
+  test: [number, number],
+): void {
+  const inW = (r: { week: number | null }, [a, b]: [number, number]) =>
+    r.week !== null && r.week >= a && r.week <= b;
+  const line = (label: string, overrides: Partial<Record<string, number>>) => {
+    const rows = reconstructSeason(games, overrides);
+    const tr = scoreReconstruction(rows.filter((r) => inW(r, train)));
+    const te = scoreReconstruction(rows.filter((r) => inW(r, test)));
+    const pairs = pairWithMarket(rows, nv).filter((p) => inW(p, test));
+    const gap = pairs.length
+      ? Math.round(pairs.reduce((s, p) => s + p.agentBps - p.closingBps, 0) / pairs.length)
+      : null;
+    const below = pairs.length
+      ? pairs.filter((p) => p.agentBps < p.closingBps).length / pairs.length
+      : null;
+    console.log(
+      `| ${label} | ${fmt(tr.brier)} | ${fmt(te.brier)} | ${gap === null ? "—" : String(gap)} | ${fmt(below, 2)} |`,
+    );
+  };
+  console.log(
+    `# Ablations — train weeks ${String(train[0])}–${String(train[1])}, test weeks ${String(test[0])}–${String(test[1])}; home gap vs nflverse closing on the test weeks\n`,
+  );
+  console.log("| Variant | Brier train | Brier test | Test mean gap bps | Share below close |");
+  console.log("|---|---|---|---|---|");
+  line("baseline (home 250, record prior 8, form 2000)", {});
+  for (const h of [0, 150, 350, 450, 600])
+    line(`home advantage ${String(h)}`, { homeAdvantageBps: h });
+  for (const p of [2, 4, 16, 32]) line(`record prior ${String(p)} games`, { recordPriorGames: p });
+  for (const f of [0, 1000, 3000]) line(`form gap ${String(f)}`, { formGapBps: f });
+  line("home 450 + record prior 4", { homeAdvantageBps: 450, recordPriorGames: 4 });
+}
+
+/** Task 083 (Phase 4) — the Elo experiment, seeded from the previous season, regressed. */
+async function elo(
+  season: string,
+  games: GameRow[],
+  nv: Map<string, NflverseGame>,
+  test: [number, number],
+): Promise<void> {
+  const prev = String(Number(season) - 1);
+  const prior: GameRow[] = [];
+  for (let w = 1; w <= 18; w += 1) prior.push(...(await fetchWeek(prev, w)));
+  const seeded = regressToMean(runElo(prior).ratings);
+  const inW = (r: { week: number | null }, [a, b]: [number, number]) =>
+    r.week !== null && r.week >= a && r.week <= b;
+  const b = (p: number, y: number) => (p / 10_000 - y) ** 2;
+  console.log(
+    `# Elo experiment — seeded from ${prev} (${String(prior.filter((g) => g.final).length)} finals, regressed ${String(DEFAULT_ELO.carry)}), K ${String(DEFAULT_ELO.k)}, home ${String(DEFAULT_ELO.home)}; judged on ${season} weeks ${String(test[0])}–${String(test[1])}\n`,
+  );
+  console.log("| Forecast | n | Brier | Mean gap vs close bps | Share below close |");
+  console.log("|---|---|---|---|---|");
+  type Row = { id: string; week: number | null; homeProbabilityBps: number; outcome: 0 | 1 | null };
+  const close = (id: string): number | null => nv.get(id)?.closingHomeBps ?? null;
+  const score = (label: string, rows: Row[]) => {
+    const te = rows.filter((r) => inW(r, test) && r.outcome !== null);
+    const paired = te.filter((r) => close(r.id) !== null);
+    const brier = te.length
+      ? te.reduce((s, r) => s + b(r.homeProbabilityBps, r.outcome as number), 0) / te.length
+      : null;
+    const gap = paired.length
+      ? Math.round(
+          paired.reduce((s, r) => s + r.homeProbabilityBps - (close(r.id) as number), 0) /
+            paired.length,
+        )
+      : null;
+    const below = paired.length
+      ? paired.filter((r) => r.homeProbabilityBps < (close(r.id) as number)).length / paired.length
+      : null;
+    console.log(
+      `| ${label} | ${String(te.length)} | ${fmt(brier)} | ${gap === null ? "—" : String(gap)} | ${fmt(below, 2)} |`,
+    );
+  };
+  score("Results-only estimator (deployed weights)", reconstructSeason(games));
+  score("Elo, no seed (1500 for all)", runElo(games).forecasts);
+  score(`Elo, seeded from ${prev}`, runElo(games, seeded).forecasts);
+  score(
+    "Closing line",
+    games.map((g) => ({
+      id: g.id,
+      week: g.week ?? null,
+      homeProbabilityBps: close(g.id) ?? 5000,
+      outcome: !g.final || g.homeScore === g.awayScore ? null : g.homeScore > g.awayScore ? 1 : 0,
+    })),
+  );
+}
+
 async function main(): Promise<void> {
   const season = arg("season", "2026");
   const [from, to] = range(arg("weeks", "1-9"));
   const games: GameRow[] = [];
   for (let w = from; w <= to; w += 1) games.push(...(await fetchWeek(season, w)));
-  if (arg("grid", "0") === "1") grid(games, range(arg("train", "1-4")), range(arg("test", "5-7")));
+  const train = range(arg("train", "1-4"));
+  const test = range(arg("test", "5-8"));
+  if (arg("grid", "0") === "1") grid(games, train, range(arg("test", "5-7")));
   else if (arg("calib", "0") === "1")
-    calibration(
-      games,
-      await fetchNflverse(Number(season)),
-      range(arg("train", "1-4")),
-      range(arg("test", "5-8")),
-    );
+    calibration(games, await fetchNflverse(Number(season)), train, test);
+  else if (arg("ablate", "0") === "1")
+    ablate(games, await fetchNflverse(Number(season)), train, test);
+  else if (arg("elo", "0") === "1")
+    await elo(season, games, await fetchNflverse(Number(season)), test);
   else report(season, from, to, games, await fetchNflverse(Number(season)));
 }
 

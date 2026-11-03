@@ -167,18 +167,21 @@ function gamesOf(r: { wins: number; losses: number; ties: number } | null): numb
 }
 
 /** Win share shrunk toward .500 by `RECORD_PRIOR_GAMES`. */
-function winPct(r: { wins: number; losses: number; ties: number } | null): number | null {
+function winPct(
+  r: { wins: number; losses: number; ties: number } | null,
+  prior = RECORD_PRIOR_GAMES,
+): number | null {
   if (!r) return null;
   const games = gamesOf(r);
   if (games === 0) return null;
-  return (r.wins + r.ties / 2 + RECORD_PRIOR_GAMES / 2) / (games + RECORD_PRIOR_GAMES);
+  return (r.wins + r.ties / 2 + prior / 2) / (games + prior);
 }
 
 /** Recent-form share shrunk toward .500 by `FORM_PRIOR_GAMES`. */
-function formPct(form: readonly ("W" | "L" | "T")[]): number | null {
+function formPct(form: readonly ("W" | "L" | "T")[], prior = FORM_PRIOR_GAMES): number | null {
   if (form.length === 0) return null;
   const pts = form.reduce((acc, r) => acc + (r === "W" ? 1 : r === "T" ? 0.5 : 0), 0);
-  return (pts + FORM_PRIOR_GAMES / 2) / (form.length + FORM_PRIOR_GAMES);
+  return (pts + prior / 2) / (form.length + prior);
 }
 
 /**
@@ -255,7 +258,12 @@ export function analyzeSide(
   let bps = 5000;
 
   // 1. Venue.
-  const home = HOME_ADVANTAGE_BPS[f.league ?? ""] ?? DEFAULT_HOME_ADVANTAGE_BPS;
+  // Evaluation overrides (Task 083 ablations) take precedence; the league
+  // table and default are the deployed values.
+  const home =
+    "homeAdvantageBps" in overrides
+      ? overrides["homeAdvantageBps"]
+      : (HOME_ADVANTAGE_BPS[f.league ?? ""] ?? DEFAULT_HOME_ADVANTAGE_BPS);
   const venue = f.side === "home" ? home : -home;
   bps += venue;
   evidence.push({
@@ -265,8 +273,8 @@ export function analyzeSide(
   });
 
   // 2. Season strength from standings.
-  const a = winPct(f.team.record);
-  const b = winPct(f.opponent.record);
+  const a = winPct(f.team.record, W["recordPriorGames"]);
+  const b = winPct(f.opponent.record, W["recordPriorGames"]);
   if (a !== null && b !== null) {
     const eff = Math.round((a - b) * (W["recordGapBps"] ?? RECORD_GAP_BPS));
     bps += eff;
@@ -300,8 +308,8 @@ export function analyzeSide(
   }
 
   // 3. Recent form.
-  const fa = formPct(f.team.recentForm);
-  const fb = formPct(f.opponent.recentForm);
+  const fa = formPct(f.team.recentForm, W["formPriorGames"]);
+  const fb = formPct(f.opponent.recentForm, W["formPriorGames"]);
   if (fa !== null && fb !== null) {
     const eff = Math.round((fa - fb) * (W["formGapBps"] ?? FORM_GAP_BPS));
     bps += eff;
