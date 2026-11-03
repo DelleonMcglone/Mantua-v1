@@ -20,3 +20,24 @@ holdout (interval through zero), ≈ legacy on 2025; efficiency mixed;
 the preseason prior is the component that matters. Both candidates put
 Seattle at 61–62% for Bears at Seahawks from pregame data. Recommendation:
 shadow-mode Elo, gather a third season; do not enable. Decision D-133.
+
+Owner, after Bears at Seahawks (Chicago won 34–17 while the legacy model
+had Chicago 63% against markets at 60–62% for Seattle): "what actually
+happened… Why does it consistently underweight home-field advantage?"
+Answered from the box score (Seattle 1-of-11 on third down, 25 minutes
+of possession, Darnold 31 QBR) and the data: home teams won 52.1% in 2026
+through week 8 while the market priced 56.1%; the legacy model's home
+residual is +0.007; the lean is an anti-favourite lean from
+under-separation, not an anti-home lean.
+
+Owner then listed five validations (favourite calibration by market band,
+the prior's contribution, directional bias, out-of-sample persistence,
+trading relevance) with "the priority is a stronger independent estimate
+of team quality, not agreement with sportsbooks." → Task 086
+(`docs/tasks/086-team-strength-validation.md`,
+`npm run team-strength:validate`): favourites under-rated by ~10 points
+home and away; the prior helps only with in-season updates (Elo); Elo
+never worse than legacy across 2024–2026 and better in 2024 with an
+interval clear of zero; leakage sentinel passes; no model's disagreement
+with the market is predictive. Production unchanged; shadow Elo still
+awaits approval.

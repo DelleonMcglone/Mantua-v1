@@ -19,6 +19,7 @@
     "drill:kill-switch": "tsx --env-file-if-exists=.env src/scripts/kill-switch-drill.ts",
     "estimator:reconstruct": "tsx src/scripts/estimator-reconstruct.ts",
     "team-strength:replay": "tsx src/scripts/team-strength-replay.ts",
+    "team-strength:validate": "tsx src/scripts/team-strength-validate.ts",
     "push:generate-keys": "tsx src/scripts/push-generate-keys.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
