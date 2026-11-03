@@ -10,6 +10,11 @@ const schema = z.object({
     .string()
     .regex(/^(0(\.\d+)?|1(\.0+)?)$/)
     .optional(),
+  /** Task 085 — the team-strength candidate models. Unset/"0" = off (the
+   *  default): nothing is computed in the request path. "1" is reserved for
+   *  shadow mode once the candidate's inputs are ingested; it never changes
+   *  the independent probability, pricing or trading. */
+  TEAM_STRENGTH_MODEL_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.url(),
 

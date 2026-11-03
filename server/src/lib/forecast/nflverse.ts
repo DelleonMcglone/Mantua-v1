@@ -29,6 +29,8 @@ export interface NflverseGame {
   espnId: string | null;
   /** Closing no-vig home probability, bps (proportional), when both lines exist. */
   closingHomeBps: number | null;
+  /** Task 085 — a neutral-site game gets no home-field credit. */
+  neutral: boolean;
 }
 
 /** Eastern wall-clock → UTC ms, honouring the DST rule for the date. */
@@ -52,7 +54,7 @@ export function noVigHomeBps(homeMl: number | null, awayMl: number | null): numb
   return Math.round((h / (h + a)) * 10_000);
 }
 
-function parseCsvLine(line: string): string[] {
+export function parseCsvLine(line: string): string[] {
   const out: string[] = [];
   let cur = "";
   let q = false;
@@ -97,6 +99,7 @@ export function parseNflverseGames(csv: string, season: number): NflverseGame[] 
     homeScore: col("home_score"),
     awayScore: col("away_score"),
     espn: col("espn"),
+    location: col("location"),
   };
   const out: NflverseGame[] = [];
   for (const line of lines.slice(1)) {
@@ -119,6 +122,7 @@ export function parseNflverseGames(csv: string, season: number): NflverseGame[] 
       awayScore: num(f[idx.awayScore]),
       espnId: f[idx.espn] && f[idx.espn] !== "NA" ? f[idx.espn] : null,
       closingHomeBps: noVigHomeBps(homeMoneyline, awayMoneyline),
+      neutral: idx.location >= 0 && f[idx.location] === "Neutral",
     });
   }
   return out;
@@ -126,3 +130,30 @@ export function parseNflverseGames(csv: string, season: number): NflverseGame[] 
 
 export const NFLVERSE_GAMES_URL =
   "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv";
+
+/** Task 085 — a schedule row as the replay's game row (ESPN id as the key when present). */
+export function nflverseToGameRow(g: NflverseGame): {
+  id: string;
+  startsAt: number;
+  home: string;
+  away: string;
+  homeScore: number;
+  awayScore: number;
+  final: boolean;
+  week: number;
+  neutral: boolean;
+  nflverseId: string;
+} {
+  return {
+    id: g.espnId ?? g.gameId,
+    startsAt: g.kickoffMs,
+    home: g.home,
+    away: g.away,
+    homeScore: g.homeScore ?? 0,
+    awayScore: g.awayScore ?? 0,
+    final: g.homeScore !== null && g.awayScore !== null,
+    week: g.week,
+    neutral: g.neutral,
+    nflverseId: g.gameId,
+  };
+}

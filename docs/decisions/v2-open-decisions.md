@@ -1509,3 +1509,24 @@ questionable one counts as a player. Alongside: the first report date
 carries across note-only changes so D-127's long-standing rule can fire,
 and preseason finals are excluded from every record-derived input
 (events now store the feed's season type). No weight values changed.
+
+## D-133 — Team-strength candidates stay offline; shadow-mode Elo proposed, nothing enabled (2026-11-03)
+
+**Context.** Task 085 built two market-independent team-strength
+candidates (a seeded, regressed Elo and an opponent-adjusted efficiency
+model on nflverse EPA) and replayed them chronologically: train 2024,
+select 2025, one evaluation on 2026 weeks 1–8. Elo beat the legacy
+independent model by 0.0137 Brier on the holdout with a bootstrap interval
+through zero, and matched it on 2025; the efficiency model was better in
+2026 and worse in 2025. The preseason prior is the only component whose
+ablation interval excludes zero. Both candidates placed Seattle at 61–62%
+for Bears at Seahawks from pregame data alone.
+
+**Decision (owner's gate, applied).** No candidate is enabled. The flag
+`TEAM_STRENGTH_MODEL_ENABLED` stays unset; the independent probability,
+trade-fair probability, pricing and trading are unchanged. Proposed for
+the owner's approval: shadow-mode Elo written to the ledger under its own
+source so it is scored against outcomes and the 1-hour line through the
+rest of 2026; the efficiency candidate waits on a play-by-play source
+decision. Promotion requires a consistent, material out-of-sample
+improvement beyond uncertainty across seasons.

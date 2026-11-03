@@ -19,9 +19,11 @@ export interface EloParams {
   /** Share of the distance to 1500 kept between seasons (1 = no regression). */
   carry: number;
   base: number;
+  /** Margin-of-victory multiplier on (off = plain K). */
+  mov?: boolean;
 }
 
-export const DEFAULT_ELO: EloParams = { k: 20, home: 55, carry: 2 / 3, base: 1500 };
+export const DEFAULT_ELO: EloParams = { k: 20, home: 55, carry: 2 / 3, base: 1500, mov: true };
 
 export const eloExpectedHome = (rh: number, ra: number, home: number): number =>
   1 / (1 + Math.pow(10, -(rh + home - ra) / 400));
@@ -54,7 +56,8 @@ export function runElo(
   for (const g of [...games].sort((a, b) => a.startsAt - b.startsAt)) {
     const rh = get(g.home);
     const ra = get(g.away);
-    const e = eloExpectedHome(rh, ra, p.home);
+    const homePts = g.neutral ? 0 : p.home;
+    const e = eloExpectedHome(rh, ra, homePts);
     forecasts.push({
       id: g.id,
       week: g.week ?? null,
@@ -65,8 +68,8 @@ export function runElo(
     if (!g.final) continue;
     const s = g.homeScore > g.awayScore ? 1 : g.homeScore < g.awayScore ? 0 : 0.5;
     const margin = g.homeScore - g.awayScore;
-    const winnerDiff = s === 1 ? rh + p.home - ra : ra - (rh + p.home);
-    const delta = p.k * movMultiplier(margin, winnerDiff) * (s - e);
+    const winnerDiff = s === 1 ? rh + homePts - ra : ra - (rh + homePts);
+    const delta = p.k * (p.mov === false ? 1 : movMultiplier(margin, winnerDiff)) * (s - e);
     r.set(g.home, rh + delta);
     r.set(g.away, ra - delta);
   }
