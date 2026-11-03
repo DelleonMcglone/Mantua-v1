@@ -1470,3 +1470,24 @@ independent probability and the trade-fair probability are unchanged, and
 nothing trades on a calibrated number. The grid re-evaluates itself as the
 ledger grows; the answer is revisited when a 1-hour benchmark has ≥ 30
 settled pairs or after the Phase 4 ablations.
+
+## D-131 — No Phase 4 change promoted; the home discount is under-separation, not the venue weight; seeded Elo is the candidate to revisit (2026-11-03)
+
+**Context.** The calibration brief's Phase 4 asked for one-change-at-a-time
+ablations of home-field, record/streak, team rating and injuries, with
+promotion only on out-of-sample improvement. On the 2026 replay, every
+increase in home advantage closed the gap to the closing line and worsened
+the held-out Brier while improving the train Brier; record-prior and form
+variants moved the test score by under 0.001. An Elo rating seeded from
+the previous season beat the deployed estimator on 2026 weeks 5–8 and
+lost to it on 2025 weeks 5–18, where the deployed estimator matched the
+closing line.
+
+**Decision (owner's gate, applied).** Nothing is promoted. The home
+discount is attributed to a model that under-separates teams, not to the
+venue weight; matching the market by raising it would be fitting the
+market, which the brief forbids. The seeded Elo is recorded as the
+strongest preseason-prior candidate and is re-run when a third season is
+available. Phase 3's CLV and trade simulation report in separate sections
+from accuracy, executable only, with assumptions and a disclaimer; nothing
+in them is or implies an executed trade.
