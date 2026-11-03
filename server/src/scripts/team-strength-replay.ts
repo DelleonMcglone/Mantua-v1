@@ -14,90 +14,35 @@
  * the separate market-anchored calibration path. Offline only.
  */
 
-import { gunzipSync } from "node:zlib";
-import { readFileSync, existsSync } from "node:fs";
 import { candidateGrid, type BlendPair } from "../lib/forecast/calibration-blend.ts";
-import { DEFAULT_ELO, regressToMean, runElo, type EloParams } from "../lib/forecast/elo.ts";
-import {
-  NFLVERSE_GAMES_URL,
-  nflverseToGameRow,
-  parseNflverseGames,
-  type NflverseGame,
-} from "../lib/forecast/nflverse.ts";
+import { DEFAULT_ELO, regressToMean, type EloParams } from "../lib/forecast/elo.ts";
+import { NFLVERSE_GAMES_URL } from "../lib/forecast/nflverse.ts";
 import { reconstructSeason } from "../lib/forecast/reconstruct.ts";
 import {
   fitEfficiency,
-  matchupFeatures,
-  predictHomeBps,
-  type EfficiencyFit,
-  type TrainingGame,
+  type matchupFeatures,
 } from "../lib/forecast/team-strength/efficiency-model.ts";
 import { parsePbp, type TeamGameLine } from "../lib/forecast/team-strength/pbp.ts";
-import { buildSnapshot, type AdjustmentParams } from "../lib/forecast/team-strength/snapshot.ts";
+import {
+  accuracy,
+  asForecasts,
+  bootstrapDiff,
+  brier,
+  efficiencyFeatures,
+  eloSeason,
+  fmt,
+  homeResidual,
+  loadText,
+  logLoss,
+  predict,
+  seasonRows,
+  trainingGames,
+  type Forecast,
+  type Row,
+} from "../lib/forecast/team-strength/replay-lib.ts";
 
 const arg = (k: string, d: string): string =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
-const fmt = (n: number | null, d = 4) => (n === null ? "—" : n.toFixed(d));
-const INGESTED_AT = new Date().toISOString();
-
-type Row = ReturnType<typeof nflverseToGameRow> & {
-  gameDate: string;
-  closingHomeBps: number | null;
-};
-interface Forecast {
-  id: string;
-  week: number;
-  p: number;
-  y: 0 | 1;
-  closing: number | null;
-  home: string;
-  away: string;
-}
-
-async function loadText(url: string, local?: string): Promise<string> {
-  if (local && existsSync(local)) return readFileSync(local, "utf8");
-  const res = await fetch(url, { redirect: "follow" });
-  if (!res.ok) throw new Error(`${url}: ${String(res.status)}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  return url.endsWith(".gz") ? gunzipSync(buf).toString("utf8") : buf.toString("utf8");
-}
-
-const toDate = (ms: number) =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(ms));
-
-function seasonRows(all: NflverseGame[], season: number): Row[] {
-  return all
-    .filter((g) => g.season === season && g.homeScore !== null)
-    .map((g) => ({
-      ...nflverseToGameRow(g),
-      gameDate: toDate(g.kickoffMs),
-      closingHomeBps: g.closingHomeBps,
-    }))
-    .sort((a, b) => a.startsAt - b.startsAt);
-}
-
-// ─── scoring ────────────────────────────────────────────────────────────────
-const brier = (f: readonly Forecast[]) =>
-  f.length ? f.reduce((s, x) => s + (x.p - x.y) ** 2, 0) / f.length : null;
-const logLoss = (f: readonly Forecast[]) =>
-  f.length
-    ? f.reduce(
-        (s, x) =>
-          s - (x.y === 1 ? Math.log(Math.max(1e-6, x.p)) : Math.log(Math.max(1e-6, 1 - x.p))),
-        0,
-      ) / f.length
-    : null;
-const accuracy = (f: readonly Forecast[]) => {
-  const picks = f.filter((x) => x.p !== 0.5);
-  return picks.length ? picks.filter((x) => x.p > 0.5 === (x.y === 1)).length / picks.length : null;
-};
-const homeResidual = (f: readonly Forecast[]) =>
-  f.length ? f.reduce((s, x) => s + (x.p - x.y), 0) / f.length : null;
 function bins(f: readonly Forecast[]): string {
   const b = [0, 0.2, 0.4, 0.5, 0.6, 0.8, 1.01];
   return b
@@ -111,32 +56,6 @@ function bins(f: readonly Forecast[]): string {
     })
     .filter((s): s is string => s !== null)
     .join("; ");
-}
-/** Seeded bootstrap on the paired per-game Brier difference a − b. */
-function bootstrapDiff(
-  a: readonly Forecast[],
-  b: readonly Forecast[],
-  n = 2000,
-): { mean: number; lo: number; hi: number } | null {
-  const bm = new Map(b.map((x) => [x.id, x]));
-  const d = a
-    .filter((x) => bm.has(x.id))
-    .map((x) => (x.p - x.y) ** 2 - ((bm.get(x.id) as Forecast).p - x.y) ** 2);
-  if (d.length < 2) return null;
-  let seed = 20261103;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const means: number[] = [];
-  for (let i = 0; i < n; i += 1) {
-    let s = 0;
-    for (let j = 0; j < d.length; j += 1) s += d[Math.floor(rnd() * d.length)];
-    means.push(s / d.length);
-  }
-  means.sort((x, y) => x - y);
-  return {
-    mean: d.reduce((s, x) => s + x, 0) / d.length,
-    lo: means[Math.floor(0.025 * n)],
-    hi: means[Math.floor(0.975 * n)],
-  };
 }
 function line(
   label: string,
@@ -152,82 +71,11 @@ function line(
 const HEADER =
   "| Model | n | Brier | Log loss | Accuracy | Home residual | Brier, home favourites (n) | Δ Brier vs legacy [95%] | Δ Brier vs closing [95%] |\n|---|---|---|---|---|---|---|---|---|";
 
-// ─── candidates ─────────────────────────────────────────────────────────────
-const outcome = (r: Row): 0 | 1 | null =>
-  r.final && r.homeScore !== r.awayScore ? (r.homeScore > r.awayScore ? 1 : 0) : null;
-function asForecasts(rows: Row[], p: (r: Row) => number | null): Forecast[] {
-  const out: Forecast[] = [];
-  for (const r of rows) {
-    const y = outcome(r);
-    const x = p(r);
-    if (y === null || x === null) continue;
-    out.push({
-      id: r.id,
-      week: r.week,
-      p: x,
-      y,
-      closing: r.closingHomeBps,
-      home: r.home,
-      away: r.away,
-    });
-  }
-  return out;
-}
-function eloSeason(rows: Row[], seed: Map<string, number>, p: EloParams) {
-  const { forecasts, ratings } = runElo(rows, seed, p);
-  const byId = new Map(forecasts.map((f) => [f.id, f.homeProbabilityBps / 10_000]));
-  return { forecasts: asForecasts(rows, (r) => byId.get(r.id) ?? null), ratings };
-}
-function efficiencyFeatures(
-  rows: Row[],
-  lines: TeamGameLine[],
-  priors: Map<string, number>,
-  season: number,
-  adj: AdjustmentParams,
-  ablate = {},
-) {
-  return rows.map((r) => {
-    const mk = (team: string, opp: string) =>
-      buildSnapshot({
-        team,
-        opponent: opp,
-        season,
-        week: r.week,
-        seasonType: "REG",
-        asOfDate: r.gameDate,
-        lines,
-        priorRatings: priors,
-        ingestedAt: INGESTED_AT,
-        params: adj,
-      });
-    return {
-      row: r,
-      x: matchupFeatures(mk(r.home, r.away), mk(r.away, r.home), r.neutral, ablate),
-    };
-  });
-}
-const trainingGames = (feats: { row: Row; x: TrainingGame["x"] }[]): TrainingGame[] =>
-  feats
-    .filter((f) => f.row.final)
-    .map((f) => ({
-      x: f.x,
-      margin: f.row.homeScore - f.row.awayScore,
-      homeWon: f.row.homeScore > f.row.awayScore ? 1 : 0,
-    }));
-const predict = (fit: EfficiencyFit, feats: { row: Row; x: TrainingGame["x"] }[]) =>
-  asForecasts(
-    feats.map((f) => f.row),
-    (r) => {
-      const f = feats.find((z) => z.row.id === r.id);
-      return f ? predictHomeBps(fit, f.x) / 10_000 : null;
-    },
-  );
-
 async function main(): Promise<void> {
   const pbpDir = arg("pbpDir", "");
   const csv = await loadText(NFLVERSE_GAMES_URL);
   const seasons = [2023, 2024, 2025, 2026];
-  const rowsBy = new Map(seasons.map((s) => [s, seasonRows(parseNflverseGames(csv, s), s)]));
+  const rowsBy = new Map(seasons.map((s) => [s, seasonRows(csv, s)]));
   const pbp = new Map<number, TeamGameLine[]>();
   for (const s of [2024, 2025, 2026]) {
     const local = pbpDir ? `${pbpDir}/pbp${String(s)}.csv` : undefined;
