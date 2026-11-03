@@ -5,7 +5,8 @@ import { sharedCache } from "../lib/shared-cache.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
 import { forecastsCsv, readScoredRecords } from "../lib/forecast/calibration-read.ts";
 import { hitlReport, type HitlReport } from "../lib/forecast/hitl.ts";
-import { homeGapReport, type HomeGapReport } from "../lib/forecast/home-gap.ts";
+import { homeGapReport, homeViews, type HomeGapReport } from "../lib/forecast/home-gap.ts";
+import { candidateGrid, type CandidateGrid } from "../lib/forecast/calibration-blend.ts";
 import { autonomyReadiness, type ReadinessReport } from "../lib/forecast/autonomy-readiness.ts";
 import { isScoreable, type ScoredRecord } from "../lib/forecast/scoring.ts";
 import { sliceReport, uniqueViews, type SliceReport } from "../lib/forecast/slices.ts";
@@ -38,6 +39,8 @@ export interface CalibrationReport extends SliceReport {
   generatedAt: number;
   /** Task 081 — the home-team gap and the paired comparison with the book. */
   homeGap: HomeGapReport;
+  /** Task 082 — log-odds shrinkage candidates, scored chronologically; off in production. */
+  calibrationCandidates: CandidateGrid;
   totals: {
     records: number;
     views: number;
@@ -69,6 +72,18 @@ export function buildCalibrationReport(
     },
     ...slices,
     homeGap: homeGapReport(records),
+    // Task 082 — the shrinkage candidates on the ledger's own pairs
+    // (forecast-time book line), chronological half split. Read-only.
+    calibrationCandidates: candidateGrid(
+      homeViews(records)
+        .filter((v): v is typeof v & { bookHomeBps: number } => v.bookHomeBps !== null)
+        .map((v) => ({
+          at: v.eventStartsAt.getTime(),
+          pIndependent: v.agentHomeBps / 10_000,
+          pMarket: v.bookHomeBps / 10_000,
+          y: v.homeWon,
+        })),
+    ),
     hitl: hitlReport(records),
     readiness: autonomyReadiness(slices.all, slices.byLeague),
   };
