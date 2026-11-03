@@ -1530,3 +1530,29 @@ source so it is scored against outcomes and the 1-hour line through the
 rest of 2026; the efficiency candidate waits on a play-by-play source
 decision. Promotion requires a consistent, material out-of-sample
 improvement beyond uncertainty across seasons.
+
+## D-134 — Elo runs in shadow mode; legacy stays the production baseline; promotion criteria fixed before the sample (2026-11-03)
+
+**Context.** Tasks 085–086 showed a seeded, regressed Elo never worse
+than the legacy independent model across 2024–2026 and better in two of
+three seasons, with the mechanism attributed to favourite underestimation
+from under-separated teams rather than venue. The owner's conditions for
+any activation: shadow first, immutable pre-kickoff forecasts with
+lineage, calibration monitoring, disagreement analysis against the
+closing market, and acceptance thresholds set before the next sample is
+examined.
+
+**Decision (owner).** Elo runs in shadow mode behind
+`TEAM_STRENGTH_MODEL_ENABLED=1`: at the 24 h and 1 h checkpoints the live
+tick appends a `shadow_elo` ledger row per NFL game with the model
+version, ratings, seed provenance, finals used, the feed's line and the
+raw odds. The legacy model remains the production baseline; nothing
+user-facing, no pool price and no trade decision reads a shadow row. The
+calibration report pairs shadow with legacy game by game and prints the
+predeclared criteria (`promotion-criteria.ts` v2026-11-03.1): ≥ 120
+paired settled games, Brier better by ≥ 0.005 with a 95% interval
+excluding zero, log loss no worse, no subgroup worse by > 0.01, calibration
+error no worse. Promotion is a separate decision taken only when every
+criterion holds; the thresholds are not changed after seeing results. The
+Task 086 leakage sentinel is a positive control, not a proof; lineage is
+the two timestamped inputs the snapshot records.

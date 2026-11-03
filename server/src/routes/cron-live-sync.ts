@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { recordMarketObservations } from "../lib/sports/market-observations.ts";
+import { recordShadowForecasts } from "../lib/forecast/team-strength/shadow-elo.ts";
+import { env } from "../env.ts";
 import { activeBreakerState, liveProviderChainFor } from "../lib/sports/active-provider.ts";
 import { feedFreshnessSnapshot } from "../lib/sports/ingest.ts";
 import { refreshSlateWithFallback } from "../lib/sports/slate-fallback.ts";
@@ -107,6 +109,18 @@ cronLiveSyncRouter.get(
         // Task 081 — every sportsbook quote is an observation with its own
         // timestamp (open / t24 / t1 / tick). Never on delayed data.
         let marketObservations: unknown = null;
+        // Task 087 (D-134) — Elo in shadow mode: an append-only ledger row per
+        // game at the 24 h and 1 h checkpoints, never on delayed data, only
+        // while the flag is set. Reads nothing the legacy path reads.
+        let shadowForecasts: unknown = null;
+        if (!refresh.delayed && env.TEAM_STRENGTH_MODEL_ENABLED === "1" && league === "nfl") {
+          shadowForecasts = await recordShadowForecasts(db, refresh.events, new Date()).catch(
+            (err: unknown) => {
+              logger.warn({ league, err }, "live-sync: shadow forecasts failed");
+              return { error: err instanceof Error ? err.message : String(err) };
+            },
+          );
+        }
         if (!refresh.delayed) {
           marketObservations = await recordMarketObservations(
             db,
@@ -157,6 +171,7 @@ cronLiveSyncRouter.get(
         results[league] = {
           closingLines,
           marketObservations,
+          shadowForecasts,
           provider: refresh.provider,
           skippedProviders: skipped,
           ...(dates ? { backfillWindow: dates } : {}),

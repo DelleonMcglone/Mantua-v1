@@ -9,6 +9,10 @@ import { homeGapReport, homeViews, type HomeGapReport } from "../lib/forecast/ho
 import { candidateGrid, type CandidateGrid } from "../lib/forecast/calibration-blend.ts";
 import { clvReport, type ClvReport } from "../lib/forecast/clv.ts";
 import { simulateTrades, type SimReport } from "../lib/forecast/trade-sim.ts";
+import {
+  shadowReport,
+  type ShadowModelReport,
+} from "../lib/forecast/team-strength/shadow-report.ts";
 import { autonomyReadiness, type ReadinessReport } from "../lib/forecast/autonomy-readiness.ts";
 import { isScoreable, type ScoredRecord } from "../lib/forecast/scoring.ts";
 import { sliceReport, uniqueViews, type SliceReport } from "../lib/forecast/slices.ts";
@@ -47,6 +51,8 @@ export interface CalibrationReport extends SliceReport {
   clv: ClvReport;
   /** Task 083 — historical simulation on executable pool quotes only; nothing executed. */
   tradeSimulation: SimReport;
+  /** Task 087 — shadow models paired with the legacy view, against the predeclared criteria. */
+  shadow: ShadowModelReport[];
   totals: {
     records: number;
     views: number;
@@ -92,6 +98,7 @@ export function buildCalibrationReport(
     ),
     clv: clvReport(records),
     tradeSimulation: simulateTrades(records).report,
+    shadow: shadowReport(records),
     hitl: hitlReport(records),
     readiness: autonomyReadiness(slices.all, slices.byLeague),
   };

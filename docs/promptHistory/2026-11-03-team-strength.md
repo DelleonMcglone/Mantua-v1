@@ -41,3 +41,9 @@ never worse than legacy across 2024–2026 and better in 2024 with an
 interval clear of zero; leakage sentinel passes; no model's disagreement
 with the market is predictive. Production unchanged; shadow Elo still
 awaits approval.
+
+Owner decision: merge #182, enable Elo in shadow mode, keep legacy as the
+production baseline; five requirements (shadow, immutable forecasts with
+lineage, calibration monitoring, disagreement analysis, criteria declared
+first) and the note that the leakage sentinel is a positive control, not
+a proof. → Task 087 (`docs/tasks/087-shadow-elo.md`), D-134.
