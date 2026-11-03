@@ -40,6 +40,7 @@ import {
   type SideFacts,
 } from "../agent/sports-intelligence.ts";
 import { kickoffContext } from "./kickoff-context.ts";
+import { regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
 import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
 import { env } from "../../env.ts";
 import { qualifyEdge, type CalibrationStatus } from "./edge-qualification.ts";
@@ -87,6 +88,8 @@ export interface PlayerRow {
   position: string | null;
   jerseyNumber: number | null;
   status: string;
+  /** Task 084 — the provider's per-season stat map, for starter detection. */
+  seasonStats?: unknown;
 }
 
 export interface OpenInjuryRow {
@@ -117,6 +120,8 @@ export interface EventRow {
   awayScore: number | null;
   /** The sportsbook-implied home win probability the feed carried, bps. */
   homeWinProbabilityBps?: number | null;
+  /** Task 084 — preseason | regular | postseason | null (feed did not say). */
+  seasonType?: string | null;
 }
 
 export interface MarketRow {
@@ -227,6 +232,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     homeScore: events.homeScore,
     awayScore: events.awayScore,
     homeWinProbabilityBps: events.homeWinProbabilityBps,
+    seasonType: events.seasonType,
   };
   const injuryCols = {
     id: injuries.id,
@@ -311,6 +317,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
           position: players.position,
           jerseyNumber: players.jerseyNumber,
           status: players.status,
+          seasonStats: players.seasonStats,
         })
         .from(players)
         .limit(5000);
@@ -1913,8 +1920,12 @@ async function sideFacts(dbx: SportsToolsDb, team: TeamRow, limit = 5): Promise<
     dbx.listOpenInjuriesForTeam(team.id),
     dbx.listEventsForTeam(team, 200),
   ]);
-  const allFinals = events.filter(isFinal);
+  // Task 084 — preseason finals never feed record, form, margin or h2h.
+  const allFinals = regularSeasonFinals(events);
   const finals = allFinals.slice(0, limit);
+  const starterQb = starterQuarterbackId(
+    (await dbx.listPlayers()).filter((p) => p.teamId === team.id),
+  );
   const recentForm = finals.map((e): "W" | "L" | "T" => {
     const side = sideOf(e, team) ?? "home";
     const us = (side === "home" ? e.homeScore : e.awayScore) ?? 0;
@@ -1946,6 +1957,14 @@ async function sideFacts(dbx: SportsToolsDb, team: TeamRow, limit = 5): Promise<
       // already in the record rather than penalising it again.
       reportedAt: i.reportedAt.toISOString(),
       gamesSince: allFinals.filter((e) => e.startsAt.getTime() > i.reportedAt.getTime()).length,
+      // Task 084 — a quarterback gets the quarterback weight only when he is
+      // the starter; null when the roster carries no stats to decide.
+      isStarter:
+        (i.position ?? "").toUpperCase() !== "QB"
+          ? null
+          : starterQb === null
+            ? null
+            : i.playerId === starterQb,
     })),
   };
 }
@@ -2035,8 +2054,7 @@ async function analyzeMarketInner(
     sideFacts(dbx, oppRow),
     getMarketOverview(dbx, { providerEventId: event.providerEventId }, now),
   ]);
-  const meetings = (await dbx.listEventsForTeam(teamRow, 200))
-    .filter(isFinal)
+  const meetings = regularSeasonFinals(await dbx.listEventsForTeam(teamRow, 200))
     .filter((e) => sideOf(e, oppRow) !== null)
     .slice(0, 6);
   let h2h: AnalysisFacts["headToHead"] = null;

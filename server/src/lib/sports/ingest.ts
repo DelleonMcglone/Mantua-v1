@@ -364,14 +364,17 @@ export interface OpenInjuryRow {
   providerPlayerId: string;
   status: string;
   description: string | null;
+  /** Task 084 — when this report was first opened, carried across re-opens. */
+  reportedAt?: Date;
 }
 
 /** What the store should do to the `injuries` table for one feed read. */
 export interface InjuryTransitionPlan {
   /** Row ids whose report is over — player recovered or status changed. */
   resolve: string[];
-  /** New reports to insert as open rows. */
-  open: ProviderInjuryReport[];
+  /** New reports to insert as open rows; `carriedReportedAt` keeps the
+   *  first report date when only the note changed (Task 084). */
+  open: (ProviderInjuryReport & { carriedReportedAt?: Date })[];
   /** Row ids unchanged by this read (freshness bump only). */
   touch: string[];
 }
@@ -425,7 +428,12 @@ export function planInjuryTransitions(
       for (const row of open) if (row.id !== match.id) plan.resolve.push(row.id);
     } else {
       for (const row of open) plan.resolve.push(row.id);
-      plan.open.push(report);
+      // Same status, different note (a practice-report update): the
+      // absence did not start today, so the first report date carries.
+      const sameStatus = open.find((row) => row.status === report.status && row.reportedAt);
+      plan.open.push(
+        sameStatus?.reportedAt ? { ...report, carriedReportedAt: sameStatus.reportedAt } : report,
+      );
     }
   }
 

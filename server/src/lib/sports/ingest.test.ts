@@ -577,3 +577,49 @@ void describe("planCanonicalMarkets (task 046 / P-002 — plan from the persiste
     assert.deepEqual(a, b);
   });
 });
+
+void describe("planInjuryTransitions carries the first report date across note changes (Task 084)", () => {
+  const firstSeen = new Date("2026-10-15T12:00:00Z");
+  void it("same status, new note → the re-opened report carries the original reportedAt", () => {
+    const plan = planInjuryTransitions(
+      [
+        {
+          id: "row1",
+          providerPlayerId: "p1",
+          status: "out",
+          description: "Knee — Wed DNP",
+          reportedAt: firstSeen,
+        },
+      ],
+      [
+        {
+          providerPlayerId: "p1",
+          playerName: "Charles Cross",
+          status: "out",
+          description: "Knee — Thu DNP",
+        },
+      ],
+      false,
+    );
+    assert.deepEqual(plan.resolve, ["row1"]);
+    assert.equal(plan.open.length, 1);
+    assert.equal(plan.open[0]?.carriedReportedAt, firstSeen);
+  });
+
+  void it("a changed status is a new absence: no carry", () => {
+    const plan = planInjuryTransitions(
+      [
+        {
+          id: "row1",
+          providerPlayerId: "p1",
+          status: "questionable",
+          description: "Knee",
+          reportedAt: firstSeen,
+        },
+      ],
+      [{ providerPlayerId: "p1", playerName: "Charles Cross", status: "out", description: "Knee" }],
+      false,
+    );
+    assert.equal(plan.open[0]?.carriedReportedAt, undefined);
+  });
+});

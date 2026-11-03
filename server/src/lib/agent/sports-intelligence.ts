@@ -32,6 +32,8 @@ export interface SideFacts {
     position: string | null;
     reportedAt?: string | null;
     gamesSince?: number | null;
+    /** Task 084 — true/false when the roster can say; null when unknown. */
+    isStarter?: boolean | null;
   }[];
 }
 
@@ -200,8 +202,17 @@ function injuryPenalty(injuries: SideFacts["injuries"]): {
   const items: InjuryContribution[] = [];
   for (const i of injuries) {
     const s = i.status.toLowerCase();
-    const qb = (i.position ?? "").toUpperCase() === "QB";
+    // Task 084 — the quarterback weight belongs to the starter. A known
+    // backup counts as an ordinary player; when the roster cannot say, an
+    // out/doubtful/IR quarterback keeps the weight (D-124) and a
+    // questionable one does not (a questionable backup is the common case).
+    const isQbPosition = (i.position ?? "").toUpperCase() === "QB";
+    const starter = i.isStarter ?? null;
     const since = i.gamesSince ?? null;
+    const sLower = i.status.toLowerCase();
+    const questionable =
+      sLower.includes("questionable") || sLower.includes("day") || sLower.includes("probable");
+    const qb = isQbPosition && (starter === true || (starter === null && !questionable));
     let impact = 0;
     let rationale: string;
     if (since !== null && since >= LONG_STANDING_GAMES) {
@@ -216,7 +227,13 @@ function injuryPenalty(injuries: SideFacts["injuries"]): {
       rationale = qb ? "quarterback out or doubtful" : "starter out or doubtful";
     } else if (s.includes("questionable") || s.includes("day") || s.includes("probable")) {
       impact = qb ? QB_QUESTIONABLE_BPS : PLAYER_QUESTIONABLE_BPS;
-      rationale = qb ? "quarterback questionable" : "player questionable";
+      rationale = qb
+        ? "starting quarterback questionable"
+        : isQbPosition
+          ? starter === false
+            ? "backup quarterback questionable: counted as a player"
+            : "quarterback questionable, starter status unknown: counted as a player"
+          : "player questionable";
     } else {
       rationale = `status "${i.status}" carries no weight`;
     }

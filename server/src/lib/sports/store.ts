@@ -173,6 +173,7 @@ export async function upsertEvents(
           homeScore: e.homeScore ?? null,
           awayScore: e.awayScore ?? null,
           homeWinProbabilityBps: e.homeWinProbabilityBps ?? null,
+          seasonType: e.seasonType ?? null,
           lastPolledAt: new Date(),
         })
         .onConflictDoNothing();
@@ -206,6 +207,7 @@ export async function upsertEvents(
         // Keep the last probability the feed published; ESPN's scoreboard
         // only carries it pre-game and in play.
         homeWinProbabilityBps: e.homeWinProbabilityBps ?? existing.homeWinProbabilityBps,
+        seasonType: e.seasonType ?? existing.seasonType,
         startsAt: new Date(e.startsAt * 1000),
         // Backfill the relational links on rows ingested before teams
         // were persisted from the slate.
@@ -418,7 +420,15 @@ export async function listOpenInjuries(
   db: DB,
   provider: string,
   league: LeagueSlug,
-): Promise<{ id: string; providerPlayerId: string; status: string; description: string | null }[]> {
+): Promise<
+  {
+    id: string;
+    providerPlayerId: string;
+    status: string;
+    description: string | null;
+    reportedAt: Date;
+  }[]
+> {
   const leagueId = await ensureLeague(db, league);
   return db
     .select({
@@ -426,6 +436,7 @@ export async function listOpenInjuries(
       providerPlayerId: players.providerPlayerId,
       status: injuries.status,
       description: injuries.description,
+      reportedAt: injuries.reportedAt,
     })
     .from(injuries)
     .innerJoin(players, eq(injuries.playerId, players.id))
@@ -493,6 +504,7 @@ export async function applyInjuryPlan(
       status: report.status,
       description: report.description ?? null,
       provider,
+      ...(report.carriedReportedAt ? { reportedAt: report.carriedReportedAt } : {}),
       providerUpdatedAt:
         report.providerUpdatedAt !== undefined ? new Date(report.providerUpdatedAt * 1000) : null,
     });
