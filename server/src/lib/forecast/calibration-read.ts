@@ -48,6 +48,10 @@ export async function readScoredRecords(
       action: f.action,
       modelVersion: f.modelVersion,
       afterKickoff: f.afterKickoff,
+      checkpoint:
+        typeof (f.inputsSnapshot as { checkpoint?: unknown }).checkpoint === "string"
+          ? (f.inputsSnapshot as { checkpoint: string }).checkpoint
+          : null,
       outcome,
       voided,
     };

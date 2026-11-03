@@ -25,6 +25,8 @@ export interface ScoredRecord {
   action: string;
   modelVersion: string;
   afterKickoff: boolean;
+  /** Task 087 — the shadow checkpoint (t24 / t1) when the row has one. */
+  checkpoint: string | null;
   /** 1 won, 0 lost, null while open or when voided. */
   outcome: 0 | 1 | null;
   voided: boolean;

@@ -20,6 +20,7 @@ export function rec(overrides: Partial<ScoredRecord> & { id: string }): ScoredRe
     action: "no_trade",
     modelVersion: "v1",
     afterKickoff: false,
+    checkpoint: null,
     outcome: 1,
     voided: false,
     ...overrides,

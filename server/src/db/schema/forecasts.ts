@@ -24,7 +24,15 @@ import {
 /** Task 079 (F-1): `page` is the market page's analysis panel, `analyst`
  *  the logged-out analyst's reads — the surfaces the owner actually looks
  *  at, which recorded nothing before 2026-10-29. */
-export const FORECAST_SOURCES = ["scan", "research", "proposal", "page", "analyst"] as const;
+export const FORECAST_SOURCES = [
+  "scan",
+  "research",
+  "proposal",
+  "page",
+  "analyst",
+  /** Task 087 (D-134) — Elo in shadow mode; read only by the calibration report. */
+  "shadow_elo",
+] as const;
 export type ForecastSource = (typeof FORECAST_SOURCES)[number];
 
 export const FORECAST_ACTIONS = [
