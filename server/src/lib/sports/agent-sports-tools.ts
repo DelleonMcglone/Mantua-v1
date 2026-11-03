@@ -2145,6 +2145,14 @@ async function analyzeMarketInner(
               calibratedWeight,
             ),
       calibrationVersion: calibratedWeight === null ? null : calibrationVersion(calibratedWeight),
+      // Task 085 — the team-strength candidates run offline only; a shadow
+      // value appears here when TEAM_STRENGTH_MODEL_ENABLED=1 and the
+      // candidate's inputs are ingested. Never the trade-fair number.
+      teamStrengthCandidateHomeBps: null,
+      teamStrengthStatus:
+        env.TEAM_STRENGTH_MODEL_ENABLED === "1"
+          ? "shadow requested but candidate inputs are not ingested — offline only"
+          : "offline only (TEAM_STRENGTH_MODEL_ENABLED unset)",
       tradeFairHomeBps:
         side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
       tradeFairSource: "independent",

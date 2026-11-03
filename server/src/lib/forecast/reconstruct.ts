@@ -24,6 +24,8 @@ export interface GameRow {
   awayScore: number;
   final: boolean;
   week?: number;
+  /** Task 085 — neutral site: no home-field credit in any candidate. */
+  neutral?: boolean;
 }
 
 export interface ReconstructedForecast {
