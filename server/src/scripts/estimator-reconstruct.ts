@@ -24,6 +24,12 @@ import {
   parseNflverseGames,
   type NflverseGame,
 } from "../lib/forecast/nflverse.ts";
+import {
+  CALIBRATION_WEIGHTS,
+  candidateGrid,
+  scoreBlend,
+  type BlendPair,
+} from "../lib/forecast/calibration-blend.ts";
 
 const arg = (k: string, d: string): string =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
@@ -210,12 +216,66 @@ function grid(games: GameRow[], train: [number, number], test: [number, number])
   }
 }
 
+/**
+ * Task 082 — the shrinkage candidates on the replay, with the CLOSING line
+ * as the market input (the only historical market available; closing ≠
+ * forecast-time, so this flatters the market side). Weights are chosen on
+ * the train weeks and judged on the test weeks; favourite/underdog
+ * segments of the test weeks are reported separately.
+ */
+function calibration(
+  games: GameRow[],
+  nv: Map<string, NflverseGame>,
+  train: [number, number],
+  test: [number, number],
+): void {
+  const pairs = pairWithMarket(reconstructSeason(games), nv);
+  const toBlend = (ps: readonly Paired[]): BlendPair[] =>
+    ps.map((p) => ({
+      at: p.week ?? 0,
+      pIndependent: p.agentBps / 10_000,
+      pMarket: p.closingBps / 10_000,
+      y: p.homeWon,
+    }));
+  const inW = (p: Paired, [a, b]: [number, number]) =>
+    p.week !== null && p.week >= a && p.week <= b;
+  const tr = toBlend(pairs.filter((p) => inW(p, train)));
+  const te = pairs.filter((p) => inW(p, test));
+  console.log(
+    `# Shrinkage candidates — train weeks ${String(train[0])}–${String(train[1])} (${String(tr.length)}), test weeks ${String(test[0])}–${String(test[1])} (${String(te.length)}); market input = nflverse CLOSING line\n`,
+  );
+  console.log(
+    "| w | Brier train | Brier test | Log loss test | test: home favourites | test: home underdogs |",
+  );
+  console.log("|---|---|---|---|---|---|");
+  const fav = toBlend(te.filter((p) => p.closingBps > 5000));
+  const dog = toBlend(te.filter((p) => p.closingBps < 5000));
+  for (const w of CALIBRATION_WEIGHTS) {
+    const a = scoreBlend(tr, w);
+    const b = scoreBlend(toBlend(te), w);
+    console.log(
+      `| ${String(w)} | ${fmt(a.brier)} | ${fmt(b.brier)} | ${fmt(b.logLoss)} | ${fmt(scoreBlend(fav, w).brier)} (n ${String(fav.length)}) | ${fmt(scoreBlend(dog, w).brier)} (n ${String(dog.length)}) |`,
+    );
+  }
+  const g = candidateGrid(toBlend(pairs), 0.5);
+  console.log(
+    `\nChronological half split (${String(g.nTrain)} / ${String(g.nTest)}): recommendation ${g.recommendationNote}.`,
+  );
+}
+
 async function main(): Promise<void> {
   const season = arg("season", "2026");
   const [from, to] = range(arg("weeks", "1-9"));
   const games: GameRow[] = [];
   for (let w = from; w <= to; w += 1) games.push(...(await fetchWeek(season, w)));
   if (arg("grid", "0") === "1") grid(games, range(arg("train", "1-4")), range(arg("test", "5-7")));
+  else if (arg("calib", "0") === "1")
+    calibration(
+      games,
+      await fetchNflverse(Number(season)),
+      range(arg("train", "1-4")),
+      range(arg("test", "5-8")),
+    );
   else report(season, from, to, games, await fetchNflverse(Number(season)));
 }
 

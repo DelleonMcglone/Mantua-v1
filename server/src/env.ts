@@ -3,6 +3,13 @@ import { rpcProviderIssues } from "./lib/rpc-config.ts";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  /** Task 082 — the calibrated DISPLAY probability (log-odds shrinkage toward
+   *  the market, weight w in [0, 1]). Unset = disabled: `calibratedHomeBps`
+   *  stays null. Never feeds trading; trade-fair stays the independent number. */
+  CALIBRATED_FORECAST_WEIGHT: z
+    .string()
+    .regex(/^(0(\.\d+)?|1(\.0+)?)$/)
+    .optional(),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.url(),
 

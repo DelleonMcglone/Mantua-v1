@@ -40,6 +40,8 @@ import {
   type SideFacts,
 } from "../agent/sports-intelligence.ts";
 import { kickoffContext } from "./kickoff-context.ts";
+import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
+import { env } from "../../env.ts";
 import { qualifyEdge, type CalibrationStatus } from "./edge-qualification.ts";
 import {
   events,
@@ -57,6 +59,10 @@ import { playerSeasonStats, teamSeasonStats, type StatMap } from "./history.ts";
 import { sanitizeProviderString } from "./public-slate.ts";
 
 // ─── Row shapes (the columns this suite reads) ──────────────────────────────
+
+/** Task 082 — the calibrated display weight, or null when the flag is unset. */
+const calibratedWeight: number | null =
+  env.CALIBRATED_FORECAST_WEIGHT === undefined ? null : Number(env.CALIBRATED_FORECAST_WEIGHT);
 
 export interface LeagueRow {
   id: string;
@@ -2111,15 +2117,26 @@ async function analyzeMarketInner(
       independentHomeBps:
         side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
       marketHomeBps: homeBook,
-      calibratedHomeBps: null,
-      calibrationVersion: null,
+      // Task 082 — off unless CALIBRATED_FORECAST_WEIGHT is set; display only.
+      calibratedHomeBps:
+        calibratedWeight === null
+          ? null
+          : blendBps(
+              side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
+              homeBook,
+              calibratedWeight,
+            ),
+      calibrationVersion: calibratedWeight === null ? null : calibrationVersion(calibratedWeight),
       tradeFairHomeBps:
         side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
       tradeFairSource: "independent",
       labels: {
         independent: "Mantua's own estimator, no sportsbook input",
         market: "sportsbook line from the feed, vig removed (reference, not executable)",
-        calibrated: "not enabled — Phase 2 of the calibration brief",
+        calibrated:
+          calibratedWeight === null
+            ? "not enabled (CALIBRATED_FORECAST_WEIGHT unset) — Phase 2 of the calibration brief"
+            : `log-odds shrinkage toward the market, w = ${String(calibratedWeight)}; display only, never traded`,
         tradeFair: "the probability trading decisions use: independent, by decision",
       },
     },

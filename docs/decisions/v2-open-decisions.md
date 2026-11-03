@@ -1451,3 +1451,22 @@ opening prices; licence terms were not found at the repository URLs
 checked and remain unverified — internal evaluation only until the owner
 confirms. No paid odds provider is contacted or integrated without
 approval.
+
+## D-130 — No calibration weight is supported; the calibrated display stays off, and would be the market if enabled (2026-11-02)
+
+**Context.** Phase 2 of the calibration brief scored the log-odds
+shrinkage candidate (w in {0, 0.1, 0.2, 0.3, 0.5, 1}) chronologically out
+of sample. On the 2026 replay with nflverse closing lines, w = 0 had the
+best held-out Brier (0.2219) and the ordering toward the market was
+monotonic; the ledger's own forecast-time pairs are below the 30-pair
+floor. The brief's rule: recommend a weight only on out-of-sample
+evidence, otherwise default the calibrated display to the market while
+preserving the independent output.
+
+**Decision (owner's rule, applied).** No weight is recommended. The flag
+`CALIBRATED_FORECAST_WEIGHT` stays unset in production; if the owner turns
+the calibrated display on it should be w = 0, labelled as the market. The
+independent probability and the trade-fair probability are unchanged, and
+nothing trades on a calibrated number. The grid re-evaluates itself as the
+ledger grows; the answer is revisited when a 1-hour benchmark has ≥ 30
+settled pairs or after the Phase 4 ablations.
