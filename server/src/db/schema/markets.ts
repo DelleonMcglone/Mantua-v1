@@ -232,6 +232,9 @@ export const events = pgTable(
     /** The provider's home-win probability in bps, when the feed carries one
      *  (K-01): the registry keeper's live model probability. */
     homeWinProbabilityBps: integer("home_win_probability_bps"),
+    /** Task 084 — preseason | regular | postseason, as the feed says; null
+     *  when it did not. Preseason finals never feed the estimator. */
+    seasonType: varchar("season_type", { length: 16 }),
     /** Every provider that has described this game, name → its event id
      *  (R-012). `(provider, providerEventId)` above stays the canonical
      *  identity; this is how a second provider's slate refreshes the same

@@ -90,7 +90,13 @@ void describe("analyzeSide", () => {
     assert.equal(none - at([{ status: "out", player: "B", position: "G" }]), 150);
     assert.equal(none - at([{ status: "ir", player: "C", position: "QB" }]), 700);
     assert.equal(none - at([{ status: "ir", player: "C2", position: "RB" }]), 0);
-    assert.equal(none - at([{ status: "questionable", player: "D", position: "QB" }]), 250);
+    // Task 084: the quarterback-questionable weight belongs to the starter;
+    // with no starter information a questionable quarterback counts as a player.
+    assert.equal(
+      none - at([{ status: "questionable", player: "D", position: "QB", isStarter: true }]),
+      250,
+    );
+    assert.equal(none - at([{ status: "questionable", player: "D", position: "QB" }]), 50);
     // 2026-10-27, the Eagles: QB on IR (700) + two out (300) + one questionable (50) = 1050,
     // which the old 900 cap swallowed; the new cap lets it through and still binds far above.
     const eagles = [

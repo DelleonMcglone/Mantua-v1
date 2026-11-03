@@ -1491,3 +1491,21 @@ strongest preseason-prior candidate and is re-run when a third season is
 available. Phase 3's CLV and trade simulation report in separate sections
 from accuracy, executable only, with assumptions and a disclaimer; nothing
 in them is or implies an executed trade.
+
+## D-132 — The quarterback injury weight belongs to the starter; unknown starter keeps the weight only for out/doubtful/IR (2026-11-03)
+
+**Context.** Bears at Seahawks: Drew Lock, a backup listed questionable,
+cost Seattle the quarterback-questionable weight (250 bps) because every
+quarterback on the report was treated as the starter. The roster carries
+no starter flag; the provider's season stats carry passing volume for
+quarterbacks who have played.
+
+**Decision (owner, "fix the three pipeline issues").** The starter is the
+team's quarterback with the most passing volume on file; when none has
+any, the answer is unknown. The quarterback weight applies to the starter;
+a known backup counts as an ordinary player; when unknown, an
+out/doubtful/IR quarterback keeps the weight (D-124's case) and a
+questionable one counts as a player. Alongside: the first report date
+carries across note-only changes so D-127's long-standing rule can fire,
+and preseason finals are excluded from every record-derived input
+(events now store the feed's season type). No weight values changed.
