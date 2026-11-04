@@ -60,6 +60,8 @@ export interface CalibrationReport extends SliceReport {
     pending: number;
     voided: number;
     afterKickoff: number;
+    /** Task 089 — outcome rows whose closing reference was captured at or after kickoff and replaced at read time. */
+    closingCapturedAfterKickoff: number;
   };
   hitl: HitlReport;
   readiness: ReadinessReport;
@@ -81,6 +83,7 @@ export function buildCalibrationReport(
       pending: records.filter((r) => r.outcome === null && !r.voided).length,
       voided: records.filter((r) => r.voided).length,
       afterKickoff: records.filter((r) => r.afterKickoff).length,
+      closingCapturedAfterKickoff: records.filter((r) => r.closingCapturedAfterKickoff).length,
     },
     ...slices,
     homeGap: homeGapReport(records),

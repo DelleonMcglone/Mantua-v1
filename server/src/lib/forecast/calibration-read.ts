@@ -9,6 +9,30 @@ import { applyFinals, type ClosingLine, type FinalScore } from "./settle-from-fi
 /** The ledger joined to its outcomes, newest first, bounded. */
 export const READ_LIMIT = 20_000;
 
+/**
+ * Task 089 — the outcome row's closing reference counts only when it was
+ * captured before kickoff. A capture at or after kickoff (the live tick's
+ * 15-minute grace window, before this task) may carry in-game odds, so it
+ * is dropped here and `settleFromFinals` fills the side from the last
+ * pre-kickoff sportsbook observation instead. Pure.
+ */
+export function strictClosing(
+  o: {
+    closingBookBps: number | null;
+    closingPoolBps: number | null;
+    closingCapturedAt: Date | null;
+  } | null,
+  eventStartsAt: Date,
+): { closingBps: number | null; capturedAfterKickoff: boolean } {
+  if (o === null || o.closingCapturedAt === null) {
+    return { closingBps: null, capturedAfterKickoff: false };
+  }
+  if (o.closingCapturedAt.getTime() >= eventStartsAt.getTime()) {
+    return { closingBps: null, capturedAfterKickoff: true };
+  }
+  return { closingBps: o.closingBookBps ?? o.closingPoolBps, capturedAfterKickoff: false };
+}
+
 export async function readScoredRecords(
   db: DB,
   opts: { since?: Date; limit?: number } = {},
@@ -29,6 +53,7 @@ export async function readScoredRecords(
           ? 1
           : 0
         : null;
+    const closing = strictClosing(o, f.eventStartsAt);
     return {
       id: f.id,
       sessionId: f.sessionId,
@@ -41,7 +66,8 @@ export async function readScoredRecords(
       agentBps: f.agentProbabilityBps,
       referenceBookBps: f.referenceBookBps,
       referencePoolBps: f.referencePoolBps,
-      closingBps: o === null ? null : (o.closingBookBps ?? o.closingPoolBps),
+      closingBps: closing.closingBps,
+      closingCapturedAfterKickoff: closing.capturedAfterKickoff,
       liquidityUsdc: f.liquidityUsdc === null ? null : Number(f.liquidityUsdc),
       confidence: f.confidence,
       source: f.source,
@@ -62,33 +88,41 @@ export async function readScoredRecords(
 /**
  * Task 081 — records the market never settled (no minted market) take
  * their outcome from the canonical final and their closing reference from
- * the last sportsbook observation before kickoff. Read-time only; the
- * ledger rows stay as written.
+ * the last sportsbook observation before kickoff. Task 089 — so does any
+ * record whose closing reference is missing, including one dropped by
+ * `strictClosing`. Read-time only; the ledger rows stay as written.
  */
 export async function settleFromFinals(db: DB, records: ScoredRecord[]): Promise<ScoredRecord[]> {
   const open = records.filter((r) => r.outcome === null && !r.voided);
-  const ids = [...new Set(open.map((r) => r.providerEventId))];
-  if (ids.length === 0) return records;
+  const openIds = [...new Set(open.map((r) => r.providerEventId))];
+  const closingIds = [
+    ...new Set(records.filter((r) => r.closingBps === null).map((r) => r.providerEventId)),
+  ];
+  if (openIds.length === 0 && closingIds.length === 0) return records;
   const [finalRows, obsRows] = await Promise.all([
-    db
-      .select({
-        providerEventId: events.providerEventId,
-        status: events.status,
-        homeScore: events.homeScore,
-        awayScore: events.awayScore,
-      })
-      .from(events)
-      .where(and(inArray(events.providerEventId, ids), eq(events.status, "final"))),
-    db
-      .select({
-        providerEventId: marketObservations.providerEventId,
-        homeImpliedBps: marketObservations.homeImpliedBps,
-        hoursToKickoff: marketObservations.hoursToKickoff,
-        observedAt: marketObservations.observedAt,
-      })
-      .from(marketObservations)
-      .where(inArray(marketObservations.providerEventId, ids))
-      .orderBy(desc(marketObservations.observedAt)),
+    openIds.length === 0
+      ? []
+      : db
+          .select({
+            providerEventId: events.providerEventId,
+            status: events.status,
+            homeScore: events.homeScore,
+            awayScore: events.awayScore,
+          })
+          .from(events)
+          .where(and(inArray(events.providerEventId, openIds), eq(events.status, "final"))),
+    closingIds.length === 0
+      ? []
+      : db
+          .select({
+            providerEventId: marketObservations.providerEventId,
+            homeImpliedBps: marketObservations.homeImpliedBps,
+            hoursToKickoff: marketObservations.hoursToKickoff,
+            observedAt: marketObservations.observedAt,
+          })
+          .from(marketObservations)
+          .where(inArray(marketObservations.providerEventId, closingIds))
+          .orderBy(desc(marketObservations.observedAt)),
   ]);
   const finals = new Map<string, FinalScore>();
   for (const f of finalRows) finals.set(f.providerEventId, f);
