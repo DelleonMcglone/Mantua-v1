@@ -2145,14 +2145,15 @@ async function analyzeMarketInner(
               calibratedWeight,
             ),
       calibrationVersion: calibratedWeight === null ? null : calibrationVersion(calibratedWeight),
-      // Task 085 — the team-strength candidates run offline only; a shadow
-      // value appears here when TEAM_STRENGTH_MODEL_ENABLED=1 and the
-      // candidate's inputs are ingested. Never the trade-fair number.
+      // Task 087 (D-134) — with the flag on, Elo runs in shadow mode: its
+      // rows live in the forecast ledger (source shadow_elo, 24 h and 1 h
+      // checkpoints) and are read only by /api/calibration.shadow. They
+      // never appear in the request path and are never the trade-fair number.
       teamStrengthCandidateHomeBps: null,
       teamStrengthStatus:
         env.TEAM_STRENGTH_MODEL_ENABLED === "1"
-          ? "shadow requested but candidate inputs are not ingested — offline only"
-          : "offline only (TEAM_STRENGTH_MODEL_ENABLED unset)",
+          ? "shadow mode (Task 087): Elo rows are written to the forecast ledger at the 24 h and 1 h checkpoints and read only by /api/calibration.shadow; not in this response"
+          : "off (TEAM_STRENGTH_MODEL_ENABLED unset): offline evaluation only",
       tradeFairHomeBps:
         side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
       tradeFairSource: "independent",

@@ -57,7 +57,10 @@ const HOOKS: HookConfig[] = [
   {
     name: "DynamicMarketHook",
     repo: "DelleonMcglone/Mantua-v1",
-    pinnedCommit: "49fbc602569010c34c53505dd9eb427887f67ee9",
+    // Task 091 (2026-11-04): the main commit carrying the Task 076 hook
+    // source deployed 2026-10-10 (#151). The previous pin, 49fbc60, was a
+    // 2026-09-22 docs commit that predated that change.
+    pinnedCommit: "3fcfe93bb88d2f55f16ddb4f2cf7da09834860a9",
     addressEnvVar: "DYNAMIC_MARKET_HOOK_ADDRESS",
     address: envAddress("DYNAMIC_MARKET_HOOK_ADDRESS"),
     chainId: ARC_CHAIN_ID,
