@@ -1,0 +1,92 @@
+# Task 093 — render the forecast scorecard against the live API from a
+# GitHub runner (roadmap P0.4). Manual only. The runner GETs one public
+# JSON endpoint, renders docs/scorecards/<date>-calibration-scorecard.{md,json}
+# with `npm run scorecard` (Task 090), and pushes both files to a fresh
+# branch `scorecard/<date>-<run id>` for a pull request. It reads no
+# database, needs no secret, and touches nothing else.
+name: scorecard
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Calibration report URL"
+        required: false
+        default: "https://www.mantua.ai/api/calibration"
+      from:
+        description: "Optional kickoff window start, YYYY-MM-DD (UTC)"
+        required: false
+        default: ""
+      to:
+        description: "Optional kickoff window end, YYYY-MM-DD (UTC, exclusive)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scorecard
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Probe the report endpoint
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: |
+          code=$(curl -sS -m 60 -o /dev/null -w '%{http_code}' "$SOURCE")
+          echo "GET $SOURCE -> $code"
+          [ "$code" = "200" ]
+
+      - name: Render the scorecard
+        env:
+          SOURCE: ${{ inputs.source }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+        run: |
+          args="source=$SOURCE"
+          [ -n "$FROM" ] && args="$args from=$FROM"
+          [ -n "$TO" ] && args="$args to=$TO"
+          npm run scorecard -w @mantua/server -- $args
+          ls -la docs/scorecards
+
+      - name: Upload the rendered files
+        uses: actions/upload-artifact@v4
+        with:
+          name: scorecard
+          path: docs/scorecards/*-calibration-scorecard.*
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Push to a scorecard branch
+        run: |
+          set -e
+          day=$(date -u +%Y-%m-%d)
+          branch="scorecard/${day}-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docs/scorecards/
+          sha=$(grep -o '| Input SHA-256 | [0-9a-f]*' docs/scorecards/${day}-calibration-scorecard.md | awk '{print $5}')
+          gen=$(grep -o '| Report generated at | [^|]*' docs/scorecards/${day}-calibration-scorecard.md | sed 's/| Report generated at | //')
+          git commit -m "docs(scorecards): scorecard ${day} from ${{ inputs.source }}" \
+            -m "Rendered by the scorecard workflow (run ${{ github.run_id }}). Report generated at ${gen}; input SHA-256 ${sha}. The JSON beside the Markdown is the exact input; re-rendering it reproduces the document byte for byte."
+          git push -u origin "$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "Pushed $branch"
