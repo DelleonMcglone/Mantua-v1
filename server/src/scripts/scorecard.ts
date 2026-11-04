@@ -4,17 +4,28 @@
  *   npm run scorecard -w @mantua/server -- source=<url|file> [out=<path>] [from=YYYY-MM-DD] [to=YYYY-MM-DD]
  *
  * `source` is a `/api/calibration` URL (public, no auth) or a saved JSON
- * file. The raw JSON is written beside the Markdown so the document can be
- * re-rendered byte-for-byte; the Markdown prints the input's SHA-256.
- * Reads nothing but the report; writes nothing but the two files.
+ * file. Without `out`, the files land in the repository's docs/scorecards/
+ * whatever the working directory (Task 095: the npm workspace runs with
+ * server/ as cwd, so a relative default wrote into server/docs/). The raw
+ * JSON is written beside the Markdown so the document can be re-rendered
+ * byte-for-byte; the Markdown prints the input's SHA-256. Reads nothing
+ * but the report; writes nothing but the two files.
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { renderScorecard, type ScorecardInput } from "../lib/forecast/scorecard.ts";
 
 const arg = (k: string, d: string): string =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
+
+/** The repository's docs/scorecards/, wherever the script is run from
+ *  (`npm run … -w @mantua/server` runs with the server workspace as cwd). */
+export const SCORECARDS_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../../docs/scorecards",
+);
 
 async function load(source: string, from: string, to: string): Promise<ScorecardInput> {
   if (/^https?:\/\//.test(source)) {
@@ -34,7 +45,7 @@ async function main(): Promise<void> {
   const to = arg("to", "");
   const now = new Date();
   const day = now.toISOString().slice(0, 10);
-  const out = arg("out", `docs/scorecards/${day}-calibration-scorecard.md`);
+  const out = arg("out", resolve(SCORECARDS_DIR, `${day}-calibration-scorecard.md`));
   const report = await load(source, from, to);
   const md = renderScorecard(report, { source, renderedAt: now });
   mkdirSync(dirname(out), { recursive: true });
