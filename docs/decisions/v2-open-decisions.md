@@ -1644,3 +1644,30 @@ report and the scorecard, printed under its own heading apart from
 forecast accuracy and from the chain-derived ledger's realized P&L. Quote
 age, the opposing pool's quote and external-fill status are recorded as
 gaps, not patched.
+
+## D-139 — External venue prices: Kalshi rejected on its terms; Polymarket conditionally adaptable pending a full reading of its Terms of Use; nothing enters the ledger before that (2026-11-04)
+
+**Context.** Roadmap P1.1 / P1.3 evaluation
+(`docs/audits/2026-11-04-market-data-providers.md`). Both Kalshi and
+Polymarket carry NFL game-winner markets with timestamped quotes and a
+history endpoint, which is the technical fit the roadmap wants for a
+second, tradeable benchmark beside the sportsbook line. Kalshi's
+Developer Agreement v1.1 and Data Terms of Use, read in full, prohibit
+storing or caching API data except for one's own trading, benchmarking,
+sharing with third parties, and any machine-learning use without written
+authorization. Polymarket's Terms of Use (effective 2026-08-11) were seen
+only in excerpts; they bar scraping and redistribution and target
+professional capital-markets entities. PMXT is a unification library
+that changes none of this; SG Tips is aggregate-only; Probalytics is paid
+history with unread terms and a Kalshi half under Kalshi's licence.
+
+**Decision (owner's blanket authorisation, Task 096).** Kalshi: reject
+until written authorization exists. Polymarket: adapt conditionally — the
+owner reads the full Terms of Use and records here whether an internal,
+non-redistributed evaluation ledger built from the documented public
+endpoints is permitted; only then may a one-venue, read-only proof of
+concept (P1.2) write `t24` / `t1` quotes into `market_observations` under
+its own source, flagged, never shown as executable. PMXT and SG Tips:
+reject as dependencies. Probalytics: defer, Polymarket half only. No
+venue quote enters the repository or the database before the position
+above is recorded.
