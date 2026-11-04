@@ -29,11 +29,17 @@ export interface DocsGroup {
 const EXPLORER = `${CHAIN_INFO[ARC_CHAIN_ID].explorerUrl}/address`;
 const USDC_ADDRESS = "0x3600000000000000000000000000000000000000";
 
-/** [contract, role, address] — the deployed market stack (docs/security/hook-deployments.md). */
+/** [contract, role, address] — the deployed market stack (docs/security/hook-deployments.md,
+ *  server/src/lib/v4-contracts.ts). */
 const CONTRACT_ROWS: [string, string, string][] = [
   [
     "Dynamic Market Hook",
-    "Prices every trade and sets the fee",
+    "Prices every trade and sets the fee (markets created from 2026-10-10)",
+    "0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0",
+  ],
+  [
+    "Dynamic Market Hook (previous)",
+    "Markets created before 2026-10-10 keep this hook",
     "0xb23d3EeC2272F3557f6B7BBEA8A9649Cf9c028c0",
   ],
   [

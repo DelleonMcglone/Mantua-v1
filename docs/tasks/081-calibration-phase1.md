@@ -47,6 +47,12 @@ model weight, trading rule or user-facing probability changed.**
   public `games.csv` (closing moneylines, spread, scores, ESPN id); the
   replay pairs every reconstructed game with its closing no-vig line.
 
+> Task 089 (2026-11-04, D-136): a closing reference is pre-kickoff by
+> construction. The live tick never writes a post-kickoff feed line or pool
+> capture as the closing reference, and a stored reference captured at or
+> after kickoff is dropped at read time, replaced by the last pre-kickoff
+> observation, and counted in `/api/calibration.totals.closingCapturedAfterKickoff`.
+
 ## 3. Data coverage and limits (owner asked for these explicitly)
 
 **nflverse `games.csv`** (https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv):

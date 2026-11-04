@@ -14,6 +14,7 @@ export function rec(overrides: Partial<ScoredRecord> & { id: string }): ScoredRe
     referenceBookBps: 6000,
     referencePoolBps: null,
     closingBps: null,
+    closingCapturedAfterKickoff: false,
     liquidityUsdc: 500,
     confidence: "medium",
     source: "research",

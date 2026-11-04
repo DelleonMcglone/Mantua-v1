@@ -47,7 +47,7 @@ interface ShadowExtras {
 }
 export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals"> & {
   shadow: (Omit<ShadowModelReport, keyof ShadowExtras> & ShadowExtras)[];
-  totals: Omit<CalibrationReport["totals"], "shadowRows"> & {
+  totals: Omit<CalibrationReport["totals"], "shadowRows" | "closingCapturedAfterKickoff"> & {
     /** Task 089 field, absent on earlier reports. */
     closingCapturedAfterKickoff?: number;
     /** Absent on reports rendered before this task shipped. */

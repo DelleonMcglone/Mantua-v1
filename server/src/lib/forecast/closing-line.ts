@@ -1,7 +1,8 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { marketPrices, markets } from "../../db/schema/markets.ts";
 import { forecastOutcomes } from "../../db/schema/forecasts.ts";
+import { closingObservation } from "../sports/market-observations.ts";
 
 /**
  * The closing reference: the sportsbook line and the pool price at the
@@ -9,6 +10,13 @@ import { forecastOutcomes } from "../../db/schema/forecasts.ts";
  * be scored. The live tick runs every five minutes around a kickoff
  * (live-tick-gate.ts), so the first observation inside the window below is
  * the closing one; later ticks never overwrite it.
+ *
+ * Task 089 — strict pre-kickoff cutoff. A tick inside the grace window
+ * after kickoff may still write the row (a missed pre-kickoff tick is the
+ * reason the window exists), but never with post-kickoff data: the book
+ * line is the feed's only while the clock is before kickoff, else the last
+ * pre-kickoff sportsbook observation (Task 081); the pool price is the
+ * last capture stamped before kickoff.
  */
 export interface ClosingCandidate {
   providerEventId: string;
@@ -37,12 +45,30 @@ export function closingCandidates(
   );
 }
 
-/** The home side's pool price in bps for one market, from its latest capture. */
-async function latestPoolBps(db: DB, marketId: string): Promise<number | null> {
+/**
+ * Pure: the home side's closing book line for one candidate. Before
+ * kickoff it is the feed's line at this tick; at or after kickoff the feed
+ * may already carry in-game odds, so only a pre-kickoff observation counts.
+ */
+export function closingBookFor(
+  c: ClosingCandidate,
+  nowMs: number,
+  lastPreKickoffObservationBps: number | null,
+): number | null {
+  if (nowMs < c.startsAt * 1000) return c.homeWinProbabilityBps;
+  return lastPreKickoffObservationBps;
+}
+
+/** The home side's pool price in bps for one market: its latest capture stamped before kickoff. */
+async function latestPoolBpsBefore(
+  db: DB,
+  marketId: string,
+  kickoff: Date,
+): Promise<number | null> {
   const rows = await db
     .select({ p: marketPrices.impliedProbability })
     .from(marketPrices)
-    .where(eq(marketPrices.marketId, marketId))
+    .where(and(eq(marketPrices.marketId, marketId), lt(marketPrices.capturedAt, kickoff)))
     .orderBy(desc(marketPrices.capturedAt))
     .limit(1);
   const first = rows.at(0);
@@ -68,23 +94,24 @@ export async function captureClosingLines(
   for (const m of rows) {
     const c = m.providerEventId === null ? undefined : byEvent.get(m.providerEventId);
     if (!c || m.providerEventId === null) continue;
+    const kickoff = new Date(c.startsAt * 1000);
     // The pool price is read on the home market; the outcome row is per
     // market, so the away market carries the complement.
     const home = rows.find((r) => r.providerEventId === m.providerEventId && r.outcomeIndex === 0);
-    const homePool = home ? await latestPoolBps(db, home.marketId) : null;
+    const homePool = home ? await latestPoolBpsBefore(db, home.marketId, kickoff) : null;
     const pool = homePool === null ? null : m.outcomeIndex === 0 ? homePool : 10_000 - homePool;
-    const book =
-      c.homeWinProbabilityBps === null
+    const preKickoff =
+      now.getTime() < kickoff.getTime()
         ? null
-        : m.outcomeIndex === 0
-          ? c.homeWinProbabilityBps
-          : 10_000 - c.homeWinProbabilityBps;
+        : ((await closingObservation(db, m.providerEventId))?.homeImpliedBps ?? null);
+    const homeBook = closingBookFor(c, now.getTime(), preKickoff);
+    const book = homeBook === null ? null : m.outcomeIndex === 0 ? homeBook : 10_000 - homeBook;
     await db
       .insert(forecastOutcomes)
       .values({
         marketId: m.marketId,
         providerEventId: m.providerEventId,
-        eventStartsAt: new Date(c.startsAt * 1000),
+        eventStartsAt: kickoff,
         closingBookBps: book,
         closingPoolBps: pool,
         closingCapturedAt: now,

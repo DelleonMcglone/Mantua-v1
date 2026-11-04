@@ -123,7 +123,11 @@ void describe("scorecard (Task 090, roadmap P0.4)", () => {
     // so neither pair is aligned and the report says so.
     assert.ok(!ls.some((l) => l.includes("no time-alignment data")));
     assert.ok(ls.some((l) => l.includes("only 0 of 2 pairs sit inside the alignment window")));
-    assert.ok(ls.some((l) => l.includes("predates Task 089")));
+    assert.ok(ls.some((l) => l.includes("0 post-kickoff captures were replaced")));
+    const { closingCapturedAfterKickoff: _k, ...totalsPre089 } = report.totals;
+    assert.ok(
+      limitations({ ...report, totals: totalsPre089 }).some((l) => l.includes("predates Task 089")),
+    );
     // A report rendered before Task 088 has no alignment fields: say so.
     const pre088: ScorecardInput = {
       ...report,
