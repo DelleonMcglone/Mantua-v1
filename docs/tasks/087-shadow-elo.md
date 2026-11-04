@@ -57,6 +57,10 @@ declared windows (t24 ± 6 h, t1 ± 2 h, `shadow-alignment.ts`), and
 `promotionAligned`: the same criteria judged on the equal-information
 pairs only. The best-available block above is unchanged.
 
+Task 090 (2026-11-04, D-137): the legacy sections of the same report
+(`all`, slices, `homeGap`, `clv`, `tradeSimulation`, `hitl`, `readiness`)
+read non-shadow rows only; `totals.shadowRows` counts the shadow rows.
+
 ## 4. Market disagreement analysis
 
 The same report buckets paired games by |shadow − closing| and shows how

@@ -40,7 +40,7 @@ event_starts_at` and flags the record; `settleFromFinals` then fills the
       the feed has none); at or after kickoff → the pre-kickoff observation
       or null; the post-kickoff feed line is never returned.
 - [x] `latestPoolBpsBefore` reads only captures with `captured_at <
-  kickoff`.
+kickoff`.
 - [x] `strictClosing` (pure): before kickoff → book, else pool; at/after →
       null and `capturedAfterKickoff: true`; no row or no capture time →
       null, not flagged.
