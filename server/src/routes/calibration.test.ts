@@ -13,19 +13,21 @@ void describe("buildCalibrationReport", () => {
         rec({ id: "d", afterKickoff: true }),
         rec({ id: "e", action: "proposed" }),
         rec({ id: "e-fill", providerEventId: "e", action: "filled" }),
+        rec({ id: "f", closingCapturedAfterKickoff: true }),
       ],
       123,
     );
     assert.equal(r.generatedAt, 123);
     assert.deepEqual(r.totals, {
-      records: 6,
-      views: 5,
-      scoreable: 3,
+      records: 7,
+      views: 6,
+      scoreable: 4,
       pending: 1,
       voided: 1,
       afterKickoff: 1,
+      closingCapturedAfterKickoff: 1,
     });
-    assert.equal(r.all.n, 2, "a and e — b, c are unsettled and d is after kickoff");
+    assert.equal(r.all.n, 3, "a, e and f — b, c are unsettled and d is after kickoff");
     assert.equal(r.tradesOnly.n, 1);
     assert.equal(r.hitl.proposals, 1);
     assert.equal(r.hitl.approved, 1);

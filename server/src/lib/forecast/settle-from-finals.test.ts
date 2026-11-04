@@ -53,6 +53,26 @@ void describe("applyFinals", () => {
     assert.equal(out[3]?.outcome, null); // no final on file
   });
 
+  void it("a settled record whose post-kickoff closing was dropped takes the last pre-kickoff observation (Task 089)", () => {
+    const out = applyFinals(
+      [
+        rec({
+          id: "f",
+          providerEventId: "g1",
+          outcomeIndex: 0,
+          outcome: 1,
+          closingBps: null,
+          closingCapturedAfterKickoff: true,
+        }),
+      ],
+      finals,
+      closings,
+    );
+    assert.equal(out[0]?.outcome, 1);
+    assert.equal(out[0]?.closingBps, 5930);
+    assert.equal(out[0]?.closingCapturedAfterKickoff, true);
+  });
+
   void it("the closing line flips to the away perspective", () => {
     const out = applyFinals(
       [rec({ id: "e", providerEventId: "g1", outcomeIndex: 1, outcome: null, closingBps: null })],

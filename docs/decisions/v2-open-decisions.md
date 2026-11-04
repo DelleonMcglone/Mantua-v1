@@ -1556,3 +1556,26 @@ error no worse. Promotion is a separate decision taken only when every
 criterion holds; the thresholds are not changed after seeing results. The
 Task 086 leakage sentinel is a positive control, not a proof; lineage is
 the two timestamped inputs the snapshot records.
+
+## D-136 — A closing reference is pre-kickoff by construction: written only from pre-kickoff data, and dropped at read time when it was not (2026-11-04)
+
+**Context.** `captureClosingLines` writes each market's closing book line
+and pool price at the first live tick inside a window of five minutes
+before to fifteen minutes after kickoff (the grace window exists so a
+missed pre-kickoff tick still captures a reference). Inside the
+post-kickoff part of the window it recorded the feed's line at that tick,
+which on ESPN can already be an in-game line, and the pool's latest
+capture, which could also be post-kickoff. The P0 readiness assessment
+(P0.3-12) flagged this as look-ahead in closing-line value and in the
+shadow report's disagreement bands; `closing_captured_at` made the rows
+identifiable.
+
+**Decision (owner, Task 089).** The grace window stays, the data does not:
+at or after kickoff the book line is the last pre-kickoff sportsbook
+observation or nothing, never the feed's current line, and the pool price
+is the last capture stamped before kickoff. At read time any stored
+closing reference captured at or after kickoff is dropped, the record is
+flagged, the side is filled from the last pre-kickoff observation (the
+Task 081 rule for market-less games), and the calibration report's totals
+count the affected rows. Ledger rows are not rewritten; the cutoff is
+enforced at both ends so history and future obey the same rule.

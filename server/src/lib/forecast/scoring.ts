@@ -17,8 +17,13 @@ export interface ScoredRecord {
   agentBps: number;
   referenceBookBps: number | null;
   referencePoolBps: number | null;
-  /** The side's closing reference (book, else pool), from the outcome row. */
+  /** The side's closing reference (book, else pool), from the outcome row —
+   *  only when it was captured before kickoff; else from the last pre-kickoff
+   *  sportsbook observation at read time (Task 089). */
   closingBps: number | null;
+  /** Task 089 — the outcome row's closing reference was captured at or after
+   *  kickoff and was dropped from scoring. */
+  closingCapturedAfterKickoff: boolean;
   liquidityUsdc: number | null;
   confidence: string | null;
   source: string;
