@@ -1622,3 +1622,25 @@ rows; the shadow section reads all rows and pairs them as before;
 separate sections and never combines them. The edge qualifier's
 calibration count was already filtered by legacy model version and is
 unchanged.
+
+## D-138 — The historical trade simulation prices fills on the pool's own curve, with the hook's fee on the gross input; forecast accuracy, simulated returns and realized P&L stay separate (2026-11-04)
+
+**Context.** Roadmap P1.4. The Task 083 simulator charged slippage as a
+flat 0.5 × stake / depth in probability points and subtracted a fee
+fraction from the probability gap. Mantua's market pools are full-range
+constant-product positions whose value depth is 2·L·√p, so a buy of net
+USDC n fills at an average price p·(1 + 2n/D); the hook takes
+rate × (1 − p) of the gross input first (D-105). The flat charge
+understated impact by half at p = 0.5 and by two thirds at p = 0.75
+(`docs/audits/2026-11-04-trade-simulator-audit.md`).
+
+**Decision (owner's blanket authorisation, Task 094).** The simulation
+fills on the curve, applies the ceiling fee on the gross input at the
+pre-trade price, and measures the edge against the all-in cost per
+contract; the fill model is named in the assumptions
+(`constant-product-full-range-v1`) so a later change is visible as one.
+It stays a simulation: never executed, read only by the calibration
+report and the scorecard, printed under its own heading apart from
+forecast accuracy and from the chain-derived ledger's realized P&L. Quote
+age, the opposing pool's quote and external-fill status are recorded as
+gaps, not patched.

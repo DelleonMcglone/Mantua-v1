@@ -307,7 +307,7 @@ function simulationSection(r: ScorecardInput): string {
       [
         [
           "Assumptions",
-          `stake ${usd(a.stakeUsdc)}, fee ${String(a.feeRateBps)} bps × (1 − p), edge ≥ ${String(a.edgeThresholdBps)} bps, slippage factor ${String(a.slippageFactor)}, min depth ${usd(a.minLiquidityUsdc)}`,
+          `stake ${usd(a.stakeUsdc)}, fee ${String(a.feeRateBps)} bps × (1 − p) on the gross input, edge ≥ ${String(a.edgeThresholdBps)} bps over the all-in cost, fill ${a.fillModel}, min depth ${usd(a.minLiquidityUsdc)}`,
         ],
         ["Candidates", int(s.candidates)],
         [

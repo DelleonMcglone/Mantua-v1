@@ -20,6 +20,9 @@ unchanged.
   reference was a Mantua pool price; the sportsbook line is a reference
   nobody could trade at, and the report splits the two. Skips are counted
   by reason (no reference, no closing, no selection).
+
+  > Task 094 (2026-11-04, D-138): the fill is now priced on the pool's constant-product curve with the fee on the gross input; see `docs/audits/2026-11-04-trade-simulator-audit.md`.
+
 - **Trade simulation** (`lib/forecast/trade-sim.ts`, `tradeSimulation` in
   the report): executable pool quotes only, depth ≥ 500 USDC, flat 25 USDC
   stake, hook fee rate 70 bps shaped by (1 − p) as `market-fee.ts` does,
