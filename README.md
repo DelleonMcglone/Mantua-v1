@@ -28,14 +28,18 @@ From a single natural-language prompt you can:
   withdrawals and positions, walks through troubleshooting, and hands off to a person.
 
 > **Status: live at [mantua.ai](https://mantua.ai) on Arc Mainnet (5042).** The app (markets,
-> agent, portfolio, analytics) runs against Arc Mainnet. **Mantua's own contracts (the Dynamic
-> Market Hook, the market factory/resolver, and the agent-commerce escrow) are awaiting their
-> Arc Mainnet deployment**; until they are deployed, hook-gated market pools and on-chain
-> market minting stay dark and the app degrades gracefully (addresses are env-driven, `null`
-> by default). There is no separate landing page: `/` is the board for every visitor.
-> [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md) tracks the build plan and
-> [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md) tracks the
-> deployment checklist.
+> agent, portfolio, analytics) runs against Arc Mainnet. **Mantua's own contracts are deployed
+> there**: the market stack (PoolManager, MarketStateRegistry, MarketFactory, Resolver, periphery)
+> on 2026-09-30, the Dynamic Market Hook redeployed for the amended fee model on 2026-10-10
+> (task 076), and the agent-commerce escrow on 2026-10-01 — see [_Deployed contracts_](#deployed-contracts).
+> What stays configuration-gated: on-chain market creation, the registry keeper and settlement
+> run only where the operator's signing key (`MARKET_SIGNER_PRIVATE_KEY`) is set; agent wallets
+> and gas sponsorship need the Circle credentials; the escrow is read from
+> `AGENTIC_COMMERCE_ADDRESS`. Without them the app degrades gracefully (markets are planned, not
+> minted; settlement reports a dry run). There is no separate landing page: `/` is the board for
+> every visitor. [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md) tracks the build plan and
+> [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md) attests the hook
+> deployment.
 
 ## Network
 
@@ -246,8 +250,10 @@ Fireblocks, Copper, and others): recorded, never integrated. Full spec:
 ### Uniswap v4
 
 - **The Dynamic Market Hook**: Mantua's one hook, deployed at a mined CREATE2 address, carried
-  by every market's YES/USDC pool. Arc Mainnet deployment is pending (address env-driven,
-  `null` until deployed). Source: [`contracts/src/hooks/dynamic-market/`](contracts/src/hooks/dynamic-market).
+  by every market's YES/USDC pool. Live on Arc Mainnet at `0x5E9a…28c0` since 2026-10-10 (task
+  076; markets created before that keep their pool key on the 2026-09-30 hook `0xb23d…28c0`);
+  the address is pinned per chain in `v4-contracts.ts`. Source:
+  [`contracts/src/hooks/dynamic-market/`](contracts/src/hooks/dynamic-market).
 - **v4 periphery**: Arc has no canonical Uniswap v4 stack; the market periphery is Mantua's own (PoolManager, PositionManager,
   StateView, V4Quoter) plus the market pool's own periphery (its swap and liquidity routers,
   lens, and quoter), recorded per chain in `markets-contracts.ts`.
