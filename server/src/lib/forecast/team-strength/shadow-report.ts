@@ -4,15 +4,26 @@
  * of the same game (home perspective), scored on settled games, with
  * favourite-band calibration, the disagreement-vs-closing check, and the
  * predeclared promotion criteria's status. Pure.
+ *
+ * Task 088 — each pair also carries when the two views were formed; the
+ * criteria are judged twice, on every pair (best available) and on the
+ * pairs formed inside the declared alignment window (equal information).
  */
 
 import { homeViews, type HomeView } from "../home-gap.ts";
 import type { ScoredRecord } from "../scoring.ts";
 import {
-  PROMOTION_CRITERIA,
-  type CriterionStatus,
+  evaluatePromotion,
+  type PromotionEvidence,
   type PromotionStatus,
 } from "./promotion-criteria.ts";
+import {
+  ALIGNMENT_WINDOWS_VERSION,
+  alignmentSummary,
+  gapHoursBetween,
+  isAligned,
+  type AlignmentLine,
+} from "./shadow-alignment.ts";
 
 export const SHADOW_SOURCES: ReadonlySet<string> = new Set(["shadow_elo"]);
 
@@ -25,12 +36,23 @@ export interface PairedGame {
   bookBps: number | null;
   closingBps: number | null;
   homeWon: 0 | 1;
+  shadowCreatedAt: Date;
+  legacyCreatedAt: Date;
+  /** shadow − legacy, hours; positive = the legacy view is the older one. */
+  gapHours: number;
 }
 
 export interface ScoreLine {
   n: number;
   brier: number | null;
   logLoss: number | null;
+}
+
+interface Subgroup {
+  name: string;
+  n: number;
+  shadowBrier: number | null;
+  legacyBrier: number | null;
 }
 
 export interface ShadowModelReport {
@@ -52,7 +74,7 @@ export interface ShadowModelReport {
     shadow: number | null;
     legacy: number | null;
   }[];
-  subgroups: { name: string; n: number; shadowBrier: number | null; legacyBrier: number | null }[];
+  subgroups: Subgroup[];
   disagreement: {
     band: string;
     n: number;
@@ -60,7 +82,14 @@ export interface ShadowModelReport {
     shadowBrier: number | null;
     closingBrier: number | null;
   }[];
+  /** Criteria on every pair — the legacy view may predate the shadow row by days. */
   promotion: PromotionStatus;
+  /** Task 088 — gap distribution per checkpoint and how many pairs sit inside the window. */
+  alignmentVersion: string;
+  alignment: AlignmentLine[];
+  pairedAligned: number;
+  /** Criteria on the aligned pairs only — the equal-information comparison. */
+  promotionAligned: PromotionStatus;
 }
 
 const EPS = 1e-6;
@@ -125,23 +154,44 @@ export function pairShadow(records: readonly ScoredRecord[], modelVersion: strin
         : s.referenceBookBps,
       closingBps: s.closingBps === null ? null : flip ? 10_000 - s.closingBps : s.closingBps,
       homeWon: flip ? (s.outcome === 1 ? 0 : 1) : s.outcome,
+      shadowCreatedAt: s.createdAt,
+      legacyCreatedAt: l.createdAt,
+      gapHours: gapHoursBetween(s.createdAt, l.createdAt),
     });
   }
   return out.sort((a, b) => a.eventStartsAt.getTime() - b.eventStartsAt.getTime());
 }
 
-export function shadowModelReport(
-  records: readonly ScoredRecord[],
-  modelVersion: string,
-): ShadowModelReport {
-  const rows = records.filter((r) => r.source === "shadow_elo" && r.modelVersion === modelVersion);
-  const settled = rows.filter((r) => r.outcome !== null && !r.voided && !r.afterKickoff);
-  const paired = pairShadow(records, modelVersion);
-  const byCheckpoint: Record<string, number> = {};
-  for (const r of rows) {
-    const k = r.checkpoint ?? "unknown";
-    byCheckpoint[k] = (byCheckpoint[k] ?? 0) + 1;
+/** Mean |predicted − observed| across 10-point probability bins, bps. */
+function calibrationError(paired: readonly PairedGame[], f: (g: PairedGame) => number) {
+  const bins = new Map<number, { p: number; y: number; n: number }>();
+  for (const g of paired) {
+    const i = Math.min(9, Math.floor(f(g) / 1000));
+    const b = bins.get(i) ?? { p: 0, y: 0, n: 0 };
+    b.p += f(g);
+    b.y += g.homeWon * 10_000;
+    b.n += 1;
+    bins.set(i, b);
   }
+  let tot = 0;
+  let err = 0;
+  for (const b of bins.values()) {
+    tot += b.n;
+    err += b.n * Math.abs(b.p / b.n - b.y / b.n);
+  }
+  return tot ? err / tot : null;
+}
+
+interface PairScores {
+  shadow: ScoreLine;
+  legacy: ScoreLine;
+  book: ScoreLine;
+  subgroups: Subgroup[];
+  evidence: PromotionEvidence;
+}
+
+/** Everything the criteria need, measured on one set of pairs. */
+function scorePairs(paired: readonly PairedGame[]): PairScores {
   const S = score(paired.map((g) => ({ p: g.shadowBps / 10_000, y: g.homeWon })));
   const L = score(paired.map((g) => ({ p: g.legacyBps / 10_000, y: g.homeWon })));
   const withBook = paired.filter((g): g is PairedGame & { bookBps: number } => g.bookBps !== null);
@@ -149,32 +199,7 @@ export function shadowModelReport(
   const diffs = paired.map(
     (g) => (g.shadowBps / 10_000 - g.homeWon) ** 2 - (g.legacyBps / 10_000 - g.homeWon) ** 2,
   );
-  const d = mean(diffs);
-  const ci = bootstrap(diffs);
-
-  const bands: [number, number][] = [
-    [0, 3500],
-    [3500, 4500],
-    [4500, 5500],
-    [5500, 6500],
-    [6500, 7500],
-    [7500, 10_001],
-  ];
-  const favouriteBands = bands
-    .map(([lo, hi]) => {
-      const xs = withBook.filter((g) => g.bookBps >= lo && g.bookBps < hi);
-      return {
-        band: `${String(lo / 100)}–${String(Math.min(100, hi / 100))}%`,
-        n: xs.length,
-        won: mean(xs.map((g) => g.homeWon)),
-        book: mean(xs.map((g) => g.bookBps / 10_000)),
-        shadow: mean(xs.map((g) => g.shadowBps / 10_000)),
-        legacy: mean(xs.map((g) => g.legacyBps / 10_000)),
-      };
-    })
-    .filter((b) => b.n > 0);
-
-  const sub = (name: string, xs: PairedGame[]) => ({
+  const sub = (name: string, xs: PairedGame[]): Subgroup => ({
     name,
     n: xs.length,
     shadowBrier: score(xs.map((g) => ({ p: g.shadowBps / 10_000, y: g.homeWon }))).brier,
@@ -190,117 +215,104 @@ export function shadowModelReport(
       withBook.filter((g) => g.bookBps < 5000),
     ),
   ];
+  return {
+    shadow: S,
+    legacy: L,
+    book: B,
+    subgroups,
+    evidence: {
+      paired: paired.length,
+      pairedBrierDiff: mean(diffs),
+      pairedBrierCi95: bootstrap(diffs),
+      shadowLogLoss: S.logLoss,
+      legacyLogLoss: L.logLoss,
+      subgroups,
+      shadowCalibrationError: calibrationError(paired, (g) => g.shadowBps),
+      legacyCalibrationError: calibrationError(paired, (g) => g.legacyBps),
+    },
+  };
+}
+
+const FAVOURITE_BANDS: [number, number][] = [
+  [0, 3500],
+  [3500, 4500],
+  [4500, 5500],
+  [5500, 6500],
+  [6500, 7500],
+  [7500, 10_001],
+];
+const GAP_BANDS: [number, number][] = [
+  [0, 500],
+  [500, 1000],
+  [1000, 2000],
+  [2000, 10_001],
+];
+
+export function shadowModelReport(
+  records: readonly ScoredRecord[],
+  modelVersion: string,
+): ShadowModelReport {
+  const rows = records.filter((r) => r.source === "shadow_elo" && r.modelVersion === modelVersion);
+  const settled = rows.filter((r) => r.outcome !== null && !r.voided && !r.afterKickoff);
+  const paired = pairShadow(records, modelVersion);
+  const byCheckpoint: Record<string, number> = {};
+  for (const r of rows) {
+    const k = r.checkpoint ?? "unknown";
+    byCheckpoint[k] = (byCheckpoint[k] ?? 0) + 1;
+  }
+  const all = scorePairs(paired);
+  const withBook = paired.filter((g): g is PairedGame & { bookBps: number } => g.bookBps !== null);
+  const favouriteBands = FAVOURITE_BANDS.map(([lo, hi]) => {
+    const xs = withBook.filter((g) => g.bookBps >= lo && g.bookBps < hi);
+    return {
+      band: `${String(lo / 100)}–${String(Math.min(100, hi / 100))}%`,
+      n: xs.length,
+      won: mean(xs.map((g) => g.homeWon)),
+      book: mean(xs.map((g) => g.bookBps / 10_000)),
+      shadow: mean(xs.map((g) => g.shadowBps / 10_000)),
+      legacy: mean(xs.map((g) => g.legacyBps / 10_000)),
+    };
+  }).filter((b) => b.n > 0);
 
   const withClose = paired.filter(
     (g): g is PairedGame & { closingBps: number } => g.closingBps !== null,
   );
-  const gapBands: [number, number][] = [
-    [0, 500],
-    [500, 1000],
-    [1000, 2000],
-    [2000, 10_001],
-  ];
-  const disagreement = gapBands
-    .map(([lo, hi]) => {
-      const xs = withClose.filter(
-        (g) =>
-          Math.abs(g.shadowBps - g.closingBps) >= lo && Math.abs(g.shadowBps - g.closingBps) < hi,
-      );
-      return {
-        band: `${String(lo / 100)}–${String(Math.min(100, hi / 100))} pts`,
-        n: xs.length,
-        shadowSideWon: xs.filter((g) =>
-          g.shadowBps > g.closingBps ? g.homeWon === 1 : g.homeWon === 0,
-        ).length,
-        shadowBrier: score(xs.map((g) => ({ p: g.shadowBps / 10_000, y: g.homeWon }))).brier,
-        closingBrier: score(xs.map((g) => ({ p: g.closingBps / 10_000, y: g.homeWon }))).brier,
-      };
-    })
-    .filter((b) => b.n > 0);
+  const disagreement = GAP_BANDS.map(([lo, hi]) => {
+    const xs = withClose.filter(
+      (g) =>
+        Math.abs(g.shadowBps - g.closingBps) >= lo && Math.abs(g.shadowBps - g.closingBps) < hi,
+    );
+    return {
+      band: `${String(lo / 100)}–${String(Math.min(100, hi / 100))} pts`,
+      n: xs.length,
+      shadowSideWon: xs.filter((g) =>
+        g.shadowBps > g.closingBps ? g.homeWon === 1 : g.homeWon === 0,
+      ).length,
+      shadowBrier: score(xs.map((g) => ({ p: g.shadowBps / 10_000, y: g.homeWon }))).brier,
+      closingBrier: score(xs.map((g) => ({ p: g.closingBps / 10_000, y: g.homeWon }))).brier,
+    };
+  }).filter((b) => b.n > 0);
 
-  const C = PROMOTION_CRITERIA;
-  const calErr = (f: (g: PairedGame) => number) => {
-    const bins = new Map<number, { p: number; y: number; n: number }>();
-    for (const g of paired) {
-      const i = Math.min(9, Math.floor(f(g) / 1000));
-      const b = bins.get(i) ?? { p: 0, y: 0, n: 0 };
-      b.p += f(g);
-      b.y += g.homeWon * 10_000;
-      b.n += 1;
-      bins.set(i, b);
-    }
-    let tot = 0;
-    let err = 0;
-    for (const b of bins.values()) {
-      tot += b.n;
-      err += b.n * Math.abs(b.p / b.n - b.y / b.n);
-    }
-    return tot ? err / tot : null;
-  };
-  const shadowCal = calErr((g) => g.shadowBps);
-  const legacyCal = calErr((g) => g.legacyBps);
-  const worstSub = subgroups
-    .filter((s) => s.n >= C.minSubgroupGames && s.shadowBrier !== null && s.legacyBrier !== null)
-    .map((s) => (s.shadowBrier as number) - (s.legacyBrier as number));
-  const criteria: CriterionStatus[] = [
-    {
-      name: "paired settled games",
-      required: `≥ ${String(C.minPairedGames)}`,
-      observed: String(paired.length),
-      met: paired.length >= C.minPairedGames,
-    },
-    {
-      name: "Brier improvement (legacy − shadow)",
-      required: `≥ ${String(C.minBrierImprovement)}`,
-      observed: d === null ? "—" : (-d).toFixed(4),
-      met: d === null ? null : -d >= C.minBrierImprovement,
-    },
-    {
-      name: "95% interval of paired difference excludes zero",
-      required: "yes",
-      observed: ci ? `[${ci[0].toFixed(4)}, ${ci[1].toFixed(4)}]` : "—",
-      met: ci ? ci[1] < 0 : null,
-    },
-    {
-      name: "log loss no worse",
-      required: `shadow − legacy ≤ ${String(C.maxLogLossRegression)}`,
-      observed: S.logLoss !== null && L.logLoss !== null ? (S.logLoss - L.logLoss).toFixed(4) : "—",
-      met:
-        S.logLoss !== null && L.logLoss !== null
-          ? S.logLoss - L.logLoss <= C.maxLogLossRegression
-          : null,
-    },
-    {
-      name: "no subgroup worse than legacy",
-      required: `max regression ≤ ${String(C.maxSubgroupRegression)} (n ≥ ${String(C.minSubgroupGames)})`,
-      observed: worstSub.length ? Math.max(...worstSub).toFixed(4) : "no subgroup large enough",
-      met: worstSub.length ? Math.max(...worstSub) <= C.maxSubgroupRegression : null,
-    },
-    {
-      name: "calibration error no worse",
-      required: "shadow ≤ legacy",
-      observed:
-        shadowCal !== null && legacyCal !== null
-          ? `${(shadowCal / 100).toFixed(1)} vs ${(legacyCal / 100).toFixed(1)} pts`
-          : "—",
-      met: shadowCal !== null && legacyCal !== null ? shadowCal <= legacyCal : null,
-    },
-  ];
+  const aligned = paired.filter(isAligned);
   return {
     modelVersion,
     rows: rows.length,
     settled: settled.length,
     paired: paired.length,
     byCheckpoint,
-    shadow: S,
-    legacy: L,
-    book: B,
-    pairedBrierDiff: d,
-    pairedBrierCi95: ci,
+    shadow: all.shadow,
+    legacy: all.legacy,
+    book: all.book,
+    pairedBrierDiff: all.evidence.pairedBrierDiff,
+    pairedBrierCi95: all.evidence.pairedBrierCi95,
     favouriteBands,
-    subgroups,
+    subgroups: all.subgroups,
     disagreement,
-    promotion: { version: C.version, allMet: criteria.every((c) => c.met === true), criteria },
+    promotion: evaluatePromotion(all.evidence),
+    alignmentVersion: ALIGNMENT_WINDOWS_VERSION,
+    alignment: alignmentSummary(paired),
+    pairedAligned: aligned.length,
+    promotionAligned: evaluatePromotion(scorePairs(aligned).evidence),
   };
 }
 

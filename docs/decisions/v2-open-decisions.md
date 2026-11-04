@@ -1557,6 +1557,31 @@ criterion holds; the thresholds are not changed after seeing results. The
 Task 086 leakage sentinel is a positive control, not a proof; lineage is
 the two timestamped inputs the snapshot records.
 
+## D-135 — The shadow report judges promotion twice: on every pair and on equal-information pairs; alignment windows declared before the sample (2026-11-04)
+
+**Context.** The P0 readiness assessment (`docs/audits/2026-11-04-p0-readiness-assessment.md`)
+and the pairing investigation (`docs/audits/2026-11-04-forecast-pairing-investigation.md`)
+found that legacy forecast rows are written only on demand (page, analyst,
+agent scan, proposal), never on a schedule, while shadow Elo rows land at
+fixed checkpoints; that the pairing compares views formed at different
+times; and that the estimators' inputs move differently through the week
+(injuries and records for legacy, nothing for Elo between finals), so a
+stale legacy view is a comparison under unequal information, biased one
+way. Separately, the gate's "95% interval excludes zero" at n = 120 needs
+an observed improvement of ≈ 0.0166 (per-game SD ≈ 0.093 from Tasks
+085/086), three times criterion 2's 0.005.
+
+**Decision (owner).** Approve Step 0 only: the report measures alignment
+and judges the predeclared criteria a second time on aligned pairs. The
+windows — t24 ± 6 h, t1 ± 2 h, either direction — are declared now, while
+no paired game has settled, under `ALIGNMENT_WINDOWS_VERSION
+2026-11-04.1`. The existing best-available block stays; both blocks run
+through one `evaluatePromotion`. No ledger writes change. Step 1 (a
+scheduled legacy checkpoint row, kept out of the edge qualifier's
+calibration count and autonomy readiness) waits for the first game week's
+alignment read. The §5.4 choice on the gate's own criteria is still open
+and must be taken, versioned, before the first paired game settles.
+
 ## D-136 — A closing reference is pre-kickoff by construction: written only from pre-kickoff data, and dropped at read time when it was not (2026-11-04)
 
 **Context.** `captureClosingLines` writes each market's closing book line

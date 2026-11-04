@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { rec } from "../fixture.ts";
 import { PROMOTION_CRITERIA } from "./promotion-criteria.ts";
+import { ALIGNMENT_WINDOWS_VERSION } from "./shadow-alignment.ts";
 import { pairShadow, shadowModelReport, shadowReport } from "./shadow-report.ts";
 
 const V = "elo-shadow-test";
@@ -178,5 +179,109 @@ void describe("shadow report (Task 087, D-134)", () => {
       [V],
     );
     assert.deepEqual(shadowReport([rec({ id: "x", source: "page" })]), []);
+  });
+});
+
+/** Task 088 — the fixture above plus one aligned game and one stale-legacy game. */
+const alignedRecords = [
+  ...records,
+  // g6: legacy view 90 minutes before the t1 row — inside the 2 h window.
+  rec({
+    id: "g6-legacy",
+    providerEventId: "g6",
+    source: "analyst",
+    agentBps: 6000,
+    referenceBookBps: 6200,
+    outcome: 1,
+    eventStartsAt: kick(8),
+    createdAt: t("2026-11-08T16:00:00Z"),
+  }),
+  rec({
+    id: "g6-s1",
+    providerEventId: "g6",
+    source: "shadow_elo",
+    modelVersion: V,
+    checkpoint: "t1",
+    agentBps: 6300,
+    referenceBookBps: 6200,
+    outcome: 1,
+    eventStartsAt: kick(8),
+    createdAt: t("2026-11-08T17:30:00Z"),
+  }),
+  // g7: a t24 row only, and a legacy view 30 h earlier — paired, never aligned.
+  rec({
+    id: "g7-legacy",
+    providerEventId: "g7",
+    source: "page",
+    agentBps: 4500,
+    referenceBookBps: 4000,
+    outcome: 0,
+    eventStartsAt: kick(9),
+    createdAt: t("2026-11-07T12:30:00Z"),
+  }),
+  rec({
+    id: "g7-s24",
+    providerEventId: "g7",
+    source: "shadow_elo",
+    modelVersion: V,
+    checkpoint: "t24",
+    agentBps: 4200,
+    referenceBookBps: 4000,
+    outcome: 0,
+    eventStartsAt: kick(9),
+    createdAt: t("2026-11-08T18:30:00Z"),
+  }),
+];
+
+void describe("shadow report — equal-information pairing (Task 088)", () => {
+  void it("every pair carries both timestamps and the gap in hours (shadow − legacy)", () => {
+    const by = new Map(pairShadow(alignedRecords, V).map((p) => [p.providerEventId, p]));
+    assert.equal(by.get("g1")?.gapHours, 7.5);
+    assert.equal(by.get("g6")?.gapHours, 1.5);
+    assert.equal(by.get("g7")?.gapHours, 30);
+    assert.equal(by.get("g6")?.legacyCreatedAt.toISOString(), "2026-11-08T16:00:00.000Z");
+    assert.equal(by.get("g6")?.shadowCreatedAt.toISOString(), "2026-11-08T17:30:00.000Z");
+  });
+
+  void it("a stale legacy view stays in the best-available pairing and leaves the aligned one", () => {
+    const r = shadowModelReport(alignedRecords, V);
+    assert.equal(r.paired, 5);
+    assert.equal(r.promotion.criteria[0]?.observed, "5");
+    assert.equal(r.alignmentVersion, ALIGNMENT_WINDOWS_VERSION);
+    assert.deepEqual(
+      r.alignment.map((l) => [l.checkpoint, l.pairs, l.aligned, l.windowHours, l.medianGapHours]),
+      [
+        ["t1", 4, 1, 2, 7.5],
+        ["t24", 1, 0, 6, 30],
+      ],
+    );
+    assert.equal(r.pairedAligned, 1);
+    assert.equal(r.promotionAligned.version, r.promotion.version);
+    assert.equal(r.promotionAligned.criteria[0]?.observed, "1");
+    assert.equal(r.promotionAligned.allMet, false);
+    // One aligned game: the paired difference exists, the interval does not.
+    assert.equal(r.promotionAligned.criteria[2]?.observed, "—");
+    assert.equal(r.promotionAligned.criteria[2]?.met, null);
+  });
+
+  void it("the best-available block is unchanged by the aligned one", () => {
+    const base = shadowModelReport(records, V);
+    const withExtra = shadowModelReport(alignedRecords, V);
+    assert.deepEqual(
+      base.promotion.criteria.map((c) => c.name),
+      withExtra.promotion.criteria.map((c) => c.name),
+    );
+    assert.deepEqual(base.alignment, [
+      {
+        checkpoint: "t1",
+        pairs: 3,
+        aligned: 0,
+        windowHours: 2,
+        medianGapHours: 7.5,
+        p90GapHours: 7.5,
+      },
+    ]);
+    assert.equal(base.pairedAligned, 0);
+    assert.equal(base.promotionAligned.criteria[0]?.observed, "0");
   });
 });
