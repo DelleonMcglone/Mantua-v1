@@ -162,7 +162,7 @@ Whichever is chosen must be a new `PROMOTION_CRITERIA_VERSION` with the reason r
 
 ## 6. Smallest correction
 
-### Step 0 — read-only report change (no new rows, no config)
+### Step 0 — read-only report change (no new rows, no config) — **approved and implemented as Task 088 (D-135)**
 
 Change `shadow-report.ts` only:
 
