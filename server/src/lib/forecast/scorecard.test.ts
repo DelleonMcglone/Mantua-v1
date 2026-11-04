@@ -118,8 +118,29 @@ void describe("scorecard (Task 090, roadmap P0.4)", () => {
     assert.ok(
       mdd !== null && ls.some((l) => l.includes("2 paired games") && l.includes(mdd.toFixed(4))),
     );
-    assert.ok(ls.some((l) => l.includes("no time-alignment data (pre-Task 088)")));
+    // The fixture report carries Task 088's alignment fields; the legacy rows
+    // use the fixture's default timestamp, eight days before the shadow rows,
+    // so neither pair is aligned and the report says so.
+    assert.ok(!ls.some((l) => l.includes("no time-alignment data")));
+    assert.ok(ls.some((l) => l.includes("only 0 of 2 pairs sit inside the alignment window")));
     assert.ok(ls.some((l) => l.includes("predates Task 089")));
+    // A report rendered before Task 088 has no alignment fields: say so.
+    const pre088: ScorecardInput = {
+      ...report,
+      shadow: report.shadow.map(
+        ({
+          alignmentVersion: _a,
+          alignment: _b,
+          pairedAligned: _c,
+          promotionAligned: _d,
+          ...rest
+        }) => rest,
+      ),
+    };
+    assert.ok(limitations(pre088).some((l) => l.includes("no time-alignment data (pre-Task 088)")));
+    assert.ok(
+      renderScorecard(pre088, opts).includes("| Alignment windows version | not in report |"),
+    );
     // With the later fields present the wording changes.
     const later: ScorecardInput = {
       ...report,

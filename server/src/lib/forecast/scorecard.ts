@@ -46,7 +46,7 @@ interface ShadowExtras {
   promotionAligned?: ShadowModelReport["promotion"];
 }
 export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals"> & {
-  shadow: (ShadowModelReport & ShadowExtras)[];
+  shadow: (Omit<ShadowModelReport, keyof ShadowExtras> & ShadowExtras)[];
   totals: Omit<CalibrationReport["totals"], "shadowRows"> & {
     /** Task 089 field, absent on earlier reports. */
     closingCapturedAfterKickoff?: number;
