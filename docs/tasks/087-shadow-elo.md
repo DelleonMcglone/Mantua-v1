@@ -51,6 +51,10 @@ paired Brier difference with a seeded 95% bootstrap interval,
 favourite-band calibration (by the feed's line), and home-favourite /
 home-underdog subgroups. Re-computed on every read as the ledger grows.
 
+Task 090 (2026-11-04, D-137): the legacy sections of the same report
+(`all`, slices, `homeGap`, `clv`, `tradeSimulation`, `hitl`, `readiness`)
+read non-shadow rows only; `totals.shadowRows` counts the shadow rows.
+
 ## 4. Market disagreement analysis
 
 The same report buckets paired games by |shadow − closing| and shows how

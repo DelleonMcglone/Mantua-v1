@@ -24,6 +24,7 @@ void describe("buildCalibrationReport", () => {
       pending: 1,
       voided: 1,
       afterKickoff: 1,
+      shadowRows: 0,
     });
     assert.equal(r.all.n, 2, "a and e — b, c are unsettled and d is after kickoff");
     assert.equal(r.tradesOnly.n, 1);
@@ -31,5 +32,48 @@ void describe("buildCalibrationReport", () => {
     assert.equal(r.hitl.approved, 1);
     assert.equal(r.readiness.rules.length, 4);
     assert.equal(r.readiness.passing, false);
+  });
+});
+
+void describe("buildCalibrationReport — shadow rows stay out of the legacy sections (Task 090)", () => {
+  void it("a shadow row is counted, scored under shadow, and absent from all, homeGap and clv", () => {
+    const kick = new Date("2026-11-01T18:00:00Z");
+    const legacy = rec({
+      id: "legacy",
+      providerEventId: "g",
+      agentBps: 5500,
+      referenceBookBps: 6000,
+      closingBps: 6100,
+      outcome: 1,
+      eventStartsAt: kick,
+      createdAt: new Date("2026-11-01T10:00:00Z"),
+    });
+    const shadow = rec({
+      id: "shadow",
+      providerEventId: "g",
+      source: "shadow_elo",
+      modelVersion: "elo-shadow-test",
+      checkpoint: "t1",
+      agentBps: 7000,
+      referenceBookBps: 6000,
+      closingBps: 6100,
+      outcome: 1,
+      eventStartsAt: kick,
+      createdAt: new Date("2026-11-01T17:30:00Z"),
+    });
+    const r = buildCalibrationReport([legacy, shadow], 0);
+    assert.equal(r.totals.records, 1);
+    assert.equal(r.totals.shadowRows, 1);
+    assert.equal(r.all.n, 1);
+    assert.ok(
+      Math.abs((r.all.agent.brier ?? 0) - 0.2025) < 1e-9,
+      "the legacy view, not the later shadow row",
+    );
+    assert.equal(r.homeGap.games, 1);
+    assert.ok(Math.abs((r.homeGap.agentBrier ?? 0) - 0.2025) < 1e-9);
+    assert.equal(r.clv.all.n, 1);
+    assert.equal(r.shadow.length, 1);
+    assert.equal(r.shadow[0]?.paired, 1);
+    assert.ok(Math.abs((r.shadow[0]?.legacy.brier ?? 0) - 0.2025) < 1e-9);
   });
 });

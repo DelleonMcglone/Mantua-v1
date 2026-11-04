@@ -1556,3 +1556,21 @@ error no worse. Promotion is a separate decision taken only when every
 criterion holds; the thresholds are not changed after seeing results. The
 Task 086 leakage sentinel is a positive control, not a proof; lineage is
 the two timestamped inputs the snapshot records.
+
+## D-137 — The calibration report scores the legacy model on legacy rows only; shadow rows are counted, then scored in their own section (2026-11-04)
+
+**Context.** Task 087 writes shadow Elo forecasts to the same `forecasts`
+table as the legacy model's views, under `source = shadow_elo` and
+`action = no_trade`. `buildCalibrationReport` passed every row to the
+legacy slices, the home-gap pairing, closing-line value, the trade
+simulation, HITL and the autonomy rules, so once shadow collection ran
+the legacy numbers would have mixed two models and the home-gap "latest
+pregame view" per game would often have been the shadow t1 row. Found
+while building the Task 090 scorecard fixture.
+
+**Decision (owner, Task 090).** The legacy sections read only non-shadow
+rows; the shadow section reads all rows and pairs them as before;
+`totals.shadowRows` reports the split. The scorecard renders the two in
+separate sections and never combines them. The edge qualifier's
+calibration count was already filtered by legacy model version and is
+unchanged.

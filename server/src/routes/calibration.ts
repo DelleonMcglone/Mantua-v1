@@ -10,6 +10,7 @@ import { candidateGrid, type CandidateGrid } from "../lib/forecast/calibration-b
 import { clvReport, type ClvReport } from "../lib/forecast/clv.ts";
 import { simulateTrades, type SimReport } from "../lib/forecast/trade-sim.ts";
 import {
+  SHADOW_SOURCES,
   shadowReport,
   type ShadowModelReport,
 } from "../lib/forecast/team-strength/shadow-report.ts";
@@ -60,6 +61,8 @@ export interface CalibrationReport extends SliceReport {
     pending: number;
     voided: number;
     afterKickoff: number;
+    /** Task 090 — shadow-model rows, counted here and scored only in `shadow`. */
+    shadowRows: number;
   };
   hitl: HitlReport;
   readiness: ReadinessReport;
@@ -68,9 +71,14 @@ export interface CalibrationReport extends SliceReport {
 export const CALIBRATION_CACHE_MS = 60_000;
 
 export function buildCalibrationReport(
-  records: readonly ScoredRecord[],
+  all: readonly ScoredRecord[],
   now: number = Date.now(),
 ): CalibrationReport {
+  // Task 090 — shadow rows (Task 087) are forecasts too, but of another
+  // model: they are scored in `shadow` and nowhere else, so the legacy
+  // slices, the home-gap pairing, CLV, the simulation and the autonomy
+  // rules read only the legacy model's rows.
+  const records = all.filter((r) => !SHADOW_SOURCES.has(r.source));
   const slices = sliceReport(records);
   return {
     generatedAt: now,
@@ -81,6 +89,7 @@ export function buildCalibrationReport(
       pending: records.filter((r) => r.outcome === null && !r.voided).length,
       voided: records.filter((r) => r.voided).length,
       afterKickoff: records.filter((r) => r.afterKickoff).length,
+      shadowRows: all.length - records.length,
     },
     ...slices,
     homeGap: homeGapReport(records),
@@ -98,7 +107,7 @@ export function buildCalibrationReport(
     ),
     clv: clvReport(records),
     tradeSimulation: simulateTrades(records).report,
-    shadow: shadowReport(records),
+    shadow: shadowReport(all),
     hitl: hitlReport(records),
     readiness: autonomyReadiness(slices.all, slices.byLeague),
   };

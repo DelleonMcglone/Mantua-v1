@@ -1,0 +1,437 @@
+/**
+ * Task 090 (roadmap P0.4) — the production performance scorecard as a
+ * versioned, reproducible Markdown document rendered from one
+ * `/api/calibration` response. Nothing here reads a database or a feed:
+ * the report JSON is the only input, and its SHA-256 is printed so two
+ * readers can prove they rendered the same thing.
+ *
+ * Forecast quality, market disagreement, hypothetical simulation and
+ * realized execution are kept in separate sections under their own
+ * labels (roadmap operating principle); the limitations section is
+ * generated from the report's own counts, never hand-written. Pure.
+ */
+
+import { createHash } from "node:crypto";
+import type { CalibrationReport } from "../../routes/calibration.ts";
+import type { Metrics } from "./scoring.ts";
+import type { ShadowModelReport } from "./team-strength/shadow-report.ts";
+import {
+  bps,
+  ci,
+  dash,
+  int,
+  minDetectableBrierDiff,
+  num,
+  pct,
+  sbps,
+  table,
+  usd,
+  yesNo,
+} from "./scorecard-format.ts";
+
+export const SCORECARD_VERSION = "2026-11-04.1";
+
+/** Fields added to the report by later tasks (088, 089); rendered when present. */
+interface ShadowExtras {
+  alignmentVersion?: string;
+  alignment?: {
+    checkpoint: string;
+    pairs: number;
+    aligned: number;
+    windowHours: number | null;
+    medianGapHours: number | null;
+    p90GapHours: number | null;
+  }[];
+  pairedAligned?: number;
+  promotionAligned?: ShadowModelReport["promotion"];
+}
+export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals"> & {
+  shadow: (ShadowModelReport & ShadowExtras)[];
+  totals: Omit<CalibrationReport["totals"], "shadowRows"> & {
+    /** Task 089 field, absent on earlier reports. */
+    closingCapturedAfterKickoff?: number;
+    /** Absent on reports rendered before this task shipped. */
+    shadowRows?: number;
+  };
+};
+
+export interface ScorecardOptions {
+  /** Where the JSON came from (URL or file path), printed for provenance. */
+  source: string;
+  renderedAt: Date;
+}
+
+const h2 = (t: string) => `\n## ${t}\n\n`;
+const metricsRow = (name: string, m: Metrics): string[] => [
+  name,
+  int(m.n),
+  num(m.agent.brier),
+  num(m.agent.logLoss),
+  int(m.reference.n),
+  num(m.reference.brier),
+  num(m.reference.logLoss),
+  m.calibrationErrorBps === null ? dash : `${(m.calibrationErrorBps / 100).toFixed(1)} pts`,
+];
+const METRIC_HEADERS = [
+  "Slice",
+  "n",
+  "Brier (model)",
+  "Log loss (model)",
+  "n with reference",
+  "Brier (reference)",
+  "Log loss (reference)",
+  "Calibration error",
+];
+
+function sampleSection(r: ScorecardInput): string {
+  const t = r.totals;
+  const rows: string[][] = [
+    ["Ledger records", int(t.records)],
+    ["Unique views (one per side per session)", int(t.views)],
+    ["Scoreable (settled, pregame, not voided)", int(t.scoreable)],
+    ["Pending (not yet settled)", int(t.pending)],
+    ["Voided", int(t.voided)],
+    ["Logged at or after kickoff (excluded from every score)", int(t.afterKickoff)],
+  ];
+  if (t.shadowRows !== undefined)
+    rows.push(["Shadow-model rows (scored only in section 4)", int(t.shadowRows)]);
+  if (t.closingCapturedAfterKickoff !== undefined)
+    rows.push([
+      "Closing references captured post-kickoff and replaced at read time",
+      int(t.closingCapturedAfterKickoff),
+    ]);
+  return h2("1. Sample") + table(["Count", "Value"], rows);
+}
+
+function qualitySection(r: ScorecardInput): string {
+  const slices = [
+    metricsRow("All views", r.all),
+    metricsRow("Proposed to a user", r.proposed),
+    metricsRow("Not proposed", r.notProposed),
+    metricsRow("Fills only", r.tradesOnly),
+    ...Object.entries(r.byHorizon).map(([k, m]) => metricsRow(`Horizon ${k}`, m)),
+    ...Object.entries(r.byConfidence).map(([k, m]) => metricsRow(`Confidence ${k}`, m)),
+    ...Object.entries(r.byLeague).map(([k, m]) => metricsRow(`League ${k}`, m)),
+    ...Object.entries(r.byModelVersion).map(([k, m]) => metricsRow(`Model ${k}`, m)),
+  ];
+  const bins = r.all.bins
+    .filter((b) => b.count > 0)
+    .map((b) => [
+      `${String(b.fromBps / 100)}–${String(b.fromBps / 100 + 10)}%`,
+      int(b.count),
+      bps(b.meanPredictedBps),
+      bps(b.hitRateBps),
+      b.meanPredictedBps === null || b.hitRateBps === null
+        ? dash
+        : sbps(b.meanPredictedBps - b.hitRateBps),
+    ]);
+  return (
+    h2("2. Forecast quality — legacy independent model") +
+    "The reference is the de-vigged sportsbook line at forecast time when the feed carried one, else the Mantua pool price. Lower Brier and log loss are better.\n\n" +
+    table(METRIC_HEADERS, slices) +
+    "\n**Calibration by predicted band (all views)**\n\n" +
+    table(["Band", "n", "Mean predicted", "Hit rate", "Predicted − observed"], bins)
+  );
+}
+
+function matchedSection(r: ScorecardInput): string {
+  const g = r.homeGap;
+  return (
+    h2("3. Matched games — independent model vs sportsbook line (home perspective)") +
+    table(
+      ["Measure", "Value"],
+      [
+        ["Games (latest pregame view each)", int(g.games)],
+        ["Games with a book line", int(g.gamesWithBook)],
+        ["Mean gap, independent − book", sbps(g.meanGapBps)],
+        ["Median gap", sbps(g.medianGapBps)],
+        ["Share of games below the book", pct(g.shareBelowBook)],
+        ["Brier — independent", num(g.agentBrier)],
+        ["Brier — book", num(g.bookBrier)],
+        ["Paired Brier difference (independent − book)", num(g.pairedBrierDiff)],
+        ["95% interval", ci(g.pairedBrierCi95)],
+        [
+          "Picks — independent (correct / picks / passes)",
+          `${int(g.agentPicks.correct)} / ${int(g.agentPicks.picks)} / ${int(g.agentPicks.passes)}`,
+        ],
+        [
+          "Picks — book",
+          `${int(g.bookPicks.correct)} / ${int(g.bookPicks.picks)} / ${int(g.bookPicks.passes)}`,
+        ],
+        [
+          "Home favourites: hit rate independent vs book",
+          `${int(g.homeFavourite.games)} games — ${pct(g.homeFavourite.agentHitRate)} vs ${pct(g.homeFavourite.bookHitRate)}`,
+        ],
+      ],
+    )
+  );
+}
+
+function criteriaTable(p: ShadowModelReport["promotion"]): string {
+  return table(
+    ["Criterion", "Required", "Observed", "Met"],
+    p.criteria.map((c) => [c.name, c.required, c.observed, c.met === null ? dash : yesNo(c.met)]),
+  );
+}
+
+function shadowSection(r: ScorecardInput): string {
+  if (r.shadow.length === 0)
+    return h2("4. Shadow models vs legacy") + "_No shadow rows on the ledger yet._\n";
+  return (
+    h2("4. Shadow models vs legacy (matched games, home perspective)") +
+    r.shadow
+      .map((s) => {
+        const head =
+          `### ${s.modelVersion}\n\n` +
+          table(
+            ["Measure", "Value"],
+            [
+              ["Rows / settled / paired", `${int(s.rows)} / ${int(s.settled)} / ${int(s.paired)}`],
+              [
+                "Rows by checkpoint",
+                Object.entries(s.byCheckpoint)
+                  .map(([k, v]) => `${k}: ${String(v)}`)
+                  .join(", ") || dash,
+              ],
+              [
+                "Brier — shadow / legacy / book",
+                `${num(s.shadow.brier)} / ${num(s.legacy.brier)} / ${num(s.book.brier)}`,
+              ],
+              [
+                "Log loss — shadow / legacy / book",
+                `${num(s.shadow.logLoss)} / ${num(s.legacy.logLoss)} / ${num(s.book.logLoss)}`,
+              ],
+              ["Paired Brier difference (shadow − legacy)", num(s.pairedBrierDiff)],
+              ["95% bootstrap interval", ci(s.pairedBrierCi95)],
+              ...(s.pairedAligned !== undefined
+                ? [
+                    [
+                      "Pairs inside the alignment window",
+                      `${int(s.pairedAligned)} (windows ${s.alignmentVersion ?? dash})`,
+                    ],
+                  ]
+                : []),
+            ],
+          );
+        const bands =
+          "\n**Favourite bands (by the book's line)**\n\n" +
+          table(
+            ["Band", "n", "Home won", "Book", "Shadow", "Legacy"],
+            s.favouriteBands.map((b) => [
+              b.band,
+              int(b.n),
+              pct(b.won),
+              pct(b.book),
+              pct(b.shadow),
+              pct(b.legacy),
+            ]),
+          );
+        const subgroups =
+          "\n**Subgroups**\n\n" +
+          table(
+            ["Subgroup", "n", "Brier shadow", "Brier legacy"],
+            s.subgroups.map((g) => [g.name, int(g.n), num(g.shadowBrier), num(g.legacyBrier)]),
+          );
+        const disagreement =
+          "\n**Disagreement with the closing line** (forecast disagreement, not a trading claim)\n\n" +
+          table(
+            ["|shadow − closing|", "n", "Shadow side won", "Brier shadow", "Brier closing"],
+            s.disagreement.map((d) => [
+              d.band,
+              int(d.n),
+              int(d.shadowSideWon),
+              num(d.shadowBrier),
+              num(d.closingBrier),
+            ]),
+          );
+        const alignment = s.alignment
+          ? "\n**Time alignment of the pairs**\n\n" +
+            table(
+              ["Checkpoint", "Pairs", "Aligned", "Window (h)", "Median gap (h)", "p90 gap (h)"],
+              s.alignment.map((a) => [
+                a.checkpoint,
+                int(a.pairs),
+                int(a.aligned),
+                a.windowHours === null ? dash : String(a.windowHours),
+                num(a.medianGapHours, 2),
+                num(a.p90GapHours, 2),
+              ]),
+            )
+          : "";
+        const promotion =
+          `\n**Promotion criteria ${s.promotion.version} — every pair (best available)**: all met: ${yesNo(s.promotion.allMet)}\n\n` +
+          criteriaTable(s.promotion) +
+          (s.promotionAligned
+            ? `\n**Promotion criteria — aligned pairs only (equal information)**: all met: ${yesNo(s.promotionAligned.allMet)}\n\n` +
+              criteriaTable(s.promotionAligned)
+            : "");
+        return head + bands + subgroups + disagreement + alignment + promotion;
+      })
+      .join("\n")
+  );
+}
+
+function marketSection(r: ScorecardInput): string {
+  const c = r.all.closingLineValue;
+  const row = (name: string, s: typeof r.clv.all) => [
+    name,
+    int(s.n),
+    sbps(s.meanClvBps),
+    sbps(s.medianClvBps),
+    pct(s.sharePositive),
+    pct(s.winRate),
+  ];
+  return (
+    h2("5. Market movement and closing-line value — evidence, not profit") +
+    `Closing line = the last pre-kickoff reference. Moves toward the model: ${int(c.towardAgent)} of ${int(c.n)} (mean ${sbps(c.meanMoveTowardAgentBps)} in the model's direction).\n\n` +
+    table(
+      ["Selection set", "n", "Mean CLV", "Median CLV", "Share positive", "Selected side win rate"],
+      [
+        row("All", r.clv.all),
+        row("Executable (pool reference)", r.clv.executable),
+        row("Reference only (book line — not tradeable)", r.clv.referenceOnly),
+      ],
+    ) +
+    `\nSkipped: no reference ${int(r.clv.skipped.noReference)}, no closing ${int(r.clv.skipped.noClosing)}, no selection ${int(r.clv.skipped.noSelection)}.\n`
+  );
+}
+
+function simulationSection(r: ScorecardInput): string {
+  const s = r.tradeSimulation;
+  const a = s.assumptions;
+  return (
+    h2("6. Hypothetical trade simulation — never executed") +
+    `> ${s.disclaimer}\n\n` +
+    table(
+      ["Measure", "Value"],
+      [
+        [
+          "Assumptions",
+          `stake ${usd(a.stakeUsdc)}, fee ${String(a.feeRateBps)} bps × (1 − p), edge ≥ ${String(a.edgeThresholdBps)} bps, slippage factor ${String(a.slippageFactor)}, min depth ${usd(a.minLiquidityUsdc)}`,
+        ],
+        ["Candidates", int(s.candidates)],
+        [
+          "Skipped (no pool quote / thin depth / no edge / unsettled)",
+          `${int(s.skipped.noPoolQuote)} / ${int(s.skipped.thinOrUnknownDepth)} / ${int(s.skipped.noEdge)} / ${int(s.skipped.unsettled)}`,
+        ],
+        [
+          "Simulated trades / decided / wins",
+          `${int(s.trades)} / ${int(s.decided)} / ${int(s.wins)}`,
+        ],
+        ["Staked / net P&L / ROI", `${usd(s.stakedUsdc)} / ${usd(s.pnlUsdc)} / ${pct(s.roi)}`],
+        ["Max drawdown", usd(s.maxDrawdownUsdc)],
+        ["Mean edge at fill", sbps(s.meanEdgeBps)],
+      ],
+    )
+  );
+}
+
+function governanceSection(r: ScorecardInput): string {
+  const h = r.hitl;
+  const a = r.readiness;
+  return (
+    h2("7. Human-in-the-loop and autonomy readiness (reported, never acted on)") +
+    table(
+      ["Measure", "Value"],
+      [
+        [
+          "Proposals / approved / rejected / unfilled / pending",
+          `${int(h.proposals)} / ${int(h.approved)} / ${int(h.rejected)} / ${int(h.unfilled)} / ${int(h.pending)}`,
+        ],
+        ["Approval rate", pct(h.approvalRate)],
+        [
+          "Median time to approve / reject",
+          `${h.medianTimeToApproveMs === null ? dash : `${(h.medianTimeToApproveMs / 1000).toFixed(0)} s`} / ${h.medianTimeToRejectMs === null ? dash : `${(h.medianTimeToRejectMs / 1000).toFixed(0)} s`}`,
+        ],
+      ],
+    ) +
+    `\nAutonomy rules ${a.rulesVersion}: passing ${yesNo(a.passing)}; next cap step ${a.nextCapUsdc === null ? dash : usd(a.nextCapUsdc)}.\n\n` +
+    table(
+      ["Rule", "Passing", "Detail"],
+      a.rules.map((x) => [x.rule, yesNo(x.passing), x.detail]),
+    )
+  );
+}
+
+export function limitations(r: ScorecardInput): string[] {
+  const out: string[] = [];
+  const n = r.all.n;
+  out.push(
+    `Legacy sample: ${String(n)} scoreable views. Brier and log loss on fewer than ~120 games are noisy; a difference of a few thousandths is not evidence.`,
+  );
+  for (const s of r.shadow) {
+    const mdd = minDetectableBrierDiff(s.paired);
+    out.push(
+      `Shadow ${s.modelVersion}: ${String(s.paired)} paired games. At this n the paired-difference 95% interval clears zero only for a Brier gap of at least ${mdd === null ? "— (n < 2)" : mdd.toFixed(4)} (per-game SD 0.093 from the Tasks 085/086 replays), against the 0.005 the criteria ask for.`,
+    );
+    if (s.pairedAligned !== undefined && s.pairedAligned < s.paired)
+      out.push(
+        `Shadow ${s.modelVersion}: only ${String(s.pairedAligned)} of ${String(s.paired)} pairs sit inside the alignment window; the best-available block compares views formed at different times and is biased against the legacy model when its view is older.`,
+      );
+    if (s.pairedAligned === undefined)
+      out.push(
+        `Shadow ${s.modelVersion}: this report carries no time-alignment data (pre-Task 088); the legacy view in each pair may predate the shadow row by days.`,
+      );
+  }
+  out.push(
+    "The sportsbook line is a reference nobody could trade at; a gap against it is a candidate discrepancy, never an edge. Only the executable CLV set and the simulation use pool prices.",
+  );
+  out.push(
+    "The closing line is the last recorded pre-kickoff reference; on a quiet pregame hour it can be hours old." +
+      (r.totals.closingCapturedAfterKickoff === undefined
+        ? " This report predates Task 089, so a closing reference captured in the 15-minute post-kickoff grace window may be an in-play line."
+        : ` ${String(r.totals.closingCapturedAfterKickoff)} post-kickoff captures were replaced at read time (Task 089).`),
+  );
+  out.push(
+    "The trade simulation is a flat-stake replay at recorded pool prices with stated fee and slippage assumptions; nothing in it was executed and realized P&L lives on the chain-derived agent ledger, not here.",
+  );
+  out.push(
+    "Forecast coverage (share of resolved games with a timestamp-aligned forecast and benchmark) is not in this report; it needs the events table and is a separate read.",
+  );
+  out.push(
+    "Book lines come from one book through the ESPN feed; observations exist only from 2026-11-02 and only on ticks ESPN served.",
+  );
+  return out;
+}
+
+export function renderScorecard(r: ScorecardInput, o: ScorecardOptions): string {
+  const json = JSON.stringify(r);
+  const sha = createHash("sha256").update(json).digest("hex");
+  const versions = [...new Set(r.shadow.map((s) => s.promotion.version))];
+  const head =
+    `# Mantua forecast scorecard — ${o.renderedAt.toISOString().slice(0, 10)}\n\n` +
+    table(
+      ["Provenance", "Value"],
+      [
+        ["Scorecard renderer", SCORECARD_VERSION],
+        ["Report generated at", new Date(r.generatedAt).toISOString()],
+        ["Rendered at", o.renderedAt.toISOString()],
+        ["Source", o.source],
+        ["Input SHA-256", sha],
+        ["Legacy model versions", Object.keys(r.byModelVersion).join(", ") || dash],
+        ["Shadow model versions", r.shadow.map((s) => s.modelVersion).join(", ") || dash],
+        ["Promotion criteria version", versions.join(", ") || dash],
+        [
+          "Alignment windows version",
+          r.shadow.find((s) => s.alignmentVersion)?.alignmentVersion ?? "not in report",
+        ],
+        ["Autonomy rules version", r.readiness.rulesVersion],
+      ],
+    ) +
+    "\nForecast accuracy, market-price disagreement, hypothetical simulated returns and realized execution are reported in separate sections and must not be read as one number.\n";
+  return (
+    head +
+    sampleSection(r) +
+    qualitySection(r) +
+    matchedSection(r) +
+    shadowSection(r) +
+    marketSection(r) +
+    simulationSection(r) +
+    governanceSection(r) +
+    h2("8. Limitations (generated from this report's own counts)") +
+    limitations(r)
+      .map((l) => `- ${l}`)
+      .join("\n") +
+    "\n"
+  );
+}
