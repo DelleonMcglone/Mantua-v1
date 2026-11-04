@@ -16,6 +16,12 @@ npm run scorecard -w @mantua/server -- source=https://www.mantua.ai/api/calibrat
 npm run scorecard -w @mantua/server -- source=docs/scorecards/2026-11-04-calibration-scorecard.json out=/tmp/again.md
 ```
 
+**From GitHub (no local setup):** Actions → `scorecard` → Run workflow
+(Task 093). The runner renders against the live API, uploads the two files
+as an artifact, and pushes them to a branch `scorecard/<date>-<run id>`;
+open a pull request from that branch to keep the record. The inputs are
+the same `source`, `from` and `to` as the command above.
+
 What a scorecard separates, by section, and never adds up:
 
 1. **Sample** — ledger counts; shadow rows are counted here and scored only in §4.
