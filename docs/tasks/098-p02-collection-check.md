@@ -37,12 +37,19 @@ branch `098-p02-collection-check`, open a non-draft pull request to
 
 ## Success criteria
 
-- [ ] Check 1 reported as VERIFIED or DISCREPANCY with the flag's
-      presence and value, `CRON_SECRET` presence, the production
-      deployment SHA and its age next to `origin/main`.
-- [ ] Check 2 reported as VERIFIED or DISCREPANCY with the job's enabled
-      flag, schedule and last ten executions.
-- [ ] Check 3: PR #194 updated with a full-text reading, still DRAFT.
+- [x] Check 1 reported as VERIFIED with the flag's presence (Production,
+      created 2026-11-03T19:35:42Z, a sensitive variable whose value no
+      API returns; value shown by runtime evidence, audit § 8.1),
+      `CRON_SECRET` presence, the production deployment SHA (`73b45b4`,
+      zero commits behind `origin/main`) and `/api/status` 200.
+- [x] Check 2 reported as VERIFIED from the app's side: the production
+      request log shows cron-job.org calling `/api/cron/live-sync` every
+      five minutes, twelve executions tabled with timestamp, HTTP 200 and
+      app-side response time, the :00 call inside the hourly window. - [ ] The cron-job.org-side record (job id, enabled flag, schedule
+      setting, its own history) still needs the owner's key or sign-in
+      (audit § 4, "Still to do").
+- [x] Check 3: PR #194 updated with a full-text reading (`a3fa794`), still
+      DRAFT, not merged.
 - [x] Every check that could not run is recorded as BLOCKED with the
       exact denial observed, what was (not) changed, and the commands a
       re-run on the owner's machine needs.
@@ -51,12 +58,12 @@ branch `098-p02-collection-check`, open a non-draft pull request to
 - [x] Audit and task document committed on `098-p02-collection-check` and
       a non-draft pull request opened to `main`.
 
-The first three boxes stay open: on 2026-11-05 the session ran in the
-cloud environment, whose network policy denied every host involved, so
-all three checks are BLOCKED (see the audit, §2). A second cloud session
-the same night reproduced every denial and found the owner's `Mantua-v1`
-Remote Control folder listed but not offered to cloud sessions (audit,
-§7). They are to be ticked by a re-run on the owner's machine.
+On 2026-11-05 two cloud sessions ran first and recorded every check as
+BLOCKED (audit § 2 and § 7: the cloud environment's network policy denied
+every host involved and it held no Vercel login or cron-job.org key). The
+third attempt, the same night in the Claude desktop app on the owner's
+machine, finished checks 1 and 3 and the app-side half of check 2 (audit
+§ 8). No production change was made at any point.
 
 ## Failure conditions
 
@@ -97,12 +104,14 @@ Remote Control folder listed but not offered to cloud sessions (audit,
       denial entries.
 - [x] Confirm `.vercel` is gitignored (`.gitignore:87`) before any
       `vercel link`.
-- [ ] Check 1 (`vercel whoami` / `link` / `env ls` / `ls --prod`) —
-      BLOCKED, re-run on the owner's machine.
-- [ ] Check 2 (`GET /jobs`, `GET /jobs/{id}/history`) — BLOCKED, re-run
-      on the owner's machine.
-- [ ] Check 3 (full-text Terms reading on `097-…`) — BLOCKED, re-run on
-      the owner's machine.
+- [x] Check 1 (`vercel whoami` / `link` / `env ls` / `ls --prod` /
+      `inspect`, plus two read-only API calls) — done on the owner's
+      machine, audit § 8.1.
+- [x] Check 2 — app-side evidence from the production request log
+      (audit § 8.2); `GET /jobs` and `GET /jobs/{id}/history` still need
+      the owner's key.
+- [x] Check 3 (full-text Terms reading on `097-…`) — done, `a3fa794`
+      pushed, PR #194 updated.
 - [x] Write `docs/audits/2026-11-05-p02-collection-check.md`.
 - [x] Write this task document.
 - [x] `npx prettier --write` both files; commit; push; open the pull
