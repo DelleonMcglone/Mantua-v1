@@ -1557,6 +1557,20 @@ criterion holds; the thresholds are not changed after seeing results. The
 Task 086 leakage sentinel is a positive control, not a proof; lineage is
 the two timestamped inputs the snapshot records.
 
+**Amendment (owner, 2026-11-05, Task 106; investigation §5.4 option
+(a)).** Criteria version `2026-11-05.1`: every threshold of
+`2026-11-03.1` is kept and the sample is read at two pre-declared looks.
+The first, at 120 paired settled games, is a checkpoint — the criteria
+are printed, nothing is decided. The second, at 260 (about the end of
+2027 week 8), decides: an all-met result there proposes promotion, which
+remains a separate approval. Reason: at n = 120 the interval criterion
+clears zero only for an improvement of about 0.0166 (per-game SD 0.093,
+Tasks 085/086), three times criterion 2's 0.005, so a decision there
+would mostly be a decision not to promote on noise. Chosen before the
+first paired game settled (the first candidate, Jaguars at Ravens,
+kicks off 2026-11-06 01:15 UTC). The report carries `look` and
+`promotable` beside `allMet`.
+
 ## D-135 — The shadow report judges promotion twice: on every pair and on equal-information pairs; alignment windows declared before the sample (2026-11-04)
 
 **Context.** The P0 readiness assessment (`docs/audits/2026-11-04-p0-readiness-assessment.md`)

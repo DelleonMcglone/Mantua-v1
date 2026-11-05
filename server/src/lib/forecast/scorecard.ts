@@ -31,8 +31,13 @@ import {
 
 export const SCORECARD_VERSION = "2026-11-04.1";
 
-/** Fields added to the report by later tasks (088, 089); rendered when present. */
+/** Task 106 — the look and `promotable` exist from criteria 2026-11-05.1 on. */
+type ScorecardPromotion = Omit<ShadowModelReport["promotion"], "look" | "promotable"> &
+  Partial<Pick<ShadowModelReport["promotion"], "look" | "promotable">>;
+
+/** Fields added to the report by later tasks (088, 089, 106); rendered when present. */
 interface ShadowExtras {
+  promotion: ScorecardPromotion;
   alignmentVersion?: string;
   alignment?: {
     checkpoint: string;
@@ -43,7 +48,7 @@ interface ShadowExtras {
     p90GapHours: number | null;
   }[];
   pairedAligned?: number;
-  promotionAligned?: ShadowModelReport["promotion"];
+  promotionAligned?: ScorecardPromotion;
 }
 export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals"> & {
   shadow: (Omit<ShadowModelReport, keyof ShadowExtras> & ShadowExtras)[];
@@ -204,11 +209,22 @@ function matchedSection(r: ScorecardInput): string {
   );
 }
 
-function criteriaTable(p: ShadowModelReport["promotion"]): string {
+function criteriaTable(p: ScorecardPromotion): string {
   return table(
     ["Criterion", "Required", "Observed", "Met"],
     p.criteria.map((c) => [c.name, c.required, c.observed, c.met === null ? dash : yesNo(c.met)]),
   );
+}
+
+/** Task 106 — which pre-declared look the sample is at, and whether an all-met result decides. */
+function lookLine(p: ScorecardPromotion): string {
+  if (!p.look || p.promotable === undefined) return "";
+  const stage = p.look.decides
+    ? "decides"
+    : p.look.minPairedGames === 0
+      ? "below the first look"
+      : "a checkpoint, not a decision";
+  return `; look: ${p.look.name} (n ≥ ${String(p.look.minPairedGames)}, ${stage}); promotion proposed: ${yesNo(p.promotable)}`;
 }
 
 function shadowSection(r: ScorecardInput): string {
@@ -296,10 +312,10 @@ function shadowSection(r: ScorecardInput): string {
             )
           : "";
         const promotion =
-          `\n**Promotion criteria ${s.promotion.version} — every pair (best available)**: all met: ${yesNo(s.promotion.allMet)}\n\n` +
+          `\n**Promotion criteria ${s.promotion.version} — every pair (best available)**: all met: ${yesNo(s.promotion.allMet)}${lookLine(s.promotion)}\n\n` +
           criteriaTable(s.promotion) +
           (s.promotionAligned
-            ? `\n**Promotion criteria — aligned pairs only (equal information)**: all met: ${yesNo(s.promotionAligned.allMet)}\n\n` +
+            ? `\n**Promotion criteria — aligned pairs only (equal information)**: all met: ${yesNo(s.promotionAligned.allMet)}${lookLine(s.promotionAligned)}\n\n` +
               criteriaTable(s.promotionAligned)
             : "");
         return head + bands + subgroups + disagreement + alignment + promotion;

@@ -8,9 +8,42 @@
  * `evaluatePromotion` is the one place the lines are judged (Task 088):
  * the report feeds it the best-available pairs and the equal-information
  * pairs alike, so both blocks are read against the same thresholds.
+ *
+ * Version 2026-11-05.1 (Task 106, D-134 amendment, pairing investigation
+ * §5.4 option (a)): every threshold of 2026-11-03.1 is kept, and the
+ * sample is read at two pre-declared looks. The first, at 120 paired
+ * games (roughly the rest of the 2026 regular season), is a checkpoint:
+ * the criteria are printed, nothing is decided. The second, at 260
+ * (about the end of 2027 week 8), decides. The reason is power: at
+ * n = 120 the interval criterion clears zero only for an improvement of
+ * about 0.0166, three times the 0.005 criterion 2 asks for, so a decision
+ * there would mostly be a decision not to promote on noise.
  */
 
-export const PROMOTION_CRITERIA_VERSION = "2026-11-03.1";
+export const PROMOTION_CRITERIA_VERSION = "2026-11-05.1";
+
+export interface PromotionLook {
+  name: string;
+  /** Paired settled games at which this look opens. */
+  minPairedGames: number;
+  /** Whether an all-met result at this look proposes promotion. */
+  decides: boolean;
+}
+
+/** Pre-declared, in order; the latest look whose size is reached applies. */
+export const PROMOTION_LOOKS: readonly PromotionLook[] = [
+  { name: "first look", minPairedGames: 120, decides: false },
+  { name: "second look", minPairedGames: 260, decides: true },
+];
+
+const COLLECTING: PromotionLook = { name: "collecting", minPairedGames: 0, decides: false };
+
+/** The look a sample of `paired` games is at. */
+export function lookFor(paired: number): PromotionLook {
+  let current = COLLECTING;
+  for (const look of PROMOTION_LOOKS) if (paired >= look.minPairedGames) current = look;
+  return current;
+}
 
 export const PROMOTION_CRITERIA = {
   version: PROMOTION_CRITERIA_VERSION,
@@ -39,7 +72,11 @@ export interface CriterionStatus {
 
 export interface PromotionStatus {
   version: string;
+  /** Every criterion holds on this sample. At a look that does not decide, that is a checkpoint result. */
   allMet: boolean;
+  /** `allMet` at a look that decides: promotion is proposed (a separate approval, D-134). */
+  promotable: boolean;
+  look: PromotionLook;
   criteria: CriterionStatus[];
 }
 
@@ -73,7 +110,7 @@ export function evaluatePromotion(e: PromotionEvidence): PromotionStatus {
   const criteria: CriterionStatus[] = [
     {
       name: "paired settled games",
-      required: `≥ ${String(C.minPairedGames)}`,
+      required: `≥ ${String(C.minPairedGames)} (first look, checkpoint); ≥ ${String(PROMOTION_LOOKS[1]?.minPairedGames ?? 0)} (second look, decides)`,
       observed: String(e.paired),
       met: e.paired >= C.minPairedGames,
     },
@@ -110,5 +147,7 @@ export function evaluatePromotion(e: PromotionEvidence): PromotionStatus {
       met: cal ? cal.shadow <= cal.legacy : null,
     },
   ];
-  return { version: C.version, allMet: criteria.every((c) => c.met === true), criteria };
+  const look = lookFor(e.paired);
+  const allMet = criteria.every((c) => c.met === true);
+  return { version: C.version, allMet, promotable: allMet && look.decides, look, criteria };
 }
