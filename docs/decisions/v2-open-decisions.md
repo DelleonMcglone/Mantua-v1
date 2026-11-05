@@ -1720,3 +1720,55 @@ proof of concept may now write Polymarket `t24` / `t1` quotes into
 executable, subject to the conditions above; it is a separate task with
 its own design decision. Kalshi, PMXT, SG Tips and Probalytics are
 unchanged from the decision of 2026-11-04.
+
+## D-140 — The Polymarket evaluation ledger lives in its own table, behind its own flag, at the shadow ledger's checkpoints (2026-11-05)
+
+**Context.** D-139 permits a one-venue, read-only evaluation ledger and
+says it "may write `t24` / `t1` quotes into `market_observations` under
+its own source". Task 100 builds it. Reading the table's consumers before
+writing showed that none of them filters by source: `observationState`
+(which decides the next sportsbook label), `closingObservation`, and
+`settleFromFinals` behind `/api/calibration` all select by event id
+alone. A Polymarket row in that table would therefore be chosen as the
+sportsbook "closing line" on a public surface and would shift which
+label the next sportsbook observation gets — the first breaks D-139's
+condition 2 outright, the second corrupts the Task 081 ledger.
+
+**Decision (owner's "start the proof of concept", 2026-11-05).**
+
+1. **Own table.** Venue quotes go to `venue_observations`
+   (`0036_venue_observations.sql`), not `market_observations`. Isolation
+   is structural: no existing reader can see a venue row, and a future
+   reader has to opt in by name. The deviation from D-139's wording is
+   recorded here; its intent ("under its own source, flagged, never shown
+   as executable") is kept and strengthened.
+2. **Own flag, off by default.** `POLYMARKET_OBSERVATIONS_ENABLED=1`
+   runs the venue read inside the live tick, NFL only, never on delayed
+   data, every failure caught; unset or "0" makes no venue request at
+   all, which is the clean stop D-139 condition 6 asks for. Enabling it in
+   production is the owner's call after merge.
+3. **The shadow ledger's checkpoints.** `t24` is the first tick inside
+   24 h of kickoff, `t1` the first inside 1 h — `checkpointFor` from
+   `shadow-elo.ts`, reused, so the venue quote, the shadow forecast and
+   the sportsbook observation of a game are taken at the same moments and
+   can be paired later without re-alignment.
+4. **One documented read, parsed defensively.** Gamma
+   `GET /events?slug=nfl-{away}-{home}-{YYYY-MM-DD}` (US-Eastern date,
+   canonical abbreviations mapped to the venue's codes in one alias map).
+   The game-winner market is the one the venue labels `moneyline`, or the
+   single two-way market naming both teams; the home side is found by
+   team name in either order. Any other shape is a counted miss, never a
+   guessed price. The quote recorded is the venue's posted outcome price
+   for each side, in bps, with the raw fields kept in provenance.
+5. **Every row carries the Terms' effective date** (`2026-08-11`) and a
+   nullable `quarantined_at`; quarantine marks, never deletes.
+6. **Nothing reads the table.** The cron response reports counts only.
+   The internal benchmark that will pair these rows with Mantua's
+   forecasts is a separate task and must never surface a venue price.
+
+**Alternatives rejected.** Writing into `market_observations` with
+source filters added to its three readers (isolation by discipline, one
+forgotten filter from a licence breach); a separate cron route (needs a
+new external job the owner would have to create); fetching through the
+CLOB midpoint as well (a second request per game for no decision the
+proof of concept makes).

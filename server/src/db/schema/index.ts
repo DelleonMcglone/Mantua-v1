@@ -14,3 +14,4 @@ export * from "./institutions.ts";
 export * from "./waitlist.ts";
 export * from "./forecasts.ts";
 export * from "./market-observations.ts";
+export * from "./venue-observations.ts";

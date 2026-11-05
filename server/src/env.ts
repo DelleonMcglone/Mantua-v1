@@ -15,6 +15,12 @@ const schema = z.object({
    *  shadow mode once the candidate's inputs are ingested; it never changes
    *  the independent probability, pricing or trading. */
   TEAM_STRENGTH_MODEL_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
+   *  concept. "1": the live tick reads the venue's public game-winner quote
+   *  at the 24 h and 1 h checkpoints into `venue_observations`, internal
+   *  only. Unset/"0" = off (the default) and the clean stop: no venue
+   *  request is made. Never prices, never trades, never served. */
+  POLYMARKET_OBSERVATIONS_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
   PORT: z.coerce.number().int().positive().default(3001),
   DATABASE_URL: z.url(),
 
