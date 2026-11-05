@@ -138,3 +138,19 @@ void describe("buildCalibrationReport — checkpoint rows stay out of the legacy
     assert.equal(r.shadow[0]?.pairedAligned, 1, "same tick: inside the t1 window");
   });
 });
+
+void describe("buildCalibrationReport — coverage rides along only when the games are read (Task 104)", () => {
+  void it("is absent without games and present, counting the ledger, with them", () => {
+    const kick = new Date("2026-11-01T18:00:00Z");
+    const view = rec({ id: "v", providerEventId: "g1", eventStartsAt: kick });
+    assert.equal(buildCalibrationReport([view], 0).coverage, undefined);
+    const r = buildCalibrationReport([view], 0, [
+      { providerEventId: "g1", startsAt: kick },
+      { providerEventId: "g2", startsAt: kick },
+    ]);
+    assert.ok(r.coverage);
+    assert.equal(r.coverage.resolvedGames, 2);
+    assert.equal(r.coverage.legacyPregameView, 1);
+    assert.equal(r.coverage.noForecastAtAll, 1);
+  });
+});

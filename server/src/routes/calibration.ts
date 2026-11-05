@@ -10,6 +10,12 @@ import { candidateGrid, type CandidateGrid } from "../lib/forecast/calibration-b
 import { clvReport, type ClvReport } from "../lib/forecast/clv.ts";
 import { simulateTrades, type SimReport } from "../lib/forecast/trade-sim.ts";
 import {
+  coverageReport,
+  type CoverageReport,
+  type ResolvedGame,
+} from "../lib/forecast/coverage.ts";
+import { readResolvedGames } from "../lib/forecast/coverage-read.ts";
+import {
   CHECKPOINT_SOURCE,
   EVALUATION_SOURCES,
   SHADOW_SOURCES,
@@ -72,6 +78,8 @@ export interface CalibrationReport extends SliceReport {
   };
   hitl: HitlReport;
   readiness: ReadinessReport;
+  /** Task 104 — resolved games against the ledger; absent when the games were not read. */
+  coverage?: CoverageReport;
 }
 
 export const CALIBRATION_CACHE_MS = 60_000;
@@ -79,6 +87,7 @@ export const CALIBRATION_CACHE_MS = 60_000;
 export function buildCalibrationReport(
   all: readonly ScoredRecord[],
   now: number = Date.now(),
+  resolvedGames?: readonly ResolvedGame[],
 ): CalibrationReport {
   // Task 090 — shadow rows (Task 087) are forecasts too, but of another
   // model: they are scored in `shadow` and nowhere else, so the legacy
@@ -120,15 +129,22 @@ export function buildCalibrationReport(
     shadow: shadowReport(all),
     hitl: hitlReport(records),
     readiness: autonomyReadiness(slices.all, slices.byLeague),
+    ...(resolvedGames ? { coverage: coverageReport(resolvedGames, all) } : {}),
   };
 }
 
 export interface CalibrationDeps {
   read: () => Promise<ScoredRecord[]>;
+  /** Task 104 — the resolved games the coverage block counts against. */
+  readResolvedGames: () => Promise<ResolvedGame[]>;
 }
 
 export function createCalibrationRouter(overrides: Partial<CalibrationDeps> = {}): Router {
-  const deps: CalibrationDeps = { read: () => readScoredRecords(db), ...overrides };
+  const deps: CalibrationDeps = {
+    read: () => readScoredRecords(db),
+    readResolvedGames: () => readResolvedGames(db),
+    ...overrides,
+  };
   const router = Router();
 
   router.get("/api/calibration", async (req: Request, res: Response) => {
@@ -141,14 +157,17 @@ export function createCalibrationRouter(overrides: Partial<CalibrationDeps> = {}
     }
     try {
       const body = await sharedCache.getOrCompute(
-        `calibration:v2:${window ? `${window.from.toISOString()}-${window.to.toISOString()}` : "all"}`,
+        `calibration:v3:${window ? `${window.from.toISOString()}-${window.to.toISOString()}` : "all"}`,
         CALIBRATION_CACHE_MS,
         async () => {
-          const all = await deps.read();
+          const [all, games] = await Promise.all([deps.read(), deps.readResolvedGames()]);
           const records = window
             ? all.filter((r) => r.eventStartsAt >= window.from && r.eventStartsAt < window.to)
             : all;
-          return buildCalibrationReport(records);
+          const resolved = window
+            ? games.filter((g) => g.startsAt >= window.from && g.startsAt < window.to)
+            : games;
+          return buildCalibrationReport(records, Date.now(), resolved);
         },
       );
       res.setHeader("Cache-Control", "public, max-age=60");
