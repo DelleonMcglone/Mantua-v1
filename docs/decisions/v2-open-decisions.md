@@ -1671,3 +1671,17 @@ its own source, flagged, never shown as executable. PMXT and SG Tips:
 reject as dependencies. Probalytics: defer, Polymarket half only. No
 venue quote enters the repository or the database before the position
 above is recorded.
+
+**Draft reading, 2026-11-05 (Task 097, pending the owner's sign-off).**
+`docs/audits/2026-11-05-polymarket-terms-reading.md` collects the
+clauses that could be seen (licence grant; the automated-tools
+prohibition; the data-access restriction, which on the excerpts binds
+"Capital Market Clients" and market data distributors rather than the
+licensee at large) and reads each against the internal evaluation
+ledger. The full Terms were still not readable from the research
+environment (every Polymarket host and the archive mirror were denied),
+so the document is excerpt-based and marked DRAFT. Its draft position is
+"needs counsel or the owner's reading of the full text": "permitted" is
+plausible but not establishable until four named clauses are read in
+full. The position recorded here remains unchanged — nothing enters the
+ledger — until the owner signs off and writes the final line below.
