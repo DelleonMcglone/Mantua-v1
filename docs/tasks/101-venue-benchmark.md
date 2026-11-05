@@ -57,6 +57,18 @@ bootstrap are the shadow report's, exported rather than copied.
       rows at both checkpoints, pull the report and record the first
       paired counts here. Until then every `n` is 0 by construction.
 
+**Pull mechanism verified, 2026-11-05 20:25 UTC.** `MANTUA_OPS_KEY` was
+added to the Production target and the deployment redeployed (two tries:
+the first value did not survive its paste and the guard answered 401 as
+designed; a value written to a file and fed to both Vercel and the shell
+matched). `npm run benchmark:venue` against the production endpoint then
+rendered the report: generated 2026-11-05T20:25:46Z, terms date
+2026-08-11, **0 venue rows across 0 games, quarantined 0**, every paired
+count 0. Not a benchmark result but a collection finding: the Task 100
+flag was not on the Production target (see Task 100's first-run record),
+so no venue row could exist. The reading is repeated once the flag is in
+place and Jacksonville at Baltimore (2026-11-06 01:15 UTC) has settled.
+
 ## Failure conditions
 
 - A venue quote or series on any surface — none; asserted by test.
@@ -89,4 +101,6 @@ bootstrap are the shadow report's, exported rather than copied.
 - [x] Tests first for the pure benchmark and the renderer; then modules.
 - [x] Read module, ops route, app mount, script, npm script.
 - [x] `npm test`, `tsc -b --noEmit`, `eslint`, `prettier` green.
-- [ ] First reading recorded here once pairs exist.
+- [x] Operator key set in production; pull mechanism verified end to end
+      (2026-11-05 20:25 UTC, 0 rows: flag absent, recorded above).
+- [ ] First reading with pairs recorded here once they exist.

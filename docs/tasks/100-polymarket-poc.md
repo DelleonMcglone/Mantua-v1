@@ -76,6 +76,19 @@ quarantined_at IS NULL`), so what was held stays auditable.
       or date convention differs from the slug builder's assumption; fix
       the alias table, not the venue.
 
+**First-run record, 2026-11-05 ~20:25 UTC.** Merged as #199 at 02:43 UTC;
+the owner reported the flag set in production at about 02:55 UTC. The
+first benchmark pull (Task 101, operator endpoint) at 20:25 UTC found
+**0 venue rows across 0 games**, although every hourly tick from 03:00 UTC
+on was inside the 24 h window of Jacksonville at Baltimore (kickoff
+2026-11-06 01:15 UTC). Cause, from the owner's `vercel env ls production`
+at 20:2x UTC: `POLYMARKET_OBSERVATIONS_ENABLED` was **not on the
+Production target** (it did not appear in the list; the shadow flag and
+the operator key did), so the tick never made a venue request. The flag
+is being added with value `1` and the production deployment redeployed;
+the box above stays open until a tick after that writes the first `t24`
+row with an empty `unmatched` list.
+
 ## Failure conditions
 
 - A venue price on any public surface — none; no route reads the table.
@@ -115,5 +128,8 @@ quarantined_at IS NULL`), so what was held stays auditable.
 - [x] Tests first for match, gamma, plan/collect; then the modules.
 - [x] Env flag, `.env.example`, live-tick wiring.
 - [x] `npm test`, `tsc -b --noEmit`, `eslint`, `prettier` green.
-- [ ] Merge; owner sets `POLYMARKET_OBSERVATIONS_ENABLED=1` in production;
-      first-run check recorded here.
+- [x] Merge (#199, 2026-11-05 02:43 UTC).
+- [ ] Owner sets `POLYMARKET_OBSERVATIONS_ENABLED=1` on the Production
+      target and redeploys; the first pull on 2026-11-05 found the flag
+      absent and 0 rows (record above). First-run check recorded here
+      once the first `t24` row exists.
