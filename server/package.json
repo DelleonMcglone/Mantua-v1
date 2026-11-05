@@ -21,6 +21,7 @@
     "team-strength:replay": "tsx src/scripts/team-strength-replay.ts",
     "team-strength:validate": "tsx src/scripts/team-strength-validate.ts",
     "scorecard": "tsx src/scripts/scorecard.ts",
+    "benchmark:venue": "tsx src/scripts/venue-benchmark.ts",
     "push:generate-keys": "tsx src/scripts/push-generate-keys.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

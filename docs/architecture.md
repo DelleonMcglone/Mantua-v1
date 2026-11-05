@@ -1093,6 +1093,19 @@ shared `ResilientJson` retry / breaker / timeout; a stale breaker value is
 never recorded. Licence basis and conditions: D-139 and
 `docs/audits/2026-11-05-polymarket-terms-reading.md`.
 
+**The benchmark (task 101, D-141).** `lib/venues/venue-benchmark.ts`
+(pure) pairs each venue quote with Mantua's legacy view, the shadow Elo
+row at the same checkpoint and the sportsbook observation at the same
+checkpoint, on settled games, and reports comparison statistics only:
+the subject's Brier and log loss, the paired Brier difference against
+the venue with the shadow report's bootstrap interval, the mean absolute
+gap and the same-favourite share. `venue-benchmark-read.ts` does the
+three reads; `routes/ops-venue-benchmark.ts` serves the JSON at
+`/api/ops/venue-benchmark` behind `MANTUA_OPS_KEY`;
+`scripts/venue-benchmark.ts` (`npm run benchmark:venue`) renders it as
+Markdown to stdout. A test asserts the serialised report contains no
+venue price. Nothing public changes.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

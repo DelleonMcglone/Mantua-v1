@@ -316,6 +316,9 @@ export function shadowModelReport(
   };
 }
 
+/** Task 101 — the venue benchmark scores pairs the same way; shared, not copied. */
+export { score as scoreLine, bootstrap };
+
 export function shadowReport(records: readonly ScoredRecord[]): ShadowModelReport[] {
   const versions = [
     ...new Set(records.filter((r) => SHADOW_SOURCES.has(r.source)).map((r) => r.modelVersion)),
