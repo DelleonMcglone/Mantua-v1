@@ -1106,6 +1106,20 @@ three reads; `routes/ops-venue-benchmark.ts` serves the JSON at
 Markdown to stdout. A test asserts the serialised report contains no
 venue price. Nothing public changes.
 
+## Legacy checkpoint rows — equal-information pairing for the shadow gate (task 103, D-142)
+
+The forecast ledger carries two scheduled writers at the live tick's 24 h
+and 1 h checkpoints: the shadow Elo row (task 087, source `shadow_elo`)
+and, for exactly the same (game, checkpoint) set, the legacy estimator's
+home-side view (source `checkpoint`, `lib/forecast/legacy-checkpoint.ts`).
+The shadow pairing in `shadow-report.ts` prefers the same-checkpoint
+`checkpoint` row and falls back to the latest legacy view of any source.
+Both sources form `EVALUATION_SOURCES`: they are scored only in the
+shadow section of `/api/calibration` and never reach a legacy section,
+the autonomy-readiness rules or the edge qualifier's calibration count,
+so the research write path cannot move a trading gate. One estimator
+run per (game, checkpoint), enabled by the shadow flag, no migration.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

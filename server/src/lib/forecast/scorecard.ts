@@ -47,11 +47,16 @@ interface ShadowExtras {
 }
 export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals"> & {
   shadow: (Omit<ShadowModelReport, keyof ShadowExtras> & ShadowExtras)[];
-  totals: Omit<CalibrationReport["totals"], "shadowRows" | "closingCapturedAfterKickoff"> & {
+  totals: Omit<
+    CalibrationReport["totals"],
+    "shadowRows" | "closingCapturedAfterKickoff" | "checkpointRows"
+  > & {
     /** Task 089 field, absent on earlier reports. */
     closingCapturedAfterKickoff?: number;
     /** Absent on reports rendered before this task shipped. */
     shadowRows?: number;
+    /** Task 103 — absent from reports rendered before the legacy checkpoint rows existed. */
+    checkpointRows?: number;
   };
 };
 
@@ -95,6 +100,8 @@ function sampleSection(r: ScorecardInput): string {
   ];
   if (t.shadowRows !== undefined)
     rows.push(["Shadow-model rows (scored only in section 4)", int(t.shadowRows)]);
+  if (t.checkpointRows !== undefined)
+    rows.push(["Legacy checkpoint rows (paired only in section 4)", int(t.checkpointRows)]);
   if (t.closingCapturedAfterKickoff !== undefined)
     rows.push([
       "Closing references captured post-kickoff and replaced at read time",

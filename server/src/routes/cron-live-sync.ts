@@ -2,7 +2,9 @@ import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { recordMarketObservations } from "../lib/sports/market-observations.ts";
-import { recordShadowForecasts } from "../lib/forecast/team-strength/shadow-elo.ts";
+import { recordShadowForecastRows } from "../lib/forecast/team-strength/shadow-elo.ts";
+import { recordLegacyCheckpoints } from "../lib/forecast/legacy-checkpoint.ts";
+import { makeSportsToolsDb } from "../lib/sports/agent-sports-tools.ts";
 import { recordPolymarketObservations } from "../lib/venues/polymarket-observations.ts";
 import { env } from "../env.ts";
 import { activeBreakerState, liveProviderChainFor } from "../lib/sports/active-provider.ts";
@@ -114,13 +116,27 @@ cronLiveSyncRouter.get(
         // game at the 24 h and 1 h checkpoints, never on delayed data, only
         // while the flag is set. Reads nothing the legacy path reads.
         let shadowForecasts: unknown = null;
+        // Task 103 (D-142) — the legacy estimator's view for exactly the
+        // (game, checkpoint) rows the shadow recorder wrote this tick, so
+        // the pairing compares equal-information views. Never throws.
+        let legacyCheckpoints: unknown = null;
         if (!refresh.delayed && env.TEAM_STRENGTH_MODEL_ENABLED === "1" && league === "nfl") {
-          shadowForecasts = await recordShadowForecasts(db, refresh.events, new Date()).catch(
+          const now = new Date();
+          const shadowRows = await recordShadowForecastRows(db, refresh.events, now).catch(
             (err: unknown) => {
               logger.warn({ league, err }, "live-sync: shadow forecasts failed");
               return { error: err instanceof Error ? err.message : String(err) };
             },
           );
+          shadowForecasts = Array.isArray(shadowRows) ? shadowRows.length : shadowRows;
+          if (Array.isArray(shadowRows) && shadowRows.length > 0) {
+            legacyCheckpoints = await recordLegacyCheckpoints(
+              db,
+              makeSportsToolsDb(db),
+              shadowRows,
+              now,
+            );
+          }
         }
         if (!refresh.delayed) {
           marketObservations = await recordMarketObservations(
@@ -187,6 +203,7 @@ cronLiveSyncRouter.get(
           closingLines,
           marketObservations,
           shadowForecasts,
+          legacyCheckpoints,
           venueObservations,
           provider: refresh.provider,
           skippedProviders: skipped,

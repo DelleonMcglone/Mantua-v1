@@ -173,12 +173,25 @@ export async function recordShadowForecasts(
   feedEvents: readonly ProviderEvent[],
   now: Date = new Date(),
 ): Promise<number> {
+  return (await recordShadowForecastRows(db, feedEvents, now)).length;
+}
+
+/**
+ * Record this tick's shadow forecasts and return the rows written, so the
+ * legacy checkpoint recorder (Task 103) can cover exactly the same
+ * (game, checkpoint) pairs.
+ */
+export async function recordShadowForecastRows(
+  db: DB,
+  feedEvents: readonly ProviderEvent[],
+  now: Date = new Date(),
+): Promise<NewForecastRow[]> {
   const candidates = feedEvents.filter(
     (e) =>
       e.status === "scheduled" &&
       checkpointFor((e.startsAt * 1000 - now.getTime()) / 3_600_000) !== null,
   );
-  if (candidates.length === 0) return 0;
+  if (candidates.length === 0) return [];
   const finals = (await seasonFinals(db)).filter((g) => g.startsAt < now.getTime());
   const { ratings } = runElo(finals, new Map(Object.entries(ELO_SEED_2026)), {
     ...ELO_SEED_2026_PARAMS,
@@ -199,7 +212,7 @@ export async function recordShadowForecasts(
     state,
     now,
   );
-  if (rows.length === 0) return 0;
+  if (rows.length === 0) return [];
   await db.insert(forecasts).values(rows);
-  return rows.length;
+  return rows;
 }

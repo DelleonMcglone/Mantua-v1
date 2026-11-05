@@ -21,6 +21,12 @@ the product shows; the analysis response still carries
 `teamStrengthCandidateHomeBps: null` because shadow rows live in the
 ledger, not in the request path. Trading reads nothing new.
 
+Task 103 (2026-11-05, D-142): at the same tick, for exactly the
+(game, checkpoint) rows the shadow recorder wrote, the legacy estimator
+is run once for the home side and its view is appended under source
+`checkpoint` (`lib/forecast/legacy-checkpoint.ts`), so the two models are
+compared on equal information. Same guard, no new flag.
+
 ## 2. Immutable forecasts with lineage
 
 Each shadow forecast is an append-only `forecasts` row (the table refuses
@@ -60,6 +66,12 @@ pairs only. The best-available block above is unchanged.
 Task 090 (2026-11-04, D-137): the legacy sections of the same report
 (`all`, slices, `homeGap`, `clv`, `tradeSimulation`, `hitl`, `readiness`)
 read non-shadow rows only; `totals.shadowRows` counts the shadow rows.
+
+Task 103 (2026-11-05, D-142): the pairing prefers the `checkpoint` row of
+the same (game, checkpoint) and falls back to the latest legacy view of
+any source. `checkpoint` rows join `shadow_elo` in `EVALUATION_SOURCES`:
+out of every legacy section and out of the edge qualifier's calibration
+count; `totals.checkpointRows` counts them.
 
 ## 4. Market disagreement analysis
 

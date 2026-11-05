@@ -274,15 +274,23 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
   return {
     async calibrationStatus() {
       // Loaded late: agent-chat owns the model version and imports this module.
-      const [{ forecastModelVersion }, { readScoredRecords }, { scoreRecords }] = await Promise.all(
-        [
-          import("../agent-chat.ts"),
-          import("../forecast/calibration-read.ts"),
-          import("../forecast/scoring.ts"),
-        ],
-      );
+      const [
+        { forecastModelVersion },
+        { readScoredRecords },
+        { scoreRecords },
+        { EVALUATION_SOURCES },
+      ] = await Promise.all([
+        import("../agent-chat.ts"),
+        import("../forecast/calibration-read.ts"),
+        import("../forecast/scoring.ts"),
+        import("../forecast/team-strength/shadow-report.ts"),
+      ]);
       const modelVersion = forecastModelVersion();
-      const records = (await readScoredRecords(db)).filter((r) => r.modelVersion === modelVersion);
+      // Task 103 — the scheduled checkpoint rows are evaluation rows; they
+      // never count toward the edge qualifier's calibration gate.
+      const records = (await readScoredRecords(db)).filter(
+        (r) => r.modelVersion === modelVersion && !EVALUATION_SOURCES.has(r.source),
+      );
       const m = scoreRecords(records);
       return {
         modelVersion,

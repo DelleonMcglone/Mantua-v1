@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import { rec } from "../fixture.ts";
 import { PROMOTION_CRITERIA } from "./promotion-criteria.ts";
 import { ALIGNMENT_WINDOWS_VERSION } from "./shadow-alignment.ts";
-import { pairShadow, shadowModelReport, shadowReport } from "./shadow-report.ts";
+import {
+  CHECKPOINT_SOURCE,
+  EVALUATION_SOURCES,
+  pairShadow,
+  shadowModelReport,
+  shadowReport,
+} from "./shadow-report.ts";
 
 const V = "elo-shadow-test";
 const t = (iso: string) => new Date(iso);
@@ -283,5 +289,84 @@ void describe("shadow report — equal-information pairing (Task 088)", () => {
     ]);
     assert.equal(base.pairedAligned, 0);
     assert.equal(base.promotionAligned.criteria[0]?.observed, "0");
+  });
+});
+
+void describe("pairShadow — the same-checkpoint legacy row is preferred (Task 103)", () => {
+  const day = 12;
+  const base = [
+    // The legacy page view, four days before kickoff.
+    rec({
+      id: "h1-page",
+      providerEventId: "h1",
+      source: "page",
+      agentBps: 5200,
+      referenceBookBps: 6500,
+      outcome: 1,
+      eventStartsAt: kick(day),
+      createdAt: t(`2026-11-${String(day - 4).padStart(2, "0")}T10:00:00Z`),
+    }),
+    // The shadow t1 row, 55 minutes before kickoff.
+    rec({
+      id: "h1-s1",
+      providerEventId: "h1",
+      source: "shadow_elo",
+      modelVersion: V,
+      checkpoint: "t1",
+      agentBps: 6400,
+      referenceBookBps: 6500,
+      outcome: 1,
+      eventStartsAt: kick(day),
+      createdAt: t(`2026-11-${String(day).padStart(2, "0")}T17:05:00Z`),
+    }),
+  ];
+
+  void it("pairs with the checkpoint row written at the same tick when one exists", () => {
+    const checkpointRow = rec({
+      id: "h1-cp1",
+      providerEventId: "h1",
+      source: CHECKPOINT_SOURCE,
+      checkpoint: "t1",
+      agentBps: 5600,
+      referenceBookBps: 6500,
+      outcome: 1,
+      eventStartsAt: kick(day),
+      createdAt: t(`2026-11-${String(day).padStart(2, "0")}T17:05:03Z`),
+    });
+    const [pair] = pairShadow([...base, checkpointRow], V);
+    assert.ok(pair);
+    assert.equal(pair.legacyBps, 5600, "the checkpoint row, not the older page view");
+    assert.ok(Math.abs(pair.gapHours) < 0.01, "formed at the same tick");
+  });
+
+  void it("falls back to the latest legacy view of any source when no checkpoint row exists", () => {
+    const [pair] = pairShadow(base, V);
+    assert.ok(pair);
+    assert.equal(pair.legacyBps, 5200);
+    assert.ok(pair.gapHours > 90, "days apart, as before");
+  });
+
+  void it("a checkpoint row for the other checkpoint is not used for this one", () => {
+    const t24Row = rec({
+      id: "h1-cp24",
+      providerEventId: "h1",
+      source: CHECKPOINT_SOURCE,
+      checkpoint: "t24",
+      agentBps: 5900,
+      referenceBookBps: 6500,
+      outcome: 1,
+      eventStartsAt: kick(day),
+      createdAt: t(`2026-11-${String(day - 1).padStart(2, "0")}T18:05:00Z`),
+    });
+    const [pair] = pairShadow([...base, t24Row], V);
+    assert.ok(pair);
+    assert.equal(pair.legacyBps, 5900, "the t24 checkpoint row is still the latest legacy view");
+    assert.ok(pair.gapHours > 20, "and it is a day older than the shadow t1 row");
+  });
+
+  void it("checkpoint rows are evaluation-only, like shadow rows", () => {
+    assert.ok(EVALUATION_SOURCES.has("shadow_elo"));
+    assert.ok(EVALUATION_SOURCES.has(CHECKPOINT_SOURCE));
+    assert.ok(!EVALUATION_SOURCES.has("page"));
   });
 });
