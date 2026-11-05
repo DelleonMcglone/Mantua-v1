@@ -1815,3 +1815,34 @@ scorecards are the public record; a venue comparison can be quoted there
 by hand if the owner chooses); pairing the shadow model's latest row
 regardless of checkpoint (simpler, but it compares views formed at
 different times).
+
+## D-142 — The legacy estimator is written on the shadow schedule, under its own source, and counts toward no gate (2026-11-05)
+
+**Context.** Task 087 writes the shadow Elo forecast on a schedule (first
+live tick inside 24 h and inside 1 h of kickoff); the legacy model's
+ledger rows were written only when a user, the analyst or an agent scan
+asked for a view. The promotion gate's pairing therefore compared a
+scheduled number with whatever legacy view traffic had produced, often
+days earlier (`docs/audits/2026-11-04-forecast-pairing-investigation.md`
+§3–§4), and the 120-game sample was set by activity, not by the
+pipeline. Step 0 (Task 088, D-135) made the gap measurable; Step 1 was
+designed in §6 and approved by the owner on 2026-11-05.
+
+**Decision (Task 103).** At the tick that writes a shadow row for a
+(game, checkpoint), the live sync also runs the deterministic legacy
+estimator once for the home side and appends its view under a new
+ledger source `checkpoint`, with the checkpoint and hours to kickoff in
+the snapshot. The shadow pairing prefers the same-(game, checkpoint)
+`checkpoint` row and falls back to the latest legacy view of any source.
+`checkpoint` rows are evaluation rows: with `shadow_elo` they form
+`EVALUATION_SOURCES`, excluded from every legacy section of
+`/api/calibration` (`all`, slices, `homeGap`, `clv`, simulation, `hitl`,
+`readiness`) and from the edge qualifier's 30-settled calibration count,
+so a research write can never move a trading gate (investigation §7,
+question 2: "no"). Counted in `totals.checkpointRows`. No new flag (the
+two recorders are enabled together by `TEAM_STRENGTH_MODEL_ENABLED`), no
+migration, nothing user-facing or traded changes. Cost: at most one
+estimator run per (game, checkpoint), on ticks that already touch
+Postgres. The venue benchmark's "legacy" subject (D-141) reads
+non-shadow rows and therefore now sees `checkpoint` rows as the legacy
+forecaster's view, which is the intended meaning.

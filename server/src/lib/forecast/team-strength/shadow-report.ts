@@ -26,6 +26,13 @@ import {
 } from "./shadow-alignment.ts";
 
 export const SHADOW_SOURCES: ReadonlySet<string> = new Set(["shadow_elo"]);
+/** Task 103 (D-142) — the legacy estimator's view written at a shadow checkpoint. */
+export const CHECKPOINT_SOURCE = "checkpoint" as const;
+/**
+ * Rows that exist for evaluation only: scored here, never in a legacy
+ * section of the calibration report, never in a gate that trading reads.
+ */
+export const EVALUATION_SOURCES: ReadonlySet<string> = new Set(["shadow_elo", CHECKPOINT_SOURCE]);
 
 export interface PairedGame {
   providerEventId: string;
@@ -121,7 +128,22 @@ function bootstrap(d: readonly number[], n = 2000): [number, number] | null {
   return [means[Math.floor(0.025 * n)], means[Math.floor(0.975 * n)]];
 }
 
-/** Pair settled shadow rows (latest checkpoint per game) with the legacy latest pregame home view. */
+/** Task 103 — the legacy view written at the same (game, checkpoint), when one exists. */
+function checkpointViews(records: readonly ScoredRecord[]): Map<string, HomeView> {
+  const out = new Map<string, HomeView>();
+  for (const cp of ["t24", "t1"]) {
+    const rows = records.filter((r) => r.source === CHECKPOINT_SOURCE && r.checkpoint === cp);
+    for (const v of homeViews(rows)) out.set(`${v.providerEventId}|${cp}`, v);
+  }
+  return out;
+}
+
+/**
+ * Pair settled shadow rows (latest checkpoint per game) with the legacy
+ * view: the checkpoint row of the same (game, checkpoint) when one exists
+ * (Task 103), else the legacy model's latest pregame home view of any
+ * source.
+ */
 export function pairShadow(records: readonly ScoredRecord[], modelVersion: string): PairedGame[] {
   const legacy = new Map<string, HomeView>(
     homeViews(records.filter((r) => !SHADOW_SOURCES.has(r.source))).map((v) => [
@@ -129,6 +151,7 @@ export function pairShadow(records: readonly ScoredRecord[], modelVersion: strin
       v,
     ]),
   );
+  const atCheckpoint = checkpointViews(records);
   const best = new Map<string, ScoredRecord>();
   for (const r of records) {
     if (r.source !== "shadow_elo" || r.modelVersion !== modelVersion) continue;
@@ -138,7 +161,7 @@ export function pairShadow(records: readonly ScoredRecord[], modelVersion: strin
   }
   const out: PairedGame[] = [];
   for (const [id, s] of best) {
-    const l = legacy.get(id);
+    const l = atCheckpoint.get(`${id}|${s.checkpoint ?? ""}`) ?? legacy.get(id);
     if (!l || s.outcome === null) continue;
     const flip = s.outcomeIndex !== 0;
     out.push({

@@ -10,6 +10,8 @@ import { candidateGrid, type CandidateGrid } from "../lib/forecast/calibration-b
 import { clvReport, type ClvReport } from "../lib/forecast/clv.ts";
 import { simulateTrades, type SimReport } from "../lib/forecast/trade-sim.ts";
 import {
+  CHECKPOINT_SOURCE,
+  EVALUATION_SOURCES,
   SHADOW_SOURCES,
   shadowReport,
   type ShadowModelReport,
@@ -65,6 +67,8 @@ export interface CalibrationReport extends SliceReport {
     closingCapturedAfterKickoff: number;
     /** Task 090 — shadow-model rows, counted here and scored only in `shadow`. */
     shadowRows: number;
+    /** Task 103 — legacy checkpoint rows, counted here and used only by the shadow pairing. */
+    checkpointRows: number;
   };
   hitl: HitlReport;
   readiness: ReadinessReport;
@@ -79,8 +83,10 @@ export function buildCalibrationReport(
   // Task 090 — shadow rows (Task 087) are forecasts too, but of another
   // model: they are scored in `shadow` and nowhere else, so the legacy
   // slices, the home-gap pairing, CLV, the simulation and the autonomy
-  // rules read only the legacy model's rows.
-  const records = all.filter((r) => !SHADOW_SOURCES.has(r.source));
+  // rules read only the legacy model's rows. Task 103 — the scheduled
+  // legacy checkpoint rows are evaluation rows too: they feed the shadow
+  // pairing and nothing a trading gate reads.
+  const records = all.filter((r) => !EVALUATION_SOURCES.has(r.source));
   const slices = sliceReport(records);
   return {
     generatedAt: now,
@@ -92,7 +98,8 @@ export function buildCalibrationReport(
       voided: records.filter((r) => r.voided).length,
       afterKickoff: records.filter((r) => r.afterKickoff).length,
       closingCapturedAfterKickoff: records.filter((r) => r.closingCapturedAfterKickoff).length,
-      shadowRows: all.length - records.length,
+      shadowRows: all.filter((r) => SHADOW_SOURCES.has(r.source)).length,
+      checkpointRows: all.filter((r) => r.source === CHECKPOINT_SOURCE).length,
     },
     ...slices,
     homeGap: homeGapReport(records),

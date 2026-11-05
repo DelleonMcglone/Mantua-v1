@@ -27,6 +27,7 @@ void describe("buildCalibrationReport", () => {
       afterKickoff: 1,
       closingCapturedAfterKickoff: 1,
       shadowRows: 0,
+      checkpointRows: 0,
     });
     assert.equal(r.all.n, 3, "a, e and f — b, c are unsettled and d is after kickoff");
     assert.equal(r.tradesOnly.n, 1);
@@ -77,5 +78,63 @@ void describe("buildCalibrationReport — shadow rows stay out of the legacy sec
     assert.equal(r.shadow.length, 1);
     assert.equal(r.shadow[0]?.paired, 1);
     assert.ok(Math.abs((r.shadow[0]?.legacy.brier ?? 0) - 0.2025) < 1e-9);
+  });
+});
+
+void describe("buildCalibrationReport — checkpoint rows stay out of the legacy sections (Task 103)", () => {
+  void it("a checkpoint row is counted, used for pairing, and absent from all, homeGap and readiness", () => {
+    const kick = new Date("2026-11-01T18:00:00Z");
+    const page = rec({
+      id: "page",
+      providerEventId: "g",
+      source: "page",
+      agentBps: 5500,
+      referenceBookBps: 6000,
+      closingBps: 6100,
+      outcome: 1,
+      eventStartsAt: kick,
+      createdAt: new Date("2026-10-29T10:00:00Z"),
+    });
+    const checkpoint = rec({
+      id: "cp",
+      providerEventId: "g",
+      source: "checkpoint",
+      checkpoint: "t1",
+      agentBps: 5000,
+      referenceBookBps: 6000,
+      closingBps: 6100,
+      outcome: 1,
+      eventStartsAt: kick,
+      createdAt: new Date("2026-11-01T17:05:03Z"),
+    });
+    const shadow = rec({
+      id: "shadow",
+      providerEventId: "g",
+      source: "shadow_elo",
+      modelVersion: "elo-x",
+      checkpoint: "t1",
+      agentBps: 6500,
+      referenceBookBps: 6000,
+      closingBps: 6100,
+      outcome: 1,
+      eventStartsAt: kick,
+      createdAt: new Date("2026-11-01T17:05:00Z"),
+    });
+    const r = buildCalibrationReport([page, checkpoint, shadow], 0);
+    assert.equal(r.totals.records, 1, "the page view only");
+    assert.equal(r.totals.shadowRows, 1);
+    assert.equal(r.totals.checkpointRows, 1);
+    assert.equal(r.all.n, 1);
+    assert.ok(
+      Math.abs((r.all.agent.brier ?? 0) - 0.2025) < 1e-9,
+      "the page view's Brier, not the checkpoint row's",
+    );
+    assert.equal(r.homeGap.games, 1);
+    assert.equal(r.shadow[0]?.paired, 1);
+    assert.ok(
+      Math.abs((r.shadow[0]?.legacy.brier ?? 0) - 0.25) < 1e-9,
+      "the shadow pair uses the checkpoint row (0.5000 vs won)",
+    );
+    assert.equal(r.shadow[0]?.pairedAligned, 1, "same tick: inside the t1 window");
   });
 });

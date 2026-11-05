@@ -177,7 +177,12 @@ Why first: it makes the decision in §4 a measurement, and it is the thing the r
 
 ### Step 1 — a scheduled legacy checkpoint row (one write path; approve separately)
 
-Design (not implemented):
+**Status (2026-11-05): approved by the owner and implemented as Task 103
+(D-142), `server/src/lib/forecast/legacy-checkpoint.ts`.** The design
+below is as approved; the exclusions in "Side effects to exclude
+deliberately" are in place (`EVALUATION_SOURCES`).
+
+Design (as approved):
 
 - **Where:** `cron-live-sync.ts`, immediately after `recordShadowForecasts` returns. The shadow planner already decides exactly which (game, checkpoint) rows are new this tick; the same list drives the legacy call so the two rows share a timestamp to within the tick.
 - **What:** for each new shadow (game, checkpoint), call `analyzeMarket(dbx, { providerEventId, outcomeIndex: 0 }, now, sink)` with a sink whose `source` is a new ledger value `"checkpoint"`, `action: "no_trade"`, `modelVersion: forecastModelVersion()`, and an `inputsSnapshot` that additionally records `checkpoint` and `hoursToKickoff` (so pairing can be by (game, checkpoint) exactly as shadow). Home side only (the away row is the complement and `homeViews` already flips).
