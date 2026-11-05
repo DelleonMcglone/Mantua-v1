@@ -3,6 +3,7 @@ import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { recordMarketObservations } from "../lib/sports/market-observations.ts";
 import { recordShadowForecasts } from "../lib/forecast/team-strength/shadow-elo.ts";
+import { recordPolymarketObservations } from "../lib/venues/polymarket-observations.ts";
 import { env } from "../env.ts";
 import { activeBreakerState, liveProviderChainFor } from "../lib/sports/active-provider.ts";
 import { feedFreshnessSnapshot } from "../lib/sports/ingest.ts";
@@ -132,6 +133,20 @@ cronLiveSyncRouter.get(
             return { error: err instanceof Error ? err.message : String(err) };
           });
         }
+        // Task 100 (D-139, D-140) — the Polymarket evaluation ledger: one
+        // venue quote per NFL game at the 24 h and 1 h checkpoints, into its
+        // own table, only while the flag is set, never on delayed data.
+        let venueObservations: unknown = null;
+        if (!refresh.delayed && env.POLYMARKET_OBSERVATIONS_ENABLED === "1" && league === "nfl") {
+          venueObservations = await recordPolymarketObservations(
+            db,
+            refresh.events,
+            new Date(),
+          ).catch((err: unknown) => {
+            logger.warn({ league, err }, "live-sync: venue observations failed");
+            return { error: err instanceof Error ? err.message : String(err) };
+          });
+        }
         const gameAlerts = await runGameEventAlerts(db, push, league, before, refresh.events).catch(
           (err: unknown) => {
             logger.warn({ league, err }, "live-sync: game-event push failed");
@@ -172,6 +187,7 @@ cronLiveSyncRouter.get(
           closingLines,
           marketObservations,
           shadowForecasts,
+          venueObservations,
           provider: refresh.provider,
           skippedProviders: skipped,
           ...(dates ? { backfillWindow: dates } : {}),

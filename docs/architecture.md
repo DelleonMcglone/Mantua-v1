@@ -1061,6 +1061,38 @@ block-by-block disposition is the content inventory in
 the `LegalPage` family are unchanged components shared by more than the
 deleted page — only their "back"/"launch" targets now point at `home`.
 
+## Venue evaluation ledger — Polymarket proof of concept (task 100, D-139, D-140)
+
+External prediction-market quotes are an **internal benchmark input**,
+never a price Mantua shows or trades on. The proof of concept covers one
+venue, read-only, behind `POLYMARKET_OBSERVATIONS_ENABLED=1` (off by
+default; unset is the clean stop). Inside the live tick
+(`routes/cron-live-sync.ts`), after the sportsbook observations and only
+on fresh data, `lib/venues/polymarket-observations.ts` plans one
+(game, checkpoint) per scheduled NFL game at the shadow ledger's
+checkpoints (first tick inside 24 h, first inside 1 h; `checkpointFor`
+from `shadow-elo.ts`), asks Polymarket's Gamma API for the game's event
+by slug (`lib/venues/polymarket-match.ts`: `nfl-{away}-{home}-{date}`,
+US-Eastern date, canonical abbreviations mapped to the venue's codes),
+reads the game-winner market's two outcome prices
+(`lib/venues/polymarket-gamma.ts`: the venue's `moneyline` label or the
+single two-way market naming both teams; list fields accepted as JSON
+strings or arrays; anything else is a counted miss) and appends a row to
+`venue_observations` (`db/schema/venue-observations.ts`, migration 0036).
+
+The table is deliberately separate from `market_observations`: that
+table's readers select by event id without a source filter, so a venue
+row there would be served as a sportsbook closing line on
+`/api/calibration` (D-140). No route reads `venue_observations`; the
+cron response reports counts and unmatched slugs only. Every row carries
+the venue's event and market ids, the raw venue fields in `provenance`,
+the Terms' effective date (`2026-08-11`, re-read when it changes) and a
+nullable `quarantined_at` for the stop-and-quarantine condition. The
+request carries Mantua's own `User-Agent`, no key, and goes through the
+shared `ResilientJson` retry / breaker / timeout; a stale breaker value is
+never recorded. Licence basis and conditions: D-139 and
+`docs/audits/2026-11-05-polymarket-terms-reading.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
