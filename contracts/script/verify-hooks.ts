@@ -17,14 +17,18 @@
  * deployment" — that is an expected state, not a failure. Once a hook
  * is deployed, set its env var (and the server env) and re-run.
  *
- * Run:  tsx contracts/script/verify-hooks.ts [--write]
+ * Run:  tsx contracts/script/verify-hooks.ts [--write] [--out=<path>]
  *
  * --write appends/overwrites docs/security/hook-deployments.md with
- * a markdown report. Without --write, output goes to stdout only.
+ * a markdown report. --out=<path> writes the same report to <path>
+ * (Task 105: dated run records under docs/security/verification-runs/,
+ * written from a GitHub runner). Without either, output goes to stdout
+ * only.
  */
 
 import { keccak256, type Hex } from "viem";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 interface HookConfig {
   name: string;
@@ -243,6 +247,12 @@ async function main(): Promise<void> {
   if (process.argv.includes("--write")) {
     writeFileSync("docs/security/hook-deployments.md", md);
     console.log("Wrote docs/security/hook-deployments.md");
+  }
+  const out = process.argv.find((a) => a.startsWith("--out="))?.slice("--out=".length);
+  if (out) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, md);
+    console.log(`Wrote ${out}`);
   }
 
   // Only a *configured* hook that is missing bytecode or has wrong

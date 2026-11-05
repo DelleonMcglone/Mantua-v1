@@ -1,0 +1,73 @@
+# Task 105 — verify the deployed hook from a GitHub runner (roadmap P0.1).
+# Manual only. The cloud sessions that audit this repository cannot reach
+# Arc Mainnet's RPC, so the onchain half of the P0.1 report (bytecode at
+# the pinned address, its hash, the permission bits) is produced here:
+# `contracts/script/verify-hooks.ts` runs read-only against the public
+# RPC (eth_getCode only), writes a dated record under
+# docs/security/verification-runs/, uploads it, and pushes it to a fresh
+# branch `verify-hooks/<date>-<run id>` for a pull request. No secret is
+# read; nothing is sent to the chain.
+name: verify-hooks
+
+on:
+  workflow_dispatch:
+    inputs:
+      hook_address:
+        description: "DynamicMarketHook address on Arc Mainnet (5042)"
+        required: false
+        default: "0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: verify-hooks
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Verify the hook (read-only, eth_getCode)
+        id: verify
+        env:
+          DYNAMIC_MARKET_HOOK_ADDRESS: ${{ inputs.hook_address }}
+        run: |
+          set -e
+          day=$(date -u +%Y-%m-%d)
+          out="docs/security/verification-runs/${day}-${{ github.run_id }}.md"
+          npx tsx contracts/script/verify-hooks.ts --out="$out"
+          echo "out=$out" >> "$GITHUB_OUTPUT"
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the record
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-hooks
+          path: ${{ steps.verify.outputs.out }}
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Push to a verify-hooks branch
+        run: |
+          set -e
+          branch="verify-hooks/${{ steps.verify.outputs.day }}-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docs/security/verification-runs/
+          git commit -m "docs(security): hook verification run ${{ steps.verify.outputs.day }}" \
+            -m "Written by the verify-hooks workflow (run ${{ github.run_id }}) from a GitHub runner against Arc Mainnet's public RPC: eth_getCode at ${{ inputs.hook_address }}, bytecode hash and decoded permission bits. Read-only."
+          git push -u origin "$branch"
+          echo "Pushed $branch"
