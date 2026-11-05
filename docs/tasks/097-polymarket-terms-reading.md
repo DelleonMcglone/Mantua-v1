@@ -44,16 +44,27 @@ pending the owner's sign-off. No code, no data pulled, no integration.
 - Recording a final position in D-139 — none; the addendum says
   "pending sign-off" and the owner writes the final line.
 
-## Out of scope, recorded
+## How the full text was obtained, recorded
 
-- Reading the full Terms of Use: `polymarket.com`, `docs.polymarket.com`,
+- First pass (commit 2747e56): `polymarket.com`, `docs.polymarket.com`,
   `help.polymarket.com`, `builders.polymarket.com`,
   `institutional.polymarket.com` and `web.archive.org` were all denied
-  by the research environment's network policy on 2026-11-05. The
-  reading below is built from search-engine excerpts of those pages and
-  says so; the owner reads the full text before signing off.
+  by the cloud research environment's network policy on 2026-11-05, so
+  the document was excerpt-based and said so.
+- Second pass (commit a3fa794): the full Terms, the geoblock list, the
+  rate-limits page, the builder program page and the two secondary pages
+  were fetched and rendered on the owner's machine at about 01:12 UTC
+  and the document was rewritten from the full text, every clause under
+  its rendered section number. The excerpt provenance marks are gone;
+  the remaining gaps are in the document's § 6.
+
+## Out of scope, recorded
+
 - The proof of concept itself (P1.2), which waits on the signed-off
   position.
+- Asking Polymarket in writing whether Mantua is a "Capital Market
+  Client": the document names it as one of two ways to close the open
+  question; the owner decides whether to send it.
 - Roadmap P0.2 (shadow-Elo flag on Vercel) and the cron-job.org
   live-sync check, run in the same session: both blocked (tokens absent,
   hosts denied); reported to the owner outside this task.
