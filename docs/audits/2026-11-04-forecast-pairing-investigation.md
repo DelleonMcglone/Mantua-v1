@@ -151,6 +151,8 @@ Task 081 §3: 2026 regular season = 272 games, 121 played through week 8; week 9
 
 ### 5.4 Options that keep pre-registration honest (choose before the first paired game settles)
 
+**Status (2026-11-05): the owner chose (a); implemented as Task 106, criteria version `2026-11-05.1`, recorded as an amendment to D-134.**
+
 The sample is empty today, so a versioned amendment now is still "declared before the sample". Options, not recommendations:
 
 - **(a) Keep both criteria and treat 120 as a checkpoint, not a decision.** Add a pre-declared second look (e.g. end of 2027 week 8, ~n 260) with the same thresholds. Honest, slow.

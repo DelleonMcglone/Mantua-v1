@@ -99,6 +99,13 @@ before promotion is proposed; the thresholds are not revisited after
 looking at the sample. 120 paired games is roughly the remainder of the
 2026 regular season.
 
+Task 106 (2026-11-05, D-134 amendment, version `2026-11-05.1`): the
+thresholds are unchanged and the sample is read at two pre-declared
+looks — 120 paired games is a checkpoint (criteria printed, nothing
+decided) and 260 (about the end of 2027 week 8) decides. The status
+carries `look` and `promotable` beside `allMet`; the scorecard prints
+the look and whether promotion is proposed.
+
 ## Tests
 
 `shadow-elo.test.ts` (checkpoints; row provenance; one row per

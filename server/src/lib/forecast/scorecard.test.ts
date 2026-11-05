@@ -199,3 +199,25 @@ void describe("scorecard — forecast coverage (Task 104)", () => {
     assert.ok(!renderScorecard(report, opts).includes("Forecast coverage (version"));
   });
 });
+
+void describe("scorecard — promotion looks (Task 106)", () => {
+  void it("names the look and whether promotion is proposed", () => {
+    const md = renderScorecard(report, opts);
+    assert.ok(
+      md.includes("look: collecting (n ≥ 0, below the first look); promotion proposed: no"),
+    );
+  });
+
+  void it("a report rendered before Task 106 prints no look line", () => {
+    const older = {
+      ...report,
+      shadow: report.shadow.map((s) => {
+        const { look: _l, promotable: _p, ...promotion } = s.promotion;
+        return { ...s, promotion, promotionAligned: promotion };
+      }),
+    } as ScorecardInput;
+    const md = renderScorecard(older, opts);
+    assert.ok(!md.includes("look:"));
+    assert.ok(md.includes("every pair (best available)**: all met: no\n"));
+  });
+});

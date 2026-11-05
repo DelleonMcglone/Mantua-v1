@@ -173,10 +173,13 @@ void describe("shadow report (Task 087, D-134)", () => {
         names.includes("95% interval of paired difference excludes zero"),
     );
     assert.equal(r.promotion.criteria[0]?.met, false); // 3 < 120
-    assert.equal(
-      r.promotion.criteria[0]?.required,
-      `≥ ${String(PROMOTION_CRITERIA.minPairedGames)}`,
+    assert.ok(
+      r.promotion.criteria[0]?.required.startsWith(
+        `≥ ${String(PROMOTION_CRITERIA.minPairedGames)}`,
+      ),
     );
+    assert.equal(r.promotion.look.name, "collecting");
+    assert.equal(r.promotion.promotable, false);
   });
 
   void it("one report per shadow model version; none when there are no shadow rows", () => {
