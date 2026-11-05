@@ -357,3 +357,22 @@ planning`. The second is outside this check's scope and is only noted;
 ### 8.4 The re-check after the 02:00 UTC tick
 
 _(filled in below when the tick has run)_
+
+### 8.5 CI note: the Vercel preview check on PR #195
+
+Commit `e780e36` (and `a3fa794` on PR #194) failed the "Vercel" check with
+"Deployment was blocked". The Vercel API gives the reason: "The deployment
+was blocked because Vercel couldn't find a Git account for the commit
+author." Both commits were authored with the owner's machine's local git
+identity, whose e-mail address is not linked to a GitHub account on the
+Vercel team; every other commit on both branches (authored as the cloud
+sessions' `Claude <noreply@anthropic.com>`, or squash-merged under the
+owner's GitHub no-reply address) deployed READY. Every GitHub Actions job
+(typecheck + lint + test, browser e2e, mobile e2e) passed on `e780e36`.
+PR #194 and PR #195 were squash-merged at 01:51 UTC with the Vercel check
+still red on `e780e36` (the check is not required by branch protection).
+The fix, pushed to the merged branch at `9c1fbe7` and carried here, is to
+author the commit as `Claude <noreply@anthropic.com>` for that commit
+only, without touching the machine's git configuration or rewriting
+history; Vercel built `9c1fbe7` to READY instead of blocking it. The local git e-mail is for the
+owner to correct.
