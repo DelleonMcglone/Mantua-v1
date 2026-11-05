@@ -82,7 +82,7 @@ hourly tick runs and writes nothing to the shadow ledger, silently.
 | Production deployment                     | `dpl_85Dv9Dv1rZR7e4oBtfvxdfuTdHFu`, `test-mantua-fh012x7kr-dbmcglone-4636s-projects.vercel.app`, aliases `mantua.ai`, `www.mantua.ai`; state READY; created 2026-11-04T23:40:45Z.                                                                                                                                                                                                                                  |
 | Its commit                                | `73b45b4ce45b359787ecf1ee9f4b9caedae8ccbb` on `main` (the Task 096 merge, committed 2026-11-04T23:40:42Z) = `origin/main` HEAD. **Zero commits behind**; built three seconds after the merge. It post-dates the flag's creation, so the flag is in its environment.                                                                                                                                                |
 | `https://www.mantua.ai/api/status`        | HTTP **200**; body reports `mode: live`, `reads: live`, `trading: open`, `killSwitch: false`.                                                                                                                                                                                                                                                                                                                      |
-| The value is `"1"`                        | Not readable directly (sensitive). Runtime evidence: see § 8.1, "the first checkpoint".                                                                                                                                                                                                                                                                                                                            |
+| The value is `"1"`                        | **Yes** — shown at runtime: the first shadow row appeared after the 02:00 UTC tick (§ 8.4); the writer runs only when the flag is `"1"`.                                                                                                                                                                                                                                                                           |
 
 **Changed.** Nothing. No `vercel env add`, no `vercel redeploy`. The
 flag being present, the conditional step ("tell the owner, add with
@@ -226,8 +226,8 @@ reach**: the shadow-Elo code is what production serves (zero commits
 behind `main`); the flag exists on the production target and was created
 the day Task 087 merged; the cron-job.org job calls the route every five
 minutes and the :00 call reaches the database; the app answers 200. The
-one thing no API can show is the sensitive variable's literal value, and
-the runtime evidence for it is in § 8.1. The one thing still unread is
+sensitive variable's literal value, which no API returns, is shown by the
+first shadow row written at 02:00 UTC (§ 8.4): collection has started. The one thing still unread is
 cron-job.org's own record of the job (§ 4), which the owner can read in
 a minute with a key or a sign-in.
 
@@ -356,7 +356,26 @@ planning`. The second is outside this check's scope and is only noted;
 
 ### 8.4 The re-check after the 02:00 UTC tick
 
-_(filled in below when the tick has run)_
+`GET https://www.mantua.ai/api/calibration` at **02:07:19 UTC**, seven minutes
+after the 02:00 tick:
+
+```json
+{
+  "totals": { "shadowRows": 1 },
+  "shadow": [{ "modelVersion": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1", "rows": 1 }]
+}
+```
+
+One shadow row now exists, with the Task 087 shadow-Elo model version,
+written by the 02:00 UTC tick for the Jacksonville-at-Baltimore `t24`
+checkpoint (23.25 hours before kickoff). `cron-live-sync.ts:116` reaches
+`recordShadowForecasts` only when `env.TEAM_STRENGTH_MODEL_ENABLED ===
+"1"`, so the running production code has the flag at `"1"`. That closes
+the one thing no Vercel API could show: **check 1 is VERIFIED in full** —
+the flag is present on Production, its value is `"1"`, `CRON_SECRET` is
+present, production serves `origin/main` HEAD, and the shadow ledger has
+started collecting as of 2026-11-05 02:00 UTC. The `t1` row for the same
+game is due at the 01:00 UTC tick on 11-06, and the Sunday slate follows.
 
 ### 8.5 CI note: the Vercel preview check on PR #195
 
