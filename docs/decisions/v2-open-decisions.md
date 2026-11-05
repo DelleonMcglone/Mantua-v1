@@ -1645,7 +1645,7 @@ forecast accuracy and from the chain-derived ledger's realized P&L. Quote
 age, the opposing pool's quote and external-fill status are recorded as
 gaps, not patched.
 
-## D-139 — External venue prices: Kalshi rejected on its terms; Polymarket conditionally adaptable pending a full reading of its Terms of Use; nothing enters the ledger before that (2026-11-04)
+## D-139 — External venue prices: Kalshi rejected on its terms; Polymarket permitted for an internal evaluation ledger, with conditions, on the owner's reading of the full Terms of Use (2026-11-04; owner's position 2026-11-05)
 
 **Context.** Roadmap P1.1 / P1.3 evaluation
 (`docs/audits/2026-11-04-market-data-providers.md`). Both Kalshi and
@@ -1696,3 +1696,27 @@ date); needs counsel or Polymarket's written answer on the one open
 question, which a note to `hello@polymarket.com` would settle. The
 position recorded here remains unchanged — nothing enters the ledger —
 until the owner signs off and writes the final line below.
+
+**Owner's position, 2026-11-05 (Task 099).** Asked whether an internal,
+non-redistributed evaluation ledger that calls the documented public
+Gamma / CLOB endpoints, not scraping, and stores `t24` / `t1` quotes in
+Mantua's own database for benchmarking its forecaster falls inside
+Polymarket's Terms of Use licence, the owner answered **yes**. The
+position is therefore **permitted, with conditions**: the six conditions
+in § 5 of the reading apply in full (documented endpoints only with an
+honest `User-Agent`; internal use only, with no venue quote on any public
+surface as a price or probability series; no sale, sublicence or
+redistribution; read-only, no wallet, no orders, nothing from a
+Restricted Jurisdiction; the Terms' effective date recorded with each
+batch and the reading repeated when it changes; a clean stop and
+quarantine if Polymarket objects). The owner resolved the one open
+question — whether Mantua is a "Capital Market Client" under § 4.2 — on
+their own reading; no written answer from Polymarket and no counsel
+opinion were obtained, and the reading's note that either would be the
+stronger footing stands as a recommendation the owner may still take up.
+Effect: the precondition on roadmap P1.2 is met. A one-venue, read-only
+proof of concept may now write Polymarket `t24` / `t1` quotes into
+`market_observations` under its own source, flagged, never shown as
+executable, subject to the conditions above; it is a separate task with
+its own design decision. Kalshi, PMXT, SG Tips and Probalytics are
+unchanged from the decision of 2026-11-04.
