@@ -1,5 +1,5 @@
 /**
- * Test-process watchdog (Task 101). `npm test` loads this into every
+ * Test-process watchdog (Task 102). `npm test` loads this into every
  * `node --test` child via `--import`; it arms only where NODE_TEST_CONTEXT
  * marks a child, never in the parent runner. If a child is still alive
  * TEST_WATCHDOG_MS after loading (default 4 minutes, longer than any single
