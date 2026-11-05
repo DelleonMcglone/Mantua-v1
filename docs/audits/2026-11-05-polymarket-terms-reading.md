@@ -1,8 +1,9 @@
 # Polymarket Terms of Use — full-text reading for D-139
 
-**Status: DRAFT for the owner's sign-off.** The owner records the final position in
-`docs/decisions/v2-open-decisions.md` § D-139. Nothing here authorises a fetch, a store, or a
-line of code.
+**Status: signed off by the owner on 2026-11-05.** The owner answered the question in § 1
+"yes", and the position is recorded in `docs/decisions/v2-open-decisions.md` § D-139 as
+permitted with the six conditions in § 5. This document is the reading that position rests
+on; it authorises nothing by itself, and the proof of concept (roadmap P1.2) is its own task.
 
 **Date:** 2026-11-05 (UTC). **Document read:** the full text of the Polymarket Terms of Use,
 `https://polymarket.com/tos`, "Effective as of August 11, 2026", issued by Adventure One QSS,
@@ -386,9 +387,13 @@ benchmarking restriction addressed to a licensee at large.
     the first API call. These clauses do not change whether the ledger is permitted; they set
     what a dispute would look like.
 
-## 5. Draft position
+## 5. Position
 
-**Permitted on the text for a party that is not a "Capital Market Client" — but whether Mantua
+_Drafted 2026-11-05 as "needs counsel on one question"; the owner resolved that question
+themselves the same day and recorded "permitted, with conditions" in D-139. The draft reasoning
+is kept as written so the record shows what was open and how it was closed._
+
+**Draft position as presented to the owner: permitted on the text for a party that is not a "Capital Market Client" — but whether Mantua
 is one cannot be settled from the text, so the position is: needs counsel (or Polymarket's
 written answer) on that single question; with it answered "no", permitted under the conditions
 below.**
@@ -422,7 +427,7 @@ scheduled API client, and only Polymarket or counsel can confirm the narrow read
 - **Counsel's reading** of bullet 9's definition against Mantua's facts, if the owner would
   rather not ask.
 
-**Conditions if the position becomes "permitted":**
+**Conditions, now binding under the owner's position:**
 
 1. Documented Gamma / CLOB endpoints only; no site scraping; a named, honest `User-Agent`;
    back off on throttling; no API key unless its issuance terms are read first.
@@ -438,8 +443,12 @@ scheduled API client, and only Polymarket or counsel can confirm the narrow read
 6. The ledger stops cleanly, and the stored quotes are quarantined, if Polymarket withdraws
    access or objects.
 
-Until the owner records a position in D-139, nothing changes: no venue quote enters the
-repository or the database.
+**Owner's sign-off, 2026-11-05.** The owner answered the § 1 question "yes": the ledger falls
+inside the licence. D-139 records the position as permitted with the six conditions above. The
+owner resolved the Capital Market Client question on their own reading; no written answer from
+Polymarket and no counsel opinion were obtained. The two ways to resolve it listed above
+remain available as a stronger footing. No venue quote enters the repository or the database
+until the proof of concept (P1.2) is designed and approved as its own task.
 
 ## 6. Could not verify
 
