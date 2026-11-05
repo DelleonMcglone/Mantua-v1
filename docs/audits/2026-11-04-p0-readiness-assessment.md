@@ -295,3 +295,14 @@ expected 0x28C0 = 0x28c0
 ---
 
 _Evidence files from this session (not committed): `/tmp/claude-0/-home-user-Mantua-v1/7a371e14-7a9b-530e-af3c-0acede0c8f2f/scratchpad/{npm-ci,typecheck,server-test,client-test,lint}.log`, `recompute.py`._
+
+## 9. Addendum — what closed after this assessment (2026-11-05)
+
+Dated snapshot above is unchanged; this section records the follow-ups.
+
+- **P0.2 collection: VERIFIED.** The production flag is present (Task 098, run on the owner's machine; sensitive variable, value unreadable) and the first `shadow_elo` row landed at the 02:00 UTC tick on 2026-11-05 (`docs/scorecards/2026-11-05-calibration-scorecard.md`), which is the runtime proof of `"1"`. The hourly tick is verified from the app's request log (cron-job.org, HTTP 200).
+- **P0.2 pairing (findings 1 and 2): fixed.** Step 0 (Task 088, alignment windows) and Step 1 (Task 103, D-142: the legacy estimator written on the shadow schedule under source `checkpoint`, excluded from every gate).
+- **P0.1 onchain reads (§6.2): done from a GitHub runner.** Task 105, `docs/security/verification-runs/2026-11-05-42029123155.md`: bytecode present at `0x5E9a…28c0`, 7781 B, hash identical to the 2026-10-10 attestation row, permission bits match.
+- **P0.1 docs (P0.1-1, -3, -4): fixed** in Task 091.
+- **P0.3 / P0.4 coverage: added** (Task 104) to `/api/calibration` and the scorecard.
+- **Still open:** §6.1 SQL audit (needs database access); Task 076 `quoteFee` probe (needs a market's pool key) and security sign-off (owner); the §5.4 promotion-criteria choice (owner); P0.1-8 cron callers' hostname (owner).
