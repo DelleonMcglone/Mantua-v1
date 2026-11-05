@@ -1672,16 +1672,27 @@ reject as dependencies. Probalytics: defer, Polymarket half only. No
 venue quote enters the repository or the database before the position
 above is recorded.
 
-**Draft reading, 2026-11-05 (Task 097, pending the owner's sign-off).**
-`docs/audits/2026-11-05-polymarket-terms-reading.md` collects the
-clauses that could be seen (licence grant; the automated-tools
-prohibition; the data-access restriction, which on the excerpts binds
-"Capital Market Clients" and market data distributors rather than the
-licensee at large) and reads each against the internal evaluation
-ledger. The full Terms were still not readable from the research
-environment (every Polymarket host and the archive mirror were denied),
-so the document is excerpt-based and marked DRAFT. Its draft position is
-"needs counsel or the owner's reading of the full text": "permitted" is
-plausible but not establishable until four named clauses are read in
-full. The position recorded here remains unchanged — nothing enters the
-ledger — until the owner signs off and writes the final line below.
+**Draft reading, 2026-11-05 (Task 097, full text; pending the owner's
+sign-off).** `docs/audits/2026-11-05-polymarket-terms-reading.md` now
+reads the whole Terms of Use (effective 2026-08-11), the geoblock list
+it incorporates, the published rate limits, the builder program and the
+two secondary pages, with every clause quoted verbatim under its rendered
+section number. No separate API or data terms exist. Three of the four
+clauses the excerpt-based draft left open are closed by the full text:
+the § 5.1 licence grants "use, copy, and distribute in connection with
+such use", so storing a quote is a licensed copy; "personal" is granted
+to "you […] on behalf of an entity", so an entity's internal use is
+inside the grant; and the Terms contain no storing, caching, commercial-
+use, training or benchmarking restriction for a licensee at large. The
+fourth survived and sharpened: the § 4.2 data clause bars _all_ access to
+Data by a "Capital Market Client", a class defined by example that
+includes "financial technology companies" and "exchanges", and whether
+Mantua is one cannot be settled from the text. A second, smaller doubt is
+whether the robots-and-extraction-tools bullet reaches documented API
+calls. Draft position: permitted on the text for a party that is not a
+Capital Market Client, with conditions (internal only, no venue quote on
+any public surface, read-only, no wallet, re-read on each new effective
+date); needs counsel or Polymarket's written answer on the one open
+question, which a note to `hello@polymarket.com` would settle. The
+position recorded here remains unchanged — nothing enters the ledger —
+until the owner signs off and writes the final line below.
