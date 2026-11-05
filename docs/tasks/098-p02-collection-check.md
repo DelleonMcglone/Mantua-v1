@@ -53,8 +53,10 @@ branch `098-p02-collection-check`, open a non-draft pull request to
 
 The first three boxes stay open: on 2026-11-05 the session ran in the
 cloud environment, whose network policy denied every host involved, so
-all three checks are BLOCKED (see the audit, §2). They are to be ticked
-by a re-run on the owner's machine.
+all three checks are BLOCKED (see the audit, §2). A second cloud session
+the same night reproduced every denial and found the owner's `Mantua-v1`
+Remote Control folder listed but not offered to cloud sessions (audit,
+§7). They are to be ticked by a re-run on the owner's machine.
 
 ## Failure conditions
 

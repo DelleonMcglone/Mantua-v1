@@ -195,3 +195,34 @@ treated as unknown, not as collecting.
 
 Nothing in this document was deployed, enabled, triggered, linked or
 written beyond the two files in this pull request.
+
+---
+
+## 7. Second attempt, 2026-11-05 ~00:58 UTC: same result, one new fact
+
+A second cloud session picked the task up after this pull request was
+opened and re-ran §2 before touching anything. Every outcome was the
+same: all three checks **BLOCKED**, nothing changed.
+
+| Probe                                                                           | Result                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CRONJOB_API_KEY`, `VERCEL_TOKEN`, `TEAM_STRENGTH_MODEL_ENABLED`, `CRON_SECRET` | all **unset** in the container                                                                                                                                                                                                        |
+| `vercel` CLI                                                                    | absent; not installed because `api.vercel.com` is denied                                                                                                                                                                              |
+| `api.vercel.com`, `api.cron-job.org`, `polymarket.com`, `www.mantua.ai`         | HTTP `000`; proxy log `connect_rejected … gateway answered 403 to CONNECT` at 00:58:26–00:58:27 UTC                                                                                                                                   |
+| `web.archive.org`, `docs.polymarket.com`, `r.jina.ai` (text mirror)             | HTTP `000`, same denial                                                                                                                                                                                                               |
+| Separate web-fetch route to `polymarket.com/tos`                                | `getaddrinfo ENOTFOUND polymarket.com`                                                                                                                                                                                                |
+| Remote Control folders                                                          | **New.** The owner's machine (`Delleons-MacBook-Air`) now lists `Mantua-v1` among its Remote Control folders, but reports it as `not_available` to cloud sessions, so the session still could not attach to it. See the remedy below. |
+
+**What the new fact means.** The first session saw an empty folder list;
+this one saw the folder present but not offered. Two usual causes are
+documented: the folder sits inside a hidden directory under the home
+directory or `~/Library`, or the Claude desktop app on that machine needs
+updating before it serves folders to cloud sessions. Either way the
+shortest path to finishing checks 1–3 is unchanged: run them in a session
+on the owner's machine (Claude desktop app, or `claude remote-control` in
+the `Mantua-v1` folder), where the Vercel login, a cron-job.org key and
+`polymarket.com` are all reachable, following §3–§5 of this document.
+
+**Changed by the second session.** This section only. No `vercel`
+command, no cron-job.org request, no fetch of the Terms, no touch of
+PR #194, no production change, no secret printed.
