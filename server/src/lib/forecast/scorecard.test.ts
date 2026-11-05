@@ -178,3 +178,24 @@ void describe("scorecard (Task 090, roadmap P0.4)", () => {
     assert.ok(at120 !== null && Math.abs(at120 - 0.01664) < 1e-4);
   });
 });
+
+void describe("scorecard — forecast coverage (Task 104)", () => {
+  void it("renders the coverage table and the limitation names the denominator", () => {
+    const withCoverage = buildCalibrationReport(records, Date.parse("2026-11-04T12:00:00Z"), [
+      { providerEventId: "a", startsAt: kick },
+      { providerEventId: "b", startsAt: kick },
+      { providerEventId: "c", startsAt: kick },
+      { providerEventId: "z", startsAt: kick },
+    ]) as ScorecardInput;
+    const md = renderScorecard(withCoverage, opts);
+    assert.ok(md.includes("**Forecast coverage (version"));
+    assert.ok(md.includes("| a legacy pregame view | 3 (75.0%) |"));
+    assert.ok(md.includes("Total resolved games: 4."));
+    assert.ok(limitations(withCoverage).some((l) => l.startsWith("Forecast coverage: 3 of 4")));
+  });
+
+  void it("an older report without coverage keeps the predates-Task-104 limitation", () => {
+    assert.ok(limitations(report).some((l) => l.includes("predates Task 104")));
+    assert.ok(!renderScorecard(report, opts).includes("Forecast coverage (version"));
+  });
+});

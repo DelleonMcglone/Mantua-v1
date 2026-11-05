@@ -107,7 +107,37 @@ function sampleSection(r: ScorecardInput): string {
       "Closing references captured post-kickoff and replaced at read time",
       int(t.closingCapturedAfterKickoff),
     ]);
-  return h2("1. Sample") + table(["Count", "Value"], rows);
+  return h2("1. Sample") + table(["Count", "Value"], rows) + coverageBlock(r);
+}
+
+/** Task 104 — the denominator: resolved games against the ledger. */
+function coverageBlock(r: ScorecardInput): string {
+  const c = r.coverage;
+  if (!c) return "";
+  const share = (n: number) =>
+    c.resolvedGames === 0 ? "—" : `${int(n)} (${((100 * n) / c.resolvedGames).toFixed(1)}%)`;
+  return (
+    `\n**Forecast coverage (version ${c.version})** — resolved regular-season games` +
+    (c.firstGameAt && c.lastGameAt
+      ? ` from ${c.firstGameAt.slice(0, 10)} to ${c.lastGameAt.slice(0, 10)}`
+      : "") +
+    `\n\n` +
+    table(
+      ["Resolved games with…", "Count (share)"],
+      [
+        ["any ledger row", share(c.resolvedGames - c.noForecastAtAll)],
+        ["a legacy pregame view", share(c.legacyPregameView)],
+        ["a legacy pregame view with a sportsbook reference", share(c.legacyPregameViewWithBook)],
+        ["a settled pregame row", share(c.settledInLedger)],
+        ["a shadow t24 row", share(c.shadowT24)],
+        ["a shadow t1 row", share(c.shadowT1)],
+        ["a legacy checkpoint t24 row", share(c.checkpointT24)],
+        ["a legacy checkpoint t1 row", share(c.checkpointT1)],
+        ["a scheduled pair (shadow + checkpoint, same checkpoint)", share(c.scheduledPairs)],
+      ],
+    ).replace(/^\n/, "") +
+    `\nTotal resolved games: ${int(c.resolvedGames)}.\n`
+  );
 }
 
 function qualitySection(r: ScorecardInput): string {
@@ -393,7 +423,9 @@ export function limitations(r: ScorecardInput): string[] {
     "The trade simulation is a flat-stake replay at recorded pool prices with stated fee and slippage assumptions; nothing in it was executed and realized P&L lives on the chain-derived agent ledger, not here.",
   );
   out.push(
-    "Forecast coverage (share of resolved games with a timestamp-aligned forecast and benchmark) is not in this report; it needs the events table and is a separate read.",
+    r.coverage === undefined
+      ? "Forecast coverage (share of resolved games with a timestamp-aligned forecast and benchmark) is not in this report; it predates Task 104."
+      : `Forecast coverage: ${String(r.coverage.legacyPregameView)} of ${String(r.coverage.resolvedGames)} resolved games have a legacy pregame view and ${String(r.coverage.scheduledPairs)} have a scheduled shadow/checkpoint pair; every score above is on the games the ledger covers, not on the season.`,
   );
   out.push(
     "Book lines come from one book through the ESPN feed; observations exist only from 2026-11-02 and only on ticks ESPN served.",

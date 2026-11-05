@@ -39,3 +39,7 @@ chain-derived agent ledger (`/agents/<handle>`).
 Conventions: commit the `.md` and the `.json` together; never edit a
 rendered scorecard by hand — change the renderer (`SCORECARD_VERSION` in
 `server/src/lib/forecast/scorecard.ts`) and re-render.
+
+Since Task 104 (2026-11-05) section 1 carries a forecast-coverage table:
+resolved regular-season games in the window against the ledger's rows by
+kind. Scorecards rendered before it have no table and say so.

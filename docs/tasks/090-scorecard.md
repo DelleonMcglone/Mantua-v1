@@ -96,3 +96,10 @@ reads all; `totals.shadowRows` reports the split. Tested.
 - The external review steps in the owner's process (o3 pre-review, Gemini
   code review via the `llm` CLI) were not run: the CLI is not available in
   this environment.
+
+## Task 104 (2026-11-05) — coverage
+
+The report and the scorecard now carry a forecast-coverage block
+(`lib/forecast/coverage.ts`): the resolved regular-season games in the
+window against the ledger's rows by kind, with shares. The limitation
+that said coverage was absent now states the denominator.
