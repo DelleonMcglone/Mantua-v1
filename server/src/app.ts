@@ -75,6 +75,7 @@ import { platformStatusRouter } from "./routes/platform-status.ts";
 import { liveStreamRouter } from "./routes/live-stream.ts";
 import { cronLiveSyncRouter } from "./routes/cron-live-sync.ts";
 import { opsMetricsRouter } from "./routes/ops-metrics.ts";
+import { opsVenueBenchmarkRouter } from "./routes/ops-venue-benchmark.ts";
 import { latencyMiddleware } from "./lib/metrics.ts";
 
 /**
@@ -159,6 +160,8 @@ app.use(institutionReportsRouter);
 app.use(resolutionOpsRouter);
 // Phase 7 / R-010 — operator metrics + alerts (cron-secret guarded).
 app.use(opsMetricsRouter);
+// Task 101 (D-141) — the venue benchmark, operator-key guarded, read-only.
+app.use(opsVenueBenchmarkRouter);
 app.use(x402ServiceRouter);
 // Phase 17 — unpaid OpenAPI documents and services index (no paywall).
 app.use(x402OpenApiRouter);

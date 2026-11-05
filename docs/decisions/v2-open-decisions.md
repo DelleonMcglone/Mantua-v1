@@ -1772,3 +1772,46 @@ forgotten filter from a licence breach); a separate cron route (needs a
 new external job the owner would have to create); fetching through the
 CLOB midpoint as well (a second request per game for no decision the
 proof of concept makes).
+
+## D-141 — The venue benchmark is operator-only and reports comparison statistics, never a venue level (2026-11-05)
+
+**Context.** D-140 item 6 left the benchmark that reads
+`venue_observations` to its own task. D-139 condition 2 says venue quotes
+never appear on any public surface as a price or probability series, and
+"only comparison statistics about Mantua's own forecaster may be derived
+from them". Task 101 builds the benchmark inside that line.
+
+**Decision (owner's "start the benchmark task", 2026-11-05).**
+
+1. **Pairing.** For each checkpoint (`t24`, `t1`) the venue quote is
+   paired with three of Mantua's subjects on settled games, home
+   perspective: the legacy model's latest pregame view (as the home-gap
+   and shadow reports define it), the shadow Elo row at the **same**
+   checkpoint (not the latest row; Task 088 showed the alignment matters),
+   and the earliest sportsbook `t24` / `t1` observation per game across
+   feeds. Quarantined venue rows are counted in coverage and excluded
+   from every pair.
+2. **What is reported.** Per subject and checkpoint: paired count, the
+   subject's own Brier and log loss, the mean per-game Brier difference
+   (subject − venue) with the shadow report's seeded bootstrap 95%
+   interval, the mean absolute probability gap, and the share of pairs
+   where both favour the same team. No venue Brier on its own, no venue
+   probability, no per-game rows. A test serialises the report and
+   asserts no venue price is in it; the report carries a `disclosure`
+   line saying the same.
+3. **Where it lives.** `GET /api/ops/venue-benchmark` behind
+   `MANTUA_OPS_KEY` (`requireOpsAuth`), and `npm run benchmark:venue`,
+   which renders the JSON as Markdown to stdout for the operator. Nothing
+   is added to `/api/calibration`, its CSV or the committed scorecards.
+4. **Shared, not copied.** The pair scorer and bootstrap are exported
+   from `shadow-report.ts` and reused, so the venue benchmark and the
+   shadow report score the same way.
+
+**Alternatives rejected.** Adding a `venue` section to `/api/calibration`
+(public; even aggregate venue Brier is a statistic about the venue, not
+about Mantua's forecaster, and the surface is cached and served to
+anyone); writing the Markdown into `docs/scorecards/` by default (the
+scorecards are the public record; a venue comparison can be quoted there
+by hand if the owner chooses); pairing the shadow model's latest row
+regardless of checkpoint (simpler, but it compares views formed at
+different times).
