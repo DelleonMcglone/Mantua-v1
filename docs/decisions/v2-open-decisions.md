@@ -1860,3 +1860,27 @@ estimator run per (game, checkpoint), on ticks that already touch
 Postgres. The venue benchmark's "legacy" subject (D-141) reads
 non-shadow rows and therefore now sees `checkpoint` rows as the legacy
 forecaster's view, which is the intended meaning.
+
+## D-143 — The public agent page carries a forecast record beside the trading ledger: the owner's rows, the calibration report's scoring, no outcome filter (2026-11-06)
+
+**Context.** Roadmap P2.3 asks that users can independently interpret an
+agent's track record, including losses, limitations and execution mode.
+Task 070 gives the public page the trading half, derived from
+chain-verified fills. The forecast ledger (Task 081) holds every
+probability the agent, the analyst and the page formed, keyed by the
+owner's user id, and the calibration report already defines how such
+rows are scored.
+
+**Decision (owner, Task 107).** `GET /api/agents/:handle` carries a
+`forecasts` block computed from the owner's ledger rows by the same
+functions the calibration report uses: unique views, settled pregame
+only, Brier and log loss for the agent and for the sportsbook reference
+at forecast time, the paired difference with the smallest gap a 95%
+interval could clear at that n, calibration bins, outcomes including
+losses, and provenance (model versions, sources, actions). Evaluation
+rows (`shadow_elo`, `checkpoint`) are excluded. The block is rendered
+apart from the ledger under a title that says it is not a trading
+record; the reference gap is shown without direction while it sits
+inside the noise floor; and generated sentences state the sample size,
+the untradeable reference, the excluded post-kickoff rows and that
+nothing is filtered by outcome. The route gains no parameter.

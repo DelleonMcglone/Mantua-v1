@@ -37,6 +37,47 @@ export interface ModeTotals {
   markets: number;
 }
 
+/** Task 107 (D-143) — the owner's forecast record, separate from the trading ledger. */
+export interface PublicForecastRecord {
+  version: string;
+  sample: {
+    records: number;
+    views: number;
+    scoreable: number;
+    pending: number;
+    afterKickoff: number;
+    voided: number;
+    firstAt: string | null;
+    latestAt: string | null;
+  };
+  quality: {
+    n: number;
+    brier: number | null;
+    logLoss: number | null;
+    calibrationErrorBps: number | null;
+    bins: {
+      fromBps: number;
+      count: number;
+      meanPredictedBps: number | null;
+      hitRateBps: number | null;
+    }[];
+  };
+  reference: {
+    n: number;
+    brier: number | null;
+    logLoss: number | null;
+    pairedBrierDiff: number | null;
+    minDetectableDiff: number | null;
+  };
+  outcomes: { won: number; lost: number; pending: number; voided: number };
+  provenance: {
+    modelVersions: { modelVersion: string; views: number }[];
+    sources: { source: string; views: number }[];
+    actions: { action: string; rows: number }[];
+  };
+  limitations: string[];
+}
+
 export interface PublicAgent {
   handle: string;
   displayName: string;
@@ -69,6 +110,7 @@ export interface PublicAgent {
       avgStakeUsd: number;
     };
   };
+  forecasts: PublicForecastRecord;
   marksAvailable: boolean;
   computedAt: string;
   posts: {

@@ -221,3 +221,9 @@ autonomous}` and the totals are broken down by mode. Capital-at-risk
 - **No new dependency.** OAuth 1.0a is HMAC-SHA1 over a canonical string,
   done with `node:crypto`; the X call is one `fetch`; SSE reuses
   `lib/sse-core.ts`.
+
+## Task 107 (2026-11-06) — forecast record
+
+The public page gains the forecast half (D-143): `forecasts` on the
+response, rendered between the tiles and the mode breakdown. See
+`docs/tasks/107-agent-forecast-record.md`.
