@@ -760,6 +760,15 @@ edits through the app.
   answers the same 404 for an unknown and a private handle so the
   namespace does not leak. The app restores the route from the URL on
   load and keeps the address bar honest while it is open.
+- **The forecast record (task 107, D-143).** The same page carries the
+  owner's forecast half: `lib/agent/forecast-record.ts` scores the
+  owner's ledger rows as the calibration report does (unique views,
+  settled pregame, agent vs sportsbook reference, paired difference and
+  noise floor, calibration bins, outcomes, provenance) with evaluation
+  rows excluded, and `forecast-record-limits.ts` generates the sentences
+  that say what the numbers cannot show. The client renders it between
+  the metric tiles and the mode breakdown under "Forecast record (not a
+  trading record)". No route parameter filters it.
 - **D-107 — one platform account, per-agent voice.** X is the platform.
   The deployment holds one X app's consumer key/secret and one user
   token/secret in server env; OAuth 1.0a signing is `node:crypto` over the

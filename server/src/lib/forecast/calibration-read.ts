@@ -35,7 +35,7 @@ export function strictClosing(
 
 export async function readScoredRecords(
   db: DB,
-  opts: { since?: Date; limit?: number } = {},
+  opts: { since?: Date; limit?: number; userId?: string } = {},
 ): Promise<ScoredRecord[]> {
   const q = db
     .select({ f: forecasts, o: forecastOutcomes })
@@ -43,7 +43,12 @@ export async function readScoredRecords(
     .leftJoin(forecastOutcomes, eq(forecastOutcomes.marketId, forecasts.marketId))
     .orderBy(desc(forecasts.createdAt))
     .limit(opts.limit ?? READ_LIMIT);
-  const rows = opts.since ? await q.where(gte(forecasts.createdAt, opts.since)) : await q;
+  // Task 107 — one owner's rows for the public agent page.
+  const conditions = [
+    ...(opts.since ? [gte(forecasts.createdAt, opts.since)] : []),
+    ...(opts.userId ? [eq(forecasts.userId, opts.userId)] : []),
+  ];
+  const rows = conditions.length ? await q.where(and(...conditions)) : await q;
   const mapped = rows.map(({ f, o }) => {
     const settled = o !== null && o.settledAt !== null;
     const voided = settled && o.voided;

@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
+import { readForecastTrackRecord } from "../lib/agent/forecast-record-read.ts";
+import type { ForecastTrackRecord } from "../lib/agent/forecast-record-types.ts";
 import { readAgentLedger, type PublicLedger } from "../lib/agent/ledger-read.ts";
 import { logger } from "../lib/logger.ts";
 import { listPosts } from "../lib/social/post-store.ts";
@@ -31,6 +33,8 @@ export interface PublicAgentResponse {
   platform: string;
   ledger: PublicLedger["ledger"];
   metrics: PublicLedger["metrics"];
+  /** Task 107 (D-143) — the owner's forecast record, separate from the trading ledger. */
+  forecasts: ForecastTrackRecord;
   marksAvailable: boolean;
   computedAt: string;
   posts: {
@@ -59,9 +63,10 @@ agentsPublicRouter.get("/api/agents/:handle", async (req: Request, res: Response
       `public-agent:${profile.handle}`,
       PUBLIC_LEDGER_CACHE_MS,
       async (): Promise<PublicAgentResponse> => {
-        const [ledger, posts] = await Promise.all([
+        const [ledger, posts, forecasts] = await Promise.all([
           readAgentLedger(db, profile.walletAddress, profile.userId),
           listPosts(db, profile.id, { statuses: ["posted"], limit: POSTS_SHOWN }),
+          readForecastTrackRecord(db, profile.userId),
         ]);
         return {
           handle: profile.handle,
@@ -70,6 +75,7 @@ agentsPublicRouter.get("/api/agents/:handle", async (req: Request, res: Response
           walletAddress: profile.walletAddress,
           platform: profile.platform,
           ...ledger,
+          forecasts,
           posts: posts.map((p) => ({
             id: p.id,
             template: p.template,
