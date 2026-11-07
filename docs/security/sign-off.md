@@ -419,3 +419,90 @@ With D1–D3 the C8 order collapses to:
    that address, and `marketSignerWallet` refuses any key that does not
    derive to it. Rotating to a service key means `setKeeper` (operator-only,
    single-step — L-02) first.
+
+---
+
+# Addendum E — Task 076 hook redeploy: the fee in every season (2026-11-07)
+
+Scope: the Dynamic Market Hook redeployed on 2026-10-10 at
+`0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0` with the regular-season 0%
+gate removed (D-105 amendment, Task 076). The fee review's scope note
+required "its own review pass and sign-off before deployment"; the
+deployment happened first and this addendum closes the gap. Review pass:
+[`dynamic-market-fee-review.md`](./dynamic-market-fee-review.md) §13.
+Task 109.
+
+## E1. What changed since D
+
+| Change                                                                                            | Where                                                                                        | Security-relevant detail                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Regular-season 0% withdrawn; the dynamic 0.10%–0.70% rate applies to every pool (D-105 amendment) | PR #151 (`3fcfe93`), `docs/tasks/076-regular-season-fees.md`                                 | One early return and one constant removed in `MarketFeeCalculator.rate` / `RiskPolicy`; no ABI, storage or entry-point change; the `playoffs` flag stays write-once as a label. Every path that was skipped for regular-season pools is walked in the review §13.2.    |
+| Hook redeployed, hook-only, against the live PoolManager and registry                             | `DeployDynamicMarketHook.s.sol`, `deploy.sh hook-only`; tx `0x1852e5d9…7dbd`, block 25298378 | Address, permission bits and wiring asserted in the deploy tx; source-verified on Arcscan via Sourcify; bytecode hash `0x5ca87865b1bb2c5d…` matched to the pinned source on 2026-10-10 and again from a GitHub runner on 2026-11-05 (`hook-deployments.md`, Task 105). |
+| `DYNAMIC_MARKET_BY_CHAIN[5042].hook` → the new address                                            | `server/src/lib/markets-contracts.ts`                                                        | New markets route to `0x5E9a…28c0`. The earlier hook `0xb23d…28c0` keeps the gated bytecode; no mainnet market points at it (`factory.marketCount()` = 0 on 2026-11-06).                                                                                               |
+| Pinned source commit corrected                                                                    | Task 091, `hook-deployments.md`                                                              | The attestation had pinned a docs-only commit; it now pins `3fcfe93`, the commit the deployed bytecode was built from.                                                                                                                                                 |
+| The hook's own suites given a recorded CI run                                                     | #218, `.github/workflows/contracts.yml` (`workflow_dispatch`)                                | Until now only the fork lifecycle test ran in CI; the unit, fuzz, invariant and 100k-sweep suites had no recorded run against the deployed source.                                                                                                                     |
+
+## E2. Rails re-verified
+
+Each rail in §2 and A7 that the fee model touches, on the amended source,
+with the recorded run in E1's last row ([run 42403685936](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/42403685936), 167 tests passed, 0 failed; 128 000 invariant calls, 0 reverts):
+
+- **Immutable ceiling.** `MAX_RATE` is `constant`; the keeper writes three
+  bounded fields and nothing else. `invariant_feeWithinImmutableBounds`,
+  `testFuzz_feeNeverExceedsTheCeilingAndTheSeasonChangesNothing`, the
+  100 000-call sweep.
+- **Fail-closed stale clamp (M-01's rail).** A stale pool pays `MAX_RATE`
+  without reverting — now in every season.
+  `test_regularSeasonPoolPaysTheDynamicFeeAndClampsWhenStale`,
+  `test_staleKeeperStateChargesMaxFeeWithoutReverting`.
+- **Season cannot change the price.** `invariant_seasonDoesNotChangeTheRate`
+  (zero mismatches across the campaign);
+  `test_regularSeasonPaysTheSameRateAsThePlayoffs`.
+- **Trade cap.** Season-independent before and after;
+  `invariant_capWithinImmutableBounds`.
+- **Callback access.** `onlyPoolManager` and the reentrancy lock are
+  unchanged; `quoteFee` is a view.
+- **The season flag.** Write-once at registration; no setter;
+  `test_keeperCannotTouchTheSeasonFlag`.
+
+## E3. L-03 under every-season fees — owner's note re-affirmed
+
+C4 accepted L-03 partly because "the regular season runs at 0% where it
+cannot apply". That clause is withdrawn by Task 076. The other two
+grounds hold unchanged (review §13.3): the lift is capped at the
+volatility driver's quarter share of the headroom (≤ 0.15%) and the
+griefer pays it on every leg while the cap shrinks against them. The
+exposure is now every pool at the same per-pool size. Severity LOW.
+
+**Owner's note:** L-03 re-affirmed for every-season fees — Delleon
+McGlone, 2026-11-07 (E4).
+
+## E4. Owner's acceptance
+
+Owner message in session, 2026-11-07, after the gap was explained and
+the three steps (review pass, addendum with acceptance line, residual
+human-audit position) laid out: "Im giving permission to fill it in."
+Recorded as:
+
+- **Accepted — Delleon McGlone, 2026-11-07.** The Dynamic Market Hook at
+  `0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0` charges the dynamic
+  0.10%–0.70% rate on every pool, regular season and playoffs alike, in
+  production. The review pass in `dynamic-market-fee-review.md` §13 found
+  no new finding; L-03 is re-affirmed (E3).
+- **Conditions at acceptance.** No market exists on the new hook
+  (`factory.marketCount()` = 0; `MARKET_SIGNER_PRIVATE_KEY` unset in
+  production, 2026-11-06), so the Task 076 `quoteFee` probe has not run
+  and stays on that checklist for the first market. The human-audit
+  position is D2's: none performed; the residual risk is the owner's.
+  Slither was not re-run (E5).
+
+## E5. What this addendum does not do
+
+- It does not add a human audit. D2 stands. D2 said an external audit's
+  findings would "append here as addendum E"; E is now this addendum, so
+  an external audit appends as **addendum F**.
+- It does not re-run Slither: the environment the pass ran in cannot
+  fetch solc binaries. The diff adds no detector-relevant construct
+  (review §13.5); a re-run should accompany the next hook source change.
+- It does not run the `quoteFee` probe; that needs the first market.
+- It does not change the fee model, the hook, or any contract.
