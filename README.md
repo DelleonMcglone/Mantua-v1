@@ -45,12 +45,6 @@ What the MVP is:
   disagreement flagged for review; an append-only forecast ledger scored publicly at
   `/api/calibration`; a chain-derived agent record at `/agents/<handle>` that cannot be edited.
 
-What the MVP is not: multi-league coverage (the catalog lists more; only NFL is live), fiat
-rails, token swaps or liquidity provision, spreads and totals, or an unprompted agent that
-trades on a schedule (chat-directed and policy-bounded only). The autonomous paper-trading
-loop (roadmap PT-010) and the launch of onchain market creation are the next steps; the
-on-chain stack is deployed and configuration-gated until the operator enables it (see the
-status note below).
 
 ## Features
 
