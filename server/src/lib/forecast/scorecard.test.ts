@@ -172,6 +172,13 @@ void describe("scorecard (Task 090, roadmap P0.4)", () => {
     assert.equal(table(["a"], []), "_none_\n");
   });
 
+  void it("escapes pipe characters inside cells so a |p − 50%| label keeps its column", () => {
+    const md = table(["k", "v"], [["Mean |p − 50%|", "9.5 pts"]]);
+    assert.ok(md.includes("| Mean \\|p − 50%\\| | 9.5 pts |"));
+    const full = renderScorecard(report, opts);
+    assert.ok(full.includes("| Mean \\|p − 50%\\| — model |"));
+  });
+
   void it("minimum detectable paired Brier difference follows 1.96·SD/√n", () => {
     assert.equal(minDetectableBrierDiff(1), null);
     const at120 = minDetectableBrierDiff(120);
