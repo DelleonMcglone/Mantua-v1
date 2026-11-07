@@ -1,0 +1,627 @@
+/**
+ * Task 109 (D-145) — the paper portfolio's persistence: Postgres behind
+ * the pure core. One active portfolio per user; fills and settlements run
+ * in a transaction with the portfolio row locked, so two agent legs or a
+ * user tap and a cron settlement cannot double-spend virtual cash.
+ */
+
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import type { DB } from "../../db/client.ts";
+import { events, leagues, marketPrices, markets } from "../../db/schema/index.ts";
+import {
+  paperFills,
+  paperPortfolios,
+  paperPositions,
+  type PaperFill,
+  type PaperFillSource,
+  type PaperPortfolio,
+  type PaperPosition,
+  type PaperPositionStatus,
+} from "../../db/schema/paper.ts";
+import { ARC_CHAIN_ID } from "../chains.ts";
+import { poolLiquidityUsdc } from "../sports/market-discover.ts";
+import { quoteMarketTrade } from "../sports/market-trade-build.ts";
+import {
+  EMPTY_POSITION,
+  applyBuy,
+  applySell,
+  outcomeFromScore,
+  paperAnalytics,
+  settlePosition,
+  startingCapital,
+  usdc6,
+  valuePosition,
+  type PaperAnalytics,
+  type PaperFillView,
+  type PaperPositionState,
+  type PaperPositionView,
+} from "./paper-core.ts";
+import type { PaperEventRead, PaperQuote, PaperQuoteDeps, PoolState } from "./paper-quote.ts";
+
+const num = (v: string | number | null | undefined): number =>
+  v === null || v === undefined ? 0 : Number(v);
+const str6 = (n: number): string => usdc6(n).toFixed(6);
+
+export type PaperTradeErrorCode =
+  | "NO_PORTFOLIO"
+  | "INSUFFICIENT_PAPER_CASH"
+  | "NO_PAPER_POSITION"
+  | "NOT_TRADABLE";
+
+export class PaperTradeError extends Error {
+  readonly code: PaperTradeErrorCode;
+  constructor(code: PaperTradeErrorCode, message: string) {
+    super(message);
+    this.name = "PaperTradeError";
+    this.code = code;
+  }
+}
+
+// ─── Production quote deps ───────────────────────────────────────────────────
+
+/** The canonical game, its line and its markets, by provider event id. */
+export async function readPaperEvent(
+  db: DB,
+  providerEventId: string,
+): Promise<PaperEventRead | null> {
+  const row = (
+    await db
+      .select({ event: events, league: leagues.slug })
+      .from(events)
+      .innerJoin(leagues, eq(events.leagueId, leagues.id))
+      .where(eq(events.providerEventId, providerEventId))
+      .orderBy(desc(events.startsAt))
+      .limit(1)
+  ).at(0);
+  if (!row) return null;
+  const marketRows = await db
+    .select({ marketId: markets.marketId, outcomeIndex: markets.outcomeIndex })
+    .from(markets)
+    .where(
+      and(
+        eq(markets.eventId, row.event.id),
+        eq(markets.marketType, "moneyline"),
+        eq(markets.chainId, ARC_CHAIN_ID),
+      ),
+    );
+  const ids: { 0: string | null; 1: string | null } = { 0: null, 1: null };
+  for (const m of marketRows) {
+    if (m.outcomeIndex === 0) ids[0] = m.marketId;
+    if (m.outcomeIndex === 1) ids[1] = m.marketId;
+  }
+  return {
+    providerEventId: row.event.providerEventId,
+    league: row.league,
+    status: row.event.status,
+    startsAt: row.event.startsAt,
+    homeTeam: row.event.homeTeam,
+    awayTeam: row.event.awayTeam,
+    homeWinProbabilityBps: row.event.homeWinProbabilityBps,
+    marketIds: ids,
+  };
+}
+
+/** Latest recorded pool price and depth for a market. */
+export async function readPoolState(db: DB, marketId: string): Promise<PoolState | null> {
+  const row = (
+    await db
+      .select({ p: marketPrices.impliedProbability, liq: marketPrices.liquidityRaw })
+      .from(marketPrices)
+      .where(eq(marketPrices.marketId, marketId))
+      .orderBy(desc(marketPrices.capturedAt))
+      .limit(1)
+  ).at(0);
+  if (!row) return null;
+  const priceBps = Math.round(Number(row.p) * 10_000);
+  const depth = poolLiquidityUsdc(row.liq, priceBps);
+  return { priceBps, depthUsdc: depth > 0 ? Math.round(depth * 100) / 100 : null };
+}
+
+export function productionQuoteDeps(db: DB): PaperQuoteDeps {
+  return {
+    event: (id) => readPaperEvent(db, id),
+    pool: (marketId) => readPoolState(db, marketId),
+    poolQuote: (a) => quoteMarketTrade({ ...a, chainId: ARC_CHAIN_ID }, { db }),
+    now: () => Date.now(),
+  };
+}
+
+// ─── Portfolio lifecycle ─────────────────────────────────────────────────────
+
+export async function getActivePortfolio(db: DB, userId: string): Promise<PaperPortfolio | null> {
+  return (
+    (
+      await db
+        .select()
+        .from(paperPortfolios)
+        .where(and(eq(paperPortfolios.userId, userId), eq(paperPortfolios.status, "active")))
+        .limit(1)
+    ).at(0) ?? null
+  );
+}
+
+/**
+ * Create the user's portfolio from a wallet snapshot. An existing active
+ * portfolio is closed first (status `reset`), so a reset is this function.
+ */
+export async function createPortfolio(
+  db: DB,
+  userId: string,
+  snapshot: { walletUsdc: number | null; walletAddress: string | null },
+  now: Date = new Date(),
+): Promise<PaperPortfolio> {
+  const cap = startingCapital(snapshot.walletUsdc);
+  return db.transaction(async (tx) => {
+    await tx
+      .update(paperPortfolios)
+      .set({ status: "reset", resetAt: now, updatedAt: now })
+      .where(and(eq(paperPortfolios.userId, userId), eq(paperPortfolios.status, "active")));
+    const rows = await tx
+      .insert(paperPortfolios)
+      .values({
+        userId,
+        status: "active",
+        startingUsdc: str6(cap.startingUsdc),
+        cashUsdc: str6(cap.startingUsdc),
+        snapshotSource: cap.source,
+        snapshotWalletUsdc: snapshot.walletUsdc === null ? null : str6(snapshot.walletUsdc),
+        snapshotWalletAddress: snapshot.walletAddress?.toLowerCase() ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    const row = rows.at(0);
+    if (!row) throw new Error("paper portfolio insert returned no row");
+    return row;
+  });
+}
+
+// ─── Trading ─────────────────────────────────────────────────────────────────
+
+export interface PlacePaperTradeInput {
+  portfolioId: string;
+  quote: PaperQuote;
+  actor: "user" | "agent";
+  sessionId?: string | null;
+  thesis?: string | null;
+  agentProbabilityBps?: number | null;
+}
+
+function stateOf(row: PaperPosition | undefined): PaperPositionState {
+  if (!row) return EMPTY_POSITION;
+  return {
+    contracts: num(row.contracts),
+    costUsdc: num(row.costUsdc),
+    realizedPnlUsdc: num(row.realizedPnlUsdc),
+    status: row.status as PaperPositionStatus,
+  };
+}
+
+/**
+ * Record a fill from a tradable quote: lock the portfolio, check virtual
+ * cash (buys) or the held contracts (sells), move the position's basis,
+ * write the fill, move cash. The quote's numbers ARE the fill — the route
+ * quotes immediately before placing, so there is no second price read.
+ */
+export async function placePaperTrade(
+  db: DB,
+  input: PlacePaperTradeInput,
+  now: Date = new Date(),
+): Promise<{ portfolio: PaperPortfolio; position: PaperPosition; fill: PaperFill }> {
+  const { quote } = input;
+  if (!quote.tradable.ok || !quote.fill || !quote.fillSource || quote.referencePriceBps === null) {
+    throw new PaperTradeError(
+      "NOT_TRADABLE",
+      quote.tradable.ok ? "The quote carries no fill." : quote.tradable.reason,
+    );
+  }
+  const fill = quote.fill;
+  const fillSource: PaperFillSource = quote.fillSource;
+  const referencePriceBps: number = quote.referencePriceBps;
+  return db.transaction(async (tx) => {
+    const portfolio = (
+      await tx
+        .select()
+        .from(paperPortfolios)
+        .where(and(eq(paperPortfolios.id, input.portfolioId), eq(paperPortfolios.status, "active")))
+        .for("update")
+        .limit(1)
+    ).at(0);
+    if (!portfolio) throw new PaperTradeError("NO_PORTFOLIO", "No active paper portfolio.");
+    const existing = (
+      await tx
+        .select()
+        .from(paperPositions)
+        .where(
+          and(
+            eq(paperPositions.portfolioId, portfolio.id),
+            eq(paperPositions.providerEventId, quote.providerEventId),
+            eq(paperPositions.outcomeIndex, quote.outcomeIndex),
+          ),
+        )
+        .for("update")
+        .limit(1)
+    ).at(0);
+    const cash = num(portfolio.cashUsdc);
+    let next: PaperPositionState;
+    let nextCash: number;
+    if (quote.direction === "buy") {
+      if (fill.usdc > cash + 1e-9) {
+        throw new PaperTradeError(
+          "INSUFFICIENT_PAPER_CASH",
+          `Not enough paper cash: this buy needs $${fill.usdc.toFixed(2)}, the paper portfolio has $${cash.toFixed(2)}.`,
+        );
+      }
+      if (existing && existing.status !== "open" && num(existing.contracts) === 0) {
+        // A settled/closed row for the same side is reopened as a fresh
+        // position: realised history stays on the row, basis starts over.
+        next = applyBuy({ ...stateOf(existing), status: "open" }, fill);
+      } else {
+        next = applyBuy(stateOf(existing), fill);
+      }
+      nextCash = usdc6(cash - fill.usdc);
+    } else {
+      if (!existing || existing.status !== "open" || num(existing.contracts) <= 0) {
+        throw new PaperTradeError(
+          "NO_PAPER_POSITION",
+          "No open paper position on that side to sell.",
+        );
+      }
+      next = applySell(stateOf(existing), fill);
+      nextCash = usdc6(cash + fill.usdc);
+    }
+    const positionValues = {
+      contracts: str6(next.contracts),
+      costUsdc: str6(next.costUsdc),
+      realizedPnlUsdc: str6(next.realizedPnlUsdc),
+      status: next.status,
+      updatedAt: now,
+    };
+    let position: PaperPosition | undefined;
+    if (existing) {
+      position = (
+        await tx
+          .update(paperPositions)
+          .set({
+            ...positionValues,
+            // A reopened row forgets its old settlement.
+            ...(next.status === "open" ? { won: null, settlementUsdc: null, settledAt: null } : {}),
+            ...(existing.marketId === null && quote.marketId ? { marketId: quote.marketId } : {}),
+          })
+          .where(eq(paperPositions.id, existing.id))
+          .returning()
+      ).at(0);
+    } else {
+      position = (
+        await tx
+          .insert(paperPositions)
+          .values({
+            portfolioId: portfolio.id,
+            providerEventId: quote.providerEventId,
+            league: quote.league,
+            outcomeIndex: quote.outcomeIndex,
+            outcomeLabel: quote.outcomeLabel.slice(0, 120),
+            eventStartsAt: new Date(quote.eventStartsAt),
+            marketId: quote.marketId,
+            ...positionValues,
+            createdAt: now,
+          })
+          .returning()
+      ).at(0);
+    }
+    if (!position) throw new Error("paper position write returned no row");
+    const fillRow = (
+      await tx
+        .insert(paperFills)
+        .values({
+          portfolioId: portfolio.id,
+          positionId: position.id,
+          direction: quote.direction,
+          usdc: str6(fill.usdc),
+          contracts: str6(fill.contracts),
+          fillPriceBps: fill.fillPriceBps,
+          referencePriceBps,
+          feeUsdc: str6(fill.feeUsdc),
+          fillSource,
+          depthUsdc: quote.depthUsdc === null ? null : str6(quote.depthUsdc),
+          priceImpactBps: quote.priceImpactBps,
+          actor: input.actor,
+          sessionId: input.sessionId ?? null,
+          agentProbabilityBps: input.agentProbabilityBps ?? null,
+          thesis: input.thesis?.slice(0, 2000) ?? null,
+          quotedAt: new Date(quote.quotedAt),
+          createdAt: now,
+        })
+        .returning()
+    ).at(0);
+    if (!fillRow) throw new Error("paper fill insert returned no row");
+    const updated = (
+      await tx
+        .update(paperPortfolios)
+        .set({ cashUsdc: str6(nextCash), updatedAt: now })
+        .where(eq(paperPortfolios.id, portfolio.id))
+        .returning()
+    ).at(0);
+    if (!updated) throw new Error("paper portfolio update returned no row");
+    return { portfolio: updated, position, fill: fillRow };
+  });
+}
+
+/** Sum of the agent's paper buys since UTC midnight — the daily budget's ledger. */
+export async function agentPaperSpentToday(
+  db: DB,
+  portfolioId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const row = (
+    await db
+      .select({ total: sql<string>`coalesce(sum(${paperFills.usdc}), 0)` })
+      .from(paperFills)
+      .where(
+        and(
+          eq(paperFills.portfolioId, portfolioId),
+          eq(paperFills.actor, "agent"),
+          eq(paperFills.direction, "buy"),
+          gte(paperFills.createdAt, dayStart),
+        ),
+      )
+  ).at(0);
+  return num(row?.total);
+}
+
+// ─── Settlement ──────────────────────────────────────────────────────────────
+
+/**
+ * Settle every open position whose game has gone final (or void), from the
+ * canonical final score — the same ground truth the forecast ledger's
+ * settle-from-finals uses. Idempotent: a settled row is not open. Called
+ * by the live-sync tick and lazily on every portfolio read, so no user
+ * waits on the cron.
+ */
+export async function settleDuePaperPositions(
+  db: DB,
+  scope: { portfolioId?: string } = {},
+  now: Date = new Date(),
+): Promise<{ settled: number; voided: number }> {
+  const open = await db
+    .select({ pos: paperPositions, ev: events })
+    .from(paperPositions)
+    .innerJoin(events, eq(events.providerEventId, paperPositions.providerEventId))
+    .where(
+      and(
+        eq(paperPositions.status, "open"),
+        inArray(events.status, ["final", "postponed", "cancelled", "canceled"]),
+        ...(scope.portfolioId ? [eq(paperPositions.portfolioId, scope.portfolioId)] : []),
+      ),
+    );
+  let settled = 0;
+  let voided = 0;
+  for (const { pos, ev } of open) {
+    const outcome = outcomeFromScore(pos.outcomeIndex, {
+      status: ev.status,
+      homeScore: ev.homeScore,
+      awayScore: ev.awayScore,
+    });
+    if (!outcome) continue;
+    const result = settlePosition(stateOf(pos), outcome);
+    await db.transaction(async (tx) => {
+      const fresh = (
+        await tx
+          .select({ status: paperPositions.status })
+          .from(paperPositions)
+          .where(eq(paperPositions.id, pos.id))
+          .for("update")
+          .limit(1)
+      ).at(0);
+      if (!fresh || fresh.status !== "open") return;
+      await tx
+        .update(paperPositions)
+        .set({
+          contracts: "0.000000",
+          costUsdc: "0.000000",
+          realizedPnlUsdc: str6(result.state.realizedPnlUsdc),
+          status: result.state.status,
+          won: result.won,
+          settlementUsdc: str6(result.settlementUsdc),
+          settledAt: now,
+          updatedAt: now,
+        })
+        .where(eq(paperPositions.id, pos.id));
+      await tx
+        .update(paperPortfolios)
+        .set({
+          cashUsdc: sql`${paperPortfolios.cashUsdc} + ${str6(result.settlementUsdc)}::numeric`,
+          updatedAt: now,
+        })
+        .where(eq(paperPortfolios.id, pos.portfolioId));
+    });
+    if (result.won === null) voided += 1;
+    else settled += 1;
+  }
+  return { settled, voided };
+}
+
+// ─── Reading ─────────────────────────────────────────────────────────────────
+
+export interface PaperPortfolioView {
+  portfolio: {
+    id: string;
+    status: string;
+    startingUsdc: number;
+    cashUsdc: number;
+    snapshotSource: string;
+    snapshotWalletUsdc: number | null;
+    createdAt: string;
+  };
+  positions: PaperPositionView[];
+  fills: PaperFillView[];
+  analytics: PaperAnalytics;
+}
+
+export const PAPER_FILLS_LIMIT = 100;
+
+function fillView(
+  f: PaperFill,
+  pos: Pick<PaperPosition, "providerEventId" | "outcomeIndex" | "outcomeLabel"> | undefined,
+): PaperFillView {
+  return {
+    id: f.id,
+    positionId: f.positionId,
+    providerEventId: pos?.providerEventId ?? "",
+    outcomeIndex: pos?.outcomeIndex ?? 0,
+    outcomeLabel: pos?.outcomeLabel ?? "",
+    direction: f.direction === "sell" ? "sell" : "buy",
+    usdc: num(f.usdc),
+    contracts: num(f.contracts),
+    fillPriceBps: f.fillPriceBps,
+    referencePriceBps: f.referencePriceBps,
+    feeUsdc: num(f.feeUsdc),
+    fillSource: f.fillSource === "pool" ? "pool" : "reference",
+    priceImpactBps: f.priceImpactBps,
+    actor: f.actor === "agent" ? "agent" : "user",
+    agentProbabilityBps: f.agentProbabilityBps,
+    thesis: f.thesis,
+    createdAt: f.createdAt.toISOString(),
+  };
+}
+
+/** Current price of a side: the pool's latest mark when a market exists, else the line. */
+async function markFor(
+  db: DB,
+  pos: PaperPosition,
+): Promise<{ bps: number; source: PaperFillSource } | null> {
+  if (pos.marketId) {
+    const pool = await readPoolState(db, pos.marketId);
+    if (pool) return { bps: pool.priceBps, source: "pool" };
+  }
+  const ev = (
+    await db
+      .select({ home: events.homeWinProbabilityBps })
+      .from(events)
+      .where(eq(events.providerEventId, pos.providerEventId))
+      .orderBy(desc(events.startsAt))
+      .limit(1)
+  ).at(0);
+  if (!ev || ev.home === null) return null;
+  return { bps: pos.outcomeIndex === 0 ? ev.home : 10_000 - ev.home, source: "reference" };
+}
+
+/** The active portfolio with marked positions, recent fills and analytics; null when none. */
+export async function readPaperPortfolio(
+  db: DB,
+  userId: string,
+  opts: { settle?: boolean } = {},
+): Promise<PaperPortfolioView | null> {
+  let portfolio = await getActivePortfolio(db, userId);
+  if (!portfolio) return null;
+  if (opts.settle !== false) {
+    const due = await settleDuePaperPositions(db, { portfolioId: portfolio.id });
+    if (due.settled + due.voided > 0)
+      portfolio = (await getActivePortfolio(db, userId)) ?? portfolio;
+  }
+  const rows = await db
+    .select()
+    .from(paperPositions)
+    .where(eq(paperPositions.portfolioId, portfolio.id))
+    .orderBy(desc(paperPositions.eventStartsAt));
+  const positions: PaperPositionView[] = [];
+  for (const r of rows) {
+    const contracts = num(r.contracts);
+    const cost = num(r.costUsdc);
+    const mark = r.status === "open" && contracts > 0 ? await markFor(db, r) : null;
+    positions.push(
+      valuePosition(
+        {
+          id: r.id,
+          providerEventId: r.providerEventId,
+          league: r.league,
+          outcomeIndex: r.outcomeIndex,
+          outcomeLabel: r.outcomeLabel,
+          eventStartsAt: r.eventStartsAt.toISOString(),
+          marketId: r.marketId,
+          contracts,
+          costUsdc: cost,
+          entryPriceBps: contracts > 0 ? Math.round((cost / contracts) * 10_000) : null,
+          status: r.status as PaperPositionStatus,
+          realizedPnlUsdc: num(r.realizedPnlUsdc),
+          won: r.won,
+          settlementUsdc: r.settlementUsdc === null ? null : num(r.settlementUsdc),
+          settledAt: r.settledAt?.toISOString() ?? null,
+        },
+        mark,
+      ),
+    );
+  }
+  const fillRows = await db
+    .select()
+    .from(paperFills)
+    .where(eq(paperFills.portfolioId, portfolio.id))
+    .orderBy(desc(paperFills.createdAt))
+    .limit(PAPER_FILLS_LIMIT);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const fills = fillRows.map((f) => fillView(f, byId.get(f.positionId)));
+  // Analytics score every fill of the portfolio, not only the recent page.
+  const allFillFacts = await db
+    .select({
+      positionId: paperFills.positionId,
+      agentProbabilityBps: paperFills.agentProbabilityBps,
+      direction: paperFills.direction,
+      createdAt: paperFills.createdAt,
+    })
+    .from(paperFills)
+    .where(eq(paperFills.portfolioId, portfolio.id))
+    .orderBy(asc(paperFills.createdAt));
+  const analytics = paperAnalytics(
+    { startingUsdc: num(portfolio.startingUsdc), cashUsdc: num(portfolio.cashUsdc) },
+    positions,
+    allFillFacts.map((f) => ({
+      positionId: f.positionId,
+      agentProbabilityBps: f.agentProbabilityBps,
+      direction: f.direction === "sell" ? "sell" : "buy",
+      createdAt: f.createdAt.toISOString(),
+    })),
+  );
+  return {
+    portfolio: {
+      id: portfolio.id,
+      status: portfolio.status,
+      startingUsdc: num(portfolio.startingUsdc),
+      cashUsdc: num(portfolio.cashUsdc),
+      snapshotSource: portfolio.snapshotSource,
+      snapshotWalletUsdc:
+        portfolio.snapshotWalletUsdc === null ? null : num(portfolio.snapshotWalletUsdc),
+      createdAt: portfolio.createdAt.toISOString(),
+    },
+    positions,
+    fills,
+    analytics,
+  };
+}
+
+/** The open paper position on one side, for the ticket's sell view. */
+export async function readOpenPaperPosition(
+  db: DB,
+  userId: string,
+  providerEventId: string,
+  outcomeIndex: 0 | 1,
+): Promise<{ contracts: number; costUsdc: number } | null> {
+  const portfolio = await getActivePortfolio(db, userId);
+  if (!portfolio) return null;
+  const row = (
+    await db
+      .select({ contracts: paperPositions.contracts, costUsdc: paperPositions.costUsdc })
+      .from(paperPositions)
+      .where(
+        and(
+          eq(paperPositions.portfolioId, portfolio.id),
+          eq(paperPositions.providerEventId, providerEventId),
+          eq(paperPositions.outcomeIndex, outcomeIndex),
+          eq(paperPositions.status, "open"),
+        ),
+      )
+      .limit(1)
+  ).at(0);
+  if (!row) return null;
+  return { contracts: num(row.contracts), costUsdc: num(row.costUsdc) };
+}

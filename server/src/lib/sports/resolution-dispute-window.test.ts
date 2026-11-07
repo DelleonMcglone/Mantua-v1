@@ -74,7 +74,10 @@ function fakeSubmitter() {
 
 function fakeLog() {
   const records: ResolutionRecord[] = [];
-  return { records, log: { record: (r: ResolutionRecord) => (records.push(r), Promise.resolve()) } };
+  return {
+    records,
+    log: { record: (r: ResolutionRecord) => (records.push(r), Promise.resolve()) },
+  };
 }
 
 /** In-memory gate mirroring drizzleDisputeWindow's contract: `open` is
@@ -125,10 +128,7 @@ void describe("executeResolution — D-104 dispute window", () => {
     assert.equal(seen.filter((e) => e.kind === "opened").length, 1);
     const openedEvt = seen.find((e) => e.kind === "opened");
     assert.ok(openedEvt);
-    assert.equal(
-      openedEvt.closesAt.getTime() - openedEvt.opensAt.getTime(),
-      WINDOW * 1000,
-    );
+    assert.equal(openedEvt.closesAt.getTime() - openedEvt.opensAt.getTime(), WINDOW * 1000);
   });
 
   void it("a pass inside the window parks: no submit, no ink", async () => {

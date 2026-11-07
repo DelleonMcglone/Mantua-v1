@@ -71,6 +71,7 @@ import { healthRouter } from "./routes/health.ts";
 import { marketMetricsRouter } from "./routes/market-metrics.ts";
 import { rpcProxyRouter } from "./routes/rpc-proxy.ts";
 import { portfolioRouter } from "./routes/portfolio.ts";
+import { paperRouter } from "./routes/paper.ts";
 import { platformStatusRouter } from "./routes/platform-status.ts";
 import { liveStreamRouter } from "./routes/live-stream.ts";
 import { cronLiveSyncRouter } from "./routes/cron-live-sync.ts";
@@ -107,6 +108,7 @@ app.use(rpcProxyRouter);
 // 038 / S-010 — Mantua's own per-market metrics snapshot (authless read).
 app.use(marketMetricsRouter);
 app.use(portfolioRouter);
+app.use(paperRouter);
 app.use(agentWalletsRouter);
 app.use(agentPolicyRouter);
 app.use(agentPerformanceRouter);

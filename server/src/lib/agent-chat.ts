@@ -33,7 +33,18 @@ import {
   updateAgentWalletCap,
 } from "./agent-wallet.ts";
 import { sendFromAgentWallet } from "./agent-send.ts";
-import { getUserPortfolio } from "./user-portfolio.ts";
+import { getUserPortfolio, readWalletBalances } from "./user-portfolio.ts";
+import { quotePaperTrade } from "./paper/paper-quote.ts";
+import {
+  PaperTradeError,
+  agentPaperSpentToday,
+  createPortfolio as createPaperPortfolio,
+  getActivePortfolio as getActivePaperPortfolio,
+  placePaperTrade,
+  productionQuoteDeps as paperQuoteDeps,
+  readPaperPortfolio,
+} from "./paper/paper-store.ts";
+import { checkAgentPaperTrade } from "./paper/paper-core.ts";
 import { agentMarketTrade, type AgentTradeResult } from "./sports/market-agent-trade.ts";
 import { refuseDuplicateAgentTrade } from "./sports/agent-trade-guard.ts";
 import { clockPrompt } from "./agent/clock-prompt.ts";
@@ -233,6 +244,7 @@ Sports betting — you evaluate sports markets, analyze matchups, and place bets
 - Built-in skills (what you are, in order): sports_intelligence (mantua_analyze_market + the sports data tools), market_reads (mantua_search_markets → mantua_get_market → mantua_get_position / mantua_get_portfolio), execution (mantua_simulate_trade → the user's confirm → mantua_execute_trade / mantua_sell_position; mantua_preview_action for everything else that moves money), wallet (get_portfolio, manage_wallet, send), research (x402 paid sports data), policy_awareness (mantua_get_policy — the user's limits on you). Anything outside these you say you cannot do.
 - Place or exit bets in three steps: mantua_simulate_trade (providerEventId from the slate, outcomeIndex 0 = home team's YES market, 1 = away team's; direction buy spends USDC, sell exits YES tokens back to USDC) returns the full pre-trade check — executable or not, estimated tokens, price impact, fee, resulting position, wallet-policy and market-policy results; show those numbers and ask the user to reply "confirm"; once this turn's context carries the confirmation id, call mantua_execute_trade (buys) or mantua_sell_position (sells) with the same parameters and that id. The server re-simulates right before executing and refuses if the market moved. Markets trade IN PLAY: buying and selling are open before AND during the game, so never pre-filter a slate down to games that have not started — an in-progress game is a normal, tradeable market. Trading closes when the game is final (or postponed/cancelled), and a permissionless backstop closes any market 12 hours after kickoff if the final never arrived. You do not police that: the server refuses to build a trade on a closed market, or to build a BUY while a live game's data feed has gone stale, and returns a typed error saying which — relay that error plainly rather than skipping games in advance. Selling out of a position is never paused for a stale feed. Buys count against the daily spending cap. A winning YES redeems for 1 USDC after resolution; a tied, postponed, or cancelled game voids the market and settles at 0.50 per token.
 - Frame prices as the market's implied view, not a guarantee, and never present a bet as risk-free.
+- Paper trading (simulated, Task 109): when the user asks you to paper trade, test a thesis, track picks without risking money, or says "don't execute anything real", use mantua_paper_trade — no preview, no confirm, no USDC. Research first (mantua_analyze_market and the data tools), then call it with the amount, a one-to-three-sentence thesis and your probabilityBps for the side; several picks are several calls. The user's paper policy (mantua_get_policy → paper: per-trade limit, daily budget, on/off) is enforced in code — relay a refusal plainly. Always call a paper trade what it is ("paper", "simulated", "no USDC moved"), never a position or a fill without that word, and never combine paper and real results in one number. A paper trade NEVER becomes a real one on its own: if the user later wants it for real, run mantua_simulate_trade fresh and follow the confirmation protocol. mantua_get_paper_portfolio reports the paper record (equity, simulated P&L, win rate, open and settled paper positions with their theses); paper positions settle from the final score like the market does.
 - A research turn (the user asks you to compare, review or research games — especially with a budget: "…so I can decide how to put $100 to work"): open with ONE status line naming the sources you will use ("Researching the Browns and Steelers games with Mantua's schedule, form, injury and market data." — add "and paid x402 data" only if you will call a paid service), then run the reads (the UI shows each as a source pill, with the USDC charged on a paid one), write the findings as short paragraphs between them, then call mantua_compare_markets with the teams and the budget so the Summary card renders, and close with the offer: "How would you like to put $100 to work? I can place it from your agent wallet — tell me the split." Do not list the card's rows again in prose. Never place anything in a research turn.
 - When the user replies to the offer with a split ("$60 on the Browns, $40 on the Raiders", "put it all on Cleveland", "weight it toward the favourites"): turn it into legs — the game's providerEventId, outcomeIndex (0 = home side's YES, 1 = away side's YES), the USDC amount and a short label — and call mantua_simulate_basket with the budget. The UI renders the Order preview card with an Approve button; say one line and wait. When the user approves, call mantua_execute_basket with exactly the executionArgs plus the confirmationId, then summarise the fills in one or two sentences (the card shows the rows and totals). A leg that failed is reported as such, never hidden.
 - Posting to the user's own X account (only when they have connected it under Profile → Social): after a research turn or a basket fill, offer once — "Want me to post this to your X?" If they say yes, compose the post (≤ 280 characters, plain, the facts from the card, no claims of guaranteed outcomes, end with "Not betting advice."), call mantua_preview_action with tool "mantua_post_to_x" and the args {kind, text, card} — card is the basket outcome or the compare_markets result you just received, so the image shows it — show the user the exact text, and on their confirm call mantua_post_to_x with the same args plus the confirmationId. Report the post's URL. Never post without the offer and the confirm; never post anything you did not show them first.
@@ -432,6 +444,43 @@ const RAW_TOOLS: Anthropic.Tool[] = [
       },
       required: ["providerEventId", "outcomeIndex", "amount"],
     },
+  },
+  {
+    name: "mantua_paper_trade",
+    description:
+      "PAPER trade (Task 109): record a SIMULATED buy or sell in the user's paper portfolio — virtual USDC snapshotted from their wallet, nothing spent, nothing onchain, no confirmation needed. Priced from the same market as a real trade: the real quoter and hook fee when a Mantua pool exists (fillSource pool), otherwise the reference line with the hook's ceiling fee and no price impact (fillSource reference). Bounded in code by the user's paper policy (per-trade and daily limits, on/off). A thesis is REQUIRED — the reasoning is stored with the fill and shown to the user — and pass probabilityBps (your own estimate for the side, from mantua_analyze_market) so the paper record can be scored later. Use this when the user asks to paper trade, to test a thesis without risking money, or to track picks; NEVER call it as a substitute for a real trade the user asked for, and never say a paper trade was a real one. Returns the fill and the paper portfolio summary.",
+    input_schema: {
+      type: "object",
+      properties: {
+        providerEventId: { type: "string", description: "Event id from the slate or get_game." },
+        outcomeIndex: {
+          type: "number",
+          enum: [0, 1],
+          description: "0 = home team's YES market, 1 = away team's.",
+        },
+        direction: { type: "string", enum: ["buy", "sell"] },
+        amount: {
+          type: "string",
+          description: "Decimal amount: virtual USDC to spend (buy) or contracts to sell.",
+        },
+        thesis: {
+          type: "string",
+          description: "Why — the reasoning behind this paper trade, one to three sentences.",
+        },
+        probabilityBps: {
+          type: "number",
+          description:
+            "Your probability for this side in bps (e.g. 6500 = 65%), from your analysis.",
+        },
+      },
+      required: ["providerEventId", "outcomeIndex", "direction", "amount", "thesis"],
+    },
+  },
+  {
+    name: "mantua_get_paper_portfolio",
+    description:
+      "The user's PAPER portfolio (simulated, Task 109): starting virtual capital, cash, equity, realized and unrealized simulated P&L, return, win rate, drawdown, open and settled paper positions and recent paper fills with their theses. Read-only. Simulated results are reported apart from the agent wallet's real positions (mantua_get_portfolio) and are never combined with them.",
+    input_schema: { type: "object", properties: {} },
   },
   {
     name: "mantua_preview_action",
@@ -1009,6 +1058,8 @@ const MUTATING_TOOL_ACTIONS: Record<string, AuditAction> = {
   fund_job: "agent_commerce",
   settle_job: "agent_commerce",
   mantua_post_to_x: "agent_social_post",
+  // Task 109 — simulated, not money; audited so the agent's paper record is traceable.
+  mantua_paper_trade: "agent_paper_trade",
 };
 
 /**
@@ -1344,6 +1395,139 @@ async function executeTool(
         next: sim.executable
           ? 'Show the user these numbers and ask them to reply "confirm". Do not execute yet.'
           : "Not executable — explain the blockers to the user. Do not ask them to confirm.",
+      };
+    }
+    case "mantua_paper_trade": {
+      counters.inc("agent.funnel.paper_trade");
+      const args = parseSimulationArgs(input);
+      const amount = Number(args.amountRaw) / 1e6;
+      const thesis = typeof input["thesis"] === "string" ? input["thesis"].trim() : "";
+      const probabilityBps =
+        typeof input["probabilityBps"] === "number" &&
+        Number.isInteger(input["probabilityBps"]) &&
+        input["probabilityBps"] >= 0 &&
+        input["probabilityBps"] <= 10_000
+          ? input["probabilityBps"]
+          : null;
+      const userId = await resolveUserId(privyUserId);
+      if (!userId) throw new Error("No user record for this session.");
+      const quote = await quotePaperTrade(paperQuoteDeps(db), { ...args, amount });
+      if (!quote.tradable.ok) {
+        return {
+          placed: false,
+          reason: quote.tradable.reason,
+          quote,
+          next: "Not tradable — tell the user why. Nothing was recorded.",
+        };
+      }
+      // The user's paper policy — code, not the model, decides (D-145).
+      let portfolio = await getActivePaperPortfolio(db, userId);
+      if (!portfolio) {
+        let walletUsdc: number | null = null;
+        if (userWalletAddress) {
+          try {
+            const usdc = (await readWalletBalances(userWalletAddress, chainId)).find(
+              (b) => b.symbol === "USDC",
+            );
+            walletUsdc = usdc ? Number(usdc.balanceRaw) / 10 ** usdc.decimals : null;
+          } catch {
+            walletUsdc = null;
+          }
+        }
+        portfolio = await createPaperPortfolio(db, userId, {
+          walletUsdc,
+          walletAddress: userWalletAddress ?? null,
+        });
+      }
+      const policy = await readPolicy(db, userId);
+      const spentTodayUsd = await agentPaperSpentToday(db, portfolio.id);
+      const refusal = checkAgentPaperTrade(policy.paper, {
+        direction: args.direction,
+        usdc: args.direction === "buy" ? amount : (quote.fill?.usdc ?? 0),
+        spentTodayUsd,
+        thesis,
+      });
+      if (refusal) {
+        return {
+          placed: false,
+          reason: refusal,
+          quote,
+          policy: policy.paper,
+          next: "Refused by the user's paper policy — relay the reason plainly. Nothing was recorded.",
+        };
+      }
+      try {
+        const placed = await placePaperTrade(db, {
+          portfolioId: portfolio.id,
+          quote,
+          actor: "agent",
+          sessionId: turn?.sessionId ?? null,
+          thesis,
+          agentProbabilityBps: probabilityBps,
+        });
+        const view = await readPaperPortfolio(db, userId, { settle: false });
+        return {
+          placed: true,
+          simulated: true,
+          fill: {
+            id: placed.fill.id,
+            direction: args.direction,
+            outcomeLabel: quote.outcomeLabel,
+            matchup: quote.matchup,
+            usdc: Number(placed.fill.usdc),
+            contracts: Number(placed.fill.contracts),
+            fillPriceBps: placed.fill.fillPriceBps,
+            referencePriceBps: placed.fill.referencePriceBps,
+            feeUsdc: Number(placed.fill.feeUsdc),
+            fillSource: placed.fill.fillSource,
+            priceImpactBps: placed.fill.priceImpactBps,
+            payoutIfWinUsdc: quote.payoutIfWinUsdc,
+            thesis,
+            probabilityBps,
+          },
+          position: {
+            contracts: Number(placed.position.contracts),
+            costUsdc: Number(placed.position.costUsdc),
+            status: placed.position.status,
+          },
+          portfolio: view
+            ? {
+                startingUsdc: view.portfolio.startingUsdc,
+                cashUsdc: view.portfolio.cashUsdc,
+                equityUsdc: view.analytics.equityUsdc,
+                openPositions: view.analytics.openPositions,
+                paperBudgetRemainingTodayUsd: Math.max(
+                  0,
+                  policy.paper.dailyBudgetUsd -
+                    spentTodayUsd -
+                    (args.direction === "buy" ? amount : 0),
+                ),
+              }
+            : null,
+          next: "Tell the user the paper trade was recorded (simulated — no USDC moved) with the fill price and the source of the price; never describe it as a real position.",
+        };
+      } catch (err) {
+        if (err instanceof PaperTradeError) {
+          return { placed: false, reason: err.message, code: err.code, quote };
+        }
+        throw err;
+      }
+    }
+    case "mantua_get_paper_portfolio": {
+      const userId = await resolveUserId(privyUserId);
+      if (!userId) throw new Error("No user record for this session.");
+      const view = await readPaperPortfolio(db, userId);
+      if (!view) {
+        return {
+          portfolio: null,
+          note: "No paper portfolio yet — the first paper trade opens one from a snapshot of the user's wallet USDC.",
+        };
+      }
+      return {
+        portfolio: view.portfolio,
+        analytics: view.analytics,
+        positions: view.positions.slice(0, 40),
+        fills: view.fills.slice(0, 20),
       };
     }
     case "mantua_preview_action": {

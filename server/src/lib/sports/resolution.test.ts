@@ -385,7 +385,10 @@ void describe("S-025 — executeResolution routes every resolve through the crit
     assert.equal(summary.resolved, 0);
     assert.equal(summary.rejected.length, 2);
     assert.equal(records.length, 0, "no log rows for refused resolves");
-    assert.ok(calls.every((c) => !c.startsWith("resolve:")), "submitter.resolve never called");
+    assert.ok(
+      calls.every((c) => !c.startsWith("resolve:")),
+      "submitter.resolve never called",
+    );
     assert.ok(
       summary.rejected[0].failed.some((c) => c.name === "confidence_verified"),
       "the confidence criterion is the one that failed",
@@ -536,7 +539,14 @@ void describe("S-026 — a resolved row's evidence answers the post-mortem quest
       providerEventId: string;
       gameWinningOutcomeIndex: number;
       policy: string;
-      sources: { role: string; provider: string; retrievedAt: string | null; status: string; homeScore: number | null; awayScore: number | null }[];
+      sources: {
+        role: string;
+        provider: string;
+        retrievedAt: string | null;
+        status: string;
+        homeScore: number | null;
+        awayScore: number | null;
+      }[];
       consensus: { kind: string };
       confidenceState: string | null;
       criteria: { name: string; pass: boolean }[];
@@ -605,10 +615,10 @@ void describe("planResolution assessments", () => {
       null,
       NOW,
     );
-    assert.deepEqual(
-      plan.assessments.map((a) => a.providerEventId).sort(),
-      ["401671789", "no-scores"],
-    );
+    assert.deepEqual(plan.assessments.map((a) => a.providerEventId).sort(), [
+      "401671789",
+      "no-scores",
+    ]);
     assert.ok(plan.assessments.every((a) => a.policy === "single-source"));
   });
 

@@ -38,9 +38,13 @@ import { AGENT_INPUT_EVENT, readAgentInput, sourceOf } from "@/features/voice/sp
 import {
   analysisCard,
   dailyBriefCard,
+  paperPortfolioCard,
+  paperTradeCard,
   simulationCard,
   type AnalysisResult,
   type DailyBriefResult,
+  type PaperPortfolioResult,
+  type PaperTradeResult,
   type SimulationResult,
 } from "./agent-cards.ts";
 
@@ -512,6 +516,52 @@ function renderResult(step: ToolStep): ReactNode {
             </Banner>
           )}
           {c.canConfirm && <ConfirmRow label="Confirm trade" />}
+        </div>
+      );
+    }
+    case "mantua_paper_trade": {
+      const c = paperTradeCard(step.data as PaperTradeResult);
+      return (
+        <div className="flex flex-col gap-2" data-testid="paper-trade-card">
+          <Heading>{c.title}</Heading>
+          {c.refused ? (
+            <Banner tone="warn" icon="⊘" title="Not recorded">
+              {c.refused}
+            </Banner>
+          ) : (
+            <>
+              <DetailRows rows={c.rows} />
+              {c.thesis && (
+                <div className="text-[12px] leading-relaxed text-text-dim">
+                  <span className="text-text-mute">Thesis · </span>
+                  {c.thesis}
+                </div>
+              )}
+              <div className="text-[11px] text-text-mute">
+                Simulated — no USDC moved, nothing onchain. Paper results stay apart from the agent
+                wallet&apos;s real positions.
+              </div>
+            </>
+          )}
+        </div>
+      );
+    }
+    case "mantua_get_paper_portfolio": {
+      const c = paperPortfolioCard(step.data as PaperPortfolioResult);
+      return (
+        <div className="flex flex-col gap-2" data-testid="paper-portfolio-card">
+          <Heading>{c.title}</Heading>
+          {c.empty ? (
+            <div className="text-[13px] text-text-dim">
+              No paper portfolio yet — the first paper trade opens one from a snapshot of your
+              wallet&apos;s USDC.
+            </div>
+          ) : (
+            <>
+              <DetailRows rows={c.rows} />
+              {c.positions.length > 0 && <DetailRows rows={c.positions} />}
+            </>
+          )}
         </div>
       );
     }

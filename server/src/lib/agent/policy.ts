@@ -57,6 +57,28 @@ export const DEFAULT_HEDGE_POLICY: HedgePolicy = {
   allowedMarketTypes: [],
 };
 
+/**
+ * Task 109 (D-145) — the user's limits on the agent's PAPER trades. Not
+ * money, so no confirmation protocol; still the user's call how much the
+ * agent may simulate per trade and per day, and whether at all.
+ */
+export const paperPolicySchema = z
+  .object({
+    enabled: z.boolean(),
+    /** Largest single simulated buy, virtual USD. */
+    maxStakePerTradeUsd: z.number().positive().max(HARD_DAILY_CAP_USD),
+    /** Sum of the agent's simulated buys per UTC day, virtual USD. */
+    dailyBudgetUsd: z.number().positive().max(HARD_DAILY_CAP_USD),
+  })
+  .strict();
+export type PaperPolicy = z.infer<typeof paperPolicySchema>;
+
+export const DEFAULT_PAPER_POLICY: PaperPolicy = {
+  enabled: true,
+  maxStakePerTradeUsd: 25,
+  dailyBudgetUsd: 100,
+};
+
 export interface AgentPolicyView {
   status: "active" | "paused";
   /** Unprompted execution allowed (only honored in AGENT_MODE=autonomous). */
@@ -68,6 +90,8 @@ export interface AgentPolicyView {
   hedge: HedgePolicy;
   /** Task 072 (CB-010) — the user's combo limits. */
   combo: ComboPolicy;
+  /** Task 109 (D-145) — the user's paper-trading limits on the agent. */
+  paper: PaperPolicy;
   updatedAt: string | null;
   /** False when no row exists yet (defaults shown). */
   persisted: boolean;
@@ -81,6 +105,7 @@ export const DEFAULT_POLICY: AgentPolicyView = {
   allowedLeagues: [],
   hedge: DEFAULT_HEDGE_POLICY,
   combo: DEFAULT_COMBO_POLICY,
+  paper: DEFAULT_PAPER_POLICY,
   updatedAt: null,
   persisted: false,
 };
@@ -94,6 +119,7 @@ export const policyPatchSchema = z
     allowedLeagues: z.array(z.enum(LAUNCH_LEAGUES)).max(8).optional(),
     hedge: hedgePolicySchema.partial().strict().optional(),
     combo: comboPolicySchema.partial().strict().optional(),
+    paper: paperPolicySchema.partial().strict().optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "empty patch" });
@@ -131,6 +157,11 @@ export function viewFromRow(row: AgentPolicy | null): AgentPolicyView {
           typeof l === "string" && (LAUNCH_LEAGUES as readonly string[]).includes(l),
       )
     : [];
+  const paperParsed = paperPolicySchema.partial().safeParse(config["paper"] ?? {});
+  const paper: PaperPolicy = {
+    ...DEFAULT_PAPER_POLICY,
+    ...(paperParsed.success ? definedHedge(paperParsed.data) : {}),
+  };
   const stake = Number(row.maxStakePerTradeUsd);
   return {
     status: row.status === "paused" ? "paused" : "active",
@@ -143,6 +174,7 @@ export function viewFromRow(row: AgentPolicy | null): AgentPolicyView {
     allowedLeagues: leagues,
     hedge,
     combo: comboPolicyFrom(config["combo"]),
+    paper,
     updatedAt: row.updatedAt.toISOString(),
     persisted: true,
   };
@@ -173,6 +205,7 @@ export async function updatePolicy(
     ...(patch.allowedLeagues !== undefined ? { allowedLeagues: [...patch.allowedLeagues] } : {}),
     hedge: { ...current.hedge, ...definedHedge(patch.hedge ?? {}) },
     combo: comboPolicyFrom({ ...current.combo, ...definedHedge(patch.combo ?? {}) }),
+    paper: { ...current.paper, ...definedHedge(patch.paper ?? {}) },
   };
   const values = {
     userId,
@@ -181,7 +214,7 @@ export async function updatePolicy(
     maxStakePerTradeUsd: next.maxStakePerTradeUsd.toFixed(2),
     riskLevel: next.riskLevel,
     allowedLeagues: next.allowedLeagues,
-    config: { hedge: next.hedge, combo: next.combo },
+    config: { hedge: next.hedge, combo: next.combo, paper: next.paper },
     updatedAt: new Date(),
   };
   const rows = await db

@@ -19,6 +19,10 @@ From a single natural-language prompt you can:
   bookmaker.
 - **Analyze and research** matchups, market depth, price movement, and settlement history (free
   data, with optional pay-per-call x402 premium sources).
+- **Paper trade first**: test a thesis in a simulated portfolio that starts as a snapshot of your
+  wallet's USDC, prices off the same market as a real trade, and settles from the final score —
+  spending nothing. Simulated and real results are kept apart, and a paper trade never becomes a
+  real one on its own (task 109, D-145).
 - **Run an autonomous agent**: a Circle-managed wallet that researches, takes positions, and
   hedges under a spending cap.
 - **Give your agent a public record and a voice**: a performance page at `/agents/<handle>`

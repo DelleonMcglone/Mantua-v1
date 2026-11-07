@@ -1,5 +1,8 @@
+import { useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { usdcRawToDollars } from "@/features/portfolio/live-balance-core.ts";
+import { PaperTicket } from "./PaperTicket.tsx";
+import { TicketModeToggle, type TicketMode } from "./TicketModeToggle.tsx";
 import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { TicketAmount } from "./TicketAmount.tsx";
@@ -17,6 +20,13 @@ import { useTradeTicket } from "./use-trade-ticket.ts";
  * sells before or during the game; the review block shows the hook's exact
  * fee; execution ends in an explicit "Trade executed" card; a short balance
  * offers Add funds inline. No chain vocabulary anywhere on it (T-005).
+ *
+ * Task 109 (D-145): a Real trade / Paper trade toggle above the sides.
+ * Real is the default, so the three-tap budget holds; Paper swaps the
+ * body for `PaperTicket` (virtual USDC, no signature). "Trade for real"
+ * on a paper fill re-mounts the real ticket with the same side and amount
+ * for a fresh quote and the user's own Confirm — never an automatic
+ * conversion.
  */
 export function TradeTicket({
   event,
@@ -25,6 +35,7 @@ export function TradeTicket({
   onViewPositions,
   initialDirection,
   initialAmount,
+  initialMode = "real",
 }: {
   event: SlateEvent;
   outcomeIndex: Side;
@@ -32,6 +43,77 @@ export function TradeTicket({
   onViewPositions: () => void;
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
+  initialMode?: TicketMode | undefined;
+}) {
+  const [mode, setMode] = useState<TicketMode>(initialMode);
+  // A paper fill handed to the real ticket: a new key re-mounts it with
+  // these as its initial values, so the quote is fresh and nothing carries.
+  const [handoff, setHandoff] = useState<{
+    direction: "buy" | "sell";
+    amount: string;
+    n: number;
+  } | null>(null);
+
+  if (mode === "paper") {
+    return (
+      <div
+        data-testid="trade-ticket"
+        className="rounded-md border border-border bg-panel-solid p-4"
+      >
+        <TicketModeToggle mode={mode} onChange={setMode} />
+        <div className="mt-3">
+          <PaperTicket
+            event={event}
+            outcomeIndex={outcomeIndex}
+            onPick={onPick}
+            onViewPaperPortfolio={onViewPositions}
+            onTradeForReal={(direction, amount) => {
+              setHandoff((h) => ({ direction, amount, n: (h?.n ?? 0) + 1 }));
+              setMode("real");
+            }}
+            initialDirection={initialDirection}
+          />
+        </div>
+        <p className="mt-3 text-[10.5px] leading-relaxed text-text-mute">
+          Paper trades are simulated against the live market and settle from the final score. They
+          spend no USDC, sign nothing, and never become real trades on their own.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <RealTicket
+      key={handoff ? `handoff-${String(handoff.n)}` : "real"}
+      event={event}
+      outcomeIndex={outcomeIndex}
+      onPick={onPick}
+      onViewPositions={onViewPositions}
+      initialDirection={handoff?.direction ?? initialDirection}
+      initialAmount={handoff?.amount ?? initialAmount}
+      mode={mode}
+      onMode={setMode}
+    />
+  );
+}
+
+function RealTicket({
+  event,
+  outcomeIndex,
+  onPick,
+  onViewPositions,
+  initialDirection,
+  initialAmount,
+  mode,
+  onMode,
+}: {
+  event: SlateEvent;
+  outcomeIndex: Side;
+  onPick: (side: Side) => void;
+  onViewPositions: () => void;
+  initialDirection?: "buy" | "sell" | undefined;
+  initialAmount?: string | undefined;
+  mode: TicketMode;
+  onMode: (mode: TicketMode) => void;
 }) {
   const { user } = usePrivy();
   const t = useTradeTicket({ event, outcomeIndex, initialDirection, initialAmount });
@@ -44,7 +126,8 @@ export function TradeTicket({
 
   return (
     <div data-testid="trade-ticket" className="rounded-md border border-border bg-panel-solid p-4">
-      <div className="flex items-baseline justify-between gap-2">
+      <TicketModeToggle mode={mode} onChange={onMode} />
+      <div className="mt-3 flex items-baseline justify-between gap-2">
         <div>
           <p className="text-[12px] text-text-dim">
             {event.away.name} at {event.home.name}
