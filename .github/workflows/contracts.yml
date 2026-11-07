@@ -18,6 +18,9 @@ on:
       - ".github/workflows/contracts.yml"
   push:
     branches: [main]
+    paths:
+      - "contracts/**"
+      - ".github/workflows/contracts.yml"
   # Task 109 — on demand, also run the Dynamic Market Hook unit, fuzz and
   # invariant suites (no fork needed) so a security sign-off can cite a
   # recorded run of the suite against the source that is deployed.
@@ -27,9 +30,6 @@ on:
         description: "Run the Dynamic Market Hook suites (test/hooks/dynamic-market) after the gating fork test"
         type: boolean
         default: true
-    paths:
-      - "contracts/**"
-      - ".github/workflows/contracts.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
