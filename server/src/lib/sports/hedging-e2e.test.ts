@@ -358,6 +358,7 @@ function makeExecDeps(opts: {
             allowedMarketTypes: [],
           },
           combo: DEFAULT_POLICY.combo,
+          paper: DEFAULT_POLICY.paper,
           updatedAt: null,
           persisted: false,
         },

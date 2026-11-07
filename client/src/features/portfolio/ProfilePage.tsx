@@ -4,6 +4,7 @@ import { MarketPositionsSection } from "./MarketPositionsSection.tsx";
 import { ComboPositionsSection } from "@/features/combos/ComboPositionsSection.tsx";
 import { InstitutionSection } from "@/features/institution/InstitutionSection.tsx";
 import { SettledPositionsSection } from "./EconomicsSections.tsx";
+import { PaperPortfolioSection } from "./PaperPortfolioSection.tsx";
 import { ProfileWalletSection } from "./ProfileWalletSection.tsx";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
 import { NotificationSettings } from "@/features/notifications/NotificationSettings.tsx";
@@ -60,6 +61,9 @@ export function ProfilePage({
           }}
         />
         <SettledPositionsSection econ={economics} />
+
+        {/* Task 109 (D-145) — simulated, kept apart from the real positions above. */}
+        <PaperPortfolioSection />
 
         <StrategiesSection />
 

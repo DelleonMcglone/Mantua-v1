@@ -12,6 +12,7 @@ import { feedFreshnessSnapshot } from "../lib/sports/ingest.ts";
 import { refreshSlateWithFallback } from "../lib/sports/slate-fallback.ts";
 import { refreshPlayByPlay, upsertEvents } from "../lib/sports/store.ts";
 import { captureClosingLines, closingCandidates } from "../lib/forecast/closing-line.ts";
+import { settleDuePaperPositions } from "../lib/paper/paper-store.ts";
 import { snapshotMarketPoolPrices } from "../lib/sports/market-metrics.ts";
 import { runRegistryKeeper } from "../lib/sports/registry-keeper.ts";
 import type { LeagueSlug } from "../lib/sports/provider.ts";
@@ -220,6 +221,13 @@ cronLiveSyncRouter.get(
       }
     }
 
+    // Task 109 (D-145) — paper positions on games this tick saw go final
+    // settle from the canonical score. Virtual cash only; never throws.
+    const paperSettlement: unknown = await settleDuePaperPositions(db).catch((err: unknown) => {
+      logger.warn({ err }, "live-sync: paper settlement failed");
+      return { error: err instanceof Error ? err.message : String(err) };
+    });
+
     // K-01 — the registry keeper: every registered pool gets its model
     // probability / confidence / event state kept fresh inside §22's
     // staleness window, and a game observed final is written FINAL here,
@@ -278,6 +286,7 @@ cronLiveSyncRouter.get(
       breakers: activeBreakerState(),
       feeds: feedFreshnessSnapshot(),
       keeper,
+      paperSettlement,
       priceSnapshot,
       positionAlerts,
       alerts,

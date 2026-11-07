@@ -1053,6 +1053,32 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 | 17 — Circle Agent Marketplace + Agent-Native Services       | 🟢 P2 | MP-001 … MP-011 | 🟡 (task 073; foundation #61 + services #62 + docs/ledger #63 + OpenAPI #66 landed; go-live counsel-gated) |
 | 18 — Institutional Custody                                  | 🟢 P2 | IC-001 … IC-003 | ✅ (task 074; operator sets `MANTUA_OPS_KEY`)                                                              |
 | 19 — Home Page Restructure                                  | 🔴 P0 | HP-001 … HP-009 | ✅ (task 075)                                                                                              |
+| 20 — Paper Trading & Agent Simulation (owner, 2026-11-07)   | 🟡 P1 | PT-001 … PT-010 | 🟡 (task 109, D-145; PT-010 scheduled agent paper loop open)                                               |
+
+---
+
+## 🧪 PHASE 20: Paper Trading & Agent Simulation (task 109, D-145) — 🟡 P1
+
+> Owner, 2026-11-07: "Add paper trading to the roadmap now, design it around
+> the existing Mantua research and execution experience, and implement. It
+> should become a major part of the product, not an isolated practice
+> feature." Research a market → paper trade (simulated, no USDC) → real
+> trade (existing authorisation) → track simulated and actual results apart.
+> Placed after the P0 forecast-integrity work; NFL only, YES/NO sides, no
+> automatic real execution. Spec: `docs/tasks/109-paper-trading.md`.
+
+| ID     | Task                                                                                                                                                                                                                                                                                | Status |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| PT-001 | Paper portfolio tables (`paper_portfolios`, `paper_positions`, `paper_fills`, migration 0037): one active portfolio per user, average-cost positions, every fill with its price source; nothing shared with the real-money tables                                                   | ✅     |
+| PT-002 | Starting capital = snapshot of the wallet's USDC at creation (floor $100, labelled), never re-synced; deliberate audited reset keeps history                                                                                                                                        | ✅     |
+| PT-003 | Fill pricing: the real quoter and hook fee when a Mantua market exists (`pool`), the reference line with the ceiling fee and no impact otherwise (`reference`); the market's own open/close window                                                                                  | ✅     |
+| PT-004 | `/api/paper/portfolio` (read, create/reset), `/api/paper/quote`, `/api/paper/trade`; typed refusals; audited `paper_trade` / `paper_portfolio_reset`                                                                                                                                | ✅     |
+| PT-005 | Trade ticket: Real trade \| Paper trade toggle (real default, three-tap budget intact), paper review lines naming the price source, "Paper trade recorded" card, "Trade for real" → fresh real quote and the existing Confirm (never a silent conversion)                           | ✅     |
+| PT-006 | Settlement from the canonical final (win 1 / loss 0 / void 0.50) on the live-sync tick and on read                                                                                                                                                                                  | ✅     |
+| PT-007 | Profile: "Paper portfolio · simulated" section apart from real positions — capital, cash, equity, simulated realised/unrealised P&L, return, win rate, drawdown, open positions with Close (paper), settled results, disclaimer, two-step reset                                     | ✅     |
+| PT-008 | Agent policy `paper` block (on/off, per-trade, daily budget) written only through `PATCH /api/agent/policy`                                                                                                                                                                         | ✅     |
+| PT-009 | Agent tools `mantua_paper_trade` (thesis required, probability recorded, code-enforced limits, audited, never a money tool) and `mantua_get_paper_portfolio`; chat cards labelled simulated; prompt rules (research first, always say paper, never mix numbers, never auto-convert) | ✅     |
+| PT-010 | Scheduled, unprompted agent paper loop under a user-set virtual budget (milestone 4's second half) — waits on a sample of recorded theses to evaluate                                                                                                                               | ⬜     |
 
 ---
 
@@ -1122,7 +1148,8 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 | Phase 16: Prediction Market Combos                 | 10      |
 | Phase 18: Institutional Custody                    | 3       |
 | Phase 19: Home Page Restructure                    | 9       |
-| **Grand Total**                                    | **226** |
+| Phase 20: Paper Trading & Agent Simulation         | 10      |
+| **Grand Total**                                    | **236** |
 
 ### Future phases
 

@@ -120,7 +120,11 @@ void describe("S-024 — the illegal moves", () => {
   void it("resolved_onchain from anything but VERIFIED is refused", () => {
     for (const from of [null, "PENDING_RECONCILIATION"] as const) {
       const step = nextConfidenceState(from, { kind: "resolved_onchain", txHash: "0x1" });
-      assert.equal(step.changed, false, `resolved_onchain from ${String(from)} must not transition`);
+      assert.equal(
+        step.changed,
+        false,
+        `resolved_onchain from ${String(from)} must not transition`,
+      );
       assert.equal(step.state, from);
     }
   });
@@ -170,14 +174,20 @@ void describe("observationFor / inlineConfidence — policy handling", () => {
 
   void it("inline confidence mirrors the machine: disagreement is DISPUTED, uncorroborated is PENDING", () => {
     assert.equal(
-      inlineConfidence({ kind: "disagreed", reason: "r", primary: "a", secondary: "b" }, "dual-source"),
+      inlineConfidence(
+        { kind: "disagreed", reason: "r", primary: "a", secondary: "b" },
+        "dual-source",
+      ),
       "DISPUTED",
     );
     assert.equal(
       inlineConfidence({ kind: "single-source", reason: "r" }, "dual-source"),
       "PENDING_RECONCILIATION",
     );
-    assert.equal(inlineConfidence({ kind: "agreed", winningOutcomeIndex: 0 }, "dual-source"), "VERIFIED");
+    assert.equal(
+      inlineConfidence({ kind: "agreed", winningOutcomeIndex: 0 }, "dual-source"),
+      "VERIFIED",
+    );
   });
 
   void it("only VERIFIED and RESOLVED permit resolution", () => {

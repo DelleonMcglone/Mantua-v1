@@ -226,6 +226,7 @@ void describe("task 057 — the user's hedge policy (D-109) gates and clamps the
       allowedMarketTypes: [],
     },
     combo: DEFAULT_POLICY.combo,
+    paper: DEFAULT_POLICY.paper,
     updatedAt: null,
     persisted: true,
   };

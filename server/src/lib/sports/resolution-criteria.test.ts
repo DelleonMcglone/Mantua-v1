@@ -136,7 +136,12 @@ void describe("S-025 — assertResolutionCriteria", () => {
       failedNames(
         input({
           policy: "dual-source",
-          corroboration: { kind: "disagreed", reason: "winner mismatch", primary: "a", secondary: "b" },
+          corroboration: {
+            kind: "disagreed",
+            reason: "winner mismatch",
+            primary: "a",
+            secondary: "b",
+          },
         }),
       ),
       ["corroborated"],
@@ -206,7 +211,11 @@ void describe("S-025 — assertResolutionCriteria", () => {
   void it("a rejection names EVERY failed criterion, not just the first", () => {
     const verdict = assertResolutionCriteria(
       input({
-        event: event({ status: "in_progress", homeScore: undefined as never, awayScore: undefined as never }),
+        event: event({
+          status: "in_progress",
+          homeScore: undefined as never,
+          awayScore: undefined as never,
+        }),
         confidenceState: null,
         freezeCompleted: false,
       }),
@@ -232,7 +241,11 @@ void describe("S-026 — the evidence bundle", () => {
         policy: "dual-source",
         corroboration: { kind: "agreed", winningOutcomeIndex: 0 },
         secondaryEvent: event({ providerEventId: "sec-1", homeScore: 28 }),
-        secondarySlate: { provider: "secondprovider", fetchedAt: NOW * 1000 - 3_000, delayed: false },
+        secondarySlate: {
+          provider: "secondprovider",
+          fetchedAt: NOW * 1000 - 3_000,
+          delayed: false,
+        },
         storedEvent: {
           status: "final",
           homeScore: 27,
@@ -299,7 +312,12 @@ void describe("S-022 — feed freshness and store reconciliation", () => {
     assert.equal(
       reconcileWithStoredEvent(
         event(),
-        { status: "in_progress", homeScore: 14, awayScore: 10, lastPolledAt: new Date(now - 10_000) },
+        {
+          status: "in_progress",
+          homeScore: 14,
+          awayScore: 10,
+          lastPolledAt: new Date(now - 10_000),
+        },
         now,
       ).ok,
       true,

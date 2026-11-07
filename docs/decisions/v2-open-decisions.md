@@ -1906,3 +1906,49 @@ split rule, recommending a τ only when the held-out half holds at least
 30 views and it beats τ = 1 there. Nothing in production reads it. A
 confirmed direction beyond noise is the input to a separate, versioned
 estimator change with the owner's approval, not a change made here.
+
+## D-145 — Paper trading is a core workflow, in its own tables: wallet-snapshot capital with a $100 floor, fills from the pool's quoter where a market exists and the reference line where none does, the market's own window and settlement, agent paper trades under a policy block (2026-11-07)
+
+**Context.** The owner's 2026-11-07 proposal: research → paper trade → real
+trade → track, with paper trading referencing the wallet balance without
+spending or locking funds, agents paper trading under explicit limits, and
+nine product rules. Mantua had the pricing and settlement inputs (the
+forecast ledger, the agent ledger's simulated block, the historical trade
+simulator, `mantua_simulate_trade`) but no portfolio a user holds and
+watches settle. The proposal left open the starting capital when the wallet
+is empty, how to price a fill where no pool exists (none does onchain yet),
+and how the paper record relates to the forecast ledger.
+
+**Decision (owner's rules; Task 109).** (1) Paper portfolios, positions and
+fills live in their own tables, routes, sections and cards; no paper row
+ever enters `market_fills`, `portfolio_transactions`, the activity trade
+kinds, the agent ledger or the forecast ledger — the "never mixed" rule is
+structural. (2) Starting capital is a snapshot of the wallet's USDC at
+creation, never re-synced, with a $100 floor when the wallet holds less
+(labelled); a reset is deliberate, audited, and keeps the old portfolio as
+history. (3) A fill is priced by the real quoter and the hook's fee for the
+exact input when a Mantua market exists (`fillSource: pool`, real depth and
+impact); otherwise by the sportsbook-derived reference line with the hook's
+ceiling fee (70 bps × (1 − p) of the gross) and no price impact
+(`fillSource: reference`), the Task 094 simulator's choice, stored on every
+fill and shown wherever a fill is. (4) Paper trades follow the market's own
+window — before and during the game, closed on final/void and 12 h after
+kickoff — and settle from the canonical final (win 1, loss 0, tie or
+postponed or cancelled 0.50), on the live-sync tick and on read. (5) The
+agent paper trades through a tool that is not a money tool (no
+confirmation), bounded in code by a `paper` block in the user's policy
+(on/off, per-trade, daily budget; defaults on / $25 / $100), with a required
+thesis and its own probability recorded; `agent_paper_trade` is audited.
+(6) A paper fill never converts: "Trade for real" opens the real ticket
+with the side and amount for a fresh quote and the existing Confirm. (7) The
+paper record scores its own Brier from the agent's recorded probability on
+settled paper positions rather than writing to the forecast ledger, whose
+sources and actions the calibration report fixes. (8) NFL only; moneyline
+sides only; no scheduled, unprompted agent paper loop in this version.
+
+**Consequence.** Phase 20 (P1) in `docs/tasks/v2-roadmap.md`; migration
+0037; `/api/paper/*`; the Real trade | Paper trade toggle on the ticket; the
+paper section on the profile; two agent tools. Production today has no
+onchain market, so every early fill is a reference fill and says so; when
+pools exist the same code uses the real quoter. The autonomous paper loop
+(milestone 4's scheduled half) waits on a sample of recorded theses.
