@@ -119,7 +119,14 @@ quarantined_at IS NULL`), so what was held stays auditable.
       first-run check recorded here. _Verified 2026-11-07 03:00 UTC: a manual
       `live-sync` tick (workflow run 42331895615, hourly window) answered
       `leagues.nfl.venueObservations = {candidates: 0, written: 0, failed: 0,
-    unmatched: [], unquoted: []}` — the field is `null` unless the flag is
+  unmatched: [], unquoted: []}` — the field is `null` unless the flag is
       `"1"`, so the flag is live; zero candidates because no NFL game was at a
       t24/t1 checkpoint at that minute. The variable itself is a sensitive
       Vercel var (value unreadable), so this runtime read is the proof._
+      _2026-11-07, first checkpoint result: `venue_observations` still has 0
+      rows. The t1 checkpoint for JAC @ BAL (00:15 UTC 11-06) ran with the flag
+      live and matched nothing: the slug is dated in US Eastern
+      (`nfl-jax-bal-2026-11-05`) but Polymarket dates it by the UTC kickoff
+      (`nfl-jax-bal-2026-11-06` exists, with a moneyline market). Night games
+      all miss until `polymarketEventSlug` uses the UTC date — see the
+      readiness assessment §6.1 results._
