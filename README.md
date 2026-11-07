@@ -6,30 +6,128 @@
 | ------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------- |
 | ![The NFL week, every game priced](docs/showcase/1-board.png) | ![A live market with a $100 ticket](docs/showcase/2-market.png) | ![The agent's probability-gap scan](docs/showcase/3-agent.png) |
 
-**Mantua is an agent-native prediction market for sports.** Take a position on a game in plain
-language, or hand the whole loop to an autonomous agent. It combines the **Dynamic Market
-Hook**, one Uniswap v4 hook that embeds pricing, fees, and circuit breakers directly into
-market execution, with **AI agents** running **Circle Developer-Controlled Wallets** and
-real-time on-chain settlement, turning user intent into market actions: live in-game markets
-and USDC-settled event contracts. Gas is sponsored by Circle, so nobody holds ETH.
+**Mantua.AI is an agent-native intelligence and execution platform for sports prediction
+markets.** Users can research, analyze, paper trade, and execute trades themselves or delegate
+decisions to autonomous AI agents that evaluate games, identify opportunities, execute trades,
+and manage positions within user-defined limits. By integrating market data, research,
+analytics, and execution into a unified experience, Mantua enables users to move seamlessly
+from insight to action. Built on Arc with USDC-native settlement, Mantua transforms natural
+language intent into actionable trading strategies and onchain execution.
 
-From a single natural-language prompt you can:
+## The MVP
 
-- **Take a position** on a scheduled game, priced continuously by the market rather than by a
-  bookmaker.
-- **Analyze and research** matchups, market depth, price movement, and settlement history (free
-  data, with optional pay-per-call x402 premium sources).
-- **Paper trade first**: test a thesis in a simulated portfolio that starts as a snapshot of your
-  wallet's USDC, prices off the same market as a real trade, and settles from the final score —
-  spending nothing. Simulated and real results are kept apart, and a paper trade never becomes a
-  real one on its own (task 109, D-145).
-- **Run an autonomous agent**: a Circle-managed wallet that researches, takes positions, and
-  hedges under a spending cap.
-- **Give your agent a public record and a voice**: a performance page at `/agents/<handle>`
-  derived from its chain-verified trades, and template-based market posts to X under a
-  posting policy you approve.
-- **Get help**: a read-only support agent that explains markets, your own deposits,
-  withdrawals and positions, walks through troubleshooting, and hands off to a person.
+One loop, end to end, on one league and one chain:
+
+> **Research a market → paper trade it → trade it for real → track the results**, yourself or
+> through your agent, in plain language.
+
+What the MVP is:
+
+- **NFL moneyline markets on Arc Mainnet.** One market per scheduled game, a YES/NO pair
+  collateralised 1:1 in USDC, traded in a Uniswap v4 pool carrying the **Dynamic Market Hook**
+  (pricing, dynamic fee, risk caps and circuit breakers inside the pool). Open before and
+  during the game; frozen when the game goes final; settled from the final score; redeemable
+  1:1.
+- **Research and analysis** on every game: the live market price against the sportsbook line,
+  a transparent win-probability estimate with every evidence weight shown, market depth and
+  history, injuries, form and head-to-head — free, with optional pay-per-call x402 sources.
+- **Paper trading**: a simulated portfolio funded with a one-time snapshot of your wallet's
+  USDC, priced from the same market as a real trade, settled from the final score. Nothing is
+  spent, signed or moved; simulated and real results are never combined; a paper trade never
+  becomes a real one on its own.
+- **Real trading** from a three-tap ticket (price, amount, Confirm) with the hook's exact fee
+  shown, gas sponsored by Circle, and a public forecast-and-performance record.
+- **An autonomous agent** per user: a Circle Developer-Controlled Wallet that researches,
+  simulates, paper trades, trades and hedges under the limits you set (daily cap, per-trade
+  limit, paper limits, leagues), with every money-moving action previewed and executed only
+  after your explicit confirmation.
+- **Settlement and accountability**: resolution from live game data with provider
+  disagreement flagged for review; an append-only forecast ledger scored publicly at
+  `/api/calibration`; a chain-derived agent record at `/agents/<handle>` that cannot be edited.
+
+What the MVP is not: multi-league coverage (the catalog lists more; only NFL is live), fiat
+rails, token swaps or liquidity provision, spreads and totals, or an unprompted agent that
+trades on a schedule (chat-directed and policy-bounded only). The autonomous paper-trading
+loop (roadmap PT-010) and the launch of onchain market creation are the next steps; the
+on-chain stack is deployed and configuration-gated until the operator enables it (see the
+status note below).
+
+## Features
+
+**Research and analysis**
+
+- A universal command bar that routes every request by intent: actions to the agent, research
+  questions to Analyze.
+- Cross-league Discover and per-league pages with every game priced by the live market and
+  labelled by source (market price vs. projection).
+- Inline conversational research with cited data cards and AI-streamed answers; market depth
+  curves, price history, volume and liquidity per market.
+- A transparent sports-intelligence estimator: venue, record, form, injuries, head-to-head and
+  live score as explicit weights, the market's price, the discrepancy and a confidence grade.
+- Public calibration: Brier and log loss against the sportsbook reference, calibration bins,
+  closing-line value, a historical trade simulation on the pool's own curve, and a confidence
+  read, all at `/api/calibration` and in a weekly scorecard.
+
+**Paper trading**
+
+- A Real trade / Paper trade toggle on every ticket; real is the default, paper is one tap.
+- Virtual capital snapshotted once from your wallet's USDC ($100 floor), reset only
+  deliberately, so performance is measured against a stable starting amount.
+- Fills priced by the market's own quoter and fee where a pool exists, otherwise by the
+  reference line with the market's ceiling fee and no price impact; the source is on every
+  fill.
+- Paper positions settle from the final score like the market (win $1, loss $0, void 50¢).
+- A paper portfolio on your profile: equity, simulated realised and open P&L, return, win
+  rate, drawdown, every position and fill, kept apart from real positions.
+- "Trade for real" opens the real ticket with a fresh quote and the normal Confirm.
+
+**Trading and execution**
+
+- A three-tap trade ticket (price, amount, Confirm), two taps to close, with the hook's exact
+  fee lines; an explicit Trade executed card; Add funds inline when the balance is short.
+- State-aware market execution: dynamic fee bounded in every season, per-risk trade caps, an
+  in-play data-outage halt on new buys, and a freeze on the final with a keeper-independent
+  12-hour backstop.
+- Automated hedging strategies described in plain language, armed through the game under their
+  own USDC cap, audited at every transition.
+- Prediction-market combos: a parlay-style ticket across games minted as one full-collateral
+  conjunction market.
+- Gas sponsored end to end by Circle (Paymaster for users, Gas Station for agents); nobody
+  holds ETH.
+
+**Autonomous agents**
+
+- A tool-using Claude loop over a server-custodied Circle wallet, reading Mantua's canonical
+  sports and market data, never the open web.
+- Research → simulate → your "confirm" → execute, with a single-use confirmation id minted
+  from your own message and a re-simulation immediately before execution.
+- Paper trading on request with a recorded thesis and probability, bounded by your paper
+  policy (on/off, per-trade, daily budget).
+- Your limits, written only by you: daily spending cap, per-trade limit, allowed leagues,
+  hedge and combo limits, paper limits. The agent reads them and cannot change them.
+- Baskets (several approved buys in one preview), daily briefings, position sizing, exits
+  armed on take-profit and stop levels.
+- x402 marketplace access: paid per call in USDC for premium data, pre-capped and audited;
+  Mantua also sells its own market-intelligence services to other agents.
+
+**Track record and voice**
+
+- A public agent page per handle derived from chain-verified fills: P&L, ROI, drawdown,
+  exposure, every market including the losses, labelled by execution mode, beside a forecast
+  record scored by the same functions as the calibration report.
+- Template-based posts to X under a posting policy you approve, every post linted.
+- A read-only support agent for markets, deposits, withdrawals and positions, with a hand-off
+  to a person.
+
+**Platform**
+
+- Portfolio and activity: user and agent portfolios, realised and unrealised P&L, settlement
+  history, one activity timeline across every money path.
+- Mobile-first and installable: bottom-sheet ticket, live-glance cards, Web Push, PWA.
+- Institutional custody: a segregated Circle wallet set per institution with dual-control
+  withdrawals, roles and period statements.
+- Safety rails everywhere: hard daily caps, slippage bounds, a global kill switch, an audit log
+  of every write, and append-only ledgers for forecasts and fills.
 
 > **Status: live at [mantua.ai](https://mantua.ai) on Arc Mainnet (5042).** The app (markets,
 > agent, portfolio, analytics) runs against Arc Mainnet. **Mantua's own contracts are deployed
