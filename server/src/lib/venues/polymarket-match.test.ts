@@ -39,14 +39,21 @@ void describe("polymarketTeamCode (Task 100)", () => {
 });
 
 void describe("polymarketEventSlug", () => {
-  void it("is nfl-{away}-{home}-{date} with the date in US Eastern time", () => {
+  void it("is nfl-{away}-{home}-{date} with the UTC date of kickoff (same as ET for a day game)", () => {
     assert.equal(polymarketEventSlug(ev()), "nfl-lac-kc-2026-10-18");
   });
 
-  void it("a late-evening ET kickoff that is already the next UTC day keeps the ET date", () => {
-    // Thursday 2026-11-05 20:15 ET = Friday 2026-11-06 01:15 UTC
+  void it("a night ET kickoff that is already the next UTC day takes the UTC date, as the venue does", () => {
+    // Thursday 2026-11-05 20:15 ET = Friday 2026-11-06 01:15 UTC; the venue's
+    // event for that game is nfl-jax-bal-2026-11-06 (verified 2026-11-07).
     const e = ev({ startsAt: Date.parse("2026-11-06T01:15:00Z") / 1000 });
-    assert.equal(polymarketEventSlug(e), "nfl-lac-kc-2026-11-05");
+    assert.equal(polymarketEventSlug(e), "nfl-lac-kc-2026-11-06");
+  });
+
+  void it("a 7 pm ET kickoff in EST is already the next UTC day", () => {
+    // Sunday 2026-11-08 19:00 EST = Monday 2026-11-09 00:00 UTC
+    const e = ev({ startsAt: Date.parse("2026-11-09T00:00:00Z") / 1000 });
+    assert.equal(polymarketEventSlug(e), "nfl-lac-kc-2026-11-09");
   });
 });
 

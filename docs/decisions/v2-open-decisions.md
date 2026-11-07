@@ -1767,7 +1767,7 @@ condition 2 outright, the second corrupts the Task 081 ledger.
    the sportsbook observation of a game are taken at the same moments and
    can be paired later without re-alignment.
 4. **One documented read, parsed defensively.** Gamma
-   `GET /events?slug=nfl-{away}-{home}-{YYYY-MM-DD}` (US-Eastern date,
+   `GET /events?slug=nfl-{away}-{home}-{YYYY-MM-DD}` (US-Eastern date — _corrected 2026-11-07: the venue dates the slug by the **UTC** day of kickoff; the first live checkpoint, Thursday 2026-11-05 ET, matched nothing under the Eastern date and exists as `nfl-jax-bal-2026-11-06`; the builder now uses UTC_ —
    canonical abbreviations mapped to the venue's codes in one alias map).
    The game-winner market is the one the venue labels `moneyline`, or the
    single two-way market naming both teams; the home side is found by

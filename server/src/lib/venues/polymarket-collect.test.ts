@@ -44,14 +44,14 @@ void describe("collectVenueRows (Task 100)", () => {
     const candidates = planVenueCandidates(events, none, at(2));
     const out = await collectVenueRows(candidates, source, at(2));
     assert.deepEqual(asked, [
-      "nfl-jax-bal-2026-11-05",
-      "nfl-kc-den-2026-11-05",
-      "nfl-lar-sf-2026-11-05",
+      "nfl-jax-bal-2026-11-06",
+      "nfl-kc-den-2026-11-06",
+      "nfl-lar-sf-2026-11-06",
     ]);
     assert.equal(out.rows.length, 1);
     assert.equal(out.rows[0]?.providerEventId, "401");
-    assert.deepEqual(out.unquoted, ["nfl-kc-den-2026-11-05"]);
-    assert.deepEqual(out.unmatched, ["nfl-lar-sf-2026-11-05"]);
+    assert.deepEqual(out.unquoted, ["nfl-kc-den-2026-11-06"]);
+    assert.deepEqual(out.unmatched, ["nfl-lar-sf-2026-11-06"]);
     assert.equal(out.failed, 0);
   });
 
