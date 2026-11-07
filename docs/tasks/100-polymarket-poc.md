@@ -115,5 +115,11 @@ quarantined_at IS NULL`), so what was held stays auditable.
 - [x] Tests first for match, gamma, plan/collect; then the modules.
 - [x] Env flag, `.env.example`, live-tick wiring.
 - [x] `npm test`, `tsc -b --noEmit`, `eslint`, `prettier` green.
-- [ ] Merge; owner sets `POLYMARKET_OBSERVATIONS_ENABLED=1` in production;
-      first-run check recorded here.
+- [x] Merge; owner sets `POLYMARKET_OBSERVATIONS_ENABLED=1` in production;
+      first-run check recorded here. _Verified 2026-11-07 03:00 UTC: a manual
+      `live-sync` tick (workflow run 42331895615, hourly window) answered
+      `leagues.nfl.venueObservations = {candidates: 0, written: 0, failed: 0,
+    unmatched: [], unquoted: []}` — the field is `null` unless the flag is
+      `"1"`, so the flag is live; zero candidates because no NFL game was at a
+      t24/t1 checkpoint at that minute. The variable itself is a sensitive
+      Vercel var (value unreadable), so this runtime read is the proof._
