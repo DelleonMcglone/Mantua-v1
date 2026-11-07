@@ -1,11 +1,5 @@
 # Mantua.AI
 
-**Demo video: [youtu.be/siArImNtatM](https://youtu.be/siArImNtatM)**
-
-| The week's board                                              | A live market and its ticket                                    | The agent thread                                               |
-| ------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------- |
-| ![The NFL week, every game priced](docs/showcase/1-board.png) | ![A live market with a $100 ticket](docs/showcase/2-market.png) | ![The agent's probability-gap scan](docs/showcase/3-agent.png) |
-
 **Mantua.AI is an agent-native intelligence and execution platform for sports prediction
 markets.** Users can research, analyze, paper trade, and execute trades themselves or delegate
 decisions to autonomous AI agents that evaluate games, identify opportunities, execute trades,
