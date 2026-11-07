@@ -14,6 +14,7 @@ import {
   type CoverageReport,
   type ResolvedGame,
 } from "../lib/forecast/coverage.ts";
+import { confidenceReport, type ConfidenceReport } from "../lib/forecast/confidence.ts";
 import { readResolvedGames } from "../lib/forecast/coverage-read.ts";
 import {
   CHECKPOINT_SOURCE,
@@ -80,6 +81,8 @@ export interface CalibrationReport extends SliceReport {
   readiness: ReadinessReport;
   /** Task 104 — resolved games against the ledger; absent when the games were not read. */
   coverage?: CoverageReport;
+  /** Task 108 — does the legacy model sit too close to 50%? Legacy rows only. */
+  confidence: ConfidenceReport;
 }
 
 export const CALIBRATION_CACHE_MS = 60_000;
@@ -129,6 +132,7 @@ export function buildCalibrationReport(
     shadow: shadowReport(all),
     hitl: hitlReport(records),
     readiness: autonomyReadiness(slices.all, slices.byLeague),
+    confidence: confidenceReport(records),
     ...(resolvedGames ? { coverage: coverageReport(resolvedGames, all) } : {}),
   };
 }

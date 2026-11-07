@@ -154,3 +154,27 @@ void describe("buildCalibrationReport — coverage rides along only when the gam
     assert.equal(r.coverage.noForecastAtAll, 1);
   });
 });
+
+void describe("buildCalibrationReport — confidence rides on legacy rows only (Task 108)", () => {
+  void it("reports the measure and ignores evaluation rows", () => {
+    const kick = new Date("2026-11-01T18:00:00Z");
+    const rows = [
+      rec({ id: "a", agentBps: 5500, referenceBookBps: 6500, outcome: 1, eventStartsAt: kick }),
+      rec({ id: "b", agentBps: 4500, referenceBookBps: 3500, outcome: 0, eventStartsAt: kick }),
+      rec({ id: "c", agentBps: 5200, referenceBookBps: 6000, outcome: 1, eventStartsAt: kick }),
+      rec({
+        id: "s",
+        source: "shadow_elo",
+        checkpoint: "t1",
+        agentBps: 9000,
+        referenceBookBps: 6000,
+        outcome: 1,
+        eventStartsAt: kick,
+      }),
+    ];
+    const r = buildCalibrationReport(rows, 0);
+    assert.equal(r.confidence.n, 3, "the shadow row is not a legacy view");
+    assert.equal(r.confidence.extremity.shareModelNearer50, 1);
+    assert.equal(r.confidence.temperature.recommendedTau, 1, "too thin to recommend");
+  });
+});
