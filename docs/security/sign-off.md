@@ -386,7 +386,8 @@ The owner signed off the audit gate on 2026-10-01 **without engaging an
 external auditor**. For the record, what that means:
 
 - No human security audit of the contracts or the signing paths has been
-  performed. The review record consists of the AI-assisted analyses
+  performed. _Superseded 2026-11-07 by addendum F: the owner states they
+  performed a human review themselves; not independent._ The review record consists of the AI-assisted analyses
   (P-013, H-008, A-036, the fee review) and addenda A–C, the Slither
   baselines, the invariant sweeps and the Arc fork E2E — all listed in the
   C7 handover package, which stays available if an auditor is engaged
@@ -499,10 +500,53 @@ Recorded as:
 ## E5. What this addendum does not do
 
 - It does not add a human audit. D2 stands. D2 said an external audit's
-  findings would "append here as addendum E"; E is now this addendum, so
-  an external audit appends as **addendum F**.
+  findings would "append here as addendum E"; E is now this addendum.
+  _Addendum F (2026-11-07) records the owner's own human review; an
+  external audit appends as addendum G._
 - It does not re-run Slither: the environment the pass ran in cannot
   fetch solc binaries. The diff adds no detector-relevant construct
   (review §13.5); a re-run should accompany the next hook source change.
 - It does not run the `quoteFee` probe; that needs the first market.
 - It does not change the fee model, the hook, or any contract.
+
+---
+
+# Addendum F — Human review, performed by the owner (2026-11-07)
+
+Scope: the "human audit" item that §1, C7, C8, D2 and E5 carried as
+unperformed. Task 110. This addendum records a fact the owner stated in
+session on 2026-11-07 and adds no new analysis.
+
+## F1. The owner's statement
+
+Owner message, 2026-11-07, after asking what the audit item referred to:
+"sign off that a human auditor has reviewed it, and that was myself. I
+just didn't tell the AI that."
+
+Recorded as: **a human review of the contracts and signing paths has been
+performed, by Delleon McGlone, the project's owner and deployer.** The
+review was not written up at the time; this addendum is its record. The
+owner did not specify, and this addendum does not claim, dates, the exact
+file list, or findings beyond the statement above. The C7 handover
+package describes the material that existed to be reviewed.
+
+## F2. What this changes in the record
+
+- D2's sentence "No human security audit of the contracts or the signing
+  paths has been performed" is superseded: a human review by the owner
+  has been. D2's closing of C8 item 4 by owner acceptance stands and is
+  now also backed by the owner's own review.
+- E5's first bullet ("It does not add a human audit. D2 stands.") reads
+  with this addendum: the owner's review is the human review on record.
+
+## F3. What this addendum does not do
+
+- It is not an **independent** audit. The reviewer is the owner, who also
+  wrote the specification, directed the implementation and holds the
+  deployer key. Every earlier addendum's "human audit" wording meant an
+  external engagement; none has occurred. If one is engaged later, its
+  findings append as **addendum G**, and the C7 package remains its brief.
+- It does not re-run Slither or change any contract, test or finding.
+- It does not record findings from the owner's review; the owner reported
+  none in the statement above. If any exist, they belong in
+  `findings.md` with this addendum as their source.
