@@ -51,7 +51,7 @@ jobs:
           set -o pipefail
           curl -sS -f -m 280 \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "https://test-mantua.vercel.app/api/cron/live-sync?dates=$DATES" \
+            "https://mantua.ai/api/cron/live-sync?dates=$DATES" \
             | head -c 4000
       - name: Settlement sweep over the window (resolution)
         env:
@@ -59,7 +59,7 @@ jobs:
         run: |
           code=$(curl -sS -m 280 -o body.json -w '%{http_code}' \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "https://test-mantua.vercel.app/api/cron/resolution?dates=$DATES")
+            "https://mantua.ai/api/cron/resolution?dates=$DATES")
           echo "HTTP $code"; head -c 4000 body.json; echo
           case "$code" in
             200|207) ;;

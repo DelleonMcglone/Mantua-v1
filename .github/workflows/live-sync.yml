@@ -45,4 +45,4 @@ jobs:
         run: |
           curl -sS -f -m 120 \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "https://test-mantua.vercel.app/api/cron/live-sync${{ inputs.dates && format('?dates={0}', inputs.dates) || '' }}"
+            "https://mantua.ai/api/cron/live-sync${{ inputs.dates && format('?dates={0}', inputs.dates) || '' }}"
