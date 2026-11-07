@@ -21,6 +21,15 @@ on:
     paths:
       - "contracts/**"
       - ".github/workflows/contracts.yml"
+  # Task 109 — on demand, also run the Dynamic Market Hook unit, fuzz and
+  # invariant suites (no fork needed) so a security sign-off can cite a
+  # recorded run of the suite against the source that is deployed.
+  workflow_dispatch:
+    inputs:
+      hook_suite:
+        description: "Run the Dynamic Market Hook suites (test/hooks/dynamic-market) after the gating fork test"
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -115,6 +124,12 @@ jobs:
       - name: Build contracts
         run: forge build --sizes
 
+      # Task 109: the hook's own suites — unit, fuzz, the stateful invariant
+      # campaign and the 100 000-call sweep. Local PoolManager, no RPC.
+      - name: Run Dynamic Market Hook suites (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch' && inputs.hook_suite
+        run: forge test --match-path "test/hooks/dynamic-market/*" -vv
+
       # The market lifecycle fork E2E is the gating test. It runs against
       # current Arc Mainnet state and exercises the whole market flow
       # (bootstrap → trade → resolve → redeem) on the Dynamic Market stack.
@@ -138,4 +153,3 @@ jobs:
             sleep 15
           done
           exit 1
-
