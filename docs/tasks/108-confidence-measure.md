@@ -50,6 +50,10 @@ weight is.
       inputs that predate the measure.
 - [x] typecheck, eslint --max-warnings 0, prettier; 33 tests across the
       affected files pass.
+- [x] First real render (2026-11-07, 18 views) found the `Mean |p − 50%|`
+      labels splitting their table column: the Markdown table helper now
+      escapes a literal pipe inside a cell (test first), and the 2026-11-07
+      record was re-rendered from the fixed renderer.
 
 ## Failure conditions
 

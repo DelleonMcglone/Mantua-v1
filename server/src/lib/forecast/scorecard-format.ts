@@ -52,9 +52,11 @@ export function yesNo(x: boolean | null | undefined): string {
 }
 
 /** A Markdown table; cells are rendered as given. */
+/** A Markdown table. A literal pipe inside a cell (as in `|p − 50%|`) is escaped so it cannot split the column. */
 export function table(headers: readonly string[], rows: readonly (readonly string[])[]): string {
   if (rows.length === 0) return "_none_\n";
-  const line = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
+  const line = (cells: readonly string[]) =>
+    `| ${cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`;
   return [line(headers), line(headers.map(() => "---")), ...rows.map(line)].join("\n") + "\n";
 }
 
