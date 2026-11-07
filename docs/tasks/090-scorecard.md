@@ -103,3 +103,10 @@ The report and the scorecard now carry a forecast-coverage block
 (`lib/forecast/coverage.ts`): the resolved regular-season games in the
 window against the ledger's rows by kind, with shares. The limitation
 that said coverage was absent now states the denominator.
+
+## Task 108 (2026-11-07) — confidence
+
+Section 3b: extremity against the book, market slope, outcome slope with
+a bootstrap interval, and a temperature grid scored out of sample
+(`lib/forecast/confidence.ts`). A limitation line names the sample below
+~120 views. Inputs rendered before this task carry no section.

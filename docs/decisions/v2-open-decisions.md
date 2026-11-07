@@ -1884,3 +1884,25 @@ record; the reference gap is shown without direction while it sits
 inside the noise floor; and generated sentences state the sample size,
 the untradeable reference, the excluded post-kickoff rows and that
 nothing is filtered by outcome. The route gains no parameter.
+
+## D-144 — The confidence measure is a read, not a correction: three reads on the legacy views and a temperature candidate scored out of sample (2026-11-07)
+
+**Context.** The owner's post-mortems since 2026-11-02 report the same
+miss direction: big favourites shaded down, big underdogs up, the market
+sharper almost every time. The 2026-11-05 scorecard's band table shows
+the shape on 17 games (predictions below 50% ran high, above 50% ran
+low). The Task 082 shrinkage grid already scores pulling the model toward
+the market; it does not say whether the model is timid relative to
+reality.
+
+**Decision (owner, Task 108).** `/api/calibration.confidence` and
+scorecard section 3b carry, on the settled pregame legacy views: the
+paired extremity difference against the sportsbook reference with a
+bootstrap interval and the share of views where the model is nearer
+50%; the slope of logit(model) on logit(market); the outcome slope of a
+logistic fit for the model (with interval) and for the reference; and a
+temperature grid (τ on the model's log-odds) scored on the Task 082
+split rule, recommending a τ only when the held-out half holds at least
+30 views and it beats τ = 1 there. Nothing in production reads it. A
+confirmed direction beyond noise is the input to a separate, versioned
+estimator change with the owner's approval, not a change made here.

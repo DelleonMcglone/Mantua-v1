@@ -50,7 +50,9 @@ interface ShadowExtras {
   pairedAligned?: number;
   promotionAligned?: ScorecardPromotion;
 }
-export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals"> & {
+export type ScorecardInput = Omit<CalibrationReport, "shadow" | "totals" | "confidence"> & {
+  /** Task 108 field, absent on reports rendered before it. */
+  confidence?: CalibrationReport["confidence"];
   shadow: (Omit<ShadowModelReport, keyof ShadowExtras> & ShadowExtras)[];
   totals: Omit<
     CalibrationReport["totals"],
@@ -206,6 +208,53 @@ function matchedSection(r: ScorecardInput): string {
         ],
       ],
     )
+  );
+}
+
+/** Task 108 — does the model sit too close to 50%? Three reads and a temperature grid. */
+function confidenceSection(r: ScorecardInput): string {
+  const c = r.confidence;
+  if (!c) return "";
+  const fit = (f: { slope: number; intercept: number } | null) =>
+    f === null ? dash : `slope ${f.slope.toFixed(2)}, intercept ${f.intercept.toFixed(2)}`;
+  const pts = (x: number | null) => (x === null ? dash : `${(x * 100).toFixed(1)} pts`);
+  const rows = [
+    ["Settled pregame views / with a book line", `${int(c.n)} / ${int(c.nWithReference)}`],
+    ["Mean |p − 50%| — model", pts(c.extremity.modelMeanAbs)],
+    ["Mean |p − 50%| — book", pts(c.extremity.referenceMeanAbs)],
+    [
+      "Difference, model − book (negative = model nearer 50%)",
+      c.extremity.diff === null
+        ? dash
+        : `${c.extremity.diff > 0 ? "+" : ""}${(c.extremity.diff * 100).toFixed(1)} pts, 95% ${c.extremity.diffCi95 ? `[${(c.extremity.diffCi95[0] * 100).toFixed(1)}, ${(c.extremity.diffCi95[1] * 100).toFixed(1)}]` : dash}`,
+    ],
+    ["Share of views where the model is nearer 50%", pct(c.extremity.shareModelNearer50)],
+    [
+      "Market slope: logit(model) on logit(book) (1 = same spread)",
+      fit(
+        c.marketSlope.slope === null || c.marketSlope.intercept === null
+          ? null
+          : { slope: c.marketSlope.slope, intercept: c.marketSlope.intercept },
+      ),
+    ],
+    [
+      "Outcome slope — model (1 = calibrated, > 1 = underconfident)",
+      c.outcomeSlope.model === null
+        ? dash
+        : `${fit(c.outcomeSlope.model)}${c.outcomeSlope.model.ci95 ? `, 95% ${ci(c.outcomeSlope.model.ci95, 2)}` : ""}`,
+    ],
+    ["Outcome slope — book", fit(c.outcomeSlope.reference)],
+  ];
+  const grid = table(
+    ["τ (log-odds stretch)", "Brier train", "Brier test", "Brier all"],
+    c.temperature.rows.map((t) => [String(t.tau), num(t.train), num(t.test), num(t.all)]),
+  );
+  return (
+    h2("3b. Confidence — does the model sit too close to 50%?") +
+    table(["Measure", "Value"], rows) +
+    `\n**Temperature grid** (chronological split: ${int(c.temperature.nTrain)} train / ${int(c.temperature.nTest)} test; one stretch applied to the model's log-odds, scored out of sample)\n\n` +
+    grid +
+    `\nRecommendation: ${c.temperature.note}.\n\n_${c.reading}_\n`
   );
 }
 
@@ -426,6 +475,10 @@ export function limitations(r: ScorecardInput): string[] {
         `Shadow ${s.modelVersion}: this report carries no time-alignment data (pre-Task 088); the legacy view in each pair may predate the shadow row by days.`,
       );
   }
+  if (r.confidence && r.confidence.n > 0 && r.confidence.n < 120)
+    out.push(
+      `Confidence (section 3b) is read on ${String(r.confidence.n)} settled views; the outcome slope's interval and the temperature grid's held-out half are the parts that say whether the direction is more than noise, and neither is settled below ~120.`,
+    );
   out.push(
     "The sportsbook line is a reference nobody could trade at; a gap against it is a candidate discrepancy, never an edge. Only the executable CLV set and the simulation use pool prices.",
   );
@@ -479,6 +532,7 @@ export function renderScorecard(r: ScorecardInput, o: ScorecardOptions): string 
     sampleSection(r) +
     qualitySection(r) +
     matchedSection(r) +
+    confidenceSection(r) +
     shadowSection(r) +
     marketSection(r) +
     simulationSection(r) +

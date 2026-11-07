@@ -221,3 +221,19 @@ void describe("scorecard — promotion looks (Task 106)", () => {
     assert.ok(md.includes("every pair (best available)**: all met: no\n"));
   });
 });
+
+void describe("scorecard — confidence section (Task 108)", () => {
+  void it("renders the section and its limitation when the report carries the measure", () => {
+    const md = renderScorecard(report, opts);
+    assert.ok(md.includes("## 3b. Confidence — does the model sit too close to 50%?"));
+    assert.ok(md.includes("Temperature grid"));
+    assert.ok(limitations(report).some((l) => l.startsWith("Confidence (section 3b) is read on")));
+  });
+
+  void it("an older report without the measure renders no section", () => {
+    const { confidence: _c, ...older } = report;
+    const md = renderScorecard(older, opts);
+    assert.ok(!md.includes("3b. Confidence"));
+    assert.ok(!limitations(older).some((l) => l.startsWith("Confidence (section 3b)")));
+  });
+});
