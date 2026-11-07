@@ -30,4 +30,4 @@ jobs:
         run: |
           curl -sS -f -m 240 \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            https://test-mantua.vercel.app/api/cron/combos
+            https://mantua.ai/api/cron/combos
