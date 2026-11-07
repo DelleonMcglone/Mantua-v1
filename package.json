@@ -2,7 +2,7 @@
   "name": "mantua-intelligence",
   "version": "0.0.0",
   "private": true,
-  "description": "Mantua.AI — NFL prediction markets on Arc",
+  "description": "Mantua.AI — agent-native intelligence and execution platform for sports prediction markets, on Arc with USDC-native settlement",
   "type": "module",
   "workspaces": [
     "client",
