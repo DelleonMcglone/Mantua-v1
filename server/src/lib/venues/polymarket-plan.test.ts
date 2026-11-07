@@ -29,7 +29,7 @@ void describe("planVenueCandidates (Task 100)", () => {
     const c24 = planVenueCandidates([ev()], none, at(23.25));
     assert.equal(c24.length, 1);
     assert.equal(c24[0]?.label, "t24");
-    assert.equal(c24[0]?.slug, "nfl-jax-bal-2026-11-05");
+    assert.equal(c24[0]?.slug, "nfl-jax-bal-2026-11-06");
     assert.equal(c24[0]?.hoursToKickoff, 23.25);
     assert.equal(planVenueCandidates([ev()], state(["t24"]), at(23)).length, 0);
     assert.equal(planVenueCandidates([ev()], state(["t24"]), at(0.5))[0]?.label, "t1");
@@ -50,7 +50,7 @@ void describe("buildVenueRow", () => {
     assert.ok(c);
     const row = buildVenueRow(c, quote, at(0.75));
     assert.equal(row.venue, "polymarket");
-    assert.equal(row.venueEventId, "nfl-jax-bal-2026-11-05");
+    assert.equal(row.venueEventId, "nfl-jax-bal-2026-11-06");
     assert.equal(row.venueMarketId, "0xc");
     assert.equal(row.homePriceBps, 7150);
     assert.equal(row.awayPriceBps, 2850);

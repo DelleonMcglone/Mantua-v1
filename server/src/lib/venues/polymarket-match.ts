@@ -4,8 +4,13 @@
  *
  * Polymarket's Gamma event slug for an NFL game is
  * `nfl-{away}-{home}-{YYYY-MM-DD}` with lower-case team codes and the
- * date in US Eastern time (the league's schedule date), e.g.
- * `nfl-lac-kc-2026-10-18`. Mantua's canonical abbreviations are the
+ * **UTC** date of kickoff, e.g. `nfl-lac-kc-2026-10-18`. Not the league's
+ * US-Eastern schedule date: the Thursday 2026-11-05 20:15 ET game is
+ * `nfl-jax-bal-2026-11-06` on the venue, and the Monday 2026-11-02 ET
+ * game is `nfl-chi-sea-2026-11-03` (read from the documented endpoint on
+ * 2026-11-07, after the first live checkpoint matched nothing — the
+ * readiness assessment §6.1). Day games fall on the same date either way;
+ * every 7 pm ET or later kickoff differs. Mantua's canonical abbreviations are the
  * licensed provider's (team-alias.ts: WAS / JAC / LA), so the three
  * spellings that differ are mapped here. A slug that does not exist on
  * the venue is reported by the recorder, never guessed around.
@@ -26,8 +31,9 @@ const SLUG_CODE_OVERRIDES: Readonly<Record<string, string>> = {
   WAS: "was",
 };
 
-const EASTERN_DATE = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/New_York",
+/** The venue dates its slugs by the UTC day of kickoff. */
+const UTC_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "UTC",
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
@@ -39,13 +45,13 @@ export function polymarketTeamCode(keyOrAbbreviation: string): string {
   return SLUG_CODE_OVERRIDES[canonical] ?? canonical.toLowerCase();
 }
 
-/** `nfl-{away}-{home}-{YYYY-MM-DD}`, the date in US Eastern time. */
+/** `nfl-{away}-{home}-{YYYY-MM-DD}`, the date being the UTC day of kickoff. */
 export function polymarketEventSlug(e: {
   startsAt: number;
   home: ProviderTeam;
   away: ProviderTeam;
 }): string {
-  const date = EASTERN_DATE.format(new Date(e.startsAt * 1000));
+  const date = UTC_DATE.format(new Date(e.startsAt * 1000));
   return `nfl-${polymarketTeamCode(e.away.key)}-${polymarketTeamCode(e.home.key)}-${date}`;
 }
 
