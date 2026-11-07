@@ -490,6 +490,9 @@ removed).
 > the old gate in its bytecode; charging regular-season pools needs a
 > redeploy (`deploy/dynamic-market/README.md`). The original decision text
 > follows for the record; read "regular season: 0%" as superseded.
+> _Security pass and owner sign-off for the redeployed hook: 2026-11-07,
+> `docs/security/dynamic-market-fee-review.md` §13 and `docs/security/sign-off.md`
+> addendum E (Task 109)._
 
 **Decision (owner spec, authoritative).** Trading fees on Mantua market pools
 follow the league calendar:

@@ -259,3 +259,155 @@ acceptance of the fee model in production, the still-open M-01, and the
 human audit the process requires. It was run before deployment, on the
 source at this task's commit; per the security phase rules it must be
 re-run on any contract change.
+
+---
+
+## 13. Task 076 re-review — the amended hook at `0x5E9a…28c0` (2026-11-07)
+
+**Why.** The scope note at the top of this document says the amended hook
+"needs its own review pass and sign-off before deployment". Task 076
+redeployed it on 2026-10-10 without one. This section is that pass, run
+on 2026-11-07 against the source commit the deployed bytecode was built
+from (`3fcfe93`, verified byte-identical on 2026-10-10 and again from a
+GitHub runner on 2026-11-05, `hook-deployments.md`). Task 109.
+**Reviewer:** AI-assisted (Claude). **Not a substitute for a human audit**
+(`sign-off.md` D2).
+
+### 13.1 The diff, file by file (`contracts/src/hooks/dynamic-market`)
+
+| File                                   | Change                                                                                                                                          | Security-relevant?                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `RiskPolicy.sol`                       | `REGULAR_SEASON_FEE = 0` removed; comments on `MIN_RATE`/`MAX_RATE`/`clampRate` reworded                                                        | No new code path. `MIN_RATE`, `MAX_RATE`, `clampRate` unchanged.                                                |
+| `MarketFeeCalculator.sol`              | In `rate()`: the early return `if (!i.playoffs) return b;` removed; `b.minRate = MIN_RATE` now set for every pool; `b.playoffs` kept as a label | **Yes — the change.** Every driver path now runs for regular-season pools; see 13.2.                            |
+| `MarketFeeFormula.sol`                 | Comment only                                                                                                                                    | No.                                                                                                             |
+| `IMarketStateRegistry.sol`             | Comment on `playoffs`: gate → label                                                                                                             | No ABI change; the struct and event keep the field.                                                             |
+| `MarketStateRegistry.sol`              | Comments; the "no season setter" reasoning restated                                                                                             | No code change; `playoffs` stays write-once at registration.                                                    |
+| `DynamicMarketHook.sol`                | Comments                                                                                                                                        | No. Callbacks, `onlyPoolManager`, reentrancy lock, `quoteFee` unchanged.                                        |
+| `script/DeployDynamicMarketHook.s.sol` | New hook-only deploy script against the live PoolManager and registry                                                                           | Deployment tooling; asserts mined address, permission bits and wiring in the deploy transaction. Not hook code. |
+
+No storage-layout change, no ABI change, no new external entry point, no
+new keeper-writable field, no new constant. The §3 entry-point table and
+the §2 trust boundaries stand as written.
+
+### 13.2 What removing the gate exposes
+
+The early return meant three things never executed for a regular-season
+pool. They do now, so each was walked:
+
+1. **Stale keeper → `MAX_RATE`.** A regular-season pool whose registry
+   state is stale (§22) used to pay 0 and now pays the 0.70% ceiling. This
+   is the fail-closed behaviour the playoffs always had, applied to every
+   pool; it does not revert (§44) and the keeper of K-01 writes every pool
+   on the live tick, so stale is the outage case, not the normal one.
+   Tests: `test_regularSeasonPoolPaysTheDynamicFeeAndClampsWhenStale`
+   (hook), `test_regularSeasonStaleKeeperClampsToTheCeiling`,
+   `test_staleStateClampsToTheCeilingWithoutReverting` (calculator).
+2. **The drivers.** `_liquidityRatio` (zero-liquidity guard),
+   `_deviationRatio`, `_eventRatio` and the four `_premium` shares now run
+   for every pool. None reads the season; the sum is clamped by
+   `clampRate` as before, so the band `[MIN_RATE, MAX_RATE]` holds for
+   every pool by construction. Tests:
+   `testFuzz_feeNeverExceedsTheCeilingAndTheSeasonChangesNothing`,
+   `test_regularSeasonPaysTheSameRateAsThePlayoffs`,
+   `invariant_feeWithinImmutableBounds`, `invariant_seasonDoesNotChangeTheRate`
+   (the handler re-prices every draw under the other season label and
+   counts mismatches; the invariant asserts zero), and the 100 000-call
+   sweep `test_feeInvariantOverOneHundredThousandCalls`.
+3. **Trade cap.** `tradeCap()` was season-independent before and after;
+   unchanged. `test_capShrinksAsRiskRisesAndIsSeasonIndependent`,
+   `invariant_capWithinImmutableBounds`.
+
+**Consumers of a zero rate.** Nothing in the hook, `MarketFlow`, the
+server mirror (`server/src/lib/sports/market-fee.ts`, `MIN_RATE_PIPS =
+1_000` "in every season") or the client copy ("regular season and
+playoffs alike") treats `rate == 0` or `playoffs == false` as a sentinel;
+grep for a zero-rate branch finds none. The telemetry carries `playoffs`
+as a label (L-04's `feeUsdcRaw` valuation is unchanged).
+
+**The season flag's remaining purpose.** The "no season setter" rule was
+written so nobody could turn fees on against traders mid-market. Fees are
+now on everywhere, so that attack no longer exists; what the write-once
+rule still protects is the label's honesty in the breakdown, telemetry
+and ticket. `test_keeperCannotTouchTheSeasonFlag` and
+`test_registerStoresTheSeasonFlagAndEmitsIt` cover it.
+
+### 13.3 L-03 under every-season fees
+
+L-03 (volatility griefing lifts the rate by ≤ 0.15% while it lasts) was
+accepted on three grounds, one of which — "the regular season runs at 0%
+where it cannot apply" (`sign-off.md` C4) — no longer holds. The other
+two are unchanged by Task 076: the bound is the volatility driver's
+quarter share of the 0.60% headroom (`W_VOLATILITY = 2500`), and the
+griefer pays the fee they raise on every leg while the trade cap shrinks
+against them; the EWMA decays within ~20 calm observations
+(`test_volatilityGriefingSaturatesAtTheCeilingAndDecays`). The exposure
+now covers every pool rather than playoff pools only; its size per pool
+is the same. **Severity stays LOW; the acceptance needs the owner's
+re-affirmation**, recorded in `sign-off.md` E3. The mitigation if it is
+ever observed (a per-block volatility observation cap) is unchanged.
+
+L-04, I-03 and I-04 are unaffected: none depends on the season.
+
+### 13.4 §44 failure conditions — re-walked for the amended hook
+
+| Condition                                                              | Result                                                                                             |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A keeper can increase the fee ceiling                                  | Pass — `MAX_RATE` is `constant`; keeper writes three bounded fields (unchanged)                    |
+| A fee exceeds the ceiling, in either season                            | Pass — `clampRate`; fuzz and invariant over both labels; 100k sweep                                |
+| A regular-season swap is priced differently from a playoff swap        | Pass — `invariant_seasonDoesNotChangeTheRate` (replaces the old "regular season is free" property) |
+| A regular-season pool with a stale keeper is charged below the ceiling | Pass — fail-closed clamp now applies to every pool (13.2 item 1)                                   |
+| A rate falls below the floor                                           | Pass — `clampRate`; `b.minRate` set for every pool                                                 |
+| A user can directly invoke hook callbacks                              | Pass — `onlyPoolManager` unchanged; `quoteFee` is a view                                           |
+| Zero-liquidity market causes an arithmetic revert                      | Pass — `_liquidityRatio` guard, now exercised by every pool; fuzz over `uint128 liq`               |
+| Token ordering changes market math incorrectly                         | Pass — unchanged (`test_feeReadsProbabilityFromPoolStateInBothOrderings`)                          |
+| The season flag can be flipped after registration                      | Pass — no setter; `test_keeperCannotTouchTheSeasonFlag`                                            |
+| Backend routing points to the wrong deployment                         | Pass — `DYNAMIC_MARKET_BY_CHAIN[5042].hook = 0x5E9a…28c0`, asserted by its test; verified on chain |
+| Any file exceeds 150 lines                                             | Pass — the seven hook files are at or under 150                                                    |
+| Any TODO or placeholder remains                                        | Pass — none in the diff                                                                            |
+
+### 13.5 Static analysis
+
+**Not re-run.** The environment this pass ran in cannot fetch solc
+binaries (the binaries host is denied by its network policy), so the
+Slither baseline in `docs/security/slither/` is still the P-013/§8 run on
+the gated source. The diff removes one branch and one constant and adds
+no construct a detector reads (no new external call, no new state write,
+no new arithmetic on untrusted input); the three fee files carried no
+detector finding in the baseline. A Slither re-run should accompany the
+next hook source change, and `sign-off.md` E5 lists it as outstanding.
+
+### 13.6 Test evidence
+
+The hook's own suites — `test/hooks/dynamic-market/*`: unit, fuzz, the
+four-invariant stateful campaign and the 100 000-call sweep — were run
+against `main` at the deployed hook source by the contracts workflow's
+`workflow_dispatch` step added for this task (#218):
+
+- [run 42403685936](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/42403685936), `workflow_dispatch` on `main` at `d23c471`, job "forge test
+  (Arc Mainnet fork)", step "Run Dynamic Market Hook suites", 2026-11-07
+  18:58 UTC. Foundry stable, solc 0.8.38 by auto-detect.
+- **11 suites, 167 tests passed, 0 failed, 0 skipped** (18.25 s):
+  `DynamicMarketHook` 33, `MarketMath` 29, `MarketStateRegistry` 26,
+  `RiskPolicy` 24, `MarketFeeCalculator` 18, `MarketFeeFormula` 12,
+  `FeeManipulation` 8, `MarketErrors` 7, `SaltMine` 5, `FeeScenarios` 3,
+  `DynamicMarketInvariant` 2.
+- **Invariant campaign:** 256 runs, 128 000 handler calls, 0 reverts, all
+  four invariants pass — `invariant_feeWithinImmutableBounds`,
+  `invariant_seasonDoesNotChangeTheRate`,
+  `invariant_perContractFeePeaksAtEvenOdds`,
+  `invariant_capWithinImmutableBounds` — and
+  `test_feeInvariantOverOneHundredThousandCalls` passes.
+- The scenario matrix (`test_scenarioMatrix`) prints the "regular season
+  (stale and thin)" row at rate 7000 (the ceiling) for every `p`, which is
+  13.2 item 1 observed.
+
+The gating Arc Mainnet fork lifecycle test ran green in the same job.
+
+### 13.7 Verdict
+
+**No new finding.** 0 HIGH, 0 MEDIUM; L-03 (LOW) stands with its
+acceptance re-affirmed for every-season fees; L-04, I-03, I-04 unchanged.
+The amended hook at `0x5E9a…28c0` passes every §44 condition re-walked in
+13.4 on the recorded suite run. What this pass does not do: a human audit
+(`sign-off.md` D2), a Slither re-run (13.5), and the `quoteFee` probe on a
+live market (Task 076; no market exists yet).
