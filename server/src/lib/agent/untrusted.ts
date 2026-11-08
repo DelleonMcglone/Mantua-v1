@@ -48,6 +48,8 @@ export const EXTERNAL_DATA_TOOLS: ReadonlySet<string> = new Set([
   "get_standings",
   "get_play_by_play",
   "get_job_status",
+  // Task 111 — Polymarket titles and slugs are third-party text.
+  "mantua_polymarket_prices",
 ]);
 
 export const MAX_STRING_CHARS = 1_500;

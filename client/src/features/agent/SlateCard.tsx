@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   assessmentTone,
   gapLabel,
+  hasPolymarket,
   kickoffShort,
   pctOf,
   priorityTone,
@@ -44,6 +45,7 @@ export function SlateCard({
   analyzeChip: (matchup: string) => ReactNode;
 }) {
   const h = slate.header;
+  const poly = hasPolymarket(slate);
   return (
     <div className="flex flex-col gap-3" data-testid="slate-card">
       <div>
@@ -54,6 +56,8 @@ export function SlateCard({
           Data checked {timeShort(h.dataCheckedAt)} · {String(h.counts.scheduled)} scheduled ·{" "}
           {String(h.counts.live)} live · {String(h.counts.completed)} completed · Mantua markets
           open: {String(h.mantuaMarketsOpen)}
+          {h.kickoffFilter ? ` · ${h.kickoffFilter}` : ""}
+          {poly ? ` · Polymarket matched: ${String(h.polymarketMatched ?? 0)}` : ""}
         </div>
       </div>
 
@@ -73,6 +77,8 @@ export function SlateCard({
                 <th className="py-1 pr-2 text-right font-medium">Ref %</th>
                 <th className="py-1 pr-2 text-right font-medium">Mantua %</th>
                 <th className="py-1 pr-2 text-right font-medium">Gap</th>
+                {poly && <th className="py-1 pr-2 text-right font-medium">Poly %</th>}
+                {poly && <th className="py-1 pr-2 text-right font-medium">Gap vs Poly</th>}
                 <th className="py-1 font-medium">Priority</th>
               </tr>
             </thead>
@@ -92,6 +98,22 @@ export function SlateCard({
                   <td className="py-1.5 pr-2 text-right font-mono">{pctOf(r.referenceBps)}</td>
                   <td className="py-1.5 pr-2 text-right font-mono">{pctOf(r.mantuaBps)}</td>
                   <td className="py-1.5 pr-2 text-right font-mono">{gapLabel(r.gapPoints)}</td>
+                  {poly && (
+                    <td
+                      className="py-1.5 pr-2 text-right font-mono"
+                      title={r.polymarket?.note ?? ""}
+                    >
+                      {r.polymarket ? pctOf(r.polymarket.bps) : "—"}
+                      {r.polymarket?.live && (
+                        <span className="ml-1 text-[9.5px] uppercase text-text-mute">live</span>
+                      )}
+                    </td>
+                  )}
+                  {poly && (
+                    <td className="py-1.5 pr-2 text-right font-mono">
+                      {gapLabel(r.polymarket?.gapPoints ?? null)}
+                    </td>
+                  )}
                   <td className="py-1.5">
                     {r.priority ? <Tag tone={priorityTone(r.priority)}>{r.priority}</Tag> : "—"}
                   </td>
@@ -102,6 +124,8 @@ export function SlateCard({
           <div className="mt-1 text-[10.5px] text-text-mute">
             Same team on both sides. Book = sportsbook line, vig removed — a reference, not an
             executable Mantua price. Gap = Mantua − reference, in points.
+            {poly &&
+              " Poly = Polymarket mid, read free from its public API; Gap vs Poly = Mantua − Polymarket. A game live on Polymarket shows its price but no gap."}
           </div>
         </div>
       )}
@@ -135,6 +159,12 @@ export function SlateCard({
                   <span className="text-text-mute">Mantua · </span>
                   {t.mantuaLine}
                 </li>
+                {t.polymarketLine && (
+                  <li>
+                    <span className="text-text-mute">Polymarket · </span>
+                    {t.polymarketLine}
+                  </li>
+                )}
                 {t.whyDisagree.length > 0 && (
                   <li>
                     <span className="text-text-mute">Why the models disagree · </span>

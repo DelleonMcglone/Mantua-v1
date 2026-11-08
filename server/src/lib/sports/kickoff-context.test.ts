@@ -57,3 +57,31 @@ void describe("kickoffContext (Goal 1 — temporal correctness)", () => {
     assert.match(injuryReportNote("Sun", 30, "pregame"), /final designations Friday/);
   });
 });
+
+void describe("Eastern clock helpers (Task 111)", async () => {
+  const { easternKickoffLabel, easternMinutesOfDay, parseEasternClock } =
+    await import("./kickoff-context.ts");
+  void it("labels a kickoff on the NFL's clock so nobody converts UTC by hand", () => {
+    // 21:05 UTC on 2026-11-08 is 4:05 PM EST (DST ended 2026-11-01).
+    assert.equal(easternKickoffLabel(new Date("2026-11-08T21:05:00Z")), "Sun 2026-11-08 16:05 EST");
+    assert.equal(easternKickoffLabel(new Date("2026-11-09T01:20:00Z")), "Sun 2026-11-08 20:20 EST");
+    assert.equal(easternKickoffLabel(GB), "Thu 2026-10-29 20:15 EDT");
+  });
+  void it("minutes of the Eastern day", () => {
+    assert.equal(easternMinutesOfDay(new Date("2026-11-08T21:05:00Z")), 16 * 60 + 5);
+    assert.equal(easternMinutesOfDay(new Date("2026-11-09T01:20:00Z")), 20 * 60 + 20);
+    assert.equal(easternMinutesOfDay(new Date("2026-11-08T05:00:00Z")), 0);
+  });
+  void it("parses the clocks people and the model write", () => {
+    assert.equal(parseEasternClock("16:00"), 960);
+    assert.equal(parseEasternClock("4pm"), 960);
+    assert.equal(parseEasternClock("4:25 PM"), 985);
+    assert.equal(parseEasternClock("4 p.m. EST"), 960);
+    assert.equal(parseEasternClock("12am"), 0);
+    assert.equal(parseEasternClock("12:30 pm ET"), 750);
+    assert.equal(parseEasternClock(13), 780);
+    assert.equal(parseEasternClock("tonight"), null);
+    assert.equal(parseEasternClock("25:00"), null);
+    assert.equal(parseEasternClock(undefined), null);
+  });
+});

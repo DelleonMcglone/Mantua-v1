@@ -37,10 +37,13 @@ import { PredictionNote } from "@/features/markets/PredictionNote.tsx";
 import { AGENT_INPUT_EVENT, readAgentInput, sourceOf } from "@/features/voice/spoken-command.ts";
 import { SlateCard } from "./SlateCard.tsx";
 import { MatchupBriefCard } from "./MatchupBriefCard.tsx";
+import { PolymarketCard } from "./PolymarketCard.tsx";
 import {
   analyzePrompt,
   paperTradePrompt,
+  polymarketPrompt,
   type MatchupBrief,
+  type PolymarketResult,
   type SlateResult,
 } from "./slate-card-core.ts";
 import {
@@ -150,6 +153,7 @@ const SUGGESTIONS: { label: string; message: string }[] = [
 
 const TOOL_VERB: Record<string, string> = {
   mantua_slate_intelligence: "Reading the slate",
+  mantua_polymarket_prices: "Reading Polymarket",
   get_portfolio: "Reading portfolio",
   manage_wallet: "Checking wallet",
   send: "Sending tokens",
@@ -441,6 +445,7 @@ const CARD_TOOLS: ReadonlySet<string> = new Set([
   "mantua_compare_markets",
   "mantua_slate_intelligence",
   "mantua_analyze_market",
+  "mantua_polymarket_prices",
 ]);
 
 function StepCard({ step }: { step: ToolStep }) {
@@ -653,6 +658,21 @@ function renderResult(step: ToolStep): ReactNode {
           )}
         />
       );
+    }
+    case "mantua_polymarket_prices": {
+      const result = step.data as PolymarketResult;
+      if (result.status !== "ok") return null;
+      const first = result.games.find((g) => g.comparison === "pregame") ?? result.games.at(0);
+      const prompts = [
+        {
+          label: "Compare the slate with Mantua",
+          text: "Analyze today's slate and compare it against Polymarket.",
+        },
+        ...(first
+          ? [{ label: `Polymarket on ${first.matchup}`, text: polymarketPrompt(first.matchup) }]
+          : []),
+      ];
+      return <PolymarketCard result={result} chips={<ActionChips prompts={prompts} />} />;
     }
     case "mantua_analyze_market": {
       const raw = step.data as { status?: string; brief?: MatchupBrief } & AnalysisResult;

@@ -208,3 +208,135 @@ describe("buildSlateIntelligence", () => {
     assert.match(e.takeaway.focus, /No pregame matchup/);
   });
 });
+
+describe("kickoff window and Polymarket column (Task 111)", async () => {
+  const { clockLabel, filterByEasternKickoff, kickoffFilterLabel } =
+    await import("./slate-intelligence.ts");
+  const { parseGammaEvent } = await import("./polymarket.ts");
+  // 1:00 PM, 4:05 PM, 4:25 PM and 8:20 PM EST kickoffs on 2026-11-08.
+  const early = event({ providerEventId: "early", startsAt: new Date("2026-11-08T18:00:00Z") });
+  const four05 = event({ providerEventId: "405", startsAt: new Date("2026-11-08T21:05:00Z") });
+  const four25 = event({ providerEventId: "425", startsAt: new Date("2026-11-08T21:25:00Z") });
+  const night = event({ providerEventId: "snf", startsAt: new Date("2026-11-09T01:20:00Z") });
+
+  it("'after 4pm' keeps the 4:05 kickoff and the night game, and drops the early window", () => {
+    const kept = filterByEasternKickoff([early, four05, four25, night], 16 * 60, null);
+    assert.deepEqual(
+      kept.map((e) => e.providerEventId),
+      ["405", "425", "snf"],
+    );
+    assert.deepEqual(
+      filterByEasternKickoff([early, four05, four25, night], null, 16 * 60 + 10).map(
+        (e) => e.providerEventId,
+      ),
+      ["early", "405"],
+    );
+    assert.equal(filterByEasternKickoff([early], null, null).length, 1);
+  });
+
+  it("labels the window on the header", () => {
+    assert.equal(clockLabel(960), "4:00 PM");
+    assert.equal(clockLabel(0), "12:00 AM");
+    assert.equal(clockLabel(750), "12:30 PM");
+    assert.equal(kickoffFilterLabel(960, null), "Kickoffs at or after 4:00 PM ET");
+    assert.equal(kickoffFilterLabel(null, 780), "Kickoffs before 1:00 PM ET");
+    assert.equal(kickoffFilterLabel(960, 1200), "Kickoffs between 4:00 PM and 8:00 PM ET");
+    assert.equal(kickoffFilterLabel(null, null), null);
+  });
+
+  it("adds Polymarket's price for the SAME team and the gap against Mantua; a live Polymarket game shows no gap", () => {
+    const poly = parseGammaEvent({
+      slug: "nfl-ari-sea-2026-11-08",
+      title: "Cardinals vs. Seahawks",
+      live: false,
+      markets: [
+        {
+          sportsMarketType: "moneyline",
+          outcomes: '["Cardinals", "Seahawks"]',
+          outcomePrices: '["0.085", "0.915"]',
+          liquidityNum: 120000,
+          gameStartTime: "2026-11-08 21:25:00+00",
+          updatedAt: "2026-11-08T20:00:00Z",
+        },
+      ],
+    });
+    assert.ok(poly);
+    const games = [
+      {
+        event: event({ startsAt: new Date("2026-11-08T21:25:00Z") }),
+        analysis: analysis({}),
+        polymarket: poly,
+      },
+      {
+        event: event({ providerEventId: "2", homeTeam: "Bears", awayTeam: "Buccaneers" }),
+        analysis: analysis({ mantuaHomeBps: 6490, bookHomeBps: 7000 }),
+        polymarket: null,
+      },
+    ];
+    const s = buildSlateIntelligence(games, {
+      league: "nfl",
+      nowMs: NOW,
+      dataAsOf: null,
+      kickoffAfter: 960,
+      polymarket: { requested: true, note: null },
+    });
+    assert.equal(s.header.kickoffFilter, "Kickoffs at or after 4:00 PM ET");
+    assert.equal(s.header.polymarketMatched, 1);
+    const sea = s.overview.find((r) => r.providerEventId === "1");
+    assert.ok(sea?.polymarket);
+    // The favourite is Seattle on the book (78.2%); Polymarket's Seattle price is 91.5%.
+    assert.equal(sea.polymarket.bps, 9150);
+    assert.equal(sea.polymarket.gapPoints, -42.4, "Mantua 49.1 − Polymarket 91.5");
+    assert.equal(sea.polymarket.live, false);
+    const chi = s.overview.find((r) => r.providerEventId === "2");
+    assert.equal(chi?.polymarket, null);
+    assert.match(s.bottomLine, /Polymarket prices matched for 1 of 2 games/);
+    assert.ok(
+      s.topMatchups[0]?.polymarketLine?.startsWith(
+        "Polymarket: Seahawks 91.5% (mid, $120k liquidity); Mantua −42.4 vs Polymarket.",
+      ),
+    );
+    assert.ok(s.notes.some((n) => /Polymarket prices are the mid/.test(n)));
+
+    const live = buildSlateIntelligence([{ ...games[0], polymarket: { ...poly, live: true } }], {
+      league: "nfl",
+      nowMs: NOW,
+      dataAsOf: null,
+      polymarket: { requested: true, note: null },
+    });
+    const row = live.overview[0];
+    assert.ok(row.polymarket);
+    assert.equal(row.polymarket.gapPoints, null);
+    assert.match(row.polymarket.note ?? "", /in-play price/);
+    assert.match(live.bottomLine, /1 already in play there, shown but not compared/);
+  });
+
+  it("without the flag the rows carry no Polymarket field and the header says null", () => {
+    const s = buildSlateIntelligence([{ event: event({}), analysis: analysis({}) }], {
+      league: "nfl",
+      nowMs: NOW,
+      dataAsOf: null,
+    });
+    assert.equal(s.header.polymarketMatched, null);
+    assert.equal(s.header.kickoffFilter, null);
+    assert.equal("polymarket" in (s.overview[0] ?? {}), false);
+    assert.equal(s.topMatchups[0]?.polymarketLine, null);
+  });
+
+  it("a failed Polymarket read is said, not guessed", () => {
+    const s = buildSlateIntelligence(
+      [{ event: event({}), analysis: analysis({}), polymarket: null }],
+      {
+        league: "nfl",
+        nowMs: NOW,
+        dataAsOf: null,
+        polymarket: { requested: true, note: "Polymarket Gamma API responded 503" },
+      },
+    );
+    assert.equal(s.header.polymarketMatched, 0);
+    assert.match(
+      s.bottomLine,
+      /Polymarket prices were unavailable: Polymarket Gamma API responded 503/,
+    );
+  });
+});

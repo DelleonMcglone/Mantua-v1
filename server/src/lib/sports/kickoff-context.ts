@@ -52,6 +52,47 @@ function easternParts(d: Date): { weekday: string; date: string; time: string; z
   };
 }
 
+/** "Sun 2026-11-08 16:05 EST" — the label every schedule row should carry so
+ *  the model never converts UTC itself (Task 111: it once called the 4 pm
+ *  kickoffs "8:05/8:25pm ET"). */
+export function easternKickoffLabel(d: Date): string {
+  const k = easternParts(d);
+  return `${k.weekday} ${k.date} ${k.time} ${k.zone}`;
+}
+
+/** Minutes after midnight on the Eastern clock, for kickoff-window filters. */
+export function easternMinutesOfDay(d: Date): number {
+  const [h, m] = easternParts(d).time.split(":").map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * Parse a clock the user or the model wrote — "16:00", "4pm", "4:30 PM",
+ * "4 p.m. EST" — into Eastern minutes after midnight; null when unreadable.
+ * The zone suffix is ignored: Mantua's schedule clock is Eastern.
+ */
+export function parseEasternClock(input: unknown): number | null {
+  if (typeof input === "number" && Number.isFinite(input)) {
+    return input >= 0 && input <= 24 ? Math.round(input * 60) : null;
+  }
+  if (typeof input !== "string") return null;
+  const s = input
+    .trim()
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/\b(e[sd]?t|eastern|et)\b/g, "")
+    .trim();
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  if (min > 59) return null;
+  if (m[3] === "pm" && h < 12) h += 12;
+  if (m[3] === "am" && h === 12) h = 0;
+  if (h > 24) return null;
+  return h * 60 + min;
+}
+
 export function phaseOf(status: string, hoursToKickoff: number): GamePhase {
   const s = status.toLowerCase();
   if (s === "final" || s === "closed") return "final";

@@ -48,9 +48,10 @@ describe("matchupBrief", () => {
     assert.match(b.snapshot.lineMovement, /^unavailable/);
   });
 
-  it("a twenty-point gap is research, with the QB and double-count hypotheses and an honest calibration note", () => {
+  it("a twenty-point gap is an audit (one vocabulary with the slate), with the QB and double-count hypotheses and an honest calibration note", () => {
     const b = matchupBrief(input({}));
-    assert.equal(b.decision.assessment, "Research further");
+    assert.equal(b.decision.assessment, "Audit forecast");
+    assert.match(b.decision.nextStep, /^Audit the model's inputs/);
     assert.equal(b.decision.paperTrade, null);
     assert.equal(b.decision.realTradeAvailable, false);
     assert.equal(b.keyFactors.quarterbacks.state, "confirmed");
@@ -112,20 +113,22 @@ describe("matchupBrief", () => {
     assert.equal(b.decision.paperTrade.team, "Cardinals");
   });
 
-  it("partial data or low confidence is monitor; agreement is pass; live is monitor; final is pass", () => {
-    assert.equal(
-      matchupBrief(input({ probabilityBps: 6800, bookBps: 5800, confidence: "low" })).decision
-        .assessment,
-      "Monitor",
+  it("a material gap on low confidence or partial data is research, not a paper trade; a modest gap is monitor; agreement is pass; live is monitor; final is pass", () => {
+    const lowConf = matchupBrief(input({ probabilityBps: 6800, bookBps: 5800, confidence: "low" }));
+    assert.equal(lowConf.decision.assessment, "Research further");
+    assert.match(lowConf.decision.reason, /low-confidence estimate/);
+    assert.equal(lowConf.decision.paperTrade, null);
+    const partial = matchupBrief(
+      input({
+        probabilityBps: 6800,
+        bookBps: 5800,
+        opponentFacts: { record: null, injuries: [] },
+      }),
     );
+    assert.equal(partial.decision.assessment, "Research further");
+    assert.match(partial.decision.reason, /partial data/);
     assert.equal(
-      matchupBrief(
-        input({
-          probabilityBps: 6800,
-          bookBps: 5800,
-          opponentFacts: { record: null, injuries: [] },
-        }),
-      ).decision.assessment,
+      matchupBrief(input({ probabilityBps: 6300, bookBps: 5800 })).decision.assessment,
       "Monitor",
     );
     assert.equal(matchupBrief(input({ probabilityBps: 7900 })).decision.assessment, "Pass");

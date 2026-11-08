@@ -15,6 +15,7 @@
  */
 
 import { anyInPlay, freshMsFor } from "./feed-freshness.ts";
+import { easternKickoffLabel } from "./kickoff-context.ts";
 import type { ProviderEvent, ProviderSlate, ProviderTeam } from "./provider.ts";
 import type { CanonicalSlate } from "./store.ts";
 
@@ -30,6 +31,9 @@ export interface PublicTeam {
 export interface PublicEvent {
   providerEventId: string;
   startsAt: number;
+  /** Task 111 — "Sun 2026-11-08 16:05 EST": the kickoff on the NFL's clock,
+   *  so no consumer converts `startsAt` itself. */
+  kickoffEastern?: string;
   status: string;
   home: PublicTeam;
   away: PublicTeam;
@@ -98,6 +102,7 @@ function publicEvent(event: ProviderEvent): PublicEvent {
   return {
     providerEventId: sanitizeProviderString(event.providerEventId),
     startsAt: event.startsAt,
+    kickoffEastern: easternKickoffLabel(new Date(event.startsAt * 1000)),
     status: event.status,
     home: publicTeam(event.home),
     away: publicTeam(event.away),
@@ -192,6 +197,7 @@ export function canonicalToPublicSlate(
       return {
         providerEventId: sanitizeProviderString(row.providerEventId),
         startsAt: Math.floor(row.startsAt.getTime() / 1000),
+        kickoffEastern: easternKickoffLabel(row.startsAt),
         status: sanitizeProviderString(row.status),
         home: {
           key: sanitizeProviderString(row.homeTeamKey ?? ""),

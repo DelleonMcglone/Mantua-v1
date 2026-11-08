@@ -42,3 +42,27 @@ describe("slate card helpers (Task 110)", () => {
     assert.equal(factorStateLabel("interpreted"), "model");
   });
 });
+
+describe("Polymarket helpers (Task 111)", async () => {
+  const { hasPolymarket, polymarketPrompt, usdShort } = await import("./slate-card-core.ts");
+  it("formats liquidity and detects a Polymarket scan", () => {
+    assert.equal(usdShort(434352.4), "$434k");
+    assert.equal(usdShort(3_065_442), "$3.1M");
+    assert.equal(usdShort(850), "$850");
+    assert.equal(usdShort(null), "—");
+    const header = {
+      title: "",
+      dateLabel: "",
+      dataCheckedAt: "",
+      dataAsOf: null,
+      counts: { scheduled: 0, live: 0, completed: 0, postponed: 0 },
+      mantuaMarketsOpen: 0,
+    };
+    assert.equal(hasPolymarket({ header }), false);
+    assert.equal(hasPolymarket({ header: { ...header, polymarketMatched: 0 } }), true);
+    assert.match(
+      polymarketPrompt("Cardinals @ Seahawks"),
+      /^What does Polymarket say about Cardinals @ Seahawks/,
+    );
+  });
+});

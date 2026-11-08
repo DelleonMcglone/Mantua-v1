@@ -39,7 +39,7 @@ import {
   type AnalysisFacts,
   type SideFacts,
 } from "../agent/sports-intelligence.ts";
-import { kickoffContext } from "./kickoff-context.ts";
+import { easternKickoffLabel, kickoffContext } from "./kickoff-context.ts";
 import { regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
 import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
 import { matchupBrief, priceMoveOverWindow } from "./matchup-brief.ts";
@@ -757,6 +757,8 @@ type PublicGame = {
   providerEventId: string;
   league: string | null;
   startsAt: string;
+  /** Task 111 — the kickoff on the NFL's Eastern clock; quote this, never convert startsAt. */
+  kickoffEastern: string;
   status: string;
   homeTeam: string;
   awayTeam: string;
@@ -770,6 +772,7 @@ function publicGame(catalog: Catalog, e: EventRow): PublicGame {
     providerEventId: clean(e.providerEventId),
     league: leagueSlugOf(catalog, e.leagueId),
     startsAt: e.startsAt.toISOString(),
+    kickoffEastern: easternKickoffLabel(e.startsAt),
     status: e.status,
     homeTeam: clean(e.homeTeam),
     awayTeam: clean(e.awayTeam),
