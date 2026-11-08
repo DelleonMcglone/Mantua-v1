@@ -15,7 +15,13 @@ import type { CalibrationStatus } from "./edge-qualification.ts";
 import { MIN_SETTLED_FOR_EDGE } from "./edge-qualification.ts";
 import { phaseOf, type GamePhase } from "./kickoff-context.ts";
 
-export type BriefAssessment = "Research further" | "Monitor" | "Paper trade" | "Pass";
+/** One vocabulary with the slate card (Task 111): ≥ 20 points is an audit there and here. */
+export type BriefAssessment =
+  | "Audit forecast"
+  | "Research further"
+  | "Monitor"
+  | "Paper trade"
+  | "Pass";
 
 export interface BriefFactor {
   text: string;
@@ -339,21 +345,24 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     assessment = "Monitor";
     reason = "No reference price yet; wait for a line or a pool.";
   } else if (Math.abs(gapPoints) >= 20) {
-    assessment = "Research further";
+    assessment = "Audit forecast";
     reason =
       "A gap this wide against the market is most often a model input to audit, not an edge.";
   } else if (Math.abs(gapPoints) >= 8 && i.confidence !== "low" && dataQuality === "complete") {
     assessment = "Paper trade";
     reason =
       "A material, explainable disagreement on complete data: test the thesis with virtual capital first.";
-  } else if (Math.abs(gapPoints) >= 4) {
-    assessment = "Monitor";
+  } else if (Math.abs(gapPoints) >= 8) {
+    // Material gap, but the estimate is low-confidence or the data is not
+    // complete: not a thesis to test yet — resolve the inputs first.
+    assessment = "Research further";
     reason =
       i.confidence === "low"
-        ? "The estimate's confidence is low; watch for the inputs to firm up."
-        : dataQuality !== "complete"
-          ? `Data is ${dataQuality}; resolve that before acting.`
-          : "A modest gap: watch for movement rather than act.";
+        ? "A material gap on a low-confidence estimate: firm up the inputs before testing a thesis."
+        : `A material gap on ${dataQuality} data: resolve that before testing a thesis.`;
+  } else if (Math.abs(gapPoints) >= 4) {
+    assessment = "Monitor";
+    reason = "A modest gap: watch for movement rather than act.";
   } else {
     assessment = "Pass";
     reason = "Mantua and the market broadly agree; no thesis to test.";
@@ -373,11 +382,13 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
             ? "; a real position needs your explicit confirmation on the ticket"
             : "; no Mantua market is open for a real trade"
         }.`
-      : assessment === "Research further"
-        ? `Verify ${unresolved[0]?.toLowerCase() ?? "the model's inputs"} and re-run the analysis before any position.`
-        : assessment === "Monitor"
-          ? "Re-check closer to kickoff for line movement, inactives and quarterback confirmation."
-          : "No action; move to the next matchup.";
+      : assessment === "Audit forecast"
+        ? `Audit the model's inputs — ${unresolved[0]?.toLowerCase() ?? "the drivers above"} first — before reading anything into the gap.`
+        : assessment === "Research further"
+          ? `Verify ${unresolved[0]?.toLowerCase() ?? "the model's inputs"} and re-run the analysis before any position.`
+          : assessment === "Monitor"
+            ? "Re-check closer to kickoff for line movement, inactives and quarterback confirmation."
+            : "No action; move to the next matchup.";
 
   return {
     status,

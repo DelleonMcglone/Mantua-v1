@@ -1991,3 +1991,37 @@ promotion rules do not change.
 runner for the logged-out analyst; starter prompts 1 and 6 route through
 it. Production has no open Mantua market, so every slate row is a
 sportsbook reference comparison and the bottom line says so.
+
+## D-147 — Slate questions stay one call: kickoff filters and Polymarket ride on the slate tool, kickoffs are quoted on the Eastern clock, one assessment vocabulary, and unpayable marketplace rails are marked before any call (2026-11-08)
+
+**Context.** The agent's answer to "Analyze today's games that start after
+4pm EST and compare them against Polymarket" bypassed the Task 110 slate
+card (the tool had no kickoff filter), mislabelled the 4 PM kickoffs after
+converting UTC itself, spent four steps failing to pay a Base-only
+Polymarket service from the Arc buyer wallet, and offered no next step.
+The slate and the brief also disagreed on the label for a twenty-point
+gap. Polymarket's own Gamma API is public and free.
+
+**Decision (owner, Task 111).** (1) `mantua_slate_intelligence` takes
+`kickoffAfter` / `kickoffBefore` (Eastern clocks) and `includePolymarket`;
+a slate question narrowed by time or compared against Polymarket is still
+one call and one card, never one analysis per game. (2) Every schedule row
+carries `kickoffEastern`; the model quotes it and never converts
+`startsAt`. (3) The assessment vocabulary is one: ≥ 20 points is "Audit
+forecast" on the slate and on the brief; in the brief a material gap (≥ 8)
+on low confidence or incomplete data is "Research further", not Monitor.
+(4) Polymarket prices are read free from the Gamma API by a pure module;
+the slate table shows Polymarket's price for the SAME team and the gap
+Mantua − Polymarket; a game Polymarket marks live shows its price and no
+gap; a failed read is said in the bottom line. `mantua_polymarket_prices`
+answers Polymarket-only questions with the sportsbook reference beside it
+and crosses the untrusted-data boundary. A Polymarket price is a
+comparison reference, never an executable Mantua price. (5) Marketplace
+search results carry `payable`, sort payable first, and say when some or
+all cannot be paid; the model calls only payable services and never
+searches the marketplace for Polymarket. (6) The estimator, the forecast
+ledger and real-trade execution do not change.
+
+**Consequence.** Roadmap D-010 under Phase 11. Polymarket is the first
+external price source in the slate; the column is labelled, the notes
+explain it, and nothing about it is executable.

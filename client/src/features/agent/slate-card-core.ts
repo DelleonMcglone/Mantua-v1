@@ -7,7 +7,25 @@
 
 export type ResearchPriority = "High" | "Medium" | "Low";
 export type SlateAssessment = "Research further" | "Audit forecast" | "Monitor" | "Pass";
-export type BriefAssessment = "Research further" | "Monitor" | "Paper trade" | "Pass";
+export type BriefAssessment =
+  | "Audit forecast"
+  | "Research further"
+  | "Monitor"
+  | "Paper trade"
+  | "Pass";
+
+/** Task 111 — Polymarket's view of the row's favourite, same team. */
+export interface SlatePolymarket {
+  bps: number;
+  spreadBps: number | null;
+  liquidityUsd: number | null;
+  updatedAt: string | null;
+  live: boolean;
+  url: string;
+  /** mantua − polymarket, points; null while in play. */
+  gapPoints: number | null;
+  note: string | null;
+}
 
 export interface SlateRow {
   providerEventId: string;
@@ -24,12 +42,15 @@ export interface SlateRow {
   confidence: "low" | "medium" | "high" | null;
   dataQuality: "complete" | "partial" | "unverified";
   mantuaMarketOpen: boolean;
+  /** Present only when the scan included Polymarket (null: no match). */
+  polymarket?: SlatePolymarket | null;
 }
 
 export interface TopMatchup extends SlateRow {
   label: string;
   marketLine: string;
   mantuaLine: string;
+  polymarketLine?: string | null;
   whyDisagree: string[];
   whatToVerify: string;
   nextAction: string;
@@ -52,6 +73,10 @@ export interface SlateResult {
     dataAsOf: string | null;
     counts: { scheduled: number; live: number; completed: number; postponed: number };
     mantuaMarketsOpen: number;
+    kickoffFilter?: string | null;
+    /** Task 111 — games matched on Polymarket; null or absent when not requested. */
+    polymarketMatched?: number | null;
+    polymarketNote?: string | null;
   };
   bottomLine: string;
   overview: SlateRow[];
@@ -61,6 +86,43 @@ export interface SlateResult {
   completed: LiveRow[];
   takeaway: { focus: string; couldChange: string; nextStep: string };
   followUps: string[];
+  notes: string[];
+}
+
+/** Task 111 — the wire shape of `mantua_polymarket_prices`. */
+export interface PolymarketPriceRow {
+  providerEventId: string;
+  matchup: string;
+  kickoffUtc: string;
+  kickoffEastern: string;
+  phase: "pregame" | "live" | "final" | "postponed";
+  favorite: string;
+  favoriteSide: "home" | "away";
+  polymarketBps: number;
+  homeBps: number;
+  awayBps: number;
+  spreadBps: number | null;
+  liquidityUsd: number | null;
+  volumeUsd: number | null;
+  updatedAt: string | null;
+  live: boolean;
+  url: string;
+  bookBps: number | null;
+  gapVsBookPoints: number | null;
+  comparison: string;
+}
+
+export interface PolymarketResult {
+  status?: string;
+  source?: string;
+  dataCheckedAt: string;
+  league: string;
+  windowHours: number;
+  kickoffFilter: string | null;
+  team?: string;
+  matched: number;
+  games: PolymarketPriceRow[];
+  unmatched: string[];
   notes: string[];
 }
 
@@ -154,6 +216,23 @@ export function analyzePrompt(matchup: string): string {
 
 export function paperTradePrompt(team: string, matchup: string, usd = 25): string {
   return `Paper trade $${String(usd)} on ${team} to win (${matchup}) and record your thesis. Do not execute any real trade.`;
+}
+
+/** "$434k", "$3.1M", "$850", or "—". */
+export function usdShort(n: number | null): string {
+  if (n === null || !Number.isFinite(n)) return "—";
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `$${String(Math.round(n / 1_000))}k`;
+  return `$${String(Math.round(n))}`;
+}
+
+/** Whether the slate was scanned with Polymarket included. */
+export function hasPolymarket(slate: Pick<SlateResult, "header">): boolean {
+  return typeof slate.header.polymarketMatched === "number";
+}
+
+export function polymarketPrompt(matchup: string): string {
+  return `What does Polymarket say about ${matchup}, and how does it compare with the sportsbook line?`;
 }
 
 export function referenceLabel(source: "book" | "pool" | null): string {

@@ -39,15 +39,20 @@ const MANTUA_SOURCES: Record<string, string> = {
 };
 
 const PAID_SOURCES = new Set(["call_paid_service", "search_paid_services"]);
+/** Task 111 — free external reads, labelled by their provider. */
+const EXTERNAL_SOURCES: Record<string, SourcePill> = {
+  mantua_polymarket_prices: { provider: "Polymarket", category: "prices" },
+};
 
 export function isSourceTool(tool: string): boolean {
-  return tool in MANTUA_SOURCES || PAID_SOURCES.has(tool);
+  return tool in MANTUA_SOURCES || PAID_SOURCES.has(tool) || tool in EXTERNAL_SOURCES;
 }
 
 /** The pill for a step; null when the tool is not a data source. */
 export function pillFor(tool: string, data: unknown): SourcePill | null {
   if (tool in MANTUA_SOURCES)
     return { provider: "Mantua", category: MANTUA_SOURCES[tool] ?? "data" };
+  if (tool in EXTERNAL_SOURCES) return EXTERNAL_SOURCES[tool];
   if (tool === "search_paid_services") return { provider: "x402", category: "marketplace search" };
   if (tool === "call_paid_service") {
     const d = (data ?? {}) as { provider?: unknown; service?: unknown };

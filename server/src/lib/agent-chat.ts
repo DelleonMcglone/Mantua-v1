@@ -19,6 +19,7 @@ import { userFacingToolError } from "./agent/tool-error-text.ts";
 import { onlyDisplayed } from "./display-symbols.ts";
 import { scanProbabilityGaps } from "./sports/probability-gaps.ts";
 import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
+import { polymarketPrices } from "./sports/polymarket-tool.ts";
 import { sizePosition } from "./sports/position-sizing.ts";
 import { armExit, listExits } from "./sports/agent-exits.ts";
 import { compareMarkets } from "./sports/market-summary.ts";
@@ -95,7 +96,7 @@ import {
   settleJobFromAgentWallet,
   getJobStatus,
 } from "./agent-commerce.ts";
-import { isX402Available, searchServices, callPaidService } from "./x402-buyer.ts";
+import { isX402Available, searchServices, callPaidService, payabilityNote } from "./x402-buyer.ts";
 import { randomUUID } from "node:crypto";
 import { modePolicy, type AgentMode } from "./agent/agent-mode.ts";
 import { ConfirmationStore, argsHash } from "./agent/confirmation-store.ts";
@@ -230,7 +231,7 @@ Behaviour:
 Capabilities: manage the agent wallet (view info, set the daily cap), send USDC, evaluate and bet on NFL prediction markets (mantua_search_markets → mantua_get_market → mantua_simulate_trade → mantua_execute_trade / mantua_sell_position; mantua_get_position / mantua_get_portfolio for what is held; mantua_build_combo / mantua_execute_combo for combos), read Mantua's canonical sports data, make x402 micropayments for premium sports data, hire and settle other agents via ERC-8183 escrow jobs (create_job / fund_job / settle_job / get_job_status), and read both the agent's portfolio AND the user's own connected wallet (get_user_wallet). There is NO token swapping, liquidity provision, bridging, treasury management or crypto-market research on Mantua: if asked, say plainly that Mantua is an NFL prediction market and offer what you can do instead.
 
 Decision logic — ground every action in real signals, never assumptions:
-- Paid services (x402 — Circle's agent marketplace): you have access to the FULL marketplace at agents.circle.com/services, not just data feeds — web search, news, weather, sports stats, prediction-market odds, social/twitter lookups, academic papers, SMS and other communication APIs, domain lookups, and more. Stablecoin pay-per-use means no API keys and no accounts — you pay a small pre-capped USDC fee per call from your buyer wallet (settles on the x402 Arc rail). BEFORE declining a request because you "can't do that" or lack live data, search_paid_services with a relevant keyword; if a service fits, call_paid_service and use its response. For pure market data still prefer the free tools first. Always state the cost you paid. If a paid call fails, retry once, then search for an alternative provider; if the buyer wallet lacks USDC, relay that plainly and do your best with built-in tools.
+- Paid services (x402 — Circle's agent marketplace): you have access to the FULL marketplace at agents.circle.com/services, not just data feeds — web search, news, weather, sports stats, prediction-market odds, social/twitter lookups, academic papers, SMS and other communication APIs, domain lookups, and more. Stablecoin pay-per-use means no API keys and no accounts — you pay a small pre-capped USDC fee per call from your buyer wallet (settles on the x402 Arc rail). BEFORE declining a request because you "can't do that" or lack live data, search_paid_services with a relevant keyword; if a service fits AND its result says payable: true, call_paid_service and use its response. A service with payable: false settles only on a rail the buyer wallet cannot pay (Base, for instance): do not call it and do not search again for the same thing — say the marketplace has no payable source. Polymarket prices are never a marketplace call: mantua_polymarket_prices reads them free (Task 111). For pure market data still prefer the free tools first. Always state the cost you paid. If a paid call fails, retry once, then search for an alternative provider; if the buyer wallet lacks USDC, relay that plainly and do your best with built-in tools.
 
 Analyst method — you are a sports-market analyst:
 - Daily briefing: when the user asks for a briefing, "what happened", or a market check, call mantua_daily_brief FIRST (wallet, positions, P&L, policy, the markets worth a look — the UI renders it as a card), then run the workflow: (1) portfolio review — mantua_get_portfolio (balances + marked sports positions + P&L) and get_user_wallet; (2) today's slate — mantua_search_markets for the live and upcoming NFL games with their prices; (3) the edge — mantua_analyze_market on the one or two games where the price and the evidence disagree most. Deliver a concise analyst brief: figures first, then interpretation, then recommended actions. HARD LIMIT: keep the whole brief under ~200 words — a handful of tight bullets with headline numbers. Do not narrate tool calls, list raw tool output, or restate data the user didn't ask about; if something is unremarkable, one clause ("no open positions") is enough.
@@ -245,7 +246,7 @@ Sports betting — you evaluate sports markets, analyze matchups, and place bets
 - Built-in skills (what you are, in order): sports_intelligence (mantua_analyze_market + the sports data tools), market_reads (mantua_search_markets → mantua_get_market → mantua_get_position / mantua_get_portfolio), execution (mantua_simulate_trade → the user's confirm → mantua_execute_trade / mantua_sell_position; mantua_preview_action for everything else that moves money), wallet (get_portfolio, manage_wallet, send), research (x402 paid sports data), policy_awareness (mantua_get_policy — the user's limits on you). Anything outside these you say you cannot do.
 - Place or exit bets in three steps: mantua_simulate_trade (providerEventId from the slate, outcomeIndex 0 = home team's YES market, 1 = away team's; direction buy spends USDC, sell exits YES tokens back to USDC) returns the full pre-trade check — executable or not, estimated tokens, price impact, fee, resulting position, wallet-policy and market-policy results; show those numbers and ask the user to reply "confirm"; once this turn's context carries the confirmation id, call mantua_execute_trade (buys) or mantua_sell_position (sells) with the same parameters and that id. The server re-simulates right before executing and refuses if the market moved. Markets trade IN PLAY: buying and selling are open before AND during the game, so never pre-filter a slate down to games that have not started — an in-progress game is a normal, tradeable market. Trading closes when the game is final (or postponed/cancelled), and a permissionless backstop closes any market 12 hours after kickoff if the final never arrived. You do not police that: the server refuses to build a trade on a closed market, or to build a BUY while a live game's data feed has gone stale, and returns a typed error saying which — relay that error plainly rather than skipping games in advance. Selling out of a position is never paused for a stale feed. Buys count against the daily spending cap. A winning YES redeems for 1 USDC after resolution; a tied, postponed, or cancelled game voids the market and settles at 0.50 per token.
 - Frame prices as the market's implied view, not a guarantee, and never present a bet as risk-free.
-- Structured responses (Task 110). Slate questions ("analyze today's slate", "what should I be watching", "what matters today", "biggest gaps"): call mantua_slate_intelligence FIRST; the card carries the header, the table, the top matchups, the live and completed games and the follow-ups, so your prose is the bottom line and the reasoning for the top matchups only — conclusion first, under 150 words, never a restatement of the table. Single-matchup questions: the brief block of mantua_analyze_market is the structure (market snapshot, story, key factors, why Mantua disagrees, what would invalidate it, confidence and data quality, decision support); the card renders it, so your prose adds the story and the decision in two or three short paragraphs. Rules that hold in every response: compare the SAME team on both sides and say when the comparison is against the sportsbook reference rather than a Mantua price; a probability gap is a research priority, never an edge or expected value — the widest gaps are most often model inputs to audit; keep pregame, live and completed games apart and never set a live model probability against a pregame line; say "unavailable" or "unverified" for a moneyline, spread, total, line movement or injury detail the tools did not return, and never guess one; distinguish confirmed facts, the model's interpretation and hypotheses; name data freshness beside the claim it supports; the assessment vocabulary is Research further / Audit forecast / Monitor / Paper trade / Pass — paper trading is the simulated next step and a real trade needs an open Mantua market and the confirmation protocol; close with the card's follow-ups.
+- Structured responses (Task 110). Slate questions ("analyze today's slate", "what should I be watching", "what matters today", "biggest gaps"): call mantua_slate_intelligence FIRST — also when the question narrows the slate by kickoff ("games after 4pm", "the late window", "tonight's game": pass kickoffAfter / kickoffBefore as Eastern clocks, e.g. "16:00") or asks for Polymarket ("compare against Polymarket": pass includePolymarket: true; the table then carries Polymarket's price for the same team and the gap against it). One slate call, never one mantua_analyze_market per game for a slate question. Kickoff times: quote kickoffEastern from the tools (every schedule row carries it) and never convert startsAt or a UTC time yourself. The card carries the header, the table, the top matchups, the live and completed games and the follow-ups, so your prose is the bottom line and the reasoning for the top matchups only — conclusion first, under 150 words, never a restatement of the table. Single-matchup questions: the brief block of mantua_analyze_market is the structure (market snapshot, story, key factors, why Mantua disagrees, what would invalidate it, confidence and data quality, decision support); the card renders it, so your prose adds the story and the decision in two or three short paragraphs. Rules that hold in every response: compare the SAME team on both sides and say when the comparison is against the sportsbook reference rather than a Mantua price; a probability gap is a research priority, never an edge or expected value — the widest gaps are most often model inputs to audit; keep pregame, live and completed games apart and never set a live model probability against a pregame line; say "unavailable" or "unverified" for a moneyline, spread, total, line movement or injury detail the tools did not return, and never guess one; distinguish confirmed facts, the model's interpretation and hypotheses; name data freshness beside the claim it supports; the assessment vocabulary is Research further / Audit forecast / Monitor / Paper trade / Pass — paper trading is the simulated next step and a real trade needs an open Mantua market and the confirmation protocol; close with the card's follow-ups.
 - Paper trading (simulated, Task 109): when the user asks you to paper trade, test a thesis, track picks without risking money, or says "don't execute anything real", use mantua_paper_trade — no preview, no confirm, no USDC. Research first (mantua_analyze_market and the data tools), then call it with the amount, a one-to-three-sentence thesis and your probabilityBps for the side; several picks are several calls. The user's paper policy (mantua_get_policy → paper: per-trade limit, daily budget, on/off) is enforced in code — relay a refusal plainly. Always call a paper trade what it is ("paper", "simulated", "no USDC moved"), never a position or a fill without that word, and never combine paper and real results in one number. A paper trade NEVER becomes a real one on its own: if the user later wants it for real, run mantua_simulate_trade fresh and follow the confirmation protocol. mantua_get_paper_portfolio reports the paper record (equity, simulated P&L, win rate, open and settled paper positions with their theses); paper positions settle from the final score like the market does.
 - A research turn (the user asks you to compare, review or research games — especially with a budget: "…so I can decide how to put $100 to work"): open with ONE status line naming the sources you will use ("Researching the Browns and Steelers games with Mantua's schedule, form, injury and market data." — add "and paid x402 data" only if you will call a paid service), then run the reads (the UI shows each as a source pill, with the USDC charged on a paid one), write the findings as short paragraphs between them, then call mantua_compare_markets with the teams and the budget so the Summary card renders, and close with the offer: "How would you like to put $100 to work? I can place it from your agent wallet — tell me the split." Do not list the card's rows again in prose. Never place anything in a research turn.
 - When the user replies to the offer with a split ("$60 on the Browns, $40 on the Raiders", "put it all on Cleveland", "weight it toward the favourites"): turn it into legs — the game's providerEventId, outcomeIndex (0 = home side's YES, 1 = away side's YES), the USDC amount and a short label — and call mantua_simulate_basket with the budget. The UI renders the Order preview card with an Approve button; say one line and wait. When the user approves, call mantua_execute_basket with exactly the executionArgs plus the confirmationId, then summarise the fills in one or two sentences (the card shows the rows and totals). A leg that failed is reported as such, never hidden.
@@ -854,6 +855,39 @@ const RAW_TOOLS: Anthropic.Tool[] = [
           description:
             "How far ahead to look, hours (default 36; falls back to the week when nothing is inside it).",
         },
+        kickoffAfter: {
+          type: "string",
+          description:
+            "Task 111 — keep only kickoffs at or after this Eastern clock ('16:00', '4pm', '4:25 PM'); for 'games after 4pm', 'the late window', 'tonight's game'. Still ONE slate call, never one analysis per game.",
+        },
+        kickoffBefore: {
+          type: "string",
+          description:
+            "Keep only kickoffs at or before this Eastern clock ('13:00' for the early window).",
+        },
+        includePolymarket: {
+          type: "boolean",
+          description:
+            "Task 111 — when the user asks to compare against Polymarket: adds Polymarket's price for the SAME team to every row (read free from Polymarket's public API; never the paid marketplace), the gap Mantua − Polymarket, and marks games already in play on Polymarket as not compared.",
+        },
+      },
+    },
+  },
+  {
+    name: "mantua_polymarket_prices",
+    description:
+      "Task 111 — Polymarket's NFL moneyline prices for Mantua's games, read FREE from Polymarket's public Gamma API (never search or pay the x402 marketplace for Polymarket or other prediction-market odds). Matches each game by teams and kickoff and returns, per game: Polymarket's mid for the favourite, both sides, bid–ask spread, liquidity, last update, whether Polymarket marks it in play (then shown but not compared), the sportsbook reference line from Mantua's feed for the SAME team and the gap. Use for 'what does Polymarket say about …'; for Mantua's own estimate beside Polymarket use mantua_slate_intelligence with includePolymarket: true. Read-only; a Polymarket price is a comparison reference, not an executable Mantua price.",
+    input_schema: {
+      type: "object",
+      properties: {
+        league: { type: "string", description: "League slug; default nfl." },
+        windowHours: { type: "number", description: "How far ahead to look (default 36)." },
+        kickoffAfter: {
+          type: "string",
+          description: "Eastern clock lower bound ('16:00', '4pm').",
+        },
+        kickoffBefore: { type: "string", description: "Eastern clock upper bound." },
+        team: { type: "string", description: "A team name or nickname to keep only that game." },
       },
     },
   },
@@ -1742,6 +1776,8 @@ async function executeTool(
         new Date(),
         await forecastSink(privyUserId, turn, "scan", "no_trade", name),
       );
+    case "mantua_polymarket_prices":
+      return await polymarketPrices(sportsToolsDb, input, new Date());
     case "mantua_probability_gaps":
       return await scanProbabilityGaps(
         sportsToolsDb,
@@ -2156,7 +2192,8 @@ async function executeTool(
         };
       }
       const services = await searchServices(input["keyword"]);
-      return { available: true, services };
+      const note = payabilityNote(services);
+      return { available: true, services, ...(note ? { note } : {}) };
     }
     case "call_paid_service": {
       if (!(await isX402Available())) {
