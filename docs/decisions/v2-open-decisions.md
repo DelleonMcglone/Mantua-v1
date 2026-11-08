@@ -1955,3 +1955,39 @@ paper section on the profile; two agent tools. Production today has no
 onchain market, so every early fill is a reference fill and says so; when
 pools exist the same code uses the real quoter. The autonomous paper loop
 (milestone 4's scheduled half) waits on a sample of recorded theses.
+
+## D-146 — Structured sports intelligence responses: the hierarchy lives in tested code and cards, a gap is a research priority, game states stay apart, and nothing unverified is guessed (2026-11-08)
+
+**Context.** The owner's structured-responses spec asks that slate analysis
+and matchup research read like a sports market intelligence assistant
+rather than a forecasting log: conclusion first, like-for-like
+comparisons, uncertainty shown, game states separated, a clear next step,
+no invented data. The chat renders text through a minimal rich-text pass
+(no headings or tables), so the hierarchy could not be markdown.
+
+**Decision (owner's spec; Task 110).** (1) The structure is built by two
+pure server modules from what `mantua_analyze_market` already computes —
+a slate builder behind `mantua_slate_intelligence` and a `brief` block on
+every analysis — and rendered as cards with contextual follow-up chips;
+the system prompt tells the model to write the bottom line and the
+reasoning, not to restate the card. (2) Research priority weighs the gap
+by the estimate's confidence and data completeness; the assessment
+vocabulary is Audit forecast (≥ 20 points), Research further, Monitor,
+Paper trade (matchup only: a material gap on complete data with
+confidence above low) and Pass — never "bet"; a gap is never presented as
+an edge or expected value. (3) Live and completed games are listed apart
+and never ranked against a pregame line. (4) Moneyline, spread, total,
+line movement and injury details the feed did not carry are marked
+unavailable; key factors carry a confirmed / model / unverified state;
+hypotheses are labelled as such. (5) Confidence and data quality are
+separate fields; the calibration note states the settled sample and the
+D-144 favourite-shading read. (6) Paper trading is the only simulated next
+step offered; a real trade is offered only when a Mantua market is open,
+through the unchanged confirmation protocol. (7) The estimator, its
+weights, the forecast ledger's sources and actions, and the shadow-model
+promotion rules do not change.
+
+**Consequence.** Roadmap D-009 under Phase 11; the slate tool is also a
+runner for the logged-out analyst; starter prompts 1 and 6 route through
+it. Production has no open Mantua market, so every slate row is a
+sportsbook reference comparison and the bottom line says so.

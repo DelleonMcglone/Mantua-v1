@@ -16,6 +16,7 @@ const MANTUA_SOURCES: Record<string, string> = {
   mantua_get_market: "market",
   mantua_analyze_market: "analysis",
   mantua_probability_gaps: "probability gaps",
+  mantua_slate_intelligence: "slate intelligence",
   mantua_compare_markets: "summary",
   get_game: "schedule",
   get_live_game_state: "live game",

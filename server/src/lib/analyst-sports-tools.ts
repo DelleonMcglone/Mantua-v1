@@ -21,6 +21,7 @@ import {
   makeSportsToolsDb,
 } from "./sports/agent-sports-tools.ts";
 import { scanProbabilityGaps } from "./sports/probability-gaps.ts";
+import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -39,6 +40,8 @@ const RUNNERS: Partial<Record<string, Run>> = {
     analyzeMarket(dbx, i, new Date(), analystSink("mantua_analyze_market")),
   mantua_probability_gaps: (i) =>
     scanProbabilityGaps(dbx, i, new Date(), analystSink("mantua_probability_gaps")),
+  mantua_slate_intelligence: (i) =>
+    scanSlateIntelligence(dbx, i, new Date(), analystSink("mantua_slate_intelligence")),
 };
 
 function analystSink(toolName: string) {
