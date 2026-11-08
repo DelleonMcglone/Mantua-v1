@@ -14,17 +14,37 @@ export type BriefAssessment =
   | "Paper trade"
   | "Pass";
 
-/** Task 111 — Polymarket's view of the row's favourite, same team. */
-export interface SlatePolymarket {
+export type Venue = "polymarket" | "kalshi";
+export const VENUE_LABEL: Record<Venue, string> = { polymarket: "Polymarket", kalshi: "Kalshi" };
+
+/** Task 111 / 112 — a venue's view of the row's favourite, same team. */
+export interface SlateVenueQuote {
   bps: number;
   spreadBps: number | null;
   liquidityUsd: number | null;
   updatedAt: string | null;
   live: boolean;
   url: string;
-  /** mantua − polymarket, points; null while in play. */
+  /** mantua − venue, points; null while in play. */
   gapPoints: number | null;
   note: string | null;
+}
+
+/** Task 112 — one step of the research plan: a question, its free reads, its paid fallbacks. */
+export interface FreeSource {
+  tool: string;
+  args: Record<string, unknown>;
+  label: string;
+}
+export interface PaidSource {
+  keyword: string;
+  label: string;
+}
+export interface ResearchStep {
+  question: string;
+  why: string;
+  free: FreeSource[];
+  paid: PaidSource[];
 }
 
 export interface SlateRow {
@@ -42,8 +62,9 @@ export interface SlateRow {
   confidence: "low" | "medium" | "high" | null;
   dataQuality: "complete" | "partial" | "unverified";
   mantuaMarketOpen: boolean;
-  /** Present only when the scan included Polymarket (null: no match). */
-  polymarket?: SlatePolymarket | null;
+  /** Present only when the scan included the venue (null: no match). */
+  polymarket?: SlateVenueQuote | null;
+  kalshi?: SlateVenueQuote | null;
 }
 
 export interface TopMatchup extends SlateRow {
@@ -51,6 +72,9 @@ export interface TopMatchup extends SlateRow {
   marketLine: string;
   mantuaLine: string;
   polymarketLine?: string | null;
+  kalshiLine?: string | null;
+  /** Task 112 — present for Research further / Audit forecast matchups. */
+  researchPlan?: ResearchStep[];
   whyDisagree: string[];
   whatToVerify: string;
   nextAction: string;
@@ -77,6 +101,8 @@ export interface SlateResult {
     /** Task 111 — games matched on Polymarket; null or absent when not requested. */
     polymarketMatched?: number | null;
     polymarketNote?: string | null;
+    kalshiMatched?: number | null;
+    kalshiNote?: string | null;
   };
   bottomLine: string;
   overview: SlateRow[];
@@ -89,8 +115,16 @@ export interface SlateResult {
   notes: string[];
 }
 
-/** Task 111 — the wire shape of `mantua_polymarket_prices`. */
-export interface PolymarketPriceRow {
+/** Task 111 / 112 — the wire shape of `mantua_prediction_market_prices`. */
+export interface VenueRowQuote extends SlateVenueQuoteBase {
+  gapVsBookPoints: number | null;
+  comparison: string;
+  spreadLine: string | null;
+  totalLine: string | null;
+}
+type SlateVenueQuoteBase = Omit<SlateVenueQuote, "gapPoints" | "note">;
+
+export interface PredictionMarketRow {
   providerEventId: string;
   matchup: string;
   kickoffUtc: string;
@@ -98,21 +132,12 @@ export interface PolymarketPriceRow {
   phase: "pregame" | "live" | "final" | "postponed";
   favorite: string;
   favoriteSide: "home" | "away";
-  polymarketBps: number;
-  homeBps: number;
-  awayBps: number;
-  spreadBps: number | null;
-  liquidityUsd: number | null;
-  volumeUsd: number | null;
-  updatedAt: string | null;
-  live: boolean;
-  url: string;
   bookBps: number | null;
-  gapVsBookPoints: number | null;
-  comparison: string;
+  polymarket: VenueRowQuote | null;
+  kalshi: VenueRowQuote | null;
 }
 
-export interface PolymarketResult {
+export interface PredictionMarketResult {
   status?: string;
   source?: string;
   dataCheckedAt: string;
@@ -120,9 +145,49 @@ export interface PolymarketResult {
   windowHours: number;
   kickoffFilter: string | null;
   team?: string;
+  venues: Venue[];
+  venueNotes: Partial<Record<Venue, string>>;
   matched: number;
-  games: PolymarketPriceRow[];
+  games: PredictionMarketRow[];
   unmatched: string[];
+  notes: string[];
+}
+
+/** Task 112 — the wire shape of `mantua_research_further`. */
+export interface Finding {
+  source: "Mantua" | "Polymarket" | "Kalshi" | "Mantua pool";
+  label: string;
+  summary: string;
+  ok: boolean;
+  data: unknown;
+}
+export interface PaidOption {
+  name: string;
+  description: string;
+  price: string;
+  url: string;
+  chains: string[];
+  payable: boolean;
+  keyword: string;
+}
+export interface ResearchedQuestion {
+  question: string;
+  why: string;
+  status: "answered" | "partial" | "open";
+  findings: Finding[];
+  paidOptions: PaidOption[];
+}
+export interface ResearchDossier {
+  status?: string;
+  providerEventId: string;
+  matchup: string;
+  team: string;
+  opponent: string;
+  assessment: BriefAssessment;
+  gapPoints: number | null;
+  questions: ResearchedQuestion[];
+  brief: MatchupBrief;
+  paidServicesAvailable: boolean;
   notes: string[];
 }
 
@@ -172,6 +237,8 @@ export interface MatchupBrief {
     nextStep: string;
     paperTrade: { providerEventId: string; outcomeIndex: 0 | 1; team: string } | null;
     realTradeAvailable: boolean;
+    /** Task 112 — the free and paid reads that would settle the open questions. */
+    researchPlan: ResearchStep[];
   };
 }
 
@@ -231,8 +298,25 @@ export function hasPolymarket(slate: Pick<SlateResult, "header">): boolean {
   return typeof slate.header.polymarketMatched === "number";
 }
 
-export function polymarketPrompt(matchup: string): string {
-  return `What does Polymarket say about ${matchup}, and how does it compare with the sportsbook line?`;
+export function hasKalshi(slate: Pick<SlateResult, "header">): boolean {
+  return typeof slate.header.kalshiMatched === "number";
+}
+
+export function predictionMarketsPrompt(matchup: string): string {
+  return `What do Polymarket and Kalshi say about ${matchup}, and how do they compare with the sportsbook line?`;
+}
+
+/** Task 112 — Research further is a workflow: the chip runs it. */
+export function isResearchAssessment(a: SlateAssessment | BriefAssessment | null): boolean {
+  return a === "Research further" || a === "Audit forecast";
+}
+
+export function researchFurtherPrompt(matchup: string): string {
+  return `Research ${matchup} further: run Mantua's free checks and the Polymarket and Kalshi prices, say which questions stay open, and name any payable x402 service with its price before calling it. No real trades.`;
+}
+
+export function paidServicePrompt(option: PaidOption, question: string): string {
+  return `Call the paid service ${option.name} (${option.url}, ${option.price} per call) to answer: ${question}. State the cost you paid and what it showed.`;
 }
 
 export function referenceLabel(source: "book" | "pool" | null): string {

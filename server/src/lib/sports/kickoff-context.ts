@@ -60,6 +60,12 @@ export function easternKickoffLabel(d: Date): string {
   return `${k.weekday} ${k.date} ${k.time} ${k.zone}`;
 }
 
+/** "2026-11-08" — the Eastern calendar date of an instant (Task 112: Kalshi
+ *  tickers carry the date, not the kickoff). */
+export function easternDate(d: Date): string {
+  return easternParts(d).date;
+}
+
 /** Minutes after midnight on the Eastern clock, for kickoff-window filters. */
 export function easternMinutesOfDay(d: Date): number {
   const [h, m] = easternParts(d).time.split(":").map(Number);

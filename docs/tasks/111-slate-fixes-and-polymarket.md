@@ -125,6 +125,7 @@ four faults traced to the code shipped in Task 110:
 
 ## Out of scope
 
-- Polymarket spreads and totals (Polymarket carries them; the brief's
-  snapshot still says "unavailable" for ours). Kalshi. Any change to the
+- Polymarket spreads and totals and Kalshi were out of scope here and
+  landed the same day in Task 112, which also renamed
+  `mantua_polymarket_prices` to `mantua_prediction_market_prices`. Any change to the
   estimator or to real-trade execution.

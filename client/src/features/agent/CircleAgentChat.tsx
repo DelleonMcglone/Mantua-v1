@@ -37,13 +37,18 @@ import { PredictionNote } from "@/features/markets/PredictionNote.tsx";
 import { AGENT_INPUT_EVENT, readAgentInput, sourceOf } from "@/features/voice/spoken-command.ts";
 import { SlateCard } from "./SlateCard.tsx";
 import { MatchupBriefCard } from "./MatchupBriefCard.tsx";
-import { PolymarketCard } from "./PolymarketCard.tsx";
+import { PredictionMarketCard } from "./PredictionMarketCard.tsx";
+import { ResearchDossierCard } from "./ResearchDossierCard.tsx";
 import {
   analyzePrompt,
+  isResearchAssessment,
+  paidServicePrompt,
   paperTradePrompt,
-  polymarketPrompt,
+  predictionMarketsPrompt,
+  researchFurtherPrompt,
   type MatchupBrief,
-  type PolymarketResult,
+  type PredictionMarketResult,
+  type ResearchDossier,
   type SlateResult,
 } from "./slate-card-core.ts";
 import {
@@ -153,7 +158,8 @@ const SUGGESTIONS: { label: string; message: string }[] = [
 
 const TOOL_VERB: Record<string, string> = {
   mantua_slate_intelligence: "Reading the slate",
-  mantua_polymarket_prices: "Reading Polymarket",
+  mantua_prediction_market_prices: "Reading Polymarket and Kalshi",
+  mantua_research_further: "Researching further",
   get_portfolio: "Reading portfolio",
   manage_wallet: "Checking wallet",
   send: "Sending tokens",
@@ -445,7 +451,8 @@ const CARD_TOOLS: ReadonlySet<string> = new Set([
   "mantua_compare_markets",
   "mantua_slate_intelligence",
   "mantua_analyze_market",
-  "mantua_polymarket_prices",
+  "mantua_prediction_market_prices",
+  "mantua_research_further",
 ]);
 
 function StepCard({ step }: { step: ToolStep }) {
@@ -656,23 +663,61 @@ function renderResult(step: ToolStep): ReactNode {
               prompts={[{ label: "Analyze this matchup", text: analyzePrompt(matchup) }]}
             />
           )}
+          researchChip={(matchup) => (
+            <ActionChips
+              prompts={[{ label: "Research this further", text: researchFurtherPrompt(matchup) }]}
+            />
+          )}
         />
       );
     }
-    case "mantua_polymarket_prices": {
-      const result = step.data as PolymarketResult;
+    case "mantua_prediction_market_prices": {
+      const result = step.data as PredictionMarketResult;
       if (result.status !== "ok") return null;
-      const first = result.games.find((g) => g.comparison === "pregame") ?? result.games.at(0);
+      const first =
+        result.games.find((g) => g.polymarket?.comparison === "pregame") ?? result.games.at(0);
       const prompts = [
         {
           label: "Compare the slate with Mantua",
-          text: "Analyze today's slate and compare it against Polymarket.",
+          text: "Analyze today's slate and compare it against Polymarket and Kalshi.",
         },
         ...(first
-          ? [{ label: `Polymarket on ${first.matchup}`, text: polymarketPrompt(first.matchup) }]
+          ? [{ label: `Venues on ${first.matchup}`, text: predictionMarketsPrompt(first.matchup) }]
           : []),
       ];
-      return <PolymarketCard result={result} chips={<ActionChips prompts={prompts} />} />;
+      return <PredictionMarketCard result={result} chips={<ActionChips prompts={prompts} />} />;
+    }
+    case "mantua_research_further": {
+      const dossier = step.data as ResearchDossier;
+      if (dossier.status !== "ok") return null;
+      const pt = dossier.brief.decision.paperTrade;
+      const prompts = [
+        { label: "Re-run the analysis", text: analyzePrompt(dossier.matchup) },
+        ...(pt
+          ? [
+              {
+                label: `Paper trade ${pt.team} ($25)`,
+                text: paperTradePrompt(pt.team, dossier.matchup),
+              },
+            ]
+          : []),
+      ];
+      return (
+        <ResearchDossierCard
+          dossier={dossier}
+          chips={<ActionChips prompts={prompts} />}
+          payChip={(option, question) => (
+            <ActionChips
+              prompts={[
+                {
+                  label: `Check ${option.name} (${option.price})`,
+                  text: paidServicePrompt(option, question),
+                },
+              ]}
+            />
+          )}
+        />
+      );
     }
     case "mantua_analyze_market": {
       const raw = step.data as { status?: string; brief?: MatchupBrief } & AnalysisResult;
@@ -683,6 +728,10 @@ function renderResult(step: ToolStep): ReactNode {
         }`;
         const pt = raw.brief.decision.paperTrade;
         const prompts = [
+          // Task 112 — Research further is a workflow: the chip runs it.
+          ...(isResearchAssessment(raw.brief.decision.assessment)
+            ? [{ label: "Research this further", text: researchFurtherPrompt(matchup) }]
+            : []),
           ...(pt
             ? [{ label: `Paper trade ${pt.team} ($25)`, text: paperTradePrompt(pt.team, matchup) }]
             : []),

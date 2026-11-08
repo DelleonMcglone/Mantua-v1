@@ -22,7 +22,9 @@ import {
 } from "./sports/agent-sports-tools.ts";
 import { scanProbabilityGaps } from "./sports/probability-gaps.ts";
 import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
-import { polymarketPrices } from "./sports/polymarket-tool.ts";
+import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
+import { researchFurther } from "./sports/research-further.ts";
+import { readProductionVenues } from "./sports/venue-fetchers.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -38,13 +40,18 @@ const RUNNERS: Partial<Record<string, Run>> = {
   // Task 079 (F-1) — the analyst's views are forecasts too, recorded under
   // their own source, one row per side per model version per hour.
   mantua_analyze_market: (i) =>
-    analyzeMarket(dbx, i, new Date(), analystSink("mantua_analyze_market")),
+    analyzeMarket(dbx, i, new Date(), analystSink("mantua_analyze_market"), {
+      venues: readProductionVenues,
+    }),
   mantua_probability_gaps: (i) =>
     scanProbabilityGaps(dbx, i, new Date(), analystSink("mantua_probability_gaps")),
   mantua_slate_intelligence: (i) =>
     scanSlateIntelligence(dbx, i, new Date(), analystSink("mantua_slate_intelligence")),
-  // Task 111 — no forecast is made here, so no sink.
-  mantua_polymarket_prices: (i) => polymarketPrices(dbx, i, new Date()),
+  // Task 111 / 112 — no forecast is made here, so no sink.
+  mantua_prediction_market_prices: (i) => predictionMarketPrices(dbx, i, new Date()),
+  // Task 112 — the logged-out analyst has no buyer wallet: free reads only.
+  mantua_research_further: (i) =>
+    researchFurther(dbx, i, new Date(), { sink: analystSink("mantua_research_further") }),
 };
 
 function analystSink(toolName: string) {
