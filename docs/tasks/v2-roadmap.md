@@ -846,6 +846,7 @@ market page to understand what they're trading. Ledger and evidence:
 | D-006 | Depth ladder for the pro layer (an AMM has no order book; the cost to move the price is shown instead)                | ✅     |
 | D-007 | Historical market browser: resolved markets with outcomes, settlement, and price paths                                | ✅     |
 | D-008 | E2E: every listed data point reachable from a market page without leaving it (`client/e2e/market.spec.ts`)            | ✅     |
+| D-009 | Structured sports intelligence responses in the agent chat (task 110, D-146): slate card and matchup brief            | ✅     |
 
 ---
 
@@ -1141,7 +1142,7 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 | Phase N: Natural Language Command Bar              | 11      |
 | Phase 9: E2E & Launch                              | 13      |
 | Phase 10: Launch Gate (ledger G-001 … G-018)       | 18      |
-| Phase 11: Market Depth & Research Layer            | 8       |
+| Phase 11: Market Depth & Research Layer            | 9       |
 | Phase 12: Voice (ElevenLabs Scribe v2 Realtime)    | 11      |
 | Phase 13: Agent Extended (social, ledger, support) | 14      |
 | Phase 15: Mobile Experience                        | 9       |
@@ -1149,7 +1150,7 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 | Phase 18: Institutional Custody                    | 3       |
 | Phase 19: Home Page Restructure                    | 9       |
 | Phase 20: Paper Trading & Agent Simulation         | 10      |
-| **Grand Total**                                    | **236** |
+| **Grand Total**                                    | **237** |
 
 ### Future phases
 

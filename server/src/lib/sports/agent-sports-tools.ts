@@ -42,6 +42,7 @@ import {
 import { kickoffContext } from "./kickoff-context.ts";
 import { regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
 import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
+import { matchupBrief, priceMoveOverWindow } from "./matchup-brief.ts";
 import { env } from "../../env.ts";
 import { qualifyEdge, type CalibrationStatus } from "./edge-qualification.ts";
 import {
@@ -2128,6 +2129,41 @@ async function analyzeMarketInner(
     calibration,
     thresholdBps: EDGE_THRESHOLD_BPS,
   });
+  // Task 110 — the structured matchup brief (spec §3), derived from the
+  // same inputs: nothing new is modelled, unverified figures say so.
+  const marketIdForBrief = market ? (market["marketId"] as string) : null;
+  const moveTodayPoints = marketIdForBrief
+    ? priceMoveOverWindow(
+        (await dbx.listMarketPrices(marketIdForBrief, 50)).map((p) => ({
+          impliedProbability: p.impliedProbability,
+          capturedAt: p.capturedAt,
+        })),
+        now,
+      )
+    : null;
+  const brief = matchupBrief({
+    providerEventId: event.providerEventId,
+    team: team.name,
+    opponent: opponent.name,
+    side,
+    gameStatus: event.status,
+    startsAt: event.startsAt,
+    nowMs: now.getTime(),
+    kickoffEastern: timing.kickoffEastern,
+    probabilityBps: analysis.probabilityBps,
+    confidence: analysis.confidence,
+    bookBps,
+    poolBps: price ? price.impliedProbabilityBps : null,
+    poolAgeSeconds: price ? price.ageSeconds : null,
+    poolOpen: market !== null && market["state"] === "OPEN",
+    liquidityUsdc: liquidity,
+    moveTodayPoints,
+    evidence: analysis.evidence,
+    riskFactors: analysis.riskFactors,
+    teamFacts: team,
+    opponentFacts: opponent,
+    calibration,
+  });
   return {
     status: "ok",
     skill: "sports_intelligence",
@@ -2137,6 +2173,7 @@ async function analyzeMarketInner(
     opponent: opponent.name,
     timing,
     edge,
+    brief,
     // Task 081 §3 — the four named probabilities, labelled, home perspective.
     // Calibrated stays null until an out-of-sample result enables it (Phase 2).
     probabilities: {

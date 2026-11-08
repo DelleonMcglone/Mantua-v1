@@ -1,0 +1,409 @@
+/**
+ * Task 110 — the expanded matchup response, the pure half.
+ *
+ * Derives the owner's spec §3 structure from what `mantua_analyze_market`
+ * already computed: a market snapshot that marks every unverified figure
+ * as unavailable, the matchup story, key factors with their verification
+ * state, why Mantua disagrees (observed inputs apart from hypotheses), what
+ * would invalidate the read, confidence and data quality as separate
+ * things, and a decision line whose options are research, monitor, paper
+ * trade or pass — never "bet". A real trade needs an open market and the
+ * user's confirmation, which this module cannot grant.
+ */
+
+import type { CalibrationStatus } from "./edge-qualification.ts";
+import { MIN_SETTLED_FOR_EDGE } from "./edge-qualification.ts";
+import { phaseOf, type GamePhase } from "./kickoff-context.ts";
+
+export type BriefAssessment = "Research further" | "Monitor" | "Paper trade" | "Pass";
+
+export interface BriefFactor {
+  text: string;
+  /** confirmed = read from the canonical data; interpreted = the model's
+   *  weighting of it; unverified = missing or not carried by the feed. */
+  state: "confirmed" | "interpreted" | "unverified";
+}
+
+export interface MatchupBrief {
+  status: GamePhase;
+  kickoffEastern: string;
+  dataFreshness: string;
+  snapshot: {
+    moneyline: string;
+    spread: string;
+    total: string;
+    bookProbability: string;
+    mantuaProbability: string;
+    gapPoints: number | null;
+    lineMovement: string;
+    mantuaPool: "open" | "not open";
+  };
+  story: string;
+  keyFactors: {
+    quarterbacks: BriefFactor;
+    teamStrength: BriefFactor;
+    injuries: BriefFactor;
+    venueSchedule: BriefFactor;
+    marketMovement: BriefFactor;
+  };
+  whyDisagree: {
+    drivers: { factor: string; effectPoints: number; detail: string }[];
+    hypotheses: string[];
+    calibrationNote: string;
+  };
+  invalidators: string[];
+  confidence: {
+    forecastCalibration: string;
+    dataQuality: "complete" | "partial" | "stale" | "unverified";
+    dataQualityReasons: string[];
+    marketComparison: "synchronized" | "not synchronized" | "reference only";
+    unresolved: string[];
+  };
+  decision: {
+    assessment: BriefAssessment;
+    reason: string;
+    nextStep: string;
+    /** The simulated next step, when the assessment is Paper trade. */
+    paperTrade: { providerEventId: string; outcomeIndex: 0 | 1; team: string } | null;
+    realTradeAvailable: boolean;
+  };
+}
+
+export interface BriefSide {
+  record: { wins: number; losses: number; ties: number } | null;
+  margin?: { pointsFor: number; pointsAgainst: number; games: number } | null;
+  injuries: {
+    status: string;
+    player: string | null;
+    position: string | null;
+    isStarter?: boolean | null;
+    reportedAt?: string | null;
+  }[];
+}
+
+export interface BriefInput {
+  providerEventId: string;
+  team: string;
+  opponent: string;
+  side: "home" | "away";
+  gameStatus: string;
+  startsAt: Date;
+  nowMs: number;
+  kickoffEastern: string;
+  probabilityBps: number;
+  confidence: "low" | "medium" | "high";
+  bookBps: number | null;
+  poolBps: number | null;
+  poolAgeSeconds: number | null;
+  poolOpen: boolean;
+  liquidityUsdc: number | null;
+  /** 24 h move of the pool price, points; null when no pool or no history. */
+  moveTodayPoints: number | null;
+  evidence: { factor: string; detail: string; effectBps: number }[];
+  riskFactors: string[];
+  teamFacts: BriefSide;
+  opponentFacts: BriefSide;
+  calibration: CalibrationStatus | null;
+}
+
+/** Latest price minus the oldest capture inside the window, in points
+ *  (the market-summary rule, kept here so this module has no import cycle). */
+export function priceMoveOverWindow(
+  prices: readonly { impliedProbability: string; capturedAt: Date }[],
+  now: Date,
+  windowHours = 24,
+): number | null {
+  const since = now.getTime() - windowHours * 3_600_000;
+  const inWindow = prices
+    .filter((p) => p.capturedAt.getTime() >= since)
+    .sort((a, b) => a.capturedAt.getTime() - b.capturedAt.getTime());
+  const first = inWindow.at(0);
+  const last = inWindow.at(-1);
+  if (!first || !last || first === last) return null;
+  const delta = (Number(last.impliedProbability) - Number(first.impliedProbability)) * 100;
+  return Math.round(delta * 10) / 10;
+}
+
+const pct = (bps: number): string => `${(bps / 100).toFixed(1)}%`;
+const pts = (p: number): string => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}`;
+const UNAVAILABLE = "unavailable — not carried by the feed";
+const STALE_S = 15 * 60;
+
+function injuryLine(name: string, side: BriefSide): string {
+  if (side.injuries.length === 0) return `${name}: none on the open report`;
+  const items = side.injuries.slice(0, 4).map((i) => {
+    const who = i.player ?? "unnamed";
+    const pos = i.position ? ` (${i.position})` : "";
+    const starter = i.isStarter === true ? ", starter" : i.isStarter === false ? ", reserve" : "";
+    return `${who}${pos} ${i.status}${starter}`;
+  });
+  const more = side.injuries.length > 4 ? ` and ${String(side.injuries.length - 4)} more` : "";
+  return `${name}: ${items.join("; ")}${more}`;
+}
+
+function recordLine(name: string, side: BriefSide): string | null {
+  if (!side.record) return null;
+  const r = side.record;
+  const rec = `${String(r.wins)}-${String(r.losses)}${r.ties ? `-${String(r.ties)}` : ""}`;
+  const m = side.margin;
+  const margin =
+    m && m.games > 0
+      ? `, ${pts(Math.round(((m.pointsFor - m.pointsAgainst) / m.games) * 10) / 10)} pts/game`
+      : "";
+  return `${name} ${rec}${margin}`;
+}
+
+export function matchupBrief(i: BriefInput): MatchupBrief {
+  const hours = (i.startsAt.getTime() - i.nowMs) / 3_600_000;
+  const status = phaseOf(i.gameStatus, hours);
+  const reference = i.poolBps ?? i.bookBps;
+  const referenceSource: "pool" | "book" | null =
+    i.poolBps !== null ? "pool" : i.bookBps !== null ? "book" : null;
+  const gapPoints =
+    reference === null ? null : Math.round((i.probabilityBps - reference) / 10) / 10;
+  const allInjuries = [...i.teamFacts.injuries, ...i.opponentFacts.injuries];
+  const qbs = allInjuries.filter((x) => (x.position ?? "").toUpperCase() === "QB");
+  const poolStale = i.poolBps !== null && i.poolAgeSeconds !== null && i.poolAgeSeconds > STALE_S;
+
+  // Snapshot: only verified figures; everything else says unavailable.
+  const snapshot: MatchupBrief["snapshot"] = {
+    moneyline: UNAVAILABLE,
+    spread: UNAVAILABLE,
+    total: UNAVAILABLE,
+    bookProbability:
+      i.bookBps === null
+        ? "unavailable — no sportsbook line in the feed"
+        : `${pct(i.bookBps)} for ${i.team} (vig removed, proportional)`,
+    mantuaProbability: `${pct(i.probabilityBps)} for ${i.team}`,
+    gapPoints,
+    lineMovement:
+      i.moveTodayPoints === null
+        ? i.poolBps === null
+          ? "unavailable — no Mantua pool and no line history in the feed"
+          : "unavailable — no price history in the last 24 h"
+        : `${pts(i.moveTodayPoints)} pts over 24 h (Mantua pool)`,
+    mantuaPool: i.poolOpen ? "open" : "not open",
+  };
+
+  // Story.
+  const favoured = reference === null ? null : reference >= 5000 ? i.team : i.opponent;
+  const agree = gapPoints !== null && Math.abs(gapPoints) < 4;
+  const story = [
+    reference === null
+      ? `No reference price is available for ${i.team} against ${i.opponent}, so there is nothing to compare Mantua's ${pct(i.probabilityBps)} with yet.`
+      : `The ${referenceSource === "pool" ? "Mantua pool" : "sportsbook"} makes ${favoured ?? i.team} the favourite${
+          favoured === i.team ? ` at ${pct(reference)}` : ` (${i.team} ${pct(reference)})`
+        }.`,
+    gapPoints === null
+      ? ""
+      : agree
+        ? `Mantua broadly agrees at ${pct(i.probabilityBps)}.`
+        : `Mantua puts ${i.team} at ${pct(i.probabilityBps)}, ${pts(gapPoints)} points ${
+            gapPoints > 0 ? "above" : "below"
+          } the reference — a disagreement to explain, not a mispricing to assume.`,
+    status === "live"
+      ? "The game is in progress; the estimate reflects the live score and should only be compared with live prices."
+      : status === "final"
+        ? "The game is final; this is a record, not a decision."
+        : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  // Key factors, each with its verification state.
+  const teamRec = recordLine(i.team, i.teamFacts);
+  const oppRec = recordLine(i.opponent, i.opponentFacts);
+  const venueItem = i.evidence.find((e) => e.factor === "venue");
+  const keyFactors: MatchupBrief["keyFactors"] = {
+    quarterbacks:
+      qbs.length === 0
+        ? {
+            text: "No quarterback on either open injury report; starter status is not otherwise carried by the feed.",
+            state: "unverified",
+          }
+        : {
+            text: qbs
+              .map(
+                (q) => `${q.player ?? "QB"} ${q.status}${q.isStarter === true ? " (starter)" : ""}`,
+              )
+              .join("; "),
+            state: "confirmed",
+          },
+    teamStrength:
+      teamRec && oppRec
+        ? {
+            text: `${teamRec} vs ${oppRec}. Records and margins are not opponent-adjusted.`,
+            state: "interpreted",
+          }
+        : { text: "Standings for at least one side are not ingested yet.", state: "unverified" },
+    injuries: {
+      text: `${injuryLine(i.team, i.teamFacts)}. ${injuryLine(i.opponent, i.opponentFacts)}.`,
+      state: allInjuries.length > 0 ? "confirmed" : "unverified",
+    },
+    venueSchedule: venueItem
+      ? {
+          text: `${venueItem.detail} (${pts(venueItem.effectBps / 100)} pts in the model).`,
+          state: "interpreted",
+        }
+      : {
+          text: "Venue not weighted; rest and travel are not carried by the feed.",
+          state: "unverified",
+        },
+    marketMovement: {
+      text: snapshot.lineMovement,
+      state: i.moveTodayPoints === null ? "unverified" : "confirmed",
+    },
+  };
+
+  // Why Mantua disagrees: observed inputs first, hypotheses second.
+  const drivers = [...i.evidence]
+    .sort((a, b) => Math.abs(b.effectBps) - Math.abs(a.effectBps))
+    .slice(0, 4)
+    .map((e) => ({
+      factor: e.factor,
+      effectPoints: Math.round(e.effectBps / 10) / 10,
+      detail: e.detail,
+    }));
+  const injuryDriven = drivers.some((d) => d.factor === "injuries");
+  const hypotheses: string[] = [];
+  if (gapPoints !== null && Math.abs(gapPoints) >= 10) {
+    hypotheses.push(
+      "The sportsbook prices quarterback quality, scheme and market flow that the estimator does not model; a large gap can be the model's omission rather than the market's error.",
+    );
+  }
+  if (injuryDriven) {
+    hypotheses.push(
+      "The book may already have priced the absences the model deducts for; the deduction then double-counts.",
+    );
+  }
+  const calibrated = i.calibration !== null && i.calibration.settled >= MIN_SETTLED_FOR_EDGE;
+  const calibrationNote =
+    calibrated && i.calibration
+      ? `Model ${i.calibration.modelVersion}: ${String(i.calibration.settled)} settled views, Brier ${
+          i.calibration.agentBrier === null ? "—" : i.calibration.agentBrier.toFixed(3)
+        } vs reference ${i.calibration.referenceBrier === null ? "—" : i.calibration.referenceBrier.toFixed(3)}.`
+      : `Calibration evidence is thin (${String(i.calibration?.settled ?? 0)} settled views, ${String(MIN_SETTLED_FOR_EDGE)} needed); the public report has shown the model shading favourites down and underdogs up, so a gap against a heavy favourite deserves extra doubt.`;
+
+  // What would invalidate the read.
+  const invalidators = [
+    ...(injuryDriven
+      ? [
+          "An injury classified as out that is in fact probable, or a long-standing absence already in the team's results.",
+        ]
+      : []),
+    ...(qbs.length > 0 ? ["A different starting quarterback than the report implies."] : []),
+    ...(referenceSource === "book"
+      ? ["A stale sportsbook line in the feed; the comparison is only as fresh as the last ingest."]
+      : []),
+    ...(poolStale ? ["The pool price is more than fifteen minutes old."] : []),
+    "Known model bias: the calibration read (D-144) shows favourites shaded down.",
+    ...i.riskFactors.slice(0, 3),
+  ];
+
+  // Confidence and data quality, kept apart.
+  const reasons: string[] = [];
+  if (!i.teamFacts.record || !i.opponentFacts.record) reasons.push("standings missing for a side");
+  if (allInjuries.length === 0) reasons.push("no open injury report ingested for either side");
+  if (poolStale) reasons.push("pool price older than 15 minutes");
+  if (i.bookBps === null && i.poolBps === null) reasons.push("no reference price");
+  const dataQuality: MatchupBrief["confidence"]["dataQuality"] =
+    reasons.length === 0
+      ? "complete"
+      : poolStale
+        ? "stale"
+        : reasons.length >= 2
+          ? "unverified"
+          : "partial";
+  const marketComparison: MatchupBrief["confidence"]["marketComparison"] =
+    referenceSource === "pool"
+      ? poolStale
+        ? "not synchronized"
+        : "synchronized"
+      : "reference only";
+  const unresolved = [
+    ...(qbs.length > 0 ? ["Starting quarterback confirmation"] : []),
+    ...(injuryDriven ? ["Whether the book has priced the listed absences"] : []),
+    ...(snapshot.lineMovement.startsWith("unavailable") ? ["Line movement since open"] : []),
+  ];
+
+  // Decision support.
+  let assessment: BriefAssessment;
+  let reason: string;
+  if (status === "final" || status === "postponed") {
+    assessment = "Pass";
+    reason = "The game is over or will not be played; nothing to decide.";
+  } else if (status === "live") {
+    assessment = "Monitor";
+    reason = "In play: only a live, synchronized price is a fair comparison.";
+  } else if (gapPoints === null) {
+    assessment = "Monitor";
+    reason = "No reference price yet; wait for a line or a pool.";
+  } else if (Math.abs(gapPoints) >= 20) {
+    assessment = "Research further";
+    reason =
+      "A gap this wide against the market is most often a model input to audit, not an edge.";
+  } else if (Math.abs(gapPoints) >= 8 && i.confidence !== "low" && dataQuality === "complete") {
+    assessment = "Paper trade";
+    reason =
+      "A material, explainable disagreement on complete data: test the thesis with virtual capital first.";
+  } else if (Math.abs(gapPoints) >= 4) {
+    assessment = "Monitor";
+    reason =
+      i.confidence === "low"
+        ? "The estimate's confidence is low; watch for the inputs to firm up."
+        : dataQuality !== "complete"
+          ? `Data is ${dataQuality}; resolve that before acting.`
+          : "A modest gap: watch for movement rather than act.";
+  } else {
+    assessment = "Pass";
+    reason = "Mantua and the market broadly agree; no thesis to test.";
+  }
+  const mantuaFavoursTeam = gapPoints !== null && gapPoints > 0;
+  const teamIndex: 0 | 1 = i.side === "home" ? 0 : 1;
+  const paperSide: 0 | 1 = mantuaFavoursTeam ? teamIndex : teamIndex === 0 ? 1 : 0;
+  const paperTeam = mantuaFavoursTeam ? i.team : i.opponent;
+  const paperTrade =
+    assessment === "Paper trade"
+      ? { providerEventId: i.providerEventId, outcomeIndex: paperSide, team: paperTeam }
+      : null;
+  const nextStep =
+    assessment === "Paper trade"
+      ? `Paper trade ${paperTeam} to win — simulated, no USDC${
+          i.poolOpen
+            ? "; a real position needs your explicit confirmation on the ticket"
+            : "; no Mantua market is open for a real trade"
+        }.`
+      : assessment === "Research further"
+        ? `Verify ${unresolved[0]?.toLowerCase() ?? "the model's inputs"} and re-run the analysis before any position.`
+        : assessment === "Monitor"
+          ? "Re-check closer to kickoff for line movement, inactives and quarterback confirmation."
+          : "No action; move to the next matchup.";
+
+  return {
+    status,
+    kickoffEastern: i.kickoffEastern,
+    dataFreshness:
+      i.poolBps !== null && i.poolAgeSeconds !== null
+        ? `pool price ${String(Math.round(i.poolAgeSeconds / 60))} min old; canonical data as of this read`
+        : "canonical data as of this read; sportsbook line as last ingested",
+    snapshot,
+    story,
+    keyFactors,
+    whyDisagree: { drivers, hypotheses, calibrationNote },
+    invalidators,
+    confidence: {
+      forecastCalibration: calibrated ? "available evidence" : "insufficient evidence",
+      dataQuality,
+      dataQualityReasons: reasons,
+      marketComparison,
+      unresolved,
+    },
+    decision: {
+      assessment,
+      reason,
+      nextStep,
+      paperTrade,
+      realTradeAvailable: i.poolOpen && status === "pregame",
+    },
+  };
+}
