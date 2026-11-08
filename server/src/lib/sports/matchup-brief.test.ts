@@ -165,3 +165,58 @@ describe("matchupBrief", () => {
     assert.equal(b.decision.realTradeAvailable, true);
   });
 });
+
+describe("prediction markets in the snapshot and the research plan (Task 112)", async () => {
+  const { matchupBrief: brief } = await import("./matchup-brief.ts");
+  const { parseGammaEvent } = await import("./polymarket.ts");
+  const { GAMMA_EVENT } = await import("./polymarket.test.ts");
+  const { buildKalshiGames } = await import("./kalshi.ts");
+  const { KALSHI_MARKETS } = await import("./kalshi.test.ts");
+
+  it("moneyline, spread and total come from the venues, named, for the same team", () => {
+    const poly = parseGammaEvent({ ...GAMMA_EVENT, live: false });
+    const kalshi = buildKalshiGames(KALSHI_MARKETS)[0];
+    assert.ok(poly && kalshi);
+    const b = brief(
+      input({
+        team: "Chargers",
+        opponent: "Texans",
+        venues: { polymarket: poly, kalshi, notes: {} },
+      }),
+    );
+    assert.equal(
+      b.snapshot.moneyline,
+      "Polymarket: Chargers 6.5% · Kalshi: Chargers 71.5% — prediction-market prices for the same team, not a sportsbook moneyline",
+    );
+    assert.equal(
+      b.snapshot.spread,
+      "Polymarket: Texans −7.5 (52.0% to cover) · Kalshi: CHI −3.5 (58.5% to cover)",
+    );
+    assert.equal(
+      b.snapshot.total,
+      "Polymarket: O/U 44.5 (over 50.5%) · Kalshi: O/U 47.5 (over 49.0%)",
+    );
+  });
+
+  it("without a venue match the lines say unavailable and name both venues", () => {
+    const b = brief(input({ venues: { polymarket: null, kalshi: null, notes: {} } }));
+    assert.match(b.snapshot.moneyline, /^unavailable — .*Polymarket or Kalshi$/);
+    assert.match(b.snapshot.spread, /^unavailable/);
+  });
+
+  it("Research further and Audit forecast carry a plan with free reads and paid fallbacks", () => {
+    const b = brief(input({}));
+    assert.equal(b.decision.assessment, "Audit forecast");
+    const plan = b.decision.researchPlan;
+    assert.ok(plan.length >= 2);
+    assert.equal(plan[0]?.question, "Who starts at quarterback?");
+    assert.ok(plan.every((s) => s.free.length > 0));
+    assert.ok(plan.some((s) => s.paid.length > 0));
+    const agree = brief(input({ probabilityBps: 7900 }));
+    assert.equal(agree.decision.assessment, "Pass");
+    assert.ok(
+      agree.decision.researchPlan.length >= 1,
+      "a plan exists even when nothing is flagged",
+    );
+  });
+});

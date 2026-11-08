@@ -43,8 +43,16 @@ describe("slate card helpers (Task 110)", () => {
   });
 });
 
-describe("Polymarket helpers (Task 111)", async () => {
-  const { hasPolymarket, polymarketPrompt, usdShort } = await import("./slate-card-core.ts");
+describe("prediction-market and research helpers (Task 111 / 112)", async () => {
+  const {
+    hasKalshi,
+    hasPolymarket,
+    isResearchAssessment,
+    paidServicePrompt,
+    predictionMarketsPrompt,
+    researchFurtherPrompt,
+    usdShort,
+  } = await import("./slate-card-core.ts");
   it("formats liquidity and detects a Polymarket scan", () => {
     assert.equal(usdShort(434352.4), "$434k");
     assert.equal(usdShort(3_065_442), "$3.1M");
@@ -60,9 +68,33 @@ describe("Polymarket helpers (Task 111)", async () => {
     };
     assert.equal(hasPolymarket({ header }), false);
     assert.equal(hasPolymarket({ header: { ...header, polymarketMatched: 0 } }), true);
+    assert.equal(hasKalshi({ header }), false);
+    assert.equal(hasKalshi({ header: { ...header, kalshiMatched: 2 } }), true);
     assert.match(
-      polymarketPrompt("Cardinals @ Seahawks"),
-      /^What does Polymarket say about Cardinals @ Seahawks/,
+      predictionMarketsPrompt("Cardinals @ Seahawks"),
+      /^What do Polymarket and Kalshi say about Cardinals @ Seahawks/,
     );
+  });
+  it("Research further and Audit forecast get the research chip; its prompts name the cost and forbid real trades", () => {
+    assert.equal(isResearchAssessment("Research further"), true);
+    assert.equal(isResearchAssessment("Audit forecast"), true);
+    assert.equal(isResearchAssessment("Paper trade"), false);
+    assert.equal(isResearchAssessment(null), false);
+    assert.match(researchFurtherPrompt("Cardinals @ Seahawks"), /No real trades\.$/);
+    assert.match(researchFurtherPrompt("Cardinals @ Seahawks"), /Polymarket and Kalshi/);
+    const p = paidServicePrompt(
+      {
+        name: "injury-news",
+        description: "",
+        price: "$0.02",
+        url: "https://svc.example/x",
+        chains: ["eip155:5042"],
+        payable: true,
+        keyword: "NFL injury news",
+      },
+      "Who starts at quarterback?",
+    );
+    assert.match(p, /injury-news \(https:\/\/svc\.example\/x, \$0\.02 per call\)/);
+    assert.match(p, /State the cost you paid/);
   });
 });

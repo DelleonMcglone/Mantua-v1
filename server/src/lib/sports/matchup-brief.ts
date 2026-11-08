@@ -14,6 +14,14 @@
 import type { CalibrationStatus } from "./edge-qualification.ts";
 import { MIN_SETTLED_FOR_EDGE } from "./edge-qualification.ts";
 import { phaseOf, type GamePhase } from "./kickoff-context.ts";
+import {
+  spreadLine,
+  totalLine,
+  VENUE_LABEL,
+  type VenueGame,
+  type VenueMatches,
+} from "./prediction-markets.ts";
+import { researchPlan, type ResearchStep } from "./research-plan.ts";
 
 /** One vocabulary with the slate card (Task 111): ≥ 20 points is an audit there and here. */
 export type BriefAssessment =
@@ -72,6 +80,8 @@ export interface MatchupBrief {
     /** The simulated next step, when the assessment is Paper trade. */
     paperTrade: { providerEventId: string; outcomeIndex: 0 | 1; team: string } | null;
     realTradeAvailable: boolean;
+    /** Task 112 — the free and paid reads that would settle the open questions. */
+    researchPlan: ResearchStep[];
   };
 }
 
@@ -110,6 +120,10 @@ export interface BriefInput {
   teamFacts: BriefSide;
   opponentFacts: BriefSide;
   calibration: CalibrationStatus | null;
+  /** Task 112 — the prediction markets' view of the game, when read. */
+  venues?: VenueMatches | null;
+  marketId?: string | null;
+  league?: string;
 }
 
 /** Latest price minus the oldest capture inside the window, in points
@@ -132,7 +146,7 @@ export function priceMoveOverWindow(
 
 const pct = (bps: number): string => `${(bps / 100).toFixed(1)}%`;
 const pts = (p: number): string => `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p).toFixed(1)}`;
-const UNAVAILABLE = "unavailable — not carried by the feed";
+const UNAVAILABLE_LINES = "unavailable — not carried by the feed or listed on Polymarket or Kalshi";
 const STALE_S = 15 * 60;
 
 function injuryLine(name: string, side: BriefSide): string {
@@ -172,10 +186,27 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const poolStale = i.poolBps !== null && i.poolAgeSeconds !== null && i.poolAgeSeconds > STALE_S;
 
   // Snapshot: only verified figures; everything else says unavailable.
+  // Task 112 — the prediction markets fill moneyline, spread and total,
+  // named by venue: real market lines, not a sportsbook's.
+  const venueGames: VenueGame[] = [i.venues?.polymarket, i.venues?.kalshi].filter(
+    (g): g is VenueGame => g !== null && g !== undefined,
+  );
+  const sideBps = (g: VenueGame): number => (i.side === "home" ? g.homeBps : g.awayBps);
+  const moneyline =
+    venueGames.length === 0
+      ? UNAVAILABLE_LINES
+      : `${venueGames
+          .map(
+            (g) =>
+              `${VENUE_LABEL[g.venue]}: ${i.team} ${pct(sideBps(g))}${g.live ? " (in play)" : ""}`,
+          )
+          .join(" · ")} — prediction-market prices for the same team, not a sportsbook moneyline`;
+  const spreadLines = venueGames.map(spreadLine).filter((x): x is string => x !== null);
+  const totalLines = venueGames.map(totalLine).filter((x): x is string => x !== null);
   const snapshot: MatchupBrief["snapshot"] = {
-    moneyline: UNAVAILABLE,
-    spread: UNAVAILABLE,
-    total: UNAVAILABLE,
+    moneyline,
+    spread: spreadLines.length > 0 ? spreadLines.join(" · ") : UNAVAILABLE_LINES,
+    total: totalLines.length > 0 ? totalLines.join(" · ") : UNAVAILABLE_LINES,
     bookProbability:
       i.bookBps === null
         ? "unavailable — no sportsbook line in the feed"
@@ -390,6 +421,21 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
             ? "Re-check closer to kickoff for line movement, inactives and quarterback confirmation."
             : "No action; move to the next matchup.";
 
+  // Task 112 — Research further is a workflow: the plan names the free
+  // Mantua reads and the x402 keywords that would settle each question.
+  const plan = researchPlan({
+    team: i.team,
+    opponent: i.opponent,
+    ...(i.league ? { league: i.league } : {}),
+    unresolved,
+    drivers: [...i.evidence]
+      .sort((x, y) => Math.abs(y.effectBps) - Math.abs(x.effectBps))
+      .map((e) => e.factor),
+    dataQualityReasons: reasons,
+    poolOpen: i.poolOpen,
+    marketId: i.marketId ?? null,
+  });
+
   return {
     status,
     kickoffEastern: i.kickoffEastern,
@@ -415,6 +461,7 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
       nextStep,
       paperTrade,
       realTradeAvailable: i.poolOpen && status === "pregame",
+      researchPlan: plan,
     },
   };
 }

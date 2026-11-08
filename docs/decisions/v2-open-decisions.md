@@ -2025,3 +2025,35 @@ ledger and real-trade execution do not change.
 **Consequence.** Roadmap D-010 under Phase 11. Polymarket is the first
 external price source in the slate; the column is labelled, the notes
 explain it, and nothing about it is executable.
+
+## D-148 — "Research further" is a workflow with free reads first and payable x402 sources second; Kalshi joins Polymarket behind one venue shape; the brief's snapshot takes its lines from the prediction markets (2026-11-08)
+
+**Context.** After Task 111 a brief could still end on "Research further:
+verify the quarterback and re-run" — a sentence with no step to take. The
+owner: "Research further needs to be accessible … free or payable with
+x402." The brief's snapshot also said "unavailable" for moneyline, spread
+and total while Polymarket and Kalshi list all three for every NFL game at
+no cost, and Kalshi was not read at all.
+
+**Decision (owner, Task 112).** (1) Every brief carries a research plan:
+one step per open question (quarterback, whether the market priced the
+absences, line movement, team strength, head-to-head, missing standings
+or injury data), each naming the free Mantua reads that answer it and the
+x402 keyword for what free data cannot settle. (2) `mantua_research_further`
+runs every free read in one call and lists payable services with price;
+it never pays — the model offers the call and `call_paid_service` audits
+it. A question is answered, partial (needs a paid source) or open (a read
+failed); the dossier and the chips make each state visible. (3) Kalshi is
+read free from its public trade API (winner, spread, total), matched by
+abbreviation and Eastern date; Polymarket also yields its spread and total
+nearest even money; both share one `VenueGame` shape, a one-minute cache,
+same-team quotes and the in-play rule. (4) The slate tool takes
+`includeKalshi`; `mantua_prediction_market_prices` replaces the
+Polymarket-only tool; every agent and analyst analysis reads both venues
+so the brief's snapshot fills moneyline, spread and total, named by venue
+and never called a sportsbook line or an executable Mantua price. (5) The
+estimator, the forecast ledger and real-trade execution do not change.
+
+**Consequence.** Roadmap D-011 under Phase 11. "Research further" now has
+a button and a result; the only remaining gap a reader can hit is a paid
+source they decline, and the card says so.

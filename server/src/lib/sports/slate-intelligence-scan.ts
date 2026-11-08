@@ -16,7 +16,8 @@ import {
   type SlateIntelligence,
 } from "./slate-intelligence.ts";
 import { parseEasternClock } from "./kickoff-context.ts";
-import { fetchPolymarketNflGames, matchPolymarketGame, type PolymarketGame } from "./polymarket.ts";
+import { matchVenues, type Venue, type VenueSet } from "./prediction-markets.ts";
+import { readProductionVenues, type VenueReader } from "./venue-fetchers.ts";
 
 const DEFAULT_WINDOW_HOURS = 36;
 const WEEK_HOURS = 168;
@@ -51,13 +52,14 @@ export interface SlateScanInput {
   /** Task 111 — Eastern clock bounds ("16:00", "4pm"); kickoffs outside are dropped. */
   kickoffAfter?: unknown;
   kickoffBefore?: unknown;
-  /** Task 111 — add Polymarket's price for the same team to every row. */
+  /** Task 111 / 112 — add the venue's price for the same team to every row. */
   includePolymarket?: unknown;
+  includeKalshi?: unknown;
 }
 
 export interface SlateScanDeps {
-  /** Injected in tests; production reads Polymarket's public Gamma API. */
-  fetchPolymarket?: () => Promise<PolymarketGame[]>;
+  /** Injected in tests; production reads the venues' public APIs, cached. */
+  readVenues?: VenueReader;
 }
 
 export async function scanSlateIntelligence(
@@ -76,21 +78,22 @@ export async function scanSlateIntelligence(
       : undefined;
   const kickoffAfter = parseEasternClock(input.kickoffAfter);
   const kickoffBefore = parseEasternClock(input.kickoffBefore);
-  const includePolymarket = input.includePolymarket === true;
+  const venues: Venue[] = [
+    ...(input.includePolymarket === true ? (["polymarket"] as const) : []),
+    ...(input.includeKalshi === true ? (["kalshi"] as const) : []),
+  ];
   const all = await dbx.listEventsForLeague(league.id, 500);
   const selected = selectSlateEvents(all, now.getTime(), windowHours);
   const window = selected.windowHours;
   const events = filterByEasternKickoff(selected.events, kickoffAfter, kickoffBefore);
 
-  let polymarket: { games: PolymarketGame[]; note: string | null } | null = null;
-  if (includePolymarket) {
-    try {
-      const fetchGames = deps.fetchPolymarket ?? (() => fetchPolymarketNflGames(fetch, slug));
-      polymarket = { games: await fetchGames(), note: null };
-    } catch (err) {
-      polymarket = { games: [], note: err instanceof Error ? err.message : String(err) };
-    }
-  }
+  // One cached read for both venues; a venue that failed carries a note.
+  const readVenues = deps.readVenues ?? readProductionVenues;
+  const set: VenueSet | null = venues.length > 0 ? await readVenues(slug) : null;
+  const venueOpt = (v: Venue) =>
+    venues.includes(v)
+      ? { requested: true, note: set?.notes[v] ?? (set && set[v] === null ? "no data" : null) }
+      : undefined;
 
   const games: SlateGameInput[] = [];
   for (const event of events) {
@@ -101,21 +104,27 @@ export async function scanSlateIntelligence(
           { providerEventId: event.providerEventId, outcomeIndex: 0 },
           now,
           sink,
+          set ? { venues: () => Promise.resolve(set) } : {},
         )
       : null;
+    const m = set ? matchVenues(event, set) : null;
     games.push({
       event,
       analysis: slateAnalysisFrom(a),
-      ...(polymarket ? { polymarket: matchPolymarketGame(event, polymarket.games) } : {}),
+      ...(m && venues.includes("polymarket") ? { polymarket: m.polymarket } : {}),
+      ...(m && venues.includes("kalshi") ? { kalshi: m.kalshi } : {}),
     });
   }
+  const poly = venueOpt("polymarket");
+  const kalshi = venueOpt("kalshi");
   const slate: SlateIntelligence = buildSlateIntelligence(games, {
     league: slug,
     nowMs: now.getTime(),
     dataAsOf: null,
     kickoffAfter,
     kickoffBefore,
-    ...(polymarket ? { polymarket: { requested: true, note: polymarket.note } } : {}),
+    ...(poly ? { polymarket: poly } : {}),
+    ...(kalshi ? { kalshi } : {}),
   });
   return {
     status: "ok",
@@ -129,9 +138,11 @@ export async function scanSlateIntelligence(
       : {}),
     ...slate,
     next: `The UI renders this as the slate card (summary, like-for-like table${
-      polymarket ? " with Polymarket's price for the same team" : ""
+      venues.length > 0
+        ? ` with ${venues.map((v) => (v === "polymarket" ? "Polymarket" : "Kalshi")).join(" and ")} prices for the same team`
+        : ""
     }, top matchups, live and completed games apart, takeaway, follow-ups). Write the bottom line and the reasoning for the top matchups in prose — conclusion first, under 150 words — and do not repeat the table. Quote kickoffs from the card, never converted from UTC yourself. Gaps are research priorities, not edges; say which comparisons are against the sportsbook reference${
-      polymarket ? " and which against Polymarket" : ""
-    }.`,
+      venues.length > 0 ? " and which against the prediction markets" : ""
+    }. Where a top matchup says Research further or Audit forecast, the card offers "Research this further": that runs mantua_research_further.`,
   };
 }

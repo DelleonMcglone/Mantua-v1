@@ -18,11 +18,14 @@
 import type { EventRow } from "./agent-sports-tools.ts";
 import { easternMinutesOfDay, phaseOf, type GamePhase } from "./kickoff-context.ts";
 import {
-  POLYMARKET_NOTES,
-  polymarketQuoteFor,
-  type PolymarketGame,
-  type PolymarketQuote,
-} from "./polymarket.ts";
+  PREDICTION_MARKET_NOTES,
+  VENUE_LABEL,
+  venueQuoteFor,
+  type Venue,
+  type VenueGame,
+  type VenueQuote,
+} from "./prediction-markets.ts";
+import { researchPlan, type ResearchStep } from "./research-plan.ts";
 
 export type ResearchPriority = "High" | "Medium" | "Low";
 export type SlateAssessment = "Research further" | "Audit forecast" | "Monitor" | "Pass";
@@ -49,14 +52,15 @@ export interface SlateAnalysis {
 export interface SlateGameInput {
   event: EventRow;
   analysis: SlateAnalysis | null;
-  /** Task 111 — the matched Polymarket game when the caller asked for it
+  /** Task 111 / 112 — the matched venue game when the caller asked for it
    *  (undefined: not requested; null: requested, no match). */
-  polymarket?: PolymarketGame | null;
+  polymarket?: VenueGame | null;
+  kalshi?: VenueGame | null;
 }
 
-/** Task 111 — Polymarket's view of the row's favourite, same team. */
-export interface SlatePolymarket extends PolymarketQuote {
-  /** mantua − polymarket for the favourite, points; null while in play. */
+/** Task 111 / 112 — a venue's view of the row's favourite, same team. */
+export interface SlateVenueQuote extends VenueQuote {
+  /** mantua − venue for the favourite, points; null while in play. */
   gapPoints: number | null;
   /** Why the gap is null, when it is. */
   note: string | null;
@@ -82,16 +86,20 @@ export interface SlateRow {
   confidence: "low" | "medium" | "high" | null;
   dataQuality: DataQuality;
   mantuaMarketOpen: boolean;
-  /** Task 111 — present only when the scan was asked to include Polymarket. */
-  polymarket?: SlatePolymarket | null;
+  /** Task 111 / 112 — present only when the scan was asked to include the venue. */
+  polymarket?: SlateVenueQuote | null;
+  kalshi?: SlateVenueQuote | null;
 }
 
 export interface TopMatchup extends SlateRow {
   label: string;
   marketLine: string;
   mantuaLine: string;
-  /** Task 111 — "Polymarket: Seahawks 91.5% …" when included and matched. */
+  /** Task 111 / 112 — "Polymarket: Seahawks 91.5% …" when included and matched. */
   polymarketLine: string | null;
+  kalshiLine: string | null;
+  /** Task 112 — the free and paid reads that would settle the disagreement. */
+  researchPlan: ResearchStep[];
   whyDisagree: string[];
   whatToVerify: string;
   nextAction: string;
@@ -115,10 +123,12 @@ export interface SlateIntelligence {
     mantuaMarketsOpen: number;
     /** Task 111 — "Kickoffs after 4:00 PM ET" when the caller narrowed the slate. */
     kickoffFilter: string | null;
-    /** Task 111 — games matched on Polymarket; null when not requested. */
+    /** Task 111 / 112 — games matched on the venue; null when not requested. */
     polymarketMatched: number | null;
-    /** Why Polymarket is missing when it was requested (fetch failed). */
+    kalshiMatched: number | null;
+    /** Why a venue is missing when it was requested (fetch failed). */
     polymarketNote: string | null;
+    kalshiNote: string | null;
   };
   bottomLine: string;
   overview: SlateRow[];
@@ -311,6 +321,7 @@ function rowFor(input: SlateGameInput, nowMs: number): SlateRow {
     dataQuality: a ? dataQualityOf(a) : "unverified",
     mantuaMarketOpen: a?.marketOpen ?? false,
     ...(input.polymarket === undefined ? {} : { polymarket: null }),
+    ...(input.kalshi === undefined ? {} : { kalshi: null }),
   };
   if (!a) return base;
   // Like with like: the book is the reference while no pool exists; a pool
@@ -339,19 +350,22 @@ function rowFor(input: SlateGameInput, nowMs: number): SlateRow {
     dataQuality,
     ...(input.polymarket === undefined
       ? {}
-      : { polymarket: polymarketColumn(input.polymarket, favoriteSide, mantuaBps, pregame) }),
+      : { polymarket: venueColumn(input.polymarket, favoriteSide, mantuaBps, pregame) }),
+    ...(input.kalshi === undefined
+      ? {}
+      : { kalshi: venueColumn(input.kalshi, favoriteSide, mantuaBps, pregame) }),
   };
 }
 
 /** Same team as the favourite; no gap while either side is in play (§6.1). */
-function polymarketColumn(
-  g: PolymarketGame | null,
+function venueColumn(
+  g: VenueGame | null,
   favoriteSide: "home" | "away",
   mantuaBps: number,
   pregame: boolean,
-): SlatePolymarket | null {
+): SlateVenueQuote | null {
   if (!g) return null;
-  const q = polymarketQuoteFor(g, favoriteSide);
+  const q = venueQuoteFor(g, favoriteSide);
   const comparable = pregame && !g.live;
   return {
     ...q,
@@ -359,20 +373,44 @@ function polymarketColumn(
     note: comparable
       ? null
       : g.live
-        ? "Polymarket marks this game live: an in-play price, not compared with the pregame estimate."
+        ? `${VENUE_LABEL[g.venue]} marks this game live: an in-play price, not compared with the pregame estimate.`
         : "Game not pregame on Mantua's feed: no pregame comparison.",
   };
 }
 
-function polymarketLineFor(r: SlateRow): string | null {
-  const p = r.polymarket;
+function venueLineFor(r: SlateRow, venue: Venue): string | null {
+  const p = r[venue];
   if (p === undefined || p === null) return null;
-  const parts = [`Polymarket: ${r.favorite ?? "—"} ${pct(p.bps)} (mid`];
+  const name = VENUE_LABEL[venue];
+  const parts = [`${name}: ${r.favorite ?? "—"} ${pct(p.bps)} (mid`];
   if (p.liquidityUsd !== null) parts.push(`, ${usd(p.liquidityUsd)} liquidity`);
   parts.push(")");
-  if (p.gapPoints !== null) parts.push(`; Mantua ${pts(p.gapPoints)} vs Polymarket`);
+  if (p.gapPoints !== null) parts.push(`; Mantua ${pts(p.gapPoints)} vs ${name}`);
   if (p.live) parts.push("; live — in-play price, not compared");
   return `${parts.join("")}.`;
+}
+
+/** Task 112 — the slate's research plan for a top matchup, from the same signals. */
+function planFor(r: SlateRow, a: SlateAnalysis | null, event: EventRow): ResearchStep[] {
+  if (!a) return [];
+  const drivers = [...a.evidence]
+    .sort((x, y) => Math.abs(y.effectBps) - Math.abs(x.effectBps))
+    .map((e) => e.factor);
+  const unresolved = [
+    ...(a.quarterbackFlag ? ["Starting quarterback confirmation"] : []),
+    ...(drivers[0] === "injuries" ? ["Whether the book has priced the listed absences"] : []),
+    ...(a.poolHomeBps === null ? ["Line movement since open"] : []),
+  ];
+  const favTeam = r.favorite ?? event.homeTeam;
+  const other = favTeam === event.homeTeam ? event.awayTeam : event.homeTeam;
+  return researchPlan({
+    team: favTeam,
+    opponent: other,
+    unresolved,
+    drivers,
+    dataQualityReasons: a.recordsKnown ? [] : ["standings missing for a side"],
+    poolOpen: a.marketOpen,
+  });
 }
 
 const PRIORITY_RANK: Record<ResearchPriority, number> = { High: 0, Medium: 1, Low: 2 };
@@ -410,9 +448,10 @@ export interface SlateBuildOptions {
   /** Task 111 — the Eastern kickoff window the caller applied, if any. */
   kickoffAfter?: number | null;
   kickoffBefore?: number | null;
-  /** Task 111 — set when the caller asked for Polymarket; the note says why
-   *  it is missing when the fetch failed. */
+  /** Task 111 / 112 — set when the caller asked for the venue; the note says
+   *  why it is missing when the fetch failed. */
   polymarket?: { requested: boolean; note: string | null };
+  kalshi?: { requested: boolean; note: string | null };
 }
 
 export function buildSlateIntelligence(
@@ -420,6 +459,7 @@ export function buildSlateIntelligence(
   opts: SlateBuildOptions,
 ): SlateIntelligence {
   const polyRequested = opts.polymarket?.requested ?? false;
+  const kalshiRequested = opts.kalshi?.requested ?? false;
   const rows = games.map((g) => rowFor(g, opts.nowMs));
   const byId = new Map(games.map((g) => [g.event.providerEventId, g]));
   const pregame = rows
@@ -483,7 +523,14 @@ export function buildSlateIntelligence(
           r.referenceSource === "book" ? " (vig removed; reference, not executable)" : ""
         }.`,
         mantuaLine: `Mantua: ${r.favorite ?? "—"} ${pct(r.mantuaBps ?? 0)}; ${pts(r.gapPoints ?? 0)}-point difference.`,
-        polymarketLine: polymarketLineFor(r),
+        polymarketLine: venueLineFor(r, "polymarket"),
+        kalshiLine: venueLineFor(r, "kalshi"),
+        researchPlan:
+          r.assessment === "Research further" || r.assessment === "Audit forecast"
+            ? g
+              ? planFor(r, a, g.event)
+              : []
+            : [],
         whyDisagree: drivers,
         whatToVerify: a ? whatToVerify(a) : "The analysis was unavailable for this game.",
         nextAction: `Analyze ${r.matchup} in depth.`,
@@ -538,26 +585,29 @@ export function buildSlateIntelligence(
       "No Mantua market is open, so every comparison is against the sportsbook reference and nothing is executable today.",
     );
   }
-  const polyMatched = polyRequested
-    ? rows.filter((r) => r.polymarket !== undefined && r.polymarket !== null).length
-    : null;
-  if (polyRequested) {
-    if (opts.polymarket?.note) {
-      sentences.push(`Polymarket prices were unavailable: ${opts.polymarket.note}`);
-    } else if (polyMatched === 0) {
-      sentences.push("Polymarket lists none of these games yet.");
+  const venueSentence = (venue: Venue, requested: boolean, note: string | null): number | null => {
+    if (!requested) return null;
+    const name = VENUE_LABEL[venue];
+    const matched = rows.filter((r) => r[venue] !== undefined && r[venue] !== null).length;
+    if (note) {
+      sentences.push(`${name} prices were unavailable: ${note}`);
+    } else if (matched === 0) {
+      sentences.push(`${name} lists none of these games yet.`);
     } else {
-      const polyWide = pregame.filter((r) => Math.abs(r.polymarket?.gapPoints ?? 0) >= 10);
-      const polyLive = rows.filter((r) => r.polymarket?.live).length;
+      const wideV = pregame.filter((r) => Math.abs(r[venue]?.gapPoints ?? 0) >= 10);
+      const liveV = rows.filter((r) => r[venue]?.live).length;
       sentences.push(
-        `Polymarket prices matched for ${String(polyMatched)} of ${String(rows.length)} games${
-          polyLive ? ` (${String(polyLive)} already in play there, shown but not compared)` : ""
-        }; Mantua differs from Polymarket by ten points or more on ${String(polyWide.length)} pregame ${
-          polyWide.length === 1 ? "game" : "games"
+        `${name} prices matched for ${String(matched)} of ${String(rows.length)} games${
+          liveV ? ` (${String(liveV)} already in play there, shown but not compared)` : ""
+        }; Mantua differs from ${name} by ten points or more on ${String(wideV.length)} pregame ${
+          wideV.length === 1 ? "game" : "games"
         } — again research priorities, not edges.`,
       );
     }
-  }
+    return matched;
+  };
+  const polyMatched = venueSentence("polymarket", polyRequested, opts.polymarket?.note ?? null);
+  const kalshiMatched = venueSentence("kalshi", kalshiRequested, opts.kalshi?.note ?? null);
 
   const focus =
     top.length > 0
@@ -585,7 +635,7 @@ export function buildSlateIntelligence(
     "Which matchups are worth testing with paper trading?",
   ];
   const notes = [
-    ...(polyRequested ? POLYMARKET_NOTES : []),
+    ...(polyRequested || kalshiRequested ? PREDICTION_MARKET_NOTES : []),
     "Sportsbook probabilities are vig-removed (proportional normalization) and are a reference, not an executable Mantua price.",
     "Gap = Mantua − reference for the favourite, in percentage points. A gap is a research priority, not expected value.",
     "Research priority weighs the gap by the estimate's confidence and data completeness; live and completed games are listed apart and never ranked against pregame lines.",
@@ -607,7 +657,9 @@ export function buildSlateIntelligence(
       mantuaMarketsOpen: marketsOpen,
       kickoffFilter: kickoffFilterLabel(opts.kickoffAfter ?? null, opts.kickoffBefore ?? null),
       polymarketMatched: polyMatched,
+      kalshiMatched,
       polymarketNote: polyRequested ? (opts.polymarket?.note ?? null) : null,
+      kalshiNote: kalshiRequested ? (opts.kalshi?.note ?? null) : null,
     },
     bottomLine: sentences.join(" "),
     overview: pregame,

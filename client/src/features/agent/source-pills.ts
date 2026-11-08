@@ -17,6 +17,7 @@ const MANTUA_SOURCES: Record<string, string> = {
   mantua_analyze_market: "analysis",
   mantua_probability_gaps: "probability gaps",
   mantua_slate_intelligence: "slate intelligence",
+  mantua_research_further: "research dossier",
   mantua_compare_markets: "summary",
   get_game: "schedule",
   get_live_game_state: "live game",
@@ -41,7 +42,7 @@ const MANTUA_SOURCES: Record<string, string> = {
 const PAID_SOURCES = new Set(["call_paid_service", "search_paid_services"]);
 /** Task 111 — free external reads, labelled by their provider. */
 const EXTERNAL_SOURCES: Record<string, SourcePill> = {
-  mantua_polymarket_prices: { provider: "Polymarket", category: "prices" },
+  mantua_prediction_market_prices: { provider: "Polymarket · Kalshi", category: "prices" },
 };
 
 export function isSourceTool(tool: string): boolean {

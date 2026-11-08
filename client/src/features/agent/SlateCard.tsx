@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import {
   assessmentTone,
   gapLabel,
+  hasKalshi,
   hasPolymarket,
+  isResearchAssessment,
   kickoffShort,
   pctOf,
   priorityTone,
@@ -39,13 +41,17 @@ export function SlateCard({
   slate,
   chips,
   analyzeChip,
+  researchChip,
 }: {
   slate: SlateResult;
   chips: ReactNode;
   analyzeChip: (matchup: string) => ReactNode;
+  /** Task 112 — rendered for Research further / Audit forecast matchups. */
+  researchChip?: (matchup: string) => ReactNode;
 }) {
   const h = slate.header;
   const poly = hasPolymarket(slate);
+  const kalshi = hasKalshi(slate);
   return (
     <div className="flex flex-col gap-3" data-testid="slate-card">
       <div>
@@ -58,6 +64,7 @@ export function SlateCard({
           open: {String(h.mantuaMarketsOpen)}
           {h.kickoffFilter ? ` · ${h.kickoffFilter}` : ""}
           {poly ? ` · Polymarket matched: ${String(h.polymarketMatched ?? 0)}` : ""}
+          {kalshi ? ` · Kalshi matched: ${String(h.kalshiMatched ?? 0)}` : ""}
         </div>
       </div>
 
@@ -79,6 +86,8 @@ export function SlateCard({
                 <th className="py-1 pr-2 text-right font-medium">Gap</th>
                 {poly && <th className="py-1 pr-2 text-right font-medium">Poly %</th>}
                 {poly && <th className="py-1 pr-2 text-right font-medium">Gap vs Poly</th>}
+                {kalshi && <th className="py-1 pr-2 text-right font-medium">Kalshi %</th>}
+                {kalshi && <th className="py-1 pr-2 text-right font-medium">Gap vs Kalshi</th>}
                 <th className="py-1 font-medium">Priority</th>
               </tr>
             </thead>
@@ -114,6 +123,16 @@ export function SlateCard({
                       {gapLabel(r.polymarket?.gapPoints ?? null)}
                     </td>
                   )}
+                  {kalshi && (
+                    <td className="py-1.5 pr-2 text-right font-mono" title={r.kalshi?.note ?? ""}>
+                      {r.kalshi ? pctOf(r.kalshi.bps) : "—"}
+                    </td>
+                  )}
+                  {kalshi && (
+                    <td className="py-1.5 pr-2 text-right font-mono">
+                      {gapLabel(r.kalshi?.gapPoints ?? null)}
+                    </td>
+                  )}
                   <td className="py-1.5">
                     {r.priority ? <Tag tone={priorityTone(r.priority)}>{r.priority}</Tag> : "—"}
                   </td>
@@ -126,6 +145,8 @@ export function SlateCard({
             executable Mantua price. Gap = Mantua − reference, in points.
             {poly &&
               " Poly = Polymarket mid, read free from its public API; Gap vs Poly = Mantua − Polymarket. A game live on Polymarket shows its price but no gap."}
+            {kalshi &&
+              " Kalshi = the mid of Kalshi's yes bid and ask, read free from its public API; Gap vs Kalshi = Mantua − Kalshi."}
           </div>
         </div>
       )}
@@ -165,6 +186,12 @@ export function SlateCard({
                     {t.polymarketLine}
                   </li>
                 )}
+                {t.kalshiLine && (
+                  <li>
+                    <span className="text-text-mute">Kalshi · </span>
+                    {t.kalshiLine}
+                  </li>
+                )}
                 {t.whyDisagree.length > 0 && (
                   <li>
                     <span className="text-text-mute">Why the models disagree · </span>
@@ -176,7 +203,24 @@ export function SlateCard({
                   {t.whatToVerify}
                 </li>
               </ul>
-              <div className="mt-2">{analyzeChip(t.matchup)}</div>
+              {t.researchPlan && t.researchPlan.length > 0 && (
+                <div
+                  className="mt-1.5 text-[11px] text-text-mute"
+                  data-testid="slate-research-plan"
+                >
+                  <span className="uppercase tracking-wider">Research plan · </span>
+                  {t.researchPlan.map((s) => s.question).join(" · ")}
+                  {
+                    " — free Mantua, Polymarket and Kalshi reads first; payable x402 sources for the rest."
+                  }
+                </div>
+              )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {analyzeChip(t.matchup)}
+                {researchChip && isResearchAssessment(t.assessment)
+                  ? researchChip(t.matchup)
+                  : null}
+              </div>
             </div>
           ))}
         </div>

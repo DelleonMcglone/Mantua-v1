@@ -40,6 +40,7 @@ import {
   type SideFacts,
 } from "../agent/sports-intelligence.ts";
 import { easternKickoffLabel, kickoffContext } from "./kickoff-context.ts";
+import { matchVenues, type VenueMatches, type VenueSet } from "./prediction-markets.ts";
 import { regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
 import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
 import { matchupBrief, priceMoveOverWindow } from "./matchup-brief.ts";
@@ -1995,14 +1996,21 @@ function teamOnSide(catalog: Catalog, e: EventRow, side: "home" | "away"): TeamR
  * discrepancy, risks, a suggested action and the exact
  * `mantua_simulate_trade` arguments for it. Never trades.
  */
+/** Task 112 — optional external readers; absent in tests and in the gaps scan. */
+export interface AnalyzeDeps {
+  /** The prediction markets' listings (cached in production). */
+  venues?: (league: string) => Promise<VenueSet>;
+}
+
 export async function analyzeMarket(
   dbx: SportsToolsDb,
   raw: unknown,
   now: Date = new Date(),
   /** The forecast ledger: every successful analysis is a forecast. */
   sink?: ForecastSink,
+  deps: AnalyzeDeps = {},
 ): Promise<Record<string, unknown>> {
-  const out = await analyzeMarketInner(dbx, raw, now);
+  const out = await analyzeMarketInner(dbx, raw, now, deps);
   sink?.observe(out, raw);
   return out;
 }
@@ -2011,6 +2019,7 @@ async function analyzeMarketInner(
   dbx: SportsToolsDb,
   raw: unknown,
   now: Date,
+  deps: AnalyzeDeps = {},
 ): Promise<Record<string, unknown>> {
   const input = parseInput(analyzeMarketInput, raw, "mantua_analyze_market");
   const catalog = await loadCatalog(dbx);
@@ -2144,6 +2153,19 @@ async function analyzeMarketInner(
         now,
       )
     : null;
+  const leagueSlug = leagueSlugOf(catalog, event.leagueId) ?? "nfl";
+  let venueMatches: VenueMatches | null = null;
+  if (deps.venues) {
+    try {
+      venueMatches = matchVenues(event, await deps.venues(leagueSlug));
+    } catch (err) {
+      venueMatches = {
+        polymarket: null,
+        kalshi: null,
+        notes: { polymarket: String(err), kalshi: String(err) },
+      };
+    }
+  }
   const brief = matchupBrief({
     providerEventId: event.providerEventId,
     team: team.name,
@@ -2166,6 +2188,9 @@ async function analyzeMarketInner(
     teamFacts: team,
     opponentFacts: opponent,
     calibration,
+    venues: venueMatches,
+    marketId: marketIdForBrief,
+    league: leagueSlug,
   });
   return {
     status: "ok",
