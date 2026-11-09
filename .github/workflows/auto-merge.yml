@@ -13,6 +13,9 @@
 # PAT with repo scope, or a fine-grained token with contents + pull
 # requests write) to merge as a user instead; the push then triggers those
 # workflows naturally and the dispatch step is skipped.
+#
+# checks: read is required to list check runs; without it GITHUB_TOKEN gets
+# 403 "Resource not accessible by integration" (the first labelled PR, #227).
 name: auto-merge
 
 on:
@@ -23,6 +26,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  checks: read
   actions: write
 
 concurrency:
