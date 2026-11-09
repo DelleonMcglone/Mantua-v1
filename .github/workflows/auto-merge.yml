@@ -5,7 +5,7 @@
 # "merge once CI is green" has to live here. When CI or Browser E2E
 # finishes for a pull request that carries the `automerge` label, this job
 # checks that every required check run on that commit succeeded and, if so,
-# squash-merges the PR (the repository deletes the branch on merge).
+# squash-merges the PR and deletes its branch.
 #
 # A merge made with GITHUB_TOKEN does not trigger push workflows, so after
 # merging the job dispatches the main-branch workflows itself (CI, Browser
@@ -92,6 +92,15 @@ jobs:
             });
             core.notice(`Merged PR #${pr.number} (${sha}) after ${required.length} green checks.`);
             core.setOutput("merged", "true");
+
+            // delete_branch_on_merge did not fire for the token-made merge of
+            // PR #227, so delete the head branch here (same-repo PRs only).
+            try {
+              await github.rest.git.deleteRef({ owner, repo, ref: `heads/${pr.head.ref}` });
+              core.info(`Deleted branch ${pr.head.ref}.`);
+            } catch (err) {
+              core.warning(`Could not delete branch ${pr.head.ref}: ${err.message}`);
+            }
 
       - name: Run the main-branch workflows the token-made merge did not trigger
         if: steps.merge.outputs.merged == 'true' && steps.token.outputs.dispatch == 'true'
