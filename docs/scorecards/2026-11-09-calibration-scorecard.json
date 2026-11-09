@@ -1,0 +1,1931 @@
+{
+  "generatedAt": 1794229380025,
+  "totals": {
+    "records": 39,
+    "views": 39,
+    "scoreable": 38,
+    "pending": 0,
+    "voided": 0,
+    "afterKickoff": 1,
+    "closingCapturedAfterKickoff": 0,
+    "shadowRows": 29,
+    "checkpointRows": 28
+  },
+  "all": {
+    "n": 38,
+    "agent": {
+      "n": 38,
+      "brier": 0.1905888439473684,
+      "logLoss": 0.5701643760821273
+    },
+    "reference": {
+      "n": 38,
+      "brier": 0.14870723947368422,
+      "logLoss": 0.47452145482599417
+    },
+    "calibrationErrorBps": 1764,
+    "bins": [
+      {
+        "fromBps": 0,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 1000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 2000,
+        "count": 1,
+        "meanPredictedBps": 2667,
+        "hitRateBps": 0
+      },
+      {
+        "fromBps": 3000,
+        "count": 10,
+        "meanPredictedBps": 3710,
+        "hitRateBps": 2000
+      },
+      {
+        "fromBps": 4000,
+        "count": 8,
+        "meanPredictedBps": 4730,
+        "hitRateBps": 5000
+      },
+      {
+        "fromBps": 5000,
+        "count": 10,
+        "meanPredictedBps": 5478,
+        "hitRateBps": 7000
+      },
+      {
+        "fromBps": 6000,
+        "count": 7,
+        "meanPredictedBps": 6534,
+        "hitRateBps": 10000
+      },
+      {
+        "fromBps": 7000,
+        "count": 2,
+        "meanPredictedBps": 7183,
+        "hitRateBps": 10000
+      },
+      {
+        "fromBps": 8000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 9000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      }
+    ],
+    "closingLineValue": {
+      "n": 12,
+      "towardAgent": 7,
+      "awayFromAgent": 5,
+      "meanMoveTowardAgentBps": 26
+    }
+  },
+  "tradesOnly": {
+    "n": 0,
+    "agent": {
+      "n": 0,
+      "brier": null,
+      "logLoss": null
+    },
+    "reference": {
+      "n": 0,
+      "brier": null,
+      "logLoss": null
+    },
+    "calibrationErrorBps": null,
+    "bins": [
+      {
+        "fromBps": 0,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 1000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 2000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 3000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 4000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 5000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 6000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 7000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 8000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 9000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      }
+    ],
+    "closingLineValue": {
+      "n": 0,
+      "towardAgent": 0,
+      "awayFromAgent": 0,
+      "meanMoveTowardAgentBps": null
+    }
+  },
+  "proposed": {
+    "n": 0,
+    "agent": {
+      "n": 0,
+      "brier": null,
+      "logLoss": null
+    },
+    "reference": {
+      "n": 0,
+      "brier": null,
+      "logLoss": null
+    },
+    "calibrationErrorBps": null,
+    "bins": [
+      {
+        "fromBps": 0,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 1000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 2000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 3000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 4000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 5000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 6000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 7000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 8000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 9000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      }
+    ],
+    "closingLineValue": {
+      "n": 0,
+      "towardAgent": 0,
+      "awayFromAgent": 0,
+      "meanMoveTowardAgentBps": null
+    }
+  },
+  "notProposed": {
+    "n": 38,
+    "agent": {
+      "n": 38,
+      "brier": 0.1905888439473684,
+      "logLoss": 0.5701643760821273
+    },
+    "reference": {
+      "n": 38,
+      "brier": 0.14870723947368422,
+      "logLoss": 0.47452145482599417
+    },
+    "calibrationErrorBps": 1764,
+    "bins": [
+      {
+        "fromBps": 0,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 1000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 2000,
+        "count": 1,
+        "meanPredictedBps": 2667,
+        "hitRateBps": 0
+      },
+      {
+        "fromBps": 3000,
+        "count": 10,
+        "meanPredictedBps": 3710,
+        "hitRateBps": 2000
+      },
+      {
+        "fromBps": 4000,
+        "count": 8,
+        "meanPredictedBps": 4730,
+        "hitRateBps": 5000
+      },
+      {
+        "fromBps": 5000,
+        "count": 10,
+        "meanPredictedBps": 5478,
+        "hitRateBps": 7000
+      },
+      {
+        "fromBps": 6000,
+        "count": 7,
+        "meanPredictedBps": 6534,
+        "hitRateBps": 10000
+      },
+      {
+        "fromBps": 7000,
+        "count": 2,
+        "meanPredictedBps": 7183,
+        "hitRateBps": 10000
+      },
+      {
+        "fromBps": 8000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      },
+      {
+        "fromBps": 9000,
+        "count": 0,
+        "meanPredictedBps": null,
+        "hitRateBps": null
+      }
+    ],
+    "closingLineValue": {
+      "n": 12,
+      "towardAgent": 7,
+      "awayFromAgent": 5,
+      "meanMoveTowardAgentBps": 26
+    }
+  },
+  "byLeague": {
+    "nfl": {
+      "n": 38,
+      "agent": {
+        "n": 38,
+        "brier": 0.1905888439473684,
+        "logLoss": 0.5701643760821273
+      },
+      "reference": {
+        "n": 38,
+        "brier": 0.14870723947368422,
+        "logLoss": 0.47452145482599417
+      },
+      "calibrationErrorBps": 1764,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 1,
+          "meanPredictedBps": 2667,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 3000,
+          "count": 10,
+          "meanPredictedBps": 3710,
+          "hitRateBps": 2000
+        },
+        {
+          "fromBps": 4000,
+          "count": 8,
+          "meanPredictedBps": 4730,
+          "hitRateBps": 5000
+        },
+        {
+          "fromBps": 5000,
+          "count": 10,
+          "meanPredictedBps": 5478,
+          "hitRateBps": 7000
+        },
+        {
+          "fromBps": 6000,
+          "count": 7,
+          "meanPredictedBps": 6534,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 2,
+          "meanPredictedBps": 7183,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 12,
+        "towardAgent": 7,
+        "awayFromAgent": 5,
+        "meanMoveTowardAgentBps": 26
+      }
+    }
+  },
+  "byHorizon": {
+    "2-24h": {
+      "n": 11,
+      "agent": {
+        "n": 11,
+        "brier": 0.17142967090909092,
+        "logLoss": 0.5314378112663487
+      },
+      "reference": {
+        "n": 11,
+        "brier": 0.11729473818181814,
+        "logLoss": 0.40638534854096037
+      },
+      "calibrationErrorBps": 2590,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 2,
+          "meanPredictedBps": 3617,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 4000,
+          "count": 3,
+          "meanPredictedBps": 4639,
+          "hitRateBps": 6667
+        },
+        {
+          "fromBps": 5000,
+          "count": 2,
+          "meanPredictedBps": 5745,
+          "hitRateBps": 5000
+        },
+        {
+          "fromBps": 6000,
+          "count": 4,
+          "meanPredictedBps": 6579,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 6,
+        "towardAgent": 2,
+        "awayFromAgent": 4,
+        "meanMoveTowardAgentBps": -59
+      }
+    },
+    "24-72h": {
+      "n": 1,
+      "agent": {
+        "n": 1,
+        "brier": 0.14077504,
+        "logLoss": 0.47032368045666084
+      },
+      "reference": {
+        "n": 1,
+        "brier": 0.15697444,
+        "logLoss": 0.5045122617093987
+      },
+      "calibrationErrorBps": 3752,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 1,
+          "meanPredictedBps": 3752,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 4000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 5000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 6000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 7000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 0,
+        "towardAgent": 0,
+        "awayFromAgent": 0,
+        "meanMoveTowardAgentBps": null
+      }
+    },
+    "72h+": {
+      "n": 1,
+      "agent": {
+        "n": 1,
+        "brier": 0.25371369000000005,
+        "logLoss": 0.7005746963887419
+      },
+      "reference": {
+        "n": 1,
+        "brier": 0.028358559999999998,
+        "logLoss": 0.18440372299827917
+      },
+      "calibrationErrorBps": 5037,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 4000,
+          "count": 1,
+          "meanPredictedBps": 4963,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 5000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 6000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 7000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 1,
+        "towardAgent": 1,
+        "awayFromAgent": 0,
+        "meanMoveTowardAgentBps": 358
+      }
+    },
+    "<2h": {
+      "n": 25,
+      "agent": {
+        "n": 25,
+        "brier": 0.19848643839999996,
+        "logLoss": 0.5859812796138241
+      },
+      "reference": {
+        "n": 25,
+        "brier": 0.1670119992,
+        "logLoss": 0.5149064185891814
+      },
+      "calibrationErrorBps": 2026,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 1,
+          "meanPredictedBps": 2667,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 3000,
+          "count": 7,
+          "meanPredictedBps": 3731,
+          "hitRateBps": 2857
+        },
+        {
+          "fromBps": 4000,
+          "count": 4,
+          "meanPredictedBps": 4740,
+          "hitRateBps": 2500
+        },
+        {
+          "fromBps": 5000,
+          "count": 8,
+          "meanPredictedBps": 5412,
+          "hitRateBps": 7500
+        },
+        {
+          "fromBps": 6000,
+          "count": 3,
+          "meanPredictedBps": 6474,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 2,
+          "meanPredictedBps": 7183,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 5,
+        "towardAgent": 4,
+        "awayFromAgent": 1,
+        "meanMoveTowardAgentBps": 62
+      }
+    }
+  },
+  "byLiquidity": {
+    "no_market": {
+      "n": 38,
+      "agent": {
+        "n": 38,
+        "brier": 0.1905888439473684,
+        "logLoss": 0.5701643760821273
+      },
+      "reference": {
+        "n": 38,
+        "brier": 0.14870723947368422,
+        "logLoss": 0.47452145482599417
+      },
+      "calibrationErrorBps": 1764,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 1,
+          "meanPredictedBps": 2667,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 3000,
+          "count": 10,
+          "meanPredictedBps": 3710,
+          "hitRateBps": 2000
+        },
+        {
+          "fromBps": 4000,
+          "count": 8,
+          "meanPredictedBps": 4730,
+          "hitRateBps": 5000
+        },
+        {
+          "fromBps": 5000,
+          "count": 10,
+          "meanPredictedBps": 5478,
+          "hitRateBps": 7000
+        },
+        {
+          "fromBps": 6000,
+          "count": 7,
+          "meanPredictedBps": 6534,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 2,
+          "meanPredictedBps": 7183,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 12,
+        "towardAgent": 7,
+        "awayFromAgent": 5,
+        "meanMoveTowardAgentBps": 26
+      }
+    }
+  },
+  "byConfidence": {
+    "high": {
+      "n": 38,
+      "agent": {
+        "n": 38,
+        "brier": 0.1905888439473684,
+        "logLoss": 0.5701643760821273
+      },
+      "reference": {
+        "n": 38,
+        "brier": 0.14870723947368422,
+        "logLoss": 0.47452145482599417
+      },
+      "calibrationErrorBps": 1764,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 1,
+          "meanPredictedBps": 2667,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 3000,
+          "count": 10,
+          "meanPredictedBps": 3710,
+          "hitRateBps": 2000
+        },
+        {
+          "fromBps": 4000,
+          "count": 8,
+          "meanPredictedBps": 4730,
+          "hitRateBps": 5000
+        },
+        {
+          "fromBps": 5000,
+          "count": 10,
+          "meanPredictedBps": 5478,
+          "hitRateBps": 7000
+        },
+        {
+          "fromBps": 6000,
+          "count": 7,
+          "meanPredictedBps": 6534,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 2,
+          "meanPredictedBps": 7183,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 12,
+        "towardAgent": 7,
+        "awayFromAgent": 5,
+        "meanMoveTowardAgentBps": 26
+      }
+    }
+  },
+  "byModelVersion": {
+    "5a82ce5072185ae1": {
+      "n": 1,
+      "agent": {
+        "n": 1,
+        "brier": 0.23843688999999996,
+        "logLoss": 0.6700167631710908
+      },
+      "reference": {
+        "n": 1,
+        "brier": 0.14250624999999997,
+        "logLoss": 0.47401165064327433
+      },
+      "calibrationErrorBps": 4883,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 4000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 5000,
+          "count": 1,
+          "meanPredictedBps": 5117,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 6000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 7000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 0,
+        "towardAgent": 0,
+        "awayFromAgent": 0,
+        "meanMoveTowardAgentBps": null
+      }
+    },
+    "655d5ecf0fe825ed": {
+      "n": 5,
+      "agent": {
+        "n": 5,
+        "brier": 0.19250418200000002,
+        "logLoss": 0.5746022025132662
+      },
+      "reference": {
+        "n": 5,
+        "brier": 0.136002358,
+        "logLoss": 0.44369638422142943
+      },
+      "calibrationErrorBps": 4300,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 1,
+          "meanPredictedBps": 3783,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 4000,
+          "count": 1,
+          "meanPredictedBps": 4913,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 5000,
+          "count": 1,
+          "meanPredictedBps": 5600,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 6000,
+          "count": 2,
+          "meanPredictedBps": 6486,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 3,
+        "towardAgent": 1,
+        "awayFromAgent": 2,
+        "meanMoveTowardAgentBps": -40
+      }
+    },
+    "6c00e4e7546e1923": {
+      "n": 2,
+      "agent": {
+        "n": 2,
+        "brier": 0.189605965,
+        "logLoss": 0.5701702218138758
+      },
+      "reference": {
+        "n": 2,
+        "brier": 0.149740345,
+        "logLoss": 0.4892619561763365
+      },
+      "calibrationErrorBps": 4318,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 1,
+          "meanPredictedBps": 3752,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 4000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 5000,
+          "count": 1,
+          "meanPredictedBps": 5117,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 6000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 7000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 0,
+        "towardAgent": 0,
+        "awayFromAgent": 0,
+        "meanMoveTowardAgentBps": null
+      }
+    },
+    "ca649318f9bb86c2": {
+      "n": 14,
+      "agent": {
+        "n": 14,
+        "brier": 0.1847514771428571,
+        "logLoss": 0.5575804398929438
+      },
+      "reference": {
+        "n": 14,
+        "brier": 0.11878370785714286,
+        "logLoss": 0.41354863172327977
+      },
+      "calibrationErrorBps": 1907,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 1,
+          "meanPredictedBps": 2667,
+          "hitRateBps": 0
+        },
+        {
+          "fromBps": 3000,
+          "count": 4,
+          "meanPredictedBps": 3724,
+          "hitRateBps": 2500
+        },
+        {
+          "fromBps": 4000,
+          "count": 3,
+          "meanPredictedBps": 4848,
+          "hitRateBps": 3333
+        },
+        {
+          "fromBps": 5000,
+          "count": 2,
+          "meanPredictedBps": 5482,
+          "hitRateBps": 5000
+        },
+        {
+          "fromBps": 6000,
+          "count": 3,
+          "meanPredictedBps": 6451,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 1,
+          "meanPredictedBps": 7025,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 5,
+        "towardAgent": 2,
+        "awayFromAgent": 3,
+        "meanMoveTowardAgentBps": -29
+      }
+    },
+    "f967c5d9cb60fa92": {
+      "n": 16,
+      "agent": {
+        "n": 16,
+        "brier": 0.19223035375,
+        "logLoss": 0.5735469945784032
+      },
+      "reference": {
+        "n": 16,
+        "brier": 0.17911902875,
+        "logLoss": 0.535694809697423
+      },
+      "calibrationErrorBps": 1722,
+      "bins": [
+        {
+          "fromBps": 0,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 1000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 2000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 3000,
+          "count": 4,
+          "meanPredictedBps": 3668,
+          "hitRateBps": 2500
+        },
+        {
+          "fromBps": 4000,
+          "count": 4,
+          "meanPredictedBps": 4596,
+          "hitRateBps": 5000
+        },
+        {
+          "fromBps": 5000,
+          "count": 5,
+          "meanPredictedBps": 5597,
+          "hitRateBps": 8000
+        },
+        {
+          "fromBps": 6000,
+          "count": 2,
+          "meanPredictedBps": 6706,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 7000,
+          "count": 1,
+          "meanPredictedBps": 7340,
+          "hitRateBps": 10000
+        },
+        {
+          "fromBps": 8000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        },
+        {
+          "fromBps": 9000,
+          "count": 0,
+          "meanPredictedBps": null,
+          "hitRateBps": null
+        }
+      ],
+      "closingLineValue": {
+        "n": 4,
+        "towardAgent": 4,
+        "awayFromAgent": 0,
+        "meanMoveTowardAgentBps": 144
+      }
+    }
+  },
+  "homeGap": {
+    "games": 27,
+    "gamesWithBook": 27,
+    "meanGapBps": -659,
+    "medianGapBps": -975,
+    "shareBelowBook": 0.7037037037037037,
+    "agentBrier": 0.19135615074074078,
+    "bookBrier": 0.15202874259259255,
+    "pairedBrierDiff": 0.03932740814814815,
+    "pairedBrierCi95": [-0.003690141410992505, 0.08234495770728881],
+    "agentPicks": {
+      "picks": 26,
+      "correct": 20,
+      "passes": 1
+    },
+    "bookPicks": {
+      "picks": 27,
+      "correct": 22,
+      "passes": 0
+    },
+    "homeFavourite": {
+      "games": 18,
+      "agentHitRate": 0.6666666666666666,
+      "bookHitRate": 0.7777777777777778
+    },
+    "byDate": [
+      {
+        "date": "2026-10-30",
+        "games": 1,
+        "meanGapBps": -1108,
+        "agentBrier": 0.23843688999999996,
+        "bookBrier": 0.14250624999999997
+      },
+      {
+        "date": "2026-11-01",
+        "games": 11,
+        "meanGapBps": -689,
+        "agentBrier": 0.20590963454545455,
+        "bookBrier": 0.17986517999999999
+      },
+      {
+        "date": "2026-11-02",
+        "games": 1,
+        "meanGapBps": -1113,
+        "agentBrier": 0.16900321000000001,
+        "bookBrier": 0.08988003999999997
+      },
+      {
+        "date": "2026-11-03",
+        "games": 1,
+        "meanGapBps": -2371,
+        "agentBrier": 0.13446889,
+        "bookBrier": 0.36457444
+      },
+      {
+        "date": "2026-11-06",
+        "games": 1,
+        "meanGapBps": 1450,
+        "agentBrier": 0.11902499999999998,
+        "bookBrier": 0.04000000000000001
+      },
+      {
+        "date": "2026-11-08",
+        "games": 11,
+        "meanGapBps": -596,
+        "agentBrier": 0.1924849690909091,
+        "bookBrier": 0.12721984545454545
+      },
+      {
+        "date": "2026-11-09",
+        "games": 1,
+        "meanGapBps": -514,
+        "agentBrier": 0.12334143999999997,
+        "bookBrier": 0.08988003999999997
+      }
+    ]
+  },
+  "calibrationCandidates": {
+    "rows": [
+      {
+        "w": 0,
+        "train": {
+          "n": 13,
+          "brier": 0.17006948230769228,
+          "logLoss": 0.5219930032349368
+        },
+        "test": {
+          "n": 14,
+          "brier": 0.13527662714285715,
+          "logLoss": 0.44542762993380275
+        },
+        "all": {
+          "n": 27,
+          "brier": 0.15202874259259258,
+          "logLoss": 0.48229243930101534
+        }
+      },
+      {
+        "w": 0.1,
+        "train": {
+          "n": 13,
+          "brier": 0.1722420247027988,
+          "logLoss": 0.5271159724479654
+        },
+        "test": {
+          "n": 14,
+          "brier": 0.13667298161410288,
+          "logLoss": 0.45037375376556826
+        },
+        "all": {
+          "n": 27,
+          "brier": 0.15379881717532684,
+          "logLoss": 0.48732371090894455
+        }
+      },
+      {
+        "w": 0.2,
+        "train": {
+          "n": 13,
+          "brier": 0.1746989675425698,
+          "logLoss": 0.5328159917551744
+        },
+        "test": {
+          "n": 14,
+          "brier": 0.13865474262431987,
+          "logLoss": 0.4563398123983074
+        },
+        "all": {
+          "n": 27,
+          "brier": 0.1560093694368106,
+          "logLoss": 0.4931616765330952
+        }
+      },
+      {
+        "w": 0.3,
+        "train": {
+          "n": 13,
+          "brier": 0.177451074321832,
+          "logLoss": 0.5391073633445342
+        },
+        "test": {
+          "n": 14,
+          "brier": 0.14125800756159865,
+          "logLoss": 0.4633581235435655
+        },
+        "all": {
+          "n": 27,
+          "brier": 0.158684298964674,
+          "logLoss": 0.49982997974403187
+        }
+      },
+      {
+        "w": 0.5,
+        "train": {
+          "n": 13,
+          "brier": 0.18387699380460198,
+          "logLoss": 0.5535175081866732
+        },
+        "test": {
+          "n": 14,
+          "brier": 0.14843845911966572,
+          "logLoss": 0.4806642732530258
+        },
+        "all": {
+          "n": 27,
+          "brier": 0.16550145730130164,
+          "logLoss": 0.5157417567395968
+        }
+      },
+      {
+        "w": 1,
+        "train": {
+          "n": 13,
+          "brier": 0.20557277538461538,
+          "logLoss": 0.6007270665977239
+        },
+        "test": {
+          "n": 14,
+          "brier": 0.1781549992857143,
+          "logLoss": 0.5438606269710334
+        },
+        "all": {
+          "n": 27,
+          "brier": 0.19135615074074078,
+          "logLoss": 0.5712407645690696
+        }
+      }
+    ],
+    "splitAt": 1793668500000,
+    "nTrain": 13,
+    "nTest": 14,
+    "recommendedW": 0,
+    "recommendationNote": "market (w = 0): test set has 14 pairs, fewer than 30 — no weight can be justified yet"
+  },
+  "clv": {
+    "all": {
+      "n": 23,
+      "meanClvBps": 14,
+      "medianClvBps": 0,
+      "sharePositive": 0.30434782608695654,
+      "winRate": 0.2608695652173913
+    },
+    "executable": {
+      "n": 0,
+      "meanClvBps": null,
+      "medianClvBps": null,
+      "sharePositive": null,
+      "winRate": null
+    },
+    "referenceOnly": {
+      "n": 23,
+      "meanClvBps": 14,
+      "medianClvBps": 0,
+      "sharePositive": 0.30434782608695654,
+      "winRate": 0.2608695652173913
+    },
+    "skipped": {
+      "noReference": 0,
+      "noClosing": 15,
+      "noSelection": 0
+    }
+  },
+  "tradeSimulation": {
+    "assumptions": {
+      "stakeUsdc": 25,
+      "feeRateBps": 70,
+      "edgeThresholdBps": 500,
+      "fillModel": "constant-product-full-range-v1",
+      "minLiquidityUsdc": 500
+    },
+    "disclaimer": "Historical simulation at the pool prices the ledger recorded; flat stake; the hook's ceiling fee on the gross input and a full-range constant-product fill at the recorded depth; the other side priced as the complement of this market's pool; no trade here was executed and nothing implies a future return.",
+    "candidates": 39,
+    "skipped": {
+      "noPoolQuote": 38,
+      "thinOrUnknownDepth": 0,
+      "noEdge": 0,
+      "unsettled": 0
+    },
+    "trades": 0,
+    "decided": 0,
+    "wins": 0,
+    "stakedUsdc": 0,
+    "pnlUsdc": 0,
+    "roi": null,
+    "maxDrawdownUsdc": 0,
+    "meanEdgeBps": null
+  },
+  "shadow": [
+    {
+      "modelVersion": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1",
+      "rows": 29,
+      "settled": 28,
+      "paired": 14,
+      "byCheckpoint": {
+        "t24": 15,
+        "t1": 14
+      },
+      "shadow": {
+        "n": 14,
+        "brier": 0.1292233742857143,
+        "logLoss": 0.4318679770833044
+      },
+      "legacy": {
+        "n": 14,
+        "brier": 0.17934761,
+        "logLoss": 0.5463977702331816
+      },
+      "book": {
+        "n": 14,
+        "brier": 0.1217407192857143,
+        "logLoss": 0.41857963711387164
+      },
+      "pairedBrierDiff": -0.050124235714285696,
+      "pairedBrierCi95": [-0.09344066499999996, -0.005698714285714279],
+      "favouriteBands": [
+        {
+          "band": "0–35%",
+          "n": 5,
+          "won": 0,
+          "book": 0.30022,
+          "shadow": 0.3403,
+          "legacy": 0.4096
+        },
+        {
+          "band": "35–45%",
+          "n": 3,
+          "won": 0,
+          "book": 0.40586666666666665,
+          "shadow": 0.34673333333333334,
+          "legacy": 0.3421
+        },
+        {
+          "band": "55–65%",
+          "n": 2,
+          "won": 0.5,
+          "book": 0.6267,
+          "shadow": 0.5574,
+          "legacy": 0.46940000000000004
+        },
+        {
+          "band": "65–75%",
+          "n": 1,
+          "won": 1,
+          "book": 0.7002,
+          "shadow": 0.73,
+          "legacy": 0.6488
+        },
+        {
+          "band": "75–100%",
+          "n": 3,
+          "won": 1,
+          "book": 0.7895333333333333,
+          "shadow": 0.8083666666666667,
+          "legacy": 0.6140333333333333
+        }
+      ],
+      "subgroups": [
+        {
+          "name": "home favourite (book > 50%)",
+          "n": 6,
+          "shadowBrier": 0.13907936499999998,
+          "legacyBrier": 0.215634285
+        },
+        {
+          "name": "home underdog (book < 50%)",
+          "n": 8,
+          "shadowBrier": 0.12183138125,
+          "legacyBrier": 0.15213260374999998
+        }
+      ],
+      "disagreement": [
+        {
+          "band": "0–5 pts",
+          "n": 8,
+          "shadowSideWon": 6,
+          "shadowBrier": 0.116204735,
+          "closingBrier": 0.11989475375000001
+        },
+        {
+          "band": "5–10 pts",
+          "n": 3,
+          "shadowSideWon": 1,
+          "shadowBrier": 0.14360967000000002,
+          "closingBrier": 0.12467207000000001
+        },
+        {
+          "band": "10–20 pts",
+          "n": 3,
+          "shadowSideWon": 1,
+          "shadowBrier": 0.14955345,
+          "closingBrier": 0.10799513666666667
+        }
+      ],
+      "promotion": {
+        "version": "2026-11-05.1",
+        "allMet": false,
+        "promotable": false,
+        "look": {
+          "name": "collecting",
+          "minPairedGames": 0,
+          "decides": false
+        },
+        "criteria": [
+          {
+            "name": "paired settled games",
+            "required": "≥ 120 (first look, checkpoint); ≥ 260 (second look, decides)",
+            "observed": "14",
+            "met": false
+          },
+          {
+            "name": "Brier improvement (legacy − shadow)",
+            "required": "≥ 0.005",
+            "observed": "0.0501",
+            "met": true
+          },
+          {
+            "name": "95% interval of paired difference excludes zero",
+            "required": "yes",
+            "observed": "[-0.0934, -0.0057]",
+            "met": true
+          },
+          {
+            "name": "log loss no worse",
+            "required": "shadow − legacy ≤ 0",
+            "observed": "-0.1145",
+            "met": true
+          },
+          {
+            "name": "no subgroup worse than legacy",
+            "required": "max regression ≤ 0.01 (n ≥ 20)",
+            "observed": "no subgroup large enough",
+            "met": null
+          },
+          {
+            "name": "calibration error no worse",
+            "required": "shadow ≤ legacy",
+            "observed": "26.4 vs 25.0 pts",
+            "met": false
+          }
+        ]
+      },
+      "alignmentVersion": "2026-11-04.1",
+      "alignment": [
+        {
+          "checkpoint": "t1",
+          "pairs": 14,
+          "aligned": 14,
+          "windowHours": 2,
+          "medianGapHours": 0,
+          "p90GapHours": 0
+        }
+      ],
+      "pairedAligned": 14,
+      "promotionAligned": {
+        "version": "2026-11-05.1",
+        "allMet": false,
+        "promotable": false,
+        "look": {
+          "name": "collecting",
+          "minPairedGames": 0,
+          "decides": false
+        },
+        "criteria": [
+          {
+            "name": "paired settled games",
+            "required": "≥ 120 (first look, checkpoint); ≥ 260 (second look, decides)",
+            "observed": "14",
+            "met": false
+          },
+          {
+            "name": "Brier improvement (legacy − shadow)",
+            "required": "≥ 0.005",
+            "observed": "0.0501",
+            "met": true
+          },
+          {
+            "name": "95% interval of paired difference excludes zero",
+            "required": "yes",
+            "observed": "[-0.0934, -0.0057]",
+            "met": true
+          },
+          {
+            "name": "log loss no worse",
+            "required": "shadow − legacy ≤ 0",
+            "observed": "-0.1145",
+            "met": true
+          },
+          {
+            "name": "no subgroup worse than legacy",
+            "required": "max regression ≤ 0.01 (n ≥ 20)",
+            "observed": "no subgroup large enough",
+            "met": null
+          },
+          {
+            "name": "calibration error no worse",
+            "required": "shadow ≤ legacy",
+            "observed": "26.4 vs 25.0 pts",
+            "met": false
+          }
+        ]
+      }
+    }
+  ],
+  "hitl": {
+    "proposals": 0,
+    "approved": 0,
+    "rejected": 0,
+    "unfilled": 0,
+    "pending": 0,
+    "approvalRate": null,
+    "medianTimeToApproveMs": null,
+    "medianTimeToRejectMs": null
+  },
+  "readiness": {
+    "rulesVersion": "2026-10-24.1",
+    "passing": false,
+    "rules": [
+      {
+        "rule": "at least 30 settled forecasts in every probability band used",
+        "passing": false,
+        "detail": "6 of 6 bands short: 20–30% (1), 30–40% (10), 40–50% (8), 50–60% (10), 60–70% (7), 70–80% (2)"
+      },
+      {
+        "rule": "at least 100 settled forecasts per league",
+        "passing": false,
+        "detail": "nfl: 38"
+      },
+      {
+        "rule": "calibration error at most 7 points in every full band",
+        "passing": false,
+        "detail": "no band has enough data"
+      },
+      {
+        "rule": "agent Brier score beats the reference price on the same records",
+        "passing": false,
+        "detail": "agent 0.1906 vs reference 0.1487 over 38"
+      }
+    ],
+    "nextCapUsdc": null
+  },
+  "confidence": {
+    "version": "2026-11-07.1",
+    "n": 38,
+    "nWithReference": 38,
+    "extremity": {
+      "modelMeanAbs": 0.09809736842105264,
+      "referenceMeanAbs": 0.1789947368421052,
+      "diff": -0.08089736842105265,
+      "diffCi95": [-0.11127631578947367, -0.05129473684210528],
+      "shareModelNearer50": 0.7894736842105263
+    },
+    "marketSlope": {
+      "slope": 0.4468849659097462,
+      "intercept": -0.15122505164148087,
+      "n": 38
+    },
+    "outcomeSlope": {
+      "model": {
+        "intercept": 0.45188173726726905,
+        "slope": 3.7823460059120455,
+        "ci95": [2.2384042892252984, 9.063150688684948]
+      },
+      "reference": {
+        "intercept": -0.9995388395181284,
+        "slope": 3.459641897972972
+      }
+    },
+    "temperature": {
+      "rows": [
+        {
+          "tau": 0.75,
+          "train": 0.20533996303320898,
+          "test": 0.1989623245530517,
+          "all": 0.2021511437931303
+        },
+        {
+          "tau": 1,
+          "train": 0.19438602526315787,
+          "test": 0.18679166263157895,
+          "all": 0.19058884394736839
+        },
+        {
+          "tau": 1.25,
+          "train": 0.18529078840296007,
+          "test": 0.17692076203294071,
+          "all": 0.18110577521795052
+        },
+        {
+          "tau": 1.5,
+          "train": 0.17788797468120526,
+          "test": 0.16914772620680318,
+          "all": 0.17351785044400425
+        },
+        {
+          "tau": 2,
+          "train": 0.16736936266424463,
+          "test": 0.15891690938077696,
+          "all": 0.1631431360225108
+        },
+        {
+          "tau": 2.5,
+          "train": 0.1612515371919725,
+          "test": 0.15412087910664488,
+          "all": 0.15768620814930867
+        },
+        {
+          "tau": 3,
+          "train": 0.158161480609845,
+          "test": 0.1530187400023656,
+          "all": 0.15559011030610534
+        }
+      ],
+      "nTrain": 19,
+      "nTest": 19,
+      "splitAt": 1794158865720,
+      "recommendedTau": 1,
+      "note": "τ = 1 (as is): test set has 19 views, fewer than 30 — no temperature can be justified yet"
+    },
+    "reading": "on 38 views with a book line the model sits 8.1 points nearer 50% than the book on average (nearer on 79% of them); its log-odds move 0.45× the market's; the outcome slope is 3.78 (1 = calibrated, above 1 = underconfident) with a 95% interval of [2.24, 9.06]. τ = 1 (as is): test set has 19 views, fewer than 30 — no temperature can be justified yet."
+  },
+  "coverage": {
+    "version": "2026-11-05.1",
+    "resolvedGames": 151,
+    "legacyPregameView": 27,
+    "legacyPregameViewWithBook": 27,
+    "shadowT24": 14,
+    "shadowT1": 14,
+    "checkpointT24": 13,
+    "checkpointT1": 14,
+    "scheduledPairs": 14,
+    "settledInLedger": 28,
+    "noForecastAtAll": 123,
+    "firstGameAt": "2026-09-10T00:20:00.000Z",
+    "lastGameAt": "2026-11-09T01:20:00.000Z"
+  }
+}
