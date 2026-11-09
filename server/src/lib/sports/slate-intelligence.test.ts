@@ -148,7 +148,7 @@ describe("buildSlateIntelligence", () => {
     assert.ok(!s.overview.some((r) => r.providerEventId === "live"));
     assert.ok(!s.overview.some((r) => r.providerEventId === "done"));
     assert.equal(s.live[0]?.score, "Bengals 34 – Falcons 17");
-    assert.match(s.live[0]?.note ?? "", /not compared with a pregame book line/);
+    assert.match(s.live[0]?.note ?? "", /live vs live/);
     assert.equal(s.completed[0]?.status, "final");
   });
 
@@ -307,8 +307,29 @@ describe("kickoff window and Polymarket column (Task 111)", async () => {
     const row = live.overview[0];
     assert.ok(row.polymarket);
     assert.equal(row.polymarket.gapPoints, null);
-    assert.match(row.polymarket.note ?? "", /in-play price/);
-    assert.match(live.bottomLine, /1 already in play there, shown but not compared/);
+    assert.match(row.polymarket.note ?? "", /not synchronized/);
+    assert.match(live.bottomLine, /1 in play there: shown, not synchronized/);
+
+    // Task 113 — like with like: once Mantua's feed is live too, the live row
+    // compares Mantua's in-play estimate with the venue's in-play price.
+    const inPlay = buildSlateIntelligence(
+      [
+        {
+          event: event({ status: "in_progress", startsAt: new Date(NOW - 3_600_000) }),
+          analysis: analysis({}),
+          polymarket: { ...poly, live: true },
+        },
+      ],
+      { league: "nfl", nowMs: NOW, dataAsOf: null, polymarket: { requested: true, note: null } },
+    );
+    assert.equal(inPlay.overview.length, 0, "live games stay out of the pregame table");
+    const liveRow = inPlay.live[0];
+    assert.ok(liveRow.polymarket);
+    assert.equal(liveRow.mantuaHomeBps, 4910);
+    assert.equal(liveRow.polymarket.bps, 9150);
+    assert.equal(liveRow.polymarket.gapPoints, -42.4, "Mantua live 49.1 − Polymarket live 91.5");
+    assert.match(liveRow.polymarket.note ?? "", /^Live vs live/);
+    assert.match(inPlay.bottomLine, /1 compared live against Mantua's in-play estimate/);
   });
 
   it("without the flag the rows carry no Polymarket field and the header says null", () => {

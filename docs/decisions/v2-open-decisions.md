@@ -2057,3 +2057,33 @@ estimator, the forecast ledger and real-trade execution do not change.
 **Consequence.** Roadmap D-011 under Phase 11. "Research further" now has
 a button and a result; the only remaining gap a reader can hit is a paid
 source they decline, and the card says so.
+
+## D-149 — Venue prices compare like with like (pregame with pregame, in play with in play, never across states); merge-when-green runs as a repository workflow on the `automerge` label (2026-11-08)
+
+**Context.** Task 112 showed in-play Polymarket and Kalshi prices but
+never compared them, reading spec §6.1 ("never compare pregame and
+in-play as synchronized") as "never compare in play". The owner asked to
+make them comparable. Separately, GitHub auto-merge and branch protection
+are unavailable on this private repository's plan, so "merge when CI is
+green" could not be delegated to GitHub.
+
+**Decision (owner, Task 113).** (1) A venue price is compared only with a
+counterpart in the same game state: pregame venue ↔ pregame book line and
+pregame Mantua estimate; in-play venue ↔ Mantua's in-play estimate and the
+other venue's in-play price. Across states the gap is null and the note
+says "not synchronized". Kalshi carries no live flag: in play on Mantua's
+feed means in play there. The slate's live list, the brief's snapshot
+(`venueGaps`, `venueComparison`; `marketComparison` reads synchronized for
+live vs live) and the prices card (`venueGapPoints`) carry the gaps.
+(2) `.github/workflows/auto-merge.yml` squash-merges an open, non-draft,
+same-repository PR labelled `automerge` once `typecheck + lint + test`,
+`browser e2e (chromium)` and the mobile e2e check run have all succeeded
+on its head commit, then dispatches CI, Browser E2E and
+vercel-production-guard on main (a `GITHUB_TOKEN` merge triggers no push
+workflows); an `AUTOMERGE_TOKEN` secret makes the merge a user action and
+skips the dispatch. Delete-branch-on-merge is on. The standing "merge own
+PRs once CI is green" approval is now carried out by labelling the PR.
+
+**Consequence.** Roadmap D-012 under Phase 11. In-play games are no
+longer a dead column on the slate; the first labelled PR after this one
+lands tests the workflow end to end.

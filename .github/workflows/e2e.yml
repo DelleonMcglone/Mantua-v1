@@ -5,6 +5,8 @@ name: Browser E2E
 # every PR and on pushes to main, beside the unit CI.
 
 on:
+  # Task 113 — the auto-merge workflow re-runs this on main after a token-made merge.
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]

@@ -6,6 +6,7 @@ import {
   factorStateLabel,
   gapLabel,
   isResearchAssessment,
+  venueGapLine,
   type BriefFactor,
   type MatchupBrief,
 } from "./slate-card-core.ts";
@@ -118,6 +119,10 @@ export function MatchupBriefCard({
               { label: "Spread", value: brief.snapshot.spread },
               { label: "Total", value: brief.snapshot.total },
               { label: "Opening → current", value: brief.snapshot.lineMovement },
+              {
+                label: "Mantua − venues (same team)",
+                value: venueGapLine(brief.snapshot) ?? "—",
+              },
               { label: "Mantua pool", value: brief.snapshot.mantuaPool },
             ]}
           />

@@ -97,7 +97,7 @@ describe("matching venue games to Mantua events (Task 111 / 112)", () => {
 });
 
 describe("the prices-card row", () => {
-  it("a game live on Polymarket is shown but never compared with the pregame book line", () => {
+  it("a game live on Polymarket while Mantua's feed is pregame is shown but not synchronized", () => {
     const row = predictionMarketRowFor(event({}), { polymarket: poly, kalshi: null }, NOW);
     assert.ok(row);
     assert.equal(row.favorite, "Houston Texans", "the book's favourite, same team everywhere");
@@ -106,9 +106,44 @@ describe("the prices-card row", () => {
     assert.ok(row.polymarket);
     assert.equal(row.polymarket.bps, 9350);
     assert.equal(row.polymarket.gapVsBookPoints, null);
-    assert.match(row.polymarket.comparison, /^in play on the venue/);
+    assert.match(row.polymarket.comparison, /not synchronized$/);
+    assert.equal(row.venueComparison, "single");
+    assert.equal(row.venueGapPoints, null);
     assert.equal(row.kalshi, null);
     assert.equal(row.kickoffEastern, "Sun 2026-11-08 16:05 EST");
+  });
+
+  it("like with like (Task 113): in play on Mantua's feed, both venues compare live against live", () => {
+    const liveEvent = event({ status: "in_progress", startsAt: new Date(NOW - 3_600_000) });
+    const row = predictionMarketRowFor(liveEvent, { polymarket: poly, kalshi }, NOW);
+    assert.ok(row?.polymarket && row.kalshi);
+    assert.match(row.polymarket.comparison, /^live — compared with Mantua's in-play estimate/);
+    assert.match(
+      row.kalshi.comparison,
+      /^live — /,
+      "Kalshi carries no live flag: live on our feed is live there",
+    );
+    assert.equal(row.polymarket.gapVsBookPoints, null, "never against the pregame line");
+    assert.equal(row.venueComparison, "live");
+    assert.equal(row.venueGapPoints, 65, "Polymarket 93.5 − Kalshi 28.5 for the same team");
+
+    const pregameBoth = predictionMarketRowFor(
+      event({}),
+      { polymarket: { ...poly, live: false }, kalshi },
+      NOW,
+    );
+    assert.ok(pregameBoth);
+    assert.equal(pregameBoth.venueComparison, "pregame");
+    assert.equal(pregameBoth.venueGapPoints, 65);
+
+    const mixed = predictionMarketRowFor(event({}), { polymarket: poly, kalshi }, NOW);
+    assert.ok(mixed);
+    assert.equal(
+      mixed.venueComparison,
+      "mixed",
+      "one venue in play, the other pregame: no venue gap",
+    );
+    assert.equal(mixed.venueGapPoints, null);
   });
 
   it("a pregame Kalshi match carries the gap venue − book and the spread and total lines", () => {

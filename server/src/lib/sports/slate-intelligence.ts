@@ -19,6 +19,7 @@ import type { EventRow } from "./agent-sports-tools.ts";
 import { easternMinutesOfDay, phaseOf, type GamePhase } from "./kickoff-context.ts";
 import {
   PREDICTION_MARKET_NOTES,
+  synchronized,
   VENUE_LABEL,
   venueQuoteFor,
   type Venue,
@@ -111,6 +112,12 @@ export interface LiveRow {
   score: string;
   status: string;
   note: string;
+  /** Task 113 — Mantua's in-play estimate for the home side, bps. */
+  mantuaHomeBps?: number | null;
+  /** Task 113 — the venues' in-play prices for the home side, compared
+   *  live against live (present only when the scan included the venue). */
+  polymarket?: SlateVenueQuote | null;
+  kalshi?: SlateVenueQuote | null;
 }
 
 export interface SlateIntelligence {
@@ -350,31 +357,38 @@ function rowFor(input: SlateGameInput, nowMs: number): SlateRow {
     dataQuality,
     ...(input.polymarket === undefined
       ? {}
-      : { polymarket: venueColumn(input.polymarket, favoriteSide, mantuaBps, pregame) }),
+      : { polymarket: venueColumn(input.polymarket, favoriteSide, mantuaBps, phase) }),
     ...(input.kalshi === undefined
       ? {}
-      : { kalshi: venueColumn(input.kalshi, favoriteSide, mantuaBps, pregame) }),
+      : { kalshi: venueColumn(input.kalshi, favoriteSide, mantuaBps, phase) }),
   };
 }
 
-/** Same team as the favourite; no gap while either side is in play (§6.1). */
-function venueColumn(
+/**
+ * Same team as the favourite, like with like (Task 113): a pregame venue
+ * price against Mantua's pregame estimate; an in-play venue price against
+ * Mantua's in-play estimate; nothing across states.
+ */
+export function venueColumn(
   g: VenueGame | null,
-  favoriteSide: "home" | "away",
+  side: "home" | "away",
   mantuaBps: number,
-  pregame: boolean,
+  phase: GamePhase,
 ): SlateVenueQuote | null {
   if (!g) return null;
-  const q = venueQuoteFor(g, favoriteSide);
-  const comparable = pregame && !g.live;
+  const q = venueQuoteFor(g, side);
+  const sync = synchronized(g, phase);
   return {
     ...q,
-    gapPoints: comparable ? Math.round((mantuaBps - q.bps) / 10) / 10 : null,
-    note: comparable
-      ? null
-      : g.live
-        ? `${VENUE_LABEL[g.venue]} marks this game live: an in-play price, not compared with the pregame estimate.`
-        : "Game not pregame on Mantua's feed: no pregame comparison.",
+    gapPoints: sync === null ? null : Math.round((mantuaBps - q.bps) / 10) / 10,
+    note:
+      sync === "pregame"
+        ? null
+        : sync === "live"
+          ? `Live vs live: Mantua's in-play estimate against ${VENUE_LABEL[g.venue]}'s in-play price, both as of this scan; not a pregame comparison.`
+          : g.live
+            ? `${VENUE_LABEL[g.venue]} marks this game in play while Mantua's feed still says pregame: not synchronized, no gap.`
+            : "Game is over or postponed on Mantua's feed: no comparison.",
   };
 }
 
@@ -476,15 +490,24 @@ export function buildSlateIntelligence(
   const marketsOpen = rows.filter((r) => r.mantuaMarketOpen).length;
 
   const liveNote =
-    "Live game — in-play model probabilities are not compared with a pregame book line; a live comparison needs synchronized live prices.";
+    "Live game — Mantua's in-play estimate is compared only with in-play prices (Polymarket and Kalshi, live vs live), never with the pregame book line.";
   const live: LiveRow[] = liveRows.map((r) => {
-    const e = byId.get(r.providerEventId)?.event;
+    const g = byId.get(r.providerEventId);
+    const e = g?.event;
+    const a = g?.analysis ?? null;
     return {
       providerEventId: r.providerEventId,
       matchup: r.matchup,
       score: e ? scoreLine(e) : "score unavailable",
       status: "live",
       note: liveNote,
+      mantuaHomeBps: a?.mantuaHomeBps ?? null,
+      ...(g?.polymarket === undefined
+        ? {}
+        : { polymarket: a ? venueColumn(g.polymarket, "home", a.mantuaHomeBps, "live") : null }),
+      ...(g?.kalshi === undefined
+        ? {}
+        : { kalshi: a ? venueColumn(g.kalshi, "home", a.mantuaHomeBps, "live") : null }),
     };
   });
   const completed: LiveRow[] = [...finalRows, ...postponed].map((r) => {
@@ -596,9 +619,18 @@ export function buildSlateIntelligence(
     } else {
       const wideV = pregame.filter((r) => Math.abs(r[venue]?.gapPoints ?? 0) >= 10);
       const liveV = rows.filter((r) => r[venue]?.live).length;
+      const liveCompared = rows.filter(
+        (r) => r.phase === "live" && r[venue] && r[venue].gapPoints !== null,
+      ).length;
       sentences.push(
         `${name} prices matched for ${String(matched)} of ${String(rows.length)} games${
-          liveV ? ` (${String(liveV)} already in play there, shown but not compared)` : ""
+          liveV
+            ? ` (${String(liveV)} in play there: ${
+                liveCompared
+                  ? `${String(liveCompared)} compared live against Mantua's in-play estimate`
+                  : "shown, not synchronized with a pregame estimate"
+              })`
+            : ""
         }; Mantua differs from ${name} by ten points or more on ${String(wideV.length)} pregame ${
           wideV.length === 1 ? "game" : "games"
         } — again research priorities, not edges.`,

@@ -186,8 +186,10 @@ describe("prediction markets in the snapshot and the research plan (Task 112)", 
     );
     assert.equal(
       b.snapshot.moneyline,
-      "Polymarket: Chargers 6.5% · Kalshi: Chargers 71.5% — prediction-market prices for the same team, not a sportsbook moneyline",
+      "Polymarket: Chargers 6.5% (pregame, Mantua +42.6) · Kalshi: Chargers 71.5% (pregame, Mantua −22.4) — prediction-market prices for the same team, not a sportsbook moneyline",
     );
+    assert.deepEqual(b.snapshot.venueGaps, { polymarket: 42.6, kalshi: -22.4 });
+    assert.equal(b.snapshot.venueComparison, "pregame");
     assert.equal(
       b.snapshot.spread,
       "Polymarket: Texans −7.5 (52.0% to cover) · Kalshi: CHI −3.5 (58.5% to cover)",
@@ -196,6 +198,36 @@ describe("prediction markets in the snapshot and the research plan (Task 112)", 
       b.snapshot.total,
       "Polymarket: O/U 44.5 (over 50.5%) · Kalshi: O/U 47.5 (over 49.0%)",
     );
+  });
+
+  it("like with like (Task 113): a live venue price compares with the live estimate, never across states", () => {
+    const poly = parseGammaEvent(GAMMA_EVENT); // live: true
+    assert.ok(poly);
+    const live = brief(
+      input({
+        team: "Chargers",
+        opponent: "Texans",
+        gameStatus: "in_progress",
+        startsAt: new Date(NOW - 3_600_000),
+        venues: { polymarket: poly, kalshi: null, notes: {} },
+      }),
+    );
+    assert.equal(live.snapshot.venueComparison, "live vs live");
+    assert.deepEqual(live.snapshot.venueGaps, { polymarket: 42.6, kalshi: null });
+    assert.match(live.snapshot.moneyline, /in play, vs Mantua's live estimate, Mantua \+42\.6/);
+    assert.equal(live.confidence.marketComparison, "synchronized");
+
+    const crossed = brief(
+      input({
+        team: "Chargers",
+        opponent: "Texans",
+        venues: { polymarket: poly, kalshi: null, notes: {} },
+      }),
+    );
+    assert.equal(crossed.snapshot.venueComparison, "not synchronized");
+    assert.deepEqual(crossed.snapshot.venueGaps, { polymarket: null, kalshi: null });
+    assert.match(crossed.snapshot.moneyline, /not synchronized/);
+    assert.equal(crossed.confidence.marketComparison, "reference only");
   });
 
   it("without a venue match the lines say unavailable and name both venues", () => {
