@@ -69,6 +69,11 @@ export const paperPolicySchema = z
     maxStakePerTradeUsd: z.number().positive().max(HARD_DAILY_CAP_USD),
     /** Sum of the agent's simulated buys per UTC day, virtual USD. */
     dailyBudgetUsd: z.number().positive().max(HARD_DAILY_CAP_USD),
+    /** Task 114 (PT-010) — the agent may paper trade UNPROMPTED on a schedule.
+     *  Off by default: the loop needs an explicit opt-in. */
+    autoLoop: z.boolean(),
+    /** The stake of each unprompted paper trade, capped by maxStakePerTradeUsd. */
+    autoLoopStakeUsd: z.number().positive().max(HARD_DAILY_CAP_USD),
   })
   .strict();
 export type PaperPolicy = z.infer<typeof paperPolicySchema>;
@@ -77,6 +82,8 @@ export const DEFAULT_PAPER_POLICY: PaperPolicy = {
   enabled: true,
   maxStakePerTradeUsd: 25,
   dailyBudgetUsd: 100,
+  autoLoop: false,
+  autoLoopStakeUsd: 10,
 };
 
 export interface AgentPolicyView {

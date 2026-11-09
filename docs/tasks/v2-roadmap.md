@@ -1057,7 +1057,7 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 | 17 — Circle Agent Marketplace + Agent-Native Services       | 🟢 P2 | MP-001 … MP-011 | 🟡 (task 073; foundation #61 + services #62 + docs/ledger #63 + OpenAPI #66 landed; go-live counsel-gated) |
 | 18 — Institutional Custody                                  | 🟢 P2 | IC-001 … IC-003 | ✅ (task 074; operator sets `MANTUA_OPS_KEY`)                                                              |
 | 19 — Home Page Restructure                                  | 🔴 P0 | HP-001 … HP-009 | ✅ (task 075)                                                                                              |
-| 20 — Paper Trading & Agent Simulation (owner, 2026-11-07)   | 🟡 P1 | PT-001 … PT-010 | 🟡 (task 109, D-145; PT-010 scheduled agent paper loop open)                                               |
+| 20 — Paper Trading & Agent Simulation (owner, 2026-11-07)   | ✅ P1 | PT-001 … PT-010 | ✅ (tasks 109 and 114, D-145, D-150)                                                                       |
 
 ---
 
@@ -1082,7 +1082,7 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 | PT-007 | Profile: "Paper portfolio · simulated" section apart from real positions — capital, cash, equity, simulated realised/unrealised P&L, return, win rate, drawdown, open positions with Close (paper), settled results, disclaimer, two-step reset                                     | ✅     |
 | PT-008 | Agent policy `paper` block (on/off, per-trade, daily budget) written only through `PATCH /api/agent/policy`                                                                                                                                                                         | ✅     |
 | PT-009 | Agent tools `mantua_paper_trade` (thesis required, probability recorded, code-enforced limits, audited, never a money tool) and `mantua_get_paper_portfolio`; chat cards labelled simulated; prompt rules (research first, always say paper, never mix numbers, never auto-convert) | ✅     |
-| PT-010 | Scheduled, unprompted agent paper loop under a user-set virtual budget (milestone 4's second half) — waits on a sample of recorded theses to evaluate                                                                                                                               | ⬜     |
+| PT-010 | Scheduled, unprompted agent paper loop under a user-set virtual budget — shipped in task 114 (D-150): hourly tick, double opt-in (`paper.autoLoop` + an active paper portfolio), Paper-trade briefs only, one per game, thesis on every fill                                        | ✅     |
 
 ---
 

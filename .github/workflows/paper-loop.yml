@@ -1,0 +1,33 @@
+# Unprompted agent paper trading (Task 114 / PT-010).
+#
+# Hourly, the secret-guarded endpoint analyses the pregame slate once and,
+# for every user who opted in (Profile → Paper portfolio → "Let the agent
+# paper trade on its own") and has an active paper portfolio, places the
+# simulated buys whose brief says Paper trade, under that user's paper
+# limits. Simulated only: no USDC moves. Vercel Hobby allows only daily
+# cron schedules, so the cadence lives here.
+#
+# Requires the repo Actions secret CRON_SECRET to equal the production
+# CRON_SECRET in Vercel. Until it is set, runs fail with 401 (harmless).
+name: paper-loop
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: paper-loop
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Agent paper-trading tick
+        run: |
+          curl -sS -f -m 280 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            https://mantua.ai/api/cron/paper-loop

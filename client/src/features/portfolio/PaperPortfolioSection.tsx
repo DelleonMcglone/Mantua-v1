@@ -14,6 +14,7 @@ import {
   usePaperPortfolio,
   type PaperPositionWire,
 } from "./use-paper-portfolio.ts";
+import { PaperLoopSettings } from "./PaperLoopSettings.tsx";
 
 /**
  * Task 109 (D-145) — the paper portfolio on the profile page, rendered
@@ -179,6 +180,17 @@ export function PaperPortfolioSection() {
             )}
           </div>
         </>
+      )}
+      {view && (
+        <PaperLoopSettings
+          agentFillsToday={
+            view.fills.filter(
+              (f) =>
+                f.actor === "agent" &&
+                f.createdAt.slice(0, 10) === new Date().toISOString().slice(0, 10),
+            ).length
+          }
+        />
       )}
     </section>
   );

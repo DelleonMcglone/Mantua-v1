@@ -2087,3 +2087,28 @@ PRs once CI is green" approval is now carried out by labelling the PR.
 **Consequence.** Roadmap D-012 under Phase 11. In-play games are no
 longer a dead column on the slate; the first labelled PR after this one
 lands tests the workflow end to end.
+
+## D-150 — The agent paper trades unprompted only behind a double opt-in, only on Paper-trade briefs, one per game, inside the user's paper limits, with a thesis on every fill (2026-11-08)
+
+**Context.** Task 109 shipped paper trading and left PT-010 open: the
+agent trading paper on its own, so its judgement can be tracked without
+anyone asking it. The owner asked for it.
+
+**Decision (owner, Task 114).** (1) The loop acts only for a user who
+switched on `paper.autoLoop` (default off) and already has an active
+paper portfolio. (2) It acts only on matchups whose brief says Paper
+trade — a material, explainable disagreement on complete data with
+confidence above low — never on a bare gap, never on Research further or
+Audit forecast. (3) One position per game; the stake is
+`paper.autoLoopStakeUsd` capped by `maxStakePerTradeUsd`; the daily paper
+budget, the master `enabled` switch and a per-run cap of five each refuse
+with a reason. (4) Every fill records the brief's thesis and the agent's
+probability for the paper side; every attempt writes an `agent_paper_trade`
+audit row, success or refusal. (5) The tick runs hourly from Actions
+behind the cron secret; analyses feed the forecast ledger as scans.
+(6) Nothing touches USDC, the agent wallet or the real execution path;
+unprompted paper sells are out of scope (positions settle on the final).
+
+**Consequence.** Roadmap PT-010 closes; Phase 20 is complete. The paper
+ledger now carries the agent's unprompted record beside the user's and
+the agent's prompted paper trades, all labelled by actor.

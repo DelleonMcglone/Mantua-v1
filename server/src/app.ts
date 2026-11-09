@@ -32,6 +32,7 @@ import { cronStrategiesRouter } from "./routes/cron-strategies.ts";
 import { combosRouter } from "./routes/combos.ts";
 import { combosTradeRouter } from "./routes/combos-trade.ts";
 import { cronCombosRouter } from "./routes/cron-combos.ts";
+import { cronPaperLoopRouter } from "./routes/cron-paper-loop.ts";
 import { opsInstitutionsRouter } from "./routes/ops-institutions.ts";
 import { opsInstitutionsManageRouter } from "./routes/ops-institutions-manage.ts";
 import { institutionRouter } from "./routes/institution.ts";
@@ -148,6 +149,7 @@ app.use(cronResolutionRouter);
 app.use(combosRouter);
 app.use(combosTradeRouter);
 app.use(cronCombosRouter);
+app.use(cronPaperLoopRouter);
 // Task 074 (Phase 18) — the institutional tier.
 app.use(opsInstitutionsRouter);
 app.use(opsInstitutionsManageRouter);
