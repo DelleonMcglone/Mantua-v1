@@ -73,5 +73,6 @@ repository", 403 on branch protection and rulesets). So:
       gap, said in the note.
 - [x] Server and client tsc, eslint, prettier clean; prediction-markets,
       slate-intelligence, matchup-brief and client helper tests pass.
-- [ ] First `automerge`-labelled PR after this one merges itself once CI
-      and Browser E2E are green (verify on the next PR).
+- [x] First `automerge`-labelled PR after this one (#227) exercised the
+      workflow: it failed with 403 on listing check runs because the job
+      lacked `checks: read`; added, and #227 merged on the rerun.
