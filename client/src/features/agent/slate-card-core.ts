@@ -86,6 +86,11 @@ export interface LiveRow {
   score: string;
   status: string;
   note: string;
+  /** Task 113 — Mantua's in-play estimate for the home side and the venues'
+   *  in-play prices, compared live against live. */
+  mantuaHomeBps?: number | null;
+  polymarket?: SlateVenueQuote | null;
+  kalshi?: SlateVenueQuote | null;
 }
 
 export interface SlateResult {
@@ -135,6 +140,9 @@ export interface PredictionMarketRow {
   bookBps: number | null;
   polymarket: VenueRowQuote | null;
   kalshi: VenueRowQuote | null;
+  /** Task 113 — Polymarket − Kalshi when both are in the same state. */
+  venueGapPoints: number | null;
+  venueComparison: "pregame" | "live" | "mixed" | "single" | "none";
 }
 
 export interface PredictionMarketResult {
@@ -209,6 +217,8 @@ export interface MatchupBrief {
     gapPoints: number | null;
     lineMovement: string;
     mantuaPool: "open" | "not open";
+    venueGaps: { polymarket: number | null; kalshi: number | null };
+    venueComparison: "pregame" | "live vs live" | "not synchronized" | "none";
   };
   story: string;
   keyFactors: {
@@ -291,6 +301,22 @@ export function usdShort(n: number | null): string {
   if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `$${String(Math.round(n / 1_000))}k`;
   return `$${String(Math.round(n))}`;
+}
+
+/** Task 113 — "Polymarket +2.0 · Kalshi −1.5 (live vs live)" or null. */
+export function venueGapLine(snapshot: {
+  venueGaps: { polymarket: number | null; kalshi: number | null };
+  venueComparison: string;
+}): string | null {
+  const parts = (["polymarket", "kalshi"] as const)
+    .filter((v) => snapshot.venueGaps[v] !== null)
+    .map((v) => `${VENUE_LABEL[v]} ${gapLabel(snapshot.venueGaps[v])}`);
+  if (parts.length === 0) {
+    return snapshot.venueComparison === "not synchronized"
+      ? "not synchronized — venue in play, Mantua's feed pregame"
+      : null;
+  }
+  return `${parts.join(" · ")} (${snapshot.venueComparison})`;
 }
 
 /** Whether the slate was scanned with Polymarket included. */

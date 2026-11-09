@@ -20,6 +20,8 @@
 name: vercel-production-guard
 
 on:
+  # Task 113 — the auto-merge workflow re-runs this on main after a token-made merge.
+  workflow_dispatch:
   push:
     branches: [main]
 

@@ -75,6 +75,24 @@ describe("prediction-market and research helpers (Task 111 / 112)", async () => 
       /^What do Polymarket and Kalshi say about Cardinals @ Seahawks/,
     );
   });
+  it("venue gaps read like with like: pregame, live vs live, or not synchronized (Task 113)", async () => {
+    const { venueGapLine } = await import("./slate-card-core.ts");
+    assert.equal(
+      venueGapLine({ venueGaps: { polymarket: 2, kalshi: -1.5 }, venueComparison: "live vs live" }),
+      "Polymarket +2.0 · Kalshi −1.5 (live vs live)",
+    );
+    assert.equal(
+      venueGapLine({
+        venueGaps: { polymarket: null, kalshi: null },
+        venueComparison: "not synchronized",
+      }),
+      "not synchronized — venue in play, Mantua's feed pregame",
+    );
+    assert.equal(
+      venueGapLine({ venueGaps: { polymarket: null, kalshi: null }, venueComparison: "none" }),
+      null,
+    );
+  });
   it("Research further and Audit forecast get the research chip; its prompts name the cost and forbid real trades", () => {
     assert.equal(isResearchAssessment("Research further"), true);
     assert.equal(isResearchAssessment("Audit forecast"), true);

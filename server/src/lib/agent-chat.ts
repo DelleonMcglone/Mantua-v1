@@ -875,7 +875,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
         includePolymarket: {
           type: "boolean",
           description:
-            "Task 111 — when the user asks to compare against Polymarket (or prediction markets generally): adds Polymarket's price for the SAME team to every row (read free from Polymarket's public API; never the paid marketplace), the gap Mantua − Polymarket, and marks games already in play on Polymarket as not compared.",
+            "Task 111 — when the user asks to compare against Polymarket (or prediction markets generally): adds Polymarket's price for the SAME team to every row (read free from Polymarket's public API; never the paid marketplace), the gap Mantua − Polymarket (like with like: a pregame price against the pregame estimate, an in-play price against Mantua's in-play estimate — never across states).",
         },
         includeKalshi: {
           type: "boolean",
@@ -888,7 +888,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_prediction_market_prices",
     description:
-      "Task 111 / 112 — Polymarket and Kalshi NFL prices for Mantua's games, read FREE from their public APIs (never search or pay the x402 marketplace for Polymarket, Kalshi or other prediction-market odds). Matches each game by teams and date/kickoff and returns, per game and per venue: the mid for the favourite (the SAME team on every side), bid–ask spread, liquidity or volume, last update, whether the venue marks it in play (then shown but not compared), the venue's spread and total nearest even money, the sportsbook reference line from Mantua's feed for the same team and the gap. Use for 'what does Polymarket / Kalshi say about …'; for Mantua's own estimate beside them use mantua_slate_intelligence with includePolymarket / includeKalshi, or mantua_analyze_market (its brief's snapshot now carries both venues' moneyline, spread and total). Read-only; a venue price is a comparison reference, not an executable Mantua price.",
+      "Task 111 / 112 — Polymarket and Kalshi NFL prices for Mantua's games, read FREE from their public APIs (never search or pay the x402 marketplace for Polymarket, Kalshi or other prediction-market odds). Matches each game by teams and date/kickoff and returns, per game and per venue: the mid for the favourite (the SAME team on every side), bid–ask spread, liquidity or volume, last update, whether the venue marks it in play (an in-play price is compared with the other venue's in-play price and with Mantua's in-play estimate, never with the pregame line), the venue's spread and total nearest even money, the sportsbook reference line from Mantua's feed for the same team and the gap. Use for 'what does Polymarket / Kalshi say about …'; for Mantua's own estimate beside them use mantua_slate_intelligence with includePolymarket / includeKalshi, or mantua_analyze_market (its brief's snapshot now carries both venues' moneyline, spread and total). Read-only; a venue price is a comparison reference, not an executable Mantua price.",
     input_schema: {
       type: "object",
       properties: {

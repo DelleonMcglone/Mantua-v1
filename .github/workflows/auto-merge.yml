@@ -1,0 +1,105 @@
+# Task 113 — merge when green, without GitHub's auto-merge.
+#
+# This repository is private on a plan without branch protection or
+# GitHub auto-merge ("Auto merge is not allowed for this repository"), so
+# "merge once CI is green" has to live here. When CI or Browser E2E
+# finishes for a pull request that carries the `automerge` label, this job
+# checks that every required check run on that commit succeeded and, if so,
+# squash-merges the PR (the repository deletes the branch on merge).
+#
+# A merge made with GITHUB_TOKEN does not trigger push workflows, so after
+# merging the job dispatches the main-branch workflows itself (CI, Browser
+# E2E, vercel-production-guard). Set an AUTOMERGE_TOKEN secret (a classic
+# PAT with repo scope, or a fine-grained token with contents + pull
+# requests write) to merge as a user instead; the push then triggers those
+# workflows naturally and the dispatch step is skipped.
+name: auto-merge
+
+on:
+  workflow_run:
+    workflows: [CI, Browser E2E]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: auto-merge-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: merge when every required check is green
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Decide which token merges
+        id: token
+        env:
+          AUTOMERGE_TOKEN: ${{ secrets.AUTOMERGE_TOKEN }}
+        run: |
+          if [ -n "$AUTOMERGE_TOKEN" ]; then
+            echo "token=$AUTOMERGE_TOKEN" >> "$GITHUB_OUTPUT"
+            echo "dispatch=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "token=${{ github.token }}" >> "$GITHUB_OUTPUT"
+            echo "dispatch=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge the labelled PR once every required check has passed
+        id: merge
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          script: |
+            const required = [
+              "typecheck + lint + test",
+              "browser e2e (chromium)",
+              "mobile e2e (chromium, 360 px + 430 px, production build)",
+            ];
+            const { owner, repo } = context.repo;
+            const sha = context.payload.workflow_run.head_sha;
+
+            const { data: open } = await github.rest.pulls.list({ owner, repo, state: "open", per_page: 100 });
+            const pr = open.find((p) => p.head.sha === sha && p.head.repo?.full_name === `${owner}/${repo}`);
+            if (!pr) { core.info(`No open same-repo PR at ${sha}; nothing to merge.`); return; }
+            if (!pr.labels.some((l) => l.name === "automerge")) {
+              core.info(`PR #${pr.number} has no automerge label; leaving it.`); return;
+            }
+            if (pr.draft) { core.info(`PR #${pr.number} is a draft; leaving it.`); return; }
+
+            const { data: checks } = await github.rest.checks.listForRef({ owner, repo, ref: sha, per_page: 100 });
+            const green = (name) => checks.check_runs.some(
+              (c) => c.name === name && c.status === "completed" && c.conclusion === "success",
+            );
+            const missing = required.filter((n) => !green(n));
+            if (missing.length > 0) {
+              core.info(`PR #${pr.number}: still waiting on ${missing.join(", ")}.`); return;
+            }
+
+            const { data: fresh } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
+            if (fresh.mergeable === false) { core.setFailed(`PR #${pr.number} has conflicts.`); return; }
+
+            await github.rest.pulls.merge({
+              owner, repo, pull_number: pr.number, merge_method: "squash", sha,
+            });
+            core.notice(`Merged PR #${pr.number} (${sha}) after ${required.length} green checks.`);
+            core.setOutput("merged", "true");
+
+      - name: Run the main-branch workflows the token-made merge did not trigger
+        if: steps.merge.outputs.merged == 'true' && steps.token.outputs.dispatch == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            for (const workflow_id of ["ci.yml", "e2e.yml", "vercel-production-guard.yml"]) {
+              try {
+                await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id, ref: "main" });
+                core.info(`Dispatched ${workflow_id} on main.`);
+              } catch (err) {
+                core.warning(`Could not dispatch ${workflow_id}: ${err.message}`);
+              }
+            }

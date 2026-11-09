@@ -243,11 +243,33 @@ export function clearVenueCache(): void {
 
 // ── the standalone tool's row ───────────────────────────────────────────────
 
+/**
+ * Task 113 — like with like. A pregame venue price compares with the
+ * pregame book line and Mantua's pregame estimate; an in-play venue price
+ * compares with Mantua's in-play estimate and the other venue's in-play
+ * price, never with the pregame line. Nothing is left "not compared" when
+ * a synchronized counterpart exists.
+ */
 export type VenueComparison =
   | "pregame"
-  | "in play on the venue — not compared with a pregame line"
+  | "live — compared with Mantua's in-play estimate and the other venue's in-play price, never the pregame line"
+  | "venue in play while Mantua's feed is pregame — not synchronized"
   | "not pregame on Mantua's feed — not compared"
   | "no sportsbook line on Mantua's feed";
+
+export type GamePhaseLike = "pregame" | "live" | "final" | "postponed";
+
+/** Kalshi carries no live flag: in play on Mantua's feed means in play there too. */
+export function venueIsLive(g: VenueGame, phase: GamePhaseLike): boolean {
+  return g.live || (phase === "live" && g.venue === "kalshi");
+}
+
+/** Whether a venue price and a Mantua estimate describe the same game state. */
+export function synchronized(g: VenueGame, phase: GamePhaseLike): "pregame" | "live" | null {
+  if (phase === "pregame" && !g.live) return "pregame";
+  if (phase === "live" && venueIsLive(g, phase)) return "live";
+  return null;
+}
 
 export interface VenueRowQuote extends VenueQuote {
   /** venue − book for the row's favourite, points; null when not comparable. */
@@ -270,22 +292,31 @@ export interface PredictionMarketRow {
   bookBps: number | null;
   polymarket: VenueRowQuote | null;
   kalshi: VenueRowQuote | null;
+  /** Task 113 — Polymarket − Kalshi for the favourite when both venues are
+   *  in the same state (both pregame, or both in play); null otherwise. */
+  venueGapPoints: number | null;
+  /** The state the two venues were compared in. */
+  venueComparison: "pregame" | "live" | "mixed" | "single" | "none";
 }
 
 function rowQuote(
   g: VenueGame,
   side: "home" | "away",
   bookBps: number | null,
-  pregame: boolean,
+  phase: GamePhaseLike,
 ): VenueRowQuote {
   const q = venueQuoteFor(g, side);
-  const comparison: VenueComparison = g.live
-    ? "in play on the venue — not compared with a pregame line"
-    : !pregame
-      ? "not pregame on Mantua's feed — not compared"
-      : bookBps === null
-        ? "no sportsbook line on Mantua's feed"
-        : "pregame";
+  const sync = synchronized(g, phase);
+  const comparison: VenueComparison =
+    sync === "live"
+      ? "live — compared with Mantua's in-play estimate and the other venue's in-play price, never the pregame line"
+      : g.live && phase === "pregame"
+        ? "venue in play while Mantua's feed is pregame — not synchronized"
+        : phase !== "pregame"
+          ? "not pregame on Mantua's feed — not compared"
+          : bookBps === null
+            ? "no sportsbook line on Mantua's feed"
+            : "pregame";
   return {
     ...q,
     gapVsBookPoints:
@@ -317,7 +348,23 @@ export function predictionMarketRowFor(
         ? "home"
         : "away";
   const bookBps = bookHome === null ? null : favoriteSide === "home" ? bookHome : 10_000 - bookHome;
-  const pregame = phase === "pregame";
+  const poly = m.polymarket ? rowQuote(m.polymarket, favoriteSide, bookBps, phase) : null;
+  const kalshi = m.kalshi ? rowQuote(m.kalshi, favoriteSide, bookBps, phase) : null;
+  // Venue against venue, only in the same state.
+  const polySync = m.polymarket ? synchronized(m.polymarket, phase) : null;
+  const kalshiSync = m.kalshi ? synchronized(m.kalshi, phase) : null;
+  const venueComparison: PredictionMarketRow["venueComparison"] =
+    poly && kalshi
+      ? polySync !== null && polySync === kalshiSync
+        ? polySync
+        : "mixed"
+      : poly || kalshi
+        ? "single"
+        : "none";
+  const venueGapPoints =
+    poly && kalshi && (venueComparison === "pregame" || venueComparison === "live")
+      ? Math.round((poly.bps - kalshi.bps) / 10) / 10
+      : null;
   return {
     providerEventId: event.providerEventId,
     matchup: `${event.awayTeam} @ ${event.homeTeam}`,
@@ -327,14 +374,16 @@ export function predictionMarketRowFor(
     favorite: favoriteSide === "home" ? event.homeTeam : event.awayTeam,
     favoriteSide,
     bookBps,
-    polymarket: m.polymarket ? rowQuote(m.polymarket, favoriteSide, bookBps, pregame) : null,
-    kalshi: m.kalshi ? rowQuote(m.kalshi, favoriteSide, bookBps, pregame) : null,
+    polymarket: poly,
+    kalshi,
+    venueGapPoints,
+    venueComparison,
   };
 }
 
 export const PREDICTION_MARKET_NOTES = [
   "Polymarket prices are the mid of its order book from its public Gamma API; Kalshi prices are the mid of its yes bid and ask from its public trade API. Both are read at no cost and are comparison references, not executable Mantua prices.",
-  "A game a venue marks in play carries an in-play price: it is shown, but never compared with a pregame line or a pregame Mantua estimate.",
+  "Like with like: a pregame venue price is compared with the pregame book line and Mantua's pregame estimate; an in-play venue price is compared with Mantua's in-play estimate and the other venue's in-play price, never with the pregame line.",
   "Gap = Mantua − venue (or venue − book on the prices card) for the same team, in percentage points. A gap is a research priority, not an edge.",
   "Spread and total lines are each venue's market nearest to even money, named by venue; they are not sportsbook lines.",
 ] as const;

@@ -147,6 +147,8 @@ export function SlateCard({
               " Poly = Polymarket mid, read free from its public API; Gap vs Poly = Mantua − Polymarket. A game live on Polymarket shows its price but no gap."}
             {kalshi &&
               " Kalshi = the mid of Kalshi's yes bid and ask, read free from its public API; Gap vs Kalshi = Mantua − Kalshi."}
+            {(poly || kalshi) &&
+              " Like with like: a venue in play is compared with Mantua's in-play estimate in the live list below, never with a pregame line."}
           </div>
         </div>
       )}
@@ -252,6 +254,23 @@ export function SlateCard({
                 <Tag tone={g.status === "live" ? "up" : "neutral"}>{g.status}</Tag>
                 <span className="font-medium text-text">{g.matchup}</span>
                 <span className="font-mono">{g.score}</span>
+                {g.status === "live" && typeof g.mantuaHomeBps === "number" && (
+                  <span className="font-mono text-[11px] text-text-mute" data-testid="live-compare">
+                    home · Mantua {pctOf(g.mantuaHomeBps)}
+                    {g.polymarket
+                      ? ` · Polymarket ${pctOf(g.polymarket.bps)}${
+                          g.polymarket.gapPoints === null
+                            ? ""
+                            : ` (${gapLabel(g.polymarket.gapPoints)})`
+                        }`
+                      : ""}
+                    {g.kalshi
+                      ? ` · Kalshi ${pctOf(g.kalshi.bps)}${
+                          g.kalshi.gapPoints === null ? "" : ` (${gapLabel(g.kalshi.gapPoints)})`
+                        }`
+                      : ""}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

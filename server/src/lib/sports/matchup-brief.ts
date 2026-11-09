@@ -16,6 +16,7 @@ import { MIN_SETTLED_FOR_EDGE } from "./edge-qualification.ts";
 import { phaseOf, type GamePhase } from "./kickoff-context.ts";
 import {
   spreadLine,
+  synchronized,
   totalLine,
   VENUE_LABEL,
   type VenueGame,
@@ -51,6 +52,10 @@ export interface MatchupBrief {
     gapPoints: number | null;
     lineMovement: string;
     mantuaPool: "open" | "not open";
+    /** Task 113 — Mantua − venue for the same team, like with like: pregame
+     *  against pregame, in play against in play; null across states. */
+    venueGaps: { polymarket: number | null; kalshi: number | null };
+    venueComparison: "pregame" | "live vs live" | "not synchronized" | "none";
   };
   story: string;
   keyFactors: {
@@ -192,15 +197,36 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     (g): g is VenueGame => g !== null && g !== undefined,
   );
   const sideBps = (g: VenueGame): number => (i.side === "home" ? g.homeBps : g.awayBps);
+  const venueGap = (g: VenueGame): number | null =>
+    synchronized(g, status) === null ? null : Math.round((i.probabilityBps - sideBps(g)) / 10) / 10;
   const moneyline =
     venueGames.length === 0
       ? UNAVAILABLE_LINES
       : `${venueGames
-          .map(
-            (g) =>
-              `${VENUE_LABEL[g.venue]}: ${i.team} ${pct(sideBps(g))}${g.live ? " (in play)" : ""}`,
-          )
+          .map((g) => {
+            const gap = venueGap(g);
+            return `${VENUE_LABEL[g.venue]}: ${i.team} ${pct(sideBps(g))}${
+              synchronized(g, status) === "live"
+                ? " (in play, vs Mantua's live estimate"
+                : g.live
+                  ? " (in play — Mantua's feed still pregame; not synchronized"
+                  : " (pregame"
+            }${gap === null ? "" : `, Mantua ${pts(gap)}`})`;
+          })
           .join(" · ")} — prediction-market prices for the same team, not a sportsbook moneyline`;
+  const venueGaps = {
+    polymarket: i.venues?.polymarket ? venueGap(i.venues.polymarket) : null,
+    kalshi: i.venues?.kalshi ? venueGap(i.venues.kalshi) : null,
+  };
+  const venueStates = venueGames.map((g) => synchronized(g, status));
+  const venueComparison: MatchupBrief["snapshot"]["venueComparison"] =
+    venueGames.length === 0
+      ? "none"
+      : venueStates.some((s) => s === "live")
+        ? "live vs live"
+        : venueStates.some((s) => s === "pregame")
+          ? "pregame"
+          : "not synchronized";
   const spreadLines = venueGames.map(spreadLine).filter((x): x is string => x !== null);
   const totalLines = venueGames.map(totalLine).filter((x): x is string => x !== null);
   const snapshot: MatchupBrief["snapshot"] = {
@@ -220,6 +246,8 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
           : "unavailable — no price history in the last 24 h"
         : `${pts(i.moveTodayPoints)} pts over 24 h (Mantua pool)`,
     mantuaPool: i.poolOpen ? "open" : "not open",
+    venueGaps,
+    venueComparison,
   };
 
   // Story.
@@ -351,12 +379,16 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
         : reasons.length >= 2
           ? "unverified"
           : "partial";
+  // Task 113 — a live venue price beside a live estimate is a synchronized
+  // comparison even without a Mantua pool.
   const marketComparison: MatchupBrief["confidence"]["marketComparison"] =
     referenceSource === "pool"
       ? poolStale
         ? "not synchronized"
         : "synchronized"
-      : "reference only";
+      : venueComparison === "live vs live"
+        ? "synchronized"
+        : "reference only";
   const unresolved = [
     ...(qbs.length > 0 ? ["Starting quarterback confirmation"] : []),
     ...(injuryDriven ? ["Whether the book has priced the listed absences"] : []),

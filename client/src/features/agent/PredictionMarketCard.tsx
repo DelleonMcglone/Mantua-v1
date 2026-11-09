@@ -31,7 +31,11 @@ function VenueCell({ q }: { q: VenueRowQuote | null }) {
         {pctOf(q.bps)}
       </a>
       <span className="font-mono text-[10.5px] text-text-mute">
-        {q.live ? "live · not compared" : `${gapLabel(q.gapVsBookPoints)} vs book`}
+        {q.comparison.startsWith("live")
+          ? "live · vs live only"
+          : q.live
+            ? "live · not synchronized"
+            : `${gapLabel(q.gapVsBookPoints)} vs book`}
       </span>
     </span>
   );
@@ -81,6 +85,9 @@ export function PredictionMarketCard({
                 <th className="py-1 pr-2 text-right font-medium">Book %</th>
                 {showPoly && <th className="py-1 pr-2 text-right font-medium">Polymarket</th>}
                 {showKalshi && <th className="py-1 pr-2 text-right font-medium">Kalshi</th>}
+                {showPoly && showKalshi && (
+                  <th className="py-1 pr-2 text-right font-medium">Poly − Kalshi</th>
+                )}
                 <th className="py-1 font-medium">Lines</th>
               </tr>
             </thead>
@@ -115,6 +122,17 @@ export function PredictionMarketCard({
                         <VenueCell q={g.kalshi} />
                       </td>
                     )}
+                    {showPoly && showKalshi && (
+                      <td
+                        className="py-1.5 pr-2 text-right font-mono"
+                        title={`venues compared: ${g.venueComparison}`}
+                      >
+                        {gapLabel(g.venueGapPoints)}
+                        {g.venueComparison === "live" && (
+                          <span className="ml-1 text-[9.5px] uppercase text-text-mute">live</span>
+                        )}
+                      </td>
+                    )}
                     <td className="py-1.5 text-[11px] text-text-dim">
                       {lines.length > 0 ? lines.join(" · ") : "—"}
                       {g.polymarket?.liquidityUsd !== null &&
@@ -132,8 +150,10 @@ export function PredictionMarketCard({
           <div className="mt-1 text-[10.5px] text-text-mute">
             Same team on every side. Book = the sportsbook reference line on Mantua&apos;s feed;
             each venue shows its mid and its gap against the book, in points — a research prompt,
-            not an edge. Spread and total are each venue&apos;s market nearest even money, not
-            sportsbook lines. Nothing here is an executable Mantua price.
+            not an edge. Like with like: an in-play venue price is compared with the other
+            venue&apos;s in-play price (Poly − Kalshi) and with Mantua&apos;s in-play estimate on
+            the slate, never with the pregame book. Spread and total are each venue&apos;s market
+            nearest even money, not sportsbook lines. Nothing here is an executable Mantua price.
           </div>
         </div>
       ) : (
