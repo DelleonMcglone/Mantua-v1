@@ -1,5 +1,13 @@
 # Task 070 — Agent Extended (Phase 13, AE-001 … AE-014)
 
+> **2026-11-13 — the social agent was removed (D-151).** Everything below
+> about posting (AE-001 … AE-004, AE-006), the deployment's X account, the
+> per-user X connection and the `mantua_post_to_x` tool describes code that
+> no longer exists; migration 0038 dropped `social_posts` and
+> `social_connections`. The reputation ledger, the public page at
+> `/agents/<handle>` (now edited at `PATCH /api/agent/profile`) and the
+> support agent remain as written.
+
 > Numbering follows the owner's master list of 2026-09-16
 > (`docs/tasks/mantua-v1-task-list.md`), where Phase 13 is "Agent
 > Extended — Social Posting, Reputation + AI Customer Support".

@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "../../db/client.ts";
-import { agentSocialProfiles, type AgentSocialProfile } from "../../db/schema/social.ts";
-import { policyFromJson, postingPolicyPatchSchema, type PostingPolicy } from "./posting-policy.ts";
+import { agentProfiles, type AgentProfile } from "../../db/schema/reputation.ts";
+import { env } from "../../env.ts";
 
 /**
- * Task 070 / AE-001, AE-005 — persistence for the agent's public profile:
- * the one row a user writes (handle, name, visibility, posting policy).
- * The post record lives in `post-store.ts`.
+ * Task 070 / AE-005, D-151 — persistence for the agent's public profile:
+ * the one row a user writes (handle, name, bio, visibility). The ledger
+ * the page shows is derived on read (`ledger-read.ts`), never stored here.
  */
 
 export const handleSchema = z
@@ -20,8 +20,6 @@ export const profilePatchSchema = z
     displayName: z.string().trim().min(2).max(48).optional(),
     bio: z.string().trim().max(280).optional(),
     isPublic: z.boolean().optional(),
-    postingEnabled: z.boolean().optional(),
-    postingPolicy: postingPolicyPatchSchema.optional(),
   })
   .strict()
   .refine((v) => Object.keys(v).length > 0, { message: "empty patch" });
@@ -33,46 +31,39 @@ export interface ProfileView {
   bio: string;
   walletAddress: string;
   isPublic: boolean;
-  platform: string;
-  postingEnabled: boolean;
-  postingPolicy: PostingPolicy;
   updatedAt: string;
 }
 
-export function viewFromRow(row: AgentSocialProfile): ProfileView {
+export function viewFromRow(row: AgentProfile): ProfileView {
   return {
     handle: row.handle,
     displayName: row.displayName,
     bio: row.bio,
     walletAddress: row.walletAddress,
     isPublic: row.isPublic,
-    platform: row.platform,
-    postingEnabled: row.postingEnabled,
-    postingPolicy: policyFromJson(row.postingPolicy),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
 
-export async function readProfileByUser(
-  db: DB,
-  userId: string,
-): Promise<AgentSocialProfile | null> {
+/** The public page's URL for a handle. */
+export function publicPageUrl(handle: string): string {
+  return `${env.PUBLIC_APP_URL.replace(/\/$/, "")}/agents/${handle}`;
+}
+
+export async function readProfileByUser(db: DB, userId: string): Promise<AgentProfile | null> {
   const rows = await db
     .select()
-    .from(agentSocialProfiles)
-    .where(eq(agentSocialProfiles.userId, userId))
+    .from(agentProfiles)
+    .where(eq(agentProfiles.userId, userId))
     .limit(1);
   return rows.at(0) ?? null;
 }
 
-export async function readProfileByHandle(
-  db: DB,
-  handle: string,
-): Promise<AgentSocialProfile | null> {
+export async function readProfileByHandle(db: DB, handle: string): Promise<AgentProfile | null> {
   const rows = await db
     .select()
-    .from(agentSocialProfiles)
-    .where(eq(agentSocialProfiles.handle, handle.toLowerCase()))
+    .from(agentProfiles)
+    .where(eq(agentProfiles.handle, handle.toLowerCase()))
     .limit(1);
   return rows.at(0) ?? null;
 }
@@ -91,41 +82,30 @@ export async function upsertProfile(
   userId: string,
   walletAddress: string,
   patch: ProfilePatch,
-): Promise<AgentSocialProfile> {
+): Promise<AgentProfile> {
   const existing = await readProfileByUser(db, userId);
-  const policy = policyFromJson({
-    ...(existing ? policyFromJson(existing.postingPolicy) : {}),
-    ...(patch.postingPolicy ?? {}),
-  });
-  const { postingPolicy: _ignored, ...fields } = patch;
   if (!existing) {
-    const { handle, displayName } = fields;
+    const { handle, displayName } = patch;
     if (!handle || !displayName) {
       throw new ProfileIncompleteError();
     }
     const [row] = await db
-      .insert(agentSocialProfiles)
+      .insert(agentProfiles)
       .values({
         userId,
         walletAddress: walletAddress.toLowerCase(),
         handle,
         displayName,
-        bio: fields.bio ?? "",
-        isPublic: fields.isPublic ?? true,
-        postingEnabled: fields.postingEnabled ?? false,
-        postingPolicy: policy,
+        bio: patch.bio ?? "",
+        isPublic: patch.isPublic ?? true,
       })
       .returning();
     return row;
   }
   const [row] = await db
-    .update(agentSocialProfiles)
-    .set({ ...fields, postingPolicy: policy, updatedAt: new Date() })
-    .where(eq(agentSocialProfiles.id, existing.id))
+    .update(agentProfiles)
+    .set({ ...patch, updatedAt: new Date() })
+    .where(eq(agentProfiles.id, existing.id))
     .returning();
   return row;
-}
-
-export async function listPostingProfiles(db: DB): Promise<AgentSocialProfile[]> {
-  return db.select().from(agentSocialProfiles).where(eq(agentSocialProfiles.postingEnabled, true));
 }

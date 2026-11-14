@@ -39,7 +39,6 @@ What the MVP is:
   disagreement flagged for review; an append-only forecast ledger scored publicly at
   `/api/calibration`; a chain-derived agent record at `/agents/<handle>` that cannot be edited.
 
-
 ## Features
 
 **Research and analysis**
@@ -103,7 +102,6 @@ What the MVP is:
 - A public agent page per handle derived from chain-verified fills: P&L, ROI, drawdown,
   exposure, every market including the losses, labelled by execution mode, beside a forecast
   record scored by the same functions as the calibration report.
-- Template-based posts to X under a posting policy you approve, every post linted.
 - A read-only support agent for markets, deposits, withdrawals and positions, with a hand-off
   to a person.
 
@@ -287,9 +285,7 @@ confirmation.
 - **Public track record and voice.** Claim a handle and the agent gets a public performance
   page derived from its chain-verified trades (realised/unrealised P&L, ROI, drawdown,
   exposure, risk, every market including the losses, labelled by execution mode) that nobody
-  can edit; and, under a posting policy you approve template by template, it posts market
-  updates, explain-the-move analysis and price-as-signal forecasts through the platform's X
-  account, every post linted for compliance-safe wording.
+  can edit.
 - **Support desk.** A read-only support agent, signed in or not: how markets work, your own
   deposits, withdrawals, positions and transactions, deterministic troubleshooting, and a
   ticket to a person when it cannot resolve the problem.
@@ -380,8 +376,7 @@ Fireblocks, Copper, and others): recorded, never integrated. Full spec:
 - **Server**: Express + TypeScript API; Anthropic **Claude** (`claude-opus-4-8`) agent loop,
   Drizzle ORM + Postgres (Neon). Deployed on **Vercel** (serverless) with crons: sports-sync
   (ingest plus on-chain market/pool creation), resolution (settlement), strategies (hedging
-  ticks), and social posts. Game-day cadence comes from pointing any external scheduler at the
-  same cron URLs.
+  ticks). Game-day cadence comes from pointing any external scheduler at the same cron URLs.
 
 ---
 
@@ -454,7 +449,7 @@ client/      Vite + React + TypeScript SPA (port 5173): the home board, docs, le
              (/agents/<handle>), voice settings, and the support panel
 server/      Express + TypeScript API (port 3001): market calldata builders, quotes, agent,
              portfolio, market id + probability utils, the derived performance ledger
-             (lib/agent), social posting (lib/social), the support agent (lib/support),
+             (lib/agent), the support agent (lib/support),
              custody (lib/custody), the x402 seller catalog (lib/x402), Drizzle schema
 contracts/   Foundry contracts: market primitives (MarketFactory, Market, OutcomeToken,
              Resolver, pool bootstrap), the Dynamic Market Hook (8 modules), the Arc fork
@@ -489,7 +484,7 @@ docs/        Architecture, specs, decision memos, task lists, legal drafts
 | [`docs/ops/incident-runbook.md`](docs/ops/incident-runbook.md)                                 | Kill switches, mis-resolution, provider failover, comms                |
 | [`docs/ops/monitoring.md`](docs/ops/monitoring.md)                                             | Latency budgets, metrics reads, the alert/paging policy                |
 | [`docs/tasks/live-sports-reliability.md`](docs/tasks/live-sports-reliability.md)               | Real-time stream, status ladder, trade state, load/chaos               |
-| [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                         | The performance ledger, social posting, AI support                     |
+| [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                         | The performance ledger, AI support (social posting removed, D-151)     |
 | [`docs/tasks/071-mobile-experience.md`](docs/tasks/071-mobile-experience.md)                   | The phone: sheet ticket, live glance, push, PWA, budgets               |
 | [`docs/tasks/072-prediction-market-combos.md`](docs/tasks/072-prediction-market-combos.md)     | Combos as conjunction markets                                          |
 | [`docs/tasks/073-phase-17-agent-marketplace.md`](docs/tasks/073-phase-17-agent-marketplace.md) | The x402 seller catalog, dual-rail paywall, marketplace packaging      |
@@ -534,17 +529,14 @@ microphone is simply not offered. Speech can ask for anything but can never conf
 the server refuses to mint a confirmation from a spoken turn, so Confirm stays a press
 (`client/e2e/voice.spec.ts`).
 
-**Public record, posting, support.** `GET /api/agents/<handle>` serves the canonical
+**Public record, support.** `GET /api/agents/<handle>` serves the canonical
 performance ledger, derived on read from chain-verified fills, market resolutions and the
 audit trail and never stored, with realised and unrealised P&L, ROI, drawdown, exposure, a
 risk block, every market including the losses, a breakdown by execution mode (simulated /
 user-confirmed / autonomous), and a digest over all entries; the fills table refuses UPDATE
 and DELETE at the database. The app answers `/agents/<handle>` as a public page. A user
-claims the handle and a posting policy at `PATCH /api/agent/social`; the fifteen-minute
-`GET /api/cron/social-posts` tick composes market updates, explain-the-move and
-price-as-signal posts from templates over live data, passes each through a compliance lint
-and the user's cadence gate, and sends through the deployment's X account (`X_API_KEY`,
-`X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_TOKEN_SECRET`; absent means recorded dry runs).
+claims the handle, name, bio and visibility at `PATCH /api/agent/profile`. The agent does not
+post anywhere and cannot be connected to a social account (D-151).
 `POST /api/support/chat` (SSE) and `POST /api/support/message` (JSON) run a read-only support
 agent with a knowledge base, the caller's own account context, deterministic troubleshooting
 flows and a human-escalation ticket.

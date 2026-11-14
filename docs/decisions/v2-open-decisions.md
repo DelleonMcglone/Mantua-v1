@@ -1018,7 +1018,7 @@ iOS users get the two-step "Share → Add to Home Screen" instruction in
 place of the prompt, and push settings say when the home screen is the
 prerequisite.
 
-## D-107 — Social platform for agent posting ✅ CLOSED 2026-09-18
+## D-107 — Social platform for agent posting ✅ CLOSED 2026-09-18 — SUPERSEDED by D-151 (2026-11-13)
 
 **Decision.** X (Twitter) is the platform an agent posts to (task 070,
 AE-001 … AE-006). The deployment holds **one** X developer app's consumer
@@ -2112,3 +2112,37 @@ unprompted paper sells are out of scope (positions settle on the final).
 **Consequence.** Roadmap PT-010 closes; Phase 20 is complete. The paper
 ledger now carries the agent's unprompted record beside the user's and
 the agent's prompted paper trades, all labelled by actor.
+
+## D-151 — The social agent is removed: no posting, no X account for the deployment, no social connection for a user (2026-11-13)
+
+**Context.** D-107 made X the platform the agent posts to through one
+deployment account, and the owner's 2026-10-21 change let a user connect
+their own X account so the agent could post as them. Both shipped
+(Task 070, migrations 0022, 0031, 0032).
+
+**Decision (owner).** Remove the social agent and the ability to connect
+the agent to a social account. Concretely: `lib/social` (templates, lint,
+posting policy, the tick, card images, the X clients and OAuth), the
+routes `/api/agent/social`, `/api/social/x/*` and `/api/cron/social-posts`,
+the `mantua_post_to_x` tool and its prompt, the X env variables, the
+`social-posts` Actions workflow, the client's social panel, and the
+`@resvg/resvg-wasm` dependency with its bundled font. Migration 0038 drops
+`social_posts` and `social_connections` (the sealed user tokens go with
+the table) and the three posting columns of `agent_social_profiles`.
+
+**What stays.** The reputation ledger and the public page at
+`/agents/<handle>` (AE-005, AE-011 … AE-014, D-143): the profile row keeps
+its handle, display name, bio and visibility, edited at
+`PATCH /api/agent/profile`; the table keeps its original name so no data
+moves. The support agent (AE-007 … AE-010) and its `support_tickets`
+table are untouched. The footer's links to Mantua's own channels are
+brand links, not the agent's, and stay. Historical `agent_post` activity
+rows and `agent_social_post` audit rows remain readable under their
+existing labels; nothing writes them.
+
+**Consequence.** D-107 is superseded. The owner should revoke the X
+developer app's credentials and delete the Vercel env values
+(`X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN`, `X_ACCESS_TOKEN_SECRET`,
+`X_ACCOUNT_HANDLE`, `X_CLIENT_ID`, `X_CLIENT_SECRET`); the server no
+longer reads them. Roadmap rows AE-001 … AE-004 and AE-006 are marked
+removed.

@@ -724,7 +724,7 @@ by construction rather than by a check someone has to remember.
   scripted microphone through both journeys of V-011 and asserts that
   saying "confirm" does not fill an order while pressing Confirm does.
 
-## Agent extended — ledger, voice, support (Phase 13, task 070, D-107)
+## Agent extended — ledger, support (Phase 13, task 070; posting removed by D-151)
 
 Three capabilities on one rule: **the ledger is derived, not declared.** A
 performance number that could be typed is a number that could be edited,
@@ -769,32 +769,15 @@ edits through the app.
   that say what the numbers cannot show. The client renders it between
   the metric tiles and the mode breakdown under "Forecast record (not a
   trading record)". No route parameter filters it.
-- **D-107 — one platform account, per-agent voice.** X is the platform.
-  The deployment holds one X app's consumer key/secret and one user
-  token/secret in server env; OAuth 1.0a signing is `node:crypto` over the
-  canonical string, pinned to X's published reference vector
-  (`social/oauth1.ts`). An agent "connects" by claiming its handle and
-  enabling posting; posts go out through that account with the agent
-  named in the text. With any credential missing every post is a recorded
-  dry run. Per-agent OAuth is the recorded next step. Nothing from the
-  login shared in the task prompt is used or stored: a password cannot
-  drive the API, and a password pasted into a tracker is a disclosed one.
-- **Posts are templates over data, linted, then gated.**
-  `candidates.ts` ranks open markets whose game is live or within the day
-  by the size of the hour's move; `explain-move.ts` attributes a notable
-  move to a thin pool, scoring, one-sided flow, or a repricing the score
-  does not explain; `price-signal.ts` turns that repricing into a forecast
-  (news implied, momentum, score-confirmed) graded by move size and pool
-  depth; `templates.ts` renders the three posts with the agent's name,
-  its page and the disclaimer, trimming the body so the footer is never
-  cut. `compliance.ts` refuses guarantees, missing disclaimers, over-length
-  text, directives to bet, and any figure in a performance sentence that
-  the ledger did not produce. `posting-policy.ts` holds the user's
-  approved templates, hourly/daily caps, spacing, quiet hours and the
-  approval rule; `post-run.ts` runs the gate sequence per tick with every
-  dependency injected, and records every attempt whatever happened to it.
-  The tick is `GET /api/cron/social-posts` every fifteen minutes from
-  GitHub Actions, like live-sync.
+- **No social posting (D-151, 2026-11-13).** The agent does not post
+  anywhere and cannot be connected to a social account. The posting
+  machinery D-107 introduced (`lib/social`, the deployment's X account,
+  the per-user OAuth connection, the `mantua_post_to_x` tool, the
+  fifteen-minute posting tick) was removed, and migration 0038 dropped
+  `social_posts` and `social_connections`. The profile row behind the
+  public page (`agent_social_profiles`, kept under its original name)
+  carries only the handle, display name, bio and visibility, edited at
+  `PATCH /api/agent/profile` (`lib/agent/profile-store.ts`).
 - **Support is read-only and channel-agnostic** (`server/src/lib/support/`).
   One generator answers from a code knowledge base (tested against the
   constants it describes), the signed-in caller's own activity, transfers,

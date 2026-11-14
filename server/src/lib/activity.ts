@@ -38,7 +38,8 @@ export const ACTIVITY_KINDS = [
   "agent_research",
   "agent_simulation",
   "agent_recommendation",
-  // Owner 2026-10-21 — a post the agent made to the user's own X account.
+  // Historical only (D-151): posts the agent made to a user's X account
+  // before the social agent was removed; nothing writes this kind now.
   "agent_post",
   "resolution",
   // Task 072 (Phase 16) — combo tickets

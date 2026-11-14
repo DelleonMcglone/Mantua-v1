@@ -83,7 +83,6 @@ export interface PublicAgent {
   displayName: string;
   bio: string;
   walletAddress: string;
-  platform: string;
   ledger: {
     digest: string;
     trades: PublicTrade[];
@@ -113,12 +112,4 @@ export interface PublicAgent {
   forecasts: PublicForecastRecord;
   marksAvailable: boolean;
   computedAt: string;
-  posts: {
-    id: string;
-    template: string;
-    marketId: string | null;
-    text: string;
-    postedAt: string;
-    externalId: string | null;
-  }[];
 }

@@ -4,8 +4,7 @@ import { readForecastTrackRecord } from "../lib/agent/forecast-record-read.ts";
 import type { ForecastTrackRecord } from "../lib/agent/forecast-record-types.ts";
 import { readAgentLedger, type PublicLedger } from "../lib/agent/ledger-read.ts";
 import { logger } from "../lib/logger.ts";
-import { listPosts } from "../lib/social/post-store.ts";
-import { handleSchema, readProfileByHandle } from "../lib/social/profile-store.ts";
+import { handleSchema, readProfileByHandle } from "../lib/agent/profile-store.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
 
 /**
@@ -23,28 +22,18 @@ import { sharedCache } from "../lib/shared-cache.ts";
 export const agentsPublicRouter = Router();
 
 export const PUBLIC_LEDGER_CACHE_MS = 60_000;
-const POSTS_SHOWN = 20;
 
 export interface PublicAgentResponse {
   handle: string;
   displayName: string;
   bio: string;
   walletAddress: string;
-  platform: string;
   ledger: PublicLedger["ledger"];
   metrics: PublicLedger["metrics"];
   /** Task 107 (D-143) — the owner's forecast record, separate from the trading ledger. */
   forecasts: ForecastTrackRecord;
   marksAvailable: boolean;
   computedAt: string;
-  posts: {
-    id: string;
-    template: string;
-    marketId: string | null;
-    text: string;
-    postedAt: string;
-    externalId: string | null;
-  }[];
 }
 
 agentsPublicRouter.get("/api/agents/:handle", async (req: Request, res: Response) => {
@@ -63,9 +52,8 @@ agentsPublicRouter.get("/api/agents/:handle", async (req: Request, res: Response
       `public-agent:${profile.handle}`,
       PUBLIC_LEDGER_CACHE_MS,
       async (): Promise<PublicAgentResponse> => {
-        const [ledger, posts, forecasts] = await Promise.all([
+        const [ledger, forecasts] = await Promise.all([
           readAgentLedger(db, profile.walletAddress, profile.userId),
-          listPosts(db, profile.id, { statuses: ["posted"], limit: POSTS_SHOWN }),
           readForecastTrackRecord(db, profile.userId),
         ]);
         return {
@@ -73,17 +61,8 @@ agentsPublicRouter.get("/api/agents/:handle", async (req: Request, res: Response
           displayName: profile.displayName,
           bio: profile.bio,
           walletAddress: profile.walletAddress,
-          platform: profile.platform,
           ...ledger,
           forecasts,
-          posts: posts.map((p) => ({
-            id: p.id,
-            template: p.template,
-            marketId: p.marketId,
-            text: p.text,
-            postedAt: p.createdAt.toISOString(),
-            externalId: p.externalId,
-          })),
         };
       },
     );

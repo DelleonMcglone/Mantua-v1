@@ -55,8 +55,7 @@ import {
   waitlistGate,
 } from "./features/waitlist/waitlist-core.ts";
 import { WAITLIST_FRONT_DOOR } from "./features/waitlist/waitlist-flag.ts";
-import { X_OUTCOME_KEY, xOutcomeFromSearch } from "./features/social/social-core.ts";
-import { SocialPanel } from "./features/social/SocialPanel.tsx";
+import { PublicPagePanel } from "./features/reputation/PublicPagePanel.tsx";
 import { SupportPanel } from "./features/support/SupportPanel.tsx";
 import { PanelLoading } from "./components/shell/PanelLoading.tsx";
 import { SPORTS } from "./features/markets/sports.ts";
@@ -102,8 +101,8 @@ type Route =
     }
   /** Task 070 — the public performance page at `/agents/<handle>` (no login). */
   | { kind: "agent-public"; handle: string }
-  /** Task 070 — the agent's voice: handle, posting policy, approval queue. */
-  | { kind: "social" }
+  /** Task 070 / D-151 — the agent's public page settings: handle, name, bio, visibility. */
+  | { kind: "public-page" }
   /** Task 070 — help & support, signed in or not. */
   | { kind: "support" }
   /** Task 072 — the Combo Builder (legs picked from league pages). */
@@ -125,7 +124,7 @@ const RESTORABLE_KINDS: readonly Route["kind"][] = [
   "asset",
   "analyze",
   "agent",
-  "social",
+  "public-page",
   "support",
   "combos",
 ];
@@ -188,16 +187,6 @@ export default function App() {
   });
   const isMobile = useIsMobile();
   useEffect(() => {
-    // The X OAuth callback's outcome rides in `?x=`; stash it for the
-    // social panel before the launch params are cleaned off the URL.
-    const xOutcome = xOutcomeFromSearch(window.location.search);
-    if (xOutcome) {
-      try {
-        sessionStorage.setItem(X_OUTCOME_KEY, xOutcome);
-      } catch {
-        // storage unavailable — the panel simply shows no notice
-      }
-    }
     const clean = stripLaunchParams(window.location.href);
     if (clean !== window.location.pathname + window.location.search + window.location.hash) {
       window.history.replaceState(null, "", clean);
@@ -623,7 +612,7 @@ function RouteContent({ route, setRoute }: { route: Route; setRoute: (r: Route) 
     // agent below.
     case "home":
       return null;
-    // analyze / market / discover / history / agent / social / support /
+    // analyze / market / discover / history / agent / public-page / support /
     // combos render as full-screen pages (see fullPage); these cases exist
     // only because the element tree is still constructed in split mode for
     // every route kind.
@@ -631,7 +620,7 @@ function RouteContent({ route, setRoute }: { route: Route; setRoute: (r: Route) 
     case "market":
     case "discover":
     case "history":
-    case "social":
+    case "public-page":
     case "support":
     case "combos":
       return null;
@@ -742,10 +731,10 @@ function fullPage(
           </ErrorBoundary>
         </PanelPage>
       );
-    case "social":
+    case "public-page":
       return (
         <PanelPage>
-          <SocialPanel
+          <PublicPagePanel
             onClose={home}
             onOpenPublicPage={(handle) => {
               setRoute({ kind: "agent-public", handle });
@@ -841,8 +830,8 @@ function MobileProfileRoute({ setRoute }: { setRoute: (r: Route) => void }) {
       onOpenAgent={() => {
         setRoute({ kind: "agent" });
       }}
-      onOpenSocial={() => {
-        setRoute({ kind: "social" });
+      onOpenPublicPage={() => {
+        setRoute({ kind: "public-page" });
       }}
       onSelectAsset={(symbol) => {
         setRoute({ kind: "asset", symbol });
@@ -870,8 +859,6 @@ function launchRoute(search: string): Route | null {
         ...(target.eventId ? { selectEventId: target.eventId } : {}),
         ...(target.side !== undefined ? { selectSide: target.side } : {}),
       };
-    case "social":
-      return { kind: "social" };
     case "discover":
       return { kind: "discover", filters: { status: "open" } };
     case "profile":
@@ -890,8 +877,8 @@ function ProfileRoute({ setRoute }: { setRoute: (r: Route) => void }) {
       onOpenAgent={() => {
         setRoute({ kind: "agent" });
       }}
-      onOpenSocial={() => {
-        setRoute({ kind: "social" });
+      onOpenPublicPage={() => {
+        setRoute({ kind: "public-page" });
       }}
       onLogout={() => {
         void logout();
