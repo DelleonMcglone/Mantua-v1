@@ -160,29 +160,8 @@ const schema = z.object({
    *  (default: the founder's, lib/waitlist/confirmation.ts). */
   WAITLIST_SENDER_EMAIL: z.email().optional(),
 
-  // ── Task 070 (Phase 13) — social posting and support ────────────────
-  /** X (Twitter) API v2 credentials for the deployment's posting account
-   *  (D-107): the developer app's consumer key/secret and the account's
-   *  access token/secret, signed per OAuth 1.0a on the server. With all
-   *  four set, approved posts are sent; with any missing, every post is
-   *  recorded as a dry run and nothing leaves the server. Never a login
-   *  password: the API cannot be driven by one. */
-  X_API_KEY: z.string().min(1).optional(),
-  X_API_SECRET: z.string().min(1).optional(),
-  X_ACCESS_TOKEN: z.string().min(1).optional(),
-  X_ACCESS_TOKEN_SECRET: z.string().min(1).optional(),
-  /** Per-user X connections (owner, 2026-10-21): the X developer app's
-   *  OAuth 2.0 client, confidential type, with
-   *  `${PUBLIC_APP_URL}/api/social/x/callback` registered as a redirect.
-   *  Absent → "Connect X" is not offered. */
-  X_CLIENT_ID: z.string().min(1).optional(),
-  X_CLIENT_SECRET: z.string().min(8).optional(),
-  /** The posting account's handle without the @, for the post footer. */
-  X_ACCOUNT_HANDLE: z
-    .string()
-    .regex(/^[A-Za-z0-9_]{1,15}$/)
-    .optional(),
-  /** The app's public origin, for the performance-page link in posts. */
+  // ── Task 070 (Phase 13) — the public agent page and support ─────────
+  /** The app's public origin, for the /agents/<handle> link. */
   PUBLIC_APP_URL: z.url().default("https://mantua.ai"),
   /** Task 072 (Phase 16, CB-010) — platform combo limits, applied to every
    *  user on top of their own policy block. Legs per ticket (≤ 8), the

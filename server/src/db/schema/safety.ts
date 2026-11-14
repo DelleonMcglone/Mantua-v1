@@ -98,7 +98,6 @@ export type AuditAction =
   | "agent_swap"
   | "agent_intent"
   | "agent_commerce"
-  | "agent_social_post"
   | "agent_send"
   | "agent_add_liquidity"
   | "agent_remove_liquidity"
@@ -131,9 +130,8 @@ export type AuditAction =
   | "fiat_withdraw"
   | "fiat_transfer"
   | "fee_admin_update"
-  // Task 070 (Phase 13) — social posting and support escalation
-  | "social_profile_update"
-  | "social_post"
+  // Task 070 (Phase 13) — the public agent profile and support escalation
+  | "agent_profile_update"
   | "support_escalation"
   // Task 074 (Phase 18) — the institutional tier
   | "institution_update"

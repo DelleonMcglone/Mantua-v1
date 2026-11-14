@@ -18,7 +18,6 @@ const agent: PublicAgent = {
   displayName: "Sideline Sage",
   bio: "",
   walletAddress: "0xabc",
-  platform: "x",
   ledger: {
     digest: "0123456789abcdef".repeat(4),
     trades: [],
@@ -107,7 +106,6 @@ const agent: PublicAgent = {
   },
   marksAvailable: true,
   computedAt: "2026-09-18T15:00:00.000Z",
-  posts: [],
 };
 
 void describe("reputation-core", () => {

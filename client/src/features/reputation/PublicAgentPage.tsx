@@ -3,7 +3,7 @@ import { SiteHeader } from "@/components/shell/SiteHeader.tsx";
 import { Banner } from "@/components/ui/banner.tsx";
 import { api, ApiError } from "@/lib/api.ts";
 import { ForecastRecord } from "./ForecastRecord.tsx";
-import { DigestFooter, MetricTiles, PublicVoice, RiskBlock } from "./PublicAgentSections.tsx";
+import { DigestFooter, MetricTiles, RiskBlock } from "./PublicAgentSections.tsx";
 import { MarketRecord, ModeBreakdown } from "./PublicAgentTables.tsx";
 import { type PublicAgent } from "./reputation-core.ts";
 
@@ -86,7 +86,6 @@ export function PublicAgentPage({ handle, onBack, onLaunch }: Props) {
             <ModeBreakdown agent={agent} />
             <RiskBlock agent={agent} />
             <MarketRecord agent={agent} />
-            <PublicVoice agent={agent} />
             <DigestFooter agent={agent} />
           </>
         )}
