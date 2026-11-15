@@ -1112,6 +1112,51 @@ the autonomy-readiness rules or the edge qualifier's calibration count,
 so the research write path cannot move a trading gate. One estimator
 run per (game, checkpoint), enabled by the shadow flag, no migration.
 
+## Historical odds and sportsbook consensus feed (task 001, D-152)
+
+The market baseline the quant engine is measured against: what the books
+collectively believed about each NFL game, at every snapshot the provider
+took, with nothing readable before it existed. Provider: The Odds API
+(US books plus Pinnacle through the `eu` region); schedule spine:
+nflverse `games.csv`. Code in `server/src/lib/odds/`; commands
+`odds:backfill`, `odds:incremental`, `odds:report`, `odds:baseline-nflverse`.
+
+### Tables (migration 0039)
+
+| Table                     | One row per                                       | Key                                                                                    | Notes                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `canonical_games`         | NFL game (REG + POST) from nflverse               | `game_id` (`2023_01_DET_KC`)                                                           | season, week, `home_team_key` / `away_team_key` (`nfl:KC`), `kickoff_at` UTC, `neutral_site`, `espn_event_id`, scores once final. Upserted on every run.       |
+| `game_mapping`            | provider event ever seen                          | (`provider`, `provider_event_id`)                                                      | `canonical_game_id` (null when not matched), `status` matched / unmatched / ambiguous, `match_method`, `home_away_swapped`, `kickoff_delta_minutes`, `detail`. |
+| `raw_odds_snapshots`      | (provider, snapshot, event, book, market)         | unique (`provider`, `as_of`, `provider_event_id`, `bookmaker_key`, `market_key`)       | the provider's `outcomes` array verbatim, in the provider's orientation; `in_play` when the snapshot is at or after the canonical kickoff.                     |
+| `no_vig_probabilities`    | moneyline quote with the vig removed, per method  | unique (… `bookmaker_key`, `no_vig_method`)                                            | canonical orientation (`home_prob` is the schedule's home team); raw prices, implied sides, overround kept beside the result.                                  |
+| `consensus_probabilities` | (game, snapshot, aggregate method, no-vig method) | unique (`canonical_game_id`, `as_of`, `provider`, `aggregate_method`, `no_vig_method`) | `home_prob`, `book_count`, `books`, `flags`; only pre-kickoff snapshots of matched games; recomputation upserts the same key.                                  |
+| `odds_snapshot_fetches`   | provider call                                     | unique (`provider`, `mode`, `requested_at`)                                            | the provider's actual `snapshot_at`, events, rows, `rejected` parse failures, `credits_remaining`. The resume set for the backfill.                            |
+
+### Rules
+
+- **as_of.** Every value carries `as_of` = the provider's snapshot time.
+  `getConsensus(gameId, asOf)` (`lib/odds/read.ts`) returns the latest row
+  with `as_of <= asOf` **and** `as_of < kickoff_at`; the pure selectors in
+  `as-of.ts` apply the same rule in memory. Closing = last pre-kickoff row;
+  opening = first. Tests prove no later or in-play row leaks.
+- **Conversion.** Implied probability from the raw American price; de-vig
+  `proportional` (default, D-129) or `additive`; consensus `median`
+  (default), `mean`, `weighted` (Pinnacle 3×), all three stored per
+  snapshot with the contributing books.
+- **Identity.** Provider team names and nflverse abbreviations map to one
+  franchise key (`team-map.ts`, relocations included); an event matches a
+  schedule game by team pair and kickoff within 72 h (`game-match.ts`);
+  unmatched and ambiguous events are rows and report lines, never dropped.
+- **Idempotency.** Natural unique keys with `ON CONFLICT DO NOTHING`
+  (raw, no-vig) or upsert (consensus, schedule, mapping); the fetch ledger
+  lets a backfill resume. Proven against Postgres in `store.test.ts`
+  (gated on `ODDS_TEST_DATABASE_URL`).
+- **Quality flags** (`quality.ts`): single book, probability outside
+  (0, 1), overround outside [0, 0.15], book quote older than 48 h, book gap
+  above 0.10, missing closing line, closing older than 24 h.
+- **Never requested:** the `us_ex` region (Kalshi, Polymarket and other
+  exchanges), refused by the env schema, consistent with D-139.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

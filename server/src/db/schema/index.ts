@@ -17,3 +17,6 @@ export * from "./forecasts.ts";
 export * from "./market-observations.ts";
 export * from "./venue-observations.ts";
 export * from "./paper.ts";
+export * from "./odds-games.ts";
+export * from "./odds-snapshots.ts";
+export * from "./odds-fetches.ts";

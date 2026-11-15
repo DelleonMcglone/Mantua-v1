@@ -22,6 +22,23 @@ const schema = z.object({
    *  request is made. Never prices, never trades, never served. */
   POLYMARKET_OBSERVATIONS_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
   PORT: z.coerce.number().int().positive().default(3001),
+  /** Task 001 (D-152) — The Odds API key for the historical odds feed.
+   *  Optional: unset, the odds commands refuse to run and nothing else
+   *  changes. Never logged, never in an error. */
+  ODDS_API_KEY: z.string().min(1).optional(),
+  /** Provider regions, comma-separated. `us_ex` (exchanges) is never allowed (D-139). */
+  ODDS_API_REGIONS: z
+    .string()
+    .regex(/^[a-z0-9_]+(,[a-z0-9_]+)*$/)
+    .refine((v) => !v.split(",").includes("us_ex"), "us_ex is not allowed")
+    .default("us,eu"),
+  /** Market keys, comma-separated. */
+  ODDS_API_MARKETS: z
+    .string()
+    .regex(/^[a-z0-9_]+(,[a-z0-9_]+)*$/)
+    .default("h2h,spreads,totals"),
+  /** The backfill stops when the provider reports this many credits left. */
+  ODDS_API_CREDIT_FLOOR: z.coerce.number().int().min(0).default(1000),
   DATABASE_URL: z.url(),
 
   PRIVY_APP_ID: z.string().min(1),

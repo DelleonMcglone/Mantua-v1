@@ -1,0 +1,70 @@
+{
+  "timestamp": "2023-09-06T23:55:00Z",
+  "previous_timestamp": "2023-09-06T23:50:00Z",
+  "next_timestamp": "2023-09-07T00:00:00Z",
+  "data": [
+    {
+      "id": "a1b2c3",
+      "sport_key": "americanfootball_nfl",
+      "sport_title": "NFL",
+      "commence_time": "2023-09-08T00:20:00Z",
+      "home_team": "Kansas City Chiefs",
+      "away_team": "Detroit Lions",
+      "bookmakers": [
+        {
+          "key": "draftkings",
+          "title": "DraftKings",
+          "last_update": "2023-09-06T23:54:10Z",
+          "markets": [
+            {
+              "key": "h2h",
+              "last_update": "2023-09-06T23:54:10Z",
+              "outcomes": [
+                { "name": "Detroit Lions", "price": 180 },
+                { "name": "Kansas City Chiefs", "price": -218 }
+              ]
+            },
+            {
+              "key": "spreads",
+              "last_update": "2023-09-06T23:54:10Z",
+              "outcomes": [
+                { "name": "Detroit Lions", "price": -110, "point": 4.5 },
+                { "name": "Kansas City Chiefs", "price": -110, "point": -4.5 }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "pinnacle",
+          "title": "Pinnacle",
+          "last_update": "2023-09-06T23:51:00Z",
+          "markets": [
+            {
+              "key": "h2h",
+              "last_update": "2023-09-06T23:51:00Z",
+              "outcomes": [
+                { "name": "Detroit Lions", "price": 190 },
+                { "name": "Kansas City Chiefs", "price": -215 }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "broken",
+          "title": "Broken Book",
+          "last_update": "2023-09-06T23:51:00Z",
+          "markets": [{ "key": "h2h", "outcomes": [{ "name": "Detroit Lions", "price": "n/a" }] }]
+        }
+      ]
+    },
+    { "id": "no-teams", "commence_time": "2023-09-10T17:00:00Z", "bookmakers": [] },
+    {
+      "id": "d4e5f6",
+      "sport_key": "americanfootball_nfl",
+      "commence_time": "2023-09-10T17:00:00Z",
+      "home_team": "Buffalo Bills",
+      "away_team": "Jacksonville Jaguars",
+      "bookmakers": []
+    }
+  ]
+}

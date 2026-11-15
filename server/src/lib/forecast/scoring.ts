@@ -80,7 +80,8 @@ export function isScoreable(r: ScoredRecord): boolean {
   return r.outcome !== null && !r.voided && !r.afterKickoff;
 }
 
-function scoreSet(pairs: readonly { p: number; y: 0 | 1 }[]): ScoreSet {
+/** Brier and log loss over (probability, outcome) pairs; exported for Task 001. */
+export function scoreSet(pairs: readonly { p: number; y: 0 | 1 }[]): ScoreSet {
   if (pairs.length === 0) return { n: 0, brier: null, logLoss: null };
   let brier = 0;
   let ll = 0;
