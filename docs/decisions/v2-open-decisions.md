@@ -2146,3 +2146,39 @@ developer app's credentials and delete the Vercel env values
 `X_ACCOUNT_HANDLE`, `X_CLIENT_ID`, `X_CLIENT_SECRET`); the server no
 longer reads them. Roadmap rows AE-001 … AE-004 and AE-006 are marked
 removed.
+
+## D-152 — Historical sportsbook odds come from The Odds API (US + `eu` regions); nflverse is the schedule spine; consensus is the median of proportional no-vig moneylines, defined only before kickoff (2026-11-15)
+
+**Context.** The quant engine needs a market baseline: what the books
+collectively believed about each NFL game, and when. Mantua had one
+book's line from 2026-11-02 (`market_observations`, Task 081) and one
+anonymous closing moneyline per game from nflverse. Neither gives
+multi-book, timestamped history. The evaluation
+(`docs/audits/2026-11-15-historical-odds-providers.md`) compared The Odds
+API, SportsDataIO, OpticOdds and the free datasets.
+
+**Decision (owner, 2026-11-15).** The Odds API is the provider: six
+complete seasons of snapshots (every 10 min to September 2022, every
+5 min since), eleven US books plus Pinnacle through the `eu` region
+(option B), terms that permit indefinite storage and model training. The
+`us_ex` region (Kalshi, Polymarket and other exchanges) is never
+requested, consistent with D-139. nflverse's `games.csv` stays the
+canonical schedule (season, week, home, away, kickoff, neutral site,
+ESPN id, scores) and the closing-line cross-check.
+
+**Definitions fixed here.** Implied probability from the raw American
+price; no-vig by proportional normalisation (D-129) with `additive` as the
+configurable alternative; consensus per game per snapshot = the median of
+the books' no-vig home probabilities (mean and a Pinnacle-weighted mean
+stored alongside), with the contributing books recorded. The opening line
+is the earliest stored snapshot in which a book quotes the game; the
+closing line is the last snapshot before the canonical kickoff. A snapshot
+at or after kickoff is stored as in-play and never enters consensus.
+Every value carries `as_of`; `get_consensus(game_id, as_of)` returns only
+rows at or before `as_of` and before kickoff.
+
+**Consequence.** Migration 0039 adds six tables (Task 001). The API key
+is `ODDS_API_KEY`, environment only. The backfill is a one-off command
+run by the owner on a paid plan; incremental ingestion is a command the
+cron job calls. SportsDataIO remains the documented alternative behind the
+same provider interface.
