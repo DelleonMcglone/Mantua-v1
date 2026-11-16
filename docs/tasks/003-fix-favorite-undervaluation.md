@@ -191,7 +191,11 @@ until the band clears, accepting the measured compression (slope 1.6,
 134 underdog edges) in the meantime; (b) keep `v_fix_structural` live as
 the observed candidate, since it is not worse by any interval and better
 calibrated by every measure but one small band. The evidence favours (b);
-the rule as written says (a). Recorded as D-155 once the owner decides.
+the rule as written says (a). **Owner decision, 2026-11-16: (b), keep the
+live weights** (D-155). The production forecast ledger from the D-154
+version hash onward is the shadow record; re-run `benchmark:favourites`
+when the 2024 consensus backfill lands and the 80+ band holds two
+seasons.
 
 ## 5. Next structural work (not in this task)
 

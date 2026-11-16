@@ -2279,6 +2279,8 @@ is −0.067 there on 37 games).
 
 **Decision.** `v_fix_structural` is the candidate under observation; no
 calibrator; the 80+ band is re-tested when a second consensus season is
-ingested. Whether production stays on the D-154 weights or returns to
-`v_current` until the band clears is the owner's decision, recorded here
-when made. Nothing blends toward the market.
+ingested. **Owner, 2026-11-16: the live D-154 weights stay.** Production
+keeps `v_fix_structural` as the observed candidate — not worse than
+`v_current` by any interval, better calibrated by every measure but the
+37-game 80+ band — and its production forecasts are the shadow record
+the promotion rule is re-run against. Nothing blends toward the market.
