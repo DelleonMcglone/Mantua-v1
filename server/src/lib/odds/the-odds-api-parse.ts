@@ -4,7 +4,10 @@
  * Every field is read as `unknown` and validated; a node that does not
  * parse (an event without teams, a market with a non-numeric price) is
  * counted in `rejected` and left out, so the fetch ledger can show how
- * much of a response was unusable instead of the row vanishing. Pure.
+ * much of a response was unusable instead of the row vanishing. An event
+ * the provider lists twice in one response (seen at week boundaries) is
+ * kept once and the copy counted, so one write never touches a key twice.
+ * Pure.
  */
 
 import type { OddsBookmaker, OddsEvent, OddsMarket, OddsOutcome } from "./provider.ts";
@@ -69,16 +72,18 @@ export function parseEvents(payload: unknown): { events: OddsEvent[]; rejected: 
   if (!list) return { events: [], rejected: 1 };
   let rejected = 0;
   const events: OddsEvent[] = [];
+  const seen = new Set<string>();
   for (const raw of list) {
     const e = rec(raw);
     const id = str(e?.["id"]);
     const home = str(e?.["home_team"]);
     const away = str(e?.["away_team"]);
     const commenceMs = ms(e?.["commence_time"]);
-    if (!e || !id || !home || !away || commenceMs === null) {
+    if (!e || !id || !home || !away || commenceMs === null || seen.has(id)) {
       rejected += 1;
       continue;
     }
+    seen.add(id);
     const bookmakers: OddsBookmaker[] = [];
     for (const b of arr(e["bookmakers"]) ?? []) {
       const br = rec(b);
