@@ -2182,3 +2182,48 @@ is `ODDS_API_KEY`, environment only. The backfill is a one-off command
 run by the owner on a paid plan; incremental ingestion is a command the
 cron job calls. SportsDataIO remains the documented alternative behind the
 same provider interface.
+
+## D-153 — The market consensus is the forecasting benchmark: one forecaster interface, matched decision time, intersection of games, bootstrap interval before any verdict, declared out-of-sample split (2026-11-16)
+
+**Context.** Task 001 gave Mantua a timestamped multi-book consensus and
+`getConsensus(game_id, as_of)`. The quant engine's rule is that a model
+earns weight only by beating the market out of sample, which needs one
+harness every model is scored in, with rules that cannot be bent per run.
+
+**Decision (owner brief 2026-11-16, Task 002).**
+
+- **Interface.** `Forecaster.predict(gameId, asOf) → {pHomeWin, asOf,
+source, metadata} | null`. The market consensus implements it
+  (`closing`, `opening`, `offset(h)`), so do the current estimator and the
+  Elo candidate as adapters; a new model is benchmarked by implementing it.
+- **Comparison rules.** One decision time per game, kickoff − 1 h by
+  default (D-128); every forecaster is asked as of that time; only the
+  intersection of games both priced, with a binary outcome, is scored.
+  A forecast stamped after the decision time aborts the run. The closing
+  line is a separate, explicitly requested comparison. Ties are excluded
+  and counted. Finals are "known" to a model 3.5 h after their kickoff.
+- **Metrics.** Brier; log loss with clipping to [1e-6, 1 − 1e-6];
+  accuracy as secondary; Brier skill score 1 − BS_model/BS_market and the
+  log-loss difference; ten-bin reliability, expected calibration error,
+  calibration slope and intercept by logistic regression on logit(p);
+  sharpness as the forecast histogram.
+- **Significance.** Per-game paired loss differences; seeded bootstrap
+  (2,000 resamples, seed 20261116) percentile 95% interval; Diebold–Mariano
+  at lag 0 (the paired t-test under independence) with a normal p-value.
+  The verdict — beats / indistinguishable / worse than market — is read
+  from the Brier interval alone; no verdict is printed without it.
+- **Segments.** Market-favourite bands 50–60 / 60–70 / 70–80 / 80+,
+  season stage, favourite side, season, and the top decile of
+  disagreement with how it resolved; fewer than 30 games is flagged small.
+- **Out of sample.** The caller declares train and test seasons; they must
+  be disjoint; a training-season game is refused, never scored. The Elo
+  adapter walks forward natively.
+- **Record.** Every run writes `run.json` (run id from config, model
+  versions and data version), `report.md` and the SVG charts under
+  `docs/benchmarks/<runId>/`.
+
+**Consequence.** The current estimator's weights were tuned on 2026 weeks
+1–4 (Task 079); 2025 is held out for it. The Elo parameters were chosen in
+Task 085 on 2026 data; its ratings chain through 2020–2024 and 2025 is the
+test. Only 2025 carries consensus rows today, so the first report is one
+season; the harness takes any seasons the feed holds.

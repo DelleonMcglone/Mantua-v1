@@ -26,6 +26,7 @@
     "odds:incremental": "tsx --env-file-if-exists=.env src/scripts/odds-incremental.ts",
     "odds:report": "tsx --env-file-if-exists=.env src/scripts/odds-report.ts",
     "odds:baseline-nflverse": "tsx src/scripts/odds-baseline-nflverse.ts",
+    "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
     "push:generate-keys": "tsx src/scripts/push-generate-keys.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

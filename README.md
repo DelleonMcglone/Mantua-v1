@@ -469,30 +469,31 @@ docs/        Architecture, specs, decision memos, task lists, legal drafts
 
 ## Documentation
 
-| Document                                                                                               | What it covers                                                                             |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| [`docs/architecture.md`](docs/architecture.md)                                                         | Living architecture notes and the decision log                                             |
-| [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md)                                                 | The build plan and what is done                                                            |
-| [`docs/decisions/v2-open-decisions.md`](docs/decisions/v2-open-decisions.md)                           | Every design decision, its reasoning, and what it rules out                                |
-| [`docs/specs/market-lifecycle.md`](docs/specs/market-lifecycle.md)                                     | Market states, transitions, failure modes                                                  |
-| [`docs/specs/market-id.md`](docs/specs/market-id.md)                                                   | Deterministic market ids                                                                   |
-| [`docs/specs/dynamic-market-hook.md`](docs/specs/dynamic-market-hook.md)                               | The authoritative hook spec (§1 to §46) plus implementation record                         |
-| [`docs/fee-model.md`](docs/fee-model.md)                                                               | The fee model in user terms                                                                |
-| [`docs/security/sign-off.md`](docs/security/sign-off.md)                                               | Ship-gate security sign-off: findings, rails, E2E proofs                                   |
-| [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md)                               | Hook deployment status and verification                                                    |
-| [`deploy/dynamic-market/README.md`](deploy/dynamic-market/README.md)                                   | The Dynamic Market Hook deploy runbook and deployment record                               |
-| [`docs/ops/incident-runbook.md`](docs/ops/incident-runbook.md)                                         | Kill switches, mis-resolution, provider failover, comms                                    |
-| [`docs/ops/monitoring.md`](docs/ops/monitoring.md)                                                     | Latency budgets, metrics reads, the alert/paging policy                                    |
-| [`docs/tasks/live-sports-reliability.md`](docs/tasks/live-sports-reliability.md)                       | Real-time stream, status ladder, trade state, load/chaos                                   |
-| [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                                 | The performance ledger, AI support (social posting removed, D-151)                         |
-| [`docs/tasks/071-mobile-experience.md`](docs/tasks/071-mobile-experience.md)                           | The phone: sheet ticket, live glance, push, PWA, budgets                                   |
-| [`docs/tasks/072-prediction-market-combos.md`](docs/tasks/072-prediction-market-combos.md)             | Combos as conjunction markets                                                              |
-| [`docs/tasks/073-phase-17-agent-marketplace.md`](docs/tasks/073-phase-17-agent-marketplace.md)         | The x402 seller catalog, dual-rail paywall, marketplace packaging                          |
-| [`docs/marketplace/offerings.md`](docs/marketplace/offerings.md)                                       | The six x402 seller services: endpoint, price, auth, OpenAPI spec URL                      |
-| [`docs/marketplace/become-a-seller.md`](docs/marketplace/become-a-seller.md)                           | Circle Marketplace seller runbook: prerequisites, intake form, go-live                     |
-| [`docs/tasks/074-institutional-custody.md`](docs/tasks/074-institutional-custody.md)                   | Segregated wallet sets, dual control, statements, reconciliation                           |
-| [`docs/tasks/075-home-page-restructure.md`](docs/tasks/075-home-page-restructure.md)                   | Why there is no landing page, and where its content went                                   |
-| [`docs/tasks/001-historical-odds-consensus-feed.md`](docs/tasks/001-historical-odds-consensus-feed.md) | The historical odds and sportsbook consensus feed: provider, schema, as_of rules, commands |
+| Document                                                                                               | What it covers                                                                               |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| [`docs/architecture.md`](docs/architecture.md)                                                         | Living architecture notes and the decision log                                               |
+| [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md)                                                 | The build plan and what is done                                                              |
+| [`docs/decisions/v2-open-decisions.md`](docs/decisions/v2-open-decisions.md)                           | Every design decision, its reasoning, and what it rules out                                  |
+| [`docs/specs/market-lifecycle.md`](docs/specs/market-lifecycle.md)                                     | Market states, transitions, failure modes                                                    |
+| [`docs/specs/market-id.md`](docs/specs/market-id.md)                                                   | Deterministic market ids                                                                     |
+| [`docs/specs/dynamic-market-hook.md`](docs/specs/dynamic-market-hook.md)                               | The authoritative hook spec (§1 to §46) plus implementation record                           |
+| [`docs/fee-model.md`](docs/fee-model.md)                                                               | The fee model in user terms                                                                  |
+| [`docs/security/sign-off.md`](docs/security/sign-off.md)                                               | Ship-gate security sign-off: findings, rails, E2E proofs                                     |
+| [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md)                               | Hook deployment status and verification                                                      |
+| [`deploy/dynamic-market/README.md`](deploy/dynamic-market/README.md)                                   | The Dynamic Market Hook deploy runbook and deployment record                                 |
+| [`docs/ops/incident-runbook.md`](docs/ops/incident-runbook.md)                                         | Kill switches, mis-resolution, provider failover, comms                                      |
+| [`docs/ops/monitoring.md`](docs/ops/monitoring.md)                                                     | Latency budgets, metrics reads, the alert/paging policy                                      |
+| [`docs/tasks/live-sports-reliability.md`](docs/tasks/live-sports-reliability.md)                       | Real-time stream, status ladder, trade state, load/chaos                                     |
+| [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                                 | The performance ledger, AI support (social posting removed, D-151)                           |
+| [`docs/tasks/071-mobile-experience.md`](docs/tasks/071-mobile-experience.md)                           | The phone: sheet ticket, live glance, push, PWA, budgets                                     |
+| [`docs/tasks/072-prediction-market-combos.md`](docs/tasks/072-prediction-market-combos.md)             | Combos as conjunction markets                                                                |
+| [`docs/tasks/073-phase-17-agent-marketplace.md`](docs/tasks/073-phase-17-agent-marketplace.md)         | The x402 seller catalog, dual-rail paywall, marketplace packaging                            |
+| [`docs/marketplace/offerings.md`](docs/marketplace/offerings.md)                                       | The six x402 seller services: endpoint, price, auth, OpenAPI spec URL                        |
+| [`docs/marketplace/become-a-seller.md`](docs/marketplace/become-a-seller.md)                           | Circle Marketplace seller runbook: prerequisites, intake form, go-live                       |
+| [`docs/tasks/074-institutional-custody.md`](docs/tasks/074-institutional-custody.md)                   | Segregated wallet sets, dual control, statements, reconciliation                             |
+| [`docs/tasks/075-home-page-restructure.md`](docs/tasks/075-home-page-restructure.md)                   | Why there is no landing page, and where its content went                                     |
+| [`docs/tasks/001-historical-odds-consensus-feed.md`](docs/tasks/001-historical-odds-consensus-feed.md) | The historical odds and sportsbook consensus feed: provider, schema, as_of rules, commands   |
+| [`docs/tasks/002-market-consensus-benchmark.md`](docs/tasks/002-market-consensus-benchmark.md)         | The market-consensus benchmark harness: interface, comparison rules, significance, first run |
 
 An in-app documentation site covering the same ground for users is reachable from the home
 page's footer.
@@ -600,6 +601,20 @@ npm run odds:report -w @mantua/server -- seasons=2020-2025 join=2025 # coverage,
 
 ```bash
 npm run odds:baseline-nflverse -w @mantua/server -- seasons=2020-2025 # free cross-check from nflverse closing lines
+```
+
+**Market benchmark.** Every model is scored against the market consensus in one harness
+(D-153): one forecaster interface, matched decision time (kickoff − 1 h by default),
+intersection of games, ties excluded, seeded bootstrap interval before any verdict, declared
+train/test seasons the harness enforces. Writes `docs/benchmarks/<runId>/` with `run.json`,
+`report.md` and the reliability and sharpness charts:
+
+```bash
+npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024
+```
+
+```bash
+npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024 decision=closing
 ```
 
 **Home page.** `/` resolves directly to the board (the `home` route) for every visitor,

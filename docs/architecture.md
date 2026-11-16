@@ -1157,6 +1157,35 @@ nflverse `games.csv`. Code in `server/src/lib/odds/`; commands
 - **Never requested:** the `us_ex` region (Kalshi, Polymarket and other
   exchanges), refused by the env schema, consistent with D-139.
 
+## Market consensus benchmark harness (task 002, D-153)
+
+Every Mantua model is scored against the market in one harness
+(`server/src/lib/benchmark/`), through one interface:
+
+```ts
+interface Forecaster {
+  source: string;
+  version: string;
+  closingLine?: boolean; // only the market's closing variant
+  predict(gameId: string, asOf: number): Promise<{ pHomeWin; asOf; source; metadata } | null>;
+}
+```
+
+| Module                                                | Rule it owns                                                                                                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `market-forecaster.ts`                                | Consensus as a forecaster: `offset(h)` = the row available at min(asOf, kickoff − h); `closing` = last pre-kickoff row (flagged); `opening`. |
+| `model-adapters.ts`                                   | The deployed estimator and the Elo candidate, fed only finals known at the decision time (kickoff + 3.5 h ≤ T); Elo walks forward.           |
+| `harness.ts`                                          | One decision time, intersection of games, `LookAheadError` on any forecast stamped after it, closing line only on request, ties counted.     |
+| `metrics.ts`                                          | Brier, log loss (ε = 1e-6), accuracy, Brier skill score, per-game paired losses.                                                             |
+| `calibration.ts`                                      | Ten-bin reliability, ECE, logistic slope/intercept, sharpness.                                                                               |
+| `significance.ts`                                     | Seeded bootstrap interval, Diebold–Mariano lag 0, verdict from the interval only.                                                            |
+| `segments.ts`                                         | Favourite bands, season stage, favourite side, disagreement decile; `small` under 30 games.                                                  |
+| `oos.ts`                                              | Declared train/test split, enforced; walk-forward schedule.                                                                                  |
+| `run.ts`, `report.ts`, `charts.ts`, `run-artifact.ts` | The evaluation as data, Markdown, two SVGs, `run.json` under `docs/benchmarks/<runId>/`.                                                     |
+
+Command: `npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024 [decision=1h|closing] [models=legacy,elo]`.
+Results and the first run are in `docs/tasks/002-market-consensus-benchmark.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
