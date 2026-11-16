@@ -142,8 +142,9 @@ void describe("reconstruct — point differential facts (slice 3)", () => {
   });
 
   void it("reconstructSeason passes weight overrides through to the estimator", () => {
-    const off = reconstructSeason(SEASON);
-    const on = reconstructSeason(SEASON, { marginBpsPerPoint: 200 });
+    // D-154: the deployed weight is 200, so the override that changes the answer is 0.
+    const off = reconstructSeason(SEASON, { marginBpsPerPoint: 0 });
+    const on = reconstructSeason(SEASON);
     const g4off = off.find((r) => r.id === "4");
     const g4on = on.find((r) => r.id === "4");
     assert.ok(g4off && g4on);

@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { analyzeSide, ESTIMATOR_WEIGHTS, type AnalysisFacts } from "./sports-intelligence.ts";
 
 /**
- * Task 079 slice 3 — the point-differential term exists, is weighted by
- * `marginBpsPerPoint`, and ships OFF (weight 0) because the reconstruction
- * found no setting that beat the results-only baseline out of sample
- * (docs/tasks/079 §8, D-126). These tests pin the term's arithmetic under
- * an override so it can be switched on deliberately, and pin that it is
- * silent while the deployed weight is 0.
+ * Task 079 slice 3 built the point-differential term and shipped it OFF
+ * (weight 0) pending validation. Task 003 (D-154, 2026-11-16) switched it
+ * ON at 200 bps per point, cap 1500, after the walk-forward grid chose it
+ * on 2020–2024 and the market benchmark confirmed it on held-out 2025.
+ * These tests pin the deployed weight, the term's arithmetic, and that an
+ * override of 0 still silences it.
  */
 function facts(over: Partial<AnalysisFacts> = {}): AnalysisFacts {
   return {
@@ -45,8 +45,8 @@ const effect = (a: ReturnType<typeof analyzeSide>) =>
   a.evidence.find((e) => e.factor === "point differential")?.effectBps ?? null;
 
 void describe("point differential (Task 079 slice 3)", () => {
-  void it("ships off: weight 0, no evidence, estimate unchanged by scores", () => {
-    assert.equal(ESTIMATOR_WEIGHTS["marginBpsPerPoint"], 0);
+  void it("ships on: weight 200, evidence present, estimate moves with the scores", () => {
+    assert.equal(ESTIMATOR_WEIGHTS["marginBpsPerPoint"], 200);
     const withScores = analyzeSide(facts());
     const without = analyzeSide(
       facts({
@@ -54,9 +54,16 @@ void describe("point differential (Task 079 slice 3)", () => {
         opponent: { ...facts().opponent, margin: null },
       }),
     );
-    assert.equal(effect(withScores), null);
-    assert.equal(withScores.probabilityBps, without.probabilityBps);
-    assert.match(withScores.method, /point differential \(off\)/);
+    // (+5) − (−5) = 10 points/game × 200 bps = 2000, capped at 1500.
+    assert.equal(effect(withScores), 1500);
+    assert.equal(withScores.probabilityBps, without.probabilityBps + 1500);
+    assert.match(withScores.method, /gap × 200\/pt, capped ±1500/);
+  });
+
+  void it("an override of 0 switches it off: no evidence, method says off", () => {
+    const off = analyzeSide(facts(), { marginBpsPerPoint: 0 });
+    assert.equal(effect(off), null);
+    assert.match(off.method, /point differential \(off\)/);
   });
 
   void it("under an override: gap in shrunk margin per game × bps per point", () => {

@@ -129,6 +129,18 @@ market prices, and where.
 - [x] First run on 2025; results below
 - [x] Architecture notes, lint, typecheck, suite
 
+## Erratum (2026-11-16, Task 003)
+
+The numbers first recorded below for the legacy estimator were wrong: the
+adapter fed it finals from every season at once, so a 2025 game's record
+was a five-season total. Production is season-scoped. Corrected runs
+(`2026-11-16-55dd8bc0` T−1 h, `2026-11-16-47fbca49` closing) give the
+estimator **Brier 0.2223**, Δ vs market **+0.0107 [−0.0025, 0.0267]**,
+verdict **indistinguishable from market**; the 80+ favourite shortfall is
+0.680 vs 0.852 (17 points, not 21); calibration slope 1.60. Elo is
+unchanged. The superseded run directories were removed; the tables below
+are the original record and are kept for the Elo numbers and the method.
+
 ## First benchmark: 2025, held out (2026-11-16)
 
 `npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024`

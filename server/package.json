@@ -27,6 +27,8 @@
     "odds:report": "tsx --env-file-if-exists=.env src/scripts/odds-report.ts",
     "odds:baseline-nflverse": "tsx src/scripts/odds-baseline-nflverse.ts",
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
+    "estimator:calibration": "tsx src/scripts/estimator-calibration.ts",
+    "estimator:grid": "tsx src/scripts/estimator-grid.ts",
     "push:generate-keys": "tsx src/scripts/push-generate-keys.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",

@@ -61,7 +61,7 @@ void describe("LegacyEstimatorForecaster (Task 002)", () => {
     const p = await f.predict("25_1", T);
     assert.ok(p);
     assert.equal(p.asOf, T);
-    assert.ok(p.pHomeWin > 0.5 && p.pHomeWin < 1); // A at home, 2-0 last season vs C's 0-1
+    assert.ok(p.pHomeWin > 0.5 && p.pHomeWin < 1); // A at home; no 2025 finals yet
     assert.equal(p.source, "legacy-estimator");
     assert.match(String(p.metadata["version"]), /^legacy@[0-9a-f]{16}$/);
   });
@@ -70,6 +70,14 @@ void describe("LegacyEstimatorForecaster (Task 002)", () => {
     const after = await f.predict("25_2", S0 + 365 * D + 3.5 * H + 4 * H);
     assert.ok(before && after);
     assert.notEqual(before.pHomeWin, after.pHomeWin); // the 1 pm final (25_1) became known in between
+  });
+  void it("season-scoped facts: last season's finals do not enter this season's record (Task 003 correction)", async () => {
+    // Week 1 of 2025 at T: no 2025 finals are known, so the record factor is absent and
+    // only the venue remains — 2024's 2-0 for A must not be counted.
+    const p = await f.predict("25_1", S0 + 365 * D - H);
+    assert.ok(p);
+    assert.equal(p.metadata["knownFinals"], 0);
+    assert.ok(Math.abs(p.pHomeWin - 0.525) < 1e-9); // 5000 + 250 home-advantage bps
   });
   void it("unknown game → null", async () => {
     assert.equal(await f.predict("nope", S0), null);

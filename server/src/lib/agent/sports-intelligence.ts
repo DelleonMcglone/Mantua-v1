@@ -140,8 +140,14 @@ const LONG_STANDING_GAMES = 3;
  *  chosen by the reconstruction (`npm run estimator:reconstruct`), never
  *  by closeness to a book; see docs/tasks/079 §8. */
 const RECORD_GAP_BPS = 5000;
-const FORM_GAP_BPS = 2000;
-const MARGIN_BPS_PER_POINT = 0;
+// Task 003 (D-154, 2026-11-16): the point-differential weight is ON at 200
+// bps per point (cap 1500) and the form gap halved to 1000 — the weights the
+// walk-forward grid chose on 2020–2024 and the benchmark confirmed on
+// held-out 2025 (Brier 0.2223 → 0.2211; favourites 80+ given 0.68 → 0.74
+// against the market's 0.85). Form 0 and 1000 tied on the training seasons;
+// 1000 keeps the factor visible in the evidence.
+const FORM_GAP_BPS = 1000;
+const MARGIN_BPS_PER_POINT = 200;
 const MARGIN_PRIOR_GAMES = 8;
 const MARGIN_CAP_BPS = 1500;
 
