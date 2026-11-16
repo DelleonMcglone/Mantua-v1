@@ -1186,6 +1186,26 @@ interface Forecaster {
 Command: `npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024 [decision=1h|closing] [models=legacy,elo]`.
 Results and the first run are in `docs/tasks/002-market-consensus-benchmark.md`.
 
+## Favourite under-valuation — diagnosis and fix (task 003, D-154 / D-155)
+
+The estimator's forecasts were compressed toward 50% (calibration slope
+1.60 on held-out 2025; 80+ market favourites given 0.68 against 0.92
+won). Three causes confirmed by ablation (`estimator:diagnose`): the
+8-game record prior and the 5000-bps record gap shrink bounded win
+shares too hard (slope moves almost one-for-one with each), and the
+point-differential term — the one unbounded strength signal — was
+switched off since Task 079. Home advantage, Elo parameters and
+training-data issues were ruled out as causes. The structural fix (point
+differential 200 bps/pt, cap 1500; form gap 1000) was chosen walk-forward
+on 2020–2022 and brings the slope to 1.09 [0.77, 1.40] with Brier not
+worse; post-hoc calibrators (Platt, beta, isotonic in
+`lib/benchmark/calibrators.ts`) fitted on 2023–2024 were rejected: the
+residual miscalibration swings by season, so a calibrator fitted on one
+window mis-corrects the next. The version registry (`versions.ts`) pins
+`v_current` as literals; `benchmark:favourites` is the before-and-after
+run with the three-way split. Promotion rule and recommendation:
+`docs/tasks/003-fix-favorite-undervaluation.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

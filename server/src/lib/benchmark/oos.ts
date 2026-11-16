@@ -46,3 +46,26 @@ export function walkForwardSplits(seasons: readonly number[], minTrain = 1): Spl
   }
   return out;
 }
+
+export interface ThreeWaySplit extends Split {
+  /** Seasons a post-hoc calibrator may be fitted on: never train, never test. */
+  calibrationSeasons: number[];
+}
+
+/** Train, calibration and test seasons, pairwise disjoint and each non-empty. */
+export function declareThreeWaySplit(
+  train: readonly number[],
+  calibration: readonly number[],
+  test: readonly number[],
+): ThreeWaySplit {
+  if (calibration.length === 0)
+    throw new Error("declareThreeWaySplit: at least one calibration season is required");
+  const base = declareSplit(train, test);
+  const overlap = calibration.filter((s) => train.includes(s) || test.includes(s));
+  if (overlap.length > 0) {
+    throw new Error(
+      `declareThreeWaySplit: calibration seasons overlap train or test on ${overlap.join(", ")}`,
+    );
+  }
+  return { ...base, calibrationSeasons: [...calibration].sort((a, b) => a - b) };
+}

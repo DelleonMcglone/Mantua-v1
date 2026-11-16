@@ -2253,3 +2253,32 @@ new version from its first forecast. The results-only replay, the Task
 002 adapter and production share the constants. Commands:
 `estimator:grid`, `estimator:calibration`, `benchmark:market` with
 `models=legacy-tuned,legacy-calibrated`.
+
+## D-155 — Favourite under-valuation: causes confirmed (over-shrinkage, flat link scale, point differential off), `v_fix_structural` is the candidate, post-hoc calibrators rejected, no candidate meets the promotion rule because of the 80+ band; the live D-154 weights await the owner's call (2026-11-16)
+
+**Context.** The owner's brief for Task 003 asked for a baseline with
+intervals, a verdict per candidate cause, versioned candidates, a
+three-way split (train 2020–2022, calibration 2023–2024, test 2025),
+Platt / beta / isotonic calibrators only if needed, and a promotion
+recommendation rather than a deployment. D-154 had already deployed the
+structural change the day before.
+
+**Findings.** Baseline bias confirmed: slope 1.60 [1.12, 2.04]; 80+
+favourites given 0.68 against 0.92 won. Causes: the 8-game record prior
+and the 5000-bps record gap set the slope almost one-for-one (confirmed:
+over-shrinkage and a flat link); the point-differential term existed with
+weight 0 (confirmed: the strongest lever); home advantage moves nothing
+on the slope (ruled out); Elo's fault is over-confidence (not v_current's);
+training-data issues ruled out. `v_fix_structural` (200 bps/pt, cap 1500,
+form 1000): slope 1.085 [0.77, 1.40], three of four bands clear, Brier
+0.2191 vs 0.2223 (Δ −0.0032 [−0.0100, 0.0025]), underdog edges 134 → 87.
+Calibrators fitted on 2023–2024 learn the wrong direction (the structural
+model was over-confident in 2023) and are rejected. Every candidate fails
+the 80+ band (model −0.154 [−0.238, −0.055] vs actual; the market itself
+is −0.067 there on 37 games).
+
+**Decision.** `v_fix_structural` is the candidate under observation; no
+calibrator; the 80+ band is re-tested when a second consensus season is
+ingested. Whether production stays on the D-154 weights or returns to
+`v_current` until the band clears is the owner's decision, recorded here
+when made. Nothing blends toward the market.
