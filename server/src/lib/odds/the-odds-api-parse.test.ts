@@ -56,6 +56,16 @@ void describe("parseEvents", () => {
   void it("an event with no bookmakers is still an event", () => {
     assert.equal(events[1]?.bookmakers.length, 0);
   });
+  void it("an event the provider lists twice in one response is kept once, the copy counted", () => {
+    const data = env?.data as unknown[];
+    const dup = parseEvents([...data, data[0]]);
+    assert.equal(dup.events.length, 2);
+    assert.equal(dup.rejected, rejected + 1);
+    assert.deepEqual(
+      dup.events.map((e) => e.providerEventId),
+      ["a1b2c3", "d4e5f6"],
+    );
+  });
   void it("a non-array payload yields nothing, all rejected", () => {
     assert.deepEqual(parseEvents({ nope: 1 }), { events: [], rejected: 1 });
   });
