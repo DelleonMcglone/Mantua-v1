@@ -2227,3 +2227,29 @@ source, metadata} | null`. The market consensus implements it
 Task 085 on 2026 data; its ratings chain through 2020–2024 and 2025 is the
 test. Only 2025 carries consensus rows today, so the first report is one
 season; the harness takes any seasons the feed holds.
+
+## D-154 — The estimator's point-differential weight is on (200 bps per point, cap 1500) and the form gap is halved (1000): chosen walk-forward on 2020–2024, confirmed on held-out 2025 in the market benchmark; no post-hoc logit stretch (2026-11-16)
+
+**Context.** Task 002's harness, once its adapter was corrected to
+season-scoped facts, showed the estimator indistinguishable from the
+market on 2025 (Brier 0.2223 vs 0.2116, Δ +0.0107 [−0.0025, 0.0267]) but
+giving 80+ market favourites 0.68 where the market gave 0.85 and they won
+92%; calibration slope 1.60. The point-differential term had weight 0
+since Task 079.
+
+**Decision (owner, Task 003).** `MARGIN_BPS_PER_POINT` 0 → 200,
+`FORM_GAP_BPS` 2000 → 1000; cap unchanged at 1500. Chosen by the
+walk-forward grid on every split with two or more training seasons and
+better on every test season from 2022 to 2025; with the deployed
+constants on held-out 2025 against the market: Brier 0.2191 (was 0.2223),
+slope 1.09 (was 1.60), 80+ favourites given 0.77 (was 0.68), Δ +0.0075
+[−0.0050, 0.0230], still indistinguishable from the market. A fitted
+logit stretch (slope ≈ 1.25) was tested and rejected: its walk-forward
+record is mixed and it adds nothing on top of the weights.
+
+**Consequence.** `ESTIMATOR_WEIGHTS` changes, so `forecastModelVersion()`
+changes and the ledger splits at the switch; the scorecard will show the
+new version from its first forecast. The results-only replay, the Task
+002 adapter and production share the constants. Commands:
+`estimator:grid`, `estimator:calibration`, `benchmark:market` with
+`models=legacy-tuned,legacy-calibrated`.

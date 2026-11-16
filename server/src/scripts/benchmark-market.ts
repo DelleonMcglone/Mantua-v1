@@ -1,7 +1,7 @@
 /**
  * Task 002 (D-153) — the benchmark run.
  *
- *   npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024 [decision=1h|closing] [models=legacy,elo] [out=docs/benchmarks]
+ *   npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024 [decision=1h|closing] [models=legacy,legacy-calibrated,elo] [out=docs/benchmarks]
  *
  * Schedule and results from nflverse for every declared season; consensus
  * rows from the Task 001 tables for the test seasons; the models from
@@ -13,10 +13,10 @@ import { resolve } from "node:path";
 import { db } from "../db/client.ts";
 import { reliabilitySvg, sharpnessSvg } from "../lib/benchmark/charts.ts";
 import { loadConsensus } from "../lib/benchmark/consensus-read.ts";
-import { fromCanonical, type Forecaster } from "../lib/benchmark/forecaster.ts";
+import { fromCanonical } from "../lib/benchmark/forecaster.ts";
 import type { Decision } from "../lib/benchmark/harness.ts";
 import { MarketConsensusForecaster } from "../lib/benchmark/market-forecaster.ts";
-import { EloForecaster, LegacyEstimatorForecaster } from "../lib/benchmark/model-adapters.ts";
+import { buildModels } from "../lib/benchmark/models.ts";
 import { declareSplit } from "../lib/benchmark/oos.ts";
 import { renderEvaluation, renderReport } from "../lib/benchmark/report.ts";
 import { buildArtifact, writeRun } from "../lib/benchmark/run-artifact.ts";
@@ -43,10 +43,12 @@ async function main(): Promise<void> {
       : { kind: "offset", hoursBefore: decision.hoursBefore },
     version,
   );
-  const wanted = arg("models", "legacy,elo").split(",");
-  const models: Forecaster[] = [];
-  if (wanted.includes("legacy")) models.push(new LegacyEstimatorForecaster(games));
-  if (wanted.includes("elo")) models.push(new EloForecaster(games, train));
+  const models = await buildModels(
+    arg("models", "legacy,legacy-calibrated,elo").split(","),
+    games,
+    split,
+    decision,
+  );
   const evaluations: ModelEvaluation[] = [];
   const svgs: Record<string, string> = {};
   const sections: string[] = [];
