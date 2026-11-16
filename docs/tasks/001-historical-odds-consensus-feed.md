@@ -65,19 +65,22 @@ calibration) and the thing later signals must beat.
 ## Success criteria
 
 - [ ] Six NFL seasons (2020–2025) ingested; ≥95% of regular-season games
-      matched to canonical ids with a closing-line consensus. **Waits on
-      the API key** (`ODDS_API_KEY`, paid plan); everything else below
-      runs against fixtures.
+      matched to canonical ids with a closing-line consensus. **2025 done
+      2026-11-16: 100% matched, 100% with a closing line** (table below).
+      The owner chose the 20K-credit plan with `h2h` only, so the
+      remaining seasons land one per month as credits reset.
 - [x] `get_consensus(game_id, as_of)` returns correct, leak-free results,
       proven by tests (pure selectors and the SQL predicate).
 - [x] Coverage and data-quality report command exists and its numbers are
-      computed from the stored raw rows, with the flags above.
+      computed from the stored raw rows, with the flags above; the 2025
+      numbers were re-derived in SQL from the raw and no-vig tables and
+      match (below).
 - [x] A market-only Brier / log loss baseline is computed: from nflverse
-      closing lines today (free, recorded below), and from the closing
-      consensus once the backfill has run.
-- [x] Sample join with the model's predictions for one season: the report
-      pairs reconstructed forecasts (Task 079 replay) with the consensus
-      at or before each forecast's time.
+      closing lines (free, recorded below) and, for 2025, from the closing
+      consensus of the feed — 0.2111 against nflverse's 0.2121.
+- [x] Sample join with the model's predictions for one season: 2025, 284
+      games paired, estimator Brier 0.2223 vs consensus 0.2116 at T−1 h
+      (below).
 - [x] Typecheck, lint (`--max-warnings 0`), Prettier, full server suite.
 
 ## Failure conditions
@@ -129,8 +132,11 @@ calibration) and the thing later signals must beat.
 - [x] `rows.ts`, `store.ts`, backfill / incremental / report scripts
 - [x] nflverse closing baseline 2020–2025 (numbers below)
 - [x] README, `docs/architecture.md`, `.env.example`
-- [ ] Owner: buy the plan, set `ODDS_API_KEY`, run `odds:backfill`, paste
-      the coverage report here
+- [x] Owner: buy the plan, set `ODDS_API_KEY`, run `odds:backfill` for
+      2025, paste the coverage report here (2026-11-16)
+- [ ] Owner: seasons 2024 → 2020, one per month on the 20K plan (or one
+      month on the 5M plan); then the same backfill against production
+      once its `DATABASE_URL` is in hand (the fetch ledger is per database)
 
 ## Market-only baseline from nflverse closing lines (2026-11-15)
 
@@ -153,6 +159,48 @@ these games; 2022 has 271 because Buffalo–Cincinnati was cancelled). Read:
 the market's closing line scores a Brier of roughly 0.20–0.22 per season,
 the number the estimator has to beat and the figure the closing consensus
 from the feed should reproduce within noise.
+
+## 2025 backfill and report (2026-11-16)
+
+Run against the owner's local Postgres (`server/.env`, brought to migration
+0039 first); production has the tables but no rows yet. Settings: regions
+`us,eu`, markets `h2h`, credit floor 500, plan 20K credits. Two runs: the
+first stopped after 355 snapshots on a provider response that listed one
+event twice (fixed the same day: the parser keeps an event once and counts
+the copy as rejected); the resume skipped the 355 and fetched the other 339. Credits left afterwards: 6,100. Full report:
+`docs/audits/2026-11-16-odds-report-2025.md`.
+
+| Season | Games | REG | Matched | % REG matched | Closing line | % REG closing | Avg books at close | Unmatched | Ambiguous |
+| ------ | ----- | --- | ------- | ------------- | ------------ | ------------- | ------------------ | --------- | --------- |
+| 2025   | 285   | 272 | 285     | 100.0%        | 285          | 100.0%        | 27.8               | 0         | 0         |
+
+Market-only baseline, closing median consensus vs finals, ties excluded:
+**Brier 0.2111, log loss 0.6077** over 284 games (nflverse's one closing
+line: 0.2121 / 0.6094 on the same season). Flags on closing rows: two
+`book_gap_large` (`2025_17_BAL_GB`, `2025_18_ARI_LA`), nothing else.
+
+Sample join, 2025 (results-only replay, Task 079, vs the consensus):
+
+| Subject                   | n   | Brier  | Log loss |
+| ------------------------- | --- | ------ | -------- |
+| Mantua estimator (replay) | 284 | 0.2223 | 0.6349   |
+| Consensus at T−1 h        | 284 | 0.2116 | 0.6089   |
+| Consensus at close        | 284 | 0.2111 | 0.6077   |
+
+Paired Brier difference (estimator − T−1 h consensus) 0.0107, normal 95%
+interval [−0.0032, 0.0246]; mean absolute gap 0.108; same favourite in
+213 of 284. The replay is results-only (no injuries, no book line), so its
+score is a lower bound for the estimator, not its production score.
+
+Verification against the raw tables (SQL, independent of the report code):
+334,015 raw rows for 2025 across 285 distinct games and 31 books; 13,027
+rows flagged in-play and excluded from every consensus; 694 fetches from
+2025-08-29 to 2026-02-08, 10 rejected nodes (the duplicate events); 285
+games with a pre-kickoff median; the closing row is on average 9 minutes
+before kickoff and never older than 24 h; the stored closing median equals
+`percentile_cont(0.5)` over the no-vig rows for the three games checked
+(`2025_01_DAL_PHI` 0.7799511, `2025_11_KC_DEN` 0.3422026,
+`2025_22_SEA_NE` 0.3286979); the Brier recomputed in SQL is 0.2111.
 
 ## Out of scope
 
