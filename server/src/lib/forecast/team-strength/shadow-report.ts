@@ -24,6 +24,7 @@ import {
   isAligned,
   type AlignmentLine,
 } from "./shadow-alignment.ts";
+import { seededRandom } from "../seeded-random.ts";
 
 export const SHADOW_SOURCES: ReadonlySet<string> = new Set(["shadow_elo"]);
 /** Task 103 (D-142) — the legacy estimator's view written at a shadow checkpoint. */
@@ -116,8 +117,7 @@ const mean = (xs: readonly number[]) =>
 
 function bootstrap(d: readonly number[], n = 2000): [number, number] | null {
   if (d.length < 2) return null;
-  let seed = 20261105;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const rnd = seededRandom(20261105);
   const means: number[] = [];
   for (let i = 0; i < n; i += 1) {
     let s = 0;

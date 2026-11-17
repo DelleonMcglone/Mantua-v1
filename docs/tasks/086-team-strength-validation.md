@@ -104,3 +104,13 @@ evidence for shadow-mode Elo is stronger than in Task 085 — three
 seasons, never worse, one interval clear of zero — and the mechanism is
 now attributed: favourite underestimation from under-separated teams, not
 venue. The efficiency candidate stays an experiment.
+
+## Erratum (2026-11-17): bootstrap random generator
+
+The seeded generator behind this task's bootstrap intervals,
+`(s · 1103515245 + 12345) mod 2^31` computed in floating point, exceeds
+2^53, drifts off the integer sequence after one step and falls into short
+cycles (11,460 distinct values in 200,000 draws), so its intervals were
+too narrow and lopsided. It is replaced by an exact 32-bit generator
+(`server/src/lib/forecast/seeded-random.ts`, Mulberry32), keeping the
+same seed. Point estimates are unchanged. Re-running `team-strength:validate` with both generators on the same code (main at 70502bf) moves only the intervals, and no interval changes whether it excludes 0; for example Elo minus legacy on 2026 weeks 1–8 is −0.0131 [−0.0342, 0.0003] with the old generator and −0.0131 [−0.0277, 0.0027] with the new one. Every conclusion above stands.
