@@ -1,0 +1,21 @@
+# Benchmark runs
+
+Each directory is one run: `report.md` for people, `run.json` for
+machines (config, split, seed, data version, every number). Runs are
+never edited; a correction is a new run.
+
+**Generator erratum (2026-11-17).** Runs dated 2026-11-16 computed their
+bootstrap intervals with a broken random generator (a floating-point LCG
+that cycled; see `docs/tasks/004-core-model-adjustments.md`). Their point
+estimates are right; their intervals are not. The 2026-11-17 runs
+supersede them with the corrected generator, and no verdict changed.
+
+| Run                                          | Task             | What                                                                          | Supersedes                    |
+| -------------------------------------------- | ---------------- | ----------------------------------------------------------------------------- | ----------------------------- |
+| `2026-11-16-55dd8bc0`, `2026-11-16-47fbca49` | 002              | pre-D-154 estimator and Elo vs market, T − 1 h and closing (intervals faulty) | —                             |
+| `2026-11-16-525a3018`                        | 003 (first pass) | all D-154 candidates vs market (intervals faulty)                             | —                             |
+| `2026-11-16-95852c99`                        | 003 (first pass) | D-154 estimator vs market (intervals faulty)                                  | —                             |
+| `favourites-2026-11-16-18581`                | 003              | versioned before-and-after (intervals faulty)                                 | —                             |
+| `2026-11-17-95852c99`, `2026-11-17-ad781f4c` | 002 / 003        | live estimator (v_fix) and Elo vs market, T − 1 h and closing                 | `2026-11-16-95852c99`         |
+| `favourites-2026-11-17-18581`                | 003              | versioned before-and-after, corrected intervals                               | `favourites-2026-11-16-18581` |
+| `adjustments-2026-11-17-18581`               | 004              | core adjustments, both decision times                                         | —                             |

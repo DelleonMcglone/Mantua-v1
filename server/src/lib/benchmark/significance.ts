@@ -16,10 +16,23 @@ import type { LossDiff } from "./metrics.ts";
 export const DEFAULT_SEED = 20261116;
 export const DEFAULT_RESAMPLES = 2000;
 
-/** Linear congruential generator (the repository's shadow-report form). */
+/**
+ * Mulberry32: a 32-bit generator in exact integer arithmetic (`Math.imul`,
+ * unsigned shifts), uniform on [0, 1). Task 004 replaced the earlier LCG,
+ * whose `s * 1103515245` overflowed 2^53 in floating point, drifted off the
+ * integer sequence after one step and fell into short cycles (11,460
+ * distinct values in 200,000 draws), which made every bootstrap interval
+ * from Tasks 002–003 too narrow and lopsided.
+ */
 export function seededRandom(seed: number): () => number {
-  let s = seed % 2147483648;
-  return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 export interface MeanCi {

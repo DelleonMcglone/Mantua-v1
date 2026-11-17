@@ -1206,6 +1206,28 @@ window mis-corrects the next. The version registry (`versions.ts`) pins
 run with the three-way split. Promotion rule and recommendation:
 `docs/tasks/003-fix-favorite-undervaluation.md`.
 
+## Core model adjustments (task 004, D-156)
+
+`server/src/lib/adjust/` builds, per game and decision time, the inputs
+public at that moment and fits each version as a ridge logistic
+regression on training seasons only (`adj-models.ts`; strength and
+home-field columns unpenalised, every adjustment penalised; penalty and
+home-field mode chosen on an inner split).
+
+| Adjustment      | Method                                                                                                                                                                                                                                                                                                               | Parameters (fitted on 2016–2024)                                                   | Kept             |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------- |
+| Team strength   | Walk-forward Elo stream (`elo-stream.ts`): finals count 3.5 h after kickoff, margin multiplier with autocorrelation correction, regression to 1500 between seasons; grid chosen on training seasons (`elo-tune.ts`)                                                                                                  | K 20, home 30, carry 0.5, margin on; logit coefficient ≈ 1.1 on the Elo difference | yes              |
+| Home field      | 1 off neutral sites; neutral sites on a penalised column; era mode (fixed / post-2020 / trend) chosen on training                                                                                                                                                                                                    | ≈ 0.29 logit (fixed mode chosen)                                                   | yes (structural) |
+| Rest, travel    | Rest difference ±7 d, bye, short week; visitor km, time zones, early-West body clock (`rest-travel.ts`, `geo.ts`)                                                                                                                                                                                                    | small, expected signs                                                              | no               |
+| QB availability | Value = shrunk EPA per dropback (prior −0.10, 200 dropbacks; `qb-value.ts`); adjustment = expected starter value − mean value of the last four starters, × 35 (`qb-adjust.ts`, double-count guard); report time blends the incumbent by status (Questionable plays 0.688); inactives time uses the announced starter | 0.045 (report) / 0.074 (inactives) logit per point                                 | yes              |
+| Other injuries  | Starter-level (snap share ≥ 0.5) listed non-QBs by group, miss probability by status at report time, "no snap" at inactives time; OL cluster (`injury-load.ts`, `snaps.ts`)                                                                                                                                          | small                                                                              | no               |
+
+Decision times: kickoff − 24 h (after the final injury report) and
+kickoff − 1 h (after inactives); every input is filtered to its as_of
+(`injuries.ts` uses `date_modified`, or the official final-report time for
+2025). Command: `npm run adjust:run -w @mantua/server`. Results and the
+recommendation: `docs/tasks/004-core-model-adjustments.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

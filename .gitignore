@@ -100,3 +100,6 @@ client/playwright-report/
 
 # Playwright run artifacts (a run started from the root lands here)
 test-results/
+
+# Task 004: nflverse data cache for npm run adjust:run (public data, re-fetched on demand)
+.nflverse-cache/
