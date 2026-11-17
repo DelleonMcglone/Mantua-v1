@@ -108,6 +108,7 @@ export async function buildFeatures(
       eloLogit: (e.diff * Math.LN10) / 400,
       home,
       neutralHome: 1 - home,
+      international: extra.international ? 1 : 0,
       homePost2020: g.season >= 2020 ? home : 0,
       homeTrend: home * ((g.season - 2020) / 5),
       ...rt,

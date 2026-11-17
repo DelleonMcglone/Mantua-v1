@@ -29,6 +29,7 @@
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
     "adjust:run": "tsx --env-file-if-exists=.env src/scripts/adjust-run.ts",
+    "models:run": "tsx --env-file-if-exists=.env src/scripts/models-run.ts",
     "estimator:calibration": "tsx src/scripts/estimator-calibration.ts",
     "estimator:grid": "tsx src/scripts/estimator-grid.ts",
     "estimator:diagnose": "tsx src/scripts/estimator-diagnose.ts",

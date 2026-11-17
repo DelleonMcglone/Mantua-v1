@@ -625,6 +625,9 @@ train / calibration / test split and the promotion rule (Task 003, D-155).
 `adjust:run` scores the core adjustments — Elo strength, home field and rest, QB availability,
 other injuries — one at a time, walk-forward and against the market at kickoff − 24 h and
 kickoff − 1 h, from free nflverse data (Task 004, D-156).
+`models:run` benchmarks three independent models (margin rating, efficiency, team-stats logistic)
+and five specialists (Elo, QB, injury, rest, home) for accuracy, information beyond the market and
+diversity (Task 005, D-157).
 
 **Home page.** `/` resolves directly to the board (the `home` route) for every visitor,
 logged in or not; the Documentation link, social channels, and legal links live in a footer

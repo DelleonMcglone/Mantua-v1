@@ -19,3 +19,4 @@ supersede them with the corrected generator, and no verdict changed.
 | `2026-11-17-95852c99`, `2026-11-17-ad781f4c` | 002 / 003        | live estimator (v_fix) and Elo vs market, T − 1 h and closing                 | `2026-11-16-95852c99`         |
 | `favourites-2026-11-17-18581`                | 003              | versioned before-and-after, corrected intervals                               | `favourites-2026-11-16-18581` |
 | `adjustments-2026-11-17-18581`               | 004              | core adjustments, both decision times                                         | —                             |
+| `models-2026-11-17-18581`                    | 005              | independent and specialist models, both decision times                        | —                             |
