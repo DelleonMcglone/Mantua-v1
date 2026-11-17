@@ -6,7 +6,7 @@
 
 import { pairedDelta, scoreLine, type Pooled } from "./adj-eval.ts";
 import type { ModeResult } from "./adj-run.ts";
-import type { MeanCi } from "../benchmark/significance.ts";
+import { type MeanCi } from "../calibration/bootstrap.ts";
 
 export const f = (n: number | null | undefined, d = 4): string =>
   n === null || n === undefined ? "—" : n.toFixed(d);

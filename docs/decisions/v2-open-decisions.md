@@ -2352,3 +2352,62 @@ synthesis task weights from the market and must find value out of sample
 before any model gets weight. More consensus seasons (the monthly Odds
 API backfill) are the precondition for testing at the decision time
 instead of the close.
+
+## D-158 — One calibration module scores every probability; scorecards for the market and every registered model; live forecasts recorded immutably before kickoff (2026-11-17)
+
+**Context.** Task 006 (owner brief 2026-11-17). Before it, Brier and log
+loss were computed separately in about twenty files, ECE in three, the
+calibration slope in two (each with its own Newton solver, plus a third
+solver for the beta calibrator), and the bootstrap in six.
+
+**What was built.** `server/src/lib/calibration/` is the only
+implementation of every scoring and calibration metric:
+
+- scores, the Murphy decomposition, fixed and equal-count reliability
+  with Wilson intervals, ECE and MCE;
+- slope and intercept with Fisher and bootstrap intervals, and
+  Spiegelhalter's test;
+- the seeded bootstrap, segments, rolling windows, the drift rule and
+  verdicts.
+
+Every former duplicate imports it. The Task 002 reruns match to
+2.2 × 10⁻¹⁶, and the production scoring code is unchanged to 10⁻¹⁶.
+There are 26 backtest scorecards: the closing line, the 2025 consensus,
+the five Task 003 versions, and the nine Task 004–005 forecasters at both
+decision times. Live forecasts go to `live_model_forecasts` (migration
+0040). The database stamps the time, refuses rows at or after kickoff,
+and refuses UPDATE, DELETE and TRUNCATE.
+
+**Rules fixed here.**
+
+- Minimum games: 10 per bin, 30 per segment and for Spiegelhalter, 200
+  for a verdict.
+- Verdicts come from the bootstrap slope interval only (below 1:
+  overconfident; above 1: underconfident; else well calibrated). The
+  intercept is a separate flag.
+- Drift: a 100-game window breaches when its slope leaves the backtest
+  slope ± 0.5, or its ECE exceeds the mean backtest window ECE + 0.05;
+  three in a row raise the alert. The ECE baseline must come from
+  same-size windows. The pooled ECE made every window breach, the
+  closing line's included. Simulated false alarms are about 2% per five
+  seasons.
+- Live scoring excludes and counts pending games, ties, games whose
+  kickoff moved by more than 15 minutes, and rows after kickoff.
+
+**Findings.**
+
+- Every forecaster is well calibrated except `v_current` (the pre-D-154
+  estimator): underconfident, slope 1.60 [1.09, 2.20], Spiegelhalter
+  p = 0.04. This independently confirms D-154/D-155.
+- The closing line is best calibrated: ECE 0.017, slope 1.06 [0.91,
+  1.22].
+- The models trail it by 0.009–0.018 Brier with slopes 0.86–0.99. All
+  intervals include 1.
+- The 2025 consensus at decision time is indistinguishable from the
+  close.
+- No drift alert fired.
+
+**Decision.** All scoring goes through the module. Live recording starts
+when three things happen: the owner sets the repo secret `DATABASE_URL`,
+migration 0040 is applied in production, and Actions minutes are
+available.

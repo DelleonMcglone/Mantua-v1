@@ -13,6 +13,7 @@
  */
 
 import { predictLogit, ridgeLogistic } from "../adjust/ridge.ts";
+import { brier as brierOf } from "../calibration/scores.ts";
 
 export interface ModelRow {
   gameId: string;
@@ -69,12 +70,9 @@ export const predictP = (f: Fitted, r: ModelRow): number =>
       ),
     ));
 
-const brier = (f: Fitted, rows: readonly ModelRow[]): number => {
-  const s = rows.filter((r) => r.y !== null);
-  return s.length
-    ? s.reduce((a, r) => a + (predictP(f, r) - (r.y as number)) ** 2, 0) / s.length
-    : Number.POSITIVE_INFINITY;
-};
+const brier = (f: Fitted, rows: readonly ModelRow[]): number =>
+  brierOf(rows.flatMap((r) => (r.y === null ? [] : [{ p: predictP(f, r), y: r.y }]))) ??
+  Number.POSITIVE_INFINITY;
 
 /** Choose configuration and penalty on the training seasons, refit on all of them. */
 export function selectAndFit(cands: readonly Candidate[], train: readonly number[]): Fitted | null {

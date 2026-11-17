@@ -10,10 +10,10 @@
  * what the knob does. Pure apart from the forecaster's calls.
  */
 
-import { calibrationFit } from "./calibration.ts";
+import { calibrationFit } from "../calibration/logistic.ts";
 import { type BenchGame, type Forecaster, outcomeOf } from "./forecaster.ts";
 import { decisionTime, type Decision } from "./harness.ts";
-import { brier, type Pair } from "./metrics.ts";
+import { brier, type Pair } from "../calibration/scores.ts";
 
 export interface SeasonDiagnostic {
   season: number;

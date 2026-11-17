@@ -1,12 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  bootstrapMeanCi,
-  dieboldMariano,
-  seededRandom,
-  significance,
-  verdictFrom,
-} from "./significance.ts";
+import { bootstrapMeanCi } from "../calibration/bootstrap.ts";
+import { dieboldMariano, significance, verdictFrom } from "./significance.ts";
+import { seededRandom } from "../calibration/random.ts";
 
 const close = (a: number, b: number, eps = 1e-4) => {
   assert.ok(Math.abs(a - b) < eps, `${String(a)} ≠ ${String(b)}`);

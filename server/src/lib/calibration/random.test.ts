@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { seededRandom } from "./seeded-random.ts";
+import { seededRandom } from "./random.ts";
 
 void describe("seededRandom (exact 32-bit generator)", () => {
   void it("is uniform and does not cycle: 200,000 draws, every decile within 2% of 20,000, nearly all distinct", () => {

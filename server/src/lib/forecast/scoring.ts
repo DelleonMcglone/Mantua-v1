@@ -3,8 +3,15 @@
  * to a winner, it was logged before kickoff, and the market was not voided.
  * The agent only has an edge if it beats the reference price (the
  * de-vigged book line, else the pool price) on the same records, so every
- * score is computed for both.
+ * score is computed for both. The scores, bins and calibration error are
+ * the shared ones in lib/calibration (Task 006); this module only maps them
+ * to the basis points the API reports.
  */
+
+import { scoreSet, type Pair, type ScoreSet } from "../calibration/scores.ts";
+import { calibrationErrors, reliabilityTable } from "../calibration/reliability.ts";
+
+export { scoreSet, type ScoreSet };
 export interface ScoredRecord {
   id: string;
   sessionId: string | null;
@@ -45,12 +52,6 @@ export interface CalibrationBin {
   hitRateBps: number | null;
 }
 
-export interface ScoreSet {
-  n: number;
-  brier: number | null;
-  logLoss: number | null;
-}
-
 export interface Metrics {
   n: number;
   agent: ScoreSet;
@@ -67,9 +68,6 @@ export interface Metrics {
   };
 }
 
-const EPS = 1e-6;
-const clamp = (p: number) => Math.min(1 - EPS, Math.max(EPS, p));
-
 export function referenceBpsOf(
   r: Pick<ScoredRecord, "referenceBookBps" | "referencePoolBps">,
 ): number | null {
@@ -80,44 +78,17 @@ export function isScoreable(r: ScoredRecord): boolean {
   return r.outcome !== null && !r.voided && !r.afterKickoff;
 }
 
-/** Brier and log loss over (probability, outcome) pairs; exported for Task 001. */
-export function scoreSet(pairs: readonly { p: number; y: 0 | 1 }[]): ScoreSet {
-  if (pairs.length === 0) return { n: 0, brier: null, logLoss: null };
-  let brier = 0;
-  let ll = 0;
-  for (const { p, y } of pairs) {
-    brier += (p - y) ** 2;
-    const q = clamp(p);
-    ll -= y === 1 ? Math.log(q) : Math.log(1 - q);
-  }
-  return { n: pairs.length, brier: brier / pairs.length, logLoss: ll / pairs.length };
-}
+const toPairs = (records: readonly ScoredRecord[]): Pair[] =>
+  records.map((r) => ({ p: r.agentBps / 10_000, y: r.outcome === 1 ? 1 : 0 }));
 
+/** Ten 10-point bins of the agent's probability, in bps (rounded for display). */
 export function calibrationBins(records: readonly ScoredRecord[]): CalibrationBin[] {
-  const bins: CalibrationBin[] = Array.from({ length: 10 }, (_, i) => ({
+  return reliabilityTable(toPairs(records)).map((b, i) => ({
     fromBps: i * 1000,
-    count: 0,
-    meanPredictedBps: null,
-    hitRateBps: null,
+    count: b.n,
+    meanPredictedBps: b.meanP === null ? null : Math.round(b.meanP * 10_000),
+    hitRateBps: b.hitRate === null ? null : Math.round(b.hitRate * 10_000),
   }));
-  const sums = bins.map(() => ({ p: 0, y: 0 }));
-  for (const r of records) {
-    const i = Math.min(9, Math.floor(r.agentBps / 1000));
-    const b = bins[i];
-    const s = sums[i];
-    b.count += 1;
-    s.p += r.agentBps;
-    s.y += r.outcome === 1 ? 1 : 0;
-  }
-  return bins.map((b, i) => {
-    const s = sums[i];
-    if (b.count === 0) return b;
-    return {
-      ...b,
-      meanPredictedBps: Math.round(s.p / b.count),
-      hitRateBps: Math.round((s.y / b.count) * 10_000),
-    };
-  });
 }
 
 export function scoreRecords(input: readonly ScoredRecord[]): Metrics {
@@ -128,18 +99,8 @@ export function scoreRecords(input: readonly ScoredRecord[]): Metrics {
     withRef.map((r) => ({ p: (referenceBpsOf(r) as number) / 10_000, y: r.outcome as 0 | 1 })),
   );
   const bins = calibrationBins(records);
-  const filled = bins.filter((b) => b.count > 0);
-  const total = filled.reduce((n, b) => n + b.count, 0);
-  const calibrationErrorBps =
-    total === 0
-      ? null
-      : Math.round(
-          filled.reduce(
-            (acc, b) =>
-              acc + (b.count * Math.abs((b.meanPredictedBps ?? 0) - (b.hitRateBps ?? 0))) / total,
-            0,
-          ),
-        );
+  const ece = calibrationErrors(reliabilityTable(toPairs(records))).ece;
+  const calibrationErrorBps = ece === null ? null : Math.round(ece * 10_000);
   let toward = 0;
   let away = 0;
   let moveSum = 0;

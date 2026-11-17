@@ -13,7 +13,7 @@
 import { fitCalibrator, type Calibrator } from "./calibrators.ts";
 import { type BenchGame, type Forecast, type Forecaster, outcomeOf } from "./forecaster.ts";
 import { decisionTime, type Decision, type ScoredGame } from "./harness.ts";
-import type { Pair } from "./metrics.ts";
+import { type Pair } from "../calibration/scores.ts";
 import { LegacyEstimatorForecaster } from "./model-adapters.ts";
 import type { ThreeWaySplit } from "./oos.ts";
 import type { ModelVersion } from "./versions.ts";

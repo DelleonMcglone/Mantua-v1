@@ -6,8 +6,8 @@
  */
 
 import { slopeCi } from "../benchmark/bias.ts";
-import { brier, logLoss, type Pair } from "../benchmark/metrics.ts";
-import { bootstrapMeanCi, type MeanCi } from "../benchmark/significance.ts";
+import { brier, logLoss, lossBrier, lossLog, type Pair } from "../calibration/scores.ts";
+import { bootstrapMeanCi, type MeanCi } from "../calibration/bootstrap.ts";
 import type { FeatureRow } from "./features.ts";
 
 export interface Pooled {
@@ -55,9 +55,6 @@ export interface PairedDelta {
   logLoss: MeanCi | null;
 }
 
-const ll = (p: number, y: 0 | 1) =>
-  -Math.log(Math.min(1 - 1e-6, Math.max(1e-6, y === 1 ? p : 1 - p)));
-
 /** a − b per game on the games both scored (negative: a better). */
 export function pairedDelta(
   a: readonly Pooled[],
@@ -71,8 +68,8 @@ export function pairedDelta(
   for (const r of a) {
     const o = byId.get(r.gameId);
     if (!o || !keep(r)) continue;
-    db.push((r.p - r.y) ** 2 - (o.p - o.y) ** 2);
-    dl.push(ll(r.p, r.y) - ll(o.p, o.y));
+    db.push(lossBrier(r.p, r.y) - lossBrier(o.p, o.y));
+    dl.push(lossLog(r.p, r.y) - lossLog(o.p, o.y));
   }
   return {
     n: db.length,

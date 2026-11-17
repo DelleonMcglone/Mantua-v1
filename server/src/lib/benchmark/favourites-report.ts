@@ -7,7 +7,7 @@
 
 import { overcorrectedBands, type VersionResult } from "./favourites-eval.ts";
 import type { StabilityRow } from "./favourites-stability.ts";
-import type { MeanCi } from "./significance.ts";
+import { type MeanCi } from "../calibration/bootstrap.ts";
 
 const f = (n: number | null | undefined, d = 4): string =>
   n === null || n === undefined ? "—" : n.toFixed(d);

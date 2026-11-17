@@ -1251,6 +1251,39 @@ matrices; `registry.ts` lists every model with `usesMarket: false`.
 Command: `npm run models:run -w @mantua/server`. Results:
 `docs/tasks/005-independent-and-specialist-models.md`.
 
+## Calibration measurement (task 006, D-158)
+
+Every probability is scored by one module, `server/src/lib/calibration/`.
+Each metric's definition, formula and interpretation is in
+[docs/metrics.md](metrics.md). No other file computes a Brier score, log
+loss, reliability bin, ECE, calibration slope or bootstrap interval. The
+Task 002 harness, the production `/api/calibration` scoring
+(`forecast/scoring.ts`), the confidence and team-strength reports and the
+Task 003–005 evaluations all import it.
+
+| Layer    | Files                                                                                                                             | Purpose                                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Scores   | `scores.ts`, `decomposition.ts`, `reliability.ts`, `logistic.ts`, `spiegelhalter.ts`, `bootstrap.ts`, `random.ts`                 | the metrics, each tested against hand-computed values                                                      |
+| Analysis | `segments.ts`, `rolling.ts`, `verdict.ts`, `skill.ts`, `game-rows.ts`                                                             | segments, 100-game windows with the drift rule, verdicts, skill against market and base rate               |
+| Reports  | `scorecard.ts` (+ `scorecard-types.ts`), `comparison.ts`, `same-games.ts`, `scorecard-md.ts`, `scorecard-svg.ts`, `run-writer.ts` | one scorecard per (forecaster, version, decision time); comparisons; `run.json` schema `calibration-run/1` |
+| Live     | `live.ts`, `live-store.ts`, `live-md.ts`; tables `live_model_forecasts`, `live_model_outcomes` (migration 0040)                   | forecasts recorded before kickoff, immutable at the database, scored at read time                          |
+
+Commands, all `-w @mantua/server`:
+
+- `npm run calibration:scorecards`: backtest scorecards into
+  `docs/benchmarks/calibration-*`.
+- `npm run calibration:record-live`: hourly, records the forecasts that
+  are due.
+- `npm run calibration:score-live`: records outcomes and writes the live
+  scorecards.
+
+The workflow `.github/workflows/calibration-live.yml` runs the two live
+commands hourly. Live and backtest results are never pooled.
+`model-series.ts` (split out of Task 005's model run) builds every model's
+per-game forecasts for any test seasons. The recorder passes the current
+season, so live forecasts come from exactly the backtested code. Results:
+`docs/tasks/006-calibration-measurement.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

@@ -11,16 +11,16 @@
  * includes 0, Brier and log loss not worse than the incumbent. Pure.
  */
 
-import { calibrationFit } from "./calibration.ts";
+import { calibrationFit } from "../calibration/logistic.ts";
 import type { ScoredGame } from "./harness.ts";
-import type { Pair } from "./metrics.ts";
+import { type Pair } from "../calibration/scores.ts";
 import {
   bootstrapMeanCi,
+  bootstrapStatCi,
   DEFAULT_RESAMPLES,
   DEFAULT_SEED,
-  seededRandom,
   type MeanCi,
-} from "./significance.ts";
+} from "../calibration/bootstrap.ts";
 
 export const FAVOURITE_BANDS_LABELS = ["50–60", "60–70", "70–80", "80+"] as const;
 type Band = (typeof FAVOURITE_BANDS_LABELS)[number];
@@ -88,18 +88,12 @@ export function slopeCi(
 ): MeanCi | null {
   const point = calibrationFit(pairs);
   if (!point) return null;
-  const rnd = seededRandom(seed);
-  const slopes: number[] = [];
-  for (let r = 0; r < resamples; r += 1) {
-    const sample: Pair[] = [];
-    for (let i = 0; i < pairs.length; i += 1) sample.push(pairs[Math.floor(rnd() * pairs.length)]);
-    const fit = calibrationFit(sample);
-    if (fit) slopes.push(fit.slope);
-  }
-  if (slopes.length < 10) return null;
-  slopes.sort((a, b) => a - b);
-  const at = (q: number) => slopes[Math.min(slopes.length - 1, Math.floor(q * slopes.length))];
-  return { mean: point.slope, lo: at(0.025), hi: at(0.975) };
+  const ci = bootstrapStatCi(
+    pairs.length,
+    (idx) => calibrationFit(idx.map((i) => pairs[i]))?.slope ?? null,
+    { seed, resamples, minValid: 10 },
+  );
+  return ci ? { mean: point.slope, lo: ci.lo, hi: ci.hi } : null;
 }
 
 export interface PromotionInput {

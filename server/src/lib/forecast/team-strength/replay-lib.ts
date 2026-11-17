@@ -18,7 +18,8 @@ import {
 } from "./efficiency-model.ts";
 import type { TeamGameLine } from "./pbp.ts";
 import { buildSnapshot, type AdjustmentParams } from "./snapshot.ts";
-import { seededRandom } from "../seeded-random.ts";
+import { bootstrapMeanCi } from "../../calibration/bootstrap.ts";
+import { favouriteHitRate } from "../../calibration/scores.ts";
 
 export type Row = ReturnType<typeof nflverseToGameRow> & {
   gameDate: string;
@@ -65,20 +66,9 @@ export function seasonRows(csv: string, season: number): Row[] {
     .sort((a, b) => a.startsAt - b.startsAt);
 }
 
-export const brier = (f: readonly Forecast[]): number | null =>
-  f.length ? f.reduce((s, x) => s + (x.p - x.y) ** 2, 0) / f.length : null;
-export const logLoss = (f: readonly Forecast[]): number | null =>
-  f.length
-    ? f.reduce(
-        (s, x) =>
-          s - (x.y === 1 ? Math.log(Math.max(1e-6, x.p)) : Math.log(Math.max(1e-6, 1 - x.p))),
-        0,
-      ) / f.length
-    : null;
-export const accuracy = (f: readonly Forecast[]): number | null => {
-  const picks = f.filter((x) => x.p !== 0.5);
-  return picks.length ? picks.filter((x) => x.p > 0.5 === (x.y === 1)).length / picks.length : null;
-};
+export { brier, logLoss } from "../../calibration/scores.ts";
+/** Pick accuracy: coin flips left out (the shared favourite hit rate). */
+export const accuracy = favouriteHitRate;
 export const homeResidual = (f: readonly Forecast[]): number | null =>
   f.length ? f.reduce((s, x) => s + (x.p - x.y), 0) / f.length : null;
 export const meanP = (f: readonly Forecast[]): number | null =>
@@ -96,20 +86,7 @@ export function bootstrapDiff(
   const d = a
     .filter((x) => bm.has(x.id))
     .map((x) => (x.p - x.y) ** 2 - ((bm.get(x.id) as Forecast).p - x.y) ** 2);
-  if (d.length < 2) return null;
-  const rnd = seededRandom(20261103);
-  const means: number[] = [];
-  for (let i = 0; i < n; i += 1) {
-    let s = 0;
-    for (let j = 0; j < d.length; j += 1) s += d[Math.floor(rnd() * d.length)];
-    means.push(s / d.length);
-  }
-  means.sort((x, y) => x - y);
-  return {
-    mean: d.reduce((s, x) => s + x, 0) / d.length,
-    lo: means[Math.floor(0.025 * n)],
-    hi: means[Math.floor(0.975 * n)],
-  };
+  return d.length < 2 ? null : bootstrapMeanCi(d, { seed: 20261103, resamples: n });
 }
 
 export const outcome = (r: Row): 0 | 1 | null =>

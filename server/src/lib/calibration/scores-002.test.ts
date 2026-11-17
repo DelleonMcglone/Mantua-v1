@@ -7,7 +7,7 @@ import {
   logLoss,
   LOG_LOSS_EPS,
   pairedLosses,
-} from "./metrics.ts";
+} from "../calibration/scores.ts";
 
 const close = (a: number | null, b: number, eps = 1e-9) => {
   assert.ok(a !== null && Math.abs(a - b) < eps, `${String(a)} ≠ ${String(b)}`);

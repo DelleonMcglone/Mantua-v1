@@ -24,7 +24,7 @@ import { fromCanonical } from "../lib/benchmark/forecaster.ts";
 import type { Decision } from "../lib/benchmark/harness.ts";
 import { MarketConsensusForecaster } from "../lib/benchmark/market-forecaster.ts";
 import { declareThreeWaySplit } from "../lib/benchmark/oos.ts";
-import { DEFAULT_SEED } from "../lib/benchmark/significance.ts";
+import { DEFAULT_SEED } from "../lib/calibration/bootstrap.ts";
 import { MODEL_VERSIONS } from "../lib/benchmark/versions.ts";
 import { arg, fetchSchedule, seasonRange } from "./odds-shared.ts";
 

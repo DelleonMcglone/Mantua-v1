@@ -12,6 +12,7 @@
  * Pure: the caller supplies the season's games; nothing here reads a feed.
  */
 
+import { favouriteHitRate, scoreSet } from "../calibration/scores.ts";
 import { analyzeSide, type AnalysisFacts, type SideFacts } from "../agent/sports-intelligence.ts";
 
 export interface GameRow {
@@ -148,24 +149,10 @@ export function scoreReconstruction(rows: readonly ReconstructedForecast[]): Rec
   const n = scored.length;
   if (n === 0)
     return { n, brier: null, logLoss: null, coinFlipBrier: null, favouriteHitRate: null };
-  let brier = 0;
-  let logLoss = 0;
-  let picks = 0;
-  let hits = 0;
-  for (const r of scored) {
-    const p = Math.min(0.999, Math.max(0.001, r.homeProbabilityBps / 10_000));
-    brier += (p - r.outcome) ** 2;
-    logLoss += -(r.outcome === 1 ? Math.log(p) : Math.log(1 - p));
-    if (r.homeProbabilityBps !== 5000) {
-      picks += 1;
-      if (r.homeProbabilityBps > 5000 === (r.outcome === 1)) hits += 1;
-    }
-  }
-  return {
-    n,
-    brier: brier / n,
-    logLoss: logLoss / n,
-    coinFlipBrier: 0.25,
-    favouriteHitRate: picks === 0 ? null : hits / picks,
-  };
+  // The reconstructed forecast is held inside [0.1%, 99.9%] before scoring.
+  const pairs = scored.map((r) => ({
+    p: Math.min(0.999, Math.max(0.001, r.homeProbabilityBps / 10_000)),
+    y: r.outcome,
+  }));
+  return { ...scoreSet(pairs), coinFlipBrier: 0.25, favouriteHitRate: favouriteHitRate(pairs) };
 }

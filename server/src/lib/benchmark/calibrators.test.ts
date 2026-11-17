@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { fitCalibrator, isotonicFit } from "./calibrators.ts";
-import type { Pair } from "./metrics.ts";
+import { type Pair } from "../calibration/scores.ts";
 
 const close = (a: number, b: number, eps: number) => {
   assert.ok(Math.abs(a - b) < eps, `${String(a)} ≠ ${String(b)} (±${String(eps)})`);

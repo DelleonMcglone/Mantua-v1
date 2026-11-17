@@ -13,6 +13,7 @@
  * named in the output. Deterministic; no market input anywhere.
  */
 
+import { lossLog } from "../../calibration/scores.ts";
 import type { TeamStrengthSnapshot } from "./snapshot.ts";
 
 export const MODEL_VERSION = "efficiency-ridge-2026-11-03.1";
@@ -112,8 +113,7 @@ export function fitEfficiency(train: readonly TrainingGame[], lambda = 1): Effic
   for (let s = 6; s <= 24; s += 0.5) {
     let ll = 0;
     for (const g of train) {
-      const p = clip(marginToProb(expectedMargin(beta, g.x), s));
-      ll -= g.homeWon === 1 ? Math.log(p) : Math.log(1 - p);
+      ll += lossLog(clip(marginToProb(expectedMargin(beta, g.x), s)), g.homeWon);
     }
     if (ll < best.ll) best = { sigma: s, ll };
   }

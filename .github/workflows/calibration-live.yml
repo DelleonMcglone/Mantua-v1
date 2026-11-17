@@ -1,0 +1,68 @@
+# Live forecast recording for calibration (Task 006).
+#
+# Hourly: record every registered model's home-win probability for games
+# whose decision time has come (kickoff − 24 h and kickoff − 1 h), always
+# before kickoff, then record outcomes for games that went final and
+# write the live scorecards. The recorder exits after one small download
+# when no game is inside a decision window, so most runs take seconds.
+# The database refuses any forecast at or after kickoff, stamps the time
+# itself, and refuses UPDATE and DELETE (migration 0040).
+#
+# Requires the repo Actions secret DATABASE_URL (the production database,
+# with migration 0040 applied), set by the owner. Until it is set, the
+# first step fails with a clear message. The live scorecards are uploaded
+# as a run artifact, never committed and never pooled with a backtest.
+name: calibration-live
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calibration-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The scripts never call Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-calibration
+      PRIVY_APP_SECRET: not-used-by-calibration
+    steps:
+      - name: Require the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; live calibration cannot record."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Restore the nflverse cache (past seasons; the current one is re-fetched)
+        uses: actions/cache@v4
+        with:
+          path: .nflverse-cache
+          key: nflverse-${{ github.run_id }}
+          restore-keys: nflverse-
+      - name: Record forecasts that are due
+        run: npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
+      - name: Record outcomes and score
+        run: npm run calibration:score-live -w @mantua/server -- data=../.nflverse-cache out=../live-calibration
+      - name: Upload the live scorecards
+        if: hashFiles('live-calibration/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-calibration-${{ github.run_id }}
+          path: live-calibration
+          retention-days: 90

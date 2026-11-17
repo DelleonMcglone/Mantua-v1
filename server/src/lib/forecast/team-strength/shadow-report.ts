@@ -24,7 +24,9 @@ import {
   isAligned,
   type AlignmentLine,
 } from "./shadow-alignment.ts";
-import { seededRandom } from "../seeded-random.ts";
+import { bootstrapMeanCi } from "../../calibration/bootstrap.ts";
+import { calibrationErrors, reliabilityTable } from "../../calibration/reliability.ts";
+import { scoreSet } from "../../calibration/scores.ts";
 
 export const SHADOW_SOURCES: ReadonlySet<string> = new Set(["shadow_elo"]);
 /** Task 103 (D-142) — the legacy estimator's view written at a shadow checkpoint. */
@@ -100,32 +102,13 @@ export interface ShadowModelReport {
   promotionAligned: PromotionStatus;
 }
 
-const EPS = 1e-6;
-const score = (ps: readonly { p: number; y: 0 | 1 }[]): ScoreLine => {
-  if (ps.length === 0) return { n: 0, brier: null, logLoss: null };
-  let b = 0;
-  let ll = 0;
-  for (const { p, y } of ps) {
-    b += (p - y) ** 2;
-    const q = Math.min(1 - EPS, Math.max(EPS, p));
-    ll -= y === 1 ? Math.log(q) : Math.log(1 - q);
-  }
-  return { n: ps.length, brier: b / ps.length, logLoss: ll / ps.length };
-};
+const score = (ps: readonly { p: number; y: 0 | 1 }[]): ScoreLine => scoreSet(ps);
 const mean = (xs: readonly number[]) =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 
 function bootstrap(d: readonly number[], n = 2000): [number, number] | null {
-  if (d.length < 2) return null;
-  const rnd = seededRandom(20261105);
-  const means: number[] = [];
-  for (let i = 0; i < n; i += 1) {
-    let s = 0;
-    for (let j = 0; j < d.length; j += 1) s += d[Math.floor(rnd() * d.length)];
-    means.push(s / d.length);
-  }
-  means.sort((a, b) => a - b);
-  return [means[Math.floor(0.025 * n)], means[Math.floor(0.975 * n)]];
+  const ci = d.length < 2 ? null : bootstrapMeanCi(d, { seed: 20261105, resamples: n });
+  return ci ? [ci.lo, ci.hi] : null;
 }
 
 /** Task 103 — the legacy view written at the same (game, checkpoint), when one exists. */
@@ -185,24 +168,11 @@ export function pairShadow(records: readonly ScoredRecord[], modelVersion: strin
   return out.sort((a, b) => a.eventStartsAt.getTime() - b.eventStartsAt.getTime());
 }
 
-/** Mean |predicted − observed| across 10-point probability bins, bps. */
+/** Mean |predicted − observed| across 10-point probability bins (the shared ECE), bps. */
 function calibrationError(paired: readonly PairedGame[], f: (g: PairedGame) => number) {
-  const bins = new Map<number, { p: number; y: number; n: number }>();
-  for (const g of paired) {
-    const i = Math.min(9, Math.floor(f(g) / 1000));
-    const b = bins.get(i) ?? { p: 0, y: 0, n: 0 };
-    b.p += f(g);
-    b.y += g.homeWon * 10_000;
-    b.n += 1;
-    bins.set(i, b);
-  }
-  let tot = 0;
-  let err = 0;
-  for (const b of bins.values()) {
-    tot += b.n;
-    err += b.n * Math.abs(b.p / b.n - b.y / b.n);
-  }
-  return tot ? err / tot : null;
+  const pairs = paired.map((g) => ({ p: f(g) / 10_000, y: g.homeWon }));
+  const ece = calibrationErrors(reliabilityTable(pairs)).ece;
+  return ece === null ? null : ece * 10_000;
 }
 
 interface PairScores {

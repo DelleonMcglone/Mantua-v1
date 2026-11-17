@@ -14,7 +14,7 @@ import { join, resolve } from "node:path";
 import { db } from "../db/client.ts";
 import { loadConsensus } from "../lib/benchmark/consensus-read.ts";
 import { MarketConsensusForecaster } from "../lib/benchmark/market-forecaster.ts";
-import { DEFAULT_SEED } from "../lib/benchmark/significance.ts";
+import { DEFAULT_SEED } from "../lib/calibration/bootstrap.ts";
 import { OFFSET_MS } from "../lib/adjust/features.ts";
 import {
   choicesTable,

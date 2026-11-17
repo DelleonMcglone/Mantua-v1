@@ -29,6 +29,7 @@ import {
   type VenueBenchmark,
   type VenueLedgerRow,
 } from "./venue-benchmark-types.ts";
+import { lossBrier } from "../calibration/scores.ts";
 
 export * from "./venue-benchmark-types.ts";
 
@@ -81,7 +82,7 @@ function compare(
     if (s !== undefined && y !== undefined) pairs.push({ s, v, y });
   }
   const line = scoreLine(pairs.map((p) => ({ p: p.s / 10_000, y: p.y })));
-  const diffs = pairs.map((p) => (p.s / 10_000 - p.y) ** 2 - (p.v / 10_000 - p.y) ** 2);
+  const diffs = pairs.map((p) => lossBrier(p.s / 10_000, p.y) - lossBrier(p.v / 10_000, p.y));
   const picked = pairs.filter((p) => side(p.s) !== 0 && side(p.v) !== 0);
   return {
     subject,

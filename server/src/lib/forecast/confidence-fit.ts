@@ -2,11 +2,14 @@
  * Task 108 — the arithmetic behind the confidence measure: a two-parameter
  * logistic fit of outcomes on a forecast's log-odds (the slope says whether
  * the forecasts are too timid or too bold), and a temperature grid that
- * scores stretching the log-odds by τ on a chronological split. Pure.
+ * scores stretching the log-odds by τ on a chronological split. The fit,
+ * bootstrap and Brier are the shared ones in lib/calibration (Task 006). Pure.
  */
 
+import { bootstrapStatCi } from "../calibration/bootstrap.ts";
+import { calibrationFit } from "../calibration/logistic.ts";
+import { brier } from "../calibration/scores.ts";
 import { clipProb, inverseLogit, logit, MIN_TEST_PAIRS } from "./calibration-blend.ts";
-import { seededRandom } from "./seeded-random.ts";
 
 export interface FitPair {
   /** Sort key for the chronological split (unix ms). */
@@ -21,41 +24,14 @@ export interface LogisticFit {
   slope: number;
 }
 
-/** Newton–Raphson on y ~ σ(a + b·logit p), ridge-stabilised; null below two distinct outcomes. */
+/** y ~ σ(a + b·logit p) by the shared fit, shrunk toward (0, 1) by 1e-3; null below three games or one outcome. */
 export function fitLogistic(pairs: readonly FitPair[]): LogisticFit | null {
-  if (pairs.length < 3 || !pairs.some((q) => q.y === 1) || !pairs.some((q) => q.y === 0))
-    return null;
-  const x = pairs.map((q) => logit(clipProb(q.p)));
-  let a = 0;
-  let b = 1;
-  const ridge = 1e-3;
-  for (let it = 0; it < 50; it += 1) {
-    let g0 = 0;
-    let g1 = 0;
-    let h00 = ridge;
-    let h01 = 0;
-    let h11 = ridge;
-    for (let i = 0; i < pairs.length; i += 1) {
-      const mu = inverseLogit(a + b * x[i]);
-      const r = pairs[i].y - mu;
-      const w = mu * (1 - mu);
-      g0 += r;
-      g1 += r * x[i];
-      h00 += w;
-      h01 += w * x[i];
-      h11 += w * x[i] * x[i];
-    }
-    g0 -= ridge * a;
-    g1 -= ridge * (b - 1);
-    const det = h00 * h11 - h01 * h01;
-    if (det <= 0) break;
-    const da = (h11 * g0 - h01 * g1) / det;
-    const db = (h00 * g1 - h01 * g0) / det;
-    a += da;
-    b += db;
-    if (Math.abs(da) + Math.abs(db) < 1e-9) break;
-  }
-  return Number.isFinite(a) && Number.isFinite(b) ? { intercept: a, slope: b } : null;
+  if (pairs.length < 3) return null;
+  const fit = calibrationFit(
+    pairs.map((q) => ({ p: clipProb(q.p), y: q.y })),
+    { shrinkTowardOne: 1e-3 },
+  );
+  return fit ? { intercept: fit.intercept, slope: fit.slope } : null;
 }
 
 /** Seeded bootstrap 95% interval of the fitted slope. */
@@ -64,16 +40,12 @@ export function bootstrapSlope(
   resamples = 400,
 ): [number, number] | null {
   if (pairs.length < 10) return null;
-  const rnd = seededRandom(20261107);
-  const slopes: number[] = [];
-  for (let i = 0; i < resamples; i += 1) {
-    const sample = pairs.map(() => pairs[Math.floor(rnd() * pairs.length)]);
-    const fit = fitLogistic(sample);
-    if (fit) slopes.push(fit.slope);
-  }
-  if (slopes.length < resamples / 2) return null;
-  slopes.sort((p, q) => p - q);
-  return [slopes[Math.floor(0.025 * slopes.length)], slopes[Math.floor(0.975 * slopes.length)]];
+  const ci = bootstrapStatCi(
+    pairs.length,
+    (idx) => fitLogistic(idx.map((i) => pairs[i]))?.slope ?? null,
+    { seed: 20261107, resamples },
+  );
+  return ci ? [ci.lo, ci.hi] : null;
 }
 
 export const TEMPERATURES = [0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
@@ -99,9 +71,7 @@ export interface TemperatureGrid {
 }
 
 const brierOf = (pairs: readonly FitPair[], tau: number): number | null =>
-  pairs.length === 0
-    ? null
-    : pairs.reduce((s, q) => s + (temper(q.p, tau) - q.y) ** 2, 0) / pairs.length;
+  brier(pairs.map((q) => ({ p: temper(q.p, tau), y: q.y })));
 
 /** Same split rule as the shrinkage grid (Task 082): half chronological, MIN_TEST_PAIRS on the held-out half. */
 export function temperatureGrid(input: readonly FitPair[], trainShare = 0.5): TemperatureGrid {

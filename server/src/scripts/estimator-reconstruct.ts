@@ -31,6 +31,7 @@ import {
   type BlendPair,
 } from "../lib/forecast/calibration-blend.ts";
 import { DEFAULT_ELO, regressToMean, runElo } from "../lib/forecast/elo.ts";
+import { lossBrier } from "../lib/calibration/scores.ts";
 
 const arg = (k: string, d: string): string =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
@@ -111,7 +112,7 @@ function pairWithMarket(
 }
 
 function marketSection(pairs: readonly Paired[]): void {
-  const b = (p: number, y: number) => (p / 10_000 - y) ** 2;
+  const b = (p: number, y: number) => lossBrier(p / 10_000, y as 0 | 1);
   const n = pairs.length;
   if (n === 0) {
     console.log("\nNo games with a closing line could be paired.");
@@ -319,7 +320,7 @@ async function elo(
   const seeded = regressToMean(runElo(prior).ratings);
   const inW = (r: { week: number | null }, [a, b]: [number, number]) =>
     r.week !== null && r.week >= a && r.week <= b;
-  const b = (p: number, y: number) => (p / 10_000 - y) ** 2;
+  const b = (p: number, y: number) => lossBrier(p / 10_000, y as 0 | 1);
   console.log(
     `# Elo experiment — seeded from ${prev} (${String(prior.filter((g) => g.final).length)} finals, regressed ${String(DEFAULT_ELO.carry)}), K ${String(DEFAULT_ELO.k)}, home ${String(DEFAULT_ELO.home)}; judged on ${season} weeks ${String(test[0])}–${String(test[1])}\n`,
   );

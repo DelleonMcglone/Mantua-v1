@@ -1,11 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { calibrationFit } from "../calibration/logistic.ts";
 import {
-  calibrationFit,
   expectedCalibrationError,
   reliabilityTable,
   sharpness,
-} from "./calibration.ts";
+} from "../calibration/reliability.ts";
 
 const close = (a: number | null, b: number, eps = 1e-6) => {
   assert.ok(a !== null && Math.abs(a - b) < eps, `${String(a)} ≠ ${String(b)}`);

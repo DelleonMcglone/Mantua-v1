@@ -9,7 +9,7 @@
  */
 
 import type { ScoredGame } from "./harness.ts";
-import { brier, logLoss } from "./metrics.ts";
+import { brier, logLoss } from "../calibration/scores.ts";
 
 export const MIN_SEGMENT_N = 30;
 

@@ -10,7 +10,7 @@
 
 import { type BenchGame, type Forecaster, outcomeOf } from "./forecaster.ts";
 import { decisionTime, type Decision } from "./harness.ts";
-import { brier, type Pair } from "./metrics.ts";
+import { brier, type Pair } from "../calibration/scores.ts";
 import type { Split } from "./oos.ts";
 
 export const WEIGHT_GRID = {

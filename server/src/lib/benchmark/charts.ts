@@ -6,7 +6,7 @@
  * thin marks, a legend plus direct labels, text in ink tokens. Pure.
  */
 
-import type { ReliabilityBin } from "./calibration.ts";
+import { type ReliabilityBin } from "../calibration/reliability.ts";
 
 export const SERIES = { model: "#2a78d6", market: "#eb6834" } as const;
 const INK = "#0b0b0b";

@@ -29,7 +29,7 @@ import {
 import { confidenceReading } from "./confidence-reading.ts";
 import { isScoreable, referenceBpsOf, type ScoredRecord } from "./scoring.ts";
 import { uniqueViews } from "./slices.ts";
-import { seededRandom } from "./seeded-random.ts";
+import { bootstrapMeanCi } from "../calibration/bootstrap.ts";
 
 export const CONFIDENCE_VERSION = "2026-11-07.1";
 
@@ -58,16 +58,8 @@ const mean = (xs: readonly number[]): number | null =>
   xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 
 function bootstrapMean(d: readonly number[], n = 2000): [number, number] | null {
-  if (d.length < 2) return null;
-  const rnd = seededRandom(20261107);
-  const means: number[] = [];
-  for (let i = 0; i < n; i += 1) {
-    let s = 0;
-    for (let j = 0; j < d.length; j += 1) s += d[Math.floor(rnd() * d.length)];
-    means.push(s / d.length);
-  }
-  means.sort((a, b) => a - b);
-  return [means[Math.floor(0.025 * n)], means[Math.floor(0.975 * n)]];
+  const ci = d.length < 2 ? null : bootstrapMeanCi(d, { seed: 20261107, resamples: n });
+  return ci ? [ci.lo, ci.hi] : null;
 }
 
 function ols(

@@ -12,6 +12,7 @@
 
 import { scoreSet, type ScoreSet } from "../forecast/scoring.ts";
 import { closingConsensus, consensusAsOf, type AsOfRow } from "./as-of.ts";
+import { lossBrier } from "../calibration/scores.ts";
 
 export interface JoinForecast {
   id: string;
@@ -66,7 +67,7 @@ export function joinWithConsensus(
     model.push({ p, y: f.outcome });
     market.push({ p: at.homeProb, y: f.outcome });
     closing.push({ p: close.homeProb, y: f.outcome });
-    diffs.push((p - f.outcome) ** 2 - (at.homeProb - f.outcome) ** 2);
+    diffs.push(lossBrier(p, f.outcome) - lossBrier(at.homeProb, f.outcome));
     gaps.push(Math.abs(p - at.homeProb));
     if (p !== 0.5 && at.homeProb !== 0.5 && p > 0.5 === at.homeProb > 0.5) same += 1;
   }
