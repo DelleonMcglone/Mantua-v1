@@ -2320,3 +2320,35 @@ interval in Tasks 002–003 used it. Replaced with Mulberry32; Tasks 002 and
 003 re-run; no verdict changed. The same generator remains in
 `lib/forecast/confidence.ts`, `confidence-fit.ts`,
 `team-strength/shadow-report.ts` and `team-strength/replay-lib.ts`.
+
+## D-157 — Three independent models and five specialists are built and registered; none adds measurable information beyond the closing line; the synthesis task starts from the market (2026-11-17)
+
+**Context.** Task 005 (owner brief 2026-11-17; models approved the same
+day): models methodologically different from the main one, plus each Task
+004 adjustment as a standalone specialist, each scored for accuracy and
+for information beyond the market, without combining anything.
+
+**What was built.** Margin rating (ridge on final margins), efficiency
+(opponent-adjusted EPA, Task 085's adjustment reused), team-stats logistic
+(box-score rates); specialists Elo (baseline), QB, injury, rest, home, as
+log-odds adjustments on the Elo baseline with explicit silence. All
+walk-forward from 2016, configurations chosen on training seasons; no
+market input (registry test). Market proxy for the information test: the
+nflverse closing line (owner-approved); confirmation against the 2025
+consensus.
+
+**Findings.** Every model is worse than the closing line by 0.009–0.018
+Brier and adds no measurable information when combined with it (every
+log-loss interval includes 0). Models are calibrated (pooled slope
+intervals include 1) and diverse (disagreement correlations 0.50–0.79;
+only Elo ~ v_adjustments at report time reaches 0.94). Leads only:
+efficiency improves log loss against the 2025 T − 1 h consensus by 0.0027
+[0.0006, 0.0047]; the report-time QB adjustment has a negative coefficient
+against the close (−1.16 [−2.20, −0.11]), i.e. the closing line already
+prices QB news.
+
+**Decision.** All eight models stay in the registry as candidates; the
+synthesis task weights from the market and must find value out of sample
+before any model gets weight. More consensus seasons (the monthly Odds
+API backfill) are the precondition for testing at the decision time
+instead of the close.

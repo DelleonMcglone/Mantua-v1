@@ -1228,6 +1228,29 @@ kickoff − 1 h (after inactives); every input is filtered to its as_of
 2025). Command: `npm run adjust:run -w @mantua/server`. Results and the
 recommendation: `docs/tasks/004-core-model-adjustments.md`.
 
+## Independent and specialist models (task 005, D-157)
+
+`server/src/lib/models/`: every model is a walk-forward forecaster built
+with one shared fitter (`fit-select.ts`: configuration and ridge penalty
+chosen on an inner split of the training seasons; seasons never shuffled).
+
+| Model                       | Kind        | File                                                         | Inputs                      |
+| --------------------------- | ----------- | ------------------------------------------------------------ | --------------------------- |
+| margin-rating               | independent | `margin-rating.ts`                                           | final scores                |
+| efficiency                  | independent | `efficiency-indep.ts` (reuses Task 085 `adjustedEfficiency`) | play-by-play EPA            |
+| team-stats-logistic         | independent | `team-stats.ts`, `indep-rows.ts`                             | weekly team box-score rates |
+| elo, qb, injury, rest, home | specialist  | `specialists.ts` on Task 004's `features.ts`                 | as in Task 004              |
+
+Specialists output a log-odds adjustment to the Elo baseline (fitted with
+the baseline as an offset, no intercept) and are `silent` when every input
+is 0. `info-test.ts` measures information beyond the market (market
+log-odds vs market + signal, fitted on earlier seasons, scored later, per-
+game log-loss difference with a bootstrap interval, coefficient with a
+Fisher interval); `diversity.ts` the residual and disagreement correlation
+matrices; `registry.ts` lists every model with `usesMarket: false`.
+Command: `npm run models:run -w @mantua/server`. Results:
+`docs/tasks/005-independent-and-specialist-models.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
