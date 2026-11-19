@@ -122,3 +122,13 @@ criteria statuses). Existing suites green.
   remain the offline evaluators.
 - To stop shadow mode: unset the flag. Rows already written stay (the
   ledger is append-only) and keep being scored.
+
+## Erratum (2026-11-17): bootstrap random generator
+
+The seeded generator behind this task's bootstrap intervals,
+`(s · 1103515245 + 12345) mod 2^31` computed in floating point, exceeds
+2^53, drifts off the integer sequence after one step and falls into short
+cycles (11,460 distinct values in 200,000 draws), so its intervals were
+too narrow and lopsided. It is replaced by an exact 32-bit generator
+(`server/src/lib/forecast/seeded-random.ts`, Mulberry32), keeping the
+same seed. Point estimates are unchanged. The shadow report's paired Brier interval (`pairedBrierCi95`, read by the promotion criteria) now comes from the corrected generator; it reads the production ledger, so the corrected interval appears on `/api/calibration` after the next deploy rather than here.

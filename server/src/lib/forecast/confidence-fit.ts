@@ -6,6 +6,7 @@
  */
 
 import { clipProb, inverseLogit, logit, MIN_TEST_PAIRS } from "./calibration-blend.ts";
+import { seededRandom } from "./seeded-random.ts";
 
 export interface FitPair {
   /** Sort key for the chronological split (unix ms). */
@@ -63,8 +64,7 @@ export function bootstrapSlope(
   resamples = 400,
 ): [number, number] | null {
   if (pairs.length < 10) return null;
-  let seed = 20261107;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const rnd = seededRandom(20261107);
   const slopes: number[] = [];
   for (let i = 0; i < resamples; i += 1) {
     const sample = pairs.map(() => pairs[Math.floor(rnd() * pairs.length)]);
