@@ -46,6 +46,11 @@ jobs:
             echo "::error::Repo secret DATABASE_URL is not set; live calibration cannot record."
             exit 1
           fi
+          # Which database this run writes to: host and database name only,
+          # never the user or password. Production is the Vercel-connected
+          # Neon store (endpoint ep-old-bread-…), not the standalone project.
+          target=$(node -e 'const u=new URL(process.env.DATABASE_URL);console.log(u.hostname+u.pathname)')
+          echo "Recording into: $target"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
