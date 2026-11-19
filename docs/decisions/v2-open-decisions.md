@@ -2411,3 +2411,50 @@ and refuses UPDATE, DELETE and TRUNCATE.
 when three things happen: the owner sets the repo secret `DATABASE_URL`,
 migration 0040 is applied in production, and Actions minutes are
 available.
+
+## D-159 — On 890 unseen games, no Mantua forecaster adds information beyond the closing line; the market is more reliable for all 14; prospective test built, interim until powered (2026-11-19)
+
+**Context.** Task 007 (owner brief 2026-11-18). Every season from 2010 to
+2026 had already been used. The owner approved 2006–2009, never loaded
+before, as a historical vault.
+
+**What was done.**
+
+- **Guard.** A vault guard on every data reader and every fitting
+  function.
+- **Pre-registration.** A plan committed before the vault was opened
+  (`6932af7`), with the 14 candidates frozen by code hash.
+- **One evaluation.** The vault was evaluated once, with each model
+  fitted only on 2001–2005.
+- **Prospective test.** Forecasts recorded under frozen versions, with
+  hourly market capture and a weekly interim report.
+
+**Findings.**
+
+- **Every candidate, at both decision times, is "market is more
+  reliable".**
+  - The Task 004–005 models' log loss runs 0.015–0.023 per game above the
+    close, with adjusted p 0.035–0.050. Six of those lines sit at the
+    0.05 threshold.
+  - The Task 003 versions run 0.027–0.070 above the close, with adjusted
+    p 0.004–0.012.
+- **No model coefficient beyond the market is significant,** and no
+  out-of-sample combination gain is below zero.
+- **The vault rules out gains of 0.006 log loss or more,** but not the
+  0.002–0.003 seen in development.
+- **Calibration.** `v_current` is underconfident (slope 1.27
+  [1.01, 1.58]). The isotonic calibrator is overconfident (0.49
+  [0.25, 0.74]). The production estimator is calibrated (0.84
+  [0.67, 1.04]).
+
+**Decision.**
+
+- **Stage 1 answer.** Mantua's forecasts do not add detectable
+  information beyond market prices, and the market is the more reliable
+  estimate.
+- **Models don't override the market.** They should anchor on it.
+- **The isotonic calibrator is retired from consideration.**
+- **The prospective record is the only route to a different answer.**
+  Its targets are 1,385, 849 and 300 games per decision time. It starts
+  when the owner sets `DATABASE_URL` and `ODDS_API_KEY`, applies
+  migration 0040, and Actions minutes are available.

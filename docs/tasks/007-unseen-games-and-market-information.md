@@ -3,9 +3,11 @@
 Owner brief, 2026-11-18. Branch `007-unseen-games-and-market-information`,
 stacked on `006-calibration-measurement` (PR #240).
 
-**Status: Part 1 audit done. Waiting for the owner to approve a vault.**
-Nothing past the audit has been built. No candidate vault season has
-been evaluated, and no model has been run on one.
+**Status: done.** The owner approved the 2006–2009 vault on 2026-11-18.
+The plan was committed before the vault opened (`6932af7`). The vault was
+evaluated once, the prospective test is built, and the Stage 1 evidence
+report is written. Decision D-159. The audit below is kept as it was
+written, with one correction noted after it.
 
 ## Part 1 — Vault audit
 
@@ -167,9 +169,116 @@ window. They are the same three as for Task 006:
 - Migration 0040 applied in production.
 - GitHub Actions minutes, blocked by the $0 budget.
 
-## Decisions requested
+### Correction before the vault was opened
 
-1. **Vault.** Approve 2006–2009 (recommended), or choose 2012–2015, or
-   prospective only.
-2. **Prospective set and times.** Approve the 14 forecasters and the
-   decision times above: −24 h and −1 h primary, Friday 16:00 ET added.
+The audit above proposed fitting each vault season walk-forward, on the
+seasons up to the one before. For 2007–2009, that would train on earlier
+vault seasons, which the brief forbids.
+
+The plan fixes it. Every model is fitted **once**, on 2001–2005, and
+frozen. It then forecasts all four vault seasons unchanged, with results
+inside the vault used only as in-season inputs. The guard enforces this:
+no training, tuning or calibration code accepts a vault season.
+
+The owner answered only the vault question. The second request, the
+prospective set and times, is settled in the plan:
+
+- **Candidates.** The 14 candidates.
+- **Decision times.** Kickoff − 24 h and kickoff − 1 h.
+- **Not added: Friday 16:00 ET.** Contrary to the audit's recommendation,
+  it was not added. No candidate exists at a variable Friday time, so it
+  would need a new version of the feature code. That is the owner's call.
+
+## What was built
+
+| Piece             | Where                                                                                                                                                     | What it does                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vault guard       | `lib/vault/seasons.ts`                                                                                                                                    | 2006–2009 rows are invisible to every `games.csv` reader (schedule, extras, closing lines, the replay parser) and to both data loaders without vault access. Training, tuning and calibration refuse vault seasons always (`selectAndFit`, `chooseElo`, folds, play probabilities, Task 003 calibrators, the information test, the combination fit). Training windows are rolling or fixed. |
+| The one door      | `lib/vault/access.ts`, `scripts/vault-deps.ts`                                                                                                            | `openVault` needs plan id `evaluation-plan-007` and a committed, unchanged plan. It logs every opening and completion with the plan's commit and hash, and refuses a second evaluation unless given a documented evaluation-code bug. Access objects cannot be forged, and only `vault-evaluate.ts` opens the vault (tested).                                                               |
+| Frozen versions   | `lib/vault/freeze.ts`, `docs/vault/frozen.json`                                                                                                           | A version is the registry version plus a hash of the model code's import closure: 53 files for the Task 004–005 pipeline, 22 for the Task 003 versions. The live recorder writes these versions, so a code change starts a new prospective record.                                                                                                                                          |
+| Information tests | `lib/evidence/`                                                                                                                                           | Encompassing regression; out-of-sample combination gain; paired Diebold–Mariano losses; closing line value; Benjamini–Hochberg; power; segment map; economic check; verdict rules. Every one is tested on synthetic data with known answers.                                                                                                                                                |
+| Evaluation        | `lib/vault/frozen.ts`, `scripts/evidence-*.ts`, `vault-*.ts`                                                                                              | All 14 candidates for any setup. Rehearsals (2004–2005 and 2014–2015), the power study, and the one vault run.                                                                                                                                                                                                                                                                              |
+| Prospective       | `scripts/calibration-record-live.ts`, `prospective-report.ts`, `lib/evidence/prospective*.ts`, workflows `calibration-live.yml`, `prospective-report.yml` | Frozen versions recorded hourly before kickoff. The market captured hourly (`odds:incremental`). A weekly interim report: the model against the decision-time market and the close, encompassing, and same-source closing line value, each marked interim or powered.                                                                                                                       |
+
+## Results
+
+- **Vault.** Every candidate at both decision times is "market is more
+  reliable". None adds information beyond the closing line. Full tables
+  are in `docs/benchmarks/vault-007-2026-11-19/report.md`. The plain
+  reading, the confidence and the segment map are in
+  [docs/stage-1-evidence-report.md](../stage-1-evidence-report.md).
+- **Power.** The vault detects combination gains of 0.006 log loss or
+  more. Realistic gains of 0.002–0.003 need 3,800–8,700 games. So "no
+  information" means no large gain, not none at all.
+- **Prospective.** Built and verified end to end on a scratch database.
+  It is not running until the owner sets the `DATABASE_URL` and
+  `ODDS_API_KEY` secrets, applies migration 0040 in production, and
+  Actions minutes are available. Every result is interim until 1,385
+  (outcome), 849 (market more reliable) and 300 (closing line value)
+  games per decision time.
+
+## Success criteria
+
+- [x] Vault audited, approved, locked, and evaluated once under a
+      committed pre-registered plan. The access log shows one opening and
+      one completion.
+- [ ] Frozen models forecasting future games at both decision times, with
+      a power analysis and weekly interim reports. The power analysis,
+      recorder, market capture and weekly report are built and tested.
+      They are not running until the owner actions above.
+- [x] Every candidate has a verdict with intervals and FDR-adjusted
+      results, plus a segment map.
+- [x] A Stage 1 evidence report states which signals add information
+      (none), which don't (all 14), and how confident we can be.
+
+## Failure conditions
+
+- **Vault data used for training, tuning or calibration.** Refused by the
+  guard in every fitting function (tested). Every model was fitted on
+  2001–2005.
+- **The vault evaluated more than once.** One opening is logged. A
+  re-run is refused without a documented evaluation-code bug.
+- **The plan changed after seeing results.** The plan was committed at
+  `6932af7` before the opening, and the log holds its hash.
+- **A frozen model changed during the prospective window without a new
+  version.** Versions carry the code hash. A change is automatically a
+  new version, reported apart.
+- **Conclusions from an underpowered prospective sample.** Every line
+  says interim with its count against the target.
+- **Raw p-values without control.** Raw and adjusted values are shown
+  side by side, in one family for verdicts and one for the segment map.
+- **Simulated returns as proof of an edge.** The check is labelled
+  illustrative, and every interval includes zero.
+
+## Edge cases
+
+- **No season qualified at first.** None of 2010–2026 qualified. The
+  never-used 2006–2009 were proposed and approved.
+- **Missing market at a decision time.** Vault games without a closing
+  line are counted in coverage and left out of tests (135 of 1,068).
+  Prospective forecasts without a decision-time consensus are counted and
+  left out of the market tests only.
+- **Games postponed after a forecast.** A kickoff moved by more than 15
+  minutes excludes the game and counts it (Task 006 scorer).
+- **Ties.** Excluded and counted (one in the vault).
+- **A model that can't forecast some games.** Each model is scored on
+  its own forecasts, with coverage reported. All 14 forecast every vault
+  game.
+- **Playoff games.** Reported separately and described only (42 with a
+  market).
+- **Line moves caused by news after the decision time.** Closing line
+  value attributes such moves to nobody. A model is credited only when
+  its disagreement predicts the move on average, and news after the
+  decision time is noise in that test, not signal.
+
+## Checklist
+
+- [x] Vault audit and proposal; owner approval
+- [x] Guard, access log, loader guards (tests first)
+- [x] Frozen-version hashing (tests first)
+- [x] Encompassing, combination gain, DM, CLV, BH, power, economic check, verdicts (tests first, synthetic known answers)
+- [x] Rehearsals on non-vault seasons; power study
+- [x] Plan and frozen manifest committed before the vault opened
+- [x] Vault evaluated once; report
+- [x] Prospective recording under frozen versions, market capture, weekly report (tested against a scratch database)
+- [x] Stage 1 evidence report, architecture notes, D-159

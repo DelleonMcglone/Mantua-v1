@@ -1284,6 +1284,48 @@ per-game forecasts for any test seasons. The recorder passes the current
 season, so live forecasts come from exactly the backtested code. Results:
 `docs/tasks/006-calibration-measurement.md`.
 
+## Unseen-game testing and information beyond the market (task 007, D-159)
+
+**The vault.** 2006–2009 is the only span with a market that no earlier
+task loaded. `lib/vault/seasons.ts` makes its rows invisible to every
+`games.csv` reader and data loader without a `VaultAccess`.
+`lib/vault/access.ts` mints one only for the pre-registered plan
+(`docs/evaluation-plan-007.md`), committed and unchanged, and logs every
+opening and completion to `docs/vault/access-log.jsonl`. Training, tuning
+and calibration code refuses vault seasons outright (`assertTrainable`).
+Training windows are a `TrainPlan`: a rolling start (walk-forward) or one
+fixed window. The vault's window is 2001–2005, fitted once.
+
+**Pre-registration.** The plan fixes everything before the opening:
+
+- candidates and their frozen code hashes (`lib/vault/freeze.ts`,
+  `docs/vault/frozen.json`);
+- decision times, tests, α, the false-discovery family, minimum samples,
+  verdict rules, segment map, economic check and prospective targets.
+
+`vault:evaluate` refuses if the plan, the source tree or the model hashes
+differ from what was committed.
+
+**Test methods** (`lib/evidence/`, defined in
+[docs/metrics.md](metrics.md) and the plan):
+
+- the encompassing regression (outcome on market and model log-odds,
+  model coefficient > 0);
+- the out-of-sample combination gain (market-alone and market + model
+  blends fitted on development seasons, applied unchanged);
+- paired Diebold–Mariano losses;
+- closing line value (slope of the market's move on the model's
+  disagreement, same source at both ends);
+- Benjamini–Hochberg control, with verdict tests and segment tests as
+  separate families;
+- power from per-game σ;
+- an illustrative flat-stake strategy at quoted prices.
+
+**Prospective.** The live recorder writes each forecast under its frozen
+version. The hourly workflow captures the Odds API consensus first.
+`prospective:report` (weekly) marks every test interim until its
+pre-registered game count. Results: `docs/stage-1-evidence-report.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

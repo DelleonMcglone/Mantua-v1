@@ -1,6 +1,7 @@
 # Live forecast recording for calibration (Task 006).
 #
-# Hourly: record every registered model's home-win probability for games
+# Hourly: capture the market (Task 007), then record every registered
+# model's home-win probability, under its frozen version, for games
 # whose decision time has come (kickoff − 24 h and kickoff − 1 h), always
 # before kickoff, then record outcomes for games that went final and
 # write the live scorecards. The recorder exits after one small download
@@ -32,6 +33,9 @@ jobs:
     timeout-minutes: 30
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Owner-set; without it the market is not captured and the prospective
+      # market tests stay empty (about 720 credits a month when set).
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
       # The scripts never call Privy; the server's env schema requires the pair.
       PRIVY_APP_ID: not-used-by-calibration
       PRIVY_APP_SECRET: not-used-by-calibration
@@ -55,6 +59,9 @@ jobs:
           path: .nflverse-cache
           key: nflverse-${{ github.run_id }}
           restore-keys: nflverse-
+      - name: Capture the market (Odds API consensus, 1 credit per call; Task 007)
+        if: env.ODDS_API_KEY != ''
+        run: npm run odds:incremental -w @mantua/server
       - name: Record forecasts that are due
         run: npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
       - name: Record outcomes and score
