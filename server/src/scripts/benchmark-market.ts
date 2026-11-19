@@ -22,6 +22,7 @@ import { renderEvaluation, renderReport } from "../lib/benchmark/report.ts";
 import { buildArtifact, writeRun } from "../lib/benchmark/run-artifact.ts";
 import { evaluateModel, type ModelEvaluation } from "../lib/benchmark/run.ts";
 import { arg, fetchSchedule, seasonRange } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 async function main(): Promise<void> {
   const test = seasonRange(arg("test", "2025"));
@@ -84,6 +85,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((e: unknown) => {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorText(e));
     process.exit(1);
   });

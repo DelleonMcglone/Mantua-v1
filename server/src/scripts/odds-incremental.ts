@@ -17,6 +17,7 @@ import { upsertCanonicalGames } from "../lib/odds/store-schedule.ts";
 import { THE_ODDS_API_NAME } from "../lib/odds/the-odds-api.ts";
 import { providerFromEnv } from "./odds-provider.ts";
 import { fetchSchedule } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 async function main(): Promise<void> {
   const season = seasonOf(new Date());
@@ -50,6 +51,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((e: unknown) => {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorText(e));
     process.exit(1);
   });

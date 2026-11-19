@@ -18,6 +18,7 @@ import { coverageBySeason } from "../lib/odds/report-coverage.ts";
 import { readCoverageInput } from "../lib/odds/report-read.ts";
 import { renderCoverage, renderJoin } from "../lib/odds/report-render.ts";
 import { arg, seasonRange } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 const abbr = (key: string): string => key.replace(/^nfl:/, "");
 
@@ -52,6 +53,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((e: unknown) => {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorText(e));
     process.exit(1);
   });
