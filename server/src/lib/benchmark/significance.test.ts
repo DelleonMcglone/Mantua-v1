@@ -13,6 +13,28 @@ const close = (a: number, b: number, eps = 1e-4) => {
 };
 const diffs = [-0.1, 0.1, -0.2, 0.0];
 
+void describe("seededRandom (exact 32-bit, Task 004 fix)", () => {
+  void it("is uniform and does not cycle: 200,000 draws, every decile within 2% of 20,000, nearly all distinct", () => {
+    const r = seededRandom(20261116);
+    const bins = Array.from({ length: 10 }, () => 0);
+    const seen = new Set<number>();
+    for (let i = 0; i < 200_000; i += 1) {
+      const x = r();
+      bins[Math.min(9, Math.floor(x * 10))] += 1;
+      seen.add(x);
+    }
+    for (const b of bins) assert.ok(Math.abs(b - 20_000) < 400, String(bins));
+    assert.ok(seen.size > 199_000, String(seen.size));
+  });
+  void it("pins the first values for the default seed (reproducible across runs and machines)", () => {
+    const r = seededRandom(1);
+    assert.deepEqual(
+      [r(), r()].map((x) => Number(x.toFixed(10))),
+      [0.6270739406, 0.0027357212],
+    );
+  });
+});
+
 void describe("seededRandom", () => {
   void it("is deterministic for a seed and differs across seeds", () => {
     const a = seededRandom(7);
@@ -33,7 +55,11 @@ void describe("bootstrapMeanCi (Task 002)", () => {
     close(r1.mean, -0.05, 1e-12);
     assert.ok(r1.lo <= r1.mean && r1.mean <= r1.hi);
     assert.deepEqual(r1, r2);
-    assert.notDeepEqual(r1, bootstrapMeanCi(diffs, { resamples: 500, seed: 2 }));
+    const wide = Array.from({ length: 50 }, (_, i) => ((i * 37) % 50) / 100 - 0.25);
+    assert.notDeepEqual(
+      bootstrapMeanCi(wide, { resamples: 500, seed: 1 }),
+      bootstrapMeanCi(wide, { resamples: 500, seed: 2 }),
+    );
   });
   void it("a constant sample has a degenerate interval; an empty sample has none", () => {
     const r = bootstrapMeanCi([0.2, 0.2, 0.2], { resamples: 50, seed: 3 });

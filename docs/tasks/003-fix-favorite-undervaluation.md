@@ -52,6 +52,18 @@ refuses anything outside its two seasons (`declareThreeWaySplit`).
 - Commands: `estimator:diagnose` (the ablations), `benchmark:favourites`
   (the before-and-after report, written to `docs/benchmarks/favourites-*/`).
 
+## Erratum (2026-11-17, Task 004): bootstrap intervals
+
+The intervals below were computed with a broken random generator (D-156).
+Re-run with the corrected one (`favourites-2026-11-17-18581`); **no
+verdict changed** — every candidate still fails only the 80+ band.
+Corrected key numbers: v_current slope 1.601 **[1.09, 2.20]**, 80+ band
+−0.238 **[−0.315, −0.142]**, 70–80 band −0.115 **[−0.223, −0.005]**;
+v_fix_structural slope 1.085 **[0.74, 1.52]**, 80+ band −0.154
+**[−0.235, −0.054]**, Δ Brier vs v_current −0.0032 **[−0.0095, 0.0034]**,
+Δ log loss −0.0096 **[−0.0240, 0.0057]**; market's own 80+ gap −0.067
+[−0.144, 0.035].
+
 ## 1. Baseline (v_current, held-out 2025, market at T−1 h)
 
 Numbers from `benchmark:favourites` (section 1 of its report):

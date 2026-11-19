@@ -2284,3 +2284,39 @@ keeps `v_fix_structural` as the observed candidate — not worse than
 `v_current` by any interval, better calibrated by every measure but the
 37-game 80+ band — and its production forecasts are the shadow record
 the promotion rule is re-run against. Nothing blends toward the market.
+
+## D-156 — Core adjustments: Elo team strength and the QB adjustment earn their place; rest, travel, non-QB injuries and team-specific home field do not; `v_adjustments` (Elo + home + QB) is recommended as the shadow candidate in place of `v_fix`; the bootstrap generator is corrected (2026-11-17)
+
+**Context.** The owner's Task 004 brief: improve team strength, home field
+and rest, QB availability and other injuries, in that order, each scored
+out of sample against the previous version and the market at two decision
+times, and keep only what earns its place.
+
+**Findings** (walk-forward 2021–2025, 1,420 games; 2025 vs the market).
+Elo strength (K 20, home 30, carry 0.5, margin multiplier on) beats v_fix
+by −0.0054 [−0.0096, −0.0014], almost all of it in weeks 1–6 where v_fix
+is over-confident. The QB adjustment (expected starter minus the starters
+behind the rating, EPA per dropback × 35) helps at both times, most at
+kickoff − 1 h (+0.0026 [0.0010, 0.0042] when removed; −0.0078 in QB-change
+games). Rest, travel, non-QB injuries and team-specific home field show
+no out-of-sample value and are removed; the home-field era and neutral-
+site refinements do not help either (a single constant would do slightly
+better) but home field stays under the declared structural rule. v_fix's
+strength column adds nothing once Elo is in. `v_adjustments` beats v_fix by
+−0.0045 [−0.0088, −0.0004] (report time) and −0.0064 [−0.0108, −0.0021]
+(inactives), slope intervals include 1, and the 80+ favourite gap narrows
+from −0.154 to −0.109 but its interval still excludes 0. Neither beats
+the market on 2025.
+
+**Decision (recommendation, for the owner).** `v_adjustments`, scored at
+kickoff − 1 h, replaces `v_fix` as the shadow-mode candidate once
+production can compute it (live Elo with these parameters; live QB values
+from ESPN injuries and stats) — a separate task. No paid injury source.
+No production change in this task.
+
+**Correction.** `seededRandom` in `lib/benchmark/significance.ts` was a
+floating-point LCG that overflowed 2^53 and cycled; every bootstrap
+interval in Tasks 002–003 used it. Replaced with Mulberry32; Tasks 002 and
+003 re-run; no verdict changed. The same generator remains in
+`lib/forecast/confidence.ts`, `confidence-fit.ts`,
+`team-strength/shadow-report.ts` and `team-strength/replay-lib.ts`.

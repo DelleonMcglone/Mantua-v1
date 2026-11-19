@@ -622,6 +622,9 @@ before each test season; `estimator:calibration` for the logit-stretch alternati
 change in production once the benchmark confirms them out of sample (D-154). `estimator:diagnose`
 runs the root-cause ablations and `benchmark:favourites` the versioned before-and-after with a
 train / calibration / test split and the promotion rule (Task 003, D-155).
+`adjust:run` scores the core adjustments — Elo strength, home field and rest, QB availability,
+other injuries — one at a time, walk-forward and against the market at kickoff − 24 h and
+kickoff − 1 h, from free nflverse data (Task 004, D-156).
 
 **Home page.** `/` resolves directly to the board (the `home` route) for every visitor,
 logged in or not; the Documentation link, social channels, and legal links live in a footer

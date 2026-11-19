@@ -129,6 +129,17 @@ market prices, and where.
 - [x] First run on 2025; results below
 - [x] Architecture notes, lint, typecheck, suite
 
+## Erratum 2 (2026-11-17, Task 004): bootstrap intervals
+
+Every interval in this document was computed with a broken random
+generator (a floating-point LCG that cycled; D-156). Re-run with the
+corrected generator (`2026-11-17-95852c99` at T − 1 h, `2026-11-17-ad781f4c`
+closing), with the live estimator (`v_fix`, D-154 weights): estimator
+Δ Brier vs market **+0.0075 [−0.0049, 0.0203]** (T − 1 h) and +0.0080
+[−0.0045, 0.0207] (closing), indistinguishable from the market; Elo
++0.0138 [0.0038, 0.0242] and +0.0143 [0.0042, 0.0247], worse than the
+market. **No verdict changed.**
+
 ## Erratum (2026-11-16, Task 003)
 
 The numbers first recorded below for the legacy estimator were wrong: the
