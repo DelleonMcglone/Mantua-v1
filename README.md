@@ -619,7 +619,9 @@ npm run benchmark:market -w @mantua/server -- test=2025 train=2020-2024 decision
 
 The estimator's weights are chosen the same way (`estimator:grid`, walk-forward on the seasons
 before each test season; `estimator:calibration` for the logit-stretch alternative) and only
-change in production once the benchmark confirms them out of sample (D-154).
+change in production once the benchmark confirms them out of sample (D-154). `estimator:diagnose`
+runs the root-cause ablations and `benchmark:favourites` the versioned before-and-after with a
+train / calibration / test split and the promotion rule (Task 003, D-155).
 
 **Home page.** `/` resolves directly to the board (the `home` route) for every visitor,
 logged in or not; the Documentation link, social channels, and legal links live in a footer
