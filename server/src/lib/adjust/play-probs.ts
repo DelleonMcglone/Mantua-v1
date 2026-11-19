@@ -12,6 +12,7 @@
 import type { AdjustContext } from "./context.ts";
 import { STARTER_SHARE } from "./injury-load.ts";
 import { playedKey, starterShare } from "./snaps.ts";
+import { assertTrainable } from "../vault/seasons.ts";
 
 export interface PlayProbs {
   qbPlay: { Questionable: number; Doubtful: number };
@@ -29,6 +30,7 @@ const share = (hits: number, n: number, fallback: number): number =>
   n >= 20 ? hits / n : fallback;
 
 export function estimatePlayProbs(ctx: AdjustContext, trainSeasons: readonly number[]): PlayProbs {
+  assertTrainable(trainSeasons, "estimatePlayProbs");
   const c = { qbQ: [0, 0], qbD: [0, 0], q: [0, 0], d: [0, 0] };
   for (const g of ctx.games) {
     if (!trainSeasons.includes(g.season)) continue;

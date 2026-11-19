@@ -45,6 +45,7 @@ export const SEGMENT_ORDER: Readonly<Record<string, readonly string[]>> = {
   "season type": ["regular season", "playoffs"],
   "QB change": ["QB change", "no QB change"],
   "short rest": ["short rest", "normal rest"],
+  "injury load": ["injury-heavy", "normal injuries"],
   "neutral site": ["neutral", "home venue"],
 };
 
@@ -81,6 +82,7 @@ export function toGameForecasts(
           "season type": r.seg.stage === "playoffs" ? "playoffs" : "regular season",
           "QB change": r.seg.qbChange ? "QB change" : "no QB change",
           "short rest": r.seg.shortRest ? "short rest" : "normal rest",
+          "injury load": r.seg.heavyInjury ? "injury-heavy" : "normal injuries",
           "neutral site": r.seg.neutral ? "neutral" : "home venue",
         },
       },

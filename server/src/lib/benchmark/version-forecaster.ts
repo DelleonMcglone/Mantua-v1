@@ -17,6 +17,7 @@ import { type Pair } from "../calibration/scores.ts";
 import { LegacyEstimatorForecaster } from "./model-adapters.ts";
 import type { ThreeWaySplit } from "./oos.ts";
 import type { ModelVersion } from "./versions.ts";
+import { assertTrainable } from "../vault/seasons.ts";
 
 export const EDGE_THRESHOLD = 0.1;
 
@@ -26,6 +27,7 @@ export async function forecasterForVersion(
   split: ThreeWaySplit,
   decision: Decision,
 ): Promise<Forecaster> {
+  assertTrainable([...split.trainSeasons, ...split.calibrationSeasons], `version ${v.name}`);
   const base = new LegacyEstimatorForecaster(games, v.overrides);
   let calibrator: Calibrator | null = null;
   let fittedN = 0;

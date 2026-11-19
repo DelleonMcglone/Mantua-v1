@@ -10,17 +10,16 @@
 import type { FeatureRow } from "./features.ts";
 import { chooseElo, type EloRun } from "./elo-tune.ts";
 import { fitSpec, predictRow, type FittedSpec, type Spec } from "./adj-models.ts";
+import { assertTrainable, trainFor, type TrainPlan } from "../vault/seasons.ts";
 
 export interface Fold {
   test: number;
   train: number[];
 }
 
-export function walkForwardFolds(testSeasons: readonly number[], firstTrain: number): Fold[] {
-  return testSeasons.map((test) => ({
-    test,
-    train: Array.from({ length: test - firstTrain }, (_, i) => firstTrain + i),
-  }));
+/** One fold per test season; `firstTrain` is a rolling start or a fixed window (Task 007). */
+export function walkForwardFolds(testSeasons: readonly number[], firstTrain: TrainPlan): Fold[] {
+  return testSeasons.map((test) => ({ test, train: trainFor(test, firstTrain) }));
 }
 
 export function assertNoTestInTrain(f: Fold): void {
@@ -55,6 +54,7 @@ export function runFold(
   extraFor: (s: Spec) => string[] = () => [],
 ): FoldResult {
   assertNoTestInTrain(fold);
+  assertTrainable(fold.train, `fold ${String(fold.test)}`);
   const elo = chooseElo(runs, fold.train);
   const r = withElo(rows, elo);
   const fits = new Map<string, FittedSpec>();

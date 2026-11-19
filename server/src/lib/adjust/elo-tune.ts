@@ -12,6 +12,7 @@ import type { BenchGame } from "../benchmark/forecaster.ts";
 import { outcomeOf } from "../benchmark/forecaster.ts";
 import { eloStream, type EloPoint, type EloStreamParams } from "./elo-stream.ts";
 import { lossBrier } from "../calibration/scores.ts";
+import { assertTrainable } from "../vault/seasons.ts";
 
 export const ELO_GRID: EloStreamParams[] = [];
 for (const k of [16, 20, 24, 28])
@@ -47,6 +48,7 @@ export function runEloGrid(
 
 /** The grid point with the lowest pooled Brier over the training seasons. */
 export function chooseElo(runs: readonly EloRun[], trainSeasons: readonly number[]): EloRun {
+  assertTrainable(trainSeasons, "chooseElo");
   const score = (r: EloRun) => {
     let se = 0;
     let n = 0;

@@ -12,6 +12,7 @@
  */
 
 import { americanToProbability } from "../sports/espn-odds.ts";
+import { requireSeasons, type VaultAccess } from "../vault/seasons.ts";
 
 export interface NflverseGame {
   gameId: string;
@@ -80,7 +81,12 @@ const num = (s: string | undefined): number | null =>
   s === undefined || s === "" || s === "NA" ? null : Number.isFinite(Number(s)) ? Number(s) : null;
 
 /** Parse nflverse `games.csv` into one season's rows (regular season only). */
-export function parseNflverseGames(csv: string, season: number): NflverseGame[] {
+export function parseNflverseGames(
+  csv: string,
+  season: number,
+  access?: VaultAccess,
+): NflverseGame[] {
+  requireSeasons([season], access);
   const lines = csv.split(/\r?\n/).filter((l) => l.length > 0);
   const header = parseCsvLine(lines[0] ?? "");
   const col = (name: string) => header.indexOf(name);

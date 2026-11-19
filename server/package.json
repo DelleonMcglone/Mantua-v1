@@ -40,7 +40,11 @@
     "keeper:fork-proof": "tsx --env-file-if-exists=.env src/scripts/keeper-fork-proof.ts",
     "calibration:scorecards": "tsx --env-file-if-exists=.env src/scripts/calibration-scorecards.ts",
     "calibration:record-live": "tsx --env-file-if-exists=.env src/scripts/calibration-record-live.ts",
-    "calibration:score-live": "tsx --env-file-if-exists=.env src/scripts/calibration-score-live.ts"
+    "calibration:score-live": "tsx --env-file-if-exists=.env src/scripts/calibration-score-live.ts",
+    "evidence:power": "tsx --env-file-if-exists=.env src/scripts/evidence-power.ts",
+    "vault:rehearse": "tsx --env-file-if-exists=.env src/scripts/vault-rehearse.ts",
+    "vault:evaluate": "tsx --env-file-if-exists=.env src/scripts/vault-evaluate.ts",
+    "vault:freeze": "tsx src/scripts/vault-freeze.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",

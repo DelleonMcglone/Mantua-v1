@@ -14,6 +14,7 @@
 
 import { predictLogit, ridgeLogistic } from "../adjust/ridge.ts";
 import { brier as brierOf } from "../calibration/scores.ts";
+import { assertTrainable, trainFor, type TrainPlan } from "../vault/seasons.ts";
 
 export interface ModelRow {
   gameId: string;
@@ -41,10 +42,8 @@ export interface Fitted {
 
 export const LAMBDAS = [0.1, 1, 3, 10, 30, 100] as const;
 
-export function trainSeasonsFor(test: number, first: number): number[] {
-  if (test <= first) throw new Error(`no training season before ${String(test)}`);
-  return Array.from({ length: test - first }, (_, i) => first + i);
-}
+/** The training seasons for a test season under a plan (Task 007: rolling or fixed; never the vault). */
+export const trainSeasonsFor = (test: number, first: TrainPlan): number[] => trainFor(test, first);
 
 const fit = (c: Candidate, seasons: readonly number[], lambda: number): Fitted | null => {
   const rows = c.rows.filter((r) => r.y !== null && seasons.includes(r.season));
@@ -76,6 +75,7 @@ const brier = (f: Fitted, rows: readonly ModelRow[]): number =>
 
 /** Choose configuration and penalty on the training seasons, refit on all of them. */
 export function selectAndFit(cands: readonly Candidate[], train: readonly number[]): Fitted | null {
+  assertTrainable(train, "selectAndFit");
   const sorted = [...train].sort((a, b) => a - b);
   const hold = sorted.slice(sorted.length > 2 ? -2 : -1);
   const inner = sorted.filter((s) => !hold.includes(s));
@@ -103,7 +103,7 @@ export interface WalkForward {
 export function walkForward(
   cands: readonly Candidate[],
   tests: readonly number[],
-  first: number,
+  first: TrainPlan,
 ): WalkForward {
   const predictions = new Map<string, number>();
   const folds: WalkForward["folds"] = [];

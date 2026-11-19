@@ -14,7 +14,8 @@ import { teamCode } from "../lib/adjust/teams.ts";
 import { parsePbp, type TeamGameLine } from "../lib/forecast/team-strength/pbp.ts";
 import { closingMarket } from "../lib/models/closing-market.ts";
 import { parseTeamStats, type TeamStatGame } from "../lib/models/team-stats.ts";
-import { loadAdjustData } from "./adjust-data.ts";
+import { loadAdjustData, type LoadOptions } from "./adjust-data.ts";
+import { requireSeasons } from "../lib/vault/seasons.ts";
 
 const BASE = "https://github.com/nflverse/nflverse-data/releases/download";
 
@@ -35,16 +36,40 @@ export interface ModelData {
   closing: Map<string, number>;
 }
 
-/** @param last the newest season to load (default 2025; the live recorder passes the current one) */
-export async function loadModelData(dir: string, last = 2025): Promise<ModelData> {
+export interface ModelLoadOptions extends LoadOptions {
+  /** First season of games (default 2010). */
+  first?: number;
+  /** First season of play-by-play and weekly team stats (default 2015). */
+  pbpFrom?: number;
+}
+
+/**
+ * @param last the newest season to load (default 2025; the live recorder passes the current one)
+ * @param opts the vault evaluation passes 1999–2009 with vault access; everything else uses the defaults
+ */
+export async function loadModelData(
+  dir: string,
+  last = 2025,
+  opts: ModelLoadOptions = {},
+): Promise<ModelData> {
+  const first = opts.first ?? 2010;
+  const pbpFrom = opts.pbpFrom ?? 2015;
+  requireSeasons(
+    Array.from(
+      { length: last - Math.min(first, pbpFrom) + 1 },
+      (_, i) => Math.min(first, pbpFrom) + i,
+    ),
+    opts.access,
+  );
   const { ctx } = await loadAdjustData(
     dir,
-    Array.from({ length: last - 2009 }, (_, i) => 2010 + i),
+    Array.from({ length: last - first + 1 }, (_, i) => first + i),
     last,
+    opts,
   );
   const linesBySeason = new Map<number, TeamGameLine[]>();
   const teamStats: TeamStatGame[] = [];
-  for (let y = 2015; y <= last; y += 1) {
+  for (let y = pbpFrom; y <= last; y += 1) {
     const gz = await file(
       dir,
       `play_by_play_${String(y)}.csv.gz`,
@@ -66,6 +91,6 @@ export async function loadModelData(dir: string, last = 2025): Promise<ModelData
     ctx,
     linesBySeason,
     teamStats,
-    closing: closingMarket(readFileSync(join(dir, "games.csv"), "utf8")),
+    closing: closingMarket(readFileSync(join(dir, "games.csv"), "utf8"), opts.access),
   };
 }

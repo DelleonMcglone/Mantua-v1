@@ -7,6 +7,7 @@
 
 import { NFLVERSE_GAMES_URL } from "../lib/forecast/nflverse.ts";
 import { parseCanonicalGames, type CanonicalGame } from "../lib/odds/schedule.ts";
+import { requireSeasons, type VaultAccess } from "../lib/vault/seasons.ts";
 
 /** `key=value` argument, or the default. */
 export const arg = (k: string, d: string): string =>
@@ -21,8 +22,12 @@ export function seasonRange(s: string): number[] {
 }
 
 /** The schedule for these seasons from nflverse's public file. */
-export async function fetchSchedule(seasons: readonly number[]): Promise<CanonicalGame[]> {
+export async function fetchSchedule(
+  seasons: readonly number[],
+  access?: VaultAccess,
+): Promise<CanonicalGame[]> {
+  requireSeasons(seasons, access);
   const res = await fetch(NFLVERSE_GAMES_URL, { redirect: "follow" });
   if (!res.ok) throw new Error(`nflverse ${String(res.status)}`);
-  return parseCanonicalGames(await res.text(), new Set(seasons));
+  return parseCanonicalGames(await res.text(), new Set(seasons), access);
 }
