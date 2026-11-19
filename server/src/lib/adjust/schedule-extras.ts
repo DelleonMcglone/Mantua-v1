@@ -13,6 +13,7 @@
  */
 
 import { num, readCsv, str } from "./csv.ts";
+import { visibleSeason, type VaultAccess } from "../vault/seasons.ts";
 
 export interface GameExtra {
   gameId: string;
@@ -28,10 +29,12 @@ export interface GameExtra {
 const DOMESTIC_NEUTRAL = new Set(["PHO00", "DET00"]);
 
 /** One entry per game id; preseason rows are skipped. */
-export function parseGameExtras(csv: string): Map<string, GameExtra> {
+/** @param access vault access; without it, vault-season rows are left out (Task 007) */
+export function parseGameExtras(csv: string, access?: VaultAccess): Map<string, GameExtra> {
   const out = new Map<string, GameExtra>();
   for (const r of readCsv(csv)) {
     if (r["game_type"] === "PRE" || !r["game_id"]) continue;
+    if (!visibleSeason(Number(r["season"]), access)) continue;
     const hour = Number((r["gametime"] ?? "13:00").split(":")[0]);
     out.set(r["game_id"], {
       gameId: r["game_id"],

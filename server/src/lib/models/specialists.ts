@@ -20,6 +20,7 @@ import { chooseElo, type EloRun } from "../adjust/elo-tune.ts";
 import { withElo } from "../adjust/walk-forward.ts";
 import { predictLogit } from "../adjust/ridge.ts";
 import { selectAndFit, trainSeasonsFor, type Fitted, type ModelRow } from "./fit-select.ts";
+import type { TrainPlan } from "../vault/seasons.ts";
 
 export const SPECIALISTS = {
   qb: ["qbAdj"],
@@ -60,7 +61,7 @@ export function runSpecialists(
   rows: readonly FeatureRow[],
   runs: readonly EloRun[],
   tests: readonly number[],
-  first: number,
+  first: TrainPlan,
 ): SpecialistRun {
   const outputs = new Map<string, Map<string, SpecialistOutput>>([
     ["elo", new Map()],

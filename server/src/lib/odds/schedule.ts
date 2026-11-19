@@ -10,6 +10,7 @@
 
 import { easternToUtcMs, parseCsvLine } from "../forecast/nflverse.ts";
 import { teamKeyFromAbbreviation } from "./team-map.ts";
+import { requireSeasons, visibleSeason, type VaultAccess } from "../vault/seasons.ts";
 
 export interface CanonicalGame {
   gameId: string;
@@ -37,7 +38,9 @@ const num = (s: string | undefined): number | null =>
 export function parseCanonicalGames(
   csv: string,
   seasons: ReadonlySet<number> | null,
+  access?: VaultAccess,
 ): CanonicalGame[] {
+  if (seasons) requireSeasons(seasons, access);
   const lines = csv.split(/\r?\n/).filter((l) => l.length > 0);
   const header = parseCsvLine(lines[0] ?? "");
   const col = (name: string) => header.indexOf(name);
@@ -61,6 +64,7 @@ export function parseCanonicalGames(
     const season = Number(f[c.season]);
     const gameId = f[c.gameId];
     if (!gameId || !Number.isFinite(season) || (seasons && !seasons.has(season))) continue;
+    if (!visibleSeason(season, access)) continue;
     const type = f[c.gameType] ?? "REG";
     if (type === "PRE") continue;
     const espn = f[c.espn];

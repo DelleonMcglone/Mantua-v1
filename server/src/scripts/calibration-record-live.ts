@@ -30,6 +30,7 @@ import { declareThreeWaySplit } from "../lib/benchmark/oos.ts";
 import { forecasterForVersion } from "../lib/benchmark/version-forecaster.ts";
 import { MODEL_VERSIONS } from "../lib/benchmark/versions.ts";
 import { REGISTRY } from "../lib/models/registry.ts";
+import { familyHash, frozenVersion } from "../lib/vault/freeze.ts";
 import { parseCanonicalGames } from "../lib/odds/schedule.ts";
 import { clearSeason, freshSchedule, seasonOf } from "./calibration-live-shared.ts";
 import { loadModelData } from "./models-data.ts";
@@ -38,9 +39,20 @@ import { arg } from "./odds-shared.ts";
 /** Task 003's frozen split: weights 2020–2022, calibrators 2023–2024. */
 const TASK_003_SPLIT = declareThreeWaySplit([2020, 2021, 2022], [2023, 2024], [2025]);
 
+const SRC = resolve(import.meta.dirname, "..");
+const HASH = { models: familyHash("task-004-005", SRC), task003: familyHash("task-003", SRC) };
+
+/**
+ * The frozen version recorded with each forecast (Task 007): registry
+ * version plus the hash of the code it ran on. A code change gives a new
+ * version, so its prospective record starts afresh and the old one is kept.
+ */
 export const versionOf = (name: string): string =>
-  REGISTRY.find((e) => e.name === name)?.version ??
-  (name === "v_adjustments" ? "task-004" : "task-004-elo");
+  frozenVersion(
+    REGISTRY.find((e) => e.name === name)?.version ??
+      (name === "v_adjustments" ? "task-004" : "task-004-elo"),
+    HASH.models,
+  );
 
 async function main(): Promise<void> {
   const dir = resolve(arg("data", "../.nflverse-cache"));
@@ -104,7 +116,7 @@ async function main(): Promise<void> {
       }
       for (const { v, f } of versions) {
         const p = await f.predict(d.gameId, d.kickoffMs - offset);
-        if (p) push(v.name, "task-003", d, p.pHomeWin);
+        if (p) push(v.name, frozenVersion("task-003", HASH.task003), d, p.pHomeWin);
       }
     }
   }

@@ -17,6 +17,7 @@ import { predictLogit, ridgeLogistic } from "../adjust/ridge.ts";
 import { logisticSe } from "../calibration/logistic.ts";
 import { lossLog } from "../calibration/scores.ts";
 import { bootstrapMeanCi, type MeanCi } from "../calibration/bootstrap.ts";
+import { assertTrainable } from "../vault/seasons.ts";
 
 export interface InfoRow {
   gameId: string;
@@ -61,6 +62,7 @@ export function infoBeyondMarket(
   let coefficient: MeanCi | null = null;
   for (const test of tests) {
     const train = rows.filter((r) => r.season >= first && r.season < test);
+    assertTrainable(new Set(train.map((r) => r.season)), "infoBeyondMarket");
     const xa = train.map((r) => [1, logit(r.market)]);
     const xb = train.map((r) => [1, logit(r.market), r.signal]);
     const fa = ridgeLogistic(

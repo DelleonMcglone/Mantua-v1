@@ -14,6 +14,7 @@ import { parseQbGames, type QbGame } from "../lib/adjust/qb-value.ts";
 import { parseGameExtras } from "../lib/adjust/schedule-extras.ts";
 import { parseCrosswalk, parseSnaps, type SnapIndex } from "../lib/adjust/snaps.ts";
 import { parseCanonicalGames } from "../lib/odds/schedule.ts";
+import { requireSeasons, type VaultAccess } from "../lib/vault/seasons.ts";
 
 const BASE = "https://github.com/nflverse/nflverse-data/releases/download";
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -40,23 +41,43 @@ export interface Loaded {
   }[];
 }
 
+/** Which per-season files to read (defaults: the 2010–2025 development data). */
+export interface LoadOptions {
+  /** First season of weekly player stats (QB history). */
+  statsFrom?: number;
+  /** First season of injury reports and snap counts (both from 2015 by default). */
+  injuriesFrom?: number;
+  /** First season of snap counts, when it differs (snap counts start in 2012). */
+  snapsFrom?: number;
+  /** Vault access (Task 007); without it, vault seasons are refused before anything is read. */
+  access?: VaultAccess;
+}
+
 /**
+ * @param seasons the seasons whose games are loaded
  * @param last the newest season to load (Task 006's live recorder passes the current one)
  */
 export async function loadAdjustData(
   dir: string,
   seasons = range(2010, 2025),
   last = 2025,
+  opts: LoadOptions = {},
 ): Promise<Loaded> {
+  const statsFrom = opts.statsFrom ?? 2013;
+  const injuriesFrom = opts.injuriesFrom ?? 2015;
+  const snapsFrom = opts.snapsFrom ?? injuriesFrom;
+  requireSeasons([...seasons, ...range(statsFrom, last)], opts.access);
   const gamesCsv = await load(dir, "games.csv", `${BASE}/schedules/games.csv`);
-  const games: BenchGame[] = parseCanonicalGames(gamesCsv, new Set(seasons)).map(fromCanonical);
-  const extras = parseGameExtras(gamesCsv);
+  const games: BenchGame[] = parseCanonicalGames(gamesCsv, new Set(seasons), opts.access).map(
+    fromCanonical,
+  );
+  const extras = parseGameExtras(gamesCsv, opts.access);
   const injuries: InjuryRow[] = [];
   const qb = new Map<string, QbGame[]>();
   const crosswalk = parseCrosswalk(await load(dir, "players.csv", `${BASE}/players/players.csv`));
   const snaps: SnapIndex = { byPlayer: new Map(), played: new Set() };
   const coverage: Loaded["coverage"] = [];
-  for (const y of range(2013, last)) {
+  for (const y of range(statsFrom, last)) {
     parseQbGames(
       await load(
         dir,
@@ -65,20 +86,21 @@ export async function loadAdjustData(
       ),
       qb,
     );
-    if (y < 2015) continue;
+    if (y < injuriesFrom) continue;
     const rows = parseInjuries(
       await load(dir, `injuries_${String(y)}.csv`, `${BASE}/injuries/injuries_${String(y)}.csv`),
     );
     injuries.push(...rows);
-    parseSnaps(
-      await load(
-        dir,
-        `snap_counts_${String(y)}.csv`,
-        `${BASE}/snap_counts/snap_counts_${String(y)}.csv`,
-      ),
-      crosswalk,
-      snaps,
-    );
+    if (y >= snapsFrom)
+      parseSnaps(
+        await load(
+          dir,
+          `snap_counts_${String(y)}.csv`,
+          `${BASE}/snap_counts/snap_counts_${String(y)}.csv`,
+        ),
+        crosswalk,
+        snaps,
+      );
     coverage.push({
       season: y,
       injuryRows: rows.length,
