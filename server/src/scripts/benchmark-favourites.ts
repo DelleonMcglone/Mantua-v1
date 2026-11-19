@@ -27,6 +27,7 @@ import { declareThreeWaySplit } from "../lib/benchmark/oos.ts";
 import { DEFAULT_SEED } from "../lib/calibration/bootstrap.ts";
 import { MODEL_VERSIONS } from "../lib/benchmark/versions.ts";
 import { arg, fetchSchedule, seasonRange } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 async function main(): Promise<void> {
   const train = seasonRange(arg("train", "2020-2022"));
@@ -92,6 +93,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((e: unknown) => {
-    console.error(e instanceof Error ? e.message : String(e));
+    console.error(errorText(e));
     process.exit(1);
   });

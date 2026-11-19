@@ -15,6 +15,7 @@ import { EloForecaster, LegacyEstimatorForecaster } from "../lib/benchmark/model
 import { V_CURRENT } from "../lib/benchmark/versions.ts";
 import { DEFAULT_ELO } from "../lib/forecast/elo.ts";
 import { arg, fetchSchedule, seasonRange } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 const f = (n: number | null, d = 4): string => (n === null ? "—" : n.toFixed(d));
 const decision: Decision = { kind: "offset", hoursBefore: 1 };
@@ -97,6 +98,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorText(e));
   process.exit(1);
 });

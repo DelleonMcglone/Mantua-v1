@@ -35,6 +35,7 @@ import { parseCanonicalGames } from "../lib/odds/schedule.ts";
 import { clearSeason, freshSchedule, seasonOf } from "./calibration-live-shared.ts";
 import { loadModelData } from "./models-data.ts";
 import { arg } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 /** Task 003's frozen split: weights 2020–2022, calibrators 2023–2024. */
 const TASK_003_SPLIT = declareThreeWaySplit([2020, 2021, 2022], [2023, 2024], [2025]);
@@ -140,6 +141,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((e: unknown) => {
-    console.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
+    console.error(errorText(e, { stack: true }));
     process.exit(1);
   });

@@ -34,6 +34,7 @@ import { closingMarket } from "../lib/models/closing-market.ts";
 import { parseCanonicalGames } from "../lib/odds/schedule.ts";
 import { freshSchedule, seasonOf } from "./calibration-live-shared.ts";
 import { arg } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 async function main(): Promise<void> {
   const dir = resolve(arg("data", "../.nflverse-cache"));
@@ -134,6 +135,6 @@ async function main(): Promise<void> {
 main()
   .then(() => process.exit(0))
   .catch((e: unknown) => {
-    console.error(e instanceof Error ? (e.stack ?? e.message) : String(e));
+    console.error(errorText(e, { stack: true }));
     process.exit(1);
   });

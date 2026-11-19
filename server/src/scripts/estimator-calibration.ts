@@ -19,6 +19,7 @@ import { brier, type Pair } from "../lib/calibration/scores.ts";
 import { LegacyEstimatorForecaster } from "../lib/benchmark/model-adapters.ts";
 import { walkForwardSplits } from "../lib/benchmark/oos.ts";
 import { arg, fetchSchedule, seasonRange } from "./odds-shared.ts";
+import { errorText } from "../lib/error-text.ts";
 
 const f = (n: number | null | undefined, d = 4): string =>
   n === null || n === undefined ? "—" : n.toFixed(d);
@@ -56,6 +57,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorText(e));
   process.exit(1);
 });
