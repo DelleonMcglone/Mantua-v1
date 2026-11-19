@@ -35,11 +35,16 @@ export interface ModelData {
   closing: Map<string, number>;
 }
 
-export async function loadModelData(dir: string): Promise<ModelData> {
-  const { ctx } = await loadAdjustData(dir);
+/** @param last the newest season to load (default 2025; the live recorder passes the current one) */
+export async function loadModelData(dir: string, last = 2025): Promise<ModelData> {
+  const { ctx } = await loadAdjustData(
+    dir,
+    Array.from({ length: last - 2009 }, (_, i) => 2010 + i),
+    last,
+  );
   const linesBySeason = new Map<number, TeamGameLine[]>();
   const teamStats: TeamStatGame[] = [];
-  for (let y = 2015; y <= 2025; y += 1) {
+  for (let y = 2015; y <= last; y += 1) {
     const gz = await file(
       dir,
       `play_by_play_${String(y)}.csv.gz`,

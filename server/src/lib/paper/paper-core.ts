@@ -24,6 +24,7 @@
 
 import { MAX_RATE_PIPS } from "../sports/market-fee.ts";
 import type { PaperFillSource, PaperPositionStatus } from "../../db/schema/paper.ts";
+import { lossBrier } from "../calibration/scores.ts";
 
 export type PaperDirection = "buy" | "sell";
 
@@ -384,13 +385,13 @@ export function paperAnalytics(
 
   // The agent's own probability, when it recorded one with the buy, scored
   // against the decided outcome of the position it opened.
-  const decidedById = new Map(settled.map((p) => [p.id, p.won === true ? 1 : 0]));
+  const decidedById = new Map<string, 0 | 1>(settled.map((p) => [p.id, p.won === true ? 1 : 0]));
   const scored: number[] = [];
   for (const f of fills) {
     if (f.direction !== "buy" || f.agentProbabilityBps === null) continue;
     const y = decidedById.get(f.positionId);
     if (y === undefined) continue;
-    scored.push((f.agentProbabilityBps / 10_000 - y) ** 2);
+    scored.push(lossBrier(f.agentProbabilityBps / 10_000, y));
   }
 
   return {

@@ -11,7 +11,7 @@ import type { BenchGame, Forecaster } from "../benchmark/forecaster.ts";
 import type { ScoredGame } from "../benchmark/harness.ts";
 import { declareSplit } from "../benchmark/oos.ts";
 import { evaluateModel, type ModelEvaluation } from "../benchmark/run.ts";
-import type { MeanCi } from "../benchmark/significance.ts";
+import { type MeanCi } from "../calibration/bootstrap.ts";
 import { pairedDelta, type PairedDelta, type Pooled } from "./adj-eval.ts";
 
 export interface MarketLine {

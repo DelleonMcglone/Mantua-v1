@@ -12,8 +12,9 @@
  * Pure.
  */
 
-import { calibrationFit } from "./calibration.ts";
-import { LOG_LOSS_EPS, type Pair } from "./metrics.ts";
+import { ridgeLogistic } from "../adjust/ridge.ts";
+import { calibrationFit } from "../calibration/logistic.ts";
+import { LOG_LOSS_EPS, type Pair } from "../calibration/scores.ts";
 import type { CalibratorName } from "./versions.ts";
 
 export interface Calibrator {
@@ -23,57 +24,18 @@ export interface Calibrator {
 }
 
 type Vec3 = [number, number, number];
-type Mat3 = [Vec3, Vec3, Vec3];
-type Ix = 0 | 1 | 2;
-const IX: readonly Ix[] = [0, 1, 2];
-
 const clip = (p: number): number => Math.min(1 - LOG_LOSS_EPS, Math.max(LOG_LOSS_EPS, p));
 const sigma = (z: number): number => 1 / (1 + Math.exp(-z));
 
-const det3 = (m: Mat3): number =>
-  m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
-  m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-  m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-
-/** Solve H·x = g (3×3) by Cramer's rule; null when singular. */
-function solve3(h: Mat3, g: Vec3): Vec3 | null {
-  const det = det3(h);
-  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
-  const col = (k: Ix): Mat3 => {
-    const m: Mat3 = [[...h[0]], [...h[1]], [...h[2]]];
-    for (const i of IX) m[i][k] = g[i];
-    return m;
-  };
-  return [det3(col(0)) / det, det3(col(1)) / det, det3(col(2)) / det];
-}
-
-/** Two-feature logistic regression by Newton's method; null when it cannot be fitted. */
+/** Two-feature logistic regression (the shared Newton solver, no penalty); null when it cannot be fitted. */
 function logistic2(rows: readonly { x1: number; x2: number; y: 0 | 1 }[]): Vec3 | null {
-  if (rows.length < 3 || rows.every((r) => r.y === 1) || rows.every((r) => r.y === 0)) return null;
-  let b: Vec3 = [0, 1, 1];
-  for (let it = 0; it < 100; it += 1) {
-    const g: Vec3 = [0, 0, 0];
-    const h: Mat3 = [
-      [0, 0, 0],
-      [0, 0, 0],
-      [0, 0, 0],
-    ];
-    for (const r of rows) {
-      const x: Vec3 = [1, r.x1, r.x2];
-      const mu = sigma(b[0] * x[0] + b[1] * x[1] + b[2] * x[2]);
-      const w = mu * (1 - mu);
-      for (const i of IX) {
-        g[i] += (r.y - mu) * x[i];
-        for (const j of IX) h[i][j] += w * x[i] * x[j];
-      }
-    }
-    const step = solve3(h, g);
-    if (!step) return null;
-    b = [b[0] + step[0], b[1] + step[1], b[2] + step[2]];
-    if (b.some((v) => !Number.isFinite(v) || Math.abs(v) > 1e3)) return null;
-    if (step.every((s) => Math.abs(s) < 1e-10)) break;
-  }
-  return b;
+  if (rows.length < 3) return null;
+  const fit = ridgeLogistic(
+    rows.map((r) => ({ x: [1, r.x1, r.x2], y: r.y })),
+    { lambda: 0, unpenalized: [0, 1, 2] },
+  );
+  if (!fit || fit.beta.some((v) => Math.abs(v) > 1e3)) return null;
+  return [fit.beta[0], fit.beta[1], fit.beta[2]];
 }
 
 export interface IsotonicStep {

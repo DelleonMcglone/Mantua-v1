@@ -12,6 +12,7 @@
  */
 
 import { referenceBpsOf, type ScoredRecord } from "./scoring.ts";
+import { lossBrier } from "../calibration/scores.ts";
 
 export interface HomeView {
   providerEventId: string;
@@ -84,7 +85,7 @@ const median = (xs: readonly number[]): number | null => {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const brier = (p: number, y: 0 | 1): number => (p / 10_000 - y) ** 2;
+const brier = (p: number, y: 0 | 1): number => lossBrier(p / 10_000, y);
 
 function picks(views: readonly HomeView[], p: (v: HomeView) => number | null): Picks {
   let n = 0;

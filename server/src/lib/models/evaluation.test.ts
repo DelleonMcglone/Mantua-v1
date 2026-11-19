@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { infoBeyondMarket, logisticSe, verdictOf, type InfoRow } from "./info-test.ts";
+import { infoBeyondMarket, verdictOf, type InfoRow } from "./info-test.ts";
+import { logisticSe } from "../calibration/logistic.ts";
 import { disagreementCorrelation, errorCorrelation, pearson, redundantPairs } from "./diversity.ts";
 import { REGISTRY } from "./registry.ts";
 

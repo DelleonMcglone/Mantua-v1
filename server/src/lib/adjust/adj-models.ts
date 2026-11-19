@@ -15,6 +15,7 @@
 import type { FeatureRow } from "./features.ts";
 import { GROUPS } from "./injury-load.ts";
 import { predictLogit, ridgeLogistic } from "./ridge.ts";
+import { brier } from "../calibration/scores.ts";
 
 export const COMPONENTS = {
   strength_fix: ["fixLogit"],
@@ -99,11 +100,8 @@ export const predictRow = (f: FittedSpec, r: FeatureRow): number =>
     ));
 
 const brierOn = (f: FittedSpec, rows: readonly FeatureRow[]): number => {
-  const scored = rows.filter((r) => r.y !== null);
-  return (
-    scored.reduce((s, r) => s + (predictRow(f, r) - (r.y as number)) ** 2, 0) /
-    Math.max(1, scored.length)
-  );
+  const scored = rows.flatMap((r) => (r.y === null ? [] : [{ p: predictRow(f, r), y: r.y }]));
+  return brier(scored) ?? 0;
 };
 
 /**

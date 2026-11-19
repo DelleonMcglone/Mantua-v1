@@ -12,13 +12,14 @@ import type { BenchGame, Forecaster } from "./forecaster.ts";
 import type { Decision, ScoredGame } from "./harness.ts";
 import type { ThreeWaySplit } from "./oos.ts";
 import { evaluateModel, type ModelEvaluation } from "./run.ts";
-import { bootstrapMeanCi, type MeanCi } from "./significance.ts";
+import { bootstrapMeanCi, type MeanCi } from "../calibration/bootstrap.ts";
 import {
   disagreementSummary,
   forecasterForVersion,
   type DisagreementSummary,
 } from "./version-forecaster.ts";
 import { type ModelVersion, V_CURRENT } from "./versions.ts";
+import { lossBrier, lossLog } from "../calibration/scores.ts";
 
 export interface VersionResult {
   version: ModelVersion;
@@ -36,13 +37,11 @@ const pairLosses = (a: readonly ScoredGame[], b: readonly ScoredGame[]) => {
   const byId = new Map(b.map((g) => [g.gameId, g]));
   const brier: number[] = [];
   const logLoss: number[] = [];
-  const ll = (p: number, y: 0 | 1) =>
-    -Math.log(Math.min(1 - 1e-6, Math.max(1e-6, y === 1 ? p : 1 - p)));
   for (const g of a) {
     const c = byId.get(g.gameId);
     if (!c) continue;
-    brier.push((g.pModel - g.y) ** 2 - (c.pModel - c.y) ** 2);
-    logLoss.push(ll(g.pModel, g.y) - ll(c.pModel, c.y));
+    brier.push(lossBrier(g.pModel, g.y) - lossBrier(c.pModel, c.y));
+    logLoss.push(lossLog(g.pModel, g.y) - lossLog(c.pModel, c.y));
   }
   return { brier, logLoss };
 };

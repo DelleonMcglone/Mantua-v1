@@ -11,6 +11,8 @@
  * from the held-out score or defaults to the market. Pure.
  */
 
+import { scoreSet } from "../calibration/scores.ts";
+
 export const EPS = 1e-4;
 export const CALIBRATION_WEIGHTS = [0, 0.1, 0.2, 0.3, 0.5, 1] as const;
 export const CALIBRATION_METHOD = "logit-shrinkage";
@@ -55,15 +57,9 @@ export interface BlendScore {
 }
 
 export function scoreBlend(pairs: readonly BlendPair[], w: number): BlendScore {
-  if (pairs.length === 0) return { n: 0, brier: null, logLoss: null };
-  let brier = 0;
-  let ll = 0;
-  for (const p of pairs) {
-    const q = clipProb(blendLogOdds(p.pIndependent, p.pMarket, w));
-    brier += (q - p.y) ** 2;
-    ll -= p.y === 1 ? Math.log(q) : Math.log(1 - q);
-  }
-  return { n: pairs.length, brier: brier / pairs.length, logLoss: ll / pairs.length };
+  return scoreSet(
+    pairs.map((p) => ({ p: clipProb(blendLogOdds(p.pIndependent, p.pMarket, w)), y: p.y })),
+  );
 }
 
 export interface CandidateRow {

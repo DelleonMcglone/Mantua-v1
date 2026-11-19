@@ -9,10 +9,10 @@
 
 import { fromCanonical, outcomeOf, type Forecaster } from "../lib/benchmark/forecaster.ts";
 import { decisionTime, type Decision } from "../lib/benchmark/harness.ts";
-import { brier, type Pair } from "../lib/benchmark/metrics.ts";
+import { brier, type Pair } from "../lib/calibration/scores.ts";
 import { LegacyEstimatorForecaster } from "../lib/benchmark/model-adapters.ts";
 import { walkForwardSplits } from "../lib/benchmark/oos.ts";
-import { calibrationFit } from "../lib/benchmark/calibration.ts";
+import { calibrationFit } from "../lib/calibration/logistic.ts";
 import { pickWeightsOnSeasons } from "../lib/benchmark/weights-grid.ts";
 import { arg, fetchSchedule, seasonRange } from "./odds-shared.ts";
 

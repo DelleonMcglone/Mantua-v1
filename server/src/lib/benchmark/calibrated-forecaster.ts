@@ -12,10 +12,10 @@
  * reuses. Pure apart from the inner forecaster's calls.
  */
 
-import { calibrationFit } from "./calibration.ts";
+import { calibrationFit } from "../calibration/logistic.ts";
 import { type BenchGame, type Forecast, type Forecaster, outcomeOf } from "./forecaster.ts";
 import { decisionTime, type Decision } from "./harness.ts";
-import { LOG_LOSS_EPS } from "./metrics.ts";
+import { LOG_LOSS_EPS } from "../calibration/scores.ts";
 import type { Split } from "./oos.ts";
 
 export interface LogitCalibration {

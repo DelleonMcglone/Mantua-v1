@@ -4,15 +4,22 @@
  * nothing here formats. Pure apart from the forecasters it calls.
  */
 
+import { calibrationFit } from "../calibration/logistic.ts";
 import {
-  calibrationFit,
   expectedCalibrationError,
   reliabilityTable,
   sharpness,
-} from "./calibration.ts";
+} from "../calibration/reliability.ts";
 import type { BenchGame, Forecaster } from "./forecaster.ts";
 import { collectForecasts, type Dropped, type HarnessConfig, type ScoredGame } from "./harness.ts";
-import { accuracy, brier, brierSkillScore, logLoss, pairedLosses, type Pair } from "./metrics.ts";
+import {
+  accuracy,
+  brier,
+  brierSkillScore,
+  logLoss,
+  pairedLosses,
+  type Pair,
+} from "../calibration/scores.ts";
 import {
   disagreementTopDecile,
   favouriteBuckets,

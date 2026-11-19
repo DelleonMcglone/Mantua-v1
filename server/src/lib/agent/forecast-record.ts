@@ -21,6 +21,7 @@ import { uniqueViews } from "../forecast/slices.ts";
 import { EVALUATION_SOURCES } from "../forecast/team-strength/shadow-report.ts";
 import { forecastRecordLimitations } from "./forecast-record-limits.ts";
 import type { ForecastTrackRecord } from "./forecast-record-types.ts";
+import { lossBrier } from "../calibration/scores.ts";
 
 export type { ForecastTrackRecord } from "./forecast-record-types.ts";
 export { SMALL_SAMPLE } from "./forecast-record-limits.ts";
@@ -41,7 +42,7 @@ function pairedDiff(scoreable: readonly ScoredRecord[]): { n: number; diff: numb
   for (const r of paired) {
     const y = r.outcome === 1 ? 1 : 0;
     const ref = (referenceBpsOf(r) as number) / 10_000;
-    sum += (r.agentBps / 10_000 - y) ** 2 - (ref - y) ** 2;
+    sum += lossBrier(r.agentBps / 10_000, y) - lossBrier(ref, y);
   }
   return { n: paired.length, diff: sum / paired.length };
 }

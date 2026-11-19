@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { reliabilitySvg, sharpnessSvg, SERIES } from "./charts.ts";
 import { buildArtifact, buildRunId } from "./run-artifact.ts";
 import type { ModelEvaluation } from "./run.ts";
-import { reliabilityTable } from "./calibration.ts";
+import { reliabilityTable } from "../calibration/reliability.ts";
 
 const bins = reliabilityTable([
   { p: 0.3, y: 0 },

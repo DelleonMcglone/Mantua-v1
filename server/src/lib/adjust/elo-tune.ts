@@ -11,6 +11,7 @@
 import type { BenchGame } from "../benchmark/forecaster.ts";
 import { outcomeOf } from "../benchmark/forecaster.ts";
 import { eloStream, type EloPoint, type EloStreamParams } from "./elo-stream.ts";
+import { lossBrier } from "../calibration/scores.ts";
 
 export const ELO_GRID: EloStreamParams[] = [];
 for (const k of [16, 20, 24, 28])
@@ -38,7 +39,7 @@ export function runEloGrid(
       const p = points.get(g.gameId);
       if (y === null || !p) continue;
       const cur = bySeason.get(g.season) ?? [0, 0];
-      bySeason.set(g.season, [cur[0] + (p.pHome - y) ** 2, cur[1] + 1]);
+      bySeason.set(g.season, [cur[0] + lossBrier(p.pHome, y), cur[1] + 1]);
     }
     return { params, points, bySeason };
   });

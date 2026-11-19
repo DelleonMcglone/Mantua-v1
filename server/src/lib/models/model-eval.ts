@@ -7,7 +7,7 @@
  * Specialists are tested on the games where they spoke. Pure.
  */
 
-import { expectedCalibrationError } from "../benchmark/calibration.ts";
+import { expectedCalibrationError } from "../calibration/reliability.ts";
 import {
   pairedDelta,
   pool,

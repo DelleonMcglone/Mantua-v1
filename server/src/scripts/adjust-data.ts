@@ -40,7 +40,14 @@ export interface Loaded {
   }[];
 }
 
-export async function loadAdjustData(dir: string, seasons = range(2010, 2025)): Promise<Loaded> {
+/**
+ * @param last the newest season to load (Task 006's live recorder passes the current one)
+ */
+export async function loadAdjustData(
+  dir: string,
+  seasons = range(2010, 2025),
+  last = 2025,
+): Promise<Loaded> {
   const gamesCsv = await load(dir, "games.csv", `${BASE}/schedules/games.csv`);
   const games: BenchGame[] = parseCanonicalGames(gamesCsv, new Set(seasons)).map(fromCanonical);
   const extras = parseGameExtras(gamesCsv);
@@ -49,7 +56,7 @@ export async function loadAdjustData(dir: string, seasons = range(2010, 2025)): 
   const crosswalk = parseCrosswalk(await load(dir, "players.csv", `${BASE}/players/players.csv`));
   const snaps: SnapIndex = { byPlayer: new Map(), played: new Set() };
   const coverage: Loaded["coverage"] = [];
-  for (const y of range(2013, 2025)) {
+  for (const y of range(2013, last)) {
     parseQbGames(
       await load(
         dir,

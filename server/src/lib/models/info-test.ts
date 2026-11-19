@@ -13,8 +13,10 @@
  * above 0 "harmful", else "no measurable value". Pure.
  */
 
-import { predictLogit, ridgeLogistic, solve } from "../adjust/ridge.ts";
-import { bootstrapMeanCi, type MeanCi } from "../benchmark/significance.ts";
+import { predictLogit, ridgeLogistic } from "../adjust/ridge.ts";
+import { logisticSe } from "../calibration/logistic.ts";
+import { lossLog } from "../calibration/scores.ts";
+import { bootstrapMeanCi, type MeanCi } from "../calibration/bootstrap.ts";
 
 export interface InfoRow {
   gameId: string;
@@ -38,31 +40,7 @@ export interface InfoResult {
 
 const clip = (p: number) => Math.min(1 - 1e-4, Math.max(1e-4, p));
 const logit = (p: number) => Math.log(clip(p) / (1 - clip(p)));
-const ll = (z: number, y: 0 | 1) => {
-  const p = Math.min(1 - 1e-6, Math.max(1e-6, 1 / (1 + Math.exp(-z))));
-  return -Math.log(y === 1 ? p : 1 - p);
-};
-
-/** Standard errors from the inverse Fisher information of a logistic fit. */
-export function logisticSe(x: readonly number[][], beta: readonly number[]): number[] | null {
-  const k = beta.length;
-  const h = Array.from({ length: k }, () => Array.from({ length: k }, () => 0));
-  for (const row of x) {
-    const mu = 1 / (1 + Math.exp(-predictLogit(beta, row)));
-    const w = mu * (1 - mu);
-    for (let i = 0; i < k; i += 1) for (let j = 0; j < k; j += 1) h[i][j] += w * row[i] * row[j];
-  }
-  const se: number[] = [];
-  for (let j = 0; j < k; j += 1) {
-    const col = solve(
-      h,
-      Array.from({ length: k }, (_, i) => (i === j ? 1 : 0)),
-    );
-    if (!col || col[j] <= 0) return null;
-    se.push(Math.sqrt(col[j]));
-  }
-  return se;
-}
+const ll = (z: number, y: 0 | 1) => lossLog(1 / (1 + Math.exp(-z)), y);
 
 export const verdictOf = (d: MeanCi | null): Verdict =>
   !d
