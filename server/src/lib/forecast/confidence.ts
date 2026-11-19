@@ -29,6 +29,7 @@ import {
 import { confidenceReading } from "./confidence-reading.ts";
 import { isScoreable, referenceBpsOf, type ScoredRecord } from "./scoring.ts";
 import { uniqueViews } from "./slices.ts";
+import { seededRandom } from "./seeded-random.ts";
 
 export const CONFIDENCE_VERSION = "2026-11-07.1";
 
@@ -58,8 +59,7 @@ const mean = (xs: readonly number[]): number | null =>
 
 function bootstrapMean(d: readonly number[], n = 2000): [number, number] | null {
   if (d.length < 2) return null;
-  let seed = 20261107;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const rnd = seededRandom(20261107);
   const means: number[] = [];
   for (let i = 0; i < n; i += 1) {
     let s = 0;

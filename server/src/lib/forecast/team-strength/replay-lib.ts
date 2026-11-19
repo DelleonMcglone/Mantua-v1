@@ -18,6 +18,7 @@ import {
 } from "./efficiency-model.ts";
 import type { TeamGameLine } from "./pbp.ts";
 import { buildSnapshot, type AdjustmentParams } from "./snapshot.ts";
+import { seededRandom } from "../seeded-random.ts";
 
 export type Row = ReturnType<typeof nflverseToGameRow> & {
   gameDate: string;
@@ -96,8 +97,7 @@ export function bootstrapDiff(
     .filter((x) => bm.has(x.id))
     .map((x) => (x.p - x.y) ** 2 - ((bm.get(x.id) as Forecast).p - x.y) ** 2);
   if (d.length < 2) return null;
-  let seed = 20261103;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const rnd = seededRandom(20261103);
   const means: number[] = [];
   for (let i = 0; i < n; i += 1) {
     let s = 0;
