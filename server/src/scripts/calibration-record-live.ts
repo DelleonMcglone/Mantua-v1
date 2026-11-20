@@ -4,15 +4,13 @@
  *
  *   npm run calibration:record-live -w @mantua/server -- [data=<nflverse cache dir>] [season=<year>] [dry=1 [now=<ISO time>]]
  *
- * Fetches today's schedule first and exits at once when no game is inside
- * a decision window (kickoff − 24 h or − 1 h, up to kickoff). Otherwise it
- * clears the season's cached files, reloads them, runs the backtested
- * walk-forward code with the current season as the test season (fitted on
- * every season before it) for the Task 004–005 models, and the frozen Task
- * 003 registry versions as registered, and writes one row per (model,
- * version, game, decision), plus the frozen Task 008 synthesis on the
- * decision-time consensus. The database stamps the time and refuses
- * anything at or after kickoff; rows already recorded are left as they are.
+ * Exits at once when no game is inside a decision window (kickoff − 24 h or
+ * − 1 h). Otherwise it reloads the season's files, runs every model family
+ * isolated (live-families.ts: one model's failure cannot stop the others),
+ * adds the frozen Task 008 synthesis, stamps the input snapshot id and run
+ * id on every row (Task 010), writes the run log and one row per (model,
+ * version, game, decision). The database refuses anything at or after
+ * kickoff; rows already recorded are left as they are.
  */
 
 import { resolve } from "node:path";
@@ -26,10 +24,8 @@ import {
   type LiveForecastRow,
 } from "../lib/calibration/live.ts";
 import { recordForecasts } from "../lib/calibration/live-store.ts";
-import { buildModelSeries, FIRST } from "../lib/models/model-series.ts";
+import { FIRST } from "../lib/models/model-series.ts";
 import { declareThreeWaySplit } from "../lib/benchmark/oos.ts";
-import { forecasterForVersion } from "../lib/benchmark/version-forecaster.ts";
-import { MODEL_VERSIONS } from "../lib/benchmark/versions.ts";
 import { REGISTRY } from "../lib/models/registry.ts";
 import { familyHash, frozenVersion } from "../lib/vault/freeze.ts";
 import { parseCanonicalGames } from "../lib/odds/schedule.ts";
@@ -38,6 +34,14 @@ import { loadModelData } from "./models-data.ts";
 import { arg } from "./odds-shared.ts";
 import { errorText } from "../lib/error-text.ts";
 import { recordSynthesis } from "./synthesis-live.ts";
+import { isolate } from "../lib/lifecycle/isolate.ts";
+import { recordRuns } from "../lib/lifecycle/store.ts";
+import { dirSnapshot } from "./input-snapshot.ts";
+import { forecastFamilies, type RunRecord } from "./live-families.ts";
+import { synthesisRuns } from "./synthesis-runs.ts";
+
+/** Task 010 — the longest one model family may take in a run. */
+const MODEL_TIMEOUT_MS = 10 * 60_000;
 
 /** Task 003's frozen split: weights 2020–2022, calibrators 2023–2024. */
 const TASK_003_SPLIT = declareThreeWaySplit([2020, 2021, 2022], [2023, 2024], [2025]);
@@ -45,11 +49,7 @@ const TASK_003_SPLIT = declareThreeWaySplit([2020, 2021, 2022], [2023, 2024], [2
 const SRC = resolve(import.meta.dirname, "..");
 const HASH = { models: familyHash("task-004-005", SRC), task003: familyHash("task-003", SRC) };
 
-/**
- * The frozen version recorded with each forecast (Task 007): registry
- * version plus the hash of the code it ran on. A code change gives a new
- * version, so its prospective record starts afresh and the old one is kept.
- */
+/** The frozen version recorded with each forecast (Task 007): registry version + code hash. */
 export const versionOf = (name: string): string =>
   frozenVersion(
     REGISTRY.find((e) => e.name === name)?.version ??
@@ -76,66 +76,66 @@ async function main(): Promise<void> {
   }
   clearSeason(dir, season);
   const { ctx, linesBySeason, teamStats, closing } = await loadModelData(dir, season);
+  const snapshot = dirSnapshot(dir);
+  const runId = process.env.GITHUB_RUN_ID
+    ? `gh-${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT ?? "1"}`
+    : `local-${pulledAt}`;
   const rows: LiveForecastRow[] = [];
+  const runs: RunRecord[] = [];
   for (const mode of [...new Set(due.map((d) => d.decision))] as LiveDecision[]) {
     if (OFFSET_MS[mode] !== DECISION_OFFSET_MS[mode])
       throw new Error(`decision ${mode}: offsets disagree`);
-    const { series } = await buildModelSeries(
-      ctx,
-      { eff: { linesBySeason, kickoffOf: ctx.kickoffOf }, teamStats, closing },
-      mode,
-      [season],
-    );
     const offset = DECISION_OFFSET_MS[mode];
-    const push = (model: string, modelVersion: string, d: (typeof due)[number], p: number) =>
-      rows.push({
-        model,
-        modelVersion,
-        gameId: d.gameId,
-        season,
-        decision: mode,
-        pHomeWin: p,
-        kickoffMs: d.kickoffMs,
-        inputs: {
-          gitSha: process.env.GITHUB_SHA ?? null,
-          schedulePulledAt: pulledAt,
-          trainSeasons: [FIRST, season - 1],
-          nominalDecisionAt: new Date(d.kickoffMs - offset).toISOString(),
-        },
-      });
-    const versions = await Promise.all(
-      Object.values(MODEL_VERSIONS).map(async (v) => ({
-        v,
-        f: await forecasterForVersion(v, ctx.games, TASK_003_SPLIT, {
-          kind: "offset",
-          hoursBefore: offset / 3_600_000,
-        }),
-      })),
-    );
-    for (const d of due.filter((x) => x.decision === mode)) {
-      for (const s of series) {
-        const p = s.predictions.get(d.gameId);
-        if (p !== undefined) push(s.name, versionOf(s.name), d, p);
-      }
-      for (const { v, f } of versions) {
-        const p = await f.predict(d.gameId, d.kickoffMs - offset);
-        if (p) push(v.name, frozenVersion("task-003", HASH.task003), d, p.pHomeWin);
-      }
-    }
+    const out = await forecastFamilies({
+      ctx,
+      extra: { eff: { linesBySeason, kickoffOf: ctx.kickoffOf }, teamStats, closing },
+      season,
+      mode,
+      due: due.filter((x) => x.decision === mode),
+      versionOf,
+      task003Version: frozenVersion("task-003", HASH.task003),
+      split: TASK_003_SPLIT,
+      timeoutMs: MODEL_TIMEOUT_MS,
+      // Task 010 — the run and its input snapshot ride on every row
+      inputsFor: (d) => ({
+        gitSha: process.env.GITHUB_SHA ?? null,
+        schedulePulledAt: pulledAt,
+        trainSeasons: [FIRST, season - 1],
+        nominalDecisionAt: new Date(d.kickoffMs - offset).toISOString(),
+        snapshotId: snapshot,
+        runId,
+      }),
+    });
+    rows.push(...out.rows);
+    runs.push(...out.runs);
   }
-  const syn = await recordSynthesis(db, rows, dry ? nowMs : Date.now());
+  const synRun = await isolate(
+    "synthesis",
+    () => recordSynthesis(db, rows, dry ? nowMs : Date.now()),
+    MODEL_TIMEOUT_MS,
+  );
+  const syn = synRun.value ?? { rows: [], noMarket: 0 };
   rows.push(...syn.rows);
+  runs.push(...synthesisRuns(due, syn, synRun));
   const { keep, refused } = beforeKickoff(rows, dry ? nowMs : Date.now());
   console.log(
     `${String(due.length)} due (game, decision) pairs; ${String(rows.length)} forecasts (${String(syn.rows.length)} synthesis, ${String(syn.noMarket)} without a market); ${String(refused)} refused before writing (kickoff passed, or p not a probability)`,
   );
   if (dry) {
+    for (const r of runs)
+      console.log(
+        `run ${r.decision} ${r.model}: ${r.status} ${String(r.forecasts)}/${String(r.due)} in ${String(r.latencyMs)} ms`,
+      );
     for (const r of keep)
       console.log(
         `${r.decision} ${r.gameId} ${r.model}@${r.modelVersion} ${r.pHomeWin.toFixed(4)}`,
       );
     return;
   }
+  await recordRuns(
+    db,
+    runs.map((r) => ({ ...r, runId, snapshotId: snapshot })),
+  );
   const res = await recordForecasts(db, keep);
   console.log(
     `recorded ${String(res.inserted)}; already recorded ${String(res.duplicates)}; refused by the database ${String(res.refusedByDatabase)}`,
