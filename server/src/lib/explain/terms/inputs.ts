@@ -1,9 +1,7 @@
 /**
  * Task 009 — which factors each model has an input for (the "missing
  * input" rule needs it) and how each model's own columns map to the
- * shared vocabulary. A model's intercept is "home field" only where the
- * model documents it as its constant home edge (the Elo baseline and its
- * specialists); elsewhere it is "other". Pure data.
+ * shared vocabulary. Pure data.
  */
 
 import type { Factor } from "../vocabulary.ts";
@@ -30,9 +28,14 @@ export const MODEL_INPUTS: Readonly<Record<string, readonly Factor[]>> = {
 
 export const inputsOf = (model: string): ReadonlySet<Factor> => new Set(MODEL_INPUTS[model] ?? []);
 
-/** Model-specific columns (Task 005 independent models) → factor. */
+/**
+ * Model-specific columns (Task 005 independent models) → factor. Their
+ * intercept and home column together are the home edge at a home venue,
+ * so both are "home field" (margin-rating's link intercept is set apart as
+ * "other" in indep.ts).
+ */
 export const INDEP_FACTOR: Readonly<Partial<Record<string, Factor>>> = {
-  const: "other",
+  const: H,
   home: H,
   dOff: "efficiency",
   dDef: "efficiency",

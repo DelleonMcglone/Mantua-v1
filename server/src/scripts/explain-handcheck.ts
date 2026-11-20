@@ -12,6 +12,7 @@ import type { GameCase } from "./explain-sets.ts";
 
 export interface HandCase {
   set: string;
+  decision: string;
   gameId: string;
   model: string;
   y: 0 | 1 | null;
@@ -33,6 +34,7 @@ function handCase(c: GameCase, m: GameCase["models"][number], rows: Rows): HandC
   const ina = rows.inactives.get(c.gameId);
   return {
     set: c.set,
+    decision: c.decision,
     gameId: c.gameId,
     model: m.model,
     y: c.y,
@@ -97,14 +99,20 @@ export function handSample(
   return out;
 }
 
-/** The same (set, game, model) cases as an earlier sample, under the current rules. */
+/**
+ * The same cases as an earlier sample, under the current rules. A set holds
+ * both decision times, so a case is matched on its set, game and model and
+ * on the market it recorded (that decision time's market).
+ */
 export function recheck(
   cases: readonly GameCase[],
   rows: Rows,
-  prev: readonly { set: string; gameId: string; model: string }[],
+  prev: readonly { set: string; gameId: string; model: string; market: number }[],
 ): HandCase[] {
   return prev.flatMap((p) => {
-    const c = cases.find((x) => x.set === p.set && x.gameId === p.gameId);
+    const c = cases.find(
+      (x) => x.set === p.set && x.gameId === p.gameId && Math.abs(x.market - p.market) < 1e-12,
+    );
     const m = c?.models.find((x) => x.model === p.model);
     return c && m ? [handCase(c, m, rows)] : [];
   });

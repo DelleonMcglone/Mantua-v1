@@ -13,16 +13,19 @@
  *     forecast, widening the gap;
  *   input difference — (a) the dominant source is one the model has no
  *     input for, or has no terms for on this game, and the market prices
- *     it at ≥ 0.10; (b) an input is unconfirmed at kickoff − 24 h and its
- *     factor's |diff| ≥ 0.10;
+ *     it at ≥ 0.10; (a2) any other factor the model has no input for that
+ *     the market prices at ≥ 0.15; (b) an input is unconfirmed at kickoff −
+ *     24 h and its factor's |diff| ≥ 0.10;
  *   valuation difference — a dominant non-rating factor the model has an
  *     input for, with a nonzero value on this game;
  *   structural — team rating dominates and the model has rating terms;
- *   unexplained — no source reaches 40%, or the residual dominates.
- * Revised after the 20-game hand check (docs/tasks/009). Pure.
+ *   unexplained — no source reaches 40%, the residual dominates, or no
+ *     other rule fired.
+ * Revised twice after the hand checks (docs/tasks/009). Pure.
  */
 
-import { MARKET_UNEXPLAINED, MODEL_UNRECONSTRUCTED, type GapAttribution } from "./attribution.ts";
+import type { GapAttribution } from "./attribution.ts";
+import { RATING, RATING_FACTORS, sources, type Source } from "./sources.ts";
 import type { MarketMove } from "./timing.ts";
 import { FACTORS, type Factor } from "./vocabulary.ts";
 
@@ -30,8 +33,8 @@ export const MATERIAL = 0.2;
 export const DOMINANT_SHARE = 0.4;
 export const TIMING_MOVE = 0.1;
 export const INPUT_MIN = 0.1;
-export const RATING = "team rating";
-export const RATING_FACTORS: readonly Factor[] = ["team strength", "efficiency", "recent form"];
+/** A factor the model has no input for, priced by the market at least this much, is a missing input even when not dominant. */
+export const MISSING_PRICE = 0.15;
 
 export type Category =
   | "information timing"
@@ -39,7 +42,8 @@ export type Category =
   | "valuation difference"
   | "structural"
   | "unexplained";
-export type Source = Factor | typeof RATING | "residual";
+
+export type { Source };
 
 export interface Label {
   category: Category;
@@ -57,41 +61,6 @@ export interface Classification {
   material: boolean;
   dominant: { source: Source; share: number } | null;
   labels: Label[];
-}
-
-interface Src {
-  source: Source;
-  model: number;
-  market: number;
-  d: number;
-}
-
-/** The classification sources: team rating (grouped), each other factor, and the model residual. */
-export function sources(g: GapAttribution): Src[] {
-  const part = (n: string) => g.residual.parts.find((p) => p.name === n)?.value ?? 0;
-  const rated = RATING_FACTORS.map((f) => g.byFactor[f]);
-  const eps = part(MARKET_UNEXPLAINED);
-  const rating = {
-    source: RATING as Source,
-    model: rated.reduce((s, x) => s + x.model, 0),
-    market: rated.reduce((s, x) => s + x.market, 0) - eps,
-    d: rated.reduce((s, x) => s + x.diff, 0) + eps,
-  };
-  const others = FACTORS.filter((f) => !RATING_FACTORS.includes(f)).map((f) => ({
-    source: f,
-    ...g.byFactor[f],
-    d: g.byFactor[f].diff,
-  }));
-  return [
-    rating,
-    ...others,
-    {
-      source: "residual",
-      model: part(MODEL_UNRECONSTRUCTED),
-      market: 0,
-      d: part(MODEL_UNRECONSTRUCTED),
-    },
-  ];
 }
 
 export function classify(i: ClassifyInput): Classification {
@@ -121,6 +90,21 @@ export function classify(i: ClassifyInput): Classification {
       category: "input difference",
       evidence: { rule: "missing input", source: d.source, marketPrice: d.market },
     });
+  for (const f of FACTORS)
+    if (
+      !RATING_FACTORS.includes(f) &&
+      f !== d?.source &&
+      !i.inputs.has(f) &&
+      Math.abs(g.byFactor[f].market) >= MISSING_PRICE
+    )
+      labels.push({
+        category: "input difference",
+        evidence: {
+          rule: "missing input (secondary)",
+          source: f,
+          marketPrice: g.byFactor[f].market,
+        },
+      });
   for (const u of i.unconfirmed)
     if (Math.abs(g.byFactor[u.factor].diff) >= INPUT_MIN)
       labels.push({
@@ -139,10 +123,14 @@ export function classify(i: ClassifyInput): Classification {
     });
   if (d && rating && hasInput)
     labels.push({ category: "structural", evidence: { model: d.model, market: d.market, share } });
-  if (!d || d.source === "residual")
+  if (!d || d.source === "residual" || labels.length === 0)
     labels.push({
       category: "unexplained",
-      evidence: { topShare: share, residual: g.residual.value },
+      evidence: {
+        topShare: share,
+        residual: g.residual.value,
+        rule: labels.length ? "no dominant source" : "no rule fired",
+      },
     });
   return { material: true, dominant, labels };
 }

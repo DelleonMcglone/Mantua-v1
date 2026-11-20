@@ -11,10 +11,14 @@ import { assertTrainable } from "../vault/seasons.ts";
 import type { MarketTerms } from "./attribution.ts";
 import { factorOf, type Factor } from "./vocabulary.ts";
 
-/** The shared inputs; the intercept is the "other" factor (it applies at neutral sites too). */
+/**
+ * The shared inputs. The intercept is the market's home edge (factor "home
+ * field") and `neutralHome` its correction at neutral sites, so the home
+ * edge is not split between an intercept and a near-constant home column.
+ */
 export const MARKET_COLUMNS: readonly string[] = [
   "eloLogit",
-  "home",
+  "neutralHome",
   "international",
   "homePost2020",
   "qbAdj",
@@ -85,7 +89,13 @@ export function marketTerms(
 ): MarketTerms {
   if (season !== undefined && fit.seasons.includes(season))
     throw new Error(`market-implied factor model was fitted on ${String(season)}`);
-  const terms = [{ factor: "other" as Factor, source: "market intercept", value: fit.intercept }];
+  const terms = [
+    {
+      factor: "home field" as Factor,
+      source: "market intercept (home edge)",
+      value: fit.intercept,
+    },
+  ];
   for (const c of MARKET_COLUMNS)
     terms.push({ factor: factorOf(c), source: c, value: fit.beta[c] * (x[c] ?? 0) });
   return { logit: marketLogit, terms };

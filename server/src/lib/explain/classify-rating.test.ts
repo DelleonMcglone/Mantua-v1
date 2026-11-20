@@ -65,4 +65,23 @@ describe("team rating grouping", () => {
     assert.deepEqual(cats(r), ["input difference"]);
     assert.equal(r.labels[0].evidence.source, "team rating");
   });
+
+  it("a factor the model has no input for, priced at ≥ 0.15, is a missing input even when not dominant", () => {
+    const r = classify({
+      ...base,
+      gap: gap({ "team strength": 0.9 }, { "team strength": 0.4, "rest and travel": 0.2 }),
+    });
+    assert.deepEqual(cats(r), ["input difference", "structural"]);
+  });
+
+  it("a material gap where no rule fires is labelled unexplained, never left bare", () => {
+    const inputs = new Set<Factor>(["team strength", "home field", "other"]);
+    const r = classify({
+      ...base,
+      inputs,
+      gap: gap({ "team strength": 0.1 }, { "team strength": 0.1, other: 0.3 }),
+    });
+    assert.deepEqual(cats(r), ["unexplained"]);
+    assert.equal(r.labels[0].evidence.rule, "no rule fired");
+  });
 });

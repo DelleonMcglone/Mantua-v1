@@ -87,6 +87,7 @@ async function main(): Promise<void> {
         set: string;
         gameId: string;
         model: string;
+        market: number;
       }[])
     : [];
   const hand = handSample(
