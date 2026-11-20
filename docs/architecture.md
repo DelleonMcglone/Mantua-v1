@@ -1417,6 +1417,104 @@ counts it as a frozen candidate.
 `docs/benchmarks/synthesis-008-<date>/`. It uses the shared Task 006
 scorecards and checks 2025 against the decision-time market.
 
+## Disagreement explanations (task 009, D-161)
+
+**What it does.** `lib/explain/` answers "why does each model differ from
+the market?" for any game and decision time.
+
+- **`compare()`** puts the market, every model and the 008 synthesis side
+  by side, with the gap in points and log-odds, the weight, the 007
+  verdict and the forecast time.
+- **The attribution** splits each model's gap into factors.
+- **The classification** labels each material gap with its evidence and
+  its out-of-sample track record.
+- **The summary** is written only from that structure.
+- **`slate()`** orders a week's games by the synthesis gap.
+- **`npm run explain:evaluate`** validates and builds the track record.
+- **`npm run explain:slate`** writes the current week.
+
+**Factor vocabulary** (`vocabulary.ts`, `terms/inputs.ts`). There are
+eight factors: team strength, QB availability, injuries (non-QB), rest
+and travel, home field, recent form, efficiency and other.
+
+| Inputs                                                                                                                                                                                       | Factor            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `eloLogit`, `fixLogit`, margin-rating's rating difference, the estimator's season record and point differential                                                                              | team strength     |
+| `qbAdj`                                                                                                                                                                                      | QB availability   |
+| `injOL`, `injSKILL`, `injDL`, `injLB`, `injDB`, `olCluster`                                                                                                                                  | injuries (non-QB) |
+| `restDiff`, `byeDiff`, `shortDiff`, `awayKm1000`, `tzShift`, `earlyWest`                                                                                                                     | rest and travel   |
+| `home`, `neutralHome`, `international`, `homePost2020`, `homeTrend`, every model's intercept except margin-rating's link intercept, the market model's intercept, the estimator's venue term | home field        |
+| the estimator's recent form                                                                                                                                                                  | recent form       |
+| `dOff`, `dDef`, `dPrior`, `d_yppOff`, `d_yppDef`, `d_sackOff`, `d_sackDef`                                                                                                                   | efficiency        |
+| `d_giveaways`, `d_takeaways`, `d_penalties`, margin-rating's link intercept, the estimator's head-to-head term, calibration maps                                                             | other             |
+
+**Model side** (`terms/`). Each model's log-odds is rebuilt exactly from
+what its run fitted. Model code is not changed, so the frozen code hashes
+and the prospective record stand.
+
+- **Linear models.** Coefficient × input.
+- **Elo and the specialists.** Each fold's Elo is re-chosen by
+  `chooseElo`.
+- **`v_adjustments`.** Re-run `runFold`.
+- **Margin-rating.** The margin is split exactly by re-solving
+  `marginAt` with the game marked neutral.
+- **The Task 003 estimator.** It adds in bps, rounds and clamps, so exact
+  Shapley values split its log-odds. A calibrator adds one
+  `logit p − logit p_raw` term.
+
+On 43,862 gaps the rebuild matches every prediction to within 2.2e−15.
+
+**Market side** (`market-model.ts`). The market's log-odds is regressed
+(ridge, linear) on the shared inputs, using seasons before the game's
+only. The intercept is its home edge. Its fitted terms are the market's
+implied prices. The remainder is the "market price no shared input
+explains".
+
+**Gap** (`attribution.ts`): `d_f = c_f − m_f`, plus a residual made of
+two named parts. They sum to the gap exactly, and this is tested.
+
+**Classification** (`classify.ts`, `sources.ts`, thresholds in the task
+doc).
+
+- **Material:** |gap| ≥ 0.20 log-odds.
+- **Sources.** "Team rating" groups strength, efficiency, recent form and
+  the market's unexplained price. Every other factor is its own source.
+- **Dominant:** a source with a 40% share or more.
+- **Labels:**
+  - information timing: the market moved ≥ 0.10 after the forecast,
+    widening the gap;
+  - input difference: a missing input (dominant, or priced ≥ 0.15), or
+    an unconfirmed starting QB at −24 h;
+  - valuation difference;
+  - structural;
+  - unexplained.
+- **Accuracy.** Revised twice after hand checks. 90% (18 of 20) on a
+  fresh sample (`docs/benchmarks/explain-009-2026-11-20/hand-check.md`).
+
+**Track record** (`track-record.ts`).
+
+- **Rows:** out-of-sample only. Vault and in-sample rows are refused.
+- **Per cell** (decision time × category × dominant source, plus "any"):
+  the model's log loss minus the market's, and the closing line value
+  toward the model, each with a seeded bootstrap interval.
+- **Judgements:**
+  - fewer than 30 games: too few to judge;
+  - information timing: "market likely better informed" unless the model
+    was clearly better.
+
+**Summary** (`summary.ts`, `templates.ts`, `faithful.ts`).
+
+- **Templates only.** Every sentence is a template whose slots must
+  appear in the structured output. `untraceable()` checks this on every
+  generated summary.
+- **No trade language.**
+- **The ending.** It always states the 008 evidence flag, then the
+  pre-registered advice: investigate further, wait for more information,
+  or defer to the market.
+
+**Version:** `exp-<hash of lib/explain>`, recorded with the synthesis
+version.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

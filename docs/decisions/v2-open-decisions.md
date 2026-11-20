@@ -2520,3 +2520,60 @@ with the Task 007 verdicts as the gate.
 - **Refit once a year from August 1,** with the gate re-read. A model
   enters only through a new Task 007-style verdict, never through the
   gate-off diagnostics above.
+
+## D-161 — The explanation layer splits every model's gap to the market exactly by factor, labels each material gap with an out-of-sample track record, and says only what the data supports; every category's record favours the market (2026-11-20)
+
+**Context.** Task 009 (owner brief 2026-11-20). Show what the market
+believes, what each model predicts, why they differ, and whether a
+difference has historically meant anything.
+
+**What was done.**
+
+- **Rules first.** The rules were pre-registered (`docs/tasks/009`),
+  with tests written before the code.
+- **Attribution.** Every model's log-odds is rebuilt exactly from its
+  fitted run, without changing model code. The market's price is split
+  by a market-implied factor model.
+- **Classification and track record.** Each material gap is classified,
+  with a track record on Task 007's walk-forward forecasts against:
+  - the closing line, 2021–2024;
+  - the decision-time consensus, 2025;
+  - the consensus one hour before kickoff, for −24 h forecasts in 2025
+    (timing).
+- **Summaries** come from templates and are checked for faithfulness.
+- **A weekly slate** covers the current week.
+
+**Findings.**
+
+- **Attribution is exact:** 8.9e−16 worst error over 43,862 gaps.
+- **Classifier accuracy, hand-checked.**
+  - The pre-registered rules got 60%.
+  - Revised twice, as the brief allows, they get 90% (18 of 20, Wilson
+    70–97%) on a fresh sample.
+  - The remaining misses are QB news the inputs did not carry.
+- **The market wins in every category.** In every category with enough
+  games the model lost to the market:
+  - input difference: +0.079 to +0.088 log loss;
+  - structural: +0.043 to +0.053;
+  - valuation: +0.028 to +0.036;
+  - information timing: +0.050.
+  - The two exceptions are cells with no clear difference. No category
+    beat the market.
+- **Summaries are faithful:** 855 of 855 trace to their data.
+
+**Decision.**
+
+- **Advice.** "Defer to the market" is the default advice, and with no
+  model past the 008 gate it is the advice on every 2025 case but one.
+  "Investigate further" needs the evidence flag, which no model can set
+  today.
+- **The classifier is informative, not proof.** The owner should
+  spot-check `hand-check.md`. The two −24 h misses show its limit: news
+  the model's inputs lack shows only as the market's unexplained price.
+- **Outside the task.** Three frozen-model behaviours are recorded in the
+  task doc, not changed:
+  - the −1 h injury proxy looks past kickoff;
+  - the estimator gives a home bonus at neutral sites;
+  - no injury-report staleness marker exists.
+    Fixing any of them is a new model version and restarts its prospective
+    record.

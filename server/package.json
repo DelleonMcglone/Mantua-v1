@@ -45,6 +45,8 @@
     "vault:rehearse": "tsx --env-file-if-exists=.env src/scripts/vault-rehearse.ts",
     "vault:evaluate": "tsx --env-file-if-exists=.env src/scripts/vault-evaluate.ts",
     "synthesis:evaluate": "tsx --env-file-if-exists=.env src/scripts/synthesis-evaluate.ts",
+    "explain:evaluate": "tsx --env-file-if-exists=.env src/scripts/explain-evaluate.ts",
+    "explain:slate": "tsx --env-file-if-exists=.env src/scripts/explain-slate.ts",
     "vault:freeze": "tsx src/scripts/vault-freeze.ts",
     "prospective:report": "tsx --env-file-if-exists=.env src/scripts/prospective-report.ts"
   },
