@@ -4,6 +4,11 @@ Owner brief, 2026-11-20. Branch `010-shadow-mode`, from `main` after Task
 009 (PR #245). The pasted brief ended at "Success criteria — The lifecycle
 registry,"; the success criteria below are written from its requirements.
 
+**Status: done.** Decision D-162. Operations are in
+`docs/runbook-shadow-mode.md`, and the criteria in
+`docs/shadow-promotion-criteria.md` (committed `e1af1d4`, before any
+result).
+
 ## Owner decisions (2026-11-20, before the build)
 
 - **Decision times.** Kickoff − 24 h and kickoff − 1 h, the times every
@@ -51,22 +56,22 @@ development → shadow → production → retired.
 
 ## Success criteria
 
-- [ ] A lifecycle registry with the four states, valid and invalid
+- [x] A lifecycle registry with the four states, valid and invalid
       transitions tested, and every transition logged with who, when, why
       and the evidence.
-- [ ] Exactly one production model per slot. Market consensus is
+- [x] Exactly one production model per slot. Market consensus is
       production when none is approved, and the serving path states it.
-- [ ] Shadow output is readable only by evaluation and monitoring code.
+- [x] Shadow output is readable only by evaluation and monitoring code.
       Tests prove no user-facing path returns or uses it.
-- [ ] A shadow failure cannot change the production forecast or its
+- [x] A shadow failure cannot change the production forecast or its
       timing.
-- [ ] Every shadow forecast carries its input snapshot id. Production and
+- [x] Every shadow forecast carries its input snapshot id. Production and
       candidates share one snapshot per run, and operational data are
       recorded per run.
-- [ ] An automated weekly shadow report covers every candidate against
+- [x] An automated weekly shadow report covers every candidate against
       production and the market, with intervals, interim labels, paired
       differences, disagreements, operational health and alerts.
-- [ ] Promotion criteria committed before any result. Promotion only with
+- [x] Promotion criteria committed before any result. Promotion only with
       recorded owner approval. Rollback, kill switch and automatic
       demotion tested.
 
@@ -96,11 +101,57 @@ development → shadow → production → retired.
 
 ## Checklist
 
-- [ ] Task doc and promotion criteria committed before any result
-- [ ] Failing tests first: transitions, isolation, failure isolation, same
+- [x] Task doc and promotion criteria committed before any result
+- [x] Failing tests first: transitions, isolation, failure isolation, same
       snapshot, frozen hashing, approval, rollback, kill switch, demotion
-- [ ] Registry (migration, store, CLI) and transition log
-- [ ] Isolation guard; serving path reads the slot
-- [ ] Recorder: snapshot id, per-model isolation, run log
-- [ ] Weekly shadow report, alerts, automatic demotion, workflow
-- [ ] Architecture notes, runbook, decision
+- [x] Registry (migration, store, CLI) and transition log
+- [x] Isolation guard; serving path reads the slot
+- [x] Recorder: snapshot id, per-model isolation, run log
+- [x] Weekly shadow report, alerts, automatic demotion, workflow
+- [x] Architecture notes, runbook, decision
+
+## What was built
+
+| Piece                           | Where                                                                                                                                                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle log, replay, commands | `server/src/lib/lifecycle/{types,events,commands}.ts`; migration `0041_model_lifecycle.sql` (append-only, seeded with the registry above)                                                                      |
+| Store and CLI                   | `lib/lifecycle/store.ts` (per-slot advisory lock); `scripts/lifecycle.ts` (`npm run lifecycle`), approval typed at a terminal (`approval.ts`)                                                                  |
+| Serving                         | `serving.ts`, `slot-read.ts` (60 s cache, last known, then initial state), `served-analysis.ts`; wired into the analysis tool (`lib/sports/agent-sports-tools.ts`)                                             |
+| Isolation                       | `isolation.ts` and its test (static scan of server and client, user-facing ledger readers); `proposal-followup.ts` filters explicitly                                                                          |
+| Failure isolation               | `isolate.ts`; recorder families (`scripts/live-families.ts`); shadow Elo bounded in the live tick (`routes/cron-live-sync.ts`)                                                                                 |
+| Same snapshot, run log          | `snapshot.ts`, `scripts/input-snapshot.ts`; `shadow_runs` written by the recorder (never blocking it)                                                                                                          |
+| Weekly report                   | `shadow-run.ts`, `shadow-eval.ts`, `shadow-stats.ts`, `shadow-ops.ts`, `shadow-production.ts`, `shadow-md.ts`; `scripts/shadow-report.ts`, `shadow-explain.ts`; workflow `.github/workflows/shadow-report.yml` |
+| Criteria, demotion, alerts      | `criteria.ts`, `demotion.ts`, `alerts.ts`, `slot-alert.ts` (ops alerts)                                                                                                                                        |
+
+## Verified
+
+- **Unit tests.** Every requirement listed under the engineering
+  standards has a failing test written first (`f3c0283`): lifecycle
+  transitions (valid and invalid), approval, rollback, kill switch,
+  demotion, serving, isolation, failure isolation, snapshots, frozen
+  versions, criteria and alerts. More were added during the build:
+  shadow statistics, ledger alignment, the end-to-end evaluation, and
+  kill-switch tests on the analysis tool itself. Every one of them passes.
+- **Local database, end to end:**
+  - migration 0041 applies, and the seeded log replays to the registry
+    above;
+  - `kill` switches the slot to market consensus;
+  - `restore` and `promote` refuse without a terminal;
+  - promoting `v_adjustments` is refused (no serving implementation);
+  - an UPDATE on the log is refused by the trigger;
+  - the test kill was undone with a restore labelled as a local test.
+- **Recorder dry run** (Sunday −1 h window): every model family ran
+  isolated with a run record, and all 18 due pairs got forecasts.
+- **Shadow report on an empty store:** every candidate interim, no
+  alerts.
+
+## Not done here
+
+- **Friday and −90 min decision times.** An owner decision; they would
+  restart every record.
+- **A serving implementation for `v_adjustments`.** Live Elo and QB
+  values in the app (Task 004's note). It is needed before it could ever
+  be promoted, and it is not needed for shadow.
+- **Live numbers.** The production database gets migration 0041 when this
+  merges, and the recorder's run log and snapshot ids start then. The
+  first weekly report runs the Tuesday after.

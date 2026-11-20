@@ -1127,6 +1127,7 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     const analysis = asR(res["analysis"]);
     assert.deepEqual(asArr(analysis["evidence"]), []);
     assert.equal(asR(analysis["suggestedAction"])["kind"], "hold");
+    assert.equal(asR(res["edge"])["status"], "none", "no Mantua estimate, so no edge");
     assert.notEqual(Number(analysis["probabilityBps"]), 0);
   });
 

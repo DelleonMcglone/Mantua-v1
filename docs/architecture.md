@@ -1515,6 +1515,101 @@ doc).
 **Version:** `exp-<hash of lib/explain>`, recorded with the synthesis
 version.
 
+## Model lifecycle and shadow mode (task 010, D-162)
+
+**Lifecycle** (`lib/lifecycle/`, migration 0041). Each forecast slot (today
+only `nfl-win-probability`) holds models that move development → shadow →
+production → retired.
+
+- **One log, no stored state.** State is never stored. It is replayed
+  from the append-only `model_lifecycle_events` log (`events.ts`), so the
+  log is the audit trail and the state at once. Every event records who,
+  when, why and the evidence; UPDATE and DELETE are refused by trigger.
+- **Invariants.** A slot has exactly one production model, or none, in
+  which case it serves the market consensus. Entering shadow needs a
+  frozen hash; a new version is a new entry with its own record.
+- **Promotion needs:** a shadow model, an evidence report, and the
+  owner's recorded approval. The CLI asks for the approval as an exact
+  statement typed at an interactive terminal (`approval.ts`), so an agent
+  cannot approve. The model also needs a serving implementation.
+- **Rollback, kill switch, demotion.**
+  - Promotion moves the previous production model to shadow, and rollback
+    restores it.
+  - The kill switch and automatic demotion fall back to market consensus.
+  - Nothing replaces a model without approval.
+- **Concurrency.** Commands are appended under a per-slot advisory lock
+  after re-reading the log (`store.ts`).
+- **Initial registry** (owner decisions 2026-11-20):
+  - production: `v_fix_structural`, grandfathered;
+  - shadow: `v_adjustments`, the two synthesis versions and shadow Elo;
+  - development: the other 12 recorded models.
+
+**Serving** (`serving.ts`, `slot-read.ts`, `served-analysis.ts`). The
+analysis tool asks the slot what to serve, cached for 60 seconds, falling
+back to the last known answer, then the committed initial state.
+
+- **Estimator in production.** Its output is unchanged.
+- **Otherwise** (kill switch, demotion, no approved model, or a model
+  without a serving implementation): the market's probability is served,
+  with a statement saying so. The estimator's evidence, attribution and
+  suggestion are dropped, and the edge gate cannot qualify.
+- **The alert.** `/api/ops/alerts` stays critical while the slot serves
+  the market consensus (`slot-alert.ts`).
+
+**Isolation** (`isolation.ts`, `isolation.test.ts`), default-deny.
+
+- **Where shadow forecasts live:**
+  - the live store `live_model_forecasts`, plus the run log
+    `shadow_runs`;
+  - the forecast ledger's evaluation sources (`shadow_elo`, `checkpoint`).
+- **Code that may read them.** A static test allows the store's
+  identifiers only in `scripts/`, the schema, the live store and the
+  lifecycle store. The client is checked too.
+- **User-facing readers.** Every user-facing reader of the ledger drops
+  evaluation sources: the calibration gate, the agent's forecast record,
+  coverage and proposal follow-ups.
+- **Shadow failures stay contained.**
+  - The hourly recorder runs each model family isolated
+    (`isolate.ts`: an exception, a timeout of 10 minutes or invalid output
+    becomes a status).
+  - Shadow Elo in the live tick is bounded at 15 seconds.
+  - The run-log write never blocks recording.
+
+**Same inputs.** Every forecast of a recorder run carries
+`inputs.snapshotId`, a hash of every input file the run read, and
+`inputs.runId`, so production and candidates are compared on identical
+data. Shadow Elo is paired with the estimator's view written at the same
+tick and checkpoint.
+
+**Monitoring** (`shadow-run.ts`, `shadow-eval.ts`, `shadow-md.ts`;
+workflow `shadow-report.yml`, Tuesdays). For every candidate at kickoff −
+24 h and − 1 h, against production and the decision-time consensus:
+
+- the Task 006 scorecard;
+- paired log-loss differences with seeded intervals;
+- closing line value;
+- the 80+ favourite bias;
+- disagreements with production (the largest labelled by Task 009);
+- operational health from the run log.
+
+The pre-registered criteria (`docs/shadow-promotion-criteria.md`) give
+at most a recommendation. The thresholds:
+
+| What                      | Threshold                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Minimum record            | 849 games per decision time and a full season                                                                                          |
+| Coverage                  | ≥ 99%                                                                                                                                  |
+| Run failures              | ≤ 1%                                                                                                                                   |
+| Calibrated                | slope interval includes 1                                                                                                              |
+| Not worse than production | paired upper bound ≤ +0.002                                                                                                            |
+| To replace production     | upper bound < 0, or equal accuracy plus a fixed bias                                                                                   |
+| Consistency               | with the Task 007 vault                                                                                                                |
+| Alerts                    | failures, slow runs, input errors, drift (last 100 games: slope outside [0.6, 1.5] or ECE > 0.08), early warning (+0.02 vs production) |
+| Automatic demotion        | last 200 games: log loss more than +0.10 above the market (lower bound above +0.05), or a slope interval outside [0.5, 2.0]            |
+
+The workflow applies a demotion and fails on any critical alert.
+Operations: `docs/runbook-shadow-mode.md`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

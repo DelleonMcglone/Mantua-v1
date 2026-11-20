@@ -1,0 +1,172 @@
+# Runbook — shadow mode, promotion, rollback, kill switch (Task 010)
+
+The slot is **NFL win probability** (`nfl-win-probability`). Every command
+below runs from the repo root and appends one event to the lifecycle log.
+Run against production with the production `DATABASE_URL` (test-mantua's
+Neon, endpoint `ep-old-bread-…`; see the incident runbook for where it
+lives). An invalid command is refused and nothing is written.
+
+## See where things stand
+
+```bash
+npm run lifecycle -w @mantua/server -- status
+```
+
+It prints what the slot serves, every model's state and the last event.
+
+## Start a model in shadow
+
+1. **Freeze the version.** Use the recorded version, `registry version +
+code hash`, the string the live recorder writes in `model_version`.
+2. **Register it, then enter shadow:**
+
+```bash
+npm run lifecycle -w @mantua/server -- register model=<name> version=<version> actor=<you> reason="<why>"
+```
+
+```bash
+npm run lifecycle -w @mantua/server -- enter-shadow model=<name> version=<version> frozenHash=<code hash> actor=<you> reason="<why>"
+```
+
+3. **Make sure the hourly recorder writes it.** Every model the recorder
+   builds is already recorded. A new model also needs code in
+   `server/src/scripts/live-families.ts`, and that code change is a new
+   version.
+
+### New version
+
+Any change to a candidate's code or parameters records a new version. The
+weekly report raises an `unregistered-version` alert when this happens.
+
+- **Its own record.** Register and enter shadow for the new version. It
+  gets its own record, never pooled with the old one.
+- **Close the old one.** Retire the old version when it stops recording.
+
+## Read the weekly report
+
+- **Where it runs.** The `shadow-report` workflow runs Tuesdays 13:00 UTC
+  and uploads `shadow-report-<run id>`.
+- **Run it by hand:**
+
+```bash
+npm run shadow:report -w @mantua/server -- out=../shadow-report explain=1 data=../.nflverse-cache
+```
+
+What the report shows:
+
+- **Alerts.** Fix critical ones first (below).
+- **Production check.** The automatic-demotion test over the production
+  model's last 200 games.
+- **Each candidate:**
+  - the criteria result: interim, recommended, or not;
+  - per decision time: scored games against the 849 needed, coverage, run
+    failures, log loss and calibration slope with intervals, paired log
+    loss against production and against the market, production against
+    the market, closing line value, the 80+ favourite bias, disagreements
+    with production (the largest labelled by Task 009), and run health.
+
+Every number is **interim** until 849 scored games per decision time and a
+full season. Do not act on interim numbers.
+
+## Alerts
+
+| Alert                                           | What to do                                                                                                                                                                                    |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run-failed` / `repeated-failures`              | Open the `calibration-live` run log for the model; the error is in `shadow_runs.error`. A repeated failure on a candidate does not affect production. Fix and let the next hourly run record. |
+| `slow-run`                                      | Check the run's latency; a model over 10 minutes is cut off by its timeout.                                                                                                                   |
+| `input-errors`                                  | A due game had no input (most often no consensus for the synthesis). Check the `odds:incremental` step of the same run.                                                                       |
+| `calibration-drift`                             | Read the candidate's last 100 games in the report. A warning, not a decision.                                                                                                                 |
+| `worse-than-production`                         | Early warning only. Nothing changes automatically for a candidate.                                                                                                                            |
+| `unregistered-version`                          | See "New version".                                                                                                                                                                            |
+| `production-severe`                             | The automatic demotion fired (below).                                                                                                                                                         |
+| `production_slot_market_consensus` (ops alerts) | The slot serves market consensus: kill switch, demotion or no approved model. See "Restore production".                                                                                       |
+
+## Promote a candidate (owner only)
+
+1. **The report says so.** The weekly report must say "promotion
+   recommended". Its run id is the evidence.
+2. **A serving implementation.** The model needs one in
+   `server/src/lib/lifecycle/serving.ts` (today only the deployed
+   estimator has one). Building one is a code change, reviewed, and it
+   must leave the frozen version unchanged.
+3. **Run it yourself, at a terminal.** The command validates the
+   transition, then asks you to type the exact statement. It refuses to
+   run without an interactive terminal, so an agent can prepare the
+   evidence but cannot approve:
+
+```bash
+npm run lifecycle -w @mantua/server -- promote model=<name> version=<version> actor=<you> reason="<why>" evidence=<shadow report run id>
+```
+
+4. **The old model stays in shadow.** The previous production model
+   moves to shadow, keeping its record, so it can be restored.
+
+## Roll back
+
+One command restores the previous production model, logged. No new
+approval is needed, because that model was approved before:
+
+```bash
+npm run lifecycle -w @mantua/server -- rollback actor=<you> reason="<why>"
+```
+
+## Kill switch
+
+This falls back to market consensus at once:
+
+```bash
+npm run lifecycle -w @mantua/server -- kill actor=<you> reason="<why>"
+```
+
+- **How fast.** Every serving instance rereads the slot within 60
+  seconds.
+- **What users see.** The market's probability, with "No approved
+  production model is active for NFL win probability: this is the market
+  consensus." The estimator's evidence and suggestion are not shown, and
+  there is no edge, so trades are not suggested.
+- **The alert.** `/api/ops/alerts` turns critical until production is
+  restored.
+
+### Restore production
+
+Run this yourself at a terminal (you type the exact statement):
+
+```bash
+npm run lifecycle -w @mantua/server -- restore actor=<you> reason="<why>"
+```
+
+## Automatic demotion
+
+The weekly report checks the production model's last 200 scored games at
+each decision time. Thresholds are in `docs/shadow-promotion-criteria.md`:
+
+- log loss more than +0.10 above the market, with a lower bound above
+  +0.05; or
+- a calibration slope interval entirely outside [0.5, 2.0].
+
+When it fires, the workflow appends a `demote` event:
+
+- the slot serves market consensus;
+- the model moves to shadow;
+- the job fails, so you are emailed.
+
+Nothing replaces the model automatically. To bring it back after
+investigating, promote it again with your approval. Rollback is refused
+after a demotion.
+
+## Where things are
+
+- **Lifecycle log:** `model_lifecycle_events`, append-only. State is
+  replayed from it, never stored.
+- **Run log:** `shadow_runs`, append-only.
+- **Shadow forecasts:**
+  - `live_model_forecasts` (Task 006), with `inputs.snapshotId` and
+    `inputs.runId`;
+  - shadow Elo in the forecast ledger (`source = shadow_elo`), paired with
+    the estimator's `checkpoint` rows.
+- **Code:**
+  - `server/src/lib/lifecycle/`;
+  - the recorder: `server/src/scripts/calibration-record-live.ts` and
+    `live-families.ts`;
+  - the report: `server/src/scripts/shadow-report.ts`;
+  - the CLI: `server/src/scripts/lifecycle.ts`.

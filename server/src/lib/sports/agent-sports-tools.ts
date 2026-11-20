@@ -30,7 +30,7 @@
  */
 
 import { serve } from "../lifecycle/serving.ts";
-import { servedAnalysis } from "../lifecycle/served-analysis.ts";
+import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.ts";
 import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
 import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
@@ -2157,15 +2157,18 @@ async function analyzeMarketInner(
   // invent a calendar or call a gap "value".
   const timing = kickoffContext(event.startsAt, now, event.status);
   const calibration = dbx.calibrationStatus ? await dbx.calibrationStatus() : null;
-  const edge = qualifyEdge({
-    probabilityBps: analysis.probabilityBps,
-    poolBps: price ? price.impliedProbabilityBps : null,
-    poolAgeSeconds: price ? price.ageSeconds : null,
-    liquidityUsdc: liquidity,
-    bookBps,
-    calibration,
-    thresholdBps: EDGE_THRESHOLD_BPS,
-  });
+  const edge =
+    production.source === "market consensus"
+      ? NO_ESTIMATE_EDGE(production)
+      : qualifyEdge({
+          probabilityBps: analysis.probabilityBps,
+          poolBps: price ? price.impliedProbabilityBps : null,
+          poolAgeSeconds: price ? price.ageSeconds : null,
+          liquidityUsdc: liquidity,
+          bookBps,
+          calibration,
+          thresholdBps: EDGE_THRESHOLD_BPS,
+        });
   // Task 110 — the structured matchup brief (spec §3), derived from the
   // same inputs: nothing new is modelled, unverified figures say so.
   const marketIdForBrief = market ? (market["marketId"] as string) : null;

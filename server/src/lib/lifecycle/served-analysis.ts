@@ -10,6 +10,7 @@
  */
 
 import type { SportsAnalysis } from "../agent/sports-intelligence.ts";
+import type { EdgeQualification } from "../sports/edge-qualification.ts";
 import type { Served } from "./serving.ts";
 
 export function servedAnalysis(a: SportsAnalysis, s: Served): SportsAnalysis {
@@ -34,3 +35,17 @@ export function servedAnalysis(a: SportsAnalysis, s: Served): SportsAnalysis {
     disclaimers: [...a.disclaimers, s.statement],
   };
 }
+
+/**
+ * The edge result when the market consensus is served: there is no Mantua
+ * estimate, so nothing can qualify as an edge (a gap between the sportsbook
+ * line and the pool is not Mantua's view).
+ */
+export const NO_ESTIMATE_EDGE = (s: Served): EdgeQualification => ({
+  status: "none",
+  gapVsPoolBps: null,
+  gapVsBookBps: null,
+  blockers: [s.statement],
+  summary:
+    "No production model is active, so there is no Mantua estimate to compare with the pool: nothing to act on.",
+});
