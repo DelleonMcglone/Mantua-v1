@@ -24,7 +24,16 @@ const comparison = (pModel: number, evidence = false) =>
     asOf: T,
     decision: "kickoff − 24 h",
     market: { p: 0.5, asOf: T - 5 },
-    models: [{ model: "qb", p: pModel, asOf: T - 10, verdict: "market is more reliable", weight: 0, eligible: false }],
+    models: [
+      {
+        model: "qb",
+        p: pModel,
+        asOf: T - 10,
+        verdict: "market is more reliable",
+        weight: 0,
+        eligible: false,
+      },
+    ],
     synthesis: { p: 0.5, version: "syn-x", evidence, interval: [0.5, 0.5] },
   });
 const cell: Cell = {
@@ -44,7 +53,10 @@ const build = (qb: number, unconfirmed: { factor: "QB availability"; note: strin
     comparison: comparison(p),
     models: [
       {
-        gap: decomposeGap({ model: "qb", logit, terms: terms(0.1, qb) }, { logit: 0, terms: terms(0.1, -0.1) }),
+        gap: decomposeGap(
+          { model: "qb", logit, terms: terms(0.1, qb) },
+          { logit: 0, terms: terms(0.1, -0.1) },
+        ),
         inputs: new Set(["team strength", "QB availability"] as const),
         move: null,
         unconfirmed,
@@ -58,7 +70,10 @@ const build = (qb: number, unconfirmed: { factor: "QB availability"; note: strin
 describe("explain", () => {
   it("classifies, attaches the track record and ends with defer when the record says the model lost", () => {
     const e = build(-0.5);
-    assert.deepEqual(e.models[0].classification.labels.map((l) => l.category), ["valuation difference"]);
+    assert.deepEqual(
+      e.models[0].classification.labels.map((l) => l.category),
+      ["valuation difference"],
+    );
     assert.equal(e.models[0].records[0]?.judgement, "model lost to the market");
     assert.equal(e.advice, "defer to the market");
     assert.match(e.summary, /evidence flag is off/);
@@ -66,7 +81,9 @@ describe("explain", () => {
   });
 
   it("says 'wait for more information' when an unconfirmed input fires at kickoff − 24 h", () => {
-    const e = build(-0.5, [{ factor: "QB availability", note: "home starter listed Questionable" }]);
+    const e = build(-0.5, [
+      { factor: "QB availability", note: "home starter listed Questionable" },
+    ]);
     assert.equal(e.advice, "wait for more information");
   });
 
@@ -84,7 +101,9 @@ describe("explain", () => {
 
   it("catches an invented number or reason, and any trade recommendation", () => {
     const e = build(-0.5);
-    assert.ok(untraceable(`${e.summary} The QB missed practice; 37.5% of sharps agree.`, e).length > 0);
+    assert.ok(
+      untraceable(`${e.summary} The QB missed practice; 37.5% of sharps agree.`, e).length > 0,
+    );
     assert.ok(untraceable(`${e.summary} Bet the home side.`, e).length > 0);
   });
 });
