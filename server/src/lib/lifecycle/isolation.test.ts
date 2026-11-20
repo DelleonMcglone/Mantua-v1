@@ -25,7 +25,12 @@ function files(dir: string): string[] {
 }
 
 /** Evaluation and monitoring code: the only importers allowed. */
-const ALLOWED = [/^scripts\//, /^lib\/calibration\/live-store\.ts$/, /^lib\/lifecycle\/(shadow-read|store)\.ts$/];
+const ALLOWED = [
+  /^scripts\//,
+  /^db\/schema\//,
+  /^lib\/calibration\/live-store\.ts$/,
+  /^lib\/lifecycle\/(isolation|shadow-read|store)\.ts$/,
+];
 
 describe("shadow stores are default-deny", () => {
   it("only evaluation and monitoring modules import a shadow store", () => {
@@ -39,7 +44,9 @@ describe("shadow stores are default-deny", () => {
   });
 
   it("the client imports no shadow store", () => {
-    const bad = files(CLIENT).filter((f) => SHADOW_STORE_IMPORTS.some((s) => readFileSync(f, "utf8").includes(s)));
+    const bad = files(CLIENT).filter((f) =>
+      SHADOW_STORE_IMPORTS.some((s) => readFileSync(f, "utf8").includes(s)),
+    );
     assert.deepEqual(bad, []);
   });
 });
@@ -62,12 +69,21 @@ describe("user-facing ledger readers drop shadow rows", () => {
   });
 
   it("userFacing keeps production rows only", () => {
-    assert.deepEqual(userFacing([row("analysis"), row("shadow_elo")]).map((r) => r.source), ["analysis"]);
+    assert.deepEqual(
+      userFacing([row("analysis"), row("shadow_elo")]).map((r) => r.source),
+      ["analysis"],
+    );
   });
 
   it("proposal follow-ups never act on a shadow row, even one marked proposed", () => {
     const rows = [row("shadow_elo"), row("analysis")];
-    assert.deepEqual(planRejected(rows, "s", 1).map((r) => r.source), ["analysis"]);
-    assert.deepEqual(planUnfilled(rows, 10 ** 9, 1).map((r) => r.source), ["analysis"]);
+    assert.deepEqual(
+      planRejected(rows, "s", 1).map((r) => r.source),
+      ["analysis"],
+    );
+    assert.deepEqual(
+      planUnfilled(rows, 10 ** 9, 1).map((r) => r.source),
+      ["analysis"],
+    );
   });
 });

@@ -16,11 +16,17 @@ import { versionMatches } from "./versions.ts";
 describe("requireHumanApproval", () => {
   const expected = "I approve promoting cand@2 to production for nfl-win-probability";
   it("refuses without an interactive terminal (an agent cannot approve)", () => {
-    assert.throws(() => requireHumanApproval({ isTTY: false, typed: expected, expected }), /interactive/);
+    assert.throws(() => {
+      requireHumanApproval({ isTTY: false, typed: expected, expected });
+    }, /interactive/);
   });
   it("refuses anything but the exact statement", () => {
-    assert.throws(() => requireHumanApproval({ isTTY: true, typed: "yes", expected }), /exact/);
-    assert.doesNotThrow(() => requireHumanApproval({ isTTY: true, typed: expected, expected }));
+    assert.throws(() => {
+      requireHumanApproval({ isTTY: true, typed: "yes", expected });
+    }, /exact/);
+    assert.doesNotThrow(() => {
+      requireHumanApproval({ isTTY: true, typed: expected, expected });
+    });
   });
 });
 
@@ -60,8 +66,14 @@ describe("isolate", () => {
 
 describe("snapshotId", () => {
   it("is the same for the same inputs, whatever the order", () => {
-    const a = snapshotId([{ name: "a.csv", bytes: Buffer.from("1") }, { name: "b.csv", bytes: Buffer.from("2") }]);
-    const b = snapshotId([{ name: "b.csv", bytes: Buffer.from("2") }, { name: "a.csv", bytes: Buffer.from("1") }]);
+    const a = snapshotId([
+      { name: "a.csv", bytes: Buffer.from("1") },
+      { name: "b.csv", bytes: Buffer.from("2") },
+    ]);
+    const b = snapshotId([
+      { name: "b.csv", bytes: Buffer.from("2") },
+      { name: "a.csv", bytes: Buffer.from("1") },
+    ]);
     assert.equal(a, b);
     assert.match(a, /^snap-[0-9a-f]{16}$/);
   });
@@ -73,7 +85,19 @@ describe("snapshotId", () => {
 
 describe("versionMatches", () => {
   it("a recorded version counts only if it is the frozen registry version", () => {
-    assert.equal(versionMatches({ model: "m", version: "1.0.0+abc" }, { model: "m", modelVersion: "1.0.0+abc" }), true);
-    assert.equal(versionMatches({ model: "m", version: "1.0.0+abc" }, { model: "m", modelVersion: "1.0.0+def" }), false);
+    assert.equal(
+      versionMatches(
+        { model: "m", version: "1.0.0+abc" },
+        { model: "m", modelVersion: "1.0.0+abc" },
+      ),
+      true,
+    );
+    assert.equal(
+      versionMatches(
+        { model: "m", version: "1.0.0+abc" },
+        { model: "m", modelVersion: "1.0.0+def" },
+      ),
+      false,
+    );
   });
 });

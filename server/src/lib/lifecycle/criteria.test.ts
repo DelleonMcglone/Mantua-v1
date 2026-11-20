@@ -26,7 +26,10 @@ const ok: DecisionEvidence = {
   productionVsMarket: { mean: 0.01, lo: 0.004, hi: 0.016 },
   vault: { vsMarketMean: 0.015, slopeCi: [0.8, 1.2] },
 };
-const both = (e: Partial<DecisionEvidence> = {}) => [ok, { ...ok, decision: "kickoff − 24 h", ...e }];
+const both = (e: Partial<DecisionEvidence> = {}) => [
+  ok,
+  { ...ok, decision: "kickoff − 24 h", ...e },
+];
 
 describe("evaluateCriteria", () => {
   it("recommends only when every check holds at both decision times, and never promotes", () => {
@@ -40,13 +43,24 @@ describe("evaluateCriteria", () => {
     assert.equal(evaluateCriteria(both({ fullSeason: false })).recommend, false);
   });
   it("fails on coverage, failures, open criticals or calibration", () => {
-    for (const bad of [{ coverage: 0.98 }, { failureRate: 0.02 }, { openCritical: 1 }, { slopeCi: [1.05, 1.4] as [number, number] }])
+    for (const bad of [
+      { coverage: 0.98 },
+      { failureRate: 0.02 },
+      { openCritical: 1 },
+      { slopeCi: [1.05, 1.4] as [number, number] },
+    ])
       assert.equal(evaluateCriteria(both(bad)).recommend, false, JSON.stringify(bad));
   });
   it("not worse is not enough to replace production without an improvement or a fixed bias", () => {
     const equal = { vsProduction: { mean: 0, lo: -0.004, hi: 0.002 } };
     assert.equal(evaluateCriteria(both(equal)).recommend, false);
-    assert.equal(evaluateCriteria([{ ...ok, ...equal, biasFixed: true }, { ...ok, decision: "kickoff − 24 h", ...equal, biasFixed: true }]).recommend, true);
+    assert.equal(
+      evaluateCriteria([
+        { ...ok, ...equal, biasFixed: true },
+        { ...ok, decision: "kickoff − 24 h", ...equal, biasFixed: true },
+      ]).recommend,
+      true,
+    );
   });
   it("a live result far better than the vault blocks the recommendation pending investigation", () => {
     const r = evaluateCriteria(both({ vsMarket: { mean: -0.03, lo: -0.04, hi: -0.02 } }));
@@ -61,10 +75,21 @@ describe("evaluateCriteria", () => {
 
 describe("severeDemotion", () => {
   it("fires only beyond the severe thresholds over 200 games", () => {
-    assert.equal(severeDemotion({ n: 200, vsMarket: { mean: 0.12, lo: 0.06, hi: 0.18 }, slopeCi: [0.8, 1.1] }).demote, true);
-    assert.equal(severeDemotion({ n: 200, vsMarket: { mean: 0.07, lo: 0.03, hi: 0.11 }, slopeCi: [0.8, 1.1] }).demote, false);
+    assert.equal(
+      severeDemotion({ n: 200, vsMarket: { mean: 0.12, lo: 0.06, hi: 0.18 }, slopeCi: [0.8, 1.1] })
+        .demote,
+      true,
+    );
+    assert.equal(
+      severeDemotion({ n: 200, vsMarket: { mean: 0.07, lo: 0.03, hi: 0.11 }, slopeCi: [0.8, 1.1] })
+        .demote,
+      false,
+    );
     assert.equal(severeDemotion({ n: 200, vsMarket: null, slopeCi: [2.1, 3] }).demote, true);
-    assert.equal(severeDemotion({ n: 150, vsMarket: { mean: 0.2, lo: 0.1, hi: 0.3 }, slopeCi: null }).demote, false);
+    assert.equal(
+      severeDemotion({ n: 150, vsMarket: { mean: 0.2, lo: 0.1, hi: 0.3 }, slopeCi: null }).demote,
+      false,
+    );
   });
 });
 
@@ -82,6 +107,13 @@ describe("monitorAlerts", () => {
       vsProduction: { n: 120, mean: 0.03, lo: 0.01, hi: 0.05 },
     });
     const ids = a.map((x) => `${x.id}:${x.severity}`).sort();
-    assert.deepEqual(ids, ["calibration-drift:warn", "input-errors:warn", "repeated-failures:critical", "run-failed:warn", "slow-run:warn", "worse-than-production:warn"]);
+    assert.deepEqual(ids, [
+      "calibration-drift:warn",
+      "input-errors:warn",
+      "repeated-failures:critical",
+      "run-failed:warn",
+      "slow-run:warn",
+      "worse-than-production:warn",
+    ]);
   });
 });

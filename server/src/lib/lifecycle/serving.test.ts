@@ -50,7 +50,9 @@ describe("createSlotReader", () => {
     const read = createSlotReader(
       () => {
         calls += 1;
-        return fail ? Promise.reject(new Error("db down")) : Promise.resolve("market consensus" as const);
+        return fail
+          ? Promise.reject(new Error("db down"))
+          : Promise.resolve("market consensus" as const);
       },
       () => now,
     );
@@ -61,7 +63,10 @@ describe("createSlotReader", () => {
     now = 61_000;
     fail = true;
     assert.equal(await read(), "market consensus");
-    const fresh = createSlotReader(() => Promise.reject(new Error("db down")), () => 0);
+    const fresh = createSlotReader(
+      () => Promise.reject(new Error("db down")),
+      () => 0,
+    );
     assert.deepEqual(await fresh(), INITIAL_SERVING);
   });
 });
