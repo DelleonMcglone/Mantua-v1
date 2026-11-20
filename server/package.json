@@ -47,6 +47,8 @@
     "synthesis:evaluate": "tsx --env-file-if-exists=.env src/scripts/synthesis-evaluate.ts",
     "explain:evaluate": "tsx --env-file-if-exists=.env src/scripts/explain-evaluate.ts",
     "explain:slate": "tsx --env-file-if-exists=.env src/scripts/explain-slate.ts",
+    "lifecycle": "tsx --env-file-if-exists=.env src/scripts/lifecycle.ts",
+    "shadow:report": "tsx --env-file-if-exists=.env src/scripts/shadow-report.ts",
     "vault:freeze": "tsx src/scripts/vault-freeze.ts",
     "prospective:report": "tsx --env-file-if-exists=.env src/scripts/prospective-report.ts"
   },

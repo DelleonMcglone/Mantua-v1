@@ -70,3 +70,11 @@ describe("createSlotReader", () => {
     assert.deepEqual(await fresh(), INITIAL_SERVING);
   });
 });
+
+describe("slotAlerts", () => {
+  it("raises a critical alert while the slot serves the market consensus, none otherwise", async () => {
+    const { slotAlerts } = await import("./slot-alert.ts");
+    assert.equal(slotAlerts("market consensus", "nfl-win-probability")[0]?.severity, "critical");
+    assert.deepEqual(slotAlerts(EST, "nfl-win-probability"), []);
+  });
+});
