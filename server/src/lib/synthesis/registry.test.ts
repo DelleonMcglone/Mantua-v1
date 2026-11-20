@@ -30,7 +30,10 @@ describe("registry", () => {
   });
 
   it("flags a sign flip and a large change, not a small one", () => {
-    const s = weightSwings({ a: 0, b: 1, w: { x: 0.3, y: 0.1, z: 0.1 } }, { a: 0, b: 1, w: { x: -0.2, y: 0.5, z: 0.15 } });
+    const s = weightSwings(
+      { a: 0, b: 1, w: { x: 0.3, y: 0.1, z: 0.1 } },
+      { a: 0, b: 1, w: { x: -0.2, y: 0.5, z: 0.15 } },
+    );
     assert.deepEqual(
       s.map((x) => [x.model, x.kind]),
       [

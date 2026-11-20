@@ -50,7 +50,9 @@ export function syntheticRows(s: SyntheticSpec): SynthRow[] {
       for (const m of s.useful ?? []) forecasts[m] = { p: sigma(zm + u + noiseSd * g()) };
       for (const m of s.noise ?? []) forecasts[m] = { p: sigma(zm + noiseSd * g()) };
       for (const [twin, of] of Object.entries(s.twins ?? {}))
-        forecasts[twin] = { p: sigma(Math.log(forecasts[of].p / (1 - forecasts[of].p)) + 0.02 * g()) };
+        forecasts[twin] = {
+          p: sigma(Math.log(forecasts[of].p / (1 - forecasts[of].p)) + 0.02 * g()),
+        };
       rows.push({
         gameId: `${String(season)}_${String(i)}`,
         season,

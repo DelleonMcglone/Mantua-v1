@@ -17,7 +17,22 @@ describe("fitWeights guards", () => {
 
   it("refuses an in-sample prediction (fitted on its own season)", () => {
     const bad = rows.map((r, i) => (i === 3 ? { ...r, trainedThrough: r.season } : r));
-    assert.throws(() => fitWeights(bad, { models: ["m"], lambda: 10, evaluation: [2025] }), /in-sample/);
+    assert.throws(
+      () => fitWeights(bad, { models: ["m"], lambda: 10, evaluation: [2025] }),
+      /in-sample/,
+    );
+  });
+
+  it("refuses a model whose own forecast was selected on the row's season", () => {
+    const bad = rows.map((r) =>
+      r.season === 2018
+        ? { ...r, forecasts: { m: { p: r.forecasts.m?.p ?? 0.5, trainedThrough: 2022 } } }
+        : r,
+    );
+    assert.throws(
+      () => fitWeights(bad, { models: ["m"], lambda: 10, evaluation: [2025] }),
+      /in-sample/,
+    );
   });
 
   it("refuses vault seasons", () => {
@@ -36,7 +51,9 @@ describe("fitWeights guards", () => {
   });
 
   it("λ = ∞ or no models returns the market exactly", () => {
-    assert.deepEqual(fitWeights(rows, { models: ["m"], lambda: Infinity, evaluation: [2025] }).w, { m: 0 });
+    assert.deepEqual(fitWeights(rows, { models: ["m"], lambda: Infinity, evaluation: [2025] }).w, {
+      m: 0,
+    });
     assert.deepEqual(fitWeights(rows, { models: [], lambda: 10, evaluation: [2025] }), {
       a: 0,
       b: 1,
@@ -47,18 +64,25 @@ describe("fitWeights guards", () => {
 
 describe("shrinkage on synthetic data", () => {
   it("noise models get ~0 weight under the cross-validated penalty", () => {
-    const rows = syntheticRows({ seed: 3, seasons: SEASONS, perSeason: 600, noise: ["n1", "n2", "n3"] });
+    const rows = syntheticRows({
+      seed: 3,
+      seasons: SEASONS,
+      perSeason: 600,
+      noise: ["n1", "n2", "n3"],
+    });
     const models = ["n1", "n2", "n3"];
     const { lambda } = chooseLambda(rows, models, [2025]);
     const w = fitWeights(rows, { models, lambda, evaluation: [2025] }).w;
-    for (const m of models) assert.ok(Math.abs(w[m]) < 0.05, `${m}: ${String(w[m])} (λ ${String(lambda)})`);
+    for (const m of models)
+      assert.ok(Math.abs(w[m]) < 0.05, `${m}: ${String(w[m])} (λ ${String(lambda)})`);
   });
 
   it("a known-useful model gets clearly positive weight; noise beside it stays near 0", () => {
     const rows = syntheticRows({
       seed: 4,
       seasons: SEASONS,
-      perSeason: 600,
+      // 16,000 games: the noise weight's standard error is ≈ 0.035, so 0.1 is ≈ 3 SE
+      perSeason: 4000,
       useful: ["good"],
       noise: ["bad"],
       hidden: 0.6,

@@ -14,16 +14,26 @@ const gate = (eligible: string[]) => ({
   reportId: "vault-x",
   decision: "kickoff − 1 h",
   eligible,
-  excluded: [{ model: "qb", reason: '007 verdict at kickoff − 1 h: "market is more reliable" (vault-x)' }],
+  excluded: [
+    { model: "qb", reason: '007 verdict at kickoff − 1 h: "market is more reliable" (vault-x)' },
+  ],
 });
 
-const version = (eligible: string[], w: Record<string, number>, samples: number[][] = []): SynthesisVersion => ({
+const version = (
+  eligible: string[],
+  w: Record<string, number>,
+  samples: number[][] = [],
+): SynthesisVersion => ({
   id: "v1",
   decision: "kickoff − 1 h",
   method: eligible.length ? "shrunk stacking" : "market only",
   lambda: eligible.length ? "30" : null,
   weights: { a: 0, b: 1, w },
-  samples: samples.map((s) => ({ a: 0, b: 1, w: Object.fromEntries(eligible.map((m, i) => [m, s[i]])) })),
+  samples: samples.map((s) => ({
+    a: 0,
+    b: 1,
+    w: Object.fromEntries(eligible.map((m, i) => [m, s[i]])),
+  })),
   gate: gate(eligible),
   training: { seasons: [2021, 2022], rows: 500, market: "closing line" },
   seed: 1,
@@ -55,13 +65,25 @@ describe("synthesizeFrom", () => {
   it("refuses a market or forecast newer than as_of", () => {
     const late = synthesizeFrom(version([], {}), "g", T, { p: 0.6, asOf: T + 1 }, {});
     assert.equal(late.p, null);
-    const o = synthesizeFrom(version(["m"], { m: 0.5 }), "g", T, { p: 0.6, asOf: T }, { m: { p: 0.9, asOf: T + 1 } });
+    const o = synthesizeFrom(
+      version(["m"], { m: 0.5 }),
+      "g",
+      T,
+      { p: 0.6, asOf: T },
+      { m: { p: 0.9, asOf: T + 1 } },
+    );
     assert.equal(o.p, 0.6);
     assert.match(o.excluded.find((e) => e.model === "m")?.reason ?? "", /newer than as_of/);
   });
 
   it("drops a missing eligible forecast's term without renormalizing the others", () => {
-    const o = synthesizeFrom(version(["m1", "m2"], { m1: 0.5, m2: 0.5 }), "g", T, { p: 0.5, asOf: T }, { m1: { p: 0.6 } });
+    const o = synthesizeFrom(
+      version(["m1", "m2"], { m1: 0.5, m2: 0.5 }),
+      "g",
+      T,
+      { p: 0.5, asOf: T },
+      { m1: { p: 0.6 } },
+    );
     const m1 = o.contributions.find((c) => c.model === "m1");
     assert.equal(m1?.weight, 0.5);
     assert.match(o.excluded.find((e) => e.model === "m2")?.reason ?? "", /no forecast/);
@@ -80,7 +102,7 @@ describe("synthesizeFrom", () => {
     assert.equal(o.evidence, true);
     assert.ok((o.edge ?? 0) > 0);
     assert.equal(o.disagreement?.n, 2);
-    assert.ok(Math.abs((o.disagreement?.range ?? 0) - 0.05) < 1e-9);
+    assert.ok(Math.abs(o.disagreement.range - 0.05) < 1e-9);
   });
 
   it("the flag stays false when the interval includes the market", () => {
@@ -108,7 +130,7 @@ describe("synthesize (async) and the 002 adapter", () => {
     assert.equal(f.version, "v1");
     const p = await f.predict("g", T);
     assert.equal(p?.pHomeWin, 0.55);
-    assert.ok((p?.asOf ?? Infinity) <= T);
+    assert.ok(p.asOf <= T);
     const none = new SynthesisForecaster({ ...deps, market: () => Promise.resolve(null) });
     assert.equal(await none.predict("g", T), null);
   });

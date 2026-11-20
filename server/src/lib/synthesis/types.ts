@@ -15,6 +15,8 @@ export interface CandidateForecast {
   silent?: boolean;
   /** Unix ms the forecast is good as of; a forecast newer than the request is refused. */
   asOf?: number;
+  /** The latest season this candidate was fitted or selected on, when it differs from the row's. */
+  trainedThrough?: number;
 }
 
 /** One game: the market, the outcome and every candidate's out-of-sample forecast. */
@@ -27,7 +29,8 @@ export interface SynthRow {
   y: 0 | 1 | null;
   /** Market home-win probability, or null when there is none. */
   market: number | null;
-  forecasts: Readonly<Record<string, CandidateForecast>>;
+  /** model → forecast; a model may have none for this game. */
+  forecasts: Readonly<Partial<Record<string, CandidateForecast>>>;
   /** The latest season the candidates were fitted on for this game (must be before `season`). */
   trainedThrough: number;
 }

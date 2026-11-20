@@ -12,13 +12,27 @@ import { nestedWalkForward } from "./nested.ts";
 import { chooseMethod } from "./select.ts";
 
 describe("nestedWalkForward", () => {
-  const rows = syntheticRows({ seed: 7, seasons: [2016, 2017, 2018, 2019], perSeason: 300, useful: ["u"], noise: ["n"] });
+  const rows = syntheticRows({
+    seed: 7,
+    seasons: [2016, 2017, 2018, 2019],
+    perSeason: 300,
+    useful: ["u"],
+    noise: ["n"],
+  });
 
   it("predicts each test season with weights fitted on earlier seasons only", () => {
-    const folds = nestedWalkForward(rows, ["u", "n"], [2018, 2019], ["market only", "shrunk stacking"]);
+    const folds = nestedWalkForward(
+      rows,
+      ["u", "n"],
+      [2018, 2019],
+      ["market only", "shrunk stacking"],
+    );
     assert.equal(folds.length, 4);
     for (const f of folds) {
-      assert.ok(f.trainSeasons.every((s) => s < f.test), JSON.stringify(f.trainSeasons));
+      assert.ok(
+        f.trainSeasons.every((s) => s < f.test),
+        JSON.stringify(f.trainSeasons),
+      );
       assert.equal(f.predictions.size, 300);
     }
     const mkt = folds.find((f) => f.method === "market only" && f.test === 2018);

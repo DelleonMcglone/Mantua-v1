@@ -9,7 +9,9 @@ import { describe, it } from "node:test";
 import { contributions, MARKET_ONLY, synthLogit, synthP } from "./combine.ts";
 import { P_CLIP, termOf, termsFor, toLogit } from "./terms.ts";
 
-const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
+const close = (a: number, b: number, eps = 1e-9): void => {
+  assert.ok(Math.abs(a - b) < eps, `${String(a)} vs ${String(b)}`);
+};
 
 describe("terms", () => {
   it("an independent model's term is its log-odds gap to the market", () => {
@@ -30,7 +32,11 @@ describe("terms", () => {
 
   it("a missing forecast has no term (null) and drops out of the sum", () => {
     assert.equal(termOf("efficiency", undefined, 0.6).value, null);
-    const terms = termsFor(["efficiency", "qb"], { qb: { p: 0.6, adjustment: 0.1, silent: false } }, 0.6);
+    const terms = termsFor(
+      ["efficiency", "qb"],
+      { qb: { p: 0.6, adjustment: 0.1, silent: false } },
+      0.6,
+    );
     assert.deepEqual(terms, { efficiency: 0, qb: 0.1 });
   });
 
