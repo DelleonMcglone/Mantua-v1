@@ -3,6 +3,12 @@
 Owner brief, 2026-11-19. Branch `008-synthesis-engine-weighting`, from
 `main` after Task 007 (PR #241).
 
+**Status: done.** No candidate passes the gate, so the production
+synthesis is the market consensus at both decision times
+(`syn-d7f22b1bb39d`, `syn-d59e79ed6c19`). It is recorded live as model
+`synthesis`. Decision D-160. Report:
+`docs/benchmarks/synthesis-008-2026-11-20/report.md`.
+
 ## Description
 
 The synthesis engine turns the market consensus and the model signals
@@ -100,16 +106,16 @@ are not allowed to change them.
 
 ## Success criteria
 
-- [ ] The engine weights only 007-eligible models, using out-of-sample
+- [x] The engine weights only 007-eligible models, using out-of-sample
       forecasts, with shrinkage toward the market.
-- [ ] On data the weights never saw, the synthesis is calibrated and not
+- [x] On data the weights never saw, the synthesis is calibrated and not
       worse than the market on log loss. The comparison to market only and
       to the best single model is reported with intervals.
-- [ ] Synthetic tests confirm that noise models get near-zero weight and a
+- [x] Synthetic tests confirm that noise models get near-zero weight and a
       useful model gets positive weight.
-- [ ] Every output has the interval, per-model contributions, exclusions
+- [x] Every output has the interval, per-model contributions, exclusions
       and the evidence flag.
-- [ ] The evidence flag's out-of-sample record is reported.
+- [x] The evidence flag's out-of-sample record is reported.
 
 ## Failure conditions
 
@@ -143,13 +149,48 @@ are not allowed to change them.
 
 ## Checklist
 
-- [ ] Task doc with the pre-registered rules (this file)
-- [ ] Failing tests first: gate, formula, out-of-sample and vault guard,
+- [x] Task doc with the pre-registered rules (this file)
+- [x] Failing tests first: gate, formula, out-of-sample and vault guard,
       synthetic shrinkage, silent specialists, as_of filtering
-- [ ] Engine: gate, terms, fit, cross-validation, bootstrap, evidence
+- [x] Engine: gate, terms, fit, cross-validation, bootstrap, evidence
       flag, `synthesize`, 002 forecaster adapter
-- [ ] Registry, weight history, refit schedule
-- [ ] Method comparison, nested walk-forward evaluation, decision-time
+- [x] Registry, weight history, refit schedule
+- [x] Method comparison, nested walk-forward evaluation, decision-time
       check, evidence-flag record
-- [ ] Production version registered; live recording as `synthesis`
-- [ ] Report, architecture notes, decision, shadow-mode recommendation
+- [x] Production version registered; live recording as `synthesis`
+- [x] Report, architecture notes, decision, shadow-mode recommendation
+
+## Results
+
+- **Gate.** All 14 candidates are "market is more reliable" at both
+  decision times (`vault-007-2026-11-19`). Nothing is eligible.
+- **Method comparison** (nine walk-forward candidates admitted, gate off,
+  2023–2024 folds, log loss).
+
+  | Method                 | kickoff − 24 h            | kickoff − 1 h             |
+  | ---------------------- | ------------------------- | ------------------------- |
+  | market only            | 0.6081 (winner)           | 0.6081 (winner)           |
+  | shrunk stacking        | +0.0003 [−0.0043, 0.0048] | +0.0007 [−0.0038, 0.0052] |
+  | unregularized stacking | +0.0060 [−0.0017, 0.0139] | +0.0100 [−0.0004, 0.0201] |
+  | equal weights          | +0.0085 [0.0011, 0.0160]  | +0.0072 [0.0003, 0.0144]  |
+
+  The rule chose **market only** at both decision times. Unregularized
+  weights swing and flip sign between folds. Shrunk weights stay below
+  0.17 in size.
+
+- **Held out (2025, never used for a choice).** The production synthesis
+  equals the market:
+  - log loss 0.6070 against the close, slope 1.01 [0.74, 1.36];
+  - against the decision-time consensus, slope 1.01–1.02;
+  - it beats the best single model by −0.016 to −0.021 log loss.
+- **Gate-off diagnostic.**
+  - Shrunk stacking is −0.0022 to −0.0024 against the close (intervals
+    include 0).
+  - Its evidence flag fired on 22–43 games. At kickoff − 1 h those games'
+    log loss was −0.019 [−0.034, −0.001] against the close.
+  - That is one unadjusted diagnostic, for a method the rule did not
+    choose and models the vault found uninformative. It is not evidence.
+- **Shadow mode.** The rule is met at both decision times, but only
+  because the synthesis is the market. The engine is recorded in shadow
+  as model `synthesis`, and it adds nothing beyond the market until a
+  model passes the gate.

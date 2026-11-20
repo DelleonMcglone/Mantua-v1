@@ -100,13 +100,11 @@ way, and is no evidence of an edge.
 
 ## The prospective test
 
-It is built and not yet running. The 14 frozen candidates are recorded
-before kickoff under their code-hash versions, and the market is captured
-hourly. Recording starts once the owner does three things:
-
-- sets the repo secrets `DATABASE_URL` and `ODDS_API_KEY`;
-- applies migration 0040 in production;
-- makes GitHub Actions minutes available.
+It has been recording into production since 2026-11-20. The 14 frozen
+candidates are recorded before kickoff under their code-hash versions,
+and the market is captured hourly. From Task 008 (D-160) the synthesis
+engine's production version is recorded too, as model `synthesis`. It
+equals the market consensus, because no candidate passes the gate.
 
 The pre-registered targets are:
 

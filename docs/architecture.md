@@ -1326,6 +1326,97 @@ version. The hourly workflow captures the Odds API consensus first.
 `prospective:report` (weekly) marks every test interim until its
 pre-registered game count. Results: `docs/stage-1-evidence-report.md`.
 
+## Synthesis engine — weighting models by out-of-sample record (task 008, D-160)
+
+**What it does.** `lib/synthesis/` turns the market consensus and the
+model signals into one probability per game and decision time.
+`synthesize(game_id, as_of)` returns:
+
+- the market and the synthesized probability, with a 95% interval;
+- the edge (synthesized − market);
+- each eligible model's weight, term and contribution in log-odds;
+- every exclusion and why;
+- the eligible models' disagreement;
+- the evidence flag and the version.
+
+`SynthesisForecaster` wraps it in the Task 002 `Forecaster` interface, so
+the harness benchmarks it like any other model.
+
+**Inclusion gate** (`gate.ts`). A candidate can carry weight at a
+decision time only if Task 007's verdict for it at that same decision
+time is "adds information beyond market". The gate reads the vault run
+(`docs/benchmarks/vault-007-2026-11-19/run.json`) and stores its id with
+every version. Today nothing passes, so the production synthesis is the
+market consensus, and its output says so.
+
+**Combination form** (`combine.ts`, `terms.ts`):
+`logit p = logit p_market + Σ w_i · t_i`. This is the brief's
+`a + b · logit p_market + …` with `a = 0` and `b = 1` fixed, so zero
+weights return the market exactly.
+
+- **The term `t_i`.** For independent models, the Elo baseline and the
+  estimator versions, it is the log-odds gap to the market. For the four
+  adjusting specialists it is their own adjustment to the Elo baseline,
+  and exactly 0 when they are silent. Using the gap to the market would
+  count Elo twice.
+- **Clipping.** Probabilities are clipped to [0.001, 0.999].
+- **Missing forecast.** The model's term is dropped and the other weights
+  are not renormalized.
+- **Missing market.** No probability: the engine never synthesizes from
+  models alone.
+
+**Shrinkage** (`fit.ts`, `cv.ts`). A ridge logistic regression of the
+outcome on the terms, with the market's log-odds as a fixed offset. The
+penalty `λ·Σw²` pulls every weight toward 0, which is the market alone.
+
+- **Choosing λ.** From 0–10,000 or ∞, by walk-forward cross-validation
+  inside the training seasons. Ties go to the larger λ, and a single
+  training season gives ∞.
+- **The guard** (`guard.ts`). Every fitted row must be out-of-sample,
+  checked per row and per model forecast. It refuses vault seasons and
+  the evaluation window. The five Task 003 versions have no walk-forward
+  record (their weights were chosen on 2020–2022 or 2026), so they are
+  never fitted on those seasons.
+
+**Uncertainty** (`bootstrap.ts`, `evidence.ts`).
+
+- **Interval.** 200 seeded resamples of the training games, refitted with
+  λ held, give the probability interval.
+- **Evidence flag.** True only when a model is eligible and that interval
+  excludes the market.
+- **Disagreement.** The standard deviation and range of the eligible
+  models' probabilities.
+
+**Method choice** (`methods.ts`, `select.ts`, pre-registered in
+`docs/tasks/008-synthesis-engine-weighting.md`).
+
+- **Methods compared:** market only, equal weights, unregularized
+  stacking and shrunk stacking, plus a recalibrated-market reference.
+- **The data:** nested walk-forward folds 2023–2025 on Task 007's
+  development forecasts. The method is chosen on the 2023–2024 folds by
+  log loss, and a simpler method wins when it is within the interval.
+- **The result:** "market only" at both decision times.
+
+**Versions and refits** (`registry.ts`, `schedule.ts`,
+`docs/synthesis/registry.json`).
+
+- **Version id.** A hash of the method, λ, weights, resamples, gate,
+  training window and seed.
+- **Weight history.** Swings of 0.25 or more and sign flips between
+  versions are flagged.
+- **Refit schedule.** Once a year, before the season (from August 1), on
+  every completed season's out-of-sample forecasts, with the gate re-read.
+  Never mid-season.
+
+**Live** (`scripts/synthesis-live.ts`). The hourly recorder writes model
+`synthesis` under the production version. Its anchor is the Odds API
+consensus as it stood at the recording time. `prospective:report`
+counts it as a frozen candidate.
+
+**Evaluation** (`npm run synthesis:evaluate`) writes
+`docs/benchmarks/synthesis-008-<date>/`. It uses the shared Task 006
+scorecards and checks 2025 against the decision-time market.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
