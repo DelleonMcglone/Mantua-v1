@@ -10,8 +10,9 @@
  * walk-forward code with the current season as the test season (fitted on
  * every season before it) for the Task 004–005 models, and the frozen Task
  * 003 registry versions as registered, and writes one row per (model,
- * version, game, decision). The database stamps the time and refuses anything at or
- * after kickoff; rows already recorded are left as they are.
+ * version, game, decision), plus the frozen Task 008 synthesis on the
+ * decision-time consensus. The database stamps the time and refuses
+ * anything at or after kickoff; rows already recorded are left as they are.
  */
 
 import { resolve } from "node:path";
@@ -36,6 +37,7 @@ import { clearSeason, freshSchedule, seasonOf } from "./calibration-live-shared.
 import { loadModelData } from "./models-data.ts";
 import { arg } from "./odds-shared.ts";
 import { errorText } from "../lib/error-text.ts";
+import { recordSynthesis } from "./synthesis-live.ts";
 
 /** Task 003's frozen split: weights 2020–2022, calibrators 2023–2024. */
 const TASK_003_SPLIT = declareThreeWaySplit([2020, 2021, 2022], [2023, 2024], [2025]);
@@ -121,9 +123,11 @@ async function main(): Promise<void> {
       }
     }
   }
+  const syn = await recordSynthesis(db, rows, dry ? nowMs : Date.now());
+  rows.push(...syn.rows);
   const { keep, refused } = beforeKickoff(rows, dry ? nowMs : Date.now());
   console.log(
-    `${String(due.length)} due (game, decision) pairs; ${String(rows.length)} forecasts; ${String(refused)} refused before writing (kickoff passed, or p not a probability)`,
+    `${String(due.length)} due (game, decision) pairs; ${String(rows.length)} forecasts (${String(syn.rows.length)} synthesis, ${String(syn.noMarket)} without a market); ${String(refused)} refused before writing (kickoff passed, or p not a probability)`,
   );
   if (dry) {
     for (const r of keep)

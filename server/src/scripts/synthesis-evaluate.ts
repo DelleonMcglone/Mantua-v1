@@ -25,11 +25,10 @@ import { loadModelData } from "./models-data.ts";
 import { arg } from "./odds-shared.ts";
 import { decisionMarkets } from "./synthesis-market.ts";
 import { evaluateMode, FINAL } from "./synthesis-mode.ts";
-import { readRegistry, toModeRun, writeAll } from "./synthesis-write.ts";
+import { readRegistry, REGISTRY_PATH, toModeRun, writeAll } from "./synthesis-write.ts";
 
 const REPO = resolve(import.meta.dirname, "..", "..", "..");
 export const GATE_REPORT = "docs/benchmarks/vault-007-2026-11-19/run.json";
-export const REGISTRY_PATH = resolve(REPO, "docs/synthesis/registry.json");
 
 async function main(): Promise<void> {
   const dir = resolve(arg("data", "../.nflverse-cache"));

@@ -68,7 +68,12 @@ function methodsMd(m: ModeRun): string {
 export function reportMd(run: SynthesisRun): string {
   const answer = run.modes.map((m) => {
     const p = m.promotion[0];
-    return `- **${m.decision}**: ${m.gate.eligible.length ? `${String(m.gate.eligible.length)} eligible` : "no eligible model, so the synthesis is the market consensus"}. Shadow mode: ${p.result.recommend ? "recommended" : "not recommended"} (${p.result.reasons.join("; ")}). Production version \`${m.productionId}\`.`;
+    const none = m.gate.eligible.length === 0;
+    const diag = m.sets[0]?.vsMarket["shrunk stacking (nine admitted, gate off)"]?.logLoss ?? null;
+    return [
+      `- **${m.decision}**: ${none ? "no eligible model, so the synthesis is the market consensus" : `${String(m.gate.eligible.length)} eligible`}. Shadow mode: ${p.result.recommend ? "recommended" : "not recommended"} (${p.result.reasons.join("; ")}).${none ? " The rule is met only because the synthesis is the market: shadow mode would record the market under the engine's version and adds nothing yet." : ""} Production version \`${m.productionId}\`.`,
+      `  Diagnostic, not evidence: with the nine walk-forward candidates admitted (gate off), shrunk stacking's log loss minus the market's on ${m.sets[0]?.label ?? "the held-out fold"} is ${mci(diag)}.`,
+    ].join("\n");
   });
   return [
     `# Task 008 — synthesis engine evaluation (${run.runId})`,

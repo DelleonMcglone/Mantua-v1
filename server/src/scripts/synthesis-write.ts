@@ -6,7 +6,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { promotion } from "../lib/synthesis/promotion.ts";
 import { emptyRegistry, weightSwings, type Registry } from "../lib/synthesis/registry.ts";
 import { reportMd } from "../lib/synthesis/report-md.ts";
@@ -14,6 +14,15 @@ import type { ModeRun, SynthesisRun } from "../lib/synthesis/report-types.ts";
 import type { ModeResult } from "./synthesis-mode.ts";
 
 const STACKING = ["unregularized stacking", "shrunk stacking"] as const;
+
+/** The committed synthesis version registry. */
+export const REGISTRY_PATH = resolve(
+  import.meta.dirname,
+  "..",
+  "..",
+  "..",
+  "docs/synthesis/registry.json",
+);
 
 export function toModeRun(r: ModeResult, productionId: string): ModeRun {
   const folds = r.study.folds.map((x) => ({
