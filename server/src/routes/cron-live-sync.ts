@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { isolate } from "../lib/lifecycle/isolate.ts";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { recordMarketObservations } from "../lib/sports/market-observations.ts";
@@ -28,6 +29,8 @@ import { parseDates } from "./sports-slate.ts";
 import { espnFallback } from "../lib/sports/active-provider.ts";
 import { liveTickGate } from "../lib/sports/live-tick-gate.ts";
 
+/** Task 010 — the longest a live tick waits on shadow Elo. */
+const SHADOW_TIMEOUT_MS = 15_000;
 export const cronLiveSyncRouter = Router();
 
 const LEAGUES: readonly LeagueSlug[] = ["nfl"];
@@ -123,12 +126,20 @@ cronLiveSyncRouter.get(
         let legacyCheckpoints: unknown = null;
         if (!refresh.delayed && env.TEAM_STRENGTH_MODEL_ENABLED === "1" && league === "nfl") {
           const now = new Date();
-          const shadowRows = await recordShadowForecastRows(db, refresh.events, now).catch(
-            (err: unknown) => {
-              logger.warn({ league, err }, "live-sync: shadow forecasts failed");
-              return { error: err instanceof Error ? err.message : String(err) };
-            },
+          // Task 010 — a shadow model can fail or hang; isolate() turns either
+          // into a status within SHADOW_TIMEOUT_MS, so the production work
+          // below this tick never waits longer or sees the failure.
+          const shadowRun = await isolate(
+            "shadow-elo",
+            () => recordShadowForecastRows(db, refresh.events, now),
+            SHADOW_TIMEOUT_MS,
           );
+          if (shadowRun.status !== "ok")
+            logger.warn(
+              { league, status: shadowRun.status, error: shadowRun.error },
+              "live-sync: shadow forecasts failed",
+            );
+          const shadowRows = shadowRun.value ?? { error: shadowRun.error ?? shadowRun.status };
           shadowForecasts = Array.isArray(shadowRows) ? shadowRows.length : shadowRows;
           if (Array.isArray(shadowRows) && shadowRows.length > 0) {
             legacyCheckpoints = await recordLegacyCheckpoints(

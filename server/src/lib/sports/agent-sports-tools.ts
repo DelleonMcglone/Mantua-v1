@@ -29,6 +29,9 @@
  * are deliberately absent from agent-chat's MUTATING_TOOL_ACTIONS map).
  */
 
+import { serve } from "../lifecycle/serving.ts";
+import { servedAnalysis } from "../lifecycle/served-analysis.ts";
+import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
 import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
 import { and, desc, eq, gte, isNull, or } from "drizzle-orm";
@@ -192,6 +195,8 @@ export interface SportsToolsDb {
   /** Goal 4 — the deployed model version's scored track record on the
    *  ledger, for the edge gate. Optional: fakes and the reconstruction omit it. */
   calibrationStatus?(): Promise<CalibrationStatus | null>;
+  /** Task 010 — what the NFL win-probability slot serves (production model or market consensus). Optional: fakes omit it and get the committed initial state. */
+  productionSlot?(): Promise<Serving>;
   listLeagues(): Promise<LeagueRow[]>;
   listTeams(): Promise<TeamRow[]>;
   listPlayers(): Promise<PlayerRow[]>;
@@ -274,6 +279,10 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     updatedAt: teamRecords.updatedAt,
   };
   return {
+    async productionSlot() {
+      const { productionSlotReader } = await import("../lifecycle/slot-db.ts");
+      return productionSlotReader(db)();
+    },
     async calibrationStatus() {
       // Loaded late: agent-chat owns the model version and imports this module.
       const [
@@ -2108,7 +2117,7 @@ async function analyzeMarketInner(
         : { teamScore: event.awayScore, opponentScore: event.homeScore }
       : null;
 
-  const analysis = analyzeSide({
+  const estimated = analyzeSide({
     league: leagueSlugOf(catalog, event.leagueId),
     side,
     team,
@@ -2127,6 +2136,22 @@ async function analyzeMarketInner(
   // reference to compare against while no pool price exists.
   const homeBook = event.homeWinProbabilityBps ?? null;
   const bookBps = homeBook === null ? null : side === "home" ? homeBook : 10_000 - homeBook;
+  // Task 010 — the slot decides what is served: the deployed estimator while
+  // it is the production model, otherwise the market consensus (kill switch,
+  // demotion, no approved model). No shadow model's output reaches this path.
+  const production = serve(
+    leagueSlugOf(catalog, event.leagueId) === "nfl" && dbx.productionSlot
+      ? await dbx.productionSlot()
+      : INITIAL_SERVING,
+    estimated.probabilityBps,
+    bookBps ?? (price ? price.impliedProbabilityBps : null),
+  );
+  if (production.bps === null)
+    return {
+      status: "unavailable",
+      reason: `${production.statement} No market price is available for this game.`,
+    };
+  const analysis = servedAnalysis(estimated, production);
   // Reliability brief (2026-10-30): the clock (Goal 1) and the edge gate
   // (Goal 4) ride with every analysis so the narrative has no room to
   // invent a calendar or call a gap "value".
@@ -2195,6 +2220,12 @@ async function analyzeMarketInner(
   return {
     status: "ok",
     skill: "sports_intelligence",
+    production: {
+      source: production.source,
+      model: production.model,
+      version: production.version,
+      statement: production.statement,
+    },
     game: publicGame(catalog, event),
     side,
     team: team.name,

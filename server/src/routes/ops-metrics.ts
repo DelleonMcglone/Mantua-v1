@@ -1,4 +1,7 @@
 import { Router, type Request, type Response } from "express";
+import { slotAlerts } from "../lib/lifecycle/slot-alert.ts";
+import { productionSlotReader } from "../lib/lifecycle/slot-db.ts";
+import { SLOT, type Serving } from "../lib/lifecycle/slot-read.ts";
 import { sql } from "drizzle-orm";
 import { db, dbPoolSnapshot } from "../db/client.ts";
 import {
@@ -31,6 +34,8 @@ export interface OpsDeps {
   streamConnections: () => number;
   /** Resolves when the database answers `select 1`; rejects otherwise. */
   pingDatabase: () => Promise<void>;
+  /** Task 010 — what the NFL win-probability slot serves. Optional: tests omit it. */
+  productionSlot?: () => Promise<Serving>;
   now: () => number;
 }
 
@@ -44,8 +49,15 @@ export function defaultOpsDeps(): OpsDeps {
     pingDatabase: async () => {
       await db.execute(sql`select 1`);
     },
+    productionSlot: () => productionSlotReader(db)(),
     now: () => Date.now(),
   };
+}
+
+/** The platform alerts plus Task 010's slot alert. */
+async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
+  const slot = deps.productionSlot ? await deps.productionSlot().catch(() => null) : null;
+  return [...evaluateAlerts(input), ...(slot ? slotAlerts(slot, SLOT) : [])];
 }
 
 export async function buildAlertInput(deps: OpsDeps): Promise<AlertInput> {
@@ -76,7 +88,7 @@ export function createOpsMetricsRouter(overrides: Partial<OpsDeps> = {}): Router
 
   router.get("/api/ops/metrics", requireCronSecret, async (_req: Request, res: Response) => {
     const input = await buildAlertInput(deps);
-    const alerts: Alert[] = evaluateAlerts(input);
+    const alerts: Alert[] = await allAlerts(deps, input);
     res.setHeader("Cache-Control", "no-store");
     res.json({
       generatedAt: deps.now(),
@@ -97,7 +109,7 @@ export function createOpsMetricsRouter(overrides: Partial<OpsDeps> = {}): Router
 
   router.get("/api/ops/alerts", requireCronSecret, async (_req: Request, res: Response) => {
     const input = await buildAlertInput(deps);
-    const alerts = evaluateAlerts(input);
+    const alerts = await allAlerts(deps, input);
     res.setHeader("Cache-Control", "no-store");
     res.json({ generatedAt: deps.now(), count: alerts.length, alerts });
   });
