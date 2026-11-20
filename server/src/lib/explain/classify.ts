@@ -129,7 +129,11 @@ export function classify(i: ClassifyInput): Classification {
       evidence: {
         topShare: share,
         residual: g.residual.value,
-        rule: labels.length ? "no dominant source" : "no rule fired",
+        rule: !d
+          ? "no dominant source"
+          : d.source === "residual"
+            ? "residual dominates"
+            : "no rule fired",
       },
     });
   return { material: true, dominant, labels };
