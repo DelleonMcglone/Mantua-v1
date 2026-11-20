@@ -2458,3 +2458,65 @@ before, as a historical vault.
   Its targets are 1,385, 849 and 300 games per decision time. It starts
   when the owner sets `DATABASE_URL` and `ODDS_API_KEY`, applies
   migration 0040, and Actions minutes are available.
+
+## D-160 — The synthesis engine weights only models that pass the Task 007 gate; none does, so Mantua's consolidated probability is the market consensus; the engine runs in shadow (2026-11-20)
+
+**Context.** Task 008 (owner brief 2026-11-19). Combine the market with
+model signals, using weights learned only from out-of-sample forecasts,
+with the Task 007 verdicts as the gate.
+
+**What was done.**
+
+- **Pre-registration.** The combination form, the methods, the λ grid,
+  the method-choice rule, the evidence flag and the shadow-mode rule were
+  committed before any result (`ef1caff`), with failing tests next
+  (`314b8bc`).
+- **The engine.** `lib/synthesis/`: the gate, a market-anchored shrunk
+  stacking, the out-of-sample, vault and evaluation-window guard, the
+  bootstrap interval, the evidence flag, the registry, the refit schedule
+  and the Task 002 forecaster adapter.
+- **The evaluation.** Nested walk-forward folds 2023–2025 on Task 007's
+  development forecasts. The 2025 fold was never used for any choice.
+  2025 was also checked against the decision-time Odds API consensus.
+  Report: `docs/benchmarks/synthesis-008-2026-11-20/`.
+
+**Findings.**
+
+- **Gate.** All 14 candidates are "market is more reliable" at both
+  decision times. Nothing is eligible.
+- **Method choice** (nine walk-forward candidates admitted, gate off,
+  2023–2024 folds): the market alone has the lowest log loss at both
+  decision times, so the rule chooses "market only".
+  - Equal weights is worse beyond the interval: +0.0085 at kickoff −
+    24 h, +0.0072 at − 1 h.
+  - Unregularized stacking is worse by +0.006 to +0.010, and its weights
+    swing and flip sign from fold to fold.
+  - Shrunk stacking is within the interval of the market:
+    +0.0003 [−0.0043, 0.0048] and +0.0007 [−0.0038, 0.0052].
+- **Held out (2025).** Gate-off shrunk stacking is −0.0022 to −0.0024
+  log loss against the close (intervals include 0). Its weights are
+  small (|w| ≤ 0.07 at λ 30). The team-strength models get small
+  negative weights, so it leans away from them. The home, rest and
+  injury specialists get small positive ones.
+  - Its evidence flag fired on 22–43 games. At kickoff − 1 h the flagged
+    games' log loss was −0.019 [−0.034, −0.001] against the close.
+  - That is one diagnostic among many unadjusted comparisons, on a method
+    the pre-registered rule did not choose, for models the vault found
+    uninformative. It is not evidence.
+- **Production.** The synthesis equals the market:
+  - slope 1.01 [0.74, 1.36] on 2025 against the close;
+  - slope 1.01–1.02 against the decision-time consensus.
+  - The shadow-mode rule is met only for that reason.
+
+**Decision.**
+
+- **Production synthesis versions are "market only":**
+  `syn-d7f22b1bb39d` (kickoff − 24 h) and `syn-d59e79ed6c19` (− 1 h).
+  They serve 2026, and the evidence flag is never true.
+- **Shadow mode: yes, as a recording.** The hourly recorder writes model
+  `synthesis` under these versions, so the engine's live record starts
+  now. It adds no information beyond the market until a model passes the
+  gate.
+- **Refit once a year from August 1,** with the gate re-read. A model
+  enters only through a new Task 007-style verdict, never through the
+  gate-off diagnostics above.

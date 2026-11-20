@@ -20,6 +20,7 @@ import { prospectiveMd } from "../lib/evidence/prospective-md.ts";
 import { prospectiveLines } from "../lib/evidence/prospective.ts";
 import { arg } from "./odds-shared.ts";
 import { readFrozen } from "./vault-deps.ts";
+import { readRegistry, REGISTRY_PATH as SYNTHESIS_REGISTRY } from "./synthesis-write.ts";
 
 async function main(): Promise<void> {
   const groups = joinLive(await readForecasts(db), await readOutcomes(db), new Map());
@@ -47,6 +48,8 @@ async function main(): Promise<void> {
     close.set(g, await at(g, null));
   }
   const frozen = new Set(readFrozen().candidates.map((c) => `${c.name}@${c.version}`));
+  for (const id of Object.values(readRegistry(SYNTHESIS_REGISTRY).production))
+    frozen.add(`synthesis@${id}`);
   const lines = prospectiveLines(
     groups,
     (g) => decision.get(g) ?? new Map(),
