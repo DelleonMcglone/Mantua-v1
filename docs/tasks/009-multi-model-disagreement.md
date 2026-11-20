@@ -3,6 +3,14 @@
 Owner brief, 2026-11-20. Branch `009-multi-model-disagreement`, stacked on
 `008-synthesis-engine-weighting` (PR #244).
 
+**Status: done.** Decision D-161. The report is in
+`docs/benchmarks/explain-009-2026-11-20/report.md`, the hand check in
+`hand-check.md` beside it, and the slate in
+`docs/benchmarks/slate-009-2026-w11/`. The classification rules were
+revised twice after hand checks, as the brief allows (see "Revisions"
+below). The attribution, the thresholds, the track-record method and the
+advice rules are unchanged from the pre-registration.
+
 ## Description
 
 For any game and decision time, show the market, every model and the 008
@@ -133,17 +141,17 @@ The summary never recommends a trade.
 
 ## Success criteria
 
-- [ ] For any game and decision time, the comparison shows the market,
+- [x] For any game and decision time, the comparison shows the market,
       every model and the synthesis.
-- [ ] Every model's gap is broken into factor contributions that sum to
+- [x] Every model's gap is broken into factor contributions that sum to
       the gap, using one shared vocabulary.
-- [ ] Material disagreements are classified with evidence, and the
+- [x] Material disagreements are classified with evidence, and the
       hand-checked accuracy is reported.
-- [ ] Each classification carries an out-of-sample track record with
+- [x] Each classification carries an out-of-sample track record with
       intervals.
-- [ ] Plain-language summaries are fully traceable to the structured
+- [x] Plain-language summaries are fully traceable to the structured
       data, proven by tests.
-- [ ] A weekly slate view works for the current season.
+- [x] A weekly slate view works for the current season.
 
 ## Failure conditions
 
@@ -173,14 +181,92 @@ The summary never recommends a trade.
 
 ## Checklist
 
-- [ ] Task doc with pre-registered rules (this file)
-- [ ] Failing tests first: attribution sums, vocabulary mapping, each
+- [x] Task doc with pre-registered rules (this file)
+- [x] Failing tests first: attribution sums, vocabulary mapping, each
       classification rule, timing detection from snapshots, track record
       (out-of-sample only), summary faithfulness
-- [ ] Attribution for every model type; market-implied factor model
-- [ ] `compare()` and the weekly slate
-- [ ] Classifier with evidence; track record; structured explanation and
+- [x] Attribution for every model type; market-implied factor model
+- [x] `compare()` and the weekly slate
+- [x] Classifier with evidence; track record; structured explanation and
       summary
-- [ ] Validation: sums on every test game; 20-game hand check;
+- [x] Validation: sums on every test game; 20-game hand check;
       faithfulness tests
-- [ ] Architecture notes, decision, report
+- [x] Architecture notes, decision, report
+
+## Revisions after the hand checks
+
+The pre-registered classifier was right on 12 of 20 hand-checked cases
+(60%). Following the brief ("fix the rules if it's poor"), it was revised
+twice. Each revision was then measured on a fresh sample of games not used
+before. The attribution was never changed; only how its parts are grouped
+for classification and two mappings.
+
+1. **Team rating.**
+   - Team strength, efficiency and recent form are one "team rating"
+     source for classification, together with the market's price that no
+     shared input explains.
+   - A model with rating inputs but no rating terms on a game (the Task
+     003 estimator in week 1) is a missing input.
+   - Result: 17 of 24 on a fresh sample (71%). Four material gaps got no
+     label.
+2. **Home edge and missing inputs.**
+   - The market model's intercept is its home edge, with a neutral-site
+     column, and the independent models' intercepts are home field.
+     Before, a spurious −0.10 "other" gap showed in every game.
+   - A factor the model has no input for that the market prices at
+     ≥ 0.15 is a missing input even when it is not dominant.
+   - A material gap where no rule fires is "unexplained".
+   - Result: **18 of 20 on a fresh sample (90%, Wilson 95% 70–97%).**
+
+## Results
+
+- **Attribution.** Every model's gap equals its factor contributions plus
+  the residual. The worst error is 8.9e−16 log-odds over 43,862
+  (model, game) gaps. Every model's terms rebuild its own prediction to
+  within 2.2e−15. Model code was not changed, so the frozen versions and
+  the prospective record are untouched.
+- **Classification.** Material disagreements by label (sets A–C):
+  - structural: 22,449;
+  - input difference: 8,280;
+  - unexplained: 2,502;
+  - valuation difference: 1,600;
+  - information timing: 301.
+  - Timing can fire only where a forecast is older than as_of: set C,
+    2025's −24 h forecasts explained at −1 h.
+- **Track record** (out-of-sample, 28,212 labelled rows, 2,000
+  resamples).
+  - In every category with enough games, the model lost to the market:
+    - input difference: +0.079 to +0.088 log loss;
+    - structural: +0.043 to +0.053;
+    - valuation: +0.028 to +0.036;
+    - information timing: +0.050 [0.009, 0.095].
+  - The exceptions are set C's "unexplained" and "valuation" cells, which
+    show no clear difference.
+  - No category beat the market.
+  - Closing line value is within ±0.02 log-odds everywhere.
+  - 5,475 in-sample pairs (Task 003 versions on the seasons their weights
+    were chosen on) are left out and counted.
+- **Summaries.** All 855 summaries of 2025 cases and all 12 slate
+  summaries trace to their structured output (automated check). None
+  recommends a trade.
+  - **Advice.** "Defer to the market" 854, "wait for more information" 1.
+  - **Never "investigate further".** The 008 evidence flag is never on,
+    because no model passes the gate.
+- **Slate.** Week 11 of 2026 (12 games), explained as of the latest
+  capture, all "defer to the market".
+
+## Findings outside this task
+
+These are existing behaviours of frozen models. They were not changed,
+because changing them would reset the prospective record.
+
+- **The −1 h injury input looks ahead.** Task 004's inactives-time
+  injury load uses "took no snap in the game", which is only known after
+  kickoff (`adjust/injury-load.ts`). Its injury contributions at −1 h use
+  information the market cannot have had.
+- **Neutral sites get a home bonus.** The Task 003 estimator gives the
+  home team +250 bps at neutral sites too (`analyzeSide` does not read
+  `neutral`).
+- **No staleness signal.** Injury reports carry no availability or
+  staleness marker: a missing report and a clean report look the same. So
+  "unconfirmed input" covers only a listed starting QB.

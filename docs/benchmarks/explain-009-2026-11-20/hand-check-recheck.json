@@ -1,0 +1,2577 @@
+[
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_CAR_JAX",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.6341463,
+    "p": 0.5812414511366686,
+    "gap": -0.22217440725668602,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.11165116300167592,
+          "market": 0.3497745662935723,
+          "share": 0.8453041032743569
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8453041032743569
+    },
+    "factorDiffs": {
+      "team strength": -0.08876525529585957,
+      "injuries (non-QB)": -0.010978584702105477,
+      "rest and travel": -0.0028359475599908967,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.11165116300167592
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.26100931099771274
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 1.20639498700579,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_CIN_CLE",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.3263633,
+    "p": 0.4441853028443228,
+    "gap": 0.5004866306850753,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.4404137240320097,
+          "market": -0.7378917004186303,
+          "share": 0.5900130107727921
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.5900130107727921
+    },
+    "factorDiffs": {
+      "team strength": 0.4977380187763146,
+      "QB availability": 0.11815456182259541,
+      "injuries (non-QB)": 0.056941669598861475,
+      "rest and travel": -0.0018511054203090987,
+      "home field": 0.02976352829730672,
+      "efficiency": -0.4404137240320097
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.24015368164231576
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 1.6653345369377348e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -2.7804227201405673,
+      "qbAdjAtInactives": 0.9361018546310756,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_DAL_PHI",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.778672,
+    "p": 0.7312651236990035,
+    "gap": -0.25689336375498883,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.784830188741206,
+          "market": 1.0252430619654422,
+          "share": 0.7597893743981887
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.7597893743981887
+    },
+    "factorDiffs": {
+      "team strength": -0.6795164372321935,
+      "QB availability": -0.008356681824903438,
+      "rest and travel": -0.03788733700315591,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.784830188741206
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.3457266247332488
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.19665011365226753,
+      "qbAdjAtInactives": -2.304889367711075,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_01_LV_NE",
+    "model": "injury",
+    "y": 0,
+    "market": 0.5724756,
+    "p": 0.5171713349238548,
+    "gap": -0.22324638991025297,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.049816501266157304,
+          "market": 0.27246614021653814,
+          "share": 0.5518765918554048
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.5518765918554048
+    },
+    "factorDiffs": {
+      "team strength": -0.028155863447702552,
+      "QB availability": 0.13619804368520227,
+      "injuries (non-QB)": -0.08132851440331915,
+      "rest and travel": 0.012222468586758989,
+      "home field": 0.03194425370380044
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.2941267780349929
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -6.938893903907228e-17
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -0.23216886386378682,
+      "qbAdjAtInactives": -1.940215565037893,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_MIN_CHI",
+    "model": "team-stats-logistic",
+    "y": 0,
+    "market": 0.4782609,
+    "p": 0.3088376635972989,
+    "gap": -0.7185476925061304,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -1.1268608981177373,
+          "market": -0.2404545727720256,
+          "share": 0.8361039610872385
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8361039610872385
+    },
+    "factorDiffs": {
+      "team strength": 0.44381208446089954,
+      "injuries (non-QB)": 0.03596266810431214,
+      "rest and travel": -0.002948926210745433,
+      "home field": 0.038399080855115175,
+      "efficiency": -1.1268608981177373,
+      "other": 0.09644581009089932
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.20335751168887395
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 3.3632013531445932,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_NYG_WAS",
+    "model": "margin-rating",
+    "y": 1,
+    "market": 0.7011952,
+    "p": 0.77610284677859,
+    "gap": 0.3901024466659052,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.9933036319035694,
+          "market": 0.6197920298760041,
+          "share": 0.7723631282399873
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.7723631282399873
+    },
+    "factorDiffs": {
+      "team strength": 0.4272339137957142,
+      "QB availability": -0.001656505165516024,
+      "injuries (non-QB)": -0.04344658034794856,
+      "rest and travel": -0.0016436151939879708,
+      "home field": 0.01748705454909033,
+      "other": 0.04585049079670272
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.0537223117681489
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -6.661338147750939e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.03898101374322199,
+      "qbAdjAtInactives": -2.9594237215978954,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_TEN_DEN",
+    "model": "v_current",
+    "y": 1,
+    "market": 0.7820761,
+    "p": 0.525,
+    "gap": -1.1777226725547991,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "team rating",
+          "marketPrice": 1.1027956433797135
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8597065814576552
+    },
+    "factorDiffs": {
+      "team strength": -0.5536106355003562,
+      "QB availability": 0.05251775000916487,
+      "injuries (non-QB)": -0.005589634865230677,
+      "rest and travel": -0.03548154323034321,
+      "home field": -0.08637360108867644
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.5491850078793574
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -1.2358519475142256,
+      "qbAdjAtInactives": 1.0652355292661513,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_03_CIN_MIN",
+    "model": "elo",
+    "y": 1,
+    "market": 0.5934709,
+    "p": 0.514738952408794,
+    "gap": -0.31935977350246997,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "QB availability",
+          "marketPrice": 0.3861357370752303
+        }
+      }
+    ],
+    "dominant": {
+      "source": "QB availability",
+      "share": 0.7540936450904294
+    },
+    "factorDiffs": {
+      "team strength": -0.009934638689533759,
+      "QB availability": -0.3861357370752303,
+      "injuries (non-QB)": 0.029441302936857917,
+      "rest and travel": -0.02957053286408021,
+      "home field": 0.03194425370380044
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.04489557848571618
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.8449465006019636e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 3.1411411336593513,
+      "qbAdjAtInactives": 5.500714599266592,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_03_LV_WAS",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.5816228,
+    "p": 0.7323492950213513,
+    "gap": 0.6771360786517127,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "QB availability",
+          "marketPrice": -0.35598999803852827
+        }
+      }
+    ],
+    "dominant": {
+      "source": "QB availability",
+      "share": 0.4779965101105877
+    },
+    "factorDiffs": {
+      "team strength": -0.5037566233070472,
+      "QB availability": 0.35598999803852827,
+      "injuries (non-QB)": 0.03371888347290871,
+      "rest and travel": -0.03380915434462421,
+      "home field": 0.028957915802087758,
+      "efficiency": 0.7905404052759677
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.0054946537138914064
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -5.071272071929216,
+      "qbAdjAtInactives": -5.071272071929216,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_03_NYJ_TB",
+    "model": "margin-rating",
+    "y": 1,
+    "market": 0.7285667,
+    "p": 0.7720840699467094,
+    "gap": 0.23275386742939275,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.9947903261776209,
+          "market": 0.8056060276966034,
+          "share": 0.7101307386051721
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.7101307386051721
+    },
+    "factorDiffs": {
+      "team strength": 0.3778247748187801,
+      "QB availability": 0.01320392413562621,
+      "injuries (non-QB)": -0.009845650738514457,
+      "rest and travel": 0.0013420715052919526,
+      "home field": -0.006981266750731102,
+      "other": 0.04585049079670272
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.1886404763377626
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -0.31071581236812446,
+      "qbAdjAtInactives": 0.2624465342090866,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_04_JAX_SF",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.6141222,
+    "p": 0.6656209649256121,
+    "gap": 0.22377200959197047,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.4722246137632149,
+          "market": 0.18730697172259916,
+          "share": 0.6218163145808481
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.6218163145808481
+    },
+    "factorDiffs": {
+      "team strength": -0.20970787633628804,
+      "QB availability": -0.016751392087830996,
+      "injuries (non-QB)": 0.02630596557961601,
+      "rest and travel": -0.10046373423773695,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.4722246137632149
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.022400904613688877
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.39419511558868336,
+      "qbAdjAtInactives": 4.025576005457334,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [
+        {
+          "factor": "QB availability",
+          "note": "home starter listed Questionable"
+        }
+      ],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_04_LAC_NYG",
+    "model": "v_fix_structural_beta",
+    "y": 1,
+    "market": 0.2837676,
+    "p": 0.1996071619339828,
+    "gap": -0.46290230806217614,
+    "labels": [
+      {
+        "category": "valuation difference",
+        "evidence": {
+          "factor": "other",
+          "model": -0.26815137407316425,
+          "market": 0,
+          "share": 0.5645332279805925
+        }
+      }
+    ],
+    "dominant": {
+      "source": "other",
+      "share": 0.5645332279805925
+    },
+    "factorDiffs": {
+      "team strength": 0.06998920895468119,
+      "QB availability": -0.03007963530162336,
+      "injuries (non-QB)": -0.037104330475147045,
+      "rest and travel": 0.006047154998812407,
+      "home field": -0.07197099610967035,
+      "recent form": -0.22440386873914286,
+      "other": -0.26815137407316425
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.09277153268307792
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.7078364145749132,
+      "qbAdjAtInactives": -1.556082012504907,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_04_WAS_ATL",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.571116,
+    "p": 0.40062347429638595,
+    "gap": -0.6892738270599211,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": 0.11602124669271341,
+          "maxUp": 0.11602124669271341,
+          "maxDown": -0.007154747113076454,
+          "snapshots": 10
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.6190885597092088,
+          "market": -0.04709477711839605,
+          "share": 0.7638796842749275
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.7638796842749275
+    },
+    "factorDiffs": {
+      "team strength": 0.5642937918416981,
+      "QB availability": -0.09963665749821891,
+      "injuries (non-QB)": -0.04284410383712462,
+      "rest and travel": -0.004562811431071691,
+      "home field": 0.02976352829730672,
+      "efficiency": -0.6190885597092088
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.5171990147233021
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 1.1102230246251565e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 2.344657895501868,
+      "qbAdjAtInactives": -0.781552631833956,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": 0.17038460860096477,
+        "toLogit": 0.2864058552936782,
+        "net": 0.11602124669271341,
+        "maxUp": 0.11602124669271341,
+        "maxDown": -0.007154747113076454,
+        "fromMs": 1758992400000,
+        "toMs": 1759075200000,
+        "points": 10
+      }
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_05_HOU_BAL",
+    "model": "elo",
+    "y": 0,
+    "market": 0.4675325,
+    "p": 0.6396460666059293,
+    "gap": 0.703881303487909,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "QB availability",
+          "marketPrice": -0.46239070835707685
+        }
+      }
+    ],
+    "dominant": {
+      "source": "QB availability",
+      "share": 0.593797918424927
+    },
+    "factorDiffs": {
+      "team strength": 0.12736596787854101,
+      "QB availability": 0.46239070835707685,
+      "injuries (non-QB)": 0.07218706038186104,
+      "rest and travel": -0.03740957499950309,
+      "home field": 0.0325636613254876
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.04678348054444553
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -10.881015605882823,
+      "qbAdjAtInactives": -11.53873382804205,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_05_MIN_CLE",
+    "model": "margin-rating",
+    "y": 0,
+    "market": 0.3645964,
+    "p": 0.23558616664786136,
+    "gap": -0.6215631753920186,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "injuries (non-QB)",
+          "marketPrice": 0.1591654161180967
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -1.2228830653689895,
+          "market": -0.6877120044498721,
+          "share": 0.5994253263370241
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.5994253263370241
+    },
+    "factorDiffs": {
+      "team strength": -0.4836114345836009,
+      "QB availability": 0.08977136611101169,
+      "injuries (non-QB)": -0.1591654161180967,
+      "home field": -0.06284855526251859,
+      "other": 0.04585049079670272
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.05155962633551647
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -2.112507059421729,
+      "qbAdjAtInactives": -0.733741235383589,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": true,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_05_SF_LA",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.7878309,
+    "p": 0.5919100367071325,
+    "gap": -0.9400328647365718,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": 0.12991055608793345,
+          "maxUp": 0.12991055608793345,
+          "maxDown": 0,
+          "snapshots": 3
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.15564642200662665,
+          "market": 1.0219494854664373,
+          "share": 0.8473514852919191
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8473514852919191
+    },
+    "factorDiffs": {
+      "team strength": -0.3353471927107419,
+      "QB availability": -0.11230543700489833,
+      "injuries (non-QB)": 0.01140287107356603,
+      "rest and travel": -0.002590763642735523,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.15564642200662665
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.6866022927556953
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -1.1102230246251565e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 2.6427806411112247,
+      "qbAdjAtInactives": 2.6427806411112247,
+      "heavyInjury": false,
+      "shortRest": true,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": 1.1819893185982306,
+        "toLogit": 1.311899874686164,
+        "net": 0.12991055608793345,
+        "maxUp": 0.12991055608793345,
+        "maxDown": 0,
+        "fromMs": 1759364100000,
+        "toMs": 1759446900000,
+        "points": 3
+      }
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_06_ARI_IND",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.7863317,
+    "p": 0.6383040491389746,
+    "gap": -0.7349431093363493,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": 0.2582650983944581,
+          "maxUp": 0.3159752347590301,
+          "maxDown": -0.0027708851619596686,
+          "snapshots": 10
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.3517902037776425,
+          "market": 1.0206451797996816,
+          "share": 0.7633089054719291
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.7633089054719291
+    },
+    "factorDiffs": {
+      "team strength": -0.313555545522918,
+      "QB availability": -0.07881487930379198,
+      "injuries (non-QB)": -0.05793033325924237,
+      "rest and travel": 0.04089355095141757,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.3517902037776425
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.7070896342767636
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -1.1102230246251565e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 1.85467812432353,
+      "qbAdjAtInactives": 7.077533923563747,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [
+        {
+          "factor": "QB availability",
+          "note": "away starter listed Questionable"
+        }
+      ],
+      "marketMove": {
+        "fromLogit": 1.0446888026624994,
+        "toLogit": 1.3029539010569575,
+        "net": 0.2582650983944581,
+        "maxUp": 0.3159752347590301,
+        "maxDown": -0.0027708851619596686,
+        "fromMs": 1760202000000,
+        "toMs": 1760284800000,
+        "points": 10
+      }
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_09_BAL_MIA",
+    "model": "elo",
+    "y": 0,
+    "market": 0.2180937,
+    "p": 0.4350907583175409,
+    "gap": 1.0156996905199602,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "QB availability",
+          "marketPrice": -0.6100435170294765
+        }
+      }
+    ],
+    "dominant": {
+      "source": "QB availability",
+      "share": 0.5951698184914164
+    },
+    "factorDiffs": {
+      "team strength": -0.07756433938069718,
+      "QB availability": 0.6100435170294765,
+      "injuries (non-QB)": 0.05288222702346766,
+      "rest and travel": -0.004645494789151165,
+      "home field": 0.03194425370380044
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.403039526933064
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 5.551115123125783e-17
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 1.4049464462475376,
+      "qbAdjAtInactives": -8.690403291157166,
+      "heavyInjury": false,
+      "shortRest": true,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_09_NO_LA",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.88,
+    "p": 0.8006591962942978,
+    "gap": -0.6020107223169602,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "rest and travel",
+          "marketPrice": 0.2262618255187312
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 1.1741988544302804,
+          "market": 1.5769443403500591,
+          "share": 0.6088019441344904
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.6088019441344904
+    },
+    "factorDiffs": {
+      "team strength": -1.3964227187814617,
+      "injuries (non-QB)": -0.0027669391757569675,
+      "rest and travel": -0.2262618255187312,
+      "home field": 0.02976352829730672,
+      "efficiency": 1.1741988544302804
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.1805216215685974
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 1.0200020119111446,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_11_SF_ARI",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.3722828,
+    "p": 0.460733771466759,
+    "gap": 0.3650469605460591,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": -0.10013215490214317,
+          "maxUp": 0,
+          "maxDown": -0.11035060792415813,
+          "snapshots": 13
+        }
+      },
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "injuries (non-QB)",
+          "marketPrice": -0.2336072658525092
+        }
+      }
+    ],
+    "dominant": {
+      "source": "injuries (non-QB)",
+      "share": 0.54437501069142
+    },
+    "factorDiffs": {
+      "team strength": 0.1374352439027328,
+      "injuries (non-QB)": 0.2336072658525092,
+      "rest and travel": -0.032041168419974016,
+      "home field": 0.02976352829730672,
+      "efficiency": -0.373609593460143
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.36989168437362724
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 1.6653345369377348e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": -3.032093660038506,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": -0.422303811161093,
+        "toLogit": -0.5224359660632362,
+        "net": -0.10013215490214317,
+        "maxUp": 0,
+        "maxDown": -0.11035060792415813,
+        "fromMs": 1763240700000,
+        "toMs": 1763323500000,
+        "points": 13
+      }
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_01_MIA_IND",
+    "model": "qb",
+    "y": 1,
+    "market": 0.5130073,
+    "p": 0.459894589231258,
+    "gap": -0.212807958109117,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.16986695879374553,
+          "market": 0.04812691291861952,
+          "share": 0.7878448006383851
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.7878448006383851
+    },
+    "factorDiffs": {
+      "team strength": -0.058950848081251936,
+      "QB availability": -0.021772029695644957,
+      "rest and travel": -0.004986310404907885,
+      "home field": 0.03194425370380044
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.1590430236311131
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 3.885780586188048e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -1.7638716266700363,
+      "qbAdjAtInactives": -2.6802817497851503,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_PIT_NYJ",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.420699,
+    "p": 0.5439022113719639,
+    "gap": 0.49596682764026234,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.040158351022173265,
+          "market": -0.46493055214450335,
+          "share": 0.8475878901041214
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8475878901041214
+    },
+    "factorDiffs": {
+      "team strength": 0.21982806836957225,
+      "injuries (non-QB)": 0.04402476677843457,
+      "rest and travel": -0.0025936685578091456,
+      "home field": 0.02976352829730672,
+      "efficiency": -0.040158351022173265
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.2451024837749311
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 5.551115123125783e-17
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": -1.6895478925214966,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_01_SF_SEA",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.4782609,
+    "p": 0.5387135313233049,
+    "gap": 0.2421759457564865,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "QB availability",
+          "marketPrice": 0.18875661158078869
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.06105589720641227,
+          "market": -0.41898998865192494,
+          "share": 0.5669068272746542
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.5669068272746542
+    },
+    "factorDiffs": {
+      "team strength": -0.17850572150524938,
+      "QB availability": -0.18875661158078869,
+      "injuries (non-QB)": 0.04908075782347783,
+      "rest and travel": -0.00584582022902176,
+      "home field": 0.02976352829730672,
+      "efficiency": -0.06105589720641227
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.5974957101571743
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 4.441835874301452,
+      "qbAdjAtInactives": -1.5173593071954128,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_02_SF_NO",
+    "model": "margin-rating",
+    "y": 0,
+    "market": 0.4009077,
+    "p": 0.4897280084396776,
+    "gap": 0.3605907019768968,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "QB availability",
+          "marketPrice": 0.1883435064002134
+        }
+      },
+      {
+        "category": "unexplained",
+        "evidence": {
+          "topShare": 0.3936724091739487,
+          "residual": 0.269785416174448,
+          "rule": "no dominant source"
+        }
+      }
+    ],
+    "dominant": null,
+    "factorDiffs": {
+      "team strength": 0.020460478032204243,
+      "QB availability": -0.1883435064002134,
+      "injuries (non-QB)": 0.11271810130875379,
+      "rest and travel": 0.03764910503562145,
+      "home field": 0.062470617029380004,
+      "other": 0.04585049079670272
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.26978541617444834
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -3.191891195797325e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 4.432114649727796,
+      "qbAdjAtInactives": 3.6631482479755135,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_04_NYJ_MIA",
+    "model": "team-stats-logistic",
+    "y": 1,
+    "market": 0.5778803,
+    "p": 0.49991647442251014,
+    "gap": -0.3144119330087774,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.18701735866836755,
+          "market": 0.007356442557360883,
+          "share": 0.4968527240211937
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.4968527240211937
+    },
+    "factorDiffs": {
+      "team strength": 0.011652741093861845,
+      "QB availability": -0.02520475877817171,
+      "injuries (non-QB)": -0.056941669598861475,
+      "rest and travel": -0.03811790011565703,
+      "home field": 0.038399080855115175,
+      "efficiency": -0.18701735866836755,
+      "other": -0.03817288414547415
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.019009183651222727
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.4801124695605914e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.5931204253265592,
+      "qbAdjAtInactives": 0.06499292363352813,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_06_CIN_GB",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.8878073,
+    "p": 0.8196955575502269,
+    "gap": -0.5542505554324797,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "rest and travel",
+          "marketPrice": 0.18884540642972414
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 1.2980656429799804,
+          "market": 1.6590587614702486,
+          "share": 0.48458877161969033
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.48458877161969033
+    },
+    "factorDiffs": {
+      "team strength": -0.6633571190652517,
+      "QB availability": -0.09976042494065566,
+      "injuries (non-QB)": 0.0655848661308616,
+      "rest and travel": -0.18884540642972414,
+      "home field": 0.02976352829730672,
+      "efficiency": 1.2980656429799804
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.9957016424049967
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 2.3475704009833027,
+      "qbAdjAtInactives": 1.2756005013970595,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_08_CHI_BAL",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.5534337,
+    "p": 0.6527730057729493,
+    "gap": 0.41669663898926923,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "QB availability",
+          "marketPrice": -0.26204932130760816
+        }
+      },
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "rest and travel",
+          "marketPrice": 0.1904039908921054
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.4150301352874354,
+          "market": 0.018628036448768245,
+          "share": 0.4130336169728108
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.4130336169728108
+    },
+    "factorDiffs": {
+      "team strength": 0.12034830022180155,
+      "QB availability": 0.26204932130760816,
+      "injuries (non-QB)": -0.08111431856220763,
+      "rest and travel": -0.1904039908921054,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.4150301352874354
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.1389763366705698
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -6.16656585680599,
+      "qbAdjAtInactives": -4.904174910688162,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_08_MIA_ATL",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.7723292,
+    "p": 0.6098738393947396,
+    "gap": -0.7747282184977398,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.23056135162575622,
+          "market": 1.1171464894989422,
+          "share": 0.8792938928581723
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8792938928581723
+    },
+    "factorDiffs": {
+      "team strength": -0.5552547266924069,
+      "QB availability": 0.010649530596587044,
+      "injuries (non-QB)": 0.07636891149809044,
+      "rest and travel": -0.004925051016538305,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.23056135162575622
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.5618917628065352
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -0.250605616684029,
+      "qbAdjAtInactives": -0.8019379733888929,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [
+        {
+          "factor": "QB availability",
+          "note": "home starter listed Questionable"
+        }
+      ],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_09_MIN_DET",
+    "model": "v_fix_structural",
+    "y": 0,
+    "market": 0.8010864,
+    "p": 0.7114,
+    "gap": -0.4909050336545191,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "QB availability",
+          "marketPrice": 0.2855500362398718
+        }
+      }
+    ],
+    "dominant": {
+      "source": "QB availability",
+      "share": 0.46348339167311825
+    },
+    "factorDiffs": {
+      "team strength": -0.07302595210232232,
+      "QB availability": -0.2855500362398718,
+      "injuries (non-QB)": 0.0625952378172714,
+      "rest and travel": -0.1365272952733665,
+      "home field": -0.0795138486632839,
+      "recent form": 0.10756261860406233
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.08644575779700858
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 4.067816320403787,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_10_DET_WAS",
+    "model": "margin-rating",
+    "y": 0,
+    "market": 0.2173913,
+    "p": 0.31792022587819235,
+    "gap": 0.5175877384523986,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "QB availability",
+          "marketPrice": -0.3336242143113179
+        }
+      }
+    ],
+    "dominant": {
+      "source": "QB availability",
+      "share": 0.47761928434458834
+    },
+    "factorDiffs": {
+      "team strength": -0.25688365160659166,
+      "QB availability": 0.3336242143113179,
+      "injuries (non-QB)": -0.08848775206102669,
+      "rest and travel": -0.001975857678612529,
+      "home field": 0.08295197360857681,
+      "other": 0.04598291606291081
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.4023758958158241
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -4.752659259750332,
+      "qbAdjAtInactives": -4.752659259750332,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_10_JAX_HOU",
+    "model": "v_fix_structural_isotonic",
+    "y": 1,
+    "market": 0.4956702,
+    "p": 0.5864197530864198,
+    "gap": 0.366503905143658,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input (secondary)",
+          "source": "QB availability",
+          "marketPrice": -0.19879139729338202
+        }
+      },
+      {
+        "category": "unexplained",
+        "evidence": {
+          "topShare": 0.34737447065153176,
+          "residual": 0.3343833049846225,
+          "rule": "no dominant source"
+        }
+      }
+    ],
+    "dominant": null,
+    "factorDiffs": {
+      "team strength": -0.25158305776148887,
+      "QB availability": 0.19879139729338202,
+      "injuries (non-QB)": -0.01932043647221908,
+      "rest and travel": -0.033841317981158595,
+      "home field": -0.08574632860081796,
+      "other": 0.223820343681338
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.3343833049846227
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -4.677975264576782,
+      "qbAdjAtInactives": -4.677975264576782,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_12_ATL_NO",
+    "model": "v_fix_structural",
+    "y": 0,
+    "market": 0.5489257,
+    "p": 0.45300000000000007,
+    "gap": -0.38488770136848627,
+    "labels": [
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "missing input",
+          "source": "rest and travel",
+          "marketPrice": 0.18891751720684805
+        }
+      }
+    ],
+    "dominant": {
+      "source": "rest and travel",
+      "share": 0.48596588757112846
+    },
+    "factorDiffs": {
+      "team strength": -0.1041636531201248,
+      "QB availability": 0.001929378011975775,
+      "injuries (non-QB)": -0.08074877829756143,
+      "rest and travel": -0.18891751720684805,
+      "home field": -0.08575592306566493,
+      "recent form": 0.05033065267512237
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.022438139634614662
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 1.3877787807814457e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -0.045402279670688106,
+      "qbAdjAtInactives": 1.6502492154769248,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_12_CLE_LV",
+    "model": "v_fix_structural_isotonic",
+    "y": 0,
+    "market": 0.6092362,
+    "p": 0.4461538461538462,
+    "gap": -0.6603258645416317,
+    "labels": [
+      {
+        "category": "unexplained",
+        "evidence": {
+          "topShare": 0.3423702089552101,
+          "residual": -0.12417828969003303,
+          "rule": "no dominant source"
+        }
+      }
+    ],
+    "dominant": null,
+    "factorDiffs": {
+      "team strength": -0.10189761453161515,
+      "QB availability": -0.010097177258041705,
+      "injuries (non-QB)": -0.059611397716663996,
+      "rest and travel": -0.07694819325953095,
+      "home field": -0.0869703999956601,
+      "other": -0.2006227920900867
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.12417828969003303
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -3.410967841878782,
+      "qbAdjAtInactives": 0.14383980818608227,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "mid (wk 7–12)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_13_CIN_BAL",
+    "model": "margin-rating",
+    "y": 0,
+    "market": 0.747191,
+    "p": 0.7997924830997863,
+    "gap": 0.3013113057939043,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 1.0612564986778859,
+          "market": 0.8620929359819871,
+          "share": 0.535984621122749
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.535984621122749
+    },
+    "factorDiffs": {
+      "team strength": 0.007016004106020768,
+      "injuries (non-QB)": -0.03162832785786275,
+      "rest and travel": -0.003508255483887807,
+      "home field": 0.09143383564305324,
+      "other": 0.04585049079670272
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.19214755858987798
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": -6.197078201512927,
+      "heavyInjury": false,
+      "shortRest": true,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_13_HOU_IND",
+    "model": "v_current",
+    "y": 0,
+    "market": 0.6031254,
+    "p": 0.5526,
+    "gap": -0.20732341009974656,
+    "labels": [
+      {
+        "category": "unexplained",
+        "evidence": {
+          "topShare": 0.382385552377529,
+          "residual": -0.16389555402246292,
+          "rule": "no dominant source"
+        }
+      }
+    ],
+    "dominant": null,
+    "factorDiffs": {
+      "team strength": 0.17884368076040688,
+      "QB availability": -0.039182168770601204,
+      "injuries (non-QB)": 0.00866088694714313,
+      "rest and travel": -0.005113451228582928,
+      "home field": -0.08590107277050989,
+      "recent form": -0.10073573101513963
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.1638955540224627
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.922037969534647,
+      "qbAdjAtInactives": -2.7661139086039404,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": 0.5195507045084417,
+        "toLogit": 0.4185047735330334,
+        "net": -0.10104593097540826,
+        "maxUp": 0,
+        "maxDown": -0.12853286253133944,
+        "fromMs": 1764439200000,
+        "toMs": 1764522000000,
+        "points": 8
+      }
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_15_LV_PHI",
+    "model": "v_fix_structural_beta",
+    "y": 1,
+    "market": 0.8579439,
+    "p": 0.7668404222296484,
+    "gap": -0.6077610397441826,
+    "labels": [
+      {
+        "category": "valuation difference",
+        "evidence": {
+          "factor": "other",
+          "model": -0.46469926952736085,
+          "market": 0,
+          "share": 0.6432843433785623
+        }
+      }
+    ],
+    "dominant": {
+      "source": "other",
+      "share": 0.6432843433785623
+    },
+    "factorDiffs": {
+      "team strength": -0.2798683821197194,
+      "QB availability": -0.007096979794493774,
+      "injuries (non-QB)": 0.0392965909663886,
+      "rest and travel": 0.018015629440831127,
+      "home field": -0.05841292159641853,
+      "recent form": 0.12804413804924053,
+      "other": -0.46469926952736085
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.01696015483734925
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0.16700670342814847,
+      "qbAdjAtInactives": 1.6863256901708252,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 24 h",
+    "gameId": "2025_15_NYJ_JAX",
+    "model": "v_fix_structural_beta",
+    "y": 1,
+    "market": 0.8686409,
+    "p": 0.7639929129214296,
+    "gap": -0.7142983337051183,
+    "labels": [
+      {
+        "category": "valuation difference",
+        "evidence": {
+          "factor": "other",
+          "model": -0.4453386358421849,
+          "market": 0,
+          "share": 0.5955249325727455
+        }
+      }
+    ],
+    "dominant": {
+      "source": "other",
+      "share": 0.5955249325727455
+    },
+    "factorDiffs": {
+      "team strength": 0.15559025423867712,
+      "QB availability": 0.016755107749566893,
+      "injuries (non-QB)": -0.031324549022078305,
+      "rest and travel": -0.006965452874123691,
+      "home field": -0.05972407029435295,
+      "recent form": 0.12673298935130609,
+      "other": -0.4453386358421849
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.47002397701192855
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -0.39428255284164665,
+      "qbAdjAtInactives": 4.372896266030916,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_17_BAL_GB",
+    "model": "efficiency",
+    "y": 0,
+    "market": 0.5567089,
+    "p": 0.6308702220220572,
+    "gap": 0.3081360697371084,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": -0.3238871409107663,
+          "maxUp": 0,
+          "maxDown": -0.3238871409107663,
+          "snapshots": 8
+        }
+      },
+      {
+        "category": "input difference",
+        "evidence": {
+          "rule": "unconfirmed input",
+          "factor": "QB availability",
+          "note": "away starter listed Doubtful",
+          "diff": -0.14220861999831289
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.3197312990704831,
+          "market": -0.09285260667934031,
+          "share": 0.6090765737102084
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.6090765737102084
+    },
+    "factorDiffs": {
+      "team strength": -0.4971310158319066,
+      "QB availability": -0.14220861999831289,
+      "injuries (non-QB)": 0.05041685311410041,
+      "rest and travel": -0.04241959742580938,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.3197312990704831
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.5899836225112469
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 1.1102230246251565e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 3.3464647656755195,
+      "qbAdjAtInactives": 5.056178525455796,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [
+        {
+          "factor": "QB availability",
+          "note": "away starter listed Doubtful"
+        }
+      ],
+      "marketMove": {
+        "fromLogit": 0.5517029581871069,
+        "toLogit": 0.22781581727634062,
+        "net": -0.3238871409107663,
+        "maxUp": 0,
+        "maxDown": -0.3238871409107663,
+        "fromMs": 1766797200000,
+        "toMs": 1766880000000,
+        "points": 8
+      }
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_18_GB_MIN",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.8311119,
+    "p": 0.3044355271642708,
+    "gap": -2.4197924531551642,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": 0.2901211795542553,
+          "maxUp": 0.2901211795542553,
+          "maxDown": 0,
+          "snapshots": 10
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -1.0424849637089775,
+          "market": 1.5107605008995635,
+          "share": 0.9353307714453014
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.9353307714453014
+    },
+    "factorDiffs": {
+      "team strength": 0.23464519956647262,
+      "QB availability": 0.0740280876996543,
+      "injuries (non-QB)": 0.0512012119484833,
+      "rest and travel": -0.021539816492067612,
+      "home field": 0.02976352829730672,
+      "efficiency": -1.0424849637089775
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -1.7454057004660362
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": -1.742034956531956,
+      "qbAdjAtInactives": 11.526262864861653,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [
+        {
+          "factor": "QB availability",
+          "note": "away starter listed Questionable"
+        }
+      ],
+      "marketMove": {
+        "fromLogit": 1.3034068978348972,
+        "toLogit": 1.5935280773891525,
+        "net": 0.2901211795542553,
+        "maxUp": 0.2901211795542553,
+        "maxDown": 0,
+        "fromMs": 1767463200000,
+        "toMs": 1767546000000,
+        "points": 10
+      }
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_18_KC_LV",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.3452116,
+    "p": 0.20281092175402426,
+    "gap": -0.7286631953775107,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": 0.17098741274172446,
+          "maxUp": 0.17098741274172446,
+          "maxDown": 0,
+          "snapshots": 10
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -1.5850383509749353,
+          "market": -0.9536615413053784,
+          "share": 0.8010462043774257
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.8010462043774257
+    },
+    "factorDiffs": {
+      "team strength": 1.3811793872290403,
+      "QB availability": -0.09071039043773557,
+      "injuries (non-QB)": -0.001919241504081258,
+      "rest and travel": -0.03442028206344361,
+      "home field": 0.02976352829730672,
+      "efficiency": -1.5850383509749353
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.42751784592366193
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.220446049250313e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 2.1346042559456166,
+      "qbAdjAtInactives": 2.1346042559456166,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": -0.8111419803961836,
+        "toLogit": -0.6401545676544591,
+        "net": 0.17098741274172446,
+        "maxUp": 0.17098741274172446,
+        "maxDown": 0,
+        "fromMs": 1767475500000,
+        "toMs": 1767558300000,
+        "points": 10
+      }
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_18_LAC_DEN",
+    "model": "efficiency",
+    "y": 1,
+    "market": 0.8869565,
+    "p": 0.6257256921583515,
+    "gap": -1.5461001273826287,
+    "labels": [
+      {
+        "category": "information timing",
+        "evidence": {
+          "net": 0.14043060675214902,
+          "maxUp": 0.14043060675214902,
+          "maxDown": 0,
+          "snapshots": 10
+        }
+      },
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.2977025236796621,
+          "market": 1.7564350058080254,
+          "share": 0.9085125717135586
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.9085125717135586
+    },
+    "factorDiffs": {
+      "team strength": -0.376481694859858,
+      "injuries (non-QB)": -0.06378369859856634,
+      "rest and travel": -0.05334747495300582,
+      "home field": 0.02976352829730672,
+      "efficiency": 0.2977025236796621
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -1.3799533109481674
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": true,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 6.591096054367689,
+      "heavyInjury": true,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": 1.9195926322531076,
+        "toLogit": 2.0600232390052566,
+        "net": 0.14043060675214902,
+        "maxUp": 0.14043060675214902,
+        "maxDown": 0,
+        "fromMs": 1767475500000,
+        "toMs": 1767558300000,
+        "points": 10
+      }
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_02_PHI_KC",
+    "model": "v_fix_structural",
+    "y": 0,
+    "market": 0.4777913,
+    "p": 0.4222,
+    "gap": -0.22485536247876325,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": -0.41504286207278107,
+          "market": -0.30160519255939516,
+          "share": 0.5044917242038179
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.5044917242038179
+    },
+    "factorDiffs": {
+      "team strength": 0.07059650787625871,
+      "injuries (non-QB)": -0.00041538141651977466,
+      "rest and travel": -0.02583946135806502,
+      "home field": -0.0851628501907927,
+      "recent form": -0.10102111279518901
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.08301306459445562
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 1.6653345369377348e-16
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": false,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 0,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "early (wk 1–6)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": -0.08761881154458558,
+        "toLogit": -0.08889329013915132,
+        "net": -0.0012744785945657394,
+        "maxUp": 0.0006075565246523584,
+        "maxDown": -0.0031137828670421974,
+        "fromMs": 1757795100000,
+        "toMs": 1757877900000,
+        "points": 9
+      }
+    }
+  },
+  {
+    "set": "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025",
+    "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+    "gameId": "2025_13_GB_DET",
+    "model": "v_fix_structural",
+    "y": 0,
+    "market": 0.5899247,
+    "p": 0.535,
+    "gap": -0.2234247589556623,
+    "labels": [
+      {
+        "category": "structural",
+        "evidence": {
+          "model": 0.040034364085027134,
+          "market": 0.14777247125743506,
+          "share": 0.48221203270398555
+        }
+      }
+    ],
+    "dominant": {
+      "source": "team rating",
+      "share": 0.48221203270398555
+    },
+    "factorDiffs": {
+      "team strength": 0.023599486192283373,
+      "rest and travel": -0.02942456936121849,
+      "home field": -0.08626208242203587
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": -0.1313375933646913
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": -2.7755575615628914e-17
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": false,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 0,
+      "heavyInjury": true,
+      "shortRest": true,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": {
+        "fromLogit": 0.30274247353903283,
+        "toLogit": 0.3636541002643126,
+        "net": 0.06091162672527978,
+        "maxUp": 0.07836921215279247,
+        "maxDown": 0,
+        "fromMs": 1764180000000,
+        "toMs": 1764262800000,
+        "points": 6
+      }
+    }
+  },
+  {
+    "set": "B: decision-time consensus, 2025",
+    "decision": "kickoff − 1 h",
+    "gameId": "2025_16_JAX_DEN",
+    "model": "v_current",
+    "y": 0,
+    "market": 0.6211096,
+    "p": 0.5705,
+    "gap": -0.21036914681303986,
+    "labels": [
+      {
+        "category": "valuation difference",
+        "evidence": {
+          "factor": "home field",
+          "model": 0.10073499738960547,
+          "market": 0.18707646726734622,
+          "share": 0.41042838831530015
+        }
+      }
+    ],
+    "dominant": {
+      "source": "home field",
+      "share": 0.41042838831530015
+    },
+    "factorDiffs": {
+      "team strength": -0.3523529081110722,
+      "rest and travel": -0.06041658635029048,
+      "home field": -0.08634146987774076
+    },
+    "residual": [
+      {
+        "name": "market price no shared input explains",
+        "value": 0.2887418175260635
+      },
+      {
+        "name": "model log-odds not reconstructed by its terms",
+        "value": 0
+      }
+    ],
+    "facts": {
+      "qbChangeAtKickoff": false,
+      "qbAdjAtReport": 0,
+      "qbAdjAtInactives": 0,
+      "heavyInjury": false,
+      "shortRest": false,
+      "neutral": false,
+      "stage": "late (wk 13+)",
+      "unconfirmed": [],
+      "marketMove": null
+    }
+  }
+]

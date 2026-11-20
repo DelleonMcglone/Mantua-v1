@@ -1,0 +1,5890 @@
+{
+  "schema": "explain-run/1",
+  "runId": "explain-009-2026-11-20",
+  "createdAt": "2026-11-20T18:09:24.679Z",
+  "version": "exp-991bfffc2de7",
+  "synthesis": {
+    "kickoff − 24 h": "syn-d7f22b1bb39d",
+    "kickoff − 1 h": "syn-d59e79ed6c19"
+  },
+  "opts": {
+    "seed": 20261120,
+    "resamples": 2000,
+    "minGames": 30
+  },
+  "snapshots": "Odds API consensus (median, proportional no-vig): 285 of 285 games, 18581 snapshots",
+  "checks": [
+    {
+      "model": "elo",
+      "gaps": 3133,
+      "maxSumError": 7.771561172376096e-16,
+      "maxReconstruction": 8.881784197001252e-16
+    },
+    {
+      "model": "qb",
+      "gaps": 3133,
+      "maxSumError": 7.771561172376096e-16,
+      "maxReconstruction": 1.3322676295501878e-15
+    },
+    {
+      "model": "injury",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 1.7763568394002505e-15
+    },
+    {
+      "model": "rest",
+      "gaps": 3133,
+      "maxSumError": 7.771561172376096e-16,
+      "maxReconstruction": 1.3322676295501878e-15
+    },
+    {
+      "model": "home",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 1.7763568394002505e-15
+    },
+    {
+      "model": "v_adjustments",
+      "gaps": 3133,
+      "maxSumError": 5.551115123125783e-16,
+      "maxReconstruction": 1.7763568394002505e-15
+    },
+    {
+      "model": "margin-rating",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 1.3322676295501878e-15
+    },
+    {
+      "model": "efficiency",
+      "gaps": 3133,
+      "maxSumError": 5.551115123125783e-16,
+      "maxReconstruction": 1.1102230246251565e-15
+    },
+    {
+      "model": "team-stats-logistic",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 2.220446049250313e-15
+    },
+    {
+      "model": "v_current",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 4.440892098500626e-16
+    },
+    {
+      "model": "v_fix_structural",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 6.661338147750939e-16
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 6.661338147750939e-16
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "gaps": 3133,
+      "maxSumError": 6.661338147750939e-16,
+      "maxReconstruction": 6.661338147750939e-16
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "gaps": 3133,
+      "maxSumError": 1.7763568394002505e-15,
+      "maxReconstruction": 8.881784197001252e-16
+    }
+  ],
+  "labels": {
+    "A: closing line, 2021–2024": {
+      "(model, game) pairs": 31892,
+      "material": 21451,
+      "structural": 12647,
+      "unexplained": 5876,
+      "valuation difference": 1888,
+      "input difference": 1254
+    },
+    "B: decision-time consensus, 2025": {
+      "(model, game) pairs": 7980,
+      "material": 4990,
+      "structural": 3412,
+      "valuation difference": 372,
+      "input difference": 346,
+      "unexplained": 864
+    },
+    "C: kickoff − 24 h forecasts at kickoff − 1 h, 2025": {
+      "(model, game) pairs": 3990,
+      "material": 2513,
+      "structural": 1784,
+      "valuation difference": 195,
+      "input difference": 134,
+      "unexplained": 414,
+      "information timing": 301
+    }
+  },
+  "inSampleLeftOut": 5475,
+  "recordRows": 23843,
+  "cells": [
+    {
+      "decision": "kickoff − 24 h",
+      "category": "structural",
+      "dominant": "team rating",
+      "n": 6686,
+      "lossDiff": {
+        "mean": 0.05517257476676702,
+        "lo": 0.04793334071627229,
+        "hi": 0.062193829129392475
+      },
+      "clvN": 1610,
+      "clv": {
+        "mean": 0.008269950427456178,
+        "lo": 0.0026460839322317367,
+        "hi": 0.014125324942601424
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "structural",
+      "dominant": "any",
+      "n": 6686,
+      "lossDiff": {
+        "mean": 0.05517257476676702,
+        "lo": 0.04793334071627229,
+        "hi": 0.062193829129392475
+      },
+      "clvN": 1610,
+      "clv": {
+        "mean": 0.008269950427456178,
+        "lo": 0.0026460839322317367,
+        "hi": 0.014125324942601424
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "unexplained",
+      "dominant": "residual",
+      "n": 2673,
+      "lossDiff": {
+        "mean": 0.03970632149872213,
+        "lo": 0.0330886884047043,
+        "hi": 0.04699533815083399
+      },
+      "clvN": 393,
+      "clv": {
+        "mean": -0.008298086054393741,
+        "lo": -0.015696102767930018,
+        "hi": 0.00006696603927531696
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "unexplained",
+      "dominant": "any",
+      "n": 2673,
+      "lossDiff": {
+        "mean": 0.03970632149872213,
+        "lo": 0.0330886884047043,
+        "hi": 0.04699533815083399
+      },
+      "clvN": 393,
+      "clv": {
+        "mean": -0.008298086054393741,
+        "lo": -0.015696102767930018,
+        "hi": 0.00006696603927531696
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "valuation difference",
+      "dominant": "home field",
+      "n": 446,
+      "lossDiff": {
+        "mean": 0.017310937458132555,
+        "lo": -0.000044054687388685606,
+        "hi": 0.034126287180530124
+      },
+      "clvN": 22,
+      "clv": {
+        "mean": 0.022215171705733342,
+        "lo": 0.0040201668476134746,
+        "hi": 0.04122093320699159
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "valuation difference",
+      "dominant": "any",
+      "n": 975,
+      "lossDiff": {
+        "mean": 0.019699231980605202,
+        "lo": 0.0031492004083960748,
+        "hi": 0.03822728033266655
+      },
+      "clvN": 189,
+      "clv": {
+        "mean": -0.01287590175743336,
+        "lo": -0.02545252277753634,
+        "hi": 0.00013638131197514378
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "other",
+      "n": 8,
+      "lossDiff": {
+        "mean": -0.01211920243598659,
+        "lo": -0.200930753198915,
+        "hi": 0.1263359750877109
+      },
+      "clvN": 0,
+      "clv": null,
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "any",
+      "n": 379,
+      "lossDiff": {
+        "mean": 0.09187275490155838,
+        "lo": 0.05626876079822917,
+        "hi": 0.12516840387002456
+      },
+      "clvN": 82,
+      "clv": {
+        "mean": -0.026240086754895493,
+        "lo": -0.039711897826531534,
+        "hi": -0.012170255341249527
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "valuation difference",
+      "dominant": "other",
+      "n": 521,
+      "lossDiff": {
+        "mean": 0.02068798896810102,
+        "lo": -0.005783192011610043,
+        "hi": 0.05281297115360189
+      },
+      "clvN": 166,
+      "clv": {
+        "mean": -0.01730956308895576,
+        "lo": -0.03206131842676129,
+        "hi": -0.0031586825594134135
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "QB availability",
+      "n": 37,
+      "lossDiff": {
+        "mean": 0.18866634248401906,
+        "lo": 0.13960793558661527,
+        "hi": 0.23429649666995478
+      },
+      "clvN": 15,
+      "clv": {
+        "mean": -0.027965536828896468,
+        "lo": -0.07127343885230994,
+        "hi": 0.01739629970037147
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "residual",
+      "n": 55,
+      "lossDiff": {
+        "mean": -0.0481986667569407,
+        "lo": -0.10450613476548506,
+        "hi": 0.00883988519778724
+      },
+      "clvN": 1,
+      "clv": {
+        "mean": -0.010711401600017378,
+        "lo": -0.010711401600017378,
+        "hi": -0.010711401600017378
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "injuries (non-QB)",
+      "n": 20,
+      "lossDiff": {
+        "mean": 0.033076385134830154,
+        "lo": -0.025649244485548624,
+        "hi": 0.08844794392433633
+      },
+      "clvN": 13,
+      "clv": {
+        "mean": -0.03332157015035013,
+        "lo": -0.057152731966972306,
+        "hi": -0.007640995879687311
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "home field",
+      "n": 4,
+      "lossDiff": {
+        "mean": -0.09387461987647851,
+        "lo": -0.2893227921684411,
+        "hi": 0.18642821167897283
+      },
+      "clvN": 0,
+      "clv": null,
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "rest and travel",
+      "n": 14,
+      "lossDiff": {
+        "mean": -0.09638518264256543,
+        "lo": -0.17086122661058697,
+        "hi": -0.023789861753659484
+      },
+      "clvN": 4,
+      "clv": {
+        "mean": 0.03835688311508385,
+        "lo": -0.027842497180703196,
+        "hi": 0.10455626341087089
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "input difference",
+      "dominant": "team rating",
+      "n": 241,
+      "lossDiff": {
+        "mean": 0.13132930730583736,
+        "lo": 0.08521537250748544,
+        "hi": 0.17922498842069962
+      },
+      "clvN": 49,
+      "clv": {
+        "mean": -0.029423260823954082,
+        "lo": -0.0452755441981168,
+        "hi": -0.014529212700742655
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "valuation difference",
+      "dominant": "injuries (non-QB)",
+      "n": 6,
+      "lossDiff": {
+        "mean": 0.07026554065190847,
+        "lo": -0.010880900566959076,
+        "hi": 0.14233017874878884
+      },
+      "clvN": 1,
+      "clv": {
+        "mean": -0.0488917369143841,
+        "lo": -0.0488917369143841,
+        "hi": -0.0488917369143841
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h",
+      "category": "valuation difference",
+      "dominant": "rest and travel",
+      "n": 2,
+      "lossDiff": {
+        "mean": 0.14301878923545377,
+        "lo": 0.13329488942548762,
+        "hi": 0.15274268904541993
+      },
+      "clvN": 0,
+      "clv": null,
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "structural",
+      "dominant": "team rating",
+      "n": 6035,
+      "lossDiff": {
+        "mean": 0.05136556527233621,
+        "lo": 0.044093666046466286,
+        "hi": 0.0588020845397796
+      },
+      "clvN": 1495,
+      "clv": {
+        "mean": -0.000719756096543482,
+        "lo": -0.0022532689366728262,
+        "hi": 0.0008728730122881158
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "structural",
+      "dominant": "any",
+      "n": 6035,
+      "lossDiff": {
+        "mean": 0.05136556527233621,
+        "lo": 0.044093666046466286,
+        "hi": 0.0588020845397796
+      },
+      "clvN": 1495,
+      "clv": {
+        "mean": -0.000719756096543482,
+        "lo": -0.0022532689366728262,
+        "hi": 0.0008728730122881158
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "unexplained",
+      "dominant": "residual",
+      "n": 3044,
+      "lossDiff": {
+        "mean": 0.041372290017345964,
+        "lo": 0.03374339484447821,
+        "hi": 0.04855039947747645
+      },
+      "clvN": 437,
+      "clv": {
+        "mean": 0.0005212857927632274,
+        "lo": -0.002955161723332581,
+        "hi": 0.004081181909214071
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "unexplained",
+      "dominant": "any",
+      "n": 3044,
+      "lossDiff": {
+        "mean": 0.041372290017345964,
+        "lo": 0.03374339484447821,
+        "hi": 0.04855039947747645
+      },
+      "clvN": 437,
+      "clv": {
+        "mean": 0.0005212857927632274,
+        "lo": -0.002955161723332581,
+        "hi": 0.004081181909214071
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "home field",
+      "n": 423,
+      "lossDiff": {
+        "mean": 0.01432918903637601,
+        "lo": -0.0017500726091392335,
+        "hi": 0.03212462531251377
+      },
+      "clvN": 19,
+      "clv": {
+        "mean": 0.004841726284901261,
+        "lo": -0.0015611224278831613,
+        "hi": 0.011544565995892802
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "any",
+      "n": 947,
+      "lossDiff": {
+        "mean": 0.02067674181576954,
+        "lo": 0.003991511986558712,
+        "hi": 0.040204839796056664
+      },
+      "clvN": 181,
+      "clv": {
+        "mean": -0.005660661545687865,
+        "lo": -0.01010414599833081,
+        "hi": -0.001300398970716939
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "other",
+      "n": 10,
+      "lossDiff": {
+        "mean": 0.03157891477415166,
+        "lo": -0.04331314926674995,
+        "hi": 0.09852710172970863
+      },
+      "clvN": 0,
+      "clv": null,
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "any",
+      "n": 518,
+      "lossDiff": {
+        "mean": 0.09754449354149408,
+        "lo": 0.07381226017189808,
+        "hi": 0.11932404759514727
+      },
+      "clvN": 180,
+      "clv": {
+        "mean": 0.003682202004180701,
+        "lo": -0.0007497941718914775,
+        "hi": 0.008663588004386715
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "QB availability",
+      "n": 354,
+      "lossDiff": {
+        "mean": 0.08837477843839156,
+        "lo": 0.05999726968334278,
+        "hi": 0.11601130890896902
+      },
+      "clvN": 121,
+      "clv": {
+        "mean": 0.005339801640523535,
+        "lo": -0.000017927420298593448,
+        "hi": 0.010823960097094224
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "other",
+      "n": 511,
+      "lossDiff": {
+        "mean": 0.027000517704361564,
+        "lo": -0.0004951062288899689,
+        "hi": 0.06129403191273513
+      },
+      "clvN": 155,
+      "clv": {
+        "mean": -0.006965527806744357,
+        "lo": -0.012390878035671614,
+        "hi": -0.001859124400729712
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "rest and travel",
+      "n": 9,
+      "lossDiff": {
+        "mean": -0.04372656804070093,
+        "lo": -0.11027085731782935,
+        "hi": 0.02433935844966099
+      },
+      "clvN": 4,
+      "clv": {
+        "mean": -0.02826857866326099,
+        "lo": -0.0523293609442082,
+        "hi": -0.004207796382313778
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "injuries (non-QB)",
+      "n": 17,
+      "lossDiff": {
+        "mean": 0.014773162194327024,
+        "lo": -0.0532584810490292,
+        "hi": 0.08511476443093648
+      },
+      "clvN": 10,
+      "clv": {
+        "mean": 0.0348618296661741,
+        "lo": -0.0038092144337771917,
+        "hi": 0.07632807118717941
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "rest and travel",
+      "n": 1,
+      "lossDiff": {
+        "mean": 0.13329488942548762,
+        "lo": 0.13329488942548762,
+        "hi": 0.13329488942548762
+      },
+      "clvN": 0,
+      "clv": null,
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "team rating",
+      "n": 128,
+      "lossDiff": {
+        "mean": 0.14898423667675464,
+        "lo": 0.09961534868249082,
+        "hi": 0.19355329638371954
+      },
+      "clvN": 45,
+      "clv": {
+        "mean": -0.00486363599465597,
+        "lo": -0.01060964454395614,
+        "hi": 0.0009116623311044119
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "injuries (non-QB)",
+      "n": 12,
+      "lossDiff": {
+        "mean": -0.03424432493395859,
+        "lo": -0.16012285949948593,
+        "hi": 0.07752144173638485
+      },
+      "clvN": 7,
+      "clv": {
+        "mean": -0.005273675591035966,
+        "lo": -0.013924876711156147,
+        "hi": 0.0030354740070073216
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "structural",
+      "dominant": "team rating",
+      "n": 1624,
+      "lossDiff": {
+        "mean": 0.04854705245301005,
+        "lo": 0.03479341208360104,
+        "hi": 0.06341161775580871
+      },
+      "clvN": 1624,
+      "clv": {
+        "mean": -0.0003113204788135118,
+        "lo": -0.0018183454068912736,
+        "hi": 0.0012450511781255274
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "structural",
+      "dominant": "any",
+      "n": 1624,
+      "lossDiff": {
+        "mean": 0.04854705245301005,
+        "lo": 0.03479341208360104,
+        "hi": 0.06341161775580871
+      },
+      "clvN": 1624,
+      "clv": {
+        "mean": -0.0003113204788135118,
+        "lo": -0.0018183454068912736,
+        "hi": 0.0012450511781255274
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "other",
+      "n": 168,
+      "lossDiff": {
+        "mean": 0.0002565705061884026,
+        "lo": -0.030918480748537674,
+        "hi": 0.030395932206332552
+      },
+      "clvN": 168,
+      "clv": {
+        "mean": -0.005125023476296581,
+        "lo": -0.010017843907629127,
+        "hi": -0.000804974327175031
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "any",
+      "n": 194,
+      "lossDiff": {
+        "mean": 0.003547471754370773,
+        "lo": -0.023683864168683757,
+        "hi": 0.03161914094948617
+      },
+      "clvN": 194,
+      "clv": {
+        "mean": -0.0033784158262597634,
+        "lo": -0.007717066056995606,
+        "hi": 0.0004560221502528077
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "team rating",
+      "n": 60,
+      "lossDiff": {
+        "mean": 0.23669192652625845,
+        "lo": 0.18475669312848358,
+        "hi": 0.2855403216369686
+      },
+      "clvN": 60,
+      "clv": {
+        "mean": -0.00663066699605819,
+        "lo": -0.011029357682312547,
+        "hi": -0.002083917756739127
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "any",
+      "n": 94,
+      "lossDiff": {
+        "mean": 0.1945966693787781,
+        "lo": 0.15418846328284377,
+        "hi": 0.23478493822655672
+      },
+      "clvN": 94,
+      "clv": {
+        "mean": -0.00169967754800605,
+        "lo": -0.010171140798510715,
+        "hi": 0.006559719305408505
+      },
+      "judgement": "model lost to the market"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "home field",
+      "n": 25,
+      "lossDiff": {
+        "mean": 0.019938294174709527,
+        "lo": -0.026796732630380106,
+        "hi": 0.06725980396412944
+      },
+      "clvN": 25,
+      "clv": {
+        "mean": 0.008261833315404333,
+        "lo": 0.0018612412323363431,
+        "hi": 0.015396051144313005
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "unexplained",
+      "dominant": "residual",
+      "n": 398,
+      "lossDiff": {
+        "mean": 0.00786874964609047,
+        "lo": -0.006847835814249538,
+        "hi": 0.02291728634664328
+      },
+      "clvN": 398,
+      "clv": {
+        "mean": -0.0024390244941656213,
+        "lo": -0.0058327329764630695,
+        "hi": 0.0010860815897179984
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "unexplained",
+      "dominant": "any",
+      "n": 398,
+      "lossDiff": {
+        "mean": 0.00786874964609047,
+        "lo": -0.006847835814249538,
+        "hi": 0.02291728634664328
+      },
+      "clvN": 398,
+      "clv": {
+        "mean": -0.0024390244941656213,
+        "lo": -0.0058327329764630695,
+        "hi": 0.0010860815897179984
+      },
+      "judgement": "no clear difference"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "information timing",
+      "dominant": "team rating",
+      "n": 205,
+      "lossDiff": {
+        "mean": 0.05428825956081878,
+        "lo": 0.0015485229561071738,
+        "hi": 0.10995805066201561
+      },
+      "clvN": 205,
+      "clv": {
+        "mean": -0.006931320831620765,
+        "lo": -0.01128745633997099,
+        "hi": -0.0025248246223353757
+      },
+      "judgement": "market likely better informed"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "information timing",
+      "dominant": "any",
+      "n": 276,
+      "lossDiff": {
+        "mean": 0.0504003644547997,
+        "lo": 0.00912937739049301,
+        "hi": 0.09478043118464584
+      },
+      "clvN": 276,
+      "clv": {
+        "mean": -0.004077930568163094,
+        "lo": -0.00880205423390775,
+        "hi": 0.0007995201424924789
+      },
+      "judgement": "market likely better informed"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "information timing",
+      "dominant": "residual",
+      "n": 42,
+      "lossDiff": {
+        "mean": 0.013224190339647718,
+        "lo": -0.03909561341666975,
+        "hi": 0.06363706739058606
+      },
+      "clvN": 42,
+      "clv": {
+        "mean": 0.004480199114764914,
+        "lo": -0.011963560549957973,
+        "hi": 0.022477319501044063
+      },
+      "judgement": "market likely better informed"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "information timing",
+      "dominant": "other",
+      "n": 22,
+      "lossDiff": {
+        "mean": 0.12071903780436384,
+        "lo": 0.022077185116530503,
+        "hi": 0.2184058048129154
+      },
+      "clvN": 22,
+      "clv": {
+        "mean": -0.018351452384894038,
+        "lo": -0.030540945099880347,
+        "hi": -0.007312024895781316
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "residual",
+      "n": 1,
+      "lossDiff": {
+        "mean": 0.20827343160672357,
+        "lo": 0.20827343160672357,
+        "hi": 0.20827343160672357
+      },
+      "clvN": 1,
+      "clv": {
+        "mean": 0.0008282766214421367,
+        "lo": 0.0008282766214421367,
+        "hi": 0.0008282766214421367
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "QB availability",
+      "n": 15,
+      "lossDiff": {
+        "mean": 0.23427893224944307,
+        "lo": 0.1510703774714545,
+        "hi": 0.3113122260685832
+      },
+      "clvN": 15,
+      "clv": {
+        "mean": -0.009750238014128856,
+        "lo": -0.028967344877106668,
+        "hi": 0.012232860528650302
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "injuries (non-QB)",
+      "n": 16,
+      "lossDiff": {
+        "mean": 0.017228690693626002,
+        "lo": -0.059209969807048866,
+        "hi": 0.0935892077902373
+      },
+      "clvN": 16,
+      "clv": {
+        "mean": 0.023968476490088337,
+        "lo": -0.012341028907060524,
+        "hi": 0.05810313127963074
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "valuation difference",
+      "dominant": "injuries (non-QB)",
+      "n": 1,
+      "lossDiff": {
+        "mean": 0.14664832094054014,
+        "lo": 0.14664832094054014,
+        "hi": 0.14664832094054014
+      },
+      "clvN": 1,
+      "clv": {
+        "mean": -0.0009545591616768115,
+        "lo": -0.0009545591616768115,
+        "hi": -0.0009545591616768115
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "input difference",
+      "dominant": "rest and travel",
+      "n": 2,
+      "lossDiff": {
+        "mean": 0.04622743179162363,
+        "lo": 0.04530686436914731,
+        "hi": 0.04714799921409994
+      },
+      "clvN": 2,
+      "clv": {
+        "mean": 0,
+        "lo": 0,
+        "hi": 0
+      },
+      "judgement": "too few to judge"
+    },
+    {
+      "decision": "kickoff − 24 h forecast at kickoff − 1 h",
+      "category": "information timing",
+      "dominant": "injuries (non-QB)",
+      "n": 7,
+      "lossDiff": {
+        "mean": -0.0614039209149056,
+        "lo": -0.17146959515452634,
+        "hi": 0.058807498511106164
+      },
+      "clvN": 7,
+      "clv": {
+        "mean": 0.07299650333096933,
+        "lo": 0.017776342685052356,
+        "hi": 0.10980994376158064
+      },
+      "judgement": "too few to judge"
+    }
+  ],
+  "summaries": 855,
+  "unfaithful": [],
+  "advice": {
+    "defer to the market": 854,
+    "wait for more information": 1
+  },
+  "examples": [
+    {
+      "schema": "explanation/1",
+      "version": {
+        "explanation": "exp-991bfffc2de7",
+        "synthesis": "syn-d7f22b1bb39d"
+      },
+      "gameId": "2025_01_DAL_PHI",
+      "asOf": 1756945200000,
+      "decision": "kickoff − 24 h",
+      "thresholds": {
+        "material": 0.2,
+        "dominantShare": 0.4,
+        "timingMove": 0.1,
+        "inputMin": 0.1
+      },
+      "comparison": {
+        "gameId": "2025_01_DAL_PHI",
+        "asOf": 1756945200000,
+        "decision": "kickoff − 24 h",
+        "market": 0.778672,
+        "rows": [
+          {
+            "name": "market",
+            "kind": "market",
+            "p": 0.778672,
+            "asOf": 1756945200000,
+            "gapPoints": 0,
+            "gapLogit": 0,
+            "weight": null,
+            "verdict": null
+          },
+          {
+            "name": "elo",
+            "kind": "model",
+            "p": 0.7602119349574892,
+            "asOf": 1756945200000,
+            "gapPoints": -1.8460065042510854,
+            "gapLogit": -0.10410235513723243,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "qb",
+            "kind": "model",
+            "p": 0.761950040866924,
+            "asOf": 1756945200000,
+            "gapPoints": -1.6721959133076059,
+            "gapLogit": -0.0945437140354537,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "injury",
+            "kind": "model",
+            "p": 0.7602119349574892,
+            "asOf": 1756945200000,
+            "gapPoints": -1.8460065042510854,
+            "gapLogit": -0.10410235513723243,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "rest",
+            "kind": "model",
+            "p": 0.7582159441131954,
+            "asOf": 1756945200000,
+            "gapPoints": -2.045605588680466,
+            "gapLogit": -0.11502090542250443,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "home",
+            "kind": "model",
+            "p": 0.7533424300548873,
+            "asOf": 1756945200000,
+            "gapPoints": -2.5329569945112707,
+            "gapLogit": -0.14142527986892528,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_adjustments",
+            "kind": "model",
+            "p": 0.7637575836097408,
+            "asOf": 1756945200000,
+            "gapPoints": -1.4914416390259255,
+            "gapLogit": -0.0845521664859572,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "margin-rating",
+            "kind": "model",
+            "p": 0.8353158844583569,
+            "asOf": 1756945200000,
+            "gapPoints": 5.664388445835689,
+            "gapLogit": 0.36583662987931653,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "efficiency",
+            "kind": "model",
+            "p": 0.7312651236990035,
+            "asOf": 1756945200000,
+            "gapPoints": -4.740687630099649,
+            "gapLogit": -0.25689336375498883,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "team-stats-logistic",
+            "kind": "model",
+            "p": 0.8364339687011237,
+            "asOf": 1756945200000,
+            "gapPoints": 5.776196870112371,
+            "gapLogit": 0.37398666931364577,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_current",
+            "kind": "model",
+            "p": 0.525,
+            "asOf": 1756945200000,
+            "gapPoints": -25.3672,
+            "gapLogit": -1.1578606818821782,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural",
+            "kind": "model",
+            "p": 0.525,
+            "asOf": 1756945200000,
+            "gapPoints": -25.3672,
+            "gapLogit": -1.1578606818821782,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_platt",
+            "kind": "model",
+            "p": 0.5071407103528709,
+            "asOf": 1756945200000,
+            "gapPoints": -27.153128964712913,
+            "gapLogit": -1.229379356907362,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_beta",
+            "kind": "model",
+            "p": 0.529886426941175,
+            "asOf": 1756945200000,
+            "gapPoints": -24.8785573058825,
+            "gapLogit": -1.1382557559650635,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_isotonic",
+            "kind": "model",
+            "p": 0.5864197530864198,
+            "asOf": 1756945200000,
+            "gapPoints": -19.225224691358022,
+            "gapLogit": -0.9087598682295857,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "synthesis",
+            "kind": "synthesis",
+            "p": 0.778672,
+            "asOf": 1756945200000,
+            "gapPoints": 0,
+            "gapLogit": 0,
+            "weight": null,
+            "verdict": null
+          }
+        ],
+        "spread": {
+          "n": 14,
+          "sd": 0.1232912572193294,
+          "range": 0.32929325834825285
+        },
+        "withMarket": ["elo", "qb", "injury", "rest", "home", "v_adjustments"],
+        "above": ["margin-rating", "team-stats-logistic"],
+        "below": [
+          "efficiency",
+          "v_current",
+          "v_fix_structural",
+          "v_fix_structural_platt",
+          "v_fix_structural_beta",
+          "v_fix_structural_isotonic"
+        ],
+        "noForecast": [],
+        "eligibleAgree": null,
+        "synthesisVersion": "syn-d7f22b1bb39d",
+        "evidence": false,
+        "synthesisGap": 0
+      },
+      "models": [
+        {
+          "model": "elo",
+          "gap": {
+            "model": "elo",
+            "gap": -0.10410235513723243,
+            "byFactor": {
+              "team strength": {
+                "model": 0.9348210643307817,
+                "market": 0.6795164372321937,
+                "diff": 0.25530462709858803
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "qb",
+          "gap": {
+            "model": "qb",
+            "gap": -0.0945437140354537,
+            "byFactor": {
+              "team strength": {
+                "model": 0.9348210643307817,
+                "market": 0.6795164372321937,
+                "diff": 0.25530462709858803
+              },
+              "QB availability": {
+                "model": 0.00955864110177884,
+                "market": 0.00835668182490344,
+                "diff": 0.0012019592768754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324856,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -2.220446049250313e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "injury",
+          "gap": {
+            "model": "injury",
+            "gap": -0.10410235513723243,
+            "byFactor": {
+              "team strength": {
+                "model": 0.9348210643307817,
+                "market": 0.6795164372321937,
+                "diff": 0.25530462709858803
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "rest",
+          "gap": {
+            "model": "rest",
+            "gap": -0.11502090542250443,
+            "byFactor": {
+              "team strength": {
+                "model": 0.9348210643307817,
+                "market": 0.6795164372321937,
+                "diff": 0.25530462709858803
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": -0.010918550285271958,
+                "market": 0.03788733700315599,
+                "diff": -0.04880588728842795
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324856,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -2.220446049250313e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "home",
+          "gap": {
+            "model": "home",
+            "gap": -0.14142527986892528,
+            "byFactor": {
+              "team strength": {
+                "model": 0.9348210643307817,
+                "market": 0.6795164372321937,
+                "diff": 0.25530462709858803
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.1816977962394536,
+                "market": 0.07189236081977117,
+                "diff": 0.10980543541968242
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.3457266247332481,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 2.220446049250313e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_adjustments",
+          "gap": {
+            "model": "v_adjustments",
+            "gap": -0.0845521664859572,
+            "byFactor": {
+              "team strength": {
+                "model": 0.9407531136066055,
+                "market": 0.6795164372321937,
+                "diff": 0.26123667637441184
+              },
+              "QB availability": {
+                "model": 0.008770140172284094,
+                "market": 0.00835668182490344,
+                "diff": 0.000413458347380654
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.22386872017431383,
+                "market": 0.07189236081977117,
+                "diff": 0.15197635935454268
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "margin-rating",
+          "gap": {
+            "model": "margin-rating",
+            "gap": 0.36583662987931653,
+            "byFactor": {
+              "team strength": {
+                "model": 1.3642087310683924,
+                "market": 0.6795164372321937,
+                "diff": 0.6846922938361987
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.21372154845338168,
+                "market": 0.07189236081977117,
+                "diff": 0.14182918763361052
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.04585049079670272,
+                "market": 0.11456469882588818,
+                "diff": -0.06871420802918546
+              }
+            },
+            "residual": {
+              "value": -0.3457266247332479,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 4.440892098500626e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5689700623254558
+            },
+            "labels": [
+              {
+                "category": "structural",
+                "evidence": {
+                  "model": 1.3642087310683924,
+                  "market": 1.025243061965442,
+                  "share": 0.5689700623254558
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "structural",
+              "dominant": "team rating",
+              "n": 6686,
+              "lossDiff": {
+                "mean": 0.05517257476676702,
+                "lo": 0.04793334071627229,
+                "hi": 0.062193829129392475
+              },
+              "clvN": 1610,
+              "clv": {
+                "mean": 0.008269950427456178,
+                "lo": 0.0026460839322317367,
+                "hi": 0.014125324942601424
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "efficiency",
+          "gap": {
+            "model": "efficiency",
+            "gap": -0.25689336375498883,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.2205721857717157,
+                "market": 0.07189236081977117,
+                "diff": 0.14867982495194454
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0.784830188741206,
+                "market": 0,
+                "diff": 0.784830188741206
+              },
+              "other": {
+                "model": -0.004351597828749906,
+                "market": 0.11456469882588818,
+                "diff": -0.11891629665463808
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.43376015519908584
+            },
+            "labels": [
+              {
+                "category": "structural",
+                "evidence": {
+                  "model": 0.784830188741206,
+                  "market": 1.025243061965442,
+                  "share": 0.43376015519908584
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "structural",
+              "dominant": "team rating",
+              "n": 6686,
+              "lossDiff": {
+                "mean": 0.05517257476676702,
+                "lo": 0.04793334071627229,
+                "hi": 0.062193829129392475
+              },
+              "clvN": 1610,
+              "clv": {
+                "mean": 0.008269950427456178,
+                "lo": 0.0026460839322317367,
+                "hi": 0.014125324942601424
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "team-stats-logistic",
+          "gap": {
+            "model": "team-stats-logistic",
+            "gap": 0.37398666931364577,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.1689423799894156,
+                "market": 0.07189236081977117,
+                "diff": 0.09705001916964444
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0.7269403531217224,
+                "market": 0,
+                "diff": 0.7269403531217224
+              },
+              "other": {
+                "model": 0.7360480766416692,
+                "market": 0.11456469882588818,
+                "diff": 0.621483377815781
+              }
+            },
+            "residual": {
+              "value": -0.345726624733249,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -6.661338147750939e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "other",
+              "share": 0.5846063371904174
+            },
+            "labels": [
+              {
+                "category": "valuation difference",
+                "evidence": {
+                  "factor": "other",
+                  "model": 0.7360480766416692,
+                  "market": 0.11456469882588818,
+                  "share": 0.5846063371904174
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "valuation difference",
+              "dominant": "other",
+              "n": 521,
+              "lossDiff": {
+                "mean": 0.02068798896810102,
+                "lo": -0.005783192011610043,
+                "hi": 0.05281297115360189
+              },
+              "clvN": 166,
+              "clv": {
+                "mean": -0.01730956308895576,
+                "lo": -0.03206131842676129,
+                "hi": -0.0031586825594134135
+              },
+              "judgement": "no clear difference"
+            }
+          ]
+        },
+        {
+          "model": "v_current",
+          "gap": {
+            "model": "v_current",
+            "gap": -1.1578606818821782,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.8443476021843254
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": 1.025243061965442
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural",
+          "gap": {
+            "model": "v_fix_structural",
+            "gap": -1.1578606818821782,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.8443476021843254
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": 1.025243061965442
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "gap": {
+            "model": "v_fix_structural_platt",
+            "gap": -1.229379356907362,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": -0.07151867502518403,
+                "market": 0.11456469882588818,
+                "diff": -0.1860833738510722
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 6.938893903907228e-18
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.797381956293723
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": 1.025243061965442
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "gap": {
+            "model": "v_fix_structural_beta",
+            "gap": -1.1382557559650635,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.01960492591711452,
+                "market": 0.11456469882588818,
+                "diff": -0.09495977290877367
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.8582039945492012
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": 1.025243061965442
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "gap": {
+            "model": "v_fix_structural_isotonic",
+            "gap": -0.9087598682295857,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": 0.6795164372321937,
+                "diff": -0.6795164372321937
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.00835668182490344,
+                "diff": -0.00835668182490344
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.03788733700315599,
+                "diff": -0.03788733700315599
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.24910081365259235,
+                "market": 0.11456469882588818,
+                "diff": 0.13453611482670416
+              }
+            },
+            "residual": {
+              "value": -0.34572662473324833,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": -0.34572662473324833
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.8306848069118423
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": 1.025243061965442
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        }
+      ],
+      "agreement": [
+        {
+          "factor": "team strength",
+          "values": [
+            {
+              "model": "elo",
+              "value": 0.9348210643307817
+            },
+            {
+              "model": "qb",
+              "value": 0.9348210643307817
+            },
+            {
+              "model": "injury",
+              "value": 0.9348210643307817
+            },
+            {
+              "model": "rest",
+              "value": 0.9348210643307817
+            },
+            {
+              "model": "home",
+              "value": 0.9348210643307817
+            },
+            {
+              "model": "v_adjustments",
+              "value": 0.9407531136066055
+            },
+            {
+              "model": "margin-rating",
+              "value": 1.3642087310683924
+            },
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "QB availability",
+          "values": [
+            {
+              "model": "qb",
+              "value": 0.00955864110177884
+            },
+            {
+              "model": "v_adjustments",
+              "value": 0.008770140172284094
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "home field",
+          "values": [
+            {
+              "model": "elo",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "qb",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "injury",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "rest",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "home",
+              "value": 0.1816977962394536
+            },
+            {
+              "model": "v_adjustments",
+              "value": 0.22386872017431383
+            },
+            {
+              "model": "margin-rating",
+              "value": 0.21372154845338168
+            },
+            {
+              "model": "efficiency",
+              "value": 0.2205721857717157
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.1689423799894156
+            },
+            {
+              "model": "v_current",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0.10008345855698263
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "recent form",
+          "values": [
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "efficiency",
+          "values": [
+            {
+              "model": "efficiency",
+              "value": 0.784830188741206
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.7269403531217224
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "other",
+          "values": [
+            {
+              "model": "margin-rating",
+              "value": 0.04585049079670272
+            },
+            {
+              "model": "efficiency",
+              "value": -0.004351597828749906
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.7360480766416692
+            },
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": -0.07151867502518403
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0.01960492591711452
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0.24910081365259235
+            }
+          ],
+          "agree": false
+        }
+      ],
+      "advice": "defer to the market",
+      "summary": "Market: 77.9% home win at kickoff − 24 h. Synthesis: 77.9% (version syn-d7f22b1bb39d); the evidence flag is off. Model v_fix_structural_platt is 27.2 points below the market (input difference). Largest source: team rating (80% of the gap's parts). Track record for input difference on team rating, kickoff − 24 h: model lost to the market (n 241, loss difference 0.131 [0.085, 0.179]). Model v_current is 25.4 points below the market (input difference). Largest source: team rating (84% of the gap's parts). Track record for input difference on team rating, kickoff − 24 h: model lost to the market (n 241, loss difference 0.131 [0.085, 0.179]). Model v_fix_structural is 25.4 points below the market (input difference). Largest source: team rating (84% of the gap's parts). Track record for input difference on team rating, kickoff − 24 h: model lost to the market (n 241, loss difference 0.131 [0.085, 0.179]). Defer to the market."
+    },
+    {
+      "schema": "explanation/1",
+      "version": {
+        "explanation": "exp-991bfffc2de7",
+        "synthesis": "syn-d7f22b1bb39d"
+      },
+      "gameId": "2025_01_KC_LAC",
+      "asOf": 1757030400000,
+      "decision": "kickoff − 24 h",
+      "thresholds": {
+        "material": 0.2,
+        "dominantShare": 0.4,
+        "timingMove": 0.1,
+        "inputMin": 0.1
+      },
+      "comparison": {
+        "gameId": "2025_01_KC_LAC",
+        "asOf": 1757030400000,
+        "decision": "kickoff − 24 h",
+        "market": 0.399754,
+        "rows": [
+          {
+            "name": "market",
+            "kind": "market",
+            "p": 0.399754,
+            "asOf": 1757030400000,
+            "gapPoints": 0,
+            "gapLogit": 0,
+            "weight": null,
+            "verdict": null
+          },
+          {
+            "name": "elo",
+            "kind": "model",
+            "p": 0.4508992801022754,
+            "asOf": 1757030400000,
+            "gapPoints": 5.114528010227542,
+            "gapLogit": 0.20945231678312853,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "qb",
+            "kind": "model",
+            "p": 0.4285932283775507,
+            "asOf": 1757030400000,
+            "gapPoints": 2.8839228377550707,
+            "gapLogit": 0.1188971561284956,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "injury",
+            "kind": "model",
+            "p": 0.4516862308275022,
+            "asOf": 1757030400000,
+            "gapPoints": 5.193223082750221,
+            "gapLogit": 0.21263027788988317,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "rest",
+            "kind": "model",
+            "p": 0.4508992801022754,
+            "asOf": 1757030400000,
+            "gapPoints": 5.114528010227542,
+            "gapLogit": 0.20945231678312853,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "home",
+            "kind": "model",
+            "p": 0.4503255674909743,
+            "asOf": 1757030400000,
+            "gapPoints": 5.05715674909743,
+            "gapLogit": 0.20713485569329684,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_adjustments",
+            "kind": "model",
+            "p": 0.37891085395920515,
+            "asOf": 1757030400000,
+            "gapPoints": -2.0843146040794847,
+            "gapLogit": -0.08768344717289095,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "margin-rating",
+            "kind": "model",
+            "p": 0.5203934412200996,
+            "asOf": 1757030400000,
+            "gapPoints": 12.063944122009957,
+            "gapLogit": 0.4881092579058296,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "efficiency",
+            "kind": "model",
+            "p": 0.49662029702017,
+            "asOf": 1757030400000,
+            "gapPoints": 9.686629702017003,
+            "gapLogit": 0.3929711954566758,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "team-stats-logistic",
+            "kind": "model",
+            "p": 0.6064692013404327,
+            "asOf": 1757030400000,
+            "gapPoints": 20.67152013404327,
+            "gapLogit": 0.8389848260869495,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_current",
+            "kind": "model",
+            "p": 0.525,
+            "asOf": 1757030400000,
+            "gapPoints": 12.524600000000003,
+            "gapLogit": 0.5065736718281857,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural",
+            "kind": "model",
+            "p": 0.525,
+            "asOf": 1757030400000,
+            "gapPoints": 12.524600000000003,
+            "gapLogit": 0.5065736718281857,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_platt",
+            "kind": "model",
+            "p": 0.5071407103528709,
+            "asOf": 1757030400000,
+            "gapPoints": 10.738671035287089,
+            "gapLogit": 0.43505499680300164,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_beta",
+            "kind": "model",
+            "p": 0.529886426941175,
+            "asOf": 1757030400000,
+            "gapPoints": 13.013242694117505,
+            "gapLogit": 0.5261785977453002,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_isotonic",
+            "kind": "model",
+            "p": 0.5864197530864198,
+            "asOf": 1757030400000,
+            "gapPoints": 18.66657530864198,
+            "gapLogit": 0.755674485480778,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "synthesis",
+            "kind": "synthesis",
+            "p": 0.399754,
+            "asOf": 1757030400000,
+            "gapPoints": 0,
+            "gapLogit": 0,
+            "weight": null,
+            "verdict": null
+          }
+        ],
+        "spread": {
+          "n": 14,
+          "sd": 0.062146997964697075,
+          "range": 0.22755834738122754
+        },
+        "withMarket": ["qb", "v_adjustments"],
+        "above": [
+          "elo",
+          "injury",
+          "rest",
+          "home",
+          "margin-rating",
+          "efficiency",
+          "team-stats-logistic",
+          "v_current",
+          "v_fix_structural",
+          "v_fix_structural_platt",
+          "v_fix_structural_beta",
+          "v_fix_structural_isotonic"
+        ],
+        "below": [],
+        "noForecast": [],
+        "eligibleAgree": null,
+        "synthesisVersion": "syn-d7f22b1bb39d",
+        "evidence": false,
+        "synthesisGap": 0
+      },
+      "models": [
+        {
+          "model": "elo",
+          "gap": {
+            "model": "elo",
+            "gap": 0.20945231678312853,
+            "byFactor": {
+              "team strength": {
+                "model": -0.41605861745922107,
+                "market": -0.27176222501463054,
+                "diff": -0.14429639244459053
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": -0.05171614356336951,
+                "diff": 0.2707368645345162
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371633,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.1102230246251565e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "home field",
+              "share": 0.5262454967272385
+            },
+            "labels": [
+              {
+                "category": "valuation difference",
+                "evidence": {
+                  "factor": "home field",
+                  "model": 0.21902072097114667,
+                  "market": -0.05171614356336951,
+                  "share": 0.5262454967272385
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "valuation difference",
+              "dominant": "home field",
+              "n": 446,
+              "lossDiff": {
+                "mean": 0.017310937458132555,
+                "lo": -0.000044054687388685606,
+                "hi": 0.034126287180530124
+              },
+              "clvN": 22,
+              "clv": {
+                "mean": 0.022215171705733342,
+                "lo": 0.0040201668476134746,
+                "hi": 0.04122093320699159
+              },
+              "judgement": "no clear difference"
+            }
+          ]
+        },
+        {
+          "model": "qb",
+          "gap": {
+            "model": "qb",
+            "gap": 0.1188971561284956,
+            "byFactor": {
+              "team strength": {
+                "model": -0.41605861745922107,
+                "market": -0.27176222501463054,
+                "diff": -0.14429639244459053
+              },
+              "QB availability": {
+                "model": -0.09055516065463293,
+                "market": -0.07916822664813249,
+                "diff": -0.01138693400650044
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": -0.05171614356336951,
+                "diff": 0.2707368645345162
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371633,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.1102230246251565e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "injury",
+          "gap": {
+            "model": "injury",
+            "gap": 0.21263027788988317,
+            "byFactor": {
+              "team strength": {
+                "model": -0.41605861745922107,
+                "market": -0.27176222501463054,
+                "diff": -0.14429639244459053
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0.003177961106754542,
+                "market": -0.012055443767242198,
+                "diff": 0.015233404873996739
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": -0.05171614356336951,
+                "diff": 0.2707368645345162
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371641,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -2.7755575615628914e-17
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "home field",
+              "share": 0.5230147455696409
+            },
+            "labels": [
+              {
+                "category": "valuation difference",
+                "evidence": {
+                  "factor": "home field",
+                  "model": 0.21902072097114667,
+                  "market": -0.05171614356336951,
+                  "share": 0.5230147455696409
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "valuation difference",
+              "dominant": "home field",
+              "n": 446,
+              "lossDiff": {
+                "mean": 0.017310937458132555,
+                "lo": -0.000044054687388685606,
+                "hi": 0.034126287180530124
+              },
+              "clvN": 22,
+              "clv": {
+                "mean": 0.022215171705733342,
+                "lo": 0.0040201668476134746,
+                "hi": 0.04122093320699159
+              },
+              "judgement": "no clear difference"
+            }
+          ]
+        },
+        {
+          "model": "rest",
+          "gap": {
+            "model": "rest",
+            "gap": 0.20945231678312853,
+            "byFactor": {
+              "team strength": {
+                "model": -0.41605861745922107,
+                "market": -0.27176222501463054,
+                "diff": -0.14429639244459053
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": -0.05171614356336951,
+                "diff": 0.2707368645345162
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371633,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.1102230246251565e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "home field",
+              "share": 0.5262454967272385
+            },
+            "labels": [
+              {
+                "category": "valuation difference",
+                "evidence": {
+                  "factor": "home field",
+                  "model": 0.21902072097114667,
+                  "market": -0.05171614356336951,
+                  "share": 0.5262454967272385
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "valuation difference",
+              "dominant": "home field",
+              "n": 446,
+              "lossDiff": {
+                "mean": 0.017310937458132555,
+                "lo": -0.000044054687388685606,
+                "hi": 0.034126287180530124
+              },
+              "clvN": 22,
+              "clv": {
+                "mean": 0.022215171705733342,
+                "lo": 0.0040201668476134746,
+                "hi": 0.04122093320699159
+              },
+              "judgement": "no clear difference"
+            }
+          ]
+        },
+        {
+          "model": "home",
+          "gap": {
+            "model": "home",
+            "gap": 0.20713485569329684,
+            "byFactor": {
+              "team strength": {
+                "model": -0.41605861745922107,
+                "market": -0.27176222501463054,
+                "diff": -0.14429639244459053
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.21670325988131506,
+                "market": -0.05171614356336951,
+                "diff": 0.26841940344468457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371624,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.942890293094024e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "home field",
+              "share": 0.5241017793441928
+            },
+            "labels": [
+              {
+                "category": "valuation difference",
+                "evidence": {
+                  "factor": "home field",
+                  "model": 0.21670325988131506,
+                  "market": -0.05171614356336951,
+                  "share": 0.5241017793441928
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "valuation difference",
+              "dominant": "home field",
+              "n": 446,
+              "lossDiff": {
+                "mean": 0.017310937458132555,
+                "lo": -0.000044054687388685606,
+                "hi": 0.034126287180530124
+              },
+              "clvN": 22,
+              "clv": {
+                "mean": 0.022215171705733342,
+                "lo": 0.0040201668476134746,
+                "hi": 0.04122093320699159
+              },
+              "judgement": "no clear difference"
+            }
+          ]
+        },
+        {
+          "model": "v_adjustments",
+          "gap": {
+            "model": "v_adjustments",
+            "gap": -0.08768344717289095,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4186987807103199,
+                "market": -0.27176222501463054,
+                "diff": -0.14693655569568936
+              },
+              "QB availability": {
+                "model": -0.08308518374196944,
+                "market": -0.07916822664813249,
+                "diff": -0.003916957093836951
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.007610304008195214,
+                "market": -0.05171614356336951,
+                "diff": 0.059326447571564724
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371655,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 1.1102230246251565e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "margin-rating",
+          "gap": {
+            "model": "margin-rating",
+            "gap": 0.4881092579058296,
+            "byFactor": {
+              "team strength": {
+                "model": 0.035768553837924,
+                "market": -0.27176222501463054,
+                "diff": 0.30753077885255453
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0,
+                "market": -0.05171614356336951,
+                "diff": 0.05171614356336951
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.04585049079670272,
+                "market": 0.11456469882588818,
+                "diff": -0.06871420802918546
+              }
+            },
+            "residual": {
+              "value": 0.1063528731037163,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.3877787807814457e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.661644644571731
+            },
+            "labels": [
+              {
+                "category": "structural",
+                "evidence": {
+                  "model": 0.035768553837924,
+                  "market": -0.378115098118347,
+                  "share": 0.661644644571731
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "structural",
+              "dominant": "team rating",
+              "n": 6686,
+              "lossDiff": {
+                "mean": 0.05517257476676702,
+                "lo": 0.04793334071627229,
+                "hi": 0.062193829129392475
+              },
+              "clvN": 1610,
+              "clv": {
+                "mean": 0.008269950427456178,
+                "lo": 0.0026460839322317367,
+                "hi": 0.014125324942601424
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "efficiency",
+          "gap": {
+            "model": "efficiency",
+            "gap": 0.3929711954566758,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0,
+                "market": -0.05171614356336951,
+                "diff": 0.05171614356336951
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": -0.009167419985777574,
+                "market": 0,
+                "diff": -0.009167419985777574
+              },
+              "other": {
+                "model": -0.004351597828749906,
+                "market": 0.11456469882588818,
+                "diff": -0.11891629665463808
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371667,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 2.393918396847994e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5848850065633651
+            },
+            "labels": [
+              {
+                "category": "structural",
+                "evidence": {
+                  "model": -0.009167419985777574,
+                  "market": -0.378115098118347,
+                  "share": 0.5848850065633651
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "structural",
+              "dominant": "team rating",
+              "n": 6686,
+              "lossDiff": {
+                "mean": 0.05517257476676702,
+                "lo": 0.04793334071627229,
+                "hi": 0.062193829129392475
+              },
+              "clvN": 1610,
+              "clv": {
+                "mean": 0.008269950427456178,
+                "lo": 0.0026460839322317367,
+                "hi": 0.014125324942601424
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "team-stats-logistic",
+          "gap": {
+            "model": "team-stats-logistic",
+            "gap": 0.8389848260869495,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0,
+                "market": -0.05171614356336951,
+                "diff": 0.05171614356336951
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0.11729495106673031,
+                "market": 0,
+                "diff": 0.11729495106673031
+              },
+              "other": {
+                "model": 0.31519966174901615,
+                "market": 0.11456469882588818,
+                "diff": 0.20063496292312796
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371638,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -5.551115123125783e-17
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5904874960560189
+            },
+            "labels": [
+              {
+                "category": "structural",
+                "evidence": {
+                  "model": 0.11729495106673031,
+                  "market": -0.378115098118347,
+                  "share": 0.5904874960560189
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "structural",
+              "dominant": "team rating",
+              "n": 6686,
+              "lossDiff": {
+                "mean": 0.05517257476676702,
+                "lo": 0.04793334071627229,
+                "hi": 0.062193829129392475
+              },
+              "clvN": 1610,
+              "clv": {
+                "mean": 0.008269950427456178,
+                "lo": 0.0026460839322317367,
+                "hi": 0.014125324942601424
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_current",
+          "gap": {
+            "model": "v_current",
+            "gap": 0.5065736718281857,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": -0.05171614356336951,
+                "diff": 0.15179960212035215
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371644,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5139506871782129
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": -0.378115098118347
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural",
+          "gap": {
+            "model": "v_fix_structural",
+            "gap": 0.5065736718281857,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": -0.05171614356336951,
+                "diff": 0.15179960212035215
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371644,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5139506871782129
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": -0.378115098118347
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "gap": {
+            "model": "v_fix_structural_platt",
+            "gap": 0.43505499680300164,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": -0.05171614356336951,
+                "diff": 0.15179960212035215
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": -0.07151867502518403,
+                "market": 0.11456469882588818,
+                "diff": -0.1860833738510722
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371644,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 6.938893903907228e-18
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.46841540220171374
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": -0.378115098118347
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "gap": {
+            "model": "v_fix_structural_beta",
+            "gap": 0.5261785977453002,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": -0.05171614356336951,
+                "diff": 0.15179960212035215
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.01960492591711452,
+                "market": 0.11456469882588818,
+                "diff": -0.09495977290877367
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371644,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5280213355072916
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": -0.378115098118347
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "gap": {
+            "model": "v_fix_structural_isotonic",
+            "gap": 0.755674485480778,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.27176222501463054,
+                "diff": 0.27176222501463054
+              },
+              "QB availability": {
+                "model": 0,
+                "market": -0.07916822664813249,
+                "diff": 0.07916822664813249
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": -0.012055443767242198,
+                "diff": 0.012055443767242198
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": -0.05171614356336951,
+                "diff": 0.15179960212035215
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.24910081365259235,
+                "market": 0.11456469882588818,
+                "diff": 0.13453611482670416
+              }
+            },
+            "residual": {
+              "value": 0.10635287310371644,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.10635287310371644
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.500367691887574
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": -0.378115098118347
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        }
+      ],
+      "agreement": [
+        {
+          "factor": "team strength",
+          "values": [
+            {
+              "model": "elo",
+              "value": -0.41605861745922107
+            },
+            {
+              "model": "qb",
+              "value": -0.41605861745922107
+            },
+            {
+              "model": "injury",
+              "value": -0.41605861745922107
+            },
+            {
+              "model": "rest",
+              "value": -0.41605861745922107
+            },
+            {
+              "model": "home",
+              "value": -0.41605861745922107
+            },
+            {
+              "model": "v_adjustments",
+              "value": -0.4186987807103199
+            },
+            {
+              "model": "margin-rating",
+              "value": 0.035768553837924
+            },
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "QB availability",
+          "values": [
+            {
+              "model": "qb",
+              "value": -0.09055516065463293
+            },
+            {
+              "model": "v_adjustments",
+              "value": -0.08308518374196944
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "home field",
+          "values": [
+            {
+              "model": "elo",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "qb",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "injury",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "rest",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "home",
+              "value": 0.21670325988131506
+            },
+            {
+              "model": "v_adjustments",
+              "value": 0.007610304008195214
+            },
+            {
+              "model": "margin-rating",
+              "value": 0
+            },
+            {
+              "model": "efficiency",
+              "value": 0
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0
+            },
+            {
+              "model": "v_current",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0.10008345855698263
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "recent form",
+          "values": [
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "efficiency",
+          "values": [
+            {
+              "model": "efficiency",
+              "value": -0.009167419985777574
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.11729495106673031
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "other",
+          "values": [
+            {
+              "model": "margin-rating",
+              "value": 0.04585049079670272
+            },
+            {
+              "model": "efficiency",
+              "value": -0.004351597828749906
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.31519966174901615
+            },
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": -0.07151867502518403
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0.01960492591711452
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0.24910081365259235
+            }
+          ],
+          "agree": false
+        }
+      ],
+      "advice": "defer to the market",
+      "summary": "Market: 40.0% home win at kickoff − 24 h. Synthesis: 40.0% (version syn-d7f22b1bb39d); the evidence flag is off. Model team-stats-logistic is 20.7 points above the market (structural). Largest source: team rating (59% of the gap's parts). Track record for structural on team rating, kickoff − 24 h: model lost to the market (n 6686, loss difference 0.055 [0.048, 0.062]). Model v_fix_structural_isotonic is 18.7 points above the market (input difference). Largest source: team rating (50% of the gap's parts). Track record for input difference on team rating, kickoff − 24 h: model lost to the market (n 241, loss difference 0.131 [0.085, 0.179]). Model v_fix_structural_beta is 13.0 points above the market (input difference). Largest source: team rating (53% of the gap's parts). Track record for input difference on team rating, kickoff − 24 h: model lost to the market (n 241, loss difference 0.131 [0.085, 0.179]). Defer to the market."
+    },
+    {
+      "schema": "explanation/1",
+      "version": {
+        "explanation": "exp-991bfffc2de7",
+        "synthesis": "syn-d7f22b1bb39d"
+      },
+      "gameId": "2025_01_TB_ATL",
+      "asOf": 1757178000000,
+      "decision": "kickoff − 24 h",
+      "thresholds": {
+        "material": 0.2,
+        "dominantShare": 0.4,
+        "timingMove": 0.1,
+        "inputMin": 0.1
+      },
+      "comparison": {
+        "gameId": "2025_01_TB_ATL",
+        "asOf": 1757178000000,
+        "decision": "kickoff − 24 h",
+        "market": 0.4823325,
+        "rows": [
+          {
+            "name": "market",
+            "kind": "market",
+            "p": 0.4823325,
+            "asOf": 1757178000000,
+            "gapPoints": 0,
+            "gapLogit": 0,
+            "weight": null,
+            "verdict": null
+          },
+          {
+            "name": "elo",
+            "kind": "model",
+            "p": 0.44855023460493443,
+            "asOf": 1757178000000,
+            "gapPoints": -3.378226539506557,
+            "gapLogit": -0.13583063226704611,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "qb",
+            "kind": "model",
+            "p": 0.4492687612396071,
+            "asOf": 1757178000000,
+            "gapPoints": -3.3063738760392924,
+            "gapLogit": -0.13292620015486112,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "injury",
+            "kind": "model",
+            "p": 0.4861101320206566,
+            "asOf": 1757178000000,
+            "gapPoints": 0.37776320206566183,
+            "gapLogit": 0.015125663476356972,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "rest",
+            "kind": "model",
+            "p": 0.45300971680762603,
+            "asOf": 1757178000000,
+            "gapPoints": -2.9322783192373967,
+            "gapLogit": -0.1178180292708379,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "home",
+            "kind": "model",
+            "p": 0.4393370612488091,
+            "asOf": 1757178000000,
+            "gapPoints": -4.299543875119088,
+            "gapLogit": -0.17315355699873933,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_adjustments",
+            "kind": "model",
+            "p": 0.44974089940380096,
+            "asOf": 1757178000000,
+            "gapPoints": -3.2591600596199033,
+            "gapLogit": -0.1310181874359351,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "margin-rating",
+            "kind": "model",
+            "p": 0.39723646446530325,
+            "asOf": 1757178000000,
+            "gapPoints": -8.509603553469674,
+            "gapLogit": -0.346293807344418,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "efficiency",
+            "kind": "model",
+            "p": 0.478808652948668,
+            "asOf": 1757178000000,
+            "gapPoints": -0.35238470513320186,
+            "gapLogit": -0.014116763444503924,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "team-stats-logistic",
+            "kind": "model",
+            "p": 0.4913438028453767,
+            "asOf": 1757178000000,
+            "gapPoints": 0.9011302845376712,
+            "gapLogit": 0.036071185541075586,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_current",
+            "kind": "model",
+            "p": 0.525,
+            "asOf": 1757178000000,
+            "gapPoints": 4.266750000000003,
+            "gapLogit": 0.17078289257439927,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural",
+            "kind": "model",
+            "p": 0.525,
+            "asOf": 1757178000000,
+            "gapPoints": 4.266750000000003,
+            "gapLogit": 0.17078289257439927,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_platt",
+            "kind": "model",
+            "p": 0.5071407103528709,
+            "asOf": 1757178000000,
+            "gapPoints": 2.4808210352870894,
+            "gapLogit": 0.09926421754921524,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_beta",
+            "kind": "model",
+            "p": 0.529886426941175,
+            "asOf": 1757178000000,
+            "gapPoints": 4.755392694117505,
+            "gapLogit": 0.19038781849151376,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "v_fix_structural_isotonic",
+            "kind": "model",
+            "p": 0.5864197530864198,
+            "asOf": 1757178000000,
+            "gapPoints": 10.40872530864198,
+            "gapLogit": 0.4198837062269916,
+            "weight": 0,
+            "verdict": "market is more reliable"
+          },
+          {
+            "name": "synthesis",
+            "kind": "synthesis",
+            "p": 0.4823325,
+            "asOf": 1757178000000,
+            "gapPoints": 0,
+            "gapLogit": 0,
+            "weight": null,
+            "verdict": null
+          }
+        ],
+        "spread": {
+          "n": 14,
+          "sd": 0.048589281448677316,
+          "range": 0.18918328862111655
+        },
+        "withMarket": [
+          "elo",
+          "qb",
+          "injury",
+          "rest",
+          "home",
+          "v_adjustments",
+          "efficiency",
+          "team-stats-logistic",
+          "v_current",
+          "v_fix_structural",
+          "v_fix_structural_platt",
+          "v_fix_structural_beta"
+        ],
+        "above": ["v_fix_structural_isotonic"],
+        "below": ["margin-rating"],
+        "noForecast": [],
+        "eligibleAgree": null,
+        "synthesisVersion": "syn-d7f22b1bb39d",
+        "evidence": false,
+        "synthesisGap": 0
+      },
+      "models": [
+        {
+          "model": "elo",
+          "gap": {
+            "model": "elo",
+            "gap": -0.13583063226704611,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4255507872556094,
+                "market": -0.2947799139261944,
+                "diff": -0.130770873329415
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126102,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "qb",
+          "gap": {
+            "model": "qb",
+            "gap": -0.13292620015486112,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4255507872556094,
+                "market": -0.2947799139261944,
+                "diff": -0.130770873329415
+              },
+              "QB availability": {
+                "model": 0.0029044321121851112,
+                "market": 0.0025392118801328754,
+                "diff": 0.0003652202320522358
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126091,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.1102230246251565e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "injury",
+          "gap": {
+            "model": "injury",
+            "gap": 0.015125663476356972,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4255507872556094,
+                "market": -0.2947799139261944,
+                "diff": -0.130770873329415
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0.1509562957434031,
+                "market": 0.10299728046211262,
+                "diff": 0.047959015281290485
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126098,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -4.85722573273506e-17
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "rest",
+          "gap": {
+            "model": "rest",
+            "gap": -0.1178180292708379,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4255507872556094,
+                "market": -0.2947799139261944,
+                "diff": -0.130770873329415
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0.018012602996208122,
+                "market": 0.003442464142133927,
+                "diff": 0.014570138854074195
+              },
+              "home field": {
+                "model": 0.21902072097114667,
+                "market": 0.07189236081977117,
+                "diff": 0.14712836015137548
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126113,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 1.1102230246251565e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "home",
+          "gap": {
+            "model": "home",
+            "gap": -0.17315355699873933,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4255507872556094,
+                "market": -0.2947799139261944,
+                "diff": -0.130770873329415
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.1816977962394536,
+                "market": 0.07189236081977117,
+                "diff": 0.10980543541968242
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126088,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -1.3877787807814457e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_adjustments",
+          "gap": {
+            "model": "v_adjustments",
+            "gap": -0.1310181874359351,
+            "byFactor": {
+              "team strength": {
+                "model": -0.4282511845141725,
+                "market": -0.2947799139261944,
+                "diff": -0.13347127058797809
+              },
+              "QB availability": {
+                "model": 0.0026648428865067705,
+                "market": 0.0025392118801328754,
+                "diff": 0.00012563100637389508
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.22386872017431383,
+                "market": 0.07189236081977117,
+                "diff": 0.15197635935454268
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126119,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 1.6653345369377348e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "margin-rating",
+          "gap": {
+            "model": "margin-rating",
+            "gap": -0.346293807344418,
+            "byFactor": {
+              "team strength": {
+                "model": -0.6667878463532868,
+                "market": -0.2947799139261944,
+                "diff": -0.3720079324270924
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.2039441141947495,
+                "market": 0.07189236081977117,
+                "diff": 0.13205175337497832
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.04585049079670272,
+                "market": 0.11456469882588818,
+                "diff": -0.06871420802918546
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126097,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -5.551115123125783e-17
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.4925519645378828
+            },
+            "labels": [
+              {
+                "category": "structural",
+                "evidence": {
+                  "model": -0.6667878463532868,
+                  "market": -0.3661354501474554,
+                  "share": 0.4925519645378828
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "structural",
+              "dominant": "team rating",
+              "n": 6686,
+              "lossDiff": {
+                "mean": 0.05517257476676702,
+                "lo": 0.04793334071627229,
+                "hi": 0.062193829129392475
+              },
+              "clvN": 1610,
+              "clv": {
+                "mean": 0.008269950427456178,
+                "lo": 0.0026460839322317367,
+                "hi": 0.014125324942601424
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        },
+        {
+          "model": "efficiency",
+          "gap": {
+            "model": "efficiency",
+            "gap": -0.014116763444503924,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.2205721857717157,
+                "market": 0.07189236081977117,
+                "diff": 0.14867982495194454
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": -0.30103678540488654,
+                "market": 0,
+                "diff": -0.30103678540488654
+              },
+              "other": {
+                "model": -0.004351597828749906,
+                "market": 0.11456469882588818,
+                "diff": -0.11891629665463808
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126121,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 1.942890293094024e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "team-stats-logistic",
+          "gap": {
+            "model": "team-stats-logistic",
+            "gap": 0.036071185541075586,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.1689423799894156,
+                "market": 0.07189236081977117,
+                "diff": 0.09705001916964444
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": -0.32160793313214525,
+                "market": 0,
+                "diff": -0.32160793313214525
+              },
+              "other": {
+                "model": 0.11803730466638881,
+                "market": 0.11456469882588818,
+                "diff": 0.003472605840500631
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126081,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": -2.1510571102112408e-16
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_current",
+          "gap": {
+            "model": "v_current",
+            "gap": 0.17078289257439927,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126102,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_fix_structural",
+          "gap": {
+            "model": "v_fix_structural",
+            "gap": 0.17078289257439927,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0,
+                "market": 0.11456469882588818,
+                "diff": -0.11456469882588818
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126102,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "gap": {
+            "model": "v_fix_structural_platt",
+            "gap": 0.09926421754921524,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": -0.07151867502518403,
+                "market": 0.11456469882588818,
+                "diff": -0.1860833738510722
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126103,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 6.938893903907228e-18
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "gap": {
+            "model": "v_fix_structural_beta",
+            "gap": 0.19038781849151376,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.01960492591711452,
+                "market": 0.11456469882588818,
+                "diff": -0.09495977290877367
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126102,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": false,
+            "dominant": null,
+            "labels": []
+          },
+          "records": []
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "gap": {
+            "model": "v_fix_structural_isotonic",
+            "gap": 0.4198837062269916,
+            "byFactor": {
+              "team strength": {
+                "model": 0,
+                "market": -0.2947799139261944,
+                "diff": 0.2947799139261944
+              },
+              "QB availability": {
+                "model": 0,
+                "market": 0.0025392118801328754,
+                "diff": -0.0025392118801328754
+              },
+              "injuries (non-QB)": {
+                "model": 0,
+                "market": 0.10299728046211262,
+                "diff": -0.10299728046211262
+              },
+              "rest and travel": {
+                "model": 0,
+                "market": 0.003442464142133927,
+                "diff": -0.003442464142133927
+              },
+              "home field": {
+                "model": 0.10008345855698263,
+                "market": 0.07189236081977117,
+                "diff": 0.028191097737211457
+              },
+              "recent form": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "efficiency": {
+                "model": 0,
+                "market": 0,
+                "diff": 0
+              },
+              "other": {
+                "model": 0.24910081365259235,
+                "market": 0.11456469882588818,
+                "diff": 0.13453611482670416
+              }
+            },
+            "residual": {
+              "value": 0.07135553622126102,
+              "parts": [
+                {
+                  "name": "market price no shared input explains",
+                  "value": 0.07135553622126102
+                },
+                {
+                  "name": "model log-odds not reconstructed by its terms",
+                  "value": 0
+                }
+              ]
+            }
+          },
+          "move": null,
+          "classification": {
+            "material": true,
+            "dominant": {
+              "source": "team rating",
+              "share": 0.5740225145689188
+            },
+            "labels": [
+              {
+                "category": "input difference",
+                "evidence": {
+                  "rule": "missing input",
+                  "source": "team rating",
+                  "marketPrice": -0.3661354501474554
+                }
+              }
+            ]
+          },
+          "records": [
+            {
+              "decision": "kickoff − 24 h",
+              "category": "input difference",
+              "dominant": "team rating",
+              "n": 241,
+              "lossDiff": {
+                "mean": 0.13132930730583736,
+                "lo": 0.08521537250748544,
+                "hi": 0.17922498842069962
+              },
+              "clvN": 49,
+              "clv": {
+                "mean": -0.029423260823954082,
+                "lo": -0.0452755441981168,
+                "hi": -0.014529212700742655
+              },
+              "judgement": "model lost to the market"
+            }
+          ]
+        }
+      ],
+      "agreement": [
+        {
+          "factor": "team strength",
+          "values": [
+            {
+              "model": "elo",
+              "value": -0.4255507872556094
+            },
+            {
+              "model": "qb",
+              "value": -0.4255507872556094
+            },
+            {
+              "model": "injury",
+              "value": -0.4255507872556094
+            },
+            {
+              "model": "rest",
+              "value": -0.4255507872556094
+            },
+            {
+              "model": "home",
+              "value": -0.4255507872556094
+            },
+            {
+              "model": "v_adjustments",
+              "value": -0.4282511845141725
+            },
+            {
+              "model": "margin-rating",
+              "value": -0.6667878463532868
+            },
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "QB availability",
+          "values": [
+            {
+              "model": "qb",
+              "value": 0.0029044321121851112
+            },
+            {
+              "model": "v_adjustments",
+              "value": 0.0026648428865067705
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "home field",
+          "values": [
+            {
+              "model": "elo",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "qb",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "injury",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "rest",
+              "value": 0.21902072097114667
+            },
+            {
+              "model": "home",
+              "value": 0.1816977962394536
+            },
+            {
+              "model": "v_adjustments",
+              "value": 0.22386872017431383
+            },
+            {
+              "model": "margin-rating",
+              "value": 0.2039441141947495
+            },
+            {
+              "model": "efficiency",
+              "value": 0.2205721857717157
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.1689423799894156
+            },
+            {
+              "model": "v_current",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0.10008345855698263
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0.10008345855698263
+            }
+          ],
+          "agree": false
+        },
+        {
+          "factor": "recent form",
+          "values": [
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "efficiency",
+          "values": [
+            {
+              "model": "efficiency",
+              "value": -0.30103678540488654
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": -0.32160793313214525
+            }
+          ],
+          "agree": true
+        },
+        {
+          "factor": "other",
+          "values": [
+            {
+              "model": "margin-rating",
+              "value": 0.04585049079670272
+            },
+            {
+              "model": "efficiency",
+              "value": -0.004351597828749906
+            },
+            {
+              "model": "team-stats-logistic",
+              "value": 0.11803730466638881
+            },
+            {
+              "model": "v_current",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural",
+              "value": 0
+            },
+            {
+              "model": "v_fix_structural_platt",
+              "value": -0.07151867502518403
+            },
+            {
+              "model": "v_fix_structural_beta",
+              "value": 0.01960492591711452
+            },
+            {
+              "model": "v_fix_structural_isotonic",
+              "value": 0.24910081365259235
+            }
+          ],
+          "agree": false
+        }
+      ],
+      "advice": "defer to the market",
+      "summary": "Market: 48.2% home win at kickoff − 24 h. Synthesis: 48.2% (version syn-d7f22b1bb39d); the evidence flag is off. Model v_fix_structural_isotonic is 10.4 points above the market (input difference). Largest source: team rating (57% of the gap's parts). Track record for input difference on team rating, kickoff − 24 h: model lost to the market (n 241, loss difference 0.131 [0.085, 0.179]). Model margin-rating is 8.5 points below the market (structural). Largest source: team rating (49% of the gap's parts). Track record for structural on team rating, kickoff − 24 h: model lost to the market (n 6686, loss difference 0.055 [0.048, 0.062]). Defer to the market."
+    }
+  ]
+}
