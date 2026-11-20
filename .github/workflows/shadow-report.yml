@@ -1,0 +1,65 @@
+# Weekly shadow report (Task 010, docs/runbook-shadow-mode.md).
+#
+# Tuesdays after the prospective report: every shadow candidate against
+# the production model and the market under the pre-registered criteria
+# (docs/shadow-promotion-criteria.md), operational health from the run log,
+# Task 009's classification of the largest disagreements, and the
+# production model's automatic-demotion check, applied (apply=1): if it
+# fires, the slot falls back to market consensus and nothing replaces the
+# model without the owner. The job fails on any critical alert, so the
+# owner is emailed; the report is uploaded either way. It never promotes.
+# Requires the repo secret DATABASE_URL (owner).
+name: shadow-report
+
+on:
+  schedule:
+    - cron: "0 13 * * 2"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shadow-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The scripts never call Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-calibration
+      PRIVY_APP_SECRET: not-used-by-calibration
+    steps:
+      - name: Require the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; no shadow report."
+            exit 1
+          fi
+          target=$(node -e 'const u=new URL(process.env.DATABASE_URL);console.log(u.hostname+u.pathname)')
+          echo "Reading from: $target"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Restore the nflverse cache (for the Task 009 classification)
+        uses: actions/cache@v4
+        with:
+          path: .nflverse-cache
+          key: nflverse-shadow-${{ github.run_id }}
+          restore-keys: nflverse-
+      - name: Weekly shadow report (fails on a critical alert)
+        run: npm run shadow:report -w @mantua/server -- out=../shadow-report apply=1 explain=1 data=../.nflverse-cache
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-report-${{ github.run_id }}
+          path: shadow-report
+          retention-days: 365

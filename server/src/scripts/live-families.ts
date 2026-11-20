@@ -19,6 +19,9 @@ import {
 import { isolate, validForecast, type RunStatus } from "../lib/lifecycle/isolate.ts";
 import { buildModelSeries, type ModelExtra } from "../lib/models/model-series.ts";
 import { REGISTRY } from "../lib/models/registry.ts";
+import type { DB } from "../db/client.ts";
+import { recordRuns } from "../lib/lifecycle/store.ts";
+import { errorText } from "../lib/error-text.ts";
 
 export interface DueGame {
   gameId: string;
@@ -127,4 +130,19 @@ export async function forecastFamilies(
     collect(v.name, i.task003Version, run.value ?? new Map(), run);
   }
   return { rows, runs };
+}
+
+/** Writes the run log. It is monitoring: a failure is reported and never stops the forecasts being recorded. */
+export async function writeRunLog(
+  db: DB,
+  runs: readonly RunRecord[],
+  runId: string,
+  snapshotId: string,
+): Promise<void> {
+  await recordRuns(
+    db,
+    runs.map((r) => ({ ...r, runId, snapshotId })),
+  ).catch((e: unknown) => {
+    console.warn(`run log not written: ${errorText(e).split("\n")[0]}`);
+  });
 }

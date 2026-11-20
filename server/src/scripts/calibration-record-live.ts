@@ -35,9 +35,8 @@ import { arg } from "./odds-shared.ts";
 import { errorText } from "../lib/error-text.ts";
 import { recordSynthesis } from "./synthesis-live.ts";
 import { isolate } from "../lib/lifecycle/isolate.ts";
-import { recordRuns } from "../lib/lifecycle/store.ts";
 import { dirSnapshot } from "./input-snapshot.ts";
-import { forecastFamilies, type RunRecord } from "./live-families.ts";
+import { forecastFamilies, writeRunLog, type RunRecord } from "./live-families.ts";
 import { synthesisRuns } from "./synthesis-runs.ts";
 
 /** Task 010 — the longest one model family may take in a run. */
@@ -132,10 +131,7 @@ async function main(): Promise<void> {
       );
     return;
   }
-  await recordRuns(
-    db,
-    runs.map((r) => ({ ...r, runId, snapshotId: snapshot })),
-  );
+  await writeRunLog(db, runs, runId, snapshot);
   const res = await recordForecasts(db, keep);
   console.log(
     `recorded ${String(res.inserted)}; already recorded ${String(res.duplicates)}; refused by the database ${String(res.refusedByDatabase)}`,
