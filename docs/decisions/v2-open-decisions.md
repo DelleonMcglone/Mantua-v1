@@ -2567,8 +2567,8 @@ difference has historically meant anything.
   model past the 008 gate it is the advice on every 2025 case but one.
   "Investigate further" needs the evidence flag, which no model can set
   today.
-- **The classifier is informative, not proof.** The owner should
-  spot-check `hand-check.md`. The two −24 h misses show its limit: news
+- **The classifier is informative, not proof.** The owner reviewed
+  round 3's two misses on 2026-11-20 and agreed both are misses. The two −24 h misses show its limit: news
   the model's inputs lack shows only as the market's unexplained price.
 - **Outside the task.** Three frozen-model behaviours are recorded in the
   task doc, not changed:
