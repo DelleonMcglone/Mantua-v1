@@ -5,7 +5,11 @@ case's evidence: the factor differences, the residual, QB values at both
 decision times, the injury and rest flags, unconfirmed inputs and the
 market's move. Where a verdict uses outside knowledge of 2025 events (a
 starter out, a backup starting), that knowledge is the reviewer's own and
-was not checked against a source. An owner spot-check is recommended.
+was not checked against a source.
+
+**Owner review (2026-11-20).** The owner reviewed round 3's two misses
+(PIT@CHI and KC@TEN) and agreed both are misses. The round-3 result stands
+at 18 of 20.
 
 **How cases were chosen.** Up to four material disagreements per first
 label, from 2025, QB-change games first, one case per game. Round 2 and
