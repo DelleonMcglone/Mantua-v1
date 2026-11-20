@@ -51,7 +51,7 @@ describe("classify", () => {
       ),
     });
     assert.deepEqual(cats(r), ["structural"]);
-    assert.equal(r.dominant?.source, "team strength");
+    assert.equal(r.dominant?.source, "team rating");
   });
 
   it("valuation: a non-strength factor both sides see, weighed differently", () => {
@@ -86,12 +86,7 @@ describe("classify", () => {
     assert.deepEqual(cats(r), ["input difference", "valuation difference"]);
   });
 
-  it("unexplained: the market's unexplained price dominates, or nothing reaches 40%", () => {
-    const r = classify({
-      ...base,
-      gap: gap({ "team strength": 0.4 }, { "team strength": 0.4 }, -0.5),
-    });
-    assert.deepEqual(cats(r), ["unexplained"]);
+  it("unexplained: no source reaches 40%", () => {
     const flat = classify({
       ...base,
       inputs: new Set<Factor>([
