@@ -214,3 +214,26 @@ the Technology Features (condition 4).
   (moneyline, spread and total nearest even money).
 - `venue_observations` (migration 0036) — the isolated-table, flag-gated,
   quarantine-capable pattern Task 012's storage should copy.
+
+## Measured behaviour (Task 012, 2026-11-21)
+
+Recorded from the public endpoints while building the feed:
+
+- **REST `timestamp` is the book's last change, not the request time.**
+  Four `/books` calls 20 s apart returned the same timestamp, up to 47 s
+  old. A REST book can therefore be stamped earlier than stream deltas
+  already received.
+- **`best_bid_ask` arrives before the `price_change` it reflects,** in the
+  same frame and with the same millisecond timestamp. It cannot be used as
+  a gap check. The per-change `best_bid` / `best_ask` echo on
+  `price_change` can, and was consistent in recorded traffic.
+- **Mirrored books.** Each change on one outcome token arrives with its
+  mirror on the other: a bid at p is an ask at 1 − p.
+- **Market counts.** About 56 moneyline, spread and total markets per game
+  (34 spread lines and 21 totals on the game read), so the feed follows the
+  main lines only.
+- **Initial books.** The channel does not always send a `book` for every
+  subscribed token before its first `price_change`. The REST snapshot
+  covers that.
+- **Noise.** `new_market` messages for unrelated markets arrive on the
+  market channel. They are counted and ignored.

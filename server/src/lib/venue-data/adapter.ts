@@ -54,6 +54,15 @@ export type VenueEvent =
       expectBestAsk: number | null;
     }
   | {
+      /** The venue's own best bid / ask: a check on the locally kept book. */
+      type: "top";
+      contractId: string;
+      bestBid: number | null;
+      bestAsk: number | null;
+      venueTs: number;
+      receivedAt: number;
+    }
+  | {
       type: "trade";
       contractId: string;
       price: number;

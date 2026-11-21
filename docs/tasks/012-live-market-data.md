@@ -16,7 +16,7 @@ wallet signing, ever.
 | ------------------------------------ | --------------------------------------------------- |
 | A. Venue research and recommendation | **Done — approved by the owner 2026-11-21 (D-164)** |
 | B. Adapter interface, model, mapping | **Done** (pure layer, `server/src/lib/venue-data/`) |
-| C. Live streams, storage, queries    | Not started                                         |
+| C. Live streams, storage, queries    | **Done** (feed, migration 0042, `as_of` reads)      |
 | D. Quality flags, coverage report    | Not started                                         |
 
 The brief made Phase A a gate: no integration code until the owner
@@ -143,8 +143,17 @@ Phases B–D (after approval):
       selection (Phase B). Non-plain wording maps only through an
       owner-approved template (`templates.ts`, empty until the owner
       approves one).
-- [ ] Stream, snapshot fallback, reconnect, gap resync, staleness.
-- [ ] Storage of snapshots and top-of-book changes; migration.
-- [ ] `get_market`, `get_executable_price`, cross-venue view.
+- [x] Stream, snapshot fallback, reconnect, gap resync (best bid/ask
+      echoes, crossed deltas), out-of-order messages, staleness (120 s)
+      (Phase C).
+- [x] Storage of snapshots and every top-of-book change; migration 0042
+      (Phase C).
+- [x] `get_market` and `get_executable_price`, proven on hand-computed
+      books including partial fills, and against Postgres for look-ahead
+      (Phase C).
+- [ ] Cross-venue view (Phase D).
 - [ ] Quality flags and the daily coverage report.
-- [ ] `.env.example` entries; lint and typecheck clean.
+- [x] `.env.example` entry (`VENUE_DATA_ENABLED`); lint and typecheck
+      clean (Phase C).
+- [x] Runner (`venue-data:run`) and the owner-gated `venue-data.yml`
+      workflow (Phase C).
