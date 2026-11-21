@@ -60,8 +60,13 @@ export type SettlementCheck = ReturnType<typeof checkSettlement>;
  * @param checks settlement checks, any venues
  * @returns per venue: settled count, on-time rate where judged, mismatches, equal splits, disputes, average delay
  */
-export function settlementHistory(checks: readonly SettlementCheck[]) {
-  const byVenue = new Map<string, SettlementCheck[]>();
+export function settlementHistory(
+  checks: readonly Pick<SettlementCheck, "venue" | "delayHours" | "judgedForTime" | "flags">[],
+) {
+  const byVenue = new Map<
+    string,
+    Pick<SettlementCheck, "venue" | "delayHours" | "judgedForTime" | "flags">[]
+  >();
   for (const c of checks) byVenue.set(c.venue, [...(byVenue.get(c.venue) ?? []), c]);
   return [...byVenue.entries()].map(([venue, mine]) => {
     const judged = mine.filter((c) => c.judgedForTime);
