@@ -487,11 +487,11 @@ Interim until 849 scored games per decision time and a full season (`docs/shadow
 - **The live recorder runs far less often than hourly.** GitHub ran its hourly schedule about every 8 hours on its first day, while the kickoff − 1 h window is one hour wide, so most kickoff − 1 h forecasts will be missed and kickoff − 24 h ones recorded late until it runs on time ([gate-011 live-recorder cadence](benchmarks/gate-011-2026-11-21/live-cadence.json) `scheduledRuns`).
 - **The reviewer is a Claude model.** The independent review was run by a separate agent on a different Claude model (no other provider's tool is installed). It shares a model family with the author.
 
-## Gate decision — prepared, not made
+## Gate decision — conditional pass (the owner, 2026-11-21)
 
-**The decision requires the owner's sign-off.** The agent prepared it and stopped. The draft is D-163 in `docs/decisions/v2-open-decisions.md`, marked pending.
+**The owner signed off on 2026-11-21: Conditional pass, accepting waivers W-1 and W-2** (D-163 in `docs/decisions/v2-open-decisions.md`). The agent prepared the decision and stopped; the decision is the owner's.
 
-- **Recommended: Conditional pass, with two explicit waivers.** The pre-registered rules give a Fail for an integrity failure in a result the conclusions rely on. Two integrity failures were found. The recommendation rests on the judgement that no conclusion relies on them, and that judgement is the owner's to accept:
+- **Conditional pass, with two explicit waivers.** The pre-registered rules give a Fail for an integrity failure in a result the conclusions rely on. Two integrity failures were found. The owner accepted the judgement that no conclusion relies on them:
   - **Look-ahead** in the kickoff − 1 h results of injury, qb and v_adjustments. Each is a "market is more reliable" verdict that leakage could only have flattered; all three are excluded and shown as direction only.
 
   - **The vault reproduction** missed the 1e−12 rule for efficiency's combination gain. Efficiency's verdict rests on the paired test, which reproduced exactly; no verdict or reading changed.

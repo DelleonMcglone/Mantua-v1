@@ -171,7 +171,7 @@ On production:
 - [x] Independent review and resolutions
 - [x] Gate decision draft (D-163, pending sign-off), architecture notes
 
-## Results (2026-11-21; the decision is pending the owner)
+## Results (2026-11-21)
 
 - **Report.** `docs/stage-1-gate-report.md` (`npm run gate:report`).
   On the vault, the market is more reliable for all 28 lines (17 distinct
@@ -189,8 +189,9 @@ On production:
 - **Review.** `docs/benchmarks/gate-011-2026-11-21/review.md`: 15 findings
   (1 blocking), all resolved or disclosed. The extended look-ahead was
   rerun for finding 3.
-- **Decision.** D-163, **pending**. The recommendation is a conditional
-  pass with two waivers (W-1 look-ahead, W-2 reproduction), dated
-  conditions C-1 to C-4, and a lapse on 2026-12-01.
+- **Decision.** D-163, **signed off by the owner on 2026-11-21: conditional
+  pass**, accepting waivers W-1 (look-ahead) and W-2 (reproduction).
+  Conditions C-1 to C-4 are dated; the pass lapses on 2026-12-01 if C-1 to
+  C-3 are not met.
 - **Eligibility.** `docs/benchmarks/gate-011-2026-11-21/eligibility.json`:
   no model signal approved; market consensus is the baseline.

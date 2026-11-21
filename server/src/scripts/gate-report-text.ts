@@ -1,7 +1,8 @@
 /**
  * Task 011 — the fixed prose of the Stage 1 report: the introduction (what
  * the report is, where its numbers come from) and the gate decision
- * section, which is prepared for the owner and never recorded as made.
+ * section, which records the owner's decision (D-163) and never one the
+ * agent made.
  */
 
 export const INTRO = [
@@ -16,9 +17,9 @@ export const INTRO = [
 
 export const gateDecisionSection = (eligibilityPath: string) =>
   [
-    "## Gate decision — prepared, not made",
-    "**The decision requires the owner's sign-off.** The agent prepared it and stopped. The draft is D-163 in `docs/decisions/v2-open-decisions.md`, marked pending.",
-    "- **Recommended: Conditional pass, with two explicit waivers.** The pre-registered rules give a Fail for an integrity failure in a result the conclusions rely on. Two integrity failures were found. The recommendation rests on the judgement that no conclusion relies on them, and that judgement is the owner's to accept:",
+    "## Gate decision — conditional pass (the owner, 2026-11-21)",
+    "**The owner signed off on 2026-11-21: Conditional pass, accepting waivers W-1 and W-2** (D-163 in `docs/decisions/v2-open-decisions.md`). The agent prepared the decision and stopped; the decision is the owner's.",
+    "- **Conditional pass, with two explicit waivers.** The pre-registered rules give a Fail for an integrity failure in a result the conclusions rely on. Two integrity failures were found. The owner accepted the judgement that no conclusion relies on them:",
     '  - **Look-ahead** in the kickoff − 1 h results of injury, qb and v_adjustments. Each is a "market is more reliable" verdict that leakage could only have flattered; all three are excluded and shown as direction only.',
     "  - **The vault reproduction** missed the 1e−12 rule for efficiency's combination gain. Efficiency's verdict rests on the paired test, which reproduced exactly; no verdict or reading changed.",
     "- **Why conditional.** Every prospective line is interim. The conditions and their dates are listed in D-163: an on-time live recorder before the next kickoff − 1 h window, the first run-log rows confirmed by a read-only audit after the week's games, decision-time market capture, and the power targets above (about 3 seasons for the market-more-reliable test, 5 for the outcome tests).",

@@ -2636,10 +2636,11 @@ no isolation proof and no way to promote, roll back or fall back.
 - **Restoring after the kill switch or a demotion is the owner's** (a
   typed approval).
 
-## D-163 — Stage 1 gate: no model signal beats the market; conditional pass recommended, with two waivers (PENDING the owner's sign-off, prepared 2026-11-21)
+## D-163 — Stage 1 gate: no model signal beats the market; conditional pass, with two waivers (signed off by the owner 2026-11-21)
 
-**Status: pending.** Prepared by the agent under Task 011. Nothing here is
-decided until the owner signs off. The agent prepared it and stopped.
+**Status: signed off.** The agent prepared this under Task 011 and
+stopped. On 2026-11-21 the owner chose "Conditional pass", accepting
+waivers W-1 and W-2.
 
 **Context.** Task 011 audited Tasks 001–010 under a method pre-registered
 in `docs/tasks/011-stage-1-gate.md` (committed before any audit result).
@@ -2714,5 +2715,5 @@ schema `stage2-signal-eligibility/1`):
 - **Shadow Elo** has no vault verdict. The pre-registered table has no row
   for that case, so it is listed as not approved for the owner to decide.
 
-**Owner sign-off.** _Pending._ Pass / Conditional pass (with W-1 and W-2) /
-Fail: \_\_\_ Date: \_\_\_
+**Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
+W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.
