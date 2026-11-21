@@ -43,7 +43,19 @@
       "outcomePrices": "[\"0.10\", \"0.90\"]",
       "liquidity": "1000",
       "volume24hr": "100",
-      "volume": "5000"
+      "volume": "5000",
+      "resolutionSource": "https://www.nfl.com/scores",
+      "resolutionMechanism": "oracle",
+      "resolvedBy": "0x65070BE91477460D8A7AeEb94ef92fe056C2f2A7",
+      "umaBond": "250",
+      "customLiveness": 900,
+      "fallbackResolutionType": "equal_split",
+      "clearBookOnStart": true,
+      "secondsDelay": 1,
+      "feeType": "sports_fees_v3",
+      "endDate": "2026-11-22T18:00:00Z",
+      "umaResolutionStatuses": "[]",
+      "spread": 0.01
     },
     {
       "id": "6641538",
@@ -66,7 +78,19 @@
       "outcomePrices": "[\"0.45\", \"0.55\"]",
       "liquidity": "800",
       "volume24hr": "50",
-      "volume": "2000"
+      "volume": "2000",
+      "resolutionSource": "https://www.nfl.com/scores",
+      "resolutionMechanism": "oracle",
+      "resolvedBy": "0x65070BE91477460D8A7AeEb94ef92fe056C2f2A7",
+      "umaBond": "250",
+      "customLiveness": 900,
+      "fallbackResolutionType": "equal_split",
+      "clearBookOnStart": true,
+      "secondsDelay": 1,
+      "feeType": "sports_fees_v3",
+      "endDate": "2026-11-22T18:00:00Z",
+      "umaResolutionStatuses": "[]",
+      "spread": 0.01
     },
     {
       "id": "6641772",
@@ -89,7 +113,19 @@
       "outcomePrices": "[\"0.52\", \"0.48\"]",
       "liquidity": "600",
       "volume24hr": "40",
-      "volume": "1500"
+      "volume": "1500",
+      "resolutionSource": "https://www.nfl.com/scores",
+      "resolutionMechanism": "oracle",
+      "resolvedBy": "0x65070BE91477460D8A7AeEb94ef92fe056C2f2A7",
+      "umaBond": "250",
+      "customLiveness": 900,
+      "fallbackResolutionType": "equal_split",
+      "clearBookOnStart": true,
+      "secondsDelay": 1,
+      "feeType": "sports_fees_v3",
+      "endDate": "2026-11-22T18:00:00Z",
+      "umaResolutionStatuses": "[]",
+      "spread": 0.01
     },
     {
       "id": "6641582",
@@ -112,7 +148,19 @@
       "outcomePrices": "[\"0.40\", \"0.60\"]",
       "liquidity": "300",
       "volume24hr": "10",
-      "volume": "500"
+      "volume": "500",
+      "resolutionSource": "https://www.nfl.com/scores",
+      "resolutionMechanism": "oracle",
+      "resolvedBy": "0x65070BE91477460D8A7AeEb94ef92fe056C2f2A7",
+      "umaBond": "250",
+      "customLiveness": 900,
+      "fallbackResolutionType": "equal_split",
+      "clearBookOnStart": true,
+      "secondsDelay": 1,
+      "feeType": "sports_fees_v3",
+      "endDate": "2026-11-22T18:00:00Z",
+      "umaResolutionStatuses": "[]",
+      "spread": 0.01
     }
   ]
 }
