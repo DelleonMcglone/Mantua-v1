@@ -25,3 +25,4 @@ export * from "./lifecycle.ts";
 export * from "./venue-data-contracts.ts";
 export * from "./venue-data-books.ts";
 export * from "./venue-data-feed.ts";
+export * from "./contract-spec.ts";
