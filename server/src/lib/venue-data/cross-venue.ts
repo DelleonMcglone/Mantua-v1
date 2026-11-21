@@ -28,6 +28,8 @@ export interface CrossVenueInputs {
   depth: Readonly<Partial<Record<string, number>>>;
   consensus: { pHome: number; asOf: number; books: number } | null;
   synthesis: { pHome: number; recordedAt: number; decision: string; version: string } | null;
+  /** Why the synthesis is null, when it is not simply absent. */
+  synthesisNote?: string | null;
 }
 
 /**
@@ -109,6 +111,7 @@ export function crossVenue(i: CrossVenueInputs) {
     inPlay,
     consensus: inPlay ? null : i.consensus,
     synthesis: i.synthesis,
+    synthesisNote: i.synthesisNote ?? null,
     venues,
   };
 }

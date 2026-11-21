@@ -1848,8 +1848,15 @@ received is visible.
   - staleness, mapping status and flags.
 
   Beside them sit the Task 001 consensus (`getConsensus`) and the Task 008
-  synthesis (`live_model_forecasts`, model `synthesis`), both at or before
-  `as_of`. A gap to the consensus, in points, is computed only when:
+  synthesis, both at or before `as_of`.
+
+  The stored synthesis lives in a Task 010 shadow store, which only
+  evaluation and monitoring code may read (D-162).
+  - The script `npm run venue-data:cross-venue -w @mantua/server --
+game=… asOf=…` supplies it.
+  - The operator route returns the view with `synthesis: null` and a
+    `synthesisNote` saying where to read it.
+  - Admitting operator routes to that guard is an owner decision. A gap to the consensus, in points, is computed only when:
   - the game is pregame (D-149);
   - the venue price is not stale;
   - the contract is mapped, not merely queued.

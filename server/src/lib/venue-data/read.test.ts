@@ -35,7 +35,10 @@ void describe(
       await db.execute(
         sql`TRUNCATE venue_contracts, venue_contract_status, venue_contract_mappings, venue_market_stats, venue_book_snapshots, venue_top_of_book, venue_trades, venue_feed_heartbeats, venue_feed_incidents`,
       );
-      await db.execute(sql`DELETE FROM canonical_games WHERE game_id = '2026_12_MIA_BUF'`);
+      // The test owns the schedule rows for its pair: a second MIA at BUF game would make the match ambiguous.
+      await db.execute(
+        sql`DELETE FROM canonical_games WHERE home_team_key = 'nfl:BUF' AND away_team_key = 'nfl:MIA'`,
+      );
       await db.insert(canonicalGames).values({
         gameId: "2026_12_MIA_BUF",
         season: 2026,
@@ -121,6 +124,12 @@ void describe(
       assert.equal(v.inPlay, false);
       assert.equal(v.venues[0]?.mappingStatus, "review");
       assert.equal(v.venues[0]?.gapVsConsensusPts, null);
+      assert.equal(v.synthesis, null);
+      assert.match(v.synthesisNote ?? "", /shadow store/);
+      const withSynth = await getCrossVenue(db, "2026_12_MIA_BUF", T0 + 1_000, () =>
+        Promise.resolve({ pHome: 0.9, recordedAt: T0, decision: "inactives", version: "v" }),
+      );
+      assert.equal(withSynth?.synthesis?.pHome, 0.9);
       assert.equal(await getCrossVenue(db, "no_such_game", T0), null);
     });
   },

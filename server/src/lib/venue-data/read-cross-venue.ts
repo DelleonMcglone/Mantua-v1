@@ -3,13 +3,15 @@
  * from the store: the game's venue contracts (`getMarket`), the depth
  * within 2¢ of mid from each winner contract's last stored book, the
  * Task 001 consensus (`getConsensus`, pre-kickoff only) and the Task 008
- * synthesis as the live recorder stored it (`live_model_forecasts`, model
- * `synthesis`). Everything at or before `as_of`. Operator-only.
+ * synthesis from an injected loader. The stored synthesis sits in a
+ * Task 010 shadow store, which only evaluation and monitoring code may
+ * read (D-162), so the loader is supplied by the operator script
+ * (`venue-data-cross-venue.ts`); without one the synthesis is null and the
+ * view says why. Everything at or before `as_of`. Operator-only.
  */
 
-import { and, desc, eq, lte } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
-import { liveModelForecasts } from "../../db/schema/live-calibration.ts";
 import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { getConsensus } from "../odds/read.ts";
 import { makeBook } from "./book.ts";
@@ -18,6 +20,16 @@ import type { BookLevel } from "./model.ts";
 import { getMarket } from "./read.ts";
 import { latestBook } from "./read-rows.ts";
 import { level } from "./units.ts";
+
+/** The synthesis at or before `as_of`, or null. */
+export type SynthesisLoader = (
+  gameId: string,
+  asOf: number,
+) => Promise<{ pHome: number; recordedAt: number; decision: string; version: string } | null>;
+
+/** Without a loader there is no synthesis, and the view says why. */
+export const NO_SYNTHESIS_NOTE =
+  "synthesis not read here: it lives in a Task 010 shadow store; run npm run venue-data:cross-venue";
 
 /** Depth band: 2¢ either side of mid. */
 export const DEPTH_BAND = 0.02;
@@ -32,9 +44,15 @@ const levels = (rows: unknown): BookLevel[] =>
  * @param db the Drizzle client
  * @param gameId Task 001's canonical game id
  * @param asOf unix ms
+ * @param loadSynthesis the synthesis loader (scripts only); omitted, the synthesis is null
  * @returns the view, or null when the game is not on the schedule
  */
-export async function getCrossVenue(db: DB, gameId: string, asOf: number) {
+export async function getCrossVenue(
+  db: DB,
+  gameId: string,
+  asOf: number,
+  loadSynthesis?: SynthesisLoader,
+) {
   const g = (
     await db.select().from(canonicalGames).where(eq(canonicalGames.gameId, gameId)).limit(1)
   ).at(0);
@@ -55,20 +73,7 @@ export async function getCrossVenue(db: DB, gameId: string, asOf: number) {
       );
   }
   const cons = await getConsensus(db, gameId, at);
-  const synth = (
-    await db
-      .select()
-      .from(liveModelForecasts)
-      .where(
-        and(
-          eq(liveModelForecasts.model, "synthesis"),
-          eq(liveModelForecasts.gameId, gameId),
-          lte(liveModelForecasts.recordedAt, at),
-        ),
-      )
-      .orderBy(desc(liveModelForecasts.recordedAt))
-      .limit(1)
-  ).at(0);
+  const synth = loadSynthesis ? await loadSynthesis(gameId, asOf) : null;
   return crossVenue({
     game: {
       gameId,
@@ -82,13 +87,7 @@ export async function getCrossVenue(db: DB, gameId: string, asOf: number) {
     consensus: cons
       ? { pHome: Number(cons.homeProb), asOf: cons.asOf.getTime(), books: cons.bookCount }
       : null,
-    synthesis: synth
-      ? {
-          pHome: synth.pHomeWin,
-          recordedAt: synth.recordedAt.getTime(),
-          decision: synth.decision,
-          version: synth.modelVersion,
-        }
-      : null,
+    synthesis: synth,
+    synthesisNote: loadSynthesis ? null : NO_SYNTHESIS_NOTE,
   });
 }
