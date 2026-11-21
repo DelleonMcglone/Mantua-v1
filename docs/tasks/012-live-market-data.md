@@ -15,7 +15,7 @@ wallet signing, ever.
 | Phase                                | State                                               |
 | ------------------------------------ | --------------------------------------------------- |
 | A. Venue research and recommendation | **Done — approved by the owner 2026-11-21 (D-164)** |
-| B. Adapter interface, model, mapping | Not started; unblocked                              |
+| B. Adapter interface, model, mapping | **Done** (pure layer, `server/src/lib/venue-data/`) |
 | C. Live streams, storage, queries    | Not started                                         |
 | D. Quality flags, coverage report    | Not started                                         |
 
@@ -133,9 +133,16 @@ Phase A (this branch):
 
 Phases B–D (after approval):
 
-- [ ] Adapter interface, data model and mapping rules in
-      `docs/architecture.md`.
-- [ ] Mapping fixtures per venue with a tricky wording case; review queue.
+- [x] Adapter interface, data model and mapping rules in
+      `docs/architecture.md` (Phase B).
+- [x] Data model, units, book maintenance and top of book, tests first
+      (Phase B).
+- [x] Polymarket parsers (Gamma contracts, CLOB book) from recorded
+      fixtures (Phase B).
+- [x] Mapping fixtures per venue with tricky wording cases; review-queue
+      selection (Phase B). Non-plain wording maps only through an
+      owner-approved template (`templates.ts`, empty until the owner
+      approves one).
 - [ ] Stream, snapshot fallback, reconnect, gap resync, staleness.
 - [ ] Storage of snapshots and top-of-book changes; migration.
 - [ ] `get_market`, `get_executable_price`, cross-venue view.

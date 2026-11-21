@@ -1629,6 +1629,105 @@ Outputs: `docs/stage-1-gate-report.md` and
 `docs/benchmarks/gate-011-2026-11-21/`. The gate decision itself is the
 owner's (D-163).
 
+## Live prediction-market data (task 012, D-164)
+
+Read-only prices, depth, liquidity and volume for NFL game contracts on
+the venues D-164 approved: **Polymarket (international) only**, under
+D-139 as extended by D-164. Every venue output is operator-only (D-139
+condition 2). Code in `server/src/lib/venue-data/`. Venue research and
+terms: `docs/venues/`.
+
+### Adapter interface (`adapter.ts`)
+
+One `VenueAdapter` per venue:
+
+- `discover(window)` returns `VenueContract[]` for games kicking off in
+  the window, with the raw settlement wording.
+- `snapshot(ids)` returns REST `BookSnapshot[]`. It is the first state,
+  the fallback and the recovery path.
+- `stream(ids, onEvent, onNotice)` is optional. It emits normalized
+  `VenueEvent`s (book, level, trade, tick, status, settled) and transport
+  notices.
+- `capabilities` declares:
+  - the sequence model: `seq` (contiguous numbers), `hash` (Polymarket:
+    hashes, ms timestamps and best bid/ask echoes) or `block` (an AMM);
+  - the price unit, the staleness threshold and the REST batch size.
+
+The interface has no method that places, cancels or signs anything, and an
+adapter receives no wallet and no trading credential.
+
+### Data model (`model.ts`, `units.ts`, `book.ts`)
+
+- **Prices.** A probability in [0, 1] with the venue's native string and
+  unit beside it. They are compared at six decimals (`roundP`).
+- **Book levels.** Sized in contracts and in dollars (price × contracts
+  for a $1 contract). Bids are kept highest first, asks lowest first.
+- **Top of book.** Best bid and best ask. Mid and spread exist only when
+  both sides do, so an empty side is never filled with a made-up price.
+- **Level changes.** A change sets the level's new aggregate size; 0
+  removes the level.
+- **Timestamps.**
+  - Every snapshot carries the venue timestamp, our received time and the
+    venue's sequence number or hash where given.
+  - A book without a timestamp is not a snapshot.
+  - Polymarket's REST `last_trade_price` is dropped because it carries no
+    trade time. Trades come from the stream.
+- **Contracts.** A `VenueContract` is the thing whose YES pays (on
+  Polymarket, one outcome token). It carries:
+  - the venue's event, market and contract ids, and the title;
+  - the market kind (`moneyline` / `spread` / `total`, the D-164 scope)
+    and the line;
+  - the outcome label and the raw wording;
+  - its status (open, paused, closed, settled), the venue's statistics and
+    the venue's kickoff.
+
+### Mapping rules (`wording*.ts`, `mapping.ts`, `templates.ts`)
+
+1. **Game.** The venue's home and away teams (Polymarket:
+   `teams[].ordering`, never the title order) and kickoff are matched to
+   `canonical_games` with Task 001's `matchEvents`. The result must be:
+   - matched;
+   - not swapped home and away;
+   - within an hour of the schedule's kickoff. A moved kickoff means a
+     postponement.
+2. **Wording.** The settlement text is split into sentences, and each one
+   must match one exact recognized pattern (`wording-clauses.ts`, written
+   from recorded venue wording).
+   - **Recognized:** winner, spread cover and its otherwise sentence, total
+     over and under, overtime included, a tie resolving 50-50, an outcome
+     standing if determined before abandonment, and no-result resolving
+     50-50.
+   - **Unrecognized:** any other sentence. The contract is never mapped
+     automatically.
+3. **Consistency.** The wording must say what each outcome label pays on,
+   and agree with the line: a half-point line clears at the next whole
+   point (−1.5 → win by 2; O/U 24.5 → 25).
+4. **Flags.** Overtime included or unstated (a total that does not
+   mention overtime), tie at half, no-result at half, outcome stands,
+   spread, total. A contract with any flag is not plain.
+5. **Approval.**
+   - A non-plain contract maps automatically only when its wording template
+     is listed in `APPROVED_WORDING_TEMPLATES` with the owner's recorded
+     approval.
+   - The template is the text with team names, dates, times and numbers
+     removed, plus its 16-hex id.
+   - The registry starts empty. Entries are added only on the owner's
+     approval, never by the agent.
+6. **Review queue.**
+   - Everything else is `review`, with machine-readable reasons (for
+     example `game_unmatched:no_schedule_game_in_window`, `kickoff_moved`,
+     `unrecognized_wording`, `line_mismatch`,
+     `non_plain_template_not_approved`) and the raw wording.
+   - The game and outcome are still filled in where known, so the owner
+     sees what the mapping would be.
+
+**Outcomes** are stored in team keys:
+
+- `winner(teamKey)`;
+- `spread(teamKey, minMargin, cover|fail)` — the YES of the other team's
+  token is "fail";
+- `total(threshold, over|under)`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

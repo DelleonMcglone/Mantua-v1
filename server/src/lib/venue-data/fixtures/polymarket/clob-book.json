@@ -1,0 +1,20 @@
+{
+  "market": "0xccc2fcd713ce8d1e293ebd7ab535f4dd7366e714146ee85f814afe52b9343151",
+  "asset_id": "69561047795777599014583784132830393747116999061834234504162020274572455756195",
+  "timestamp": "1795288507287",
+  "hash": "08fab9feb3fad281d06736320b04041116d02cbc",
+  "min_order_size": "5",
+  "tick_size": "0.01",
+  "neg_risk": false,
+  "last_trade_price": "0.900",
+  "bids": [
+    { "price": "0.01", "size": "1000" },
+    { "price": "0.88", "size": "300" },
+    { "price": "0.89", "size": "200" }
+  ],
+  "asks": [
+    { "price": "0.99", "size": "1000" },
+    { "price": "0.92", "size": "400" },
+    { "price": "0.91", "size": "100" }
+  ]
+}
