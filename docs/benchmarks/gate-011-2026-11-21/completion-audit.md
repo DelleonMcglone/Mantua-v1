@@ -24,8 +24,14 @@ not listed below is `[x]` in its task doc, and its code and tests are on
 | 009  | #245, #246 | 6 of 6       | "no category beat the market" overstated; −1 h cells use excluded inputs | none          |
 | 010  | #247       | 7 of 7       | recorder cadence far below hourly; run log empty; a count                | none          |
 
-No gap blocks the gate. Three findings are **conditions** of the
-recommended conditional pass (see "Conditions" at the end).
+No completion gap blocks the gate by the pre-registered test: no
+conclusion depends on an unmet item. Two items are **integrity failures**
+as well as completion gaps: "no look-ahead" (Tasks 004–005, at kickoff −
+1 h) and the vault reproduction's 1e−12 rule (efficiency). Treating them
+as non-blocking is a judgement the owner must accept as a waiver (D-163,
+W-1 and W-2), not a finding of this audit. Three further findings are
+**conditions** of the recommended conditional pass (see "Conditions" at
+the end).
 
 ## Task 001 — historical odds and consensus feed
 
@@ -148,6 +154,11 @@ moves (see the vault reproduction in the report's integrity section).
   pairing). The report quotes the paired count per line.
 - **Stale "not running" statements** (`:214`, `:228`). Corrected by a
   dated note.
+- **Pre-registration timing rests on a local commit date.** The plan's
+  commit `6932af7` is 9 seconds before the vault opened by its committer
+  date; the branch was first pushed 22 minutes after the opening (GitHub
+  push events, read 2026-11-21). Nothing contradicts the order, but only
+  the local timestamp shows it.
 
 ## Task 008 — synthesis engine
 

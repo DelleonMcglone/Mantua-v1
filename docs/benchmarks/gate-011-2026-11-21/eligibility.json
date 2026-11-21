@@ -225,11 +225,11 @@
       "kind": "specialist",
       "decision": "kickoff − 1 h",
       "vaultVerdict": "market is more reliable",
-      "integrity": "excluded: look-ahead: recorded starters, a proxy for the announced starter (3 of 10 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT)",
+      "integrity": "excluded: look-ahead: recorded starters, a proxy for the announced starter (12 of 40 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT, 2025_13_CIN_BAL, 2025_06_ARI_IND, 2025_09_ATL_NE, 2025_16_NYJ_NO, 2025_16_KC_TEN, 2025_06_ARI_IND, 2025_06_ARI_IND, 2025_13_BUF_PIT, 2025_18_BAL_PIT)",
       "evidence": "benchmarks/vault-007-2026-11-19/run.json lines[18]",
       "segments": [],
       "status": "not approved",
-      "reason": "integrity: excluded: look-ahead: recorded starters, a proxy for the announced starter (3 of 10 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT)"
+      "reason": "integrity: excluded: look-ahead: recorded starters, a proxy for the announced starter (12 of 40 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT, 2025_13_CIN_BAL, 2025_06_ARI_IND, 2025_09_ATL_NE, 2025_16_NYJ_NO, 2025_16_KC_TEN, 2025_06_ARI_IND, 2025_06_ARI_IND, 2025_13_BUF_PIT, 2025_18_BAL_PIT)"
     },
     {
       "signal": "injury",
@@ -237,11 +237,11 @@
       "kind": "specialist",
       "decision": "kickoff − 1 h",
       "vaultVerdict": "market is more reliable",
-      "integrity": "excluded: look-ahead: the game's own snap counts (8 of 10 pairs at kickoff − 1 h: 2025_11_LAC_JAX, 2025_19_LAC_NE, 2025_05_DAL_NYJ, 2025_14_TEN_CLE, 2025_05_NE_BUF, 2025_07_ATL_SF, 2025_03_DET_BAL, 2025_21_NE_DEN)",
+      "integrity": "excluded: look-ahead: the game's own snap counts (33 of 40 pairs at kickoff − 1 h: 2025_11_LAC_JAX, 2025_19_LAC_NE, 2025_05_DAL_NYJ, 2025_14_TEN_CLE, 2025_05_NE_BUF, 2025_07_ATL_SF, 2025_03_DET_BAL, 2025_21_NE_DEN, 2025_03_DEN_LAC, 2025_14_TEN_CLE, 2025_20_LA_CHI, 2025_16_NE_BAL, 2025_13_NO_MIA, 2025_11_CIN_PIT, 2025_19_LA_CAR, 2025_03_KC_NYG, 2025_06_ARI_IND, 2025_09_ATL_NE, 2025_16_NYJ_NO, 2025_10_DET_WAS, 2025_16_KC_TEN, 2025_06_ARI_IND, 2025_06_ARI_IND, 2025_18_BAL_PIT, 2025_15_ATL_TB, 2025_08_MIN_LAC, 2025_02_WAS_GB, 2025_04_SEA_ARI, 2025_11_NYJ_NE, 2025_04_SEA_ARI, 2025_06_PHI_NYG, 2025_11_NYJ_NE, 2025_10_LV_DEN)",
       "evidence": "benchmarks/vault-007-2026-11-19/run.json lines[19]",
       "segments": [],
       "status": "not approved",
-      "reason": "integrity: excluded: look-ahead: the game's own snap counts (8 of 10 pairs at kickoff − 1 h: 2025_11_LAC_JAX, 2025_19_LAC_NE, 2025_05_DAL_NYJ, 2025_14_TEN_CLE, 2025_05_NE_BUF, 2025_07_ATL_SF, 2025_03_DET_BAL, 2025_21_NE_DEN)"
+      "reason": "integrity: excluded: look-ahead: the game's own snap counts (33 of 40 pairs at kickoff − 1 h: 2025_11_LAC_JAX, 2025_19_LAC_NE, 2025_05_DAL_NYJ, 2025_14_TEN_CLE, 2025_05_NE_BUF, 2025_07_ATL_SF, 2025_03_DET_BAL, 2025_21_NE_DEN, 2025_03_DEN_LAC, 2025_14_TEN_CLE, 2025_20_LA_CHI, 2025_16_NE_BAL, 2025_13_NO_MIA, 2025_11_CIN_PIT, 2025_19_LA_CAR, 2025_03_KC_NYG, 2025_06_ARI_IND, 2025_09_ATL_NE, 2025_16_NYJ_NO, 2025_10_DET_WAS, 2025_16_KC_TEN, 2025_06_ARI_IND, 2025_06_ARI_IND, 2025_18_BAL_PIT, 2025_15_ATL_TB, 2025_08_MIN_LAC, 2025_02_WAS_GB, 2025_04_SEA_ARI, 2025_11_NYJ_NE, 2025_04_SEA_ARI, 2025_06_PHI_NYG, 2025_11_NYJ_NE, 2025_10_LV_DEN)"
     },
     {
       "signal": "rest",
@@ -273,11 +273,11 @@
       "kind": "reference",
       "decision": "kickoff − 1 h",
       "vaultVerdict": "market is more reliable",
-      "integrity": "excluded: look-ahead: recorded starters, a proxy for the announced starter (3 of 10 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT)",
+      "integrity": "excluded: look-ahead: recorded starters, a proxy for the announced starter (12 of 40 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT, 2025_13_CIN_BAL, 2025_06_ARI_IND, 2025_09_ATL_NE, 2025_16_NYJ_NO, 2025_16_KC_TEN, 2025_06_ARI_IND, 2025_06_ARI_IND, 2025_13_BUF_PIT, 2025_18_BAL_PIT)",
       "evidence": "benchmarks/vault-007-2026-11-19/run.json lines[22]",
       "segments": [],
       "status": "not approved",
-      "reason": "integrity: excluded: look-ahead: recorded starters, a proxy for the announced starter (3 of 10 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT)"
+      "reason": "integrity: excluded: look-ahead: recorded starters, a proxy for the announced starter (12 of 40 pairs at kickoff − 1 h: 2025_19_LAC_NE, 2025_21_NE_DEN, 2025_13_BUF_PIT, 2025_13_CIN_BAL, 2025_06_ARI_IND, 2025_09_ATL_NE, 2025_16_NYJ_NO, 2025_16_KC_TEN, 2025_06_ARI_IND, 2025_06_ARI_IND, 2025_13_BUF_PIT, 2025_18_BAL_PIT)"
     },
     {
       "signal": "v_current",

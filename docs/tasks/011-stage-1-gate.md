@@ -140,16 +140,16 @@ On production:
 
 ## Success criteria
 
-- [ ] A completion audit of Tasks 001–010, with evidence and the gaps
+- [x] A completion audit of Tasks 001–010, with evidence and the gaps
       classified.
-- [ ] An integrity audit covering every item above, with evidence.
+- [x] An integrity audit covering every item above, with evidence.
       Failures are excluded from the gate.
-- [ ] The Stage 1 evidence report. Every number links to its source run,
+- [x] The Stage 1 evidence report. Every number links to its source run,
       and the "market more reliable" section is as detailed as the "beats
       the market" section.
-- [ ] An independent review, with every finding recorded and resolved or
+- [x] An independent review, with every finding recorded and resolved or
       rejected with reasons. Anything shown wrong is rerun.
-- [ ] A gate decision prepared for the owner's sign-off, and a
+- [x] A gate decision prepared for the owner's sign-off, and a
       machine-readable signal eligibility list.
 
 ## Failure conditions
@@ -161,12 +161,36 @@ On production:
 
 ## Checklist
 
-- [ ] Task doc with the audit method and gate rules (this file)
-- [ ] Completion audit
-- [ ] Integrity audit scripts, tests first
-- [ ] Vault reproduction opening (logged); shadow rerun; live-store checks
+- [x] Task doc with the audit method and gate rules (this file)
+- [x] Completion audit
+- [x] Integrity audit scripts, tests first
+- [x] Vault reproduction opening (logged); shadow rerun; live-store checks
       (read-only workflow)
-- [ ] Evidence report generator, tests first
-- [ ] Eligibility list writer, tests first
-- [ ] Independent review and resolutions
-- [ ] Gate decision draft (D-163, pending sign-off), architecture notes
+- [x] Evidence report generator, tests first
+- [x] Eligibility list writer, tests first
+- [x] Independent review and resolutions
+- [x] Gate decision draft (D-163, pending sign-off), architecture notes
+
+## Results (2026-11-21; the decision is pending the owner)
+
+- **Report.** `docs/stage-1-gate-report.md` (`npm run gate:report`).
+  On the vault, the market is more reliable for all 28 lines (17 distinct
+  results). No vault line or segment shows a model adding information.
+  The leads (Task 005 efficiency against the 2025 decision-time
+  consensus, one Task 009 cell) are uncorrected and used for no claim.
+- **Integrity.**
+  - Registry, vault log, pre-registration, BH and frozen hashes pass.
+  - Look-ahead: 20 + 60 stratified pairs. Injury, qb and v_adjustments
+    at kickoff − 1 h are excluded; no kickoff − 24 h forecast changed.
+  - The vault reproduction misses the 1e−12 rule for efficiency's
+    combination gain (no verdict changed).
+  - The production audit is clean, but the live recorder ran about every
+    8 hours on its first day.
+- **Review.** `docs/benchmarks/gate-011-2026-11-21/review.md`: 15 findings
+  (1 blocking), all resolved or disclosed. The extended look-ahead was
+  rerun for finding 3.
+- **Decision.** D-163, **pending**. The recommendation is a conditional
+  pass with two waivers (W-1 look-ahead, W-2 reproduction), dated
+  conditions C-1 to C-4, and a lapse on 2026-12-01.
+- **Eligibility.** `docs/benchmarks/gate-011-2026-11-21/eligibility.json`:
+  no model signal approved; market consensus is the baseline.

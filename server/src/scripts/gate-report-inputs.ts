@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { compareRuns } from "../lib/gate/compare-runs.ts";
 import { reproductionSummary } from "../lib/gate/reproduction-summary.ts";
-import { exclusionsFrom, type LookaheadPair } from "../lib/gate/exclusions.ts";
+import { exclusionsFrom, MODE_OF, type LookaheadPair } from "../lib/gate/exclusions.ts";
 import type { DevCalibration, Favourites } from "../lib/gate/report-calibration.ts";
 import type { DevModels } from "../lib/gate/report-dev.ts";
 import type { ExtraRun } from "../lib/gate/report-extra.ts";
@@ -35,10 +35,11 @@ function extendedLookahead() {
   const rel = `${GATE}/lookahead-extended.json`;
   if (!existsSync(resolve(DOCS, rel))) return undefined;
   const { pairs } = read(rel) as { pairs: LookPair[] };
-  const strata = [...new Set(pairs.map((p) => p.stratum ?? "—"))].sort();
-  const byStratum = strata
+  const key = (p: LookPair) => `${MODE_OF[p.decision] ?? p.decision}, ${p.stratum ?? "—"}`;
+  const byStratum = [...new Set(pairs.map(key))]
+    .sort()
     .map((k) => {
-      const at = pairs.filter((p) => (p.stratum ?? "—") === k);
+      const at = pairs.filter((p) => key(p) === k);
       const changed = at.filter((p) => p.failed.length).length;
       return `${k}: ${String(changed)} of ${String(at.length)} pairs changed`;
     })
