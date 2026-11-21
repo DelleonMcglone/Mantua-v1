@@ -1378,10 +1378,13 @@ penalty `λ·Σw²` pulls every weight toward 0, which is the market alone.
   record (their weights were chosen on 2020–2022 or 2026), so they are
   never fitted on those seasons.
 
-**Uncertainty** (`bootstrap.ts`, `evidence.ts`).
+**Uncertainty** (`evidence.ts`; the interval comes from Task 015's module,
+`lib/uncertainty/weight-bootstrap.ts`).
 
 - **Interval.** 200 seeded resamples of the training games, refitted with
-  λ held, give the probability interval.
+  λ held, give the probability interval. Since Task 015 this is the
+  module's estimation source; the synthesis also carries the uncertainty
+  object.
 - **Evidence flag.** True only when a model is eligible and that interval
   excludes the market.
 - **Disagreement.** The standard deviation and range of the eligible
@@ -2097,9 +2100,9 @@ it includes. Analysis, not a recommendation. Code is in
 
 ### Uncertainty and labels (`label.ts`)
 
-- **Interval:** EV at the low, central and high payout probability, from
-  the signal's Task 008 interval. The consensus has the degenerate
-  interval [m, m].
+- **Interval:** the 95% interval of the payout probability and of EV from
+  one joint simulation in Task 015's module (below). Each carries the
+  uncertainty object. `label.ts` has no interval code.
 - **Labels:**
   - `positive` only when the whole interval is above zero and the 008
     evidence flag is true;
@@ -2131,6 +2134,84 @@ asOf })` returning a total with its items) adds `costs` and `netEv`, and
     realized − predicted, each with a seeded bootstrap CI (seed 20261121,
     2,000 resamples).
   - Results are overall, by EV bucket and by label, before costs.
+
+## Uncertainty (task 015)
+
+One module, `server/src/lib/uncertainty/`, measures every source of
+uncertainty in a probability or an EV and combines them by joint
+simulation. Task 008's synthesis and Task 014's expected value both use
+it and have no interval code of their own.
+
+### The simulation (`simulate.ts`, `measure.ts`)
+
+- **Joint, in log-odds.** For each draw, every included source draws from
+  its own seeded stream (Mulberry32, seed + 7919 × source index). The
+  log-odds shifts of P(home) are summed, so probabilities stay inside
+  (0, 1). The tie rate, the regulation-tie rate and the price shift are
+  drawn in the same pass.
+- **Per draw.** The quantity is computed per draw: a payout probability
+  under the contract's rules (Task 013), or EV at the moved fill price
+  (Task 014's formula). Intervals are read from the joint draws. Widths
+  are never added.
+- **Switchable.** Any source can be switched off. Its own stream leaves
+  the others' draws unchanged.
+- **Defaults.** 4,000 draws, seed 15015. The interval is stable within
+  0.005 from 4,000 to 16,000 draws (tested).
+
+### The uncertainty object
+
+Every probability and EV carries:
+
+- the central value;
+- 50, 80 and 95% intervals;
+- every source, included or not, with a note saying what it measured or
+  why it is out;
+- the draw count and the seed;
+- attribution: each source switched off in turn, its share of the 80%
+  width removed (approximate: joint widths are not additive);
+- the main driver, in plain words;
+- what would narrow it: the 80% width with each source resolved.
+
+Labels read the 95% interval, as Task 008's evidence flag does.
+
+### Sources (`sources-named.ts`, `weight-bootstrap.ts`, `price.ts`)
+
+| Source     | Measured from                                                                                                                                                                                                              | Today, on the consensus                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Estimation | The consensus: a seeded bootstrap of the contributing books' no-vig P(home) (median per resample, centred on the consensus). A synthesis: the Task 008 weight refits, one draw per refit.                                  | Included. One book: excluded, with the reason.                                                  |
+| Model      | Disagreement among approved signals, drawn by weight.                                                                                                                                                                      | Excluded: the market consensus has no model. One approved signal: none, and the output says so. |
+| Input      | Player scenarios (each uncertain player plays or not, by probability). Staleness: drift k·√hours with k = 0.0184 log-odds, measured on 2025. A missing input counts as 24 hours of drift. Never narrows.                   | Staleness only: the consensus prices player status itself.                                      |
+| Price      | The best ask on a 5-minute grid from stored Task 012 top of book, 7 days before as_of. RMS change by liquidity bucket (spread ≤ 0.01, ≤ 0.03, wider). Fewer than 30 steps: excluded. Partial fill is reported in the note. | Included where the history exists.                                                              |
+| Contract   | Jeffreys Betas on the tie count (8 in 2,383) and the regulation-tie count (131 in 2,383). A void on a tie follows the drawn tie rate. Playoffs cannot tie.                                                                 | Included.                                                                                       |
+
+### Reruns with only the estimation source
+
+- **008:** matches the old 95% interval to 1e-12.
+- **014:** matches the old EV interval within 0.0001, the four-decimal
+  rounding. The consensus's old interval was [m, m]; with every source
+  off it still is.
+
+### Out-of-sample checks (`checks.ts`, `checks-read.ts`, `label-change.ts`)
+
+`npm run uncertainty:checks` and the read-only `uncertainty-checks`
+workflow run these at kickoff − 24 h and kickoff − 90 min:
+
+- **Closing-line coverage.** Observed coverage of the close (Wilson CI)
+  against the expected coverage, 2Φ(z·σᵢ/√(σᵢ² + σ꜀² + σₘ²)) − 1:
+  - σ꜀ is the close's own noise (its book bootstrap);
+  - σₘ is the measured drift from the decision to the close.
+- **Width vs error.** The standardized error (y − p)² ÷ p(1 − p) by third
+  of log-odds width, and widest minus narrowest third, with bootstrap
+  CIs.
+- **The width scale factor.** One factor, fitted by maximum likelihood on
+  the training seasons only. It is reported, and applied only once a test
+  season confirms it. Never per game, never on the vault.
+- **EV coverage.** Realized against predicted EV summed over settled
+  entries, as a z-score.
+- **Label changes.** Each slate contract evaluated with estimation only
+  and with all sources.
+
+First run: `docs/benchmarks/uncertainty-015-2026-11-21/`.
 
 ## Decision log
 

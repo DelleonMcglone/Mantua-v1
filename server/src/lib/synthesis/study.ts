@@ -9,7 +9,7 @@
  */
 
 import { lossLog } from "../calibration/scores.ts";
-import { bootstrapWeights, probInterval } from "./bootstrap.ts";
+import { bootstrapWeights, probInterval } from "../uncertainty/weight-bootstrap.ts";
 import { meanLogLoss } from "./compare.ts";
 import { evidenceFlag } from "./evidence.ts";
 import { usable } from "./fit.ts";

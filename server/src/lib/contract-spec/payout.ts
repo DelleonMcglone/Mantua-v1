@@ -26,6 +26,8 @@ export interface OutcomeProbs {
   awayWin: number;
   tie: number;
   tieSource: "forecaster" | "historical";
+  /** The regulation-tie rate to use (Task 015 draws it); default the historical rate. */
+  regulationTie?: number;
 }
 
 export type PayoutResult =
@@ -87,7 +89,7 @@ export function payoutProbability(spec: ContractSpec, p: OutcomeProbs): PayoutRe
   let win = mine;
   let tieP = p.tie;
   if (!ot.value) {
-    const reg = REGULATION_TIE_RATE.rate;
+    const reg = p.regulationTie ?? REGULATION_TIE_RATE.rate;
     if (reg < p.tie)
       return {
         supported: false,

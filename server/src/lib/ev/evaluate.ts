@@ -14,18 +14,29 @@ import { level } from "../venue-data/units.ts";
 import { BEFORE_COSTS, type CostModel } from "./costs.ts";
 import { evAtFill } from "./formula.ts";
 import { notEvaluable } from "./gates.ts";
-import { evInterval, evLabel } from "./label.ts";
+import { bucketOf, type PriceRisk } from "../uncertainty/price.ts";
+import { evUncertainty } from "../uncertainty/ev-uncertainty.ts";
+import type { SourceName } from "../uncertainty/types.ts";
+import { evLabel, type EvInterval } from "./label.ts";
 import { evLadder } from "./ladder.ts";
 import { lockupAndCosts } from "./evaluate-extras.ts";
 
 export type Probability =
-  | { source: "consensus"; pHome: number; asOf: number; books: number }
+  | {
+      source: "consensus";
+      pHome: number;
+      asOf: number;
+      books: number;
+      /** The contributing books' no-vig P(home) at the consensus's as_of (Task 015 estimation). */
+      bookProbs: number[];
+    }
   | {
       source: "signal";
       signal: string;
       version: string;
       pHome: number;
-      interval: [number, number];
+      /** P(home) under each Task 008 weight refit (Task 015 estimation). */
+      samples: number[];
       evidence: boolean;
       asOf: number;
     };
@@ -49,6 +60,10 @@ export interface EvInputs {
   game: { gameId: string; kickoffMs: number; seasonType: "REG" | "POST" };
   probability: Probability | null;
   costs: CostModel | null;
+  /** Measured best-ask movement by liquidity bucket before as_of (Task 015), or null without history. */
+  priceRisk: PriceRisk | null;
+  /** Task 015 sources switched off (the label-change report and the reruns only). */
+  disabled?: ReadonlySet<SourceName>;
 }
 
 export const LADDER_SIZES = [1, 10, 100, 1000] as const;
@@ -70,31 +85,21 @@ export function evaluate(i: EvInputs) {
   const pr = i.probability;
   const spec = i.spec.spec;
   const pay = (pHome: number) => payoutProbability(spec, outcomeProbs(pHome, i.game.seasonType));
-  const [lo, hi] = pr.source === "signal" ? pr.interval : [pr.pHome, pr.pHome];
   const central = pay(pr.pHome);
-  const ends = [pay(lo), pay(hi)];
-  if (!central.supported || ends.some((e) => !e.supported))
+  if (!central.supported)
     return {
       ...head,
       evaluable: false as const,
       label: "not evaluable" as const,
-      reason: central.supported ? "payout probability unsupported" : central.reason,
+      reason: central.reason,
     };
-  const ps = ends.map((e) => (e.supported ? e.expectedPayout : central.expectedPayout));
-  const payout = {
-    probability: central.expectedPayout,
-    low: Math.min(...ps),
-    high: Math.max(...ps),
-    pVoid: central.pVoid,
-    assumptions: central.assumptions,
-  };
   const payIn = {
-    payoutProbability: payout.probability,
-    pVoid: payout.pVoid,
-    voidRefund: payout.pVoid > 0 ? ("cost" as const) : null,
+    payoutProbability: central.expectedPayout,
+    pVoid: central.pVoid,
+    voidRefund: central.pVoid > 0 ? ("cost" as const) : null,
   };
   const book = makeBook(levels(i.book.bids), levels(i.book.asks));
-  const main = evLadder(book, payIn, [i.size], payout.probability)[0];
+  const main = evLadder(book, payIn, [i.size], central.expectedPayout)[0];
   if (!main.ev || main.averagePrice === null)
     return {
       ...head,
@@ -102,11 +107,51 @@ export function evaluate(i: EvInputs) {
       label: "not evaluable" as const,
       reason: "no fill at as_of",
     };
-  const iv = evInterval(
-    { low: payout.low, central: payout.probability, high: payout.high },
-    payIn,
-    main.averagePrice,
-  );
+  const bid = book.bids.at(0)?.price.prob;
+  const ask = book.asks.at(0)?.price.prob;
+  const bucket = bucketOf(bid === undefined || ask === undefined ? null : ask - bid);
+  const u = evUncertainty({
+    spec,
+    seasonType: i.game.seasonType,
+    pHome: pr.pHome,
+    averagePrice: main.averagePrice,
+    probability: {
+      ...(pr.source === "consensus"
+        ? { kind: "consensus" as const, books: pr.bookProbs }
+        : { kind: "signal" as const, samples: pr.samples }),
+      ageHours: Math.max(i.asOf - pr.asOf, 0) / 3_600_000,
+    },
+    price: {
+      risk: i.priceRisk ? { ...i.priceRisk[bucket], bucket } : null,
+      filled: main.filled,
+      size: i.size,
+    },
+    ...(i.disabled ? { disabled: i.disabled } : {}),
+  });
+  if (!u)
+    return {
+      ...head,
+      evaluable: false as const,
+      label: "not evaluable" as const,
+      reason: "payout probability unsupported",
+    };
+  const payout = {
+    probability: central.expectedPayout,
+    low: u.payout.intervals["95"][0],
+    high: u.payout.intervals["95"][1],
+    pVoid: central.pVoid,
+    assumptions: central.assumptions,
+    uncertainty: u.payout,
+  };
+  const breakEven = r4(main.averagePrice);
+  const iv: EvInterval = {
+    low: u.ev.intervals["95"][0],
+    central: u.ev.central,
+    high: u.ev.intervals["95"][1],
+    breakEven,
+    lowMinusBreakEven: r4(payout.low - breakEven),
+    uncertainty: u.ev,
+  };
   const top = book.asks[0]?.price.prob ?? main.averagePrice;
   const extras = lockupAndCosts(i, book, main.ev);
   return {

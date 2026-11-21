@@ -46,8 +46,22 @@ export function inputs(over: Partial<EvInputs> = {}): EvInputs {
     },
     status: "open",
     game: { gameId: "2026_12_MIA_BUF", kickoffMs: K, seasonType: "REG" },
-    probability: { source: "consensus", pHome: 0.6, asOf: AS_OF - 600_000, books: 9 },
+    probability: {
+      source: "consensus",
+      pHome: 0.6,
+      asOf: AS_OF - 600_000,
+      books: 9,
+      bookProbs: [0.57, 0.58, 0.59, 0.6, 0.6, 0.6, 0.61, 0.62, 0.63],
+    },
     costs: null,
+    priceRisk: null,
     ...over,
   };
 }
+
+/**
+ * Evenly spaced P(home) samples from lo to hi, standing in for a signal's
+ * Task 008 weight refits.
+ */
+export const samplesBetween = (lo: number, hi: number, n = 201): number[] =>
+  Array.from({ length: n }, (_, k) => lo + ((hi - lo) * k) / (n - 1));

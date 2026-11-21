@@ -8,7 +8,7 @@
  * can never touch it.
  */
 
-import { bootstrapWeights } from "./bootstrap.ts";
+import { bootstrapWeights } from "../uncertainty/weight-bootstrap.ts";
 import { MARKET_ONLY } from "./combine.ts";
 import { fitMethod } from "./methods.ts";
 import type { Gate, MethodName, SynthRow, SynthesisVersion } from "./types.ts";

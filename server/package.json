@@ -60,7 +60,8 @@
     "gate:report": "tsx src/scripts/gate-report.ts && prettier --write ../docs/stage-1-gate-report.md ../docs/benchmarks/gate-011-2026-11-21/eligibility.json ../docs/benchmarks/gate-011-2026-11-21/reproduction-diffs.json",
     "shadow:report": "tsx --env-file-if-exists=.env src/scripts/shadow-report.ts",
     "vault:freeze": "tsx src/scripts/vault-freeze.ts",
-    "prospective:report": "tsx --env-file-if-exists=.env src/scripts/prospective-report.ts"
+    "prospective:report": "tsx --env-file-if-exists=.env src/scripts/prospective-report.ts",
+    "uncertainty:checks": "tsx --env-file-if-exists=.env src/scripts/uncertainty-checks.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",

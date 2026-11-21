@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "./evaluate.ts";
-import { inputs } from "./evaluate-fake.ts";
+import { AS_OF, inputs, samplesBetween } from "./evaluate-fake.ts";
 import { sortSlate } from "./slate.ts";
 
 const at = (pHome: number) =>
@@ -12,9 +12,9 @@ const at = (pHome: number) =>
         signal: "s",
         version: "1",
         pHome,
-        interval: [pHome - 0.15, pHome + 0.3],
+        samples: samplesBetween(pHome - 0.15, pHome + 0.3),
         evidence: true,
-        asOf: 0,
+        asOf: AS_OF - 1,
       },
     }),
   );
@@ -29,9 +29,9 @@ void describe("sortSlate (Task 014): by the interval's low bound, never central 
           signal: "s",
           version: "1",
           pHome: 0.66,
-          interval: [0.64, 0.68],
+          samples: samplesBetween(0.64, 0.68),
           evidence: true,
-          asOf: 0,
+          asOf: AS_OF - 1,
         },
       }),
     );
