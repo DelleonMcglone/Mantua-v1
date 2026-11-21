@@ -14,6 +14,26 @@ export const MARKET = "market is more reliable";
 
 const NOT_REPRODUCED = " (not reproduced)";
 
+/**
+ * Review finding 2 — the earlier line whose vault results are identical
+ * (paired log loss and encompassing coefficient within 1e−12), if any.
+ */
+export function twinOf(run: VaultRun, i: number): string {
+  const l = run.lines[i];
+  const same = (a?: number, b?: number) =>
+    a !== undefined && b !== undefined && Math.abs(a - b) <= 1e-12;
+  const j = run.lines.findIndex(
+    (o, k) =>
+      k < i &&
+      same(o.paired?.logLoss.mean, l.paired?.logLoss.mean) &&
+      same(o.encompassing?.modelCoef, l.encompassing?.modelCoef),
+  );
+  return j < 0 ? "—" : `${run.lines[j].model} (${run.lines[j].mode})`;
+}
+
+export const distinctResults = (run: VaultRun) =>
+  run.lines.filter((_, i) => twinOf(run, i) === "—").length;
+
 export const lineRow =
   (run: VaultRun, excl: readonly Exclusion[], unrepro: readonly string[] = []) =>
   (i: number) => {
@@ -28,10 +48,11 @@ export const lineRow =
       l.mode,
       count(l.paired?.n ?? 0),
       m(p ? est(p.mean, ...p.ci) : "—"),
-      m(num(l.adjusted.q.paired, 3)),
+      m(num(l.adjusted.q.paired)),
       m(l.encompassing ? est(l.encompassing.modelCoef, ...l.encompassing.ci, 3) : "—"),
       m(g ? est(g.mean, ...g.ci) + (unrepro.includes(l.model) ? NOT_REPRODUCED : "") : "—"),
       x ? `${l.adjusted.verdict} (excluded, direction only: ${x.reason})` : l.adjusted.verdict,
+      twinOf(run, i),
       link(run, `lines[${String(i)}]`),
     ];
   };
@@ -46,6 +67,7 @@ export const LINE_HEAD = [
   "Coefficient beyond market [95%]",
   "Combination gain [95%] (negative = model helps)",
   "Verdict",
+  "Same vault results as",
   "Source",
 ];
 
@@ -79,9 +101,9 @@ export function cellRows(
         c.value,
         count(c.n),
         m(num(c.paired?.mean)),
-        m(num(c.paired?.q, 3)),
+        m(num(c.paired?.q)),
         m(num(c.gain?.mean) + (unrepro.includes(c.model) ? NOT_REPRODUCED : "")),
-        m(num(c.gain?.q, 3)),
+        m(num(c.gain?.q)),
         link(run, `segmentMap[${String(i)}]`),
       ],
     ];

@@ -367,13 +367,25 @@
       "signal": "shadow-elo",
       "version": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1",
       "kind": "shadow candidate (no vault verdict)",
-      "decision": "kickoff − 24 h and kickoff − 1 h",
+      "decision": "kickoff − 24 h",
       "vaultVerdict": null,
       "integrity": "clean",
       "evidence": "benchmarks/gate-011-2026-11-21/prod/prod-audit.json lifecycle.models",
       "segments": [],
       "status": "not approved",
-      "reason": "vault verdict: none"
+      "reason": "no vault verdict: the pre-registered table has no row for this case; listed not approved for the owner to decide"
+    },
+    {
+      "signal": "shadow-elo",
+      "version": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1",
+      "kind": "shadow candidate (no vault verdict)",
+      "decision": "kickoff − 1 h",
+      "vaultVerdict": null,
+      "integrity": "clean",
+      "evidence": "benchmarks/gate-011-2026-11-21/prod/prod-audit.json lifecycle.models",
+      "segments": [],
+      "status": "not approved",
+      "reason": "no vault verdict: the pre-registered table has no row for this case; listed not approved for the owner to decide"
     },
     {
       "signal": "market consensus",

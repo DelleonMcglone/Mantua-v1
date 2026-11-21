@@ -7,53 +7,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { exclusionsFrom, type Exclusion } from "./exclusions.ts";
+import { exclusionsFrom } from "./exclusions.ts";
+import { EXCL, RUN } from "./report-fixtures.ts";
 import { unsourced } from "./sourced.ts";
-import { beatsSection, cantTellSection, marketSection } from "./report-evidence.ts";
-import type { VaultLine, VaultRun } from "./report-types.ts";
-
-const SRC = { runId: "vault-x", path: "benchmarks/vault-x/run.json" };
-
-const line = (model: string, mode: string, verdict: string, paired = 0.02): VaultLine => ({
-  model,
-  kind: "specialist",
-  mode,
-  coverage: { withMarket: 890 },
-  encompassing: { modelCoef: 0.05, ci: [-0.3, 0.4] },
-  gain: { logLoss: { mean: 0.001, ci: [-0.001, 0.004] } },
-  paired: { n: 890, logLoss: { mean: paired, ci: [paired - 0.01, paired + 0.01] } },
-  adjusted: { q: { encompassing: 0.7, gain: 0.9, paired: 0.04 }, verdict },
-  scorecard: { n: 1000, brier: { value: 0.22 }, slope: { value: 1.02, ci: [0.84, 1.25] } },
-});
-
-const cell = (model: string, reading: string, value = "50–60") => ({
-  model,
-  mode: "kickoff − 1 h",
-  segment: "favourite band (market)",
-  value,
-  n: reading === "too few games" ? 20 : 215,
-  gain: reading === "too few games" ? null : { mean: 0.002, p: 0.8, q: 0.9 },
-  paired: reading === "too few games" ? null : { mean: 0.03, p: 0.001, q: 0.03 },
-  reading,
-});
-
-const RUN: VaultRun = {
-  ...SRC,
-  minN: 200,
-  lines: [
-    line("elo", "kickoff − 24 h", "market is more reliable"),
-    line("qb", "kickoff − 1 h", "market is more reliable", 0.0123456),
-  ],
-  segmentMap: [
-    cell("elo", "market more reliable"),
-    cell("qb", "market more reliable", "60–70"),
-    cell("elo", "too few games", "80+"),
-    cell("elo", "—", "70–80"),
-  ],
-};
-const EXCL: Exclusion[] = [
-  { model: "qb", mode: "kickoff − 1 h", reason: "look-ahead: recorded starters" },
-];
+import { beatsSection, marketSection } from "./report-evidence.ts";
 
 describe("unsourced", () => {
   it("flags a table row or a sentence with a decimal number and no source link", () => {
@@ -142,20 +99,6 @@ describe("beatsSection", () => {
     const md = beatsSection(RUN, [won], { runId: "e", path: "benchmarks/e/run.json" });
     assert.match(md, /residual/);
     assert.match(md, /−0\.0400|-0\.0400/);
-    assert.deepEqual(unsourced(md), []);
-  });
-});
-
-describe("cantTellSection", () => {
-  it("counts every untested and inconclusive cell by segment", () => {
-    const md = cantTellSection(RUN, {
-      runId: "p",
-      path: "benchmarks/p/run.json",
-      needed: [{ label: "outcome", n: 1385 }],
-    });
-    assert.match(md, /too few games/);
-    assert.match(md, /80\+/);
-    assert.match(md, /1385|1,385/);
     assert.deepEqual(unsourced(md), []);
   });
 });

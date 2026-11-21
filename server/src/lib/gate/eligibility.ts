@@ -39,10 +39,16 @@ function judge(e: SignalEvidence): { status: Status; reason: string } {
     };
   if (e.integrity !== "clean")
     return { status: "not approved", reason: `integrity: ${e.integrity}` };
+  if (e.vaultVerdict === null)
+    return {
+      status: "not approved",
+      reason:
+        "no vault verdict: the pre-registered table has no row for this case; listed not approved for the owner to decide",
+    };
   if (e.vaultVerdict === "insufficient data")
     return { status: "interim", reason: "the vault had too few games with this signal's inputs" };
   if (e.vaultVerdict !== "adds information beyond market")
-    return { status: "not approved", reason: `vault verdict: ${e.vaultVerdict ?? "none"}` };
+    return { status: "not approved", reason: `vault verdict: ${e.vaultVerdict}` };
   if (!e.prospective || !e.prospective.powered)
     return { status: "interim", reason: "vault positive; the prospective record is underpowered" };
   if (!e.prospective.consistent)

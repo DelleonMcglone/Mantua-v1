@@ -1610,6 +1610,25 @@ at most a recommendation. The thresholds:
 The workflow applies a demotion and fails on any critical alert.
 Operations: `docs/runbook-shadow-mode.md`.
 
+### Stage 1 gate (Task 011)
+
+The gate audits Tasks 001–010 and writes the evidence report and the
+Stage 2 eligibility list. It builds no models. Method, gate rules and
+eligibility rules were pre-registered in `docs/tasks/011-stage-1-gate.md`.
+
+| Piece              | Where                                                                                                     | What it does                                                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Static audit       | `scripts/gate-audit.ts`; `lib/gate/{registry-scan,vault-log,prereg,fdr-audit,bh-check}.ts`                | Vault seasons in every run config, the vault access log, plan commit vs run creation times, an independent BH recomputation with every verdict re-derived, frozen hashes                         |
+| Look-ahead audit   | `scripts/gate-lookahead.ts`, `gate-forecasts.ts`, `gate-synthesis.ts`; `lib/gate/truncate.ts`             | Future-data invariance: remove everything not final by the as_of, rebuild the forecast, compare at 1e−12; restore the game's own snaps or starters to name the cause                             |
+| Vault reproduction | `lib/vault/access.ts` (`purpose: "reproduction"`), `scripts/vault-evaluate.ts reproduce=`                 | A logged opening that never counts as an evaluation; compared with the original by `lib/gate/compare-runs.ts`                                                                                    |
+| Production audit   | `scripts/gate-prod-audit.ts`, workflow `gate-audit.yml`                                                   | Refuses unless the session is read-only; triggers, rows at or after kickoff, versions vs the frozen manifest and lifecycle, outcomes, run log, lifecycle replay, the shadow evaluation run twice |
+| Report             | `scripts/gate-report.ts`, `lib/gate/report*.ts`, `sourced.ts`, `exclusions.ts`, `reproduction-summary.ts` | Reads only committed run files; every number carries its run file and a pointer; refuses to write an unsourced number; excluded results keep direction, never magnitude                          |
+| Eligibility        | `lib/gate/eligibility.ts`, `eligibility-evidence.ts`                                                      | Schema `stage2-signal-eligibility/1`: approved / interim / not approved per signal and decision time; market consensus always approved                                                           |
+
+Outputs: `docs/stage-1-gate-report.md` and
+`docs/benchmarks/gate-011-2026-11-21/`. The gate decision itself is the
+owner's (D-163).
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

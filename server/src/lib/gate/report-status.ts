@@ -6,8 +6,17 @@
  */
 
 import { MODE_OF } from "./exclusions.ts";
-import { count, link, table } from "./report-format.ts";
+import { count, est, link, table } from "./report-format.ts";
 import type { Source } from "./report-types.ts";
+
+interface Paired {
+  mean: number;
+  lo: number;
+  hi: number;
+  n: number;
+}
+
+const paired = (p?: Paired | null) => (p ? `${est(p.mean, p.lo, p.hi, 3)} (${count(p.n)})` : "—");
 
 export interface ProdAudit extends Source {
   readOnly: boolean;
@@ -23,7 +32,13 @@ export interface ProdAudit extends Source {
       model: string;
       interim: boolean;
       recommend: boolean;
-      decisions: { decision: string; scored: number; coverage: number }[];
+      decisions: {
+        decision: string;
+        scored: number;
+        coverage: number;
+        vsProduction?: Paired | null;
+        vsMarket?: Paired | null;
+      }[];
     }[];
   };
 }
@@ -60,6 +75,8 @@ export function statusSection(prod: ProdAudit, pros: Prospective): string {
       d.decision,
       count(d.scored),
       count(d.coverage * 100) + "%",
+      paired(d.vsProduction),
+      paired(d.vsMarket),
       c.interim ? "interim" : c.recommend ? "promotion recommended" : "not recommended",
       link(prod, `shadow.candidates[${String(i)}]`),
     ]),
@@ -78,8 +95,20 @@ export function statusSection(prod: ProdAudit, pros: Prospective): string {
   return [
     "## Production and prospective status",
     table(["Check (production, read-only)", "Result", "Source"], facts),
-    "### Shadow candidates",
-    table(["Candidate", "Decision", "Scored", "Coverage", "Criteria", "Source"], cands),
+    "### Shadow candidates\n\nInterim until 849 scored games per decision time and a full season (`docs/shadow-promotion-criteria.md`): not evidence for or against a candidate. Negative means the candidate had the lower log loss. Shadow Elo's market is the reference-book price stored on its ledger checkpoint, not the Task 001 consensus.",
+    table(
+      [
+        "Candidate",
+        "Decision",
+        "Scored",
+        "Coverage",
+        "Log loss vs production [95%] (games)",
+        "Log loss vs market [95%] (games)",
+        "Criteria",
+        "Source",
+      ],
+      cands,
+    ),
     "### Prospective record (frozen versions, games after the freeze)",
     table(
       [

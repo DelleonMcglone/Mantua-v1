@@ -5,12 +5,14 @@
  * full (uncapped) comparison of the vault reproduction with the original.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { compareRuns } from "../lib/gate/compare-runs.ts";
 import { reproductionSummary } from "../lib/gate/reproduction-summary.ts";
 import { exclusionsFrom, type LookaheadPair } from "../lib/gate/exclusions.ts";
 import type { DevCalibration, Favourites } from "../lib/gate/report-calibration.ts";
+import type { DevModels } from "../lib/gate/report-dev.ts";
+import type { ExtraRun } from "../lib/gate/report-extra.ts";
 import type { GateAudits } from "../lib/gate/report-integrity.ts";
 import type { ProdAudit, Prospective } from "../lib/gate/report-status.ts";
 import type { ExplainCell, Source, VaultRun } from "../lib/gate/report-types.ts";
@@ -26,13 +28,39 @@ const at = (runId: string, rel: string) => ({ ...(read(rel) as object), runId, p
 const VAULT = "benchmarks/vault-007-2026-11-19/run.json";
 const REPRO = "benchmarks/vault-007-reproduction-2026-11-21/run.json";
 
+type LookPair = LookaheadPair & { models: unknown[]; stratum?: string | null };
+
+/** Review finding 3 — the stratified extended look-ahead run, if it has been made. */
+function extendedLookahead() {
+  const rel = `${GATE}/lookahead-extended.json`;
+  if (!existsSync(resolve(DOCS, rel))) return undefined;
+  const { pairs } = read(rel) as { pairs: LookPair[] };
+  const strata = [...new Set(pairs.map((p) => p.stratum ?? "—"))].sort();
+  const byStratum = strata
+    .map((k) => {
+      const at = pairs.filter((p) => (p.stratum ?? "—") === k);
+      const changed = at.filter((p) => p.failed.length).length;
+      return `${k}: ${String(changed)} of ${String(at.length)} pairs changed`;
+    })
+    .join("; ");
+  return {
+    runId: "gate-011 extended look-ahead audit",
+    path: rel,
+    pairs: pairs.length,
+    checks: pairs.reduce((s, p) => s + p.models.length, 0),
+    failures: pairs.reduce((s, p) => s + p.failed.length, 0),
+    byStratum,
+    exclusions: exclusionsFrom(pairs),
+  };
+}
+
 export function loadInputs() {
   const vault = at("vault-007-2026-11-19", VAULT) as (VaultRun & {
     config: { frozen: { name: string; version: string }[] };
   }) &
     Source;
   const look = at("gate-011 look-ahead audit", `${GATE}/lookahead.json`) as {
-    pairs: (LookaheadPair & { models: unknown[] })[];
+    pairs: LookPair[];
     synthesis: { pass: boolean }[];
   } & Source;
   const diffs = compareRuns(
@@ -71,11 +99,21 @@ export function loadInputs() {
       path: `${GATE}/reproduction-diffs.json`,
       ...reproductionSummary(diffs, vault),
     },
+    preregNotes: {
+      "007":
+        "; the commit is 9 s before the vault opened by its local committer date, and was first pushed 22 min after the opening (GitHub push events)",
+      "009": "; formal only: the final rules were revised twice after the first hand check",
+    },
   };
+  const ext = extendedLookahead();
+  if (ext) audits.extended = ext;
   return {
     vault,
     reproDiffs: diffs,
-    exclusions: exclusionsFrom(look.pairs),
+    exclusions: exclusionsFrom([
+      ...look.pairs,
+      ...(ext ? (read(ext.path) as { pairs: LookPair[] }).pairs : []),
+    ]),
     explain,
     synthesis,
     prod,
@@ -96,6 +134,11 @@ export function loadInputs() {
       "favourites-2026-11-17-18581",
       "benchmarks/favourites-2026-11-17-18581/run.json",
     ) as Favourites & Source,
+    devModels: at(
+      "models-2026-11-17-18581",
+      "benchmarks/models-2026-11-17-18581/run.json",
+    ) as DevModels & Source,
+    extra: vault as unknown as ExtraRun,
   };
 }
 

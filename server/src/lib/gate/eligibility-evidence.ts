@@ -57,18 +57,20 @@ export function evidenceFor(x: Inputs): SignalEvidence[] {
       segments: [],
     }),
   );
-  const shadow = x.shadow.map(
-    (s): SignalEvidence => ({
-      signal: s.signal,
-      version: s.version,
-      kind: "shadow candidate (no vault verdict)",
-      decision: "kickoff − 24 h and kickoff − 1 h",
-      vaultVerdict: null,
-      integrity: "clean",
-      prospective: null,
-      evidence: s.evidence,
-      segments: [],
-    }),
+  const shadow = x.shadow.flatMap((s) =>
+    ["kickoff − 24 h", "kickoff − 1 h"].map(
+      (decision): SignalEvidence => ({
+        signal: s.signal,
+        version: s.version,
+        kind: "shadow candidate (no vault verdict)",
+        decision,
+        vaultVerdict: null,
+        integrity: "clean",
+        prospective: null,
+        evidence: s.evidence,
+        segments: [],
+      }),
+    ),
   );
   return [...lines, ...synthesis, ...shadow];
 }

@@ -32,6 +32,10 @@ export interface GateAudits {
     synthesis: { n: number; pass: number };
   };
   reproduction: Source & ReproductionSummary;
+  /** The stratified extended look-ahead run (review finding 3), when made. */
+  extended?: Source & { pairs: number; checks: number; failures: number; byStratum: string };
+  /** A caveat per pre-registration row, keyed by the start of the plan's name. */
+  preregNotes?: Record<string, string>;
 }
 
 function reproText(r: ReproductionSummary): string {
@@ -59,7 +63,7 @@ export function integritySection(a: GateAudits, excl: readonly Exclusion[]): str
     ],
     ...st.prereg.map((p, i) => [
       `Pre-registration: ${p.plan}`,
-      `${p.pass ? "pass" : "FAIL"} (${count(p.runs)} run(s) after the commit)`,
+      `${p.pass ? "pass" : "FAIL"} (${count(p.runs)} run(s) after the commit)${Object.entries(a.preregNotes ?? {}).find(([k]) => p.plan.startsWith(k))?.[1] ?? ""}`,
       link(st, `prereg[${String(i)}]`),
     ]),
     ...fdr,
@@ -74,6 +78,15 @@ export function integritySection(a: GateAudits, excl: readonly Exclusion[]): str
       `${count(a.lookahead.failures)} changed forecasts in ${count(a.lookahead.checks)} checks over ${count(a.lookahead.pairs)} pairs`,
       link(a.lookahead, "pairs"),
     ],
+    ...(a.extended
+      ? [
+          [
+            "Future-data invariance, extended and stratified",
+            `${count(a.extended.failures)} changed forecasts in ${count(a.extended.checks)} checks over ${count(a.extended.pairs)} pairs (${a.extended.byStratum})`,
+            link(a.extended, "pairs"),
+          ],
+        ]
+      : []),
     [
       "Synthesis truncation cases",
       `${count(a.lookahead.synthesis.pass)} of ${count(a.lookahead.synthesis.n)} unchanged`,

@@ -67,4 +67,5 @@ export interface ExplainCell {
 export interface PowerNeed {
   label: string;
   n: number;
+  about?: string;
 }
