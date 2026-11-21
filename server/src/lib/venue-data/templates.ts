@@ -28,8 +28,44 @@ export interface ApprovedTemplate {
   decision: string;
 }
 
-/** Owner-approved templates. Empty until the owner approves one. */
-export const APPROVED_WORDING_TEMPLATES: readonly ApprovedTemplate[] = [];
+/**
+ * Owner-approved templates. D-165 (2026-11-21): the four Polymarket NFL
+ * templates in the first review queue, approved by the owner ("All four").
+ */
+export const APPROVED_WORDING_TEMPLATES: readonly ApprovedTemplate[] = [
+  // Moneyline: overtime included; a tie resolves 50-50; no result by the deadline resolves 50-50.
+  {
+    venue: "polymarket",
+    marketKind: "moneyline",
+    templateId: "ad30f07a78d1a64b",
+    approvedOn: "2026-11-21",
+    decision: "D-165",
+  },
+  // Total: over N or more combined points; silent on overtime (flagged overtime_unstated); no result 50-50.
+  {
+    venue: "polymarket",
+    marketKind: "total",
+    templateId: "807c2add68d20a8c",
+    approvedOn: "2026-11-21",
+    decision: "D-165",
+  },
+  // Spread, home team to cover: wins by N or more, otherwise the other team; overtime included; no result 50-50.
+  {
+    venue: "polymarket",
+    marketKind: "spread",
+    templateId: "71aa8bd02f3221bf",
+    approvedOn: "2026-11-21",
+    decision: "D-165",
+  },
+  // Spread, away team to cover: the same wording with the sides swapped.
+  {
+    venue: "polymarket",
+    marketKind: "spread",
+    templateId: "315f89201e9dd404",
+    approvedOn: "2026-11-21",
+    decision: "D-165",
+  },
+];
 
 /**
  * The approval covering this template, if any.

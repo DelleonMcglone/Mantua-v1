@@ -1711,8 +1711,10 @@ adapter receives no wallet and no trading credential.
      approval.
    - The template is the text with team names, dates, times and numbers
      removed, plus its 16-hex id.
-   - The registry starts empty. Entries are added only on the owner's
-     approval, never by the agent.
+   - Entries are added only on the owner's approval, never by the agent.
+     D-165 (2026-11-21) approved the four Polymarket templates of the
+     first review queue: moneyline, total, and spread with the home or
+     the away team to cover.
 6. **Review queue.**
    - Everything else is `review`, with machine-readable reasons (for
      example `game_unmatched:no_schedule_game_in_window`, `kickoff_moved`,

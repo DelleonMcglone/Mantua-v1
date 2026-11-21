@@ -154,10 +154,8 @@ Phases B–D (after approval):
 - [x] Cross-venue view beside the consensus and the synthesis (Phase D).
 - [x] Quality flags and the daily coverage report; the review queue by
       template; operator-only routes (Phase D).
-- [ ] **Owner:** approve or reject the four wording templates in the
-      review queue (`npm run venue-data:coverage -w @mantua/server --
-  queue`). Until one is approved, every contract stays queued and no
-      gap to the consensus is computed.
+- [x] **Owner:** approved all four wording templates in the first review
+      queue (D-165, 2026-11-21); recorded in `templates.ts`.
 - [ ] **Owner:** to stream in production, set the repository variable
       `VENUE_DATA_ENABLED=1` and dispatch `venue-data.yml` (or schedule
       the dispatch from cron-job.org on game days). Unsetting it is the

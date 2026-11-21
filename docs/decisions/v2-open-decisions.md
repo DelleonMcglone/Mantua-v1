@@ -2800,3 +2800,37 @@ written, including the extension of D-139 in item 2 and the operator-only
 rule in item 3. Task 012's integration work (Phases B–D) may start, on
 Polymarket (international) only. The three requests listed above stay the
 owner's to send; none is a precondition for the build.
+
+## D-165 — The four Polymarket NFL wording templates in the first review queue are approved for automatic mapping (owner, 2026-11-21)
+
+**Context.** Task 012 maps a venue contract automatically only when its
+wording is plain or matches an owner-approved template
+(`server/src/lib/venue-data/templates.ts`). Every Polymarket game contract
+carries overtime, tie and no-result clauses, so the first live discovery
+(2026-11-21, 230 contracts over 23 games) queued all of them, under four
+templates:
+
+| Template           | Kind      | Wording                                                                                   |
+| ------------------ | --------- | ----------------------------------------------------------------------------------------- |
+| `ad30f07a78d1a64b` | moneyline | Team X wins; overtime included; a tie resolves 50-50; no result by the deadline: 50-50    |
+| `807c2add68d20a8c` | total     | Over N or more combined points, else Under; silent on overtime; no result: 50-50          |
+| `71aa8bd02f3221bf` | spread    | The home team wins by N or more, else the other side; overtime included; no result: 50-50 |
+| `315f89201e9dd404` | spread    | The same, with the away team to cover                                                     |
+
+**Decision (owner: "All four").** All four are approved. A contract whose
+wording matches one of them maps automatically, keeping its flags:
+
+- `tie_resolves_half` and `no_result_resolves_half`: the venue price is not
+  exactly P(team wins);
+- `overtime_unstated` on totals.
+
+**Limits.**
+
+- An approval covers only these exact templates. Any reworded sentence
+  makes a new template id, which goes back to review.
+- An approval never overrides a game problem: an unmatched game, a
+  home/away swap or a kickoff moved by more than an hour stays in review.
+
+**Consequence.** The cross-venue view computes a gap to the consensus for
+mapped, fresh, pregame venue prices. Production still runs no feed until
+the owner sets `VENUE_DATA_ENABLED=1`.
