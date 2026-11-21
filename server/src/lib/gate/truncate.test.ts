@@ -14,18 +14,100 @@ import type { ModelData } from "../../scripts/models-data.ts";
 import { truncateAt } from "./truncate.ts";
 
 const H = 3_600_000;
-const g = (id: string, week: number, k: number): BenchGame => ({ gameId: id, season: 2025, week, seasonType: "REG", home: "A", away: "B", kickoffMs: k, neutral: false, homeScore: 20, awayScore: 10 });
+const g = (id: string, week: number, k: number): BenchGame => ({
+  gameId: id,
+  season: 2025,
+  week,
+  seasonType: "REG",
+  home: "A",
+  away: "B",
+  kickoffMs: k,
+  neutral: false,
+  homeScore: 20,
+  awayScore: 10,
+});
 const games = [g("2025_01_B_A", 1, 0), g("2025_02_B_A", 2, 100 * H)];
-const extras = new Map(games.map((x) => [x.gameId, { gameId: x.gameId, homeRest: 7, awayRest: 7, neutral: false, international: false, kickoffHourEt: 13, homeQb: "qa", awayQb: "qb" }]));
+const extras = new Map(
+  games.map((x) => [
+    x.gameId,
+    {
+      gameId: x.gameId,
+      homeRest: 7,
+      awayRest: 7,
+      neutral: false,
+      international: false,
+      kickoffHourEt: 13,
+      homeQb: "qa",
+      awayQb: "qb",
+    },
+  ]),
+);
 const inj = [
-  { season: 2025, week: 2, team: "A", playerId: "p1", position: "WR", status: "Out" as const, filedMs: 50 * H },
-  { season: 2025, week: 2, team: "A", playerId: "p2", position: "WR", status: "Out" as const, filedMs: 99 * H },
+  {
+    season: 2025,
+    week: 2,
+    team: "A",
+    playerId: "p1",
+    position: "WR",
+    status: "Out" as const,
+    filedMs: 50 * H,
+  },
+  {
+    season: 2025,
+    week: 2,
+    team: "A",
+    playerId: "p2",
+    position: "WR",
+    status: "Out" as const,
+    filedMs: 99 * H,
+  },
 ];
-const snaps = { byPlayer: new Map([["p1", games.map((x) => ({ gameId: x.gameId, season: 2025, share: 1 }))]]), played: new Set(games.map((x) => `${x.gameId}|p1`)) };
+const snaps = {
+  byPlayer: new Map([["p1", games.map((x) => ({ gameId: x.gameId, season: 2025, share: 1 }))]]),
+  played: new Set(games.map((x) => `${x.gameId}|p1`)),
+};
 const data: ModelData = {
-  ctx: buildContext(games, extras, inj, new Map([["qa", games.map((x) => ({ playerId: "qa", season: 2025, gameId: x.gameId, team: "A", dropbacks: 30, epa: 0.1 }))]]), snaps),
-  linesBySeason: new Map([[2025, games.map((x) => ({ gameId: x.gameId, season: 2025, week: x.week, gameDate: "", seasonType: "REG", team: "A", opponent: "B", isHome: true, plays: 60 }) as never)]]),
-  teamStats: games.map((x) => ({ gameId: x.gameId, season: 2025, team: "A", opponent: "B" }) as never),
+  ctx: buildContext(
+    games,
+    extras,
+    inj,
+    new Map([
+      [
+        "qa",
+        games.map((x) => ({
+          playerId: "qa",
+          season: 2025,
+          gameId: x.gameId,
+          team: "A",
+          dropbacks: 30,
+          epa: 0.1,
+        })),
+      ],
+    ]),
+    snaps,
+  ),
+  linesBySeason: new Map([
+    [
+      2025,
+      games.map(
+        (x) =>
+          ({
+            gameId: x.gameId,
+            season: 2025,
+            week: x.week,
+            gameDate: "",
+            seasonType: "REG",
+            team: "A",
+            opponent: "B",
+            isHome: true,
+            plays: 60,
+          }) as never,
+      ),
+    ],
+  ]),
+  teamStats: games.map(
+    (x) => ({ gameId: x.gameId, season: 2025, team: "A", opponent: "B" }) as never,
+  ),
   closing: new Map(games.map((x) => [x.gameId, 0.6])),
 };
 

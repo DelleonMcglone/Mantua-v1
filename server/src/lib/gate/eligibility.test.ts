@@ -27,17 +27,30 @@ const ev = (over: Partial<SignalEvidence> = {}): SignalEvidence => ({
 describe("eligibility", () => {
   it("approves only a clean, vault-positive signal with a powered, consistent prospective record", () => {
     assert.equal(eligibility([ev()]).signals[0].status, "approved");
-    assert.equal(eligibility([ev({ prospective: { powered: false, consistent: true } })]).signals[0].status, "interim");
-    assert.equal(eligibility([ev({ prospective: { powered: true, consistent: false } })]).signals[0].status, "not approved");
+    assert.equal(
+      eligibility([ev({ prospective: { powered: false, consistent: true } })]).signals[0].status,
+      "interim",
+    );
+    assert.equal(
+      eligibility([ev({ prospective: { powered: true, consistent: false } })]).signals[0].status,
+      "not approved",
+    );
   });
 
   it("refuses market-more-reliable, no-information and integrity-excluded results", () => {
-    for (const o of [{ vaultVerdict: "market is more reliable" }, { vaultVerdict: "no measurable information" }, { integrity: "excluded: look-ahead" }])
+    for (const o of [
+      { vaultVerdict: "market is more reliable" },
+      { vaultVerdict: "no measurable information" },
+      { integrity: "excluded: look-ahead" },
+    ])
       assert.equal(eligibility([ev(o)]).signals[0].status, "not approved", JSON.stringify(o));
   });
 
   it("insufficient data is interim, not approved", () => {
-    assert.equal(eligibility([ev({ vaultVerdict: "insufficient data" })]).signals[0].status, "interim");
+    assert.equal(
+      eligibility([ev({ vaultVerdict: "insufficient data" })]).signals[0].status,
+      "interim",
+    );
   });
 
   it("always lists market consensus as approved, and says Stage 2 uses it when nothing else is approved", () => {
@@ -49,8 +62,13 @@ describe("eligibility", () => {
   });
 
   it("a market-only synthesis is listed as market consensus, not as a model signal", () => {
-    const l = eligibility([ev({ signal: "synthesis", kind: "synthesis (market only)", vaultVerdict: null })]);
+    const l = eligibility([
+      ev({ signal: "synthesis", kind: "synthesis (market only)", vaultVerdict: null }),
+    ]);
     assert.equal(l.signals.find((s) => s.signal === "synthesis")?.status, "not approved");
-    assert.match(l.signals.find((s) => s.signal === "synthesis")?.reason ?? "", /equals the market consensus/);
+    assert.match(
+      l.signals.find((s) => s.signal === "synthesis")?.reason ?? "",
+      /equals the market consensus/,
+    );
   });
 });

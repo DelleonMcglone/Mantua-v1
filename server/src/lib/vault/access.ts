@@ -7,8 +7,12 @@
  * second evaluation needs a `rerunReason` naming a documented bug in the
  * evaluation code, and that reason is logged. Every opening and every
  * completion is appended to the access log with the plan's commit and
- * hash and the code's git head. File and git access are injected
- * (`VaultDeps`), so the rules are tested without touching either.
+ * hash and the code's git head. A "reproduction" (Task 011) reruns the one
+ * completed evaluation unchanged, to prove the frozen code reproduces it:
+ * it needs that completed evaluation and a stated reason, is logged under
+ * its own purpose, and never counts as an evaluation. File and git access
+ * are injected (`VaultDeps`), so the rules are tested without touching
+ * either.
  */
 
 import { issueAccess, type VaultAccess } from "./seasons.ts";
@@ -26,6 +30,8 @@ export interface VaultLogEntry {
   planSha256: string;
   gitHead: string;
   rerunReason?: string;
+  /** Why a reproduction was run. */
+  reason?: string;
   note?: string;
 }
 
@@ -49,9 +55,11 @@ export interface VaultDeps {
 
 export interface VaultRequest {
   planId: string;
-  purpose: "evaluation";
+  purpose: "evaluation" | "reproduction";
   /** Required for any evaluation after the first: the documented evaluation-code bug being fixed. */
   rerunReason?: string;
+  /** Required for a reproduction: why it is being run. */
+  reason?: string;
 }
 
 /**
@@ -64,11 +72,22 @@ export function openVault(req: VaultRequest, deps: VaultDeps): VaultAccess {
   const plan = deps.planStatus();
   if (!plan.exists || !plan.tracked || !plan.clean)
     throw new Error(`${PLAN_PATH} must be committed and unchanged before the vault opens`);
-  const before = deps
-    .readLog()
-    .filter((e) => e.planId === req.planId && e.purpose === req.purpose && e.event === "opened");
+  const log = deps.readLog();
+  if (req.purpose === "reproduction") {
+    if (
+      !log.some(
+        (e) => e.planId === req.planId && e.purpose === "evaluation" && e.event === "completed",
+      )
+    )
+      throw new Error("a reproduction needs a completed evaluation to reproduce");
+    if (!req.reason?.trim())
+      throw new Error("a reproduction needs a stated reason, which is logged");
+  }
+  const before = log.filter(
+    (e) => e.planId === req.planId && e.purpose === req.purpose && e.event === "opened",
+  );
   const reason = req.rerunReason?.trim();
-  if (before.length && !reason)
+  if (req.purpose === "evaluation" && before.length && !reason)
     throw new Error(
       `the vault is evaluated once under ${PLAN_ID}; a re-run needs a documented evaluation-code bug as rerunReason`,
     );
@@ -79,6 +98,7 @@ export function openVault(req: VaultRequest, deps: VaultDeps): VaultAccess {
     planSha256: plan.sha256,
     gitHead: deps.gitHead(),
     ...(reason ? { rerunReason: reason } : {}),
+    ...(req.reason?.trim() ? { reason: req.reason.trim() } : {}),
   };
   const openedAt = deps.now().toISOString();
   deps.appendLog({ at: openedAt, event: "opened", ...base });
