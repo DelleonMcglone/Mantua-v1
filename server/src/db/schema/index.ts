@@ -22,3 +22,6 @@ export * from "./odds-snapshots.ts";
 export * from "./odds-fetches.ts";
 export * from "./live-calibration.ts";
 export * from "./lifecycle.ts";
+export * from "./venue-data-contracts.ts";
+export * from "./venue-data-books.ts";
+export * from "./venue-data-feed.ts";
