@@ -1959,6 +1959,9 @@ are in `docs/venues/polymarket-settlement.md`.
   and rules the text is silent on, stay unknown until the owner confirms
   them in `confirmations.ts`, with a decision id. A confirmation never
   overrides what the venue states.
+  D-166 (2026-11-21) confirmed the six Polymarket rules: $1 per contract,
+  venue moves, forfeits, score corrections, overtime on totals, and a
+  24-hour settlement deadline.
 
 **Spec complete** (`completeness.ts`): every payout field is known and no
 rules sentence was left unread.

@@ -20,8 +20,36 @@ export interface SpecConfirmation {
   approvedOn: string;
 }
 
-/** The owner's confirmations. Empty until the owner records one. */
-export const OWNER_SPEC_CONFIRMATIONS: readonly SpecConfirmation[] = [];
+const D166 = { venue: "polymarket", decision: "D-166", approvedOn: "2026-11-21" } as const;
+
+/**
+ * The owner's confirmations. D-166 (2026-11-21, "Confirm all six as written"):
+ * the Polymarket NFL rules that neither the API nor the rules text states.
+ */
+export const OWNER_SPEC_CONFIRMATIONS: readonly SpecConfirmation[] = [
+  { ...D166, field: "settlement.payoutPerContractUsd", marketKinds: "all", value: 1 },
+  {
+    ...D166,
+    field: "edge.venueChange",
+    marketKinds: "all",
+    value:
+      "settles on the game as played; a venue move alone changes nothing, only the start deadline applies",
+  },
+  {
+    ...D166,
+    field: "edge.forfeit",
+    marketKinds: "all",
+    value: "settles on the winner the official result source records",
+  },
+  {
+    ...D166,
+    field: "edge.scoreCorrection",
+    marketKinds: "all",
+    value: "a resolved settlement stands; later score corrections do not change it",
+  },
+  { ...D166, field: "event.overtimeIncluded", marketKinds: ["total"], value: true },
+  { ...D166, field: "settlement.lateAfterHours", marketKinds: "all", value: 24 },
+];
 
 /**
  * The confirmation covering a field, if any.

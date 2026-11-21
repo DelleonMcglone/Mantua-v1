@@ -72,12 +72,15 @@ confirms an interpretation. The contract is not spec complete until then.
 Facts that only the documentation states are not taken as known in a spec.
 They need the owner's confirmation, like the silent rules above.
 
-## Owner decisions needed for a spec-complete Polymarket contract
+## Owner decisions (D-166, 2026-11-21)
 
-1. Pays per contract: $1 (documentation).
-2. Moved to another venue: the rules text is silent.
-3. Forfeit: the rules text is silent.
-4. Score correction after settlement: the rules text is silent.
-5. Totals only: whether overtime counts (the rules text is silent).
-6. Not payout-affecting, but needed to flag late settlements: a
-   settlement deadline after kickoff.
+The owner confirmed every rule the text and API leave open:
+
+1. Pays per contract: $1.
+2. A move to another venue changes nothing; only the start deadline applies.
+3. A forfeit settles on the winner the official result source records.
+4. A resolved settlement stands despite later score corrections.
+5. Totals: overtime counts.
+6. A settlement later than 24 hours after kickoff is late.
+
+These are recorded in `server/src/lib/contract-spec/confirmations.ts`.

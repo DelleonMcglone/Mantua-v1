@@ -111,7 +111,7 @@ not a rewrite.
       contracts got a version-1 spec. All are incomplete, missing the
       venue-change, forfeit, score-correction and payout-per-contract
       rules; totals also miss overtime.
-- [ ] **Owner:** confirm or leave unknown the five payout rules and the
-      settlement deadline listed in `docs/venues/polymarket-settlement.md`.
-      Until then no Polymarket contract is spec complete and no venue gap
-      is computed.
+- [x] **Owner:** confirmed all six (D-166, 2026-11-21): $1 per contract,
+      venue moves, forfeits, score corrections, overtime on totals, and a
+      24-hour settlement deadline. Polymarket contracts are now spec
+      complete.

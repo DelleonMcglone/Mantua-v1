@@ -2834,3 +2834,37 @@ wording matches one of them maps automatically, keeping its flags:
 **Consequence.** The cross-venue view computes a gap to the consensus for
 mapped, fresh, pregame venue prices. Production still runs no feed until
 the owner sets `VENUE_DATA_ENABLED=1`.
+
+## D-166 — Polymarket NFL rules that neither the API nor the rules text states are confirmed by the owner (2026-11-21)
+
+**Context.** Task 013 makes a contract spec complete only when every
+payout-affecting rule is known from the venue API, the rules text or the
+owner's confirmation. Polymarket's NFL rules text and Gamma fields are
+silent on five payout rules. Its documentation, but not its API, states
+the payout. The first live sync (260 contracts) left every contract
+incomplete.
+
+**Decision (owner: "Confirm all six as written").** Recorded in
+`server/src/lib/contract-spec/confirmations.ts`, each field marked
+`owner_confirmed` with this decision id:
+
+1. **Pays per contract:** $1 per winning share (Polymarket documentation).
+2. **Game moved to another venue:** the market settles on the game as
+   played. A move alone changes nothing; only the start deadline applies.
+3. **Forfeit:** settles on the winner the official result source records.
+4. **Score correction:** a resolved settlement stands; later corrections do
+   not change it.
+5. **Totals:** overtime counts. The official combined score includes
+   overtime.
+6. **Late settlement:** later than 24 hours after kickoff. This drives the
+   `late` flag and does not affect payout.
+
+**Limits.** A confirmation fills only a field the venue leaves unknown. It
+never overrides what the venue's API or rules text states. A new rules
+text or clarification is a new spec version, flagged for review whatever
+these confirmations say.
+
+**Consequence.** Polymarket moneyline, spread and total contracts become
+spec complete, so the cross-venue view computes the gap between a venue
+price and the consensus's payout probability under the contract's rules.
+Settlements are judged on time against 24 hours.
