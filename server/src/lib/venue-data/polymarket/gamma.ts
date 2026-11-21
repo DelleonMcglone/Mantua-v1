@@ -10,6 +10,7 @@
  */
 
 import type { ContractStatus, MarketKind, TeamRef, VenueContract } from "../model.ts";
+import { apiRulesOf } from "./api-rules.ts";
 
 type Json = Record<string, unknown>;
 
@@ -120,6 +121,7 @@ export function parseGammaEvent(e: Json): GammaGame | null {
         },
         venueUpdatedAt: time(m["updatedAt"]),
         quotedSpread: num(m["spread"]),
+        apiRules: apiRulesOf(m),
       });
     });
   }

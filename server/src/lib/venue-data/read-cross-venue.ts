@@ -2,7 +2,9 @@
  * Task 012 (D-164) — the cross-venue view of one game at `as_of`, read
  * from the store: the game's venue contracts (`getMarket`), the depth
  * within 2¢ of mid from each winner contract's last stored book, the
- * Task 001 consensus (`getConsensus`, pre-kickoff only) and the Task 008
+ * Task 001 consensus (`getConsensus`, pre-kickoff only), each winner
+ * contract's spec in force (Task 013: completeness, payout probability,
+ * equivalence), and the Task 008
  * synthesis from an injected loader. The stored synthesis sits in a
  * Task 010 shadow store, which only evaluation and monitoring code may
  * read (D-162), so the loader is supplied by the operator script
@@ -14,6 +16,8 @@ import { eq } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { getConsensus } from "../odds/read.ts";
+import { specViews } from "../contract-spec/cross-venue-specs.ts";
+import { getSpec } from "../contract-spec/store.ts";
 import { makeBook } from "./book.ts";
 import { crossVenue, depthWithin } from "./cross-venue.ts";
 import type { BookLevel } from "./model.ts";
@@ -74,6 +78,15 @@ export async function getCrossVenue(
   }
   const cons = await getConsensus(db, gameId, at);
   const synth = loadSynthesis ? await loadSynthesis(gameId, asOf) : null;
+  const winners = market.contracts.filter((c) => c.contract.marketKind === "moneyline");
+  const specRows = (
+    await Promise.all(winners.map((c) => getSpec(db, c.contract.contractId, asOf)))
+  ).filter((r) => r !== null);
+  const specs = specViews(
+    specRows,
+    cons ? Number(cons.homeProb) : null,
+    g.seasonType === "POST" ? "POST" : "REG",
+  );
   return crossVenue({
     game: {
       gameId,
@@ -89,5 +102,6 @@ export async function getCrossVenue(
       : null,
     synthesis: synth,
     synthesisNote: loadSynthesis ? null : NO_SYNTHESIS_NOTE,
+    specs,
   });
 }

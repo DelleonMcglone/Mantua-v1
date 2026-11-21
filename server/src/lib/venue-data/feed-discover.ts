@@ -61,5 +61,11 @@ export async function discoverAndMap(
   f.write((s) => s.mappings(v, results));
   for (const r of results) if (r.canonicalGameId !== null) follow(f, r.contractId);
   const mapped = results.filter((r) => r.status === "mapped").length;
-  return { followed: [...f.books.keys()], mapped, review: results.length - mapped };
+  return {
+    followed: [...f.books.keys()],
+    mapped,
+    review: results.length - mapped,
+    contracts,
+    results,
+  };
 }

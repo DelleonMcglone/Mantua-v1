@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { slotAlerts } from "../lib/lifecycle/slot-alert.ts";
+import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/alerts.ts";
+import { readSpecAlertInput } from "../lib/contract-spec/alerts-read.ts";
 import { productionSlotReader } from "../lib/lifecycle/slot-db.ts";
 import { SLOT, type Serving } from "../lib/lifecycle/slot-read.ts";
 import { sql } from "drizzle-orm";
@@ -36,6 +38,8 @@ export interface OpsDeps {
   pingDatabase: () => Promise<void>;
   /** Task 010 — what the NFL win-probability slot serves. Optional: tests omit it. */
   productionSlot?: () => Promise<Serving>;
+  /** Task 013 — open spec reviews and flagged settlements. Optional: tests omit it. */
+  contractSpec?: () => Promise<SpecAlertInput>;
   now: () => number;
 }
 
@@ -50,14 +54,20 @@ export function defaultOpsDeps(): OpsDeps {
       await db.execute(sql`select 1`);
     },
     productionSlot: () => productionSlotReader(db)(),
+    contractSpec: () => readSpecAlertInput(db),
     now: () => Date.now(),
   };
 }
 
-/** The platform alerts plus Task 010's slot alert. */
+/** The platform alerts plus Task 010's slot alert and Task 013's contract-spec alerts. */
 async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
   const slot = deps.productionSlot ? await deps.productionSlot().catch(() => null) : null;
-  return [...evaluateAlerts(input), ...(slot ? slotAlerts(slot, SLOT) : [])];
+  const spec = deps.contractSpec ? await deps.contractSpec().catch(() => null) : null;
+  return [
+    ...evaluateAlerts(input),
+    ...(slot ? slotAlerts(slot, SLOT) : []),
+    ...(spec ? contractSpecAlerts(spec) : []),
+  ];
 }
 
 export async function buildAlertInput(deps: OpsDeps): Promise<AlertInput> {

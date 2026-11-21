@@ -9,6 +9,8 @@
 
 import type { StreamHandle } from "./adapter.ts";
 import type { VenueFeed } from "./feed.ts";
+import type { MappingResult } from "./mapping.ts";
+import type { VenueContract } from "./model.ts";
 
 export const DISCOVER_EVERY_MS = 15 * 60_000;
 export const REFRESH_EVERY_MS = 60_000;
@@ -25,6 +27,15 @@ export interface RunDeps {
   window: () => { from: number; to: number };
   /** Opens the stream for these contracts; absent = REST only. */
   openStream?: (ids: readonly string[]) => StreamHandle;
+  /**
+   * Runs after each discovery (Task 013: spec and settlement sync). A failure
+   * is reported through `onHookError` and never stops the feed.
+   */
+  afterDiscover?: (r: {
+    contracts: readonly VenueContract[];
+    results: readonly MappingResult[];
+  }) => Promise<void>;
+  onHookError?: (e: unknown) => void;
 }
 
 /**
@@ -47,6 +58,9 @@ export async function runFeed(feed: VenueFeed, d: RunDeps) {
         const r = await feed.discover(d.window());
         counts.discoveries += 1;
         nextDiscover = d.now() + DISCOVER_EVERY_MS;
+        if (d.afterDiscover) {
+          await d.afterDiscover(r).catch((e: unknown) => d.onHookError?.(e));
+        }
         const key = [...r.followed].sort().join(",");
         if (key !== followed && d.openStream) {
           stream?.close();

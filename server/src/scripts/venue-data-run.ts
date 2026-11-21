@@ -6,13 +6,16 @@
  * Discovers NFL game contracts kicking off from six hours ago to eight days
  * ahead, maps them (unclear wording goes to the review queue), streams the
  * public market channel, refreshes every book by REST each minute and
- * writes heartbeats. Read-only: documented public endpoints, no key, no
+ * writes heartbeats. After each discovery it keeps every mapped contract's
+ * spec current and checks new settlements (Task 013). Read-only:
+ * documented public endpoints, no key, no
  * wallet. Off unless VENUE_DATA_ENABLED=1; prints a JSON summary.
  */
 
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
 import { errorText } from "../lib/error-text.ts";
+import { contractSpecHook } from "../lib/contract-spec/feed-hooks.ts";
 import { VenueFeed } from "../lib/venue-data/feed.ts";
 import { realHttp } from "../lib/venue-data/http.ts";
 import { polymarketAdapter } from "../lib/venue-data/polymarket/adapter.ts";
@@ -40,7 +43,8 @@ async function main(): Promise<void> {
   }
   const minutes = minutesArg();
   const stream = realStreamDeps();
-  const adapter = polymarketAdapter(realHttp(MANTUA_USER_AGENT), stream);
+  const http = realHttp(MANTUA_USER_AGENT);
+  const adapter = polymarketAdapter(http, stream);
   const feed = new VenueFeed({
     adapter,
     sink: pgSink(db),
@@ -52,6 +56,10 @@ async function main(): Promise<void> {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     durationMs: minutes * 60_000,
     window: () => ({ from: Date.now() - 6 * HOUR, to: Date.now() + 8 * 24 * HOUR }),
+    afterDiscover: contractSpecHook(db, http, () => Date.now()),
+    onHookError: (e) => {
+      console.error(JSON.stringify({ task: "013", error: errorText(e) }));
+    },
     openStream: (ids) => {
       if (!adapter.stream) throw new Error("the Polymarket adapter has no stream");
       return adapter.stream(ids, feed.onEvent, feed.onNotice);

@@ -133,6 +133,26 @@ export interface VenueContract {
    * which lines to follow (`main-lines.ts`); never stored, never shown.
    */
   quotedSpread: number | null;
+  /** The venue's settlement and trading fields, as its API publishes them (Task 013). */
+  apiRules: ApiRules;
+}
+
+/** Settlement and trading fields a venue API publishes per market (Task 013). Null when absent. */
+export interface ApiRules {
+  /** The venue's own market id (Polymarket: the Gamma market id, used for clarifications). */
+  marketRef: string | null;
+  resolutionSource: string | null;
+  resolutionMechanism: string | null;
+  resolvedBy: string | null;
+  oracleBondUsd: number | null;
+  challengeSeconds: number | null;
+  /** What the venue does when no outcome applies (Polymarket: `equal_split`). */
+  fallbackResolution: string | null;
+  clearBookOnStart: boolean | null;
+  inPlayDelaySeconds: number | null;
+  feeType: string | null;
+  endDate: number | null;
+  resolutionStatuses: string[];
 }
 
 /** The settlement result of a contract's YES. */

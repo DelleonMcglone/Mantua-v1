@@ -55,4 +55,24 @@ void describe("runFeed (Task 012 runner schedule)", () => {
     assert.equal(r.resyncs, 1);
     assert.equal(h.feed.f.books.get(id)?.resync, null);
   });
+  void it("runs the after-discovery hook with the contracts; a hook failure never stops the feed", async () => {
+    const h = setup(KICK - 3_600_000);
+    const seen: number[] = [];
+    const errors: unknown[] = [];
+    const r = await runFeed(h.feed, {
+      now: h.now,
+      sleep: (ms) => {
+        h.tick(ms);
+        return Promise.resolve();
+      },
+      durationMs: 2_000,
+      window: () => ({ from: KICK - 1, to: KICK + 1 }),
+      afterDiscover: (x) => {
+        seen.push(x.contracts.length);
+        return Promise.reject(new Error("spec store down"));
+      },
+      onHookError: (e) => errors.push(e),
+    });
+    assert.deepEqual([seen, errors.length, r.discoveries], [[6], 1, 1]);
+  });
 });

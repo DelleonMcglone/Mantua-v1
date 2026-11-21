@@ -66,6 +66,21 @@ const base: CrossVenueInputs = {
   depth: { "nfl:BUF": 120.5 },
   consensus: { pHome: 0.6, asOf: K - 4_000_000, books: 9 },
   synthesis: { pHome: 0.6, recordedAt: K - 3_700_000, decision: "inactives", version: "v" },
+  // Consensus 0.6 with the 0.336% historical tie at 50-50: 0.6 − 0.1 × 0.00336 = 0.5997 (Task 013).
+  specs: {
+    "nfl:BUF": {
+      complete: true,
+      missing: [],
+      consensusPayout: 0.5997,
+      equivalence: { classId: "c1", comparableVenues: [], note: "only one venue" },
+    },
+    "nfl:MIA": {
+      complete: true,
+      missing: [],
+      consensusPayout: 0.4003,
+      equivalence: { classId: "c2", comparableVenues: [], note: "only one venue" },
+    },
+  },
 };
 
 void describe("crossVenue (Task 012 cross-venue view)", () => {
@@ -86,7 +101,10 @@ void describe("crossVenue (Task 012 cross-venue view)", () => {
       flags: ["tie_resolves_half"],
       venueTs: K - 3_600_000,
       receivedAt: K - 3_599_000,
-      gapVsConsensusPts: 1,
+      consensusPayout: 0.5997,
+      specComplete: true,
+      equivalence: { classId: "c1", comparableVenues: [], note: "only one venue" },
+      gapVsConsensusPts: 1.03,
       note: null,
     });
   });
