@@ -2,11 +2,28 @@ name: venue-data
 
 # Task 012 (D-164) — runs the live Polymarket feed (read-only, public
 # endpoints, no key, no wallet) into the venue-data tables for up to 5.5 h.
-# Dispatch-only: the owner triggers it (by hand, or a cron-job.org POST to
-# the dispatches API on game days). It makes no venue request unless the
-# repository variable VENUE_DATA_ENABLED is "1"; unsetting the variable is
-# the clean stop (D-139 condition 6).
+# It makes no venue request unless the repository variable
+# VENUE_DATA_ENABLED is "1"; unsetting the variable is the clean stop
+# (D-139 condition 6), scheduled runs included.
+#
+# Game-day schedule (UTC). Each run lasts 330 minutes; runs queue, never
+# overlap (concurrency below).
+#   Sunday    16:30 → 22:00  pregame and the 18:00 / 21:05 / 21:25 kickoffs
+#   Sunday    21:30 → 03:00  late games and Sunday night (01:20 Monday)
+#   Monday    23:30 → 05:00  Monday night (about 01:15 Tuesday)
+#   Thursday  23:30 → 05:00  Thursday night (about 01:15 Friday)
+#   Saturday  16:30 and 21:30, December and January only (late-season games)
+# GitHub may delay or drop scheduled runs on busy days; a dispatch (by hand
+# or from cron-job.org) runs the same job. Special slates (Thanksgiving day
+# games, international mornings) need a dispatch.
 on:
+  schedule:
+    - cron: "30 16 * * 0"
+    - cron: "30 21 * * 0"
+    - cron: "30 23 * * 1"
+    - cron: "30 23 * * 4"
+    - cron: "30 16 * 12,1 6"
+    - cron: "30 21 * 12,1 6"
   workflow_dispatch:
     inputs:
       minutes:
@@ -57,4 +74,4 @@ jobs:
         run: npm ci
       - if: steps.gate.outputs.run == 'true'
         name: Run the feed
-        run: npm run venue-data:run -w @mantua/server -- minutes=${{ inputs.minutes }}
+        run: npm run venue-data:run -w @mantua/server -- minutes=${{ inputs.minutes || '330' }}

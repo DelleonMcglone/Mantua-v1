@@ -1896,8 +1896,15 @@ MANTUA_OPS_KEY`. Parameters are validated before any read.
 
 - Command: `npm run venue-data:run -w @mantua/server -- minutes=N`.
   Nothing runs unless `VENUE_DATA_ENABLED=1`.
-- Workflow: `.github/workflows/venue-data.yml`. It is dispatch-only, up to
-  5.5 h, and gated on the repository variable `VENUE_DATA_ENABLED`.
+- Workflow: `.github/workflows/venue-data.yml`. Each run lasts up to
+  5.5 h; runs queue and never overlap. It is gated on the repository
+  variable `VENUE_DATA_ENABLED`, scheduled runs included. Schedule (UTC):
+  - Sunday 16:30 and 21:30;
+  - Monday 23:30 and Thursday 23:30;
+  - Saturday 16:30 and 21:30 in December and January.
+
+  Special slates (Thanksgiving day games, international mornings) need a
+  dispatch. About 22 runner-hours a regular week.
 
 ## Decision log
 

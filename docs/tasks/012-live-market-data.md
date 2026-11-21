@@ -156,9 +156,9 @@ Phases B–D (after approval):
       template; operator-only routes (Phase D).
 - [x] **Owner:** approved all four wording templates in the first review
       queue (D-165, 2026-11-21); recorded in `templates.ts`.
-- [ ] **Owner:** to stream in production, set the repository variable
-      `VENUE_DATA_ENABLED=1` and dispatch `venue-data.yml` (or schedule
-      the dispatch from cron-job.org on game days). Unsetting it is the
+- [x] **Owner:** production feed turned on 2026-11-21: the repository
+      variable `VENUE_DATA_ENABLED=1`, a first dispatch at 20:50Z, then the
+      game-day schedule in `venue-data.yml`. Unsetting the variable is the
       clean stop.
 - [x] `.env.example` entry (`VENUE_DATA_ENABLED`); lint and typecheck
       clean (Phase C).
