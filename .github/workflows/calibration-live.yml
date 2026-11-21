@@ -6,6 +6,22 @@
 # before kickoff, then record outcomes for games that went final and
 # write the live scorecards. The recorder exits after one small download
 # when no game is inside a decision window, so most runs take seconds.
+#
+# On time: each run then sleeps until every decision time of its next
+# `wait_minutes` (default 40) and captures the market and records as each
+# window opens, so a kickoff − 1 h forecast lands about two minutes after
+# kickoff − 1 h instead of whenever the trigger fires. The windows
+# themselves (live.ts) are unchanged.
+#
+# Trigger: GitHub's own `schedule:` is throttled on this repo (3 runs on
+# 2026-11-20 against 24 configured; docs/runbook-live-recorder.md), so the
+# primary trigger is cron-job.org calling this workflow's dispatch API at
+# :55 every hour, the way it already hits live-sync every 5 minutes. With
+# a 40-minute wait that covers decision times from :55 to :35, which holds
+# every NFL kickoff minute (:00 to :30); a decision at :35–:55 is recorded
+# by the next run's first pass, at most 20 minutes late and still at
+# least 40 minutes before kickoff. The `schedule:` below stays only as a
+# fallback; a duplicate run records nothing twice (the store ignores it).
 # The database refuses any forecast at or after kickoff, stamps the time
 # itself, and refuses UPDATE and DELETE (migration 0040).
 #
@@ -17,8 +33,13 @@ name: calibration-live
 
 on:
   schedule:
-    - cron: "7 * * * *"
-  workflow_dispatch: {}
+    - cron: "55 * * * *"
+  workflow_dispatch:
+    inputs:
+      wait_minutes:
+        description: "Minutes ahead to wait for decision times and record each as it opens (0 = no wait)"
+        required: false
+        default: "40"
 
 permissions:
   contents: read
@@ -30,7 +51,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       # Owner-set; without it the market is not captured and the prospective
@@ -68,7 +89,27 @@ jobs:
         if: env.ODDS_API_KEY != ''
         run: npm run odds:incremental -w @mantua/server
       - name: Record forecasts that are due
-        run: npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
+        run: |
+          # Every window open by now is handled by this pass; the wait below starts after it.
+          echo "PASS_AT=$(node -p 'new Date().toISOString()')" >> "$GITHUB_ENV"
+          npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
+      - name: Record each decision time of the next minutes as it opens
+        env:
+          WAIT_MINUTES: ${{ inputs.wait_minutes || '40' }}
+        run: |
+          horizon=$(node -p "new Date(Date.parse('$PASS_AT') + Number('$WAIT_MINUTES') * 60000).toISOString()")
+          after=$PASS_AT
+          while true; do
+            next=$(npm run -s calibration:next-decision -w @mantua/server -- data=../.nflverse-cache after="$after" until="$horizon")
+            if [ -z "$next" ]; then echo "No further decision time up to $horizon"; break; fi
+            # 30 s past the decision time, so the recorder's clock is inside the window
+            wait=$(node -p "Math.max(0, Math.ceil((Date.parse('$next') - Date.now()) / 1000) + 30)")
+            echo "Next decision time $next: sleeping ${wait}s"
+            sleep "$wait"
+            if [ -n "$ODDS_API_KEY" ]; then npm run odds:incremental -w @mantua/server; fi
+            npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
+            after=$next
+          done
       - name: Record outcomes and score
         run: npm run calibration:score-live -w @mantua/server -- data=../.nflverse-cache out=../live-calibration
       - name: Upload the live scorecards

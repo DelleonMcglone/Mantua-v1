@@ -156,6 +156,8 @@ after a demotion.
 
 ## Where things are
 
+- **Recorder cadence (on-time runs, cron-job.org trigger):**
+  `docs/runbook-live-recorder.md`.
 - **Lifecycle log:** `model_lifecycle_events`, append-only. State is
   replayed from it, never stored.
 - **Run log:** `shadow_runs`, append-only.
