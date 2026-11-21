@@ -57,15 +57,17 @@ describe("evidenceFor", () => {
 
   it("builds one entry per vault line with its frozen version and source", () => {
     const elo = ev.find((e) => e.signal === "elo");
-    assert.equal(elo?.version, "1.0.0+abc");
-    assert.equal(elo?.vaultVerdict, "market is more reliable");
-    assert.equal(elo?.evidence, "benchmarks/vault-x/run.json lines[0]");
-    assert.deepEqual(elo?.prospective, { powered: false, consistent: true });
+    assert.ok(elo);
+    assert.equal(elo.version, "1.0.0+abc");
+    assert.equal(elo.vaultVerdict, "market is more reliable");
+    assert.equal(elo.evidence, "benchmarks/vault-x/run.json lines[0]");
+    assert.deepEqual(elo.prospective, { powered: false, consistent: true });
   });
 
   it("marks an excluded line and lets the rules refuse it even with a positive verdict", () => {
     const qb = ev.find((e) => e.signal === "qb");
-    assert.equal(qb?.integrity, "excluded: look-ahead: recorded starters");
+    assert.ok(qb);
+    assert.equal(qb.integrity, "excluded: look-ahead: recorded starters");
     const out = eligibility(ev);
     assert.equal(out.signals.find((s) => s.signal === "qb")?.status, "not approved");
   });

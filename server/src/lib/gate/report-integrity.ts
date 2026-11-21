@@ -8,6 +8,7 @@
 import type { Exclusion } from "./exclusions.ts";
 import { count, link, table } from "./report-format.ts";
 import type { Source } from "./report-types.ts";
+import type { ReproductionSummary } from "./reproduction-summary.ts";
 
 export interface GateAudits {
   static: Source & {
@@ -30,14 +31,19 @@ export interface GateAudits {
     failures: number;
     synthesis: { n: number; pass: number };
   };
-  reproduction: Source & { identical: boolean; differences: number; verdictChanged: number };
+  reproduction: Source & ReproductionSummary;
+}
+
+function reproText(r: ReproductionSummary): string {
+  if (!r.differences) return "identical";
+  return `not identical, fails the 1e−12 rule for ${r.notReproduced.join(", ")}: ${count(r.differences)} differing fields, of which ${count(r.qOnly)} are q-values of otherwise identical models moved by BH re-ranking; verdicts and segment readings changed: ${count(r.verdictChanged)}`;
 }
 
 export function integritySection(a: GateAudits, excl: readonly Exclusion[]): string {
   const st = a.static;
   const fdr = Object.entries(st.fdr).map(([run, f]) => [
     `BH recomputed, ${run}`,
-    `${f.pass ? "pass" : "FAIL"}: verdict family ${count(f.verdictFamily.size)}, segment family ${count(f.segmentFamily.size)}, largest |Δq| ${f.verdictFamily.maxDiff.toExponential(1)}`,
+    `${f.pass ? "pass" : "FAIL"}: verdict family ${count(f.verdictFamily.size)}, segment family ${count(f.segmentFamily.size)}, largest Δq ${f.verdictFamily.maxDiff.toExponential(1)}`,
     link(st, `fdr.${run}`),
   ]);
   const rows = [
@@ -53,7 +59,7 @@ export function integritySection(a: GateAudits, excl: readonly Exclusion[]): str
     ],
     ...st.prereg.map((p, i) => [
       `Pre-registration: ${p.plan}`,
-      `${p.pass ? "pass" : "FAIL"} (${count(p.runs)} runs after the commit)`,
+      `${p.pass ? "pass" : "FAIL"} (${count(p.runs)} run(s) after the commit)`,
       link(st, `prereg[${String(i)}]`),
     ]),
     ...fdr,
@@ -62,11 +68,7 @@ export function integritySection(a: GateAudits, excl: readonly Exclusion[]): str
       Object.values(st.frozenHashes).every((h) => h.same) ? "yes" : "NO",
       link(st, "frozenHashes"),
     ],
-    [
-      "Vault reproduction",
-      `${a.reproduction.identical ? "identical" : `not identical: ${count(a.reproduction.differences)} differing fields`}; verdicts changed: ${count(a.reproduction.verdictChanged)}`,
-      link(a.reproduction),
-    ],
+    ["Vault reproduction", reproText(a.reproduction), link(a.reproduction)],
     [
       "Future-data invariance",
       `${count(a.lookahead.failures)} changed forecasts in ${count(a.lookahead.checks)} checks over ${count(a.lookahead.pairs)} pairs`,

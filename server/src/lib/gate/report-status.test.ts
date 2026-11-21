@@ -99,12 +99,18 @@ describe("integritySection", () => {
       failures: 14,
       synthesis: { n: 20, pass: 20 },
     },
-    reproduction: { ...S("repro"), identical: false, differences: 30, verdictChanged: 0 },
+    reproduction: {
+      ...S("repro"),
+      differences: 30,
+      notReproduced: ["efficiency"],
+      qOnly: 10,
+      verdictChanged: 0,
+    },
   };
   const md = integritySection(audits, EXCL);
   it("lists every exclusion and the non-identical reproduction plainly", () => {
     assert.match(md, /qb/);
-    assert.match(md, /not identical/);
+    assert.match(md, /not identical, fails the 1e−12 rule for efficiency/);
     assert.deepEqual(unsourced(md), []);
   });
 });

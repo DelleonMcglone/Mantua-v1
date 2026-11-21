@@ -18,7 +18,7 @@ export interface VaultLine {
   coverage: { withMarket: number };
   encompassing: { modelCoef: number; ci: Ci } | null;
   gain: { logLoss: { mean: number; ci: Ci } } | null;
-  paired: { logLoss: { mean: number; ci: Ci } } | null;
+  paired: { n: number; logLoss: { mean: number; ci: Ci } } | null;
   adjusted: { q: Record<"encompassing" | "gain" | "paired", number>; verdict: string };
   scorecard: {
     n: number;

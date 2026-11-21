@@ -215,13 +215,9 @@
           "pass": true
         }
       ],
-      "failed": [
-        "injury"
-      ],
+      "failed": ["injury"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
+        "snaps": ["injury"],
         "starters": []
       }
     },
@@ -757,19 +753,10 @@
           "pass": true
         }
       ],
-      "failed": [
-        "qb",
-        "injury",
-        "v_adjustments"
-      ],
+      "failed": ["qb", "injury", "v_adjustments"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
-        "starters": [
-          "qb",
-          "v_adjustments"
-        ]
+        "snaps": ["injury"],
+        "starters": ["qb", "v_adjustments"]
       }
     },
     {
@@ -876,13 +863,9 @@
           "pass": true
         }
       ],
-      "failed": [
-        "injury"
-      ],
+      "failed": ["injury"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
+        "snaps": ["injury"],
         "starters": []
       }
     },
@@ -990,13 +973,9 @@
           "pass": true
         }
       ],
-      "failed": [
-        "injury"
-      ],
+      "failed": ["injury"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
+        "snaps": ["injury"],
         "starters": []
       }
     },
@@ -1104,13 +1083,9 @@
           "pass": true
         }
       ],
-      "failed": [
-        "injury"
-      ],
+      "failed": ["injury"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
+        "snaps": ["injury"],
         "starters": []
       }
     },
@@ -1325,13 +1300,9 @@
           "pass": true
         }
       ],
-      "failed": [
-        "injury"
-      ],
+      "failed": ["injury"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
+        "snaps": ["injury"],
         "starters": []
       }
     },
@@ -1760,13 +1731,9 @@
           "pass": true
         }
       ],
-      "failed": [
-        "injury"
-      ],
+      "failed": ["injury"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
+        "snaps": ["injury"],
         "starters": []
       }
     },
@@ -1874,19 +1841,10 @@
           "pass": true
         }
       ],
-      "failed": [
-        "qb",
-        "injury",
-        "v_adjustments"
-      ],
+      "failed": ["qb", "injury", "v_adjustments"],
       "restoredBy": {
-        "snaps": [
-          "injury"
-        ],
-        "starters": [
-          "qb",
-          "v_adjustments"
-        ]
+        "snaps": ["injury"],
+        "starters": ["qb", "v_adjustments"]
       }
     },
     {
@@ -1993,16 +1951,10 @@
           "pass": true
         }
       ],
-      "failed": [
-        "qb",
-        "v_adjustments"
-      ],
+      "failed": ["qb", "v_adjustments"],
       "restoredBy": {
         "snaps": [],
-        "starters": [
-          "qb",
-          "v_adjustments"
-        ]
+        "starters": ["qb", "v_adjustments"]
       }
     },
     {

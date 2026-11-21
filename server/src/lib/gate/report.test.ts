@@ -21,7 +21,7 @@ const line = (model: string, mode: string, verdict: string, paired = 0.02): Vaul
   coverage: { withMarket: 890 },
   encompassing: { modelCoef: 0.05, ci: [-0.3, 0.4] },
   gain: { logLoss: { mean: 0.001, ci: [-0.001, 0.004] } },
-  paired: { logLoss: { mean: paired, ci: [paired - 0.01, paired + 0.01] } },
+  paired: { n: 890, logLoss: { mean: paired, ci: [paired - 0.01, paired + 0.01] } },
   adjusted: { q: { encompassing: 0.7, gain: 0.9, paired: 0.04 }, verdict },
   scorecard: { n: 1000, brier: { value: 0.22 }, slope: { value: 1.02, ci: [0.84, 1.25] } },
 });
