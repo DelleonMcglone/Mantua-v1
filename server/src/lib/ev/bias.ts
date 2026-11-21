@@ -16,6 +16,10 @@ export interface BacktestEntry {
   predicted: number;
   realized: number;
   label: string;
+  /** Task 015: the payout probability and the EV's 95% interval, for EV coverage. */
+  payout?: number;
+  low?: number;
+  high?: number;
 }
 
 /** The saved backtest configuration: seed, resamples, size, decision times. */

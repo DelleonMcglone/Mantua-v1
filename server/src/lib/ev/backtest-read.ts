@@ -46,6 +46,9 @@ export async function backtestEntries(db: DB, cfg: BacktestConfig): Promise<Back
         predicted: ev.ev.perContract,
         realized: Math.round((Number(r.payout) - ev.price.averagePrice) * 10_000) / 10_000,
         label: ev.label,
+        payout: ev.payout.probability,
+        low: ev.ev.interval.low,
+        high: ev.ev.interval.high,
       });
     }
   }

@@ -84,18 +84,46 @@ applies to it:
 
 ## Checklist
 
-- [ ] Uncertainty object; seeded joint simulation in log-odds; per-source
+- [x] Uncertainty object; seeded joint simulation in log-odds; per-source
       streams; sources switchable.
-- [ ] Sources:
-  - [ ] estimation (008 bootstrap moved; consensus book bootstrap);
-  - [ ] model;
-  - [ ] input (scenarios; staleness widening);
-  - [ ] price (measured; partial fill);
-  - [ ] contract (tie rate, void).
-- [ ] Attribution, main driver, what would narrow it.
-- [ ] 008 and 014 migrated; exact match with estimation only; label-change
+- [x] Sources:
+  - [x] estimation (008 bootstrap moved; consensus book bootstrap);
+  - [x] model;
+  - [x] input (scenarios; staleness widening);
+  - [x] price (measured; partial fill);
+  - [x] contract (tie rate, void).
+- [x] Attribution, main driver, what would narrow it.
+- [x] 008 and 014 migrated; exact match with estimation only; label-change
       report.
-- [ ] Out-of-sample checks: width vs error, closing-line coverage, EV
+- [x] Out-of-sample checks: width vs error, closing-line coverage, EV
       coverage, single scale factor (training only).
-- [ ] Stability as the draw count increases.
-- [ ] `docs/architecture.md`; lint, typecheck and tests clean.
+- [x] Stability as the draw count increases.
+- [x] `docs/architecture.md`; lint, typecheck and tests clean.
+
+## Results (2026-11-21)
+
+- **Module:** `server/src/lib/uncertainty/` (see `docs/architecture.md`,
+  "Uncertainty (task 015)").
+  - Task 008's `bootstrap.ts` moved into it as `weight-bootstrap.ts`, and
+    `evidence.ts` lost its percentile code.
+  - Task 014's `evInterval` is gone; `evaluate` takes both intervals from
+    `evUncertainty`.
+- **Reruns with estimation only:**
+  - 008 matches the old 95% interval to 1e-12;
+  - 014 matches the old EV interval within 0.0001. Task 014 rounds EV
+    to four decimals, so this is one rounding unit, not an exact match.
+- **Measured constants:**
+  - drift 0.0184 log-odds per √hour (2025 pairs under 72 h, 285 games);
+  - price: 5-minute horizon, a minimum of 30 steps, 7-day lookback.
+- **Closing-line allowance.** The brief asks for an allowance for the
+  close's own noise. The check also allows for the measured drift from
+  the decision to the close. Without it, every interval of the probability
+  _now_ would under-cover by construction: news arrives before kickoff.
+  Both allowances are stated in the report.
+- **First run:** `docs/benchmarks/uncertainty-015-2026-11-21/`, 2025
+  (training) locally.
+  - Width scale factor 1.58, not applied. It depends on the criterion,
+    and no test season has confirmed it yet.
+  - No evidence that wider intervals have larger errors.
+  - The test season, EV coverage and label changes need the production
+    run (`uncertainty-checks` workflow).

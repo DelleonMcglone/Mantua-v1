@@ -16,6 +16,7 @@ import { evAtFill } from "./formula.ts";
 import { notEvaluable } from "./gates.ts";
 import { bucketOf, type PriceRisk } from "../uncertainty/price.ts";
 import { evUncertainty } from "../uncertainty/ev-uncertainty.ts";
+import type { SourceName } from "../uncertainty/types.ts";
 import { evLabel, type EvInterval } from "./label.ts";
 import { evLadder } from "./ladder.ts";
 import { lockupAndCosts } from "./evaluate-extras.ts";
@@ -61,6 +62,8 @@ export interface EvInputs {
   costs: CostModel | null;
   /** Measured best-ask movement by liquidity bucket before as_of (Task 015), or null without history. */
   priceRisk: PriceRisk | null;
+  /** Task 015 sources switched off (the label-change report and the reruns only). */
+  disabled?: ReadonlySet<SourceName>;
 }
 
 export const LADDER_SIZES = [1, 10, 100, 1000] as const;
@@ -123,6 +126,7 @@ export function evaluate(i: EvInputs) {
       filled: main.filled,
       size: i.size,
     },
+    ...(i.disabled ? { disabled: i.disabled } : {}),
   });
   if (!u)
     return {
