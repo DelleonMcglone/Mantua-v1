@@ -1,7 +1,9 @@
 /**
  * Task 012 (D-164) — the cross-venue view of one game at `as_of`: each
  * venue's home-win price, bid, ask, spread and depth within 2¢ of mid,
- * beside the Task 001 consensus and the Task 008 synthesis. Pure.
+ * beside the Task 001 consensus and the Task 008 synthesis. Pure. The gap to
+ * the consensus uses the consensus's payout probability under the
+ * contract's own rules (Task 013), only for a spec-complete contract.
  *
  * Rules:
  *  - the venue's home-win price is the mid of its home-winner contract, or
@@ -30,6 +32,20 @@ export interface CrossVenueInputs {
   synthesis: { pHome: number; recordedAt: number; decision: string; version: string } | null;
   /** Why the synthesis is null, when it is not simply absent. */
   synthesisNote?: string | null;
+  /**
+   * Task 013, by contract id: whether the spec is complete, what is missing,
+   * the consensus's payout probability under that contract's own rules, and
+   * its equivalence class across venues.
+   */
+  specs?: Readonly<Partial<Record<string, ContractSpecView>>>;
+}
+
+export interface ContractSpecView {
+  complete: boolean;
+  missing: readonly string[];
+  /** The consensus as an expected payout of this contract (Task 013 `payoutProbability`). */
+  consensusPayout: number | null;
+  equivalence: { classId: string | null; comparableVenues: readonly string[]; note: string };
 }
 
 /**
@@ -59,16 +75,30 @@ function venueRow(cs: readonly ContractView[], i: CrossVenueInputs, inPlay: bool
   const flip = (x: number | null) => (x === null ? null : roundP(1 - x));
   const pHome = t?.mid == null ? null : mirrored ? flip(t.mid) : t.mid;
   const review = pick.mapping.status !== "mapped";
+  const spec = i.specs?.[pick.contract.contractId] ?? null;
+  const specGap =
+    spec === null
+      ? "no contract spec"
+      : !spec.complete
+        ? `spec incomplete: ${spec.missing.join(", ")}`
+        : null;
   const note = pick.stale
     ? `stale: ${pick.staleReasons.join(", ")}`
     : review
       ? "mapping awaiting the owner's review"
-      : inPlay
-        ? "in play: not synchronized with the pre-kickoff consensus"
-        : i.consensus === null
-          ? "no consensus at as_of"
-          : null;
-  const comparable = pHome !== null && !review && !inPlay && i.consensus !== null;
+      : specGap !== null
+        ? specGap
+        : inPlay
+          ? "in play: not synchronized with the pre-kickoff consensus"
+          : i.consensus === null
+            ? "no consensus at as_of"
+            : null;
+  const own = t?.mid ?? null;
+  const e = spec?.consensusPayout ?? null;
+  // The contract's own price against the consensus's payout under the contract's rules,
+  // expressed for the home side (an away contract's gap changes sign).
+  const gap = own !== null && e !== null ? (mirrored ? e - own : own - e) : null;
+  const comparable = gap !== null && specGap === null && !review && !inPlay && i.consensus !== null;
   return {
     venue: pick.contract.venue,
     pHome,
@@ -83,8 +113,10 @@ function venueRow(cs: readonly ContractView[], i: CrossVenueInputs, inPlay: bool
     flags: pick.mapping.flags,
     venueTs: t?.venueTs ?? null,
     receivedAt: t?.receivedAt ?? null,
-    gapVsConsensusPts:
-      comparable && i.consensus ? Math.round((pHome - i.consensus.pHome) * 10_000) / 100 : null,
+    consensusPayout: e,
+    specComplete: spec?.complete ?? false,
+    equivalence: spec?.equivalence ?? null,
+    gapVsConsensusPts: comparable ? Math.round(gap * 10_000) / 100 : null,
     note,
   };
 }
