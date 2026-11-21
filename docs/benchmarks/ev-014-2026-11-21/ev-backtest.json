@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-11-21T23:05:04.762Z",
+  "entries": [],
+  "report": {
+    "basis": "before fees and execution costs",
+    "config": {
+      "seed": 20261121,
+      "resamples": 2000,
+      "sizeContracts": 10,
+      "decisions": ["kickoff − 24 h", "kickoff − 1 h"]
+    },
+    "note": "no settled contract with a stored book at a decision time yet",
+    "overall": {
+      "n": 0,
+      "ratio": null,
+      "ratioCi": null,
+      "meanDiff": null,
+      "meanDiffCi": null
+    },
+    "byBucket": [],
+    "byLabel": []
+  }
+}
