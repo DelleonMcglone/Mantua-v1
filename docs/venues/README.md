@@ -14,18 +14,18 @@ written until the owner approves the venue list (D-164 draft in
 
 ## Comparison
 
-| Question                  | Polymarket (intl)                                                                                          | Polymarket US                                            | Kalshi                                                                                                  | Mantua on Arc                               |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| NFL coverage              | Every game; ~300 markets each (moneyline, spreads, totals, halves, quarters…)                              | 29 games listed; ~640 markets on one game                | Every game; one winner market per team, spreads, totals, ~300 more series                               | None trading (markets held closed)          |
-| Tie / OT / postponement   | OT included; tie → 50-50; not started by Tue 11:59 PM ET → 50-50; totals text silent on OT                 | Tie → $0.50; rescheduled > 2 days → last fair price      | OT included; tie → $0.50 each; postponed > 48 h → fair price; abandoned before 55 min → last fair price | Mantua's own resolver                       |
-| Public REST               | Yes, no key (Gamma, CLOB `/book` `/books`, Data API v2)                                                    | Yes, no key (`gateway.polymarket.us` book, bbo, history) | Yes, no key (markets, orderbook, trades, candles, historical)                                           | Chain reads (pool state, quoter)            |
-| Public websocket          | **Yes, no auth**; no sequence numbers (hash + ms timestamps)                                               | No: needs a KYC'd API key                                | No: every connection needs a member key; true `seq` per subscription                                    | No (block events)                           |
-| Order book depth          | Apparently full aggregated book (33 / 8 levels seen); not documented                                       | `/book` and `/bbo`; depth not measured                   | Full depth (`depth=0`), bids only per side, ask implied                                                 | AMM: no book; quoter ladder at chosen sizes |
-| Historical data           | Trade-price series (fine buckets 7–90 days, 3 h / 12 h permanent); trades 3 years; **no historical books** | Price history, ≈ 24 h per request                        | Candles with bid/ask OHLC, OI; NFL from 2025-05; trades; no bulk archive                                | Chain history                               |
-| Rate limits               | Generous, per 10 s: `/book` 1 500, `/books` 500, overall 15 000; WS cap removed                            | 20 req/s per IP                                          | ~20 reads/s on Basic; unauthenticated limits unpublished                                                | Mantua's own RPC budget                     |
-| Data terms (store / show) | ToS 2026-08-11: licence to use, copy, distribute; **storage permitted** under D-139's six conditions       | **Not read** (JS-rendered)                               | **Barred**: storing, caching, benchmarking, display, ML without written authorization                   | Own data                                    |
-| Regional restrictions     | US close-only for orders; reading public data not restricted; Mantua limited to Content Features           | US DCM; state rules unread                               | 55 countries barred from trading; non-trading access not restricted                                     | Attestation-only eligibility                |
-| **Recommendation**        | **Support first**                                                                                          | Defer until terms read                                   | Not until written authorization                                                                         | Adapter when markets open                   |
+| Question                  | Polymarket (intl)                                                                                          | Polymarket US                                                                                                                                                                                      | Kalshi                                                                                                  | Mantua on Arc                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| NFL coverage              | Every game; ~300 markets each (moneyline, spreads, totals, halves, quarters…)                              | 29 games listed; ~640 markets on one game                                                                                                                                                          | Every game; one winner market per team, spreads, totals, ~300 more series                               | None trading (markets held closed)          |
+| Tie / OT / postponement   | OT included; tie → 50-50; not started by Tue 11:59 PM ET → 50-50; totals text silent on OT                 | Tie → $0.50; rescheduled > 2 days → last fair price                                                                                                                                                | OT included; tie → $0.50 each; postponed > 48 h → fair price; abandoned before 55 min → last fair price | Mantua's own resolver                       |
+| Public REST               | Yes, no key (Gamma, CLOB `/book` `/books`, Data API v2)                                                    | Public gateway, but its Terms bar our use; Data Guide REST (BBO, L2) under a Market Data Agreement                                                                                                 | Yes, no key (markets, orderbook, trades, candles, historical)                                           | Chain reads (pool state, quoter)            |
+| Public websocket          | **Yes, no auth**; no sequence numbers (hash + ms timestamps)                                               | Retail WS needs a KYC'd key; Data Guide has a gRPC stream under the agreement                                                                                                                      | No: every connection needs a member key; true `seq` per subscription                                    | No (block events)                           |
+| Order book depth          | Apparently full aggregated book (33 / 8 levels seen); not documented                                       | L2 book and BBO (Data Guide); depth not measured                                                                                                                                                   | Full depth (`depth=0`), bids only per side, ask implied                                                 | AMM: no book; quoter ladder at chosen sizes |
+| Historical data           | Trade-price series (fine buckets 7–90 days, 3 h / 12 h permanent); trades 3 years; **no historical books** | Price history, ≈ 24 h per request                                                                                                                                                                  | Candles with bid/ask OHLC, OI; NFL from 2025-05; trades; no bulk archive                                | Chain history                               |
+| Rate limits               | Generous, per 10 s: `/book` 1 500, `/books` 500, overall 15 000; WS cap removed                            | 20 req/s per IP                                                                                                                                                                                    | ~20 reads/s on Basic; unauthenticated limits unpublished                                                | Mantua's own RPC budget                     |
+| Data terms (store / show) | ToS 2026-08-11: licence to use, copy, distribute; **storage permitted** under D-139's six conditions       | App Terms 2026-10-23 **bar** storage, derived works, display and AI/ML without an express licence; a **Market Data Agreement** (`data@polymarket.us`) is the licensed read-only route, text unread | **Barred**: storing, caching, benchmarking, display, ML without written authorization                   | Own data                                    |
+| Regional restrictions     | US close-only for orders; reading public data not restricted; Mantua limited to Content Features           | US DCM; state rules unread                                                                                                                                                                         | 55 countries barred from trading; non-trading access not restricted                                     | Attestation-only eligibility                |
+| **Recommendation**        | **Support first**                                                                                          | Not until the Market Data Agreement is obtained and accepted                                                                                                                                       | Not until written authorization                                                                         | Adapter when markets open                   |
 
 ## Recommendation
 
@@ -55,11 +55,16 @@ written until the owner approves the venue list (D-164 draft in
    - Technically it is the best feed (true sequence numbers, bid/ask
      candles, open interest), so a written request is worth making.
    - The adapter interface admits it later without change.
-3. **Polymarket US: deferred.**
-   - The REST data is public. Its Terms could not be read
-     (JavaScript-rendered) and its stream needs a KYC'd key.
-   - It needs an owner reading of the Terms and a yes to REST-only
-     polling.
+3. **Polymarket US: not until its Market Data Agreement is in hand.**
+   - Its public App Terms (effective 2026-10-23, read in full in
+     `docs/audits/2026-11-21-polymarket-us-terms-reading.md`) limit data to
+     one's own trading and bar bulk downloads, derived commercial works,
+     display and AI/ML use without an express licence.
+   - Its Data Guide offers exactly that licence for read-only consumers:
+     a Market Data Agreement from `data@polymarket.us`, then read-only
+     scopes with L2 depth and a gRPC stream.
+   - If the agreement permits internal storage and benchmarking, it is a
+     strong second venue: US-regulated, with an official read-only path.
 4. **Mantua on Arc: when markets open.**
    - No NFL contract trades today.
    - Its "book" would be a quoter ladder, which the interface below
@@ -121,9 +126,12 @@ storage, `get_market` and `get_executable_price`.
    read-only, no redistribution; are we a Capital Market Client; does the
    robots bullet reach documented API calls)? The owner sends it; the
    agent sends no messages.
-3. **Request Kalshi's written authorization** for storage, internal
+3. **Request Polymarket US's Market Data Agreement** from
+   `data@polymarket.us`, so its terms can be read before any adapter? The
+   owner sends it.
+4. **Request Kalshi's written authorization** for storage, internal
    benchmarking and display? A draft can be prepared on request.
-4. **Flag, not changed here:** the existing Task 112 / D-148 Kalshi read
+5. **Flag, not changed here:** the existing Task 112 / D-148 Kalshi read
    shows Kalshi prices in agent briefs and holds them one minute in
    memory. Kalshi's Data Terms bar "publicly displaying" without written
    authorization, and Developer Agreement §3.1 bars caching except for

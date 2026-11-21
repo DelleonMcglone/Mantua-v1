@@ -124,7 +124,11 @@ Phase A (this branch):
 - [x] `docs/venues/` — one page per venue plus the comparison and
       recommendation.
 - [x] Reuse inventory: what the earlier read paths give Task 012.
-- [x] D-164 drafted, pending the owner's sign-off.
+- [x] Polymarket US App Terms read in full
+      (`docs/audits/2026-11-21-polymarket-us-terms-reading.md`), at the
+      owner's request when amending D-164.
+- [x] D-164 drafted (amended after that reading), pending the owner's
+      sign-off.
 - [ ] **Owner approves the venue list (D-164).**
 
 Phases B–D (after approval):

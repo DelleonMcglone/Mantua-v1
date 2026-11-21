@@ -2718,7 +2718,7 @@ schema `stage2-signal-eligibility/1`):
 **Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
 W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.
 
-## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US deferred; Mantua's own markets when they open (draft 2026-11-21, pending the owner's sign-off)
+## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; pending the owner's sign-off)
 
 **Context.** Task 012 (Stage 2) reads live prices, book depth, liquidity
 and volume for NFL game contracts across prediction-market venues,
@@ -2745,8 +2745,14 @@ official sources, is in `docs/venues/` (comparison in
     bar public display and ML without written authorization.
   - The websocket needs a member key even for public channels.
 - **Polymarket US.**
-  - Public REST with no key; the websocket needs a KYC'd key.
-  - Terms not read (JavaScript-rendered).
+  - App Terms (effective 2026-10-23, read in full in
+    `docs/audits/2026-11-21-polymarket-us-terms-reading.md`) cover its
+    APIs. They limit data to one's own trading on the DCM and bar bulk
+    downloads, derived commercial works, display and AI/ML use without an
+    express licence.
+  - Its Data Guide offers that licence for read-only consumers: a Market
+    Data Agreement from `data@polymarket.us`, read-only scopes, L2 depth
+    and a gRPC stream. The agreement's text is not public.
 - **Mantua on Arc.** Markets are held closed (G-017 / G-018), so there is
   nothing to read yet.
 
@@ -2769,9 +2775,12 @@ official sources, is in `docs/venues/` (comparison in
 4. **Kalshi is excluded** until Kalshi grants written authorization for
    storage, internal benchmarking and, if wanted, display. The adapter
    interface admits it later without change.
-5. **Polymarket US is deferred** until the owner reads its Terms and
-   accepts REST-only polling (its stream needs a KYC'd key, which this
-   task does not create).
+5. **Polymarket US is excluded** until the owner obtains its Market Data
+   Agreement and the agent's reading of it shows internal storage and
+   benchmarking are permitted. The public gateway is not used: its Terms
+   bar this use. If the agreement is accepted, Polymarket US is added as
+   the second venue on its read-only scopes, with keys from env vars and a
+   pinned, health-checked gRPC client.
 6. **Mantua's own Arc markets get an adapter when the first market
    opens.** The interface allows a derived (quoter) book and blocks in
    place of sequence numbers.
@@ -2780,6 +2789,7 @@ official sources, is in `docs/venues/` (comparison in
 
 - The note to `hello@polymarket.com` that the 2026-11-05 reading proposed,
   now covering continuous storage.
+- A request to `data@polymarket.us` for the Market Data Agreement.
 - A request to Kalshi for written authorization.
 - A re-read of the existing D-148 display of Kalshi and Polymarket prices
   in agent briefs against Kalshi's display and caching clauses and D-139
