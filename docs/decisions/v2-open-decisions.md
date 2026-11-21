@@ -2577,3 +2577,61 @@ difference has historically meant anything.
   - no injury-report staleness marker exists.
     Fixing any of them is a new model version and restarts its prospective
     record.
+
+## D-162 — Models reach production only through the lifecycle: shadow on the same inputs, pre-registered criteria, the owner's typed approval; the deployed estimator is production, three candidates are in shadow (2026-11-20)
+
+**Context.** Task 010 (owner brief 2026-11-20). Tasks 003, 004, 008 and
+087 ended with a shadow-mode recommendation, but there was no lifecycle,
+no isolation proof and no way to promote, roll back or fall back.
+
+**Owner decisions (2026-11-20).**
+
+- **Decision times.** Shadow uses kickoff − 24 h and − 1 h. The brief's
+  Friday and −90 min would need new feature code, so new versions, and
+  would restart every prospective record. That stays a separate decision.
+- **Production.** The deployed estimator (`v_fix_structural`, the D-154
+  weights) is registered as the production model, grandfathered.
+- **Shadow Elo** (D-134) joins the lifecycle as a candidate.
+
+**What was built.**
+
+- **An append-only lifecycle log** (migration 0041). State is replayed
+  from it, with transitions validated.
+- **A CLI** for register, shadow, promote, rollback, kill, restore and
+  retire. Promote and restore need the owner typing the exact statement
+  at a terminal.
+- **Serving reads the slot.** It serves market consensus, stated, on the
+  kill switch, a demotion, or a model it cannot run.
+- **Default-deny isolation,** with static and functional tests.
+- **Per-model failure isolation** in the recorder and the live tick, a
+  snapshot id on every forecast, and a run log.
+- **A weekly shadow report** with alerts and automatic demotion.
+- **Pre-registered promotion criteria**
+  (`docs/shadow-promotion-criteria.md`, committed `e1af1d4` before any
+  result).
+
+**Registry today.**
+
+- **Production:** `v_fix_structural@task-003+82bd451eb7f9`.
+- **Shadow:**
+  - `v_adjustments@task-004+0f45c5191a20`;
+  - `synthesis@syn-d7f22b1bb39d` (−24 h) and `synthesis@syn-d59e79ed6c19`
+    (−1 h);
+  - `shadow-elo@elo-shadow-k28-h35-c0.5-elo-seed-2026.1`.
+- **Development:** the other 12 recorded models.
+- **No recommendation is possible yet.** The shadow records started on
+  2026-11-20 (shadow Elo on 2026-11-03), and the minimum is 849 games per
+  decision time and a full season. The earliest is after the 2027
+  season's Super Bowl, and 849 games likely takes until about 2029.
+- **Promoting `v_adjustments`** would also need a serving implementation
+  (live Elo and QB values in the app). Promotion refuses it until one
+  exists.
+
+**Decision.**
+
+- **The only route to production.** No model reaches production except
+  through a lifecycle promotion with the owner's recorded approval. The
+  agent prepares evidence and stops.
+- **No early promotion.** Interim numbers are never acted on.
+- **Restoring after the kill switch or a demotion is the owner's** (a
+  typed approval).

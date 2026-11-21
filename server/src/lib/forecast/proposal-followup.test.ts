@@ -18,6 +18,7 @@ const row = (
   outcomeIndex: side,
   action,
   createdAt: new Date(atMs),
+  source: "analysis",
 });
 
 void describe("proposal follow-ups", () => {

@@ -1107,3 +1107,37 @@ void describe("task 059 — mantua_analyze_market (sports_intelligence)", () => 
     await assert.rejects(analyzeMarket(db, {}, NOW), /team, providerEventId or marketId/);
   });
 });
+
+void describe("task 010 — the analysis serves what the NFL win-probability slot serves", () => {
+  void it("while the estimator is production the analysis is the estimator's, and says so", async () => {
+    const res = asR(await analyzeMarket(db, { team: "Falcons" }, NOW));
+    const production = asR(res["production"]);
+    assert.equal(production["source"], "model");
+    assert.equal(production["model"], "v_fix_structural");
+    assert.ok(asArr(asR(res["analysis"])["evidence"]).length > 0);
+  });
+
+  void it("on the kill switch the market consensus is served, stated, with none of the estimator's output", async () => {
+    const killed = { ...db, productionSlot: () => Promise.resolve("market consensus" as const) };
+    const res = asR(await analyzeMarket(killed, { team: "Falcons" }, NOW));
+    assert.equal(res["status"], "ok");
+    const production = asR(res["production"]);
+    assert.equal(production["source"], "market consensus");
+    assert.match(String(production["statement"]), /market consensus/);
+    const analysis = asR(res["analysis"]);
+    assert.deepEqual(asArr(analysis["evidence"]), []);
+    assert.equal(asR(analysis["suggestedAction"])["kind"], "hold");
+    assert.equal(asR(res["edge"])["status"], "none", "no Mantua estimate, so no edge");
+    assert.notEqual(Number(analysis["probabilityBps"]), 0);
+  });
+
+  void it("a shadow candidate registered as production is never served: market consensus instead", async () => {
+    const shadow = {
+      ...db,
+      productionSlot: () => Promise.resolve({ model: "v_adjustments", version: "x" }),
+    };
+    const res = asR(await analyzeMarket(shadow, { team: "Falcons" }, NOW));
+    assert.equal(asR(res["production"])["source"], "market consensus");
+    assert.match(String(asR(res["production"])["statement"]), /no serving implementation/);
+  });
+});

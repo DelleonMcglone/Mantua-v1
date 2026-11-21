@@ -1,4 +1,5 @@
 import { and, eq, gte } from "drizzle-orm";
+import { userFacing } from "../lifecycle/isolation.ts";
 import type { DB } from "../../db/client.ts";
 import { forecasts, type ForecastRow } from "../../db/schema/forecasts.ts";
 import { PREVIEW_TTL_MS } from "../agent/confirmation-store.ts";
@@ -11,7 +12,7 @@ import { PREVIEW_TTL_MS } from "../agent/confirmation-store.ts";
  */
 export type FollowupRow = Pick<
   ForecastRow,
-  "id" | "sessionId" | "providerEventId" | "outcomeIndex" | "action" | "createdAt"
+  "id" | "sessionId" | "providerEventId" | "outcomeIndex" | "action" | "createdAt" | "source"
 >;
 
 const CLOSED: ReadonlySet<string> = new Set(["filled", "rejected_by_user", "unfilled"]);
@@ -35,7 +36,8 @@ export function planRejected<T extends FollowupRow>(
   nowMs: number,
   ttlMs: number = PREVIEW_TTL_MS,
 ): T[] {
-  return rows.filter(
+  // Task 010 — shadow and evaluation rows are never a user's proposal.
+  return userFacing(rows).filter(
     (r) =>
       r.sessionId === sessionId &&
       r.action === "proposed" &&
@@ -50,7 +52,7 @@ export function planUnfilled<T extends FollowupRow>(
   nowMs: number,
   ttlMs: number = PREVIEW_TTL_MS,
 ): T[] {
-  return rows.filter(
+  return userFacing(rows).filter(
     (r) =>
       r.action === "proposed" && nowMs - r.createdAt.getTime() > ttlMs && !hasLaterSibling(r, rows),
   );
