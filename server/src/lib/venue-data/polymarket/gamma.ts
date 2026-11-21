@@ -119,6 +119,7 @@ export function parseGammaEvent(e: Json): GammaGame | null {
           liquidityUsd: num(m["liquidity"]),
         },
         venueUpdatedAt: time(m["updatedAt"]),
+        quotedSpread: num(m["spread"]),
       });
     });
   }

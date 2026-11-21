@@ -1711,8 +1711,10 @@ adapter receives no wallet and no trading credential.
      approval.
    - The template is the text with team names, dates, times and numbers
      removed, plus its 16-hex id.
-   - The registry starts empty. Entries are added only on the owner's
-     approval, never by the agent.
+   - Entries are added only on the owner's approval, never by the agent.
+     D-165 (2026-11-21) approved the four Polymarket templates of the
+     first review queue: moneyline, total, and spread with the home or
+     the away team to cover.
 6. **Review queue.**
    - Everything else is `review`, with machine-readable reasons (for
      example `game_unmatched:no_schedule_game_in_window`, `kickoff_moved`,
@@ -1764,10 +1766,13 @@ adapter receives no wallet and no trading credential.
   - Resyncs within a second.
 - **Followed contracts (`main-lines.ts`).**
   - A Polymarket game has about 56 moneyline, spread and total markets.
-    Per game the feed keeps the moneyline, plus the two most liquid spread
-    markets and the two most liquid total markets with at least $100 of
-    posted liquidity. That is about 10 contracts a game.
-  - Lines are chosen by liquidity, never by an untimestamped price.
+    Per game the feed keeps the moneyline, two spread markets and two
+    total markets. That is about 10 contracts a game.
+  - Among lines with at least $100 of posted liquidity, the narrowest
+    quoted spread wins, with liquidity as the tiebreak. Ranking by
+    liquidity alone picked books 15–19¢ wide; with this rule the measured
+    average is 9¢ for spreads and 13¢ for totals.
+  - The quoted spread only ranks lines. It is never stored or shown.
   - A kept contract is followed when its game matched the schedule, mapped
     or queued, so data exists when the owner approves a template.
 
@@ -1825,6 +1830,67 @@ received is visible.
   - `result` is null when stale, with `lastKnown` kept.
   - `book_older_than_top` flags a later top-of-book change that disagrees
     with the stored book.
+
+### Quality, cross-venue view, coverage, operator access (Phase D)
+
+- **Quality flags (`quality.ts`, `coverage-quality.ts`).**
+  - Always flagged: crossed book (bid ≥ ask), empty book, one-sided book,
+    a price outside [0, 1].
+  - `extreme_spread`: ask − bid above 0.10.
+  - `jump_without_trade`: the mid moves more than 0.05 between two
+    consecutive top-of-book rows with no trade received between them.
+  - `pair_sum_off`: the two outcome tokens' latest mids sum to more than
+    0.03 away from 1.
+- **Cross-venue view (`cross-venue.ts`, `read-cross-venue.ts`).** Per game
+  at `as_of`, it lists each venue's:
+  - home-win price: the mid of the home-winner contract, or 1 − the mid of
+    the away-winner contract, with bid and ask mirrored;
+  - bid, ask and spread;
+  - depth within 2¢ of mid, from the last stored winner book;
+  - staleness, mapping status and flags.
+
+  Beside them sit the Task 001 consensus (`getConsensus`) and the Task 008
+  synthesis, both at or before `as_of`.
+
+  The stored synthesis lives in a Task 010 shadow store, which only
+  evaluation and monitoring code may read (D-162).
+  - The script `npm run venue-data:cross-venue -w @mantua/server --
+game=… asOf=…` supplies it.
+  - The operator route returns the view with `synthesis: null` and a
+    `synthesisNote` saying where to read it.
+  - Admitting operator routes to that guard is an owner decision. A gap to the consensus, in points, is computed only when:
+  - the game is pregame (D-149);
+  - the venue price is not stale;
+  - the contract is mapped, not merely queued.
+
+  A tie resolving 50-50 is carried as a flag, because the venue price is
+  then not exactly P(home wins).
+
+- **Daily coverage report (`coverage*.ts`).** For a UTC day:
+  - games kicking off in the next 7 days, each counted as mapped, queued
+    only, or without a contract;
+  - the average spread of two-sided, uncrossed tops, and the average depth
+    within 2¢ of stored winner books;
+  - minutes running and connected, and the connected share;
+  - stale incidents, resyncs and disconnects;
+  - quality-flag counts.
+
+  Command: `npm run venue-data:coverage -w @mantua/server -- date=YYYY-MM-DD`.
+
+- **Review queue (`review-read.ts`).** Contracts awaiting review are
+  grouped by wording template, with the reasons, the contract and game
+  counts, and one raw wording verbatim. Command:
+  `npm run venue-data:coverage -w @mantua/server -- queue`. Approving a
+  template is an owner decision. The agent then records it in
+  `APPROVED_WORDING_TEMPLATES` with the decision id.
+- **Operator routes (`routes/ops-venue-data.ts`).** All behind `Bearer
+MANTUA_OPS_KEY`. Parameters are validated before any read.
+  - `GET /api/ops/venue-data/market?gameId=&asOf=`
+  - `…/executable?contractId=&side=&size=&asOf=`
+  - `…/review-queue`
+  - `…/coverage?date=&format=md`
+
+  None is public, under D-139 condition 2.
 
 **Running it.**
 

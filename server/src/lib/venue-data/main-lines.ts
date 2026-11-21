@@ -3,9 +3,11 @@
  * has about 56 moneyline / spread / total markets (34 spread and 21 total
  * lines). Following all of them is ~112 books a game, far more than the
  * cross-venue view needs and too much for the database quota. Kept per
- * game: the moneyline, and the `perFamily` most liquid spread markets and
- * total markets with at least `minLiquidityUsd`. Liquidity, not price,
- * decides, so no untimestamped price is ever used.
+ * game: the moneyline, and the `perFamily` spread and total markets with
+ * at least `minLiquidityUsd` whose quoted spread is narrowest (ties: more
+ * liquidity). The main line is the tightest book: ranking by liquidity
+ * alone picked lines with books 15–19¢ wide (measured 2026-11-21). The
+ * quoted spread only ranks; it is never stored or shown.
  */
 
 import type { VenueContract } from "./model.ts";
@@ -26,7 +28,7 @@ export function selectMainLines(
   minLiquidityUsd = MIN_LINE_LIQUIDITY_USD,
 ): VenueContract[] {
   const keep = new Set<string>();
-  const groups = new Map<string, Map<string, number>>();
+  const groups = new Map<string, Map<string, { liq: number; spread: number }>>();
   for (const c of cs) {
     if (c.marketKind === "moneyline") {
       keep.add(c.marketId);
@@ -35,13 +37,13 @@ export function selectMainLines(
     const liq = c.stats.liquidityUsd;
     if (liq === null || liq < minLiquidityUsd) continue;
     const key = `${c.eventId}/${c.marketKind}`;
-    const g = groups.get(key) ?? new Map<string, number>();
-    g.set(c.marketId, liq);
+    const g = groups.get(key) ?? new Map<string, { liq: number; spread: number }>();
+    g.set(c.marketId, { liq, spread: c.quotedSpread ?? Infinity });
     groups.set(key, g);
   }
   for (const g of groups.values()) {
     [...g.entries()]
-      .sort((a, b) => b[1] - a[1])
+      .sort((a, b) => a[1].spread - b[1].spread || b[1].liq - a[1].liq)
       .slice(0, perFamily)
       .forEach(([id]) => keep.add(id));
   }
