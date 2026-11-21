@@ -1,0 +1,2385 @@
+{
+  "schema": "gate-lookahead/1",
+  "createdAt": "2026-11-21T00:24:02.937Z",
+  "seed": 20261121,
+  "tolerance": 1e-12,
+  "pairs": [
+    {
+      "gameId": "2025_14_CIN_BUF",
+      "decision": "report",
+      "asOf": "2025-12-06T18:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.8191887306910626,
+          "truncated": 0.8191887306910626,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.8022657243032985,
+          "truncated": 0.8022657243032985,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.7606123080283373,
+          "truncated": 0.7606123080283373,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.7822900184461247,
+          "truncated": 0.7822900184461247,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.7408681129075367,
+          "truncated": 0.7408681129075367,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.7687277956476983,
+          "truncated": 0.7687277956476983,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.7825447747036516,
+          "truncated": 0.7825447747036516,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.7758665320975864,
+          "truncated": 0.7758665320975864,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.7466672105665336,
+          "truncated": 0.7466672105665336,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.675,
+          "truncated": 0.675,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.8,
+          "truncated": 0.8,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.776839405252382,
+          "truncated": 0.776839405252382,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.7430128763771127,
+          "truncated": 0.7430128763771127,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.819672131147541,
+          "truncated": 0.819672131147541,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_11_LAC_JAX",
+      "decision": "inactives",
+      "asOf": "2025-11-16T17:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.43926996299078747,
+          "truncated": 0.43926996299078747,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.4140850102799496,
+          "truncated": 0.4140850102799496,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.3812741384257285,
+          "truncated": 0.3812741384257285,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.3855079160166759,
+          "truncated": 0.3855079160166759,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.3855079160166759,
+          "truncated": 0.3855079160166759,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.3040610728095871,
+          "truncated": 0.36819985807116873,
+          "delta": 0.06413878526158162,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.35636445249259396,
+          "truncated": 0.35636445249259396,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.3767050680419083,
+          "truncated": 0.3767050680419083,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.38293186937464135,
+          "truncated": 0.38293186937464135,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.4342,
+          "truncated": 0.4342,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.4004,
+          "truncated": 0.4004,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.3896223891257804,
+          "truncated": 0.3896223891257804,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.3939417736576317,
+          "truncated": 0.3939417736576317,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.3023255813953488,
+          "truncated": 0.3023255813953488,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "injury"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": []
+      }
+    },
+    {
+      "gameId": "2025_12_NYG_DET",
+      "decision": "report",
+      "asOf": "2025-11-22T18:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.867099433280746,
+          "truncated": 0.867099433280746,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.8262049951857892,
+          "truncated": 0.8262049951857892,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.8597194892966303,
+          "truncated": 0.8597194892966303,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.8561616684065818,
+          "truncated": 0.8561616684065818,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.8654384387862172,
+          "truncated": 0.8654384387862172,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.8455457630492111,
+          "truncated": 0.8455457630492111,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.8586848191111922,
+          "truncated": 0.8586848191111922,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.8515040191052875,
+          "truncated": 0.8515040191052875,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.8664123659145887,
+          "truncated": 0.8664123659145887,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.6949,
+          "truncated": 0.6949,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.8199,
+          "truncated": 0.8199,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.7973696203060985,
+          "truncated": 0.7973696203060985,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.7550916324742758,
+          "truncated": 0.7550916324742758,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.819672131147541,
+          "truncated": 0.819672131147541,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_16_PHI_WAS",
+      "decision": "report",
+      "asOf": "2025-12-19T22:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.3505418253214585,
+          "truncated": 0.3505418253214585,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.4087415242927986,
+          "truncated": 0.4087415242927986,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.3619720160930766,
+          "truncated": 0.3619720160930766,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.28447885742347223,
+          "truncated": 0.28447885742347223,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.28447885742347223,
+          "truncated": 0.28447885742347223,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.28818160997543985,
+          "truncated": 0.28818160997543985,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.285484355842746,
+          "truncated": 0.285484355842746,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.2769432426316866,
+          "truncated": 0.2769432426316866,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.2839916549252726,
+          "truncated": 0.2839916549252726,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.3864,
+          "truncated": 0.3864,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.278,
+          "truncated": 0.278,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.27475338760685875,
+          "truncated": 0.27475338760685875,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.24047143509392802,
+          "truncated": 0.24047143509392802,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.2619047619047619,
+          "truncated": 0.2619047619047619,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_18_TEN_JAX",
+      "decision": "report",
+      "asOf": "2026-01-03T18:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.8153413885006076,
+          "truncated": 0.8153413885006076,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.7455257304800005,
+          "truncated": 0.7455257304800005,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.7543519938429171,
+          "truncated": 0.7543519938429171,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.8911400235522757,
+          "truncated": 0.8911400235522757,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.8911400235522757,
+          "truncated": 0.8911400235522757,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.9277752676969911,
+          "truncated": 0.9277752676969911,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.88658041049671,
+          "truncated": 0.88658041049671,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.8874661392634972,
+          "truncated": 0.8874661392634972,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.8927590593156253,
+          "truncated": 0.8927590593156253,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.7875,
+          "truncated": 0.7875,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.9,
+          "truncated": 0.9,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.8824415178028736,
+          "truncated": 0.8824415178028736,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.8025751843678417,
+          "truncated": 0.8025751843678417,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.819672131147541,
+          "truncated": 0.819672131147541,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_07_PIT_CIN",
+      "decision": "report",
+      "asOf": "2025-10-16T00:15:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.44764253131021925,
+          "truncated": 0.44764253131021925,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.39854856930549876,
+          "truncated": 0.39854856930549876,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.41726416448706677,
+          "truncated": 0.41726416448706677,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.4240333979737974,
+          "truncated": 0.4240333979737974,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.4391598905045672,
+          "truncated": 0.4391598905045672,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.45191169110026386,
+          "truncated": 0.45191169110026386,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.4267563086864924,
+          "truncated": 0.4267563086864924,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.4149448782195494,
+          "truncated": 0.4149448782195494,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.4382803237799283,
+          "truncated": 0.4382803237799283,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.3566,
+          "truncated": 0.3566,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.2614,
+          "truncated": 0.2614,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.259125494579983,
+          "truncated": 0.259125494579983,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.21925568565584544,
+          "truncated": 0.21925568565584544,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.2619047619047619,
+          "truncated": 0.2619047619047619,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_19_LAC_NE",
+      "decision": "inactives",
+      "asOf": "2026-01-12T00:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6212203057292541,
+          "truncated": 0.6212203057292541,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.6012465473185165,
+          "truncated": 0.6012465473185165,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.5880067340504938,
+          "truncated": 0.5880067340504938,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.6278126336940828,
+          "truncated": 0.6278126336940828,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.587313800356359,
+          "truncated": 0.7374510516556532,
+          "delta": 0.15013725129929412,
+          "pass": false
+        },
+        {
+          "model": "injury",
+          "full": 0.6223193600128073,
+          "truncated": 0.6409818434054297,
+          "delta": 0.018662483392622442,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.6062481035309037,
+          "truncated": 0.6062481035309037,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.6190508326919697,
+          "truncated": 0.6190508326919697,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.5903827286861696,
+          "truncated": 0.738100668680794,
+          "delta": 0.14771793999462446,
+          "pass": false
+        },
+        {
+          "model": "v_current",
+          "full": 0.61,
+          "truncated": 0.61,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.7111,
+          "truncated": 0.7111,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.6872377974370313,
+          "truncated": 0.6872377974370313,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.6849609803069423,
+          "truncated": 0.6849609803069423,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.6530612244897959,
+          "truncated": 0.6530612244897959,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "qb",
+        "injury",
+        "v_adjustments"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": [
+          "qb",
+          "v_adjustments"
+        ]
+      }
+    },
+    {
+      "gameId": "2025_05_DAL_NYJ",
+      "decision": "inactives",
+      "asOf": "2025-10-05T16:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6129567696354756,
+          "truncated": 0.6129567696354756,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.5396723448453902,
+          "truncated": 0.5396723448453902,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.645993952671355,
+          "truncated": 0.645993952671355,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.497605612700547,
+          "truncated": 0.497605612700547,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.5048979375853274,
+          "truncated": 0.5048979375853274,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.5986323059916823,
+          "truncated": 0.60349227916311,
+          "delta": 0.004859973171427723,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.4943692799056279,
+          "truncated": 0.4943692799056279,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.48827701201921364,
+          "truncated": 0.48827701201921364,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.5045270034336473,
+          "truncated": 0.5045270034336473,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.4196,
+          "truncated": 0.4196,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.4211,
+          "truncated": 0.4211,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.40906181636741434,
+          "truncated": 0.40906181636741434,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.41829691669934266,
+          "truncated": 0.41829691669934266,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.3333333333333333,
+          "truncated": 0.3333333333333333,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "injury"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": []
+      }
+    },
+    {
+      "gameId": "2025_14_TEN_CLE",
+      "decision": "inactives",
+      "asOf": "2025-12-07T17:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6299557891338111,
+          "truncated": 0.6299557891338111,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.5291267608664795,
+          "truncated": 0.5291267608664795,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.6173959358967966,
+          "truncated": 0.6173959358967966,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.7019575323215084,
+          "truncated": 0.7019575323215084,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.7057626530104637,
+          "truncated": 0.7057626530104637,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.6585233458169965,
+          "truncated": 0.639432534389394,
+          "delta": 0.019090811427602494,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.6918220177237029,
+          "truncated": 0.6918220177237029,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.6940907012808464,
+          "truncated": 0.6940907012808464,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.7093346293972159,
+          "truncated": 0.7093346293972159,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.6,
+          "truncated": 0.6,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.6695,
+          "truncated": 0.6695,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.6462606769321863,
+          "truncated": 0.6462606769321863,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.6547560122905661,
+          "truncated": 0.6547560122905661,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.6530612244897959,
+          "truncated": 0.6530612244897959,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "injury"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": []
+      }
+    },
+    {
+      "gameId": "2025_05_NE_BUF",
+      "decision": "inactives",
+      "asOf": "2025-10-05T23:20:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.8202622562854823,
+          "truncated": 0.8202622562854823,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.7709809652219259,
+          "truncated": 0.7709809652219259,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.8686654636800797,
+          "truncated": 0.8686654636800797,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.8088858991873541,
+          "truncated": 0.8088858991873541,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.8088858991873541,
+          "truncated": 0.8088858991873541,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.8039255102522757,
+          "truncated": 0.8273153764113228,
+          "delta": 0.023389866159047146,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.8114662146694265,
+          "truncated": 0.8114662146694265,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.8030495599694268,
+          "truncated": 0.8030495599694268,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.8134953346035679,
+          "truncated": 0.8134953346035679,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.6654,
+          "truncated": 0.6654,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.6736,
+          "truncated": 0.6736,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.6502768745961559,
+          "truncated": 0.6502768745961559,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.657833805385141,
+          "truncated": 0.657833805385141,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.6530612244897959,
+          "truncated": 0.6530612244897959,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "injury"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": []
+      }
+    },
+    {
+      "gameId": "2025_12_CAR_SF",
+      "decision": "inactives",
+      "asOf": "2025-11-25T00:15:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.7682154334047769,
+          "truncated": 0.7682154334047769,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.7960268708170849,
+          "truncated": 0.7960268708170849,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.7327603248609816,
+          "truncated": 0.7327603248609816,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.6945337910357195,
+          "truncated": 0.6945337910357195,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.7343802690135183,
+          "truncated": 0.7343802690135183,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.6938604542981575,
+          "truncated": 0.6938604542981575,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.6718390249553858,
+          "truncated": 0.6718390249553858,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.6865585067341738,
+          "truncated": 0.6865585067341738,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.7371169366909912,
+          "truncated": 0.7371169366909912,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.5513,
+          "truncated": 0.5513,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.605,
+          "truncated": 0.605,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.5836362948836411,
+          "truncated": 0.5836362948836411,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.6031386343220272,
+          "truncated": 0.6031386343220272,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.5864197530864198,
+          "truncated": 0.5864197530864198,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_07_ATL_SF",
+      "decision": "inactives",
+      "asOf": "2025-10-19T23:20:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6029646600017764,
+          "truncated": 0.6029646600017764,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.6164634358957202,
+          "truncated": 0.6164634358957202,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.5001952011863288,
+          "truncated": 0.5001952011863288,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.549224335357006,
+          "truncated": 0.549224335357006,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.5274666860834907,
+          "truncated": 0.5274666860834907,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.5475207708765488,
+          "truncated": 0.5383816252353891,
+          "delta": 0.009139145641159696,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.5226639705063704,
+          "truncated": 0.5226639705063704,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.5399681078979153,
+          "truncated": 0.5399681078979153,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.528603725254677,
+          "truncated": 0.528603725254677,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.5415,
+          "truncated": 0.5415,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.5372,
+          "truncated": 0.5372,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.5187382779631605,
+          "truncated": 0.5187382779631605,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.5417615067164882,
+          "truncated": 0.5417615067164882,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.5864197530864198,
+          "truncated": 0.5864197530864198,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "injury"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": []
+      }
+    },
+    {
+      "gameId": "2025_16_BUF_CLE",
+      "decision": "report",
+      "asOf": "2025-12-20T18:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.21839959426856242,
+          "truncated": 0.21839959426856242,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.12870569559373427,
+          "truncated": 0.12870569559373427,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.21587690772235618,
+          "truncated": 0.21587690772235618,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.17084573851232204,
+          "truncated": 0.17084573851232204,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.17084573851232204,
+          "truncated": 0.17084573851232204,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.1618641478920449,
+          "truncated": 0.1618641478920449,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.17191276231460276,
+          "truncated": 0.17191276231460276,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.16562342961443358,
+          "truncated": 0.16562342961443358,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.16991766580425982,
+          "truncated": 0.16991766580425982,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.2909,
+          "truncated": 0.2909,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.1784,
+          "truncated": 0.1784,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.18043142990861083,
+          "truncated": 0.18043142990861083,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.11835340598602878,
+          "truncated": 0.11835340598602878,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.13043478260869565,
+          "truncated": 0.13043478260869565,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_02_NYG_DAL",
+      "decision": "report",
+      "asOf": "2025-09-13T17:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6457352638764569,
+          "truncated": 0.6457352638764569,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.6152839105058973,
+          "truncated": 0.6152839105058973,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.640187297299824,
+          "truncated": 0.640187297299824,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.6544660011982529,
+          "truncated": 0.6544660011982529,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.6539989049524622,
+          "truncated": 0.6539989049524622,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.6489154611349659,
+          "truncated": 0.6489154611349659,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.6562213608130616,
+          "truncated": 0.6562213608130616,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.645977835495134,
+          "truncated": 0.645977835495134,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.6557350799608697,
+          "truncated": 0.6557350799608697,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.525,
+          "truncated": 0.525,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.5494,
+          "truncated": 0.5494,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.5303579997990466,
+          "truncated": 0.5303579997990466,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.5533785432536037,
+          "truncated": 0.5533785432536037,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.5864197530864198,
+          "truncated": 0.5864197530864198,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_11_CAR_ATL",
+      "decision": "report",
+      "asOf": "2025-11-15T18:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6768749490321541,
+          "truncated": 0.6768749490321541,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.6734899105354545,
+          "truncated": 0.6734899105354545,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.7677924153140296,
+          "truncated": 0.7677924153140296,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.5746726151830559,
+          "truncated": 0.5746726151830559,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.5773411697664451,
+          "truncated": 0.5773411697664451,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.5737147577983894,
+          "truncated": 0.5737147577983894,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.5770710856705487,
+          "truncated": 0.5770710856705487,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.5655255655732324,
+          "truncated": 0.5655255655732324,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.5784306950958096,
+          "truncated": 0.5784306950958096,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.4309,
+          "truncated": 0.4309,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.4577,
+          "truncated": 0.4577,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.4434961959694654,
+          "truncated": 0.4434961959694654,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.45970594736979,
+          "truncated": 0.45970594736979,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.4461538461538462,
+          "truncated": 0.4461538461538462,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_03_DET_BAL",
+      "decision": "inactives",
+      "asOf": "2025-09-22T23:15:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.5326131075225864,
+          "truncated": 0.5326131075225864,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.5939338755052137,
+          "truncated": 0.5939338755052137,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.7079338012838045,
+          "truncated": 0.7079338012838045,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.5817551578457427,
+          "truncated": 0.5817551578457427,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.5817551578457427,
+          "truncated": 0.5817551578457427,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.5554243430000602,
+          "truncated": 0.6035847181577813,
+          "delta": 0.04816037515772109,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.5859414463727506,
+          "truncated": 0.5859414463727506,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.5726471552131384,
+          "truncated": 0.5726471552131384,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.5832643899267468,
+          "truncated": 0.5832643899267468,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.525,
+          "truncated": 0.525,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.537,
+          "truncated": 0.537,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.518547979360645,
+          "truncated": 0.518547979360645,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.5415689195830591,
+          "truncated": 0.5415689195830591,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.5864197530864198,
+          "truncated": 0.5864197530864198,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "injury"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": []
+      }
+    },
+    {
+      "gameId": "2025_21_NE_DEN",
+      "decision": "inactives",
+      "asOf": "2026-01-25T19:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.5579196979590132,
+          "truncated": 0.5579196979590132,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.5979419352413083,
+          "truncated": 0.5979419352413083,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.6035364580475158,
+          "truncated": 0.6035364580475158,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.5859936310139214,
+          "truncated": 0.5859936310139214,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.46992991517393395,
+          "truncated": 0.4751317382041891,
+          "delta": 0.005201823030255126,
+          "pass": false
+        },
+        {
+          "model": "injury",
+          "full": 0.5916685803937779,
+          "truncated": 0.5393091514964335,
+          "delta": 0.05235942889734435,
+          "pass": false
+        },
+        {
+          "model": "rest",
+          "full": 0.5727670186552061,
+          "truncated": 0.5727670186552061,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.5769108019920697,
+          "truncated": 0.5769108019920697,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.47316752954798713,
+          "truncated": 0.47830147251261346,
+          "delta": 0.005133942964626326,
+          "pass": false
+        },
+        {
+          "model": "v_current",
+          "full": 0.495,
+          "truncated": 0.495,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.4346,
+          "truncated": 0.4346,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.4217521865366208,
+          "truncated": 0.4217521865366208,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.43382488139610575,
+          "truncated": 0.43382488139610575,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.43478260869565216,
+          "truncated": 0.43478260869565216,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "qb",
+        "injury",
+        "v_adjustments"
+      ],
+      "restoredBy": {
+        "snaps": [
+          "injury"
+        ],
+        "starters": [
+          "qb",
+          "v_adjustments"
+        ]
+      }
+    },
+    {
+      "gameId": "2025_13_BUF_PIT",
+      "decision": "inactives",
+      "asOf": "2025-11-30T20:25:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.43899469674031616,
+          "truncated": 0.43899469674031616,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.3443828042986473,
+          "truncated": 0.3443828042986473,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.4025789434048252,
+          "truncated": 0.4025789434048252,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.43377967690552405,
+          "truncated": 0.43377967690552405,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.4373412764289498,
+          "truncated": 0.423137246079145,
+          "delta": 0.01420403034980483,
+          "pass": false
+        },
+        {
+          "model": "injury",
+          "full": 0.513554109125294,
+          "truncated": 0.513554109125294,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.4318078060766864,
+          "truncated": 0.4318078060766864,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.4246362712742855,
+          "truncated": 0.4246362712742855,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.4356693457103043,
+          "truncated": 0.42167260716772925,
+          "delta": 0.013996738542575049,
+          "pass": false
+        },
+        {
+          "model": "v_current",
+          "full": 0.4737,
+          "truncated": 0.4737,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.4357,
+          "truncated": 0.4357,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.4227867275430144,
+          "truncated": 0.4227867275430144,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.435077267764501,
+          "truncated": 0.435077267764501,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.43478260869565216,
+          "truncated": 0.43478260869565216,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [
+        "qb",
+        "v_adjustments"
+      ],
+      "restoredBy": {
+        "snaps": [],
+        "starters": [
+          "qb",
+          "v_adjustments"
+        ]
+      }
+    },
+    {
+      "gameId": "2025_12_NYJ_BAL",
+      "decision": "report",
+      "asOf": "2025-11-22T18:00:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.7822073204490737,
+          "truncated": 0.7822073204490737,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.8055716409459012,
+          "truncated": 0.8055716409459012,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.8101196065790731,
+          "truncated": 0.8101196065790731,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.8015339422922323,
+          "truncated": 0.8015339422922323,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.821312688947183,
+          "truncated": 0.821312688947183,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.788934304799202,
+          "truncated": 0.788934304799202,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.8002438137247606,
+          "truncated": 0.8002438137247606,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.7955298388913639,
+          "truncated": 0.7955298388913639,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.8215540264891388,
+          "truncated": 0.8215540264891388,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.6583,
+          "truncated": 0.6583,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.7,
+          "truncated": 0.7,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.6762528174495785,
+          "truncated": 0.6762528174495785,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.677117445442578,
+          "truncated": 0.677117445442578,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.6530612244897959,
+          "truncated": 0.6530612244897959,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    },
+    {
+      "gameId": "2025_19_SF_PHI",
+      "decision": "report",
+      "asOf": "2026-01-10T21:30:00.000Z",
+      "models": [
+        {
+          "model": "margin-rating",
+          "full": 0.6200808705937937,
+          "truncated": 0.6200808705937937,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "efficiency",
+          "full": 0.5878959690655758,
+          "truncated": 0.5878959690655758,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "team-stats-logistic",
+          "full": 0.6454853027247904,
+          "truncated": 0.6454853027247904,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "elo",
+          "full": 0.5869613302475922,
+          "truncated": 0.5869613302475922,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "qb",
+          "full": 0.5391850033474254,
+          "truncated": 0.5391850033474254,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "injury",
+          "full": 0.6041028041570007,
+          "truncated": 0.6041028041570007,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "rest",
+          "full": 0.5624665508502164,
+          "truncated": 0.5624665508502164,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "home",
+          "full": 0.5778844384363815,
+          "truncated": 0.5778844384363815,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_adjustments",
+          "full": 0.5445770295833946,
+          "truncated": 0.5445770295833946,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_current",
+          "full": 0.48,
+          "truncated": 0.48,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural",
+          "full": 0.4829,
+          "truncated": 0.4829,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_platt",
+          "full": 0.46726920359596463,
+          "truncated": 0.46726920359596463,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_beta",
+          "full": 0.48690852103510324,
+          "truncated": 0.48690852103510324,
+          "delta": 0,
+          "pass": true
+        },
+        {
+          "model": "v_fix_structural_isotonic",
+          "full": 0.4461538461538462,
+          "truncated": 0.4461538461538462,
+          "delta": 0,
+          "pass": true
+        }
+      ],
+      "failed": [],
+      "restoredBy": {}
+    }
+  ],
+  "synthesis": [
+    {
+      "gameId": "2025_10_JAX_HOU",
+      "decision": "report",
+      "full": 0.4956702,
+      "truncated": 0.4956702,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_06_CLE_PIT",
+      "decision": "inactives",
+      "full": 0.7154382,
+      "truncated": 0.7154382,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_08_MIN_LAC",
+      "decision": "inactives",
+      "full": 0.6164384,
+      "truncated": 0.6164384,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_04_CHI_LV",
+      "decision": "report",
+      "full": 0.5214724,
+      "truncated": 0.5214724,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_11_GB_NYG",
+      "decision": "inactives",
+      "full": 0.2348318,
+      "truncated": 0.2348318,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_17_SEA_CAR",
+      "decision": "report",
+      "full": 0.2565598,
+      "truncated": 0.2565598,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_02_NYG_DAL",
+      "decision": "report",
+      "full": 0.6818182,
+      "truncated": 0.6818182,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_11_BAL_CLE",
+      "decision": "inactives",
+      "full": 0.2166065,
+      "truncated": 0.2166065,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_03_DET_BAL",
+      "decision": "report",
+      "full": 0.6719546,
+      "truncated": 0.6719546,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_11_CIN_PIT",
+      "decision": "inactives",
+      "full": 0.683487,
+      "truncated": 0.683487,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_17_DEN_KC",
+      "decision": "inactives",
+      "full": 0.127907,
+      "truncated": 0.127907,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_12_CAR_SF",
+      "decision": "inactives",
+      "full": 0.7597468,
+      "truncated": 0.7597468,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_17_PIT_CLE",
+      "decision": "inactives",
+      "full": 0.3380158,
+      "truncated": 0.3380158,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_14_HOU_KC",
+      "decision": "report",
+      "full": 0.6428571,
+      "truncated": 0.6428571,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_19_SF_PHI",
+      "decision": "inactives",
+      "full": 0.6811869,
+      "truncated": 0.6811869,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_15_ARI_HOU",
+      "decision": "report",
+      "full": 0.8047722,
+      "truncated": 0.8047722,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_09_SEA_WAS",
+      "decision": "report",
+      "full": 0.4123235,
+      "truncated": 0.4123235,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_14_CIN_BUF",
+      "decision": "report",
+      "full": 0.7047531,
+      "truncated": 0.7047531,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_08_CLE_NE",
+      "decision": "inactives",
+      "full": 0.7530891,
+      "truncated": 0.7530891,
+      "pass": true,
+      "note": ""
+    },
+    {
+      "gameId": "2025_18_NYJ_BUF",
+      "decision": "inactives",
+      "full": 0.8397653,
+      "truncated": 0.8397653,
+      "pass": true,
+      "note": ""
+    }
+  ]
+}

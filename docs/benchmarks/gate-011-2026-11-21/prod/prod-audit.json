@@ -1,0 +1,510 @@
+{
+  "schema": "gate-prod-audit/1",
+  "createdAt": "2026-11-21T00:22:22.938Z",
+  "readOnly": true,
+  "triggers": [
+    {
+      "table": "live_model_forecasts",
+      "trigger": "live_model_forecasts_immutable",
+      "enabled": "O"
+    },
+    {
+      "table": "live_model_forecasts",
+      "trigger": "live_model_forecasts_no_truncate",
+      "enabled": "O"
+    },
+    {
+      "table": "live_model_forecasts",
+      "trigger": "live_model_forecasts_stamp",
+      "enabled": "O"
+    },
+    {
+      "table": "live_model_outcomes",
+      "trigger": "live_model_outcomes_immutable",
+      "enabled": "O"
+    },
+    {
+      "table": "live_model_outcomes",
+      "trigger": "live_model_outcomes_no_truncate",
+      "enabled": "O"
+    },
+    {
+      "table": "model_lifecycle_events",
+      "trigger": "model_lifecycle_events_immutable",
+      "enabled": "O"
+    },
+    {
+      "table": "shadow_runs",
+      "trigger": "shadow_runs_immutable",
+      "enabled": "O"
+    }
+  ],
+  "afterKickoff": 0,
+  "versions": [
+    {
+      "model": "efficiency",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.763798+00",
+      "last": "2026-11-20 00:18:18.763798+00"
+    },
+    {
+      "model": "efficiency",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.244347+00",
+      "last": "2026-11-20 00:18:18.244347+00"
+    },
+    {
+      "model": "elo",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.837561+00",
+      "last": "2026-11-20 00:18:18.837561+00"
+    },
+    {
+      "model": "elo",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.318734+00",
+      "last": "2026-11-20 00:18:18.318734+00"
+    },
+    {
+      "model": "home",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.985169+00",
+      "last": "2026-11-20 00:18:18.985169+00"
+    },
+    {
+      "model": "home",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.467256+00",
+      "last": "2026-11-20 00:18:18.467256+00"
+    },
+    {
+      "model": "injury",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.911441+00",
+      "last": "2026-11-20 00:18:18.911441+00"
+    },
+    {
+      "model": "injury",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.392969+00",
+      "last": "2026-11-20 00:18:18.392969+00"
+    },
+    {
+      "model": "margin-rating",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.726906+00",
+      "last": "2026-11-20 00:18:18.726906+00"
+    },
+    {
+      "model": "margin-rating",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.194006+00",
+      "last": "2026-11-20 00:18:18.194006+00"
+    },
+    {
+      "model": "qb",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.874514+00",
+      "last": "2026-11-20 00:18:18.874514+00"
+    },
+    {
+      "model": "qb",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.355651+00",
+      "last": "2026-11-20 00:18:18.355651+00"
+    },
+    {
+      "model": "rest",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.948379+00",
+      "last": "2026-11-20 00:18:18.948379+00"
+    },
+    {
+      "model": "rest",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.430135+00",
+      "last": "2026-11-20 00:18:18.430135+00"
+    },
+    {
+      "model": "team-stats-logistic",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.80061+00",
+      "last": "2026-11-20 00:18:18.80061+00"
+    },
+    {
+      "model": "team-stats-logistic",
+      "model_version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.281563+00",
+      "last": "2026-11-20 00:18:18.281563+00"
+    },
+    {
+      "model": "v_adjustments",
+      "model_version": "task-004+0f45c5191a20",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:19.022102+00",
+      "last": "2026-11-20 00:18:19.022102+00"
+    },
+    {
+      "model": "v_adjustments",
+      "model_version": "task-004+0f45c5191a20",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.50443+00",
+      "last": "2026-11-20 00:18:18.50443+00"
+    },
+    {
+      "model": "v_current",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:19.059112+00",
+      "last": "2026-11-20 00:18:19.059112+00"
+    },
+    {
+      "model": "v_current",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.541641+00",
+      "last": "2026-11-20 00:18:18.541641+00"
+    },
+    {
+      "model": "v_fix_structural",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:19.095827+00",
+      "last": "2026-11-20 00:18:19.095827+00"
+    },
+    {
+      "model": "v_fix_structural",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.578736+00",
+      "last": "2026-11-20 00:18:18.578736+00"
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:19.169453+00",
+      "last": "2026-11-20 00:18:19.169453+00"
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.652984+00",
+      "last": "2026-11-20 00:18:18.652984+00"
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:19.206127+00",
+      "last": "2026-11-20 00:18:19.206127+00"
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.68998+00",
+      "last": "2026-11-20 00:18:18.68998+00"
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "n": 1,
+      "first": "2026-11-20 00:18:19.132746+00",
+      "last": "2026-11-20 00:18:19.132746+00"
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "model_version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "n": 1,
+      "first": "2026-11-20 00:18:18.615705+00",
+      "last": "2026-11-20 00:18:18.615705+00"
+    }
+  ],
+  "unmappedVersions": [],
+  "outcomes": {
+    "n": 1,
+    "first": "2026-11-20 09:58:53.788572+00",
+    "decided": 1
+  },
+  "migrations": [
+    {
+      "id": 42,
+      "created_at": "1794400000000"
+    },
+    {
+      "id": 41,
+      "created_at": "1794300000000"
+    },
+    {
+      "id": 40,
+      "created_at": "1794200000000"
+    }
+  ],
+  "runLog": {
+    "n": 0,
+    "first": null
+  },
+  "lifecycle": {
+    "events": 23,
+    "serving": {
+      "model": "v_fix_structural",
+      "version": "task-003+82bd451eb7f9"
+    },
+    "models": [
+      {
+        "model": "v_fix_structural",
+        "version": "task-003+82bd451eb7f9",
+        "state": "production"
+      },
+      {
+        "model": "v_adjustments",
+        "version": "task-004+0f45c5191a20",
+        "state": "shadow"
+      },
+      {
+        "model": "synthesis",
+        "version": "syn-d7f22b1bb39d",
+        "state": "shadow"
+      },
+      {
+        "model": "synthesis",
+        "version": "syn-d59e79ed6c19",
+        "state": "shadow"
+      },
+      {
+        "model": "shadow-elo",
+        "version": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1",
+        "state": "shadow"
+      },
+      {
+        "model": "margin-rating",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "efficiency",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "team-stats-logistic",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "elo",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "qb",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "injury",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "rest",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "home",
+        "version": "1.0.0+0f45c5191a20",
+        "state": "development"
+      },
+      {
+        "model": "v_current",
+        "version": "task-003+82bd451eb7f9",
+        "state": "development"
+      },
+      {
+        "model": "v_fix_structural_platt",
+        "version": "task-003+82bd451eb7f9",
+        "state": "development"
+      },
+      {
+        "model": "v_fix_structural_beta",
+        "version": "task-003+82bd451eb7f9",
+        "state": "development"
+      },
+      {
+        "model": "v_fix_structural_isotonic",
+        "version": "task-003+82bd451eb7f9",
+        "state": "development"
+      }
+    ]
+  },
+  "shadowRerun": {
+    "differences": [],
+    "identical": true,
+    "sameRowCounts": true
+  },
+  "shadow": {
+    "candidates": [
+      {
+        "model": "v_adjustments",
+        "interim": true,
+        "recommend": false,
+        "decisions": [
+          {
+            "decision": "kickoff − 24 h",
+            "version": "task-004+0f45c5191a20",
+            "scored": 1,
+            "coverage": 1,
+            "vsProduction": {
+              "mean": -0.061852128892769975,
+              "lo": -0.061852128892769975,
+              "hi": -0.061852128892769975,
+              "n": 1
+            },
+            "vsMarket": null
+          },
+          {
+            "decision": "kickoff − 1 h",
+            "version": "task-004+0f45c5191a20",
+            "scored": 1,
+            "coverage": 1,
+            "vsProduction": {
+              "mean": -0.0643418899731471,
+              "lo": -0.0643418899731471,
+              "hi": -0.0643418899731471,
+              "n": 1
+            },
+            "vsMarket": null
+          }
+        ]
+      },
+      {
+        "model": "synthesis",
+        "interim": true,
+        "recommend": false,
+        "decisions": [
+          {
+            "decision": "kickoff − 24 h",
+            "version": "syn-d7f22b1bb39d",
+            "scored": 0,
+            "coverage": 0,
+            "vsProduction": null,
+            "vsMarket": null
+          },
+          {
+            "decision": "kickoff − 1 h",
+            "version": "syn-d7f22b1bb39d",
+            "scored": 0,
+            "coverage": 0,
+            "vsProduction": null,
+            "vsMarket": null
+          }
+        ]
+      },
+      {
+        "model": "shadow-elo",
+        "interim": true,
+        "recommend": false,
+        "decisions": [
+          {
+            "decision": "kickoff − 24 h",
+            "version": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1",
+            "scored": 30,
+            "coverage": 1,
+            "vsProduction": {
+              "mean": -0.08995171704600666,
+              "lo": -0.15345383486247047,
+              "hi": -0.026419081983860476,
+              "n": 29
+            },
+            "vsMarket": {
+              "mean": 0.010022418277678278,
+              "lo": -0.041394295219232144,
+              "hi": 0.059087224386644696,
+              "n": 30
+            }
+          },
+          {
+            "decision": "kickoff − 1 h",
+            "version": "elo-shadow-k28-h35-c0.5-elo-seed-2026.1",
+            "scored": 30,
+            "coverage": 1,
+            "vsProduction": {
+              "mean": -0.09911015404995394,
+              "lo": -0.1569172886824952,
+              "hi": -0.033101372191190505,
+              "n": 30
+            },
+            "vsMarket": {
+              "mean": 0.019292209053339247,
+              "lo": -0.025268814180367787,
+              "hi": 0.06408931561693407,
+              "n": 30
+            }
+          }
+        ]
+      }
+    ],
+    "demotion": [
+      {
+        "decision": "kickoff − 24 h",
+        "n": 1,
+        "demote": false,
+        "reasons": []
+      },
+      {
+        "decision": "kickoff − 1 h",
+        "n": 1,
+        "demote": false,
+        "reasons": []
+      }
+    ],
+    "alerts": []
+  }
+}
