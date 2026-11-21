@@ -6,7 +6,7 @@
  * row's own (closing line or decision-time consensus). Pure.
  */
 
-import { probInterval } from "./bootstrap.ts";
+import { probInterval } from "../uncertainty/weight-bootstrap.ts";
 import { synthP } from "./combine.ts";
 import { evidenceFlag } from "./evidence.ts";
 import type { FlagRow } from "./flag-record.ts";

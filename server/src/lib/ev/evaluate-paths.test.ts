@@ -5,14 +5,14 @@ import { input } from "../contract-spec/extract-fake.ts";
 import { known } from "../contract-spec/field.ts";
 import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
 import { evaluate } from "./evaluate.ts";
-import { AS_OF, inputs } from "./evaluate-fake.ts";
+import { AS_OF, inputs, samplesBetween } from "./evaluate-fake.ts";
 
 const signal = (evidence: boolean) => ({
   source: "signal" as const,
   signal: "synthesis",
   version: "v9",
   pHome: 0.7,
-  interval: [0.66, 0.74] as [number, number],
+  samples: samplesBetween(0.66, 0.74),
   evidence,
   asOf: AS_OF - 1,
 });

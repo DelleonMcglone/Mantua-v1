@@ -11,7 +11,9 @@
  */
 
 import { synthP } from "./combine.ts";
-import { probInterval } from "./bootstrap.ts";
+import { measure } from "../uncertainty/measure.ts";
+import { excluded } from "../uncertainty/sources.ts";
+import { probInterval, synthesisUncertainty } from "../uncertainty/weight-bootstrap.ts";
 import { disagreement, evidenceFlag } from "./evidence.ts";
 import { termOf } from "./terms.ts";
 import type {
@@ -46,6 +48,7 @@ export function synthesizeFrom(
       marketAsOf: null,
       p: null,
       interval: null,
+      uncertainty: null,
       edge: null,
       excluded,
       note: market
@@ -60,6 +63,7 @@ export function synthesizeFrom(
       ...empty,
       p: m,
       interval: [m, m],
+      uncertainty: marketOnly(m),
       edge: 0,
       note: `No model passed the Task 007 gate (${v.gate.reportId}): the synthesis is the market consensus.`,
     };
@@ -101,6 +105,7 @@ export function synthesizeFrom(
     ...known,
     p,
     interval,
+    uncertainty: v.samples.length || allZero ? synthesisUncertainty(v.samples, m, terms, p) : null,
     edge: p - m,
     contributions,
     disagreement: disagreement(Object.values(usable).map((f) => f.p)),
@@ -110,6 +115,25 @@ export function synthesizeFrom(
       : "The 95% interval includes the market: no evidence to disagree; the gap is not an edge.",
   };
 }
+
+/** A market-only synthesis: the consensus, its own uncertainty measured where it is priced. */
+const marketOnly = (m: number) =>
+  measure(
+    {
+      pHome: m,
+      tie: 0,
+      sources: [
+        excluded(
+          "estimation",
+          "the market consensus as given: its book disagreement is measured where the consensus is priced (Task 015 consensus sources)",
+        ),
+        excluded("model", "no eligible model"),
+      ],
+      draws: 1,
+      seed: 0,
+    },
+    (d) => d.pHome,
+  );
 
 export interface SynthDeps {
   version: SynthesisVersion;

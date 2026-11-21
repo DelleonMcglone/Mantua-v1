@@ -1,7 +1,7 @@
 /**
- * Task 014 — the EV interval and its label. The interval is EV at the low,
- * central and high payout probability (from the signal's Task 008
- * interval), at the same fill. Labels:
+ * Task 014 — the EV interval's shape and its label. The interval comes from
+ * Task 015's uncertainty module (the 95% interval of the joint simulation);
+ * this file has no interval code. Labels:
  *  - `positive` only when the whole interval is above zero AND the 008
  *    evidence flag is true;
  *  - `negative` when the whole interval is below zero;
@@ -11,7 +11,7 @@
  * Pure.
  */
 
-import { evAtFill, type PayoutInputs } from "./formula.ts";
+import type { Uncertainty } from "../uncertainty/types.ts";
 
 export type EvLabel =
   | "positive"
@@ -28,30 +28,8 @@ export interface EvInterval {
   breakEven: number;
   /** How far the interval's low payout probability sits above break-even (negative: below). */
   lowMinusBreakEven: number;
-}
-
-const r4 = (x: number): number => Math.round(x * 10_000) / 10_000;
-
-/**
- * @param payout the payout probability interval (low, central, high)
- * @param pay void probability and refund rule
- * @param averagePrice the average fill price
- */
-export function evInterval(
-  payout: { low: number; central: number; high: number },
-  pay: Omit<PayoutInputs, "payoutProbability">,
-  averagePrice: number,
-): EvInterval {
-  const at = (p: number) =>
-    evAtFill({ ...pay, payoutProbability: p }, { averagePrice, filledContracts: 1 });
-  const lo = at(payout.low);
-  return {
-    low: lo.perContract,
-    central: at(payout.central).perContract,
-    high: at(payout.high).perContract,
-    breakEven: lo.breakEvenPayoutProbability,
-    lowMinusBreakEven: r4(payout.low - lo.breakEvenPayoutProbability),
-  };
+  /** Task 015's uncertainty object: central, 50/80/95% intervals, sources, driver, narrowing. */
+  uncertainty: Uncertainty;
 }
 
 /**
@@ -61,7 +39,7 @@ export function evInterval(
  */
 export function evLabel(
   source: "signal" | "consensus",
-  iv: EvInterval,
+  iv: Pick<EvInterval, "low" | "high">,
   evidence: boolean,
 ): EvLabel {
   if (source === "consensus") return "no approved signal";

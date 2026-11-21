@@ -5,6 +5,8 @@
  * Types only.
  */
 
+import type { Uncertainty } from "../uncertainty/types.ts";
+
 /** One candidate's forecast for one game at one decision time. */
 export interface CandidateForecast {
   /** Home-win probability. */
@@ -105,8 +107,10 @@ export interface SynthesisOutput {
   marketAsOf: number | null;
   /** Synthesized home-win probability; null without a market. */
   p: number | null;
-  /** 95% bootstrap interval of p. */
+  /** 95% bootstrap interval of p (Task 015's module, estimation only). */
   interval: [number, number] | null;
+  /** Task 015's uncertainty object; null without a probability. */
+  uncertainty: Uncertainty | null;
   /** p − market. */
   edge: number | null;
   contributions: Contribution[];
