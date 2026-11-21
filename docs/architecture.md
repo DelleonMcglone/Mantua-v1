@@ -1738,13 +1738,19 @@ adapter receives no wallet and no trading credential.
   disconnect puts every book into resync.
 - **Gaps without sequence numbers.**
   - Each `price_change` echoes the venue's best bid and ask after the
-    change, and `best_bid_ask` messages restate them. A local book that
-    disagrees with either, or a delta that crosses the book, means a missed
-    message.
+    change. A local book that disagrees with the echo, or a delta that
+    crosses the book, means a missed message.
+  - A separate `best_bid_ask` message is not a check. The venue sends it
+    before the `price_change` it reflects, in the same frame (recorded
+    2026-11-21), so it only confirms the book is alive.
   - The delta is not applied, the book enters resync, and a REST snapshot
     replaces it. Each contract's resync is retried at most every 10 s.
   - An older message after a newer one is out of order: counted and
     ignored.
+  - The exception is a book waiting for a resync: it takes the REST
+    snapshot whatever its time. Polymarket stamps a REST book with its
+    last change, not the request, so it can be older than the deltas
+    already seen.
 - **Staleness threshold: 120 s.** Every followed book is refreshed by REST
   each minute. A book is stale when it has no snapshot, is waiting for a
   resync, or nothing confirmed it for 120 s (two missed refreshes and no
@@ -1756,9 +1762,14 @@ adapter receives no wallet and no trading credential.
     The stream is reopened when the followed set changes.
   - Refresh and heartbeat every minute.
   - Resyncs within a second.
-- **Followed contracts.** Every contract in the D-164 families whose game
-  matched the schedule, mapped or queued, so data exists when the owner
-  approves a template.
+- **Followed contracts (`main-lines.ts`).**
+  - A Polymarket game has about 56 moneyline, spread and total markets.
+    Per game the feed keeps the moneyline, plus the two most liquid spread
+    markets and the two most liquid total markets with at least $100 of
+    posted liquidity. That is about 10 contracts a game.
+  - Lines are chosen by liquidity, never by an untimestamped price.
+  - A kept contract is followed when its game matched the schedule, mapped
+    or queued, so data exists when the owner approves a template.
 
 ### Storage (migration 0042)
 
@@ -1785,7 +1796,11 @@ deletes.
   - when it ends a resync;
   - when its hash changed and 5 minutes have passed since the last stored
     book.
+- Statistics are appended only when they change.
 - Heartbeats are one row a minute.
+- **Measured live** (2026-11-21, 3 minutes, local database): 23 games, 230
+  contracts, 231 books, 594 top rows, 230 statistics rows, one resync,
+  every book fresh at every heartbeat.
 
 **Reads (`read.ts`, `read-executable.ts`).** Every row is the latest at or
 before `as_of` **by our received time**, so nothing Mantua had not yet

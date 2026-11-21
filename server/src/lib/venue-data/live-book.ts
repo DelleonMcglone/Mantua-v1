@@ -28,7 +28,10 @@ export type { LiveBook, LiveOutput, StepResult } from "./live-state.ts";
 export function step(s: LiveBook, e: VenueEvent): StepResult {
   switch (e.type) {
     case "book": {
-      if (s.lastVenueTs !== null && e.snapshot.venueTs < s.lastVenueTs) {
+      // A book waiting for a resync takes the fresh snapshot whatever its
+      // venue time: Polymarket stamps a REST book with its last change, not
+      // with the request, so it can be older than deltas already seen.
+      if (s.resync === null && s.lastVenueTs !== null && e.snapshot.venueTs < s.lastVenueTs) {
         return ignore(s, "out_of_order", true);
       }
       return withBook(
@@ -43,8 +46,8 @@ export function step(s: LiveBook, e: VenueEvent): StepResult {
       if (s.lastVenueTs !== null && e.venueTs < s.lastVenueTs)
         return ignore(s, "out_of_order", true);
       if (s.resync !== null) return ignore(s, "awaiting_resync");
-      if (s.snapshot === null || s.top === null) return resync(s, "no_book");
-      return applyDelta(s, s.snapshot, s.top, e);
+      if (s.snapshot === null) return resync(s, "no_book");
+      return applyDelta(s, s.snapshot, e);
     }
     case "trade": {
       const trade: LastTrade = {

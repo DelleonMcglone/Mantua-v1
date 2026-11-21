@@ -94,7 +94,7 @@ void describe("live book — gaps, order, crossing", () => {
     const { s } = run([book(T0), lvl(T0 + 10, "bid", "0.43", "1")]);
     assert.equal(s.resync, "crossed_after_delta");
   });
-  void it("a top check from the venue that disagrees triggers a resync", () => {
+  void it("a venue top check never triggers a resync: it arrives before the change it reflects", () => {
     const { s } = run([
       book(T0),
       {
@@ -106,7 +106,14 @@ void describe("live book — gaps, order, crossing", () => {
         receivedAt: T0 + 6,
       },
     ]);
-    assert.equal(s.resync, "best_mismatch");
+    assert.equal(s.resync, null);
+    assert.equal(s.heardAt, T0 + 6);
+  });
+  void it("a book in resync accepts a REST snapshot stamped earlier than the last delta", () => {
+    const first = run([book(T0 + 100), lvl(T0 + 200, "bid", "0.41", "2", 0.39, 0.42)]);
+    const { s } = run([book(T0 + 50, "0.41", "0.42")], first.s);
+    assert.equal(s.resync, null);
+    assert.equal(s.top?.bestBid, 0.41);
   });
 });
 
