@@ -41,12 +41,17 @@ void describe(
   () => {
     const pool = new pg.Pool({ connectionString: url });
     const db: DB = drizzle({ client: pool, schema });
+    let lock: pg.PoolClient | null = null;
     before(async () => {
+      lock = await pool.connect();
+      await lock.query("select pg_advisory_lock(12012)");
       await db.execute(sql`TRUNCATE contract_spec_versions, contract_settlements`);
       await saveSpecVersion(db, "polymarket", row(1, RETRIEVED, "initial"));
       await saveSpecVersion(db, "polymarket", row(2, RETRIEVED + 60_000, "changed_review"));
     });
     after(async () => {
+      await lock?.query("select pg_advisory_unlock(12012)");
+      lock?.release();
       await pool.end();
     });
     void it("get_spec returns the version in force at as_of, never a later one", async () => {

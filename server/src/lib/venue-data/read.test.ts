@@ -28,10 +28,13 @@ void describe(
   () => {
     const pool = new pg.Pool({ connectionString: url });
     const db: DB = drizzle({ client: pool, schema });
+    let lock: pg.PoolClient | null = null;
     const T0 = KICK - 3_600_000;
     let ids: string[] = [];
 
     before(async () => {
+      lock = await pool.connect();
+      await lock.query("select pg_advisory_lock(12012)");
       await db.execute(
         sql`TRUNCATE venue_contracts, venue_contract_status, venue_contract_mappings, venue_market_stats, venue_book_snapshots, venue_top_of_book, venue_trades, venue_feed_heartbeats, venue_feed_incidents`,
       );
@@ -62,6 +65,8 @@ void describe(
       await live.feed.flush();
     });
     after(async () => {
+      await lock?.query("select pg_advisory_unlock(12012)");
+      lock?.release();
       await pool.end();
     });
 
