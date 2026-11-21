@@ -88,22 +88,30 @@ not a rewrite.
 
 ## Checklist
 
-- [ ] Spec schema with per-field source and status; payout-affecting fields
+- [x] Spec schema with per-field source and status; payout-affecting fields
       listed.
-- [ ] Polymarket extraction from Gamma API fields and the rules text
+- [x] Polymarket extraction from Gamma API fields and the rules text
       (recorded fixtures), including tricky wording.
-- [ ] Unknown fields go to the review queue with the missing list. Owner
+- [x] Unknown fields go to the review queue with the missing list. Owner
       confirmations are recorded with a decision id, never defaulted.
-- [ ] Versioned store (migration), `get_spec(contract_id, as_of)`, rule
+- [x] Versioned store (migration), `get_spec(contract_id, as_of)`, rule
       change → new version, diff, alert.
-- [ ] Clarifications fetched on a schedule and included in the raw text.
-- [ ] `payout_probability` with the documented tie and overtime rates.
-- [ ] Equivalence classes and "similar, not equivalent" with the differing
+- [x] Clarifications fetched on a schedule and included in the raw text.
+- [x] `payout_probability` with the documented tie and overtime rates.
+- [x] Equivalence classes and "similar, not equivalent" with the differing
       rules; shown in the Task 012 cross-venue view.
-- [ ] The cross-venue gap uses the payout probability, and only for
+- [x] The cross-venue gap uses the payout probability, and only for
       spec-complete contracts.
-- [ ] Settlement monitoring (mismatch, late, equal split, dispute), alerts,
+- [x] Settlement monitoring (mismatch, late, equal split, dispute), alerts,
       per-venue history.
-- [ ] Plain-language summaries from the spec, unknowns shown.
-- [ ] `docs/architecture.md`, `docs/venues/polymarket-settlement.md`.
-- [ ] Lint, typecheck and tests clean.
+- [x] Plain-language summaries from the spec, unknowns shown.
+- [x] `docs/architecture.md`, `docs/venues/polymarket-settlement.md`.
+- [x] Lint, typecheck and tests clean.
+- [x] Live check (2026-11-21, local scratch database): 260 followed
+      contracts got a version-1 spec. All are incomplete, missing the
+      venue-change, forfeit, score-correction and payout-per-contract
+      rules; totals also miss overtime.
+- [ ] **Owner:** confirm or leave unknown the five payout rules and the
+      settlement deadline listed in `docs/venues/polymarket-settlement.md`.
+      Until then no Polymarket contract is spec complete and no venue gap
+      is computed.

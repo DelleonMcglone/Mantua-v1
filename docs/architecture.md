@@ -1906,6 +1906,145 @@ MANTUA_OPS_KEY`. Parameters are validated before any read.
   Special slates (Thanksgiving day games, international mornings) need a
   dispatch. About 22 runner-hours a regular week.
 
+## Contract specifications (task 013)
+
+What each venue contract pays for, as a structured, versioned spec, used
+three ways:
+
+- to convert Mantua probabilities into payout probabilities;
+- to decide which contracts are truly equivalent across venues;
+- to check settlements.
+
+Code is in `server/src/lib/contract-spec/`, migration 0043. Venue rules
+are in `docs/venues/polymarket-settlement.md`.
+
+### Spec schema (`model.ts`)
+
+| Section    | Fields                                                                                                                                                                     |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity   | Venue, market, contract, canonical game, home and away keys, outcome, kind, label                                                                                          |
+| Event      | `definition`, `overtimeIncluded`, `resultSource`                                                                                                                           |
+| Edge       | `tie`, `postponement` (deadline and payout if not played), `cancellation`, `abandonment` (a decided result stands; otherwise), `venueChange`, `forfeit`, `scoreCorrection` |
+| Settlement | `mechanism`, `challengeSeconds`, `dispute`, `payoutPerContractUsd`, `noOutcomeHandling`, `lateAfterHours`                                                                  |
+| Trading    | `tickSize`, `minOrderSize`, `maxOrderSize`, `positionLimit`, `haltRules`, `lastTradingTime`, `feeScheduleRef` (a reference only; fee maths is the transaction-cost task's) |
+| Provenance | Raw text (description plus every clarification, verbatim), source URL, API fields, retrieval time, SHA-256, unread sentences                                               |
+
+**Fields.**
+
+- Every field is `known` (with a value and a source: `venue_api`,
+  `rules_text` or `owner_confirmed`) or `unknown` (with a reason).
+- Nothing is defaulted.
+- A payout is `pays(yes)`, `void(refund)` or `not_applicable`, always from
+  the YES token's point of view.
+
+**Payout-affecting fields** (`PAYOUT_FIELDS`):
+
+- the event definition, overtime and the result source;
+- every edge rule;
+- the settlement mechanism, the payout per contract and no-outcome
+  handling.
+
+### Extraction and review
+
+**Polymarket (`polymarket-extract.ts`).**
+
+- **Rules text.** Event and edge rules come from Task 012's exact
+  sentence patterns.
+- **API.** Settlement and trading terms come from Gamma fields:
+  `resolutionSource`, `resolutionMechanism`, `resolvedBy`,
+  `customLiveness`, `umaBond`, `fallbackResolutionType`,
+  `clearBookOnStart`, `secondsDelay`, the tick size, the minimum order
+  size and `feeType`.
+- **Owner confirmations.** Facts only the venue's documentation states,
+  and rules the text is silent on, stay unknown until the owner confirms
+  them in `confirmations.ts`, with a decision id. A confirmation never
+  overrides what the venue states.
+
+**Spec complete** (`completeness.ts`): every payout field is known and no
+rules sentence was left unread.
+
+- Only spec-complete contracts may feed EV, trade quality or trade preview.
+- Everything else is listed with its missing fields: the review queue and
+  `GET /api/ops/contract-spec`.
+
+### Versioning (`versioning.ts`, `spec-sync.ts`, `store.ts`)
+
+- **When it runs.** After every feed discovery (every 15 minutes), each
+  mapped contract's spec is re-extracted, with clarifications re-read at
+  most every 6 hours per market.
+- **What a change does.** A changed spec appends a version, valid from its
+  retrieval time.
+  - A change in the raw rules text is `changed_review`. It carries the
+    field and line diff and raises the `contract-spec-changed` alert until
+    the owner acknowledges it.
+  - Other changes (API fields, confirmations) are plain new versions.
+- **Reads.** `getSpec(contractId, asOf)` returns the version valid at
+  `as_of`, so new rules are never applied to past data.
+
+### Payout probability (`payout.ts`)
+
+`payoutProbability(spec, {homeWin, awayWin, tie, tieSource})`:
+
+- **Winner contracts.** E[payout] = P(team wins) + P(tie) × the tie payout.
+  For a voiding tie, E is conditional on no void and P(void) is given.
+- **Overtime excluded.** Uses regulation probabilities from the historical
+  rate of games tied after regulation (5.50%, 2017–2025 regular season,
+  nflverse), stated in `assumptions`.
+- **Two-way forecasters.** A forecaster that gives only P(home | decided),
+  such as the sportsbook consensus, gets the documented tie rate
+  (`outcomeProbs`): 0.336% in the regular season, 0 in the playoffs.
+- **No result.** The rules' no-result payout is reported. Its probability
+  is not estimated, because nflverse omits cancelled games.
+- **Refused.** Spread and total contracts (no forecaster provides a margin
+  or total distribution), and any contract whose tie or overtime rule is
+  unknown.
+- **Every comparison uses it.** Mantua probabilities and venue prices are
+  compared only through this function. Task 012's cross-venue gap now uses
+  the consensus's payout under the contract's own rules, and only for
+  spec-complete contracts.
+
+### Equivalence (`scenarios.ts`, `equivalence.ts`)
+
+**Comparison basis.** Contracts on the same game and outcome are compared
+on two things:
+
+- what YES pays in each scenario: win in regulation, win in overtime, loss,
+  tie, not played by the deadline, cancelled, abandoned without a result;
+- the published resolution source, venue-change, forfeit and
+  score-correction rules, mechanism and payout per contract.
+
+**Outcomes.**
+
+- **Equivalent:** identical on all of these.
+- **Similar, not equivalent:** any difference, with the differences listed.
+- **Unresolved:** a contract with an unknown payout rule, never equivalent.
+
+The cross-venue view shows each venue row's class, and direct comparison
+is allowed only within a class.
+
+### Settlements (`settlement*.ts`)
+
+- **Reading.** After kickoff + 2 h, Gamma's closed markets give each
+  token's payout, settlement time and the oracle's status history.
+- **Prediction.** The predicted payout comes from the spec in force at
+  settlement and the official result in `canonical_games`. Overtime only
+  matters when the game went to overtime.
+- **Flags.**
+  - `mismatch` (critical alert);
+  - `equal_split`;
+  - `disputed`;
+  - `late`, only against a known deadline;
+  - `no_spec`.
+- **History per venue.** On-time rate where judged, mismatches, equal
+  splits, disputes, average delay. Available at
+  `GET /api/ops/contract-spec/settlements`.
+
+### Summaries (`summary.ts`)
+
+Templated from the spec only. Non-standard rules come first (a half-pay
+tie or no-result, overtime excluded or unknown). Unknown fields are shown
+as unknown.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
