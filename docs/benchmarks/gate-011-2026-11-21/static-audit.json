@@ -1,0 +1,128 @@
+{
+  "schema": "gate-static-audit/1",
+  "createdAt": "2026-11-21T00:20:58.947Z",
+  "gitHead": "3c2eaee380c572ac7d9aec335175514929cdcd69",
+  "registry": {
+    "runs": 19,
+    "vaultSeasonUses": []
+  },
+  "vault": {
+    "openings": 2,
+    "evaluations": 1,
+    "reproductions": 1,
+    "problems": [],
+    "pass": true,
+    "log": [
+      {
+        "at": "2026-11-19T02:37:44.960Z",
+        "event": "opened",
+        "planId": "evaluation-plan-007",
+        "purpose": "evaluation",
+        "planCommit": "6932af79bf5e01d44acfcb0dc35c89e6f7fca433",
+        "planSha256": "422dc169b730b69d227de13375e86ed454f381d62c39e7e766012c899d5b3fee",
+        "gitHead": "6932af79bf5e01d44acfcb0dc35c89e6f7fca433"
+      },
+      {
+        "at": "2026-11-19T02:39:14.899Z",
+        "event": "completed",
+        "planId": "evaluation-plan-007",
+        "purpose": "evaluation",
+        "planCommit": "6932af79bf5e01d44acfcb0dc35c89e6f7fca433",
+        "planSha256": "422dc169b730b69d227de13375e86ed454f381d62c39e7e766012c899d5b3fee",
+        "gitHead": "6932af79bf5e01d44acfcb0dc35c89e6f7fca433",
+        "note": "report written to docs/benchmarks/vault-007-2026-11-19"
+      },
+      {
+        "at": "2026-11-21T00:13:51.052Z",
+        "event": "opened",
+        "planId": "evaluation-plan-007",
+        "purpose": "reproduction",
+        "planCommit": "6bfddb349d2f99859a1e0670749d9e3eebdbd71c",
+        "planSha256": "422dc169b730b69d227de13375e86ed454f381d62c39e7e766012c899d5b3fee",
+        "gitHead": "67a33205d765e27cdbee54d11988d62d5b4bce36",
+        "reason": "Task 011 Stage 1 gate: frozen-code reproduction of the one evaluation (owner decision 2026-11-21); decides nothing"
+      },
+      {
+        "at": "2026-11-21T00:15:27.793Z",
+        "event": "completed",
+        "planId": "evaluation-plan-007",
+        "purpose": "reproduction",
+        "planCommit": "6bfddb349d2f99859a1e0670749d9e3eebdbd71c",
+        "planSha256": "422dc169b730b69d227de13375e86ed454f381d62c39e7e766012c899d5b3fee",
+        "gitHead": "67a33205d765e27cdbee54d11988d62d5b4bce36",
+        "reason": "Task 011 Stage 1 gate: frozen-code reproduction of the one evaluation (owner decision 2026-11-21); decides nothing",
+        "note": "report written to docs/benchmarks/vault-007-reproduction-2026-11-21; reproduction differs (20 fields)"
+      }
+    ]
+  },
+  "prereg": [
+    {
+      "plan": "007 evaluation plan (6932af7)",
+      "commitMs": 1795055855000,
+      "runs": 2,
+      "late": [],
+      "pass": true
+    },
+    {
+      "plan": "008 synthesis rules (ef1caff)",
+      "commitMs": 1795138587000,
+      "runs": 1,
+      "late": [],
+      "pass": true
+    },
+    {
+      "plan": "009 attribution and classification rules (63cfdc5)",
+      "commitMs": 1795140998000,
+      "runs": 3,
+      "late": [],
+      "pass": true
+    },
+    {
+      "plan": "010 promotion criteria (e1af1d4)",
+      "commitMs": 1795217560000,
+      "runs": 0,
+      "late": [],
+      "pass": true
+    }
+  ],
+  "fdr": {
+    "vault-007-2026-11-19": {
+      "verdictFamily": {
+        "size": 84,
+        "maxDiff": 4.85944617878431e-13
+      },
+      "verdictMismatches": [],
+      "segmentFamily": {
+        "size": 644,
+        "maxDiff": 4.988717772214102e-13
+      },
+      "segmentMismatches": [],
+      "pass": true
+    },
+    "rehearsal-007-2026-11-19": {
+      "verdictFamily": {
+        "size": 84,
+        "maxDiff": 3.981814877818124e-13
+      },
+      "verdictMismatches": [],
+      "segmentFamily": {
+        "size": 700,
+        "maxDiff": 4.959366251000574e-13
+      },
+      "segmentMismatches": [],
+      "pass": true
+    }
+  },
+  "frozenHashes": {
+    "task-004-005": {
+      "frozen": "0f45c5191a20732f584d24544135ca1001c74491524ac2336c6a3f0aa8bf80ec",
+      "now": "0f45c5191a20732f584d24544135ca1001c74491524ac2336c6a3f0aa8bf80ec",
+      "same": true
+    },
+    "task-003": {
+      "frozen": "82bd451eb7f92e22a69cc411ff3d4d4a0f07658a525bf4a94aa049c22d90e345",
+      "now": "82bd451eb7f92e22a69cc411ff3d4d4a0f07658a525bf4a94aa049c22d90e345",
+      "same": true
+    }
+  }
+}
