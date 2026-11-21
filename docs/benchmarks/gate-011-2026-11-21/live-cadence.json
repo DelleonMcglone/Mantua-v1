@@ -1,0 +1,32 @@
+{
+  "schema": "gate-live-cadence/1",
+  "source": "gh run list --workflow calibration-live.yml (read 2026-11-21T00:40Z)",
+  "cron": "7 * * * * (hourly)",
+  "windows": {
+    "kickoff − 24 h": "24 h, from the decision time to kickoff",
+    "kickoff − 1 h": "1 h, from the decision time to kickoff"
+  },
+  "scheduledRuns": [
+    {
+      "id": 44655876123,
+      "createdAt": "2026-11-20T01:45:04Z",
+      "conclusion": "success"
+    },
+    {
+      "id": 44714995306,
+      "createdAt": "2026-11-20T09:56:51Z",
+      "conclusion": "success"
+    },
+    {
+      "id": 44793955523,
+      "createdAt": "2026-11-20T18:33:54Z",
+      "conclusion": "success"
+    }
+  ],
+  "manualRuns": 9,
+  "latestRunOutput": {
+    "id": 44793955523,
+    "oddsIncremental": "events 28, consensusRows 84, into ep-old-bread",
+    "recordLive": "nothing due: no 2026 game inside a decision window at 2026-11-20T18:36:01Z"
+  }
+}

@@ -44,6 +44,7 @@ export interface Limits {
   power: Source & { remaining2026: number };
   reproduction: Source;
   prod: Source;
+  cadence: Source;
   explain: Source;
   cells: number;
 }
@@ -60,6 +61,7 @@ export function limitations(l: Limits): string {
     "- **Segment cells carry p- and q-values, not intervals.** The line verdicts carry intervals; the segment map reports mean differences with FDR-adjusted p-values only.",
     `- **Disagreement cells are uncorrected.** With ${String(l.cells)} cells at 95% intervals, about ${expected} would favour the model by chance alone (${link(l.explain, "cells")}).`,
     `- **The prospective record has barely started.** One game scored at the audit, the Task 010 run log was still empty, and the first outcome was recorded before the Task 010 criteria were committed, when no shadow evaluation existed (${link(l.prod)}).`,
+    `- **The live recorder runs far less often than hourly.** GitHub ran its hourly schedule about every 8 hours on its first day, while the kickoff − 1 h window is one hour wide, so most kickoff − 1 h forecasts will be missed and kickoff − 24 h ones recorded late until it runs on time (${link(l.cadence, "scheduledRuns")}).`,
     "- **The reviewer is a Claude model.** The independent review was run by a separate agent on a different Claude model (no other provider's tool is installed). It shares a model family with the author.",
   ].join("\n");
 }

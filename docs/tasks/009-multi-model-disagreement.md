@@ -243,6 +243,11 @@ for classification and two mappings.
   - The exceptions are set C's "unexplained" and "valuation" cells, which
     show no clear difference.
   - No category beat the market.
+    _Task 011 audit, 2026-11-21: one category × factor cell did. Set C,
+    input difference, residual, 59 games: model − market log loss
+    −0.040 [−0.079, −0.008], with the line moving away from the model
+    (`explain-009-2026-11-20` `cells[50]`). It is one uncorrected interval
+    among 58; see `docs/stage-1-gate-report.md`._
   - Closing line value is within ±0.02 log-odds everywhere.
   - 5,475 in-sample pairs (Task 003 versions on the seasons their weights
     were chosen on) are left out and counted.

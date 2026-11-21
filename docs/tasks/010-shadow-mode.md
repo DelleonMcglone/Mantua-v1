@@ -46,13 +46,13 @@ development → shadow → production → retired.
 
 ## Which candidates qualify
 
-| Model                        | Report   | Initial state   | Why                                                                                                                                        |
-| ---------------------------- | -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `v_fix_structural`           | 003      | **production**  | Deployed since D-154; Task 003 recommended observing it with its production forecasts as the record; grandfathered (owner decision above). |
-| `v_adjustments`              | 004      | **shadow**      | Task 004: "replace v_fix with v_adjustments as the shadow-mode candidate", better than v_fix out of sample, calibrated.                    |
-| `synthesis`                  | 008      | **shadow**      | D-160: shadow mode recommended, as a recording (it equals the market until a model passes the gate).                                       |
-| `shadow-elo`                 | 087      | **shadow**      | Already in shadow under D-134; owner decision above.                                                                                       |
-| the other 10 recorded models | 005, 003 | **development** | Task 007: "market is more reliable", with no shadow recommendation. They stay recorded for the 007 prospective test.                       |
+| Model                                                     | Report   | Initial state   | Why                                                                                                                                        |
+| --------------------------------------------------------- | -------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `v_fix_structural`                                        | 003      | **production**  | Deployed since D-154; Task 003 recommended observing it with its production forecasts as the record; grandfathered (owner decision above). |
+| `v_adjustments`                                           | 004      | **shadow**      | Task 004: "replace v_fix with v_adjustments as the shadow-mode candidate", better than v_fix out of sample, calibrated.                    |
+| `synthesis`                                               | 008      | **shadow**      | D-160: shadow mode recommended, as a recording (it equals the market until a model passes the gate).                                       |
+| `shadow-elo`                                              | 087      | **shadow**      | Already in shadow under D-134; owner decision above.                                                                                       |
+| the other 12 recorded models (Task 011 audit: 12, not 10) | 005, 003 | **development** | Task 007: "market is more reliable", with no shadow recommendation. They stay recorded for the 007 prospective test.                       |
 
 ## Success criteria
 

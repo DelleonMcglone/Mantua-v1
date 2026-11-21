@@ -93,6 +93,7 @@ const md = renderReport({
       power: x.power,
       reproduction: x.audits.reproduction,
       prod: x.prod,
+      cadence: { runId: "gate-011 live-recorder cadence", path: `${GATE}/live-cadence.json` },
       explain: x.explain,
       cells: x.explain.cells.length,
     }),

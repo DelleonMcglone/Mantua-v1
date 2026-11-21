@@ -386,6 +386,7 @@ Task 009 track record, 58 cells ([explain-009-2026-11-20](benchmarks/explain-009
 - **Segment cells carry p- and q-values, not intervals.** The line verdicts carry intervals; the segment map reports mean differences with FDR-adjusted p-values only.
 - **Disagreement cells are uncorrected.** With 58 cells at 95% intervals, about 1.5 would favour the model by chance alone ([explain-009-2026-11-20](benchmarks/explain-009-2026-11-20/run.json) `cells`).
 - **The prospective record has barely started.** One game scored at the audit, the Task 010 run log was still empty, and the first outcome was recorded before the Task 010 criteria were committed, when no shadow evaluation existed ([gate-011 production audit (GitHub run 44843184897)](benchmarks/gate-011-2026-11-21/prod/prod-audit.json)).
+- **The live recorder runs far less often than hourly.** GitHub ran its hourly schedule about every 8 hours on its first day, while the kickoff − 1 h window is one hour wide, so most kickoff − 1 h forecasts will be missed and kickoff − 24 h ones recorded late until it runs on time ([gate-011 live-recorder cadence](benchmarks/gate-011-2026-11-21/live-cadence.json) `scheduledRuns`).
 - **The reviewer is a Claude model.** The independent review was run by a separate agent on a different Claude model (no other provider's tool is installed). It shares a model family with the author.
 
 ## Gate decision — prepared, not made

@@ -176,7 +176,11 @@ Verified:
   `live-store.test.ts`, which runs when `CALIBRATION_TEST_DATABASE_URL`
   names a database with migration 0040.
 
-Not yet running:
+> **Task 011 audit, 2026-11-21.** Superseded: live recording has run in
+> production since 2026-11-20 (migration 0040 applied, secrets set). See
+> `docs/benchmarks/gate-011-2026-11-21/prod/prod-audit.json`.
+
+Not yet running (as of Task 006):
 
 - **Production database.** Migration 0040 has not been applied there.
 - **Database secret.** The workflow needs the repo secret `DATABASE_URL`,
