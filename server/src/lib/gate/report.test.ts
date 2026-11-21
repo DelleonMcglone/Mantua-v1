@@ -91,13 +91,13 @@ describe("exclusionsFrom", () => {
       {
         model: "injury",
         mode: "kickoff − 1 h",
-        reason: "look-ahead: the game's own snap counts (2 of 3 pairs: g1, g2)",
+        reason: "look-ahead: the game's own snap counts (2 of 2 pairs at kickoff − 1 h: g1, g2)",
       },
       {
         model: "qb",
         mode: "kickoff − 1 h",
         reason:
-          "look-ahead: recorded starters, a proxy for the announced starter (1 of 3 pairs: g1)",
+          "look-ahead: recorded starters, a proxy for the announced starter (1 of 2 pairs at kickoff − 1 h: g1)",
       },
     ]);
   });
