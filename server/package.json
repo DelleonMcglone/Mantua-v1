@@ -29,6 +29,8 @@
     "venue-data:run": "tsx --env-file-if-exists=.env src/scripts/venue-data-run.ts",
     "venue-data:coverage": "tsx --env-file-if-exists=.env src/scripts/venue-data-coverage.ts",
     "venue-data:cross-venue": "tsx --env-file-if-exists=.env src/scripts/venue-data-cross-venue.ts",
+    "ev:backtest": "tsx --env-file-if-exists=.env src/scripts/ev-backtest.ts",
+    "ev:slate": "tsx --env-file-if-exists=.env src/scripts/ev-slate.ts",
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
     "adjust:run": "tsx --env-file-if-exists=.env src/scripts/adjust-run.ts",

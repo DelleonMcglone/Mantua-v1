@@ -67,11 +67,19 @@ That is the gate working as designed, not a gap to fill.
 
 ## Checklist
 
-- [ ] EV formulas (YES, NO, void) with hand-computed tests.
-- [ ] Size ladder (1, 10, 100, 1,000 and the most available within a price
+- [x] EV formulas (YES, NO, void) with hand-computed tests.
+- [x] Size ladder (1, 10, 100, 1,000 and the most available within a price
       limit) and break-even probability.
-- [ ] Signal gate from the eligibility list; the spec gate; as_of reads.
-- [ ] Interval and labels; includes / excludes; source ids.
-- [ ] `expected_value` with the cost hook; the weekly slate.
-- [ ] EV bias backtest: seeded, saved config, CIs, by bucket and label.
-- [ ] `docs/architecture.md`; lint, typecheck and tests clean.
+- [x] Signal gate from the eligibility list; the spec gate; as_of reads.
+- [x] Interval and labels; includes / excludes; source ids.
+- [x] `expected_value` with the cost hook; the weekly slate.
+- [x] EV bias backtest: seeded, saved config, CIs, by bucket and label.
+- [x] `docs/architecture.md`; lint, typecheck and tests clean.
+- [x] Slate run (2026-11-21, local scratch database with the live feed and
+      the upcoming consensus): 30 contracts across the 15 mapped games of
+      the week, all spec complete, all labelled "no approved signal" with
+      single-point intervals, before costs, sorted by the interval's low
+      bound.
+- [x] Backtest run: no entries yet (no settled contract with a stored book
+      at a decision time). Report in `docs/benchmarks/ev-014-2026-11-21/`;
+      the production run is the `ev-backtest` workflow.

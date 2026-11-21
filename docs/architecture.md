@@ -2048,6 +2048,90 @@ Templated from the spec only. Non-standard rules come first (a half-pay
 tie or no-result, overtime excluded or unknown). Unknown fields are shown
 as unknown.
 
+## Expected value (task 014)
+
+The expected value of buying one contract, on one side, at one size, at
+the price that size fills at. It comes with an interval, a label and what
+it includes. Analysis, not a recommendation. Code is in
+`server/src/lib/ev/`.
+
+### Inputs, all at as_of
+
+- **Probability (`signal.ts`).**
+  - An approved signal from the Task 011 eligibility list, for the
+    decision time (`decisionOf`: kickoff − 24 h, kickoff − 1 h) and
+    segment. It is read through a loader that only evaluation scripts may
+    supply.
+  - Otherwise the market consensus, labelled `no approved signal`. The
+    consensus is the baseline, never an approved signal.
+  - An unreadable list fails closed.
+  - Today (D-163) no model is approved, so every EV uses the consensus.
+- **Payout probability.** Task 013 `payoutProbability`, with the void
+  probability. Never the raw win probability.
+- **Price.** The Task 012 book walk at the requested size: average fill,
+  worst price, filled and unfilled. Never the mid or the last trade.
+- **Gates (`gates.ts`).** A spec in force and complete, an open market, a
+  fresh book, a probability, and asks to buy. Otherwise `not evaluable`
+  with the reason.
+- **NO side.** Buys the other outcome token of the same market, at its own
+  book and under its own spec. Polymarket's binary markets are
+  complementary tokens.
+
+### Formulas (`formula.ts`)
+
+    EV per contract = (1 − P(void)) × P(pay) + P(void) × refund − c
+
+- `P(pay)` is the expected payout given no void: a half payout counts 0.5.
+- `c` is the average fill price.
+- The refund on a void is the cost paid. That is the only refund rule
+  priced; any other is not evaluable.
+- **Outputs:** total = EV × filled contracts; per dollar = EV ÷ c.
+- **Break-even payout probability** = c.
+- **Gross gap** = P(pay) − the price of one contract. It is reported
+  separately from EV at size.
+- **Size ladder (`ladder.ts`):** 1, 10, 100 and 1,000 contracts, plus the
+  most available at prices up to P(pay). A partial fill shows EV on what
+  fills and the unfilled size.
+- **Lockup:** days to the spec's settlement deadline, and EV per dollar
+  per day.
+
+### Uncertainty and labels (`label.ts`)
+
+- **Interval:** EV at the low, central and high payout probability, from
+  the signal's Task 008 interval. The consensus has the degenerate
+  interval [m, m].
+- **Labels:**
+  - `positive` only when the whole interval is above zero and the 008
+    evidence flag is true;
+  - `negative` when the whole interval is below zero;
+  - `inconclusive` otherwise;
+  - `no approved signal` for the consensus;
+  - `not evaluable` with a reason.
+
+### Cost hook (`costs.ts`)
+
+- **Signature:** `expected_value(…, costs = null)`.
+- **Without a cost model:** every output's `excludes` says "before fees
+  and execution costs".
+- **With one:** a `CostModel` (`estimate({ venue, contractId, side, fills,
+asOf })` returning a total with its items) adds `costs` and `netEv`, and
+  the exclusion is lifted.
+
+### Slate and backtest
+
+- **Slate.** `evSlate` and `npm run ev:slate` cover every mapped winner
+  contract of the next seven days, sorted by the EV interval's **low**
+  bound, never by central EV. Not-evaluable contracts come last, with
+  their reasons.
+- **Backtest.** `ev:backtest` and the read-only `ev-backtest` workflow
+  take every settled contract (Task 013) and evaluate it at each decision
+  time on stored books only, at a flat 10 contracts.
+  - Realized EV = payout − price paid.
+  - It reports realized ÷ predicted (a ratio of sums) and the mean of
+    realized − predicted, each with a seeded bootstrap CI (seed 20261121,
+    2,000 resamples).
+  - Results are overall, by EV bucket and by label, before costs.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
