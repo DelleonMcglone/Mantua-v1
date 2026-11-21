@@ -1,0 +1,57 @@
+# Stage 1 gate — read-only production audit (Task 011), on demand or when this file changes.
+#
+# Runs with the session forced read-only (default_transaction_read_only=on
+# on the connection), so no statement can write: the immutability and stamp
+# triggers of the live store and lifecycle tables, no forecast recorded at
+# or after kickoff, every recorded version frozen or registered, the
+# lifecycle log, the shadow evaluation run twice on two reads, and the
+# weekly prospective report's interim lines. Uploads both as an artifact.
+# Requires the repo secret DATABASE_URL (owner).
+name: gate-audit
+
+on:
+  workflow_dispatch: {}
+  # A dispatch needs the file on the default branch; a change to the file
+  # also runs it, so the audit can run from the branch that adds it.
+  push:
+    paths:
+      - .github/workflows/gate-audit.yml
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PRIVY_APP_ID: not-used-by-calibration
+      PRIVY_APP_SECRET: not-used-by-calibration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          node -e 'const u=new URL(process.env.RAW_URL);console.log("Reading from: "+u.hostname+u.pathname)'
+      - name: Production integrity audit (read-only)
+        run: npm run gate:prod-audit -w @mantua/server -- out=../gate-audit
+      - name: Prospective interim report (read-only)
+        run: npm run prospective:report -w @mantua/server -- out=../gate-audit
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-audit-${{ github.run_id }}
+          path: gate-audit
+          retention-days: 365

@@ -2635,3 +2635,85 @@ no isolation proof and no way to promote, roll back or fall back.
 - **No early promotion.** Interim numbers are never acted on.
 - **Restoring after the kill switch or a demotion is the owner's** (a
   typed approval).
+
+## D-163 — Stage 1 gate: no model signal beats the market; conditional pass, with two waivers (signed off by the owner 2026-11-21)
+
+**Status: signed off.** The agent prepared this under Task 011 and
+stopped. On 2026-11-21 the owner chose "Conditional pass", accepting
+waivers W-1 and W-2.
+
+**Context.** Task 011 audited Tasks 001–010 under a method pre-registered
+in `docs/tasks/011-stage-1-gate.md` (committed before any audit result).
+
+- **Report.** `docs/stage-1-gate-report.md`, generated from committed runs.
+  Every number links to its run file.
+- **Audits.** Completion: `docs/benchmarks/gate-011-2026-11-21/completion-audit.md`.
+  Integrity: `static-audit.json`, `lookahead.json`,
+  `lookahead-extended.json`, `prod/prod-audit.json`,
+  `reproduction-diffs.json` in the same folder.
+- **Independent review.** `docs/benchmarks/gate-011-2026-11-21/review.md`.
+  A separate agent on a different Claude model (Sonnet), told to break the
+  conclusions. Its findings and their resolutions are recorded there.
+
+**What the evidence shows.**
+
+- **On unseen games (the 2006–2009 vault), the market is more reliable**
+  for all 28 model × decision-time lines, and no line or segment cell shows
+  a model adding information. The 28 lines are 17 distinct results: the
+  vault has no injury, snap-count or report-time QB data, so it says little
+  about those signals.
+- **Leads, not findings.** Efficiency against the 2025 decision-time
+  consensus (2 of 36 uncorrected Task 005 tests) and one of 58 uncorrected
+  Task 009 cells. Neither is used for any claim.
+- **Prospective record.** Running since 2026-11-20, every line interim
+  (1 game scored).
+
+**Integrity findings needing a waiver.** The pre-registered rules give a
+**Fail** for an integrity failure in a result the conclusions rely on. The
+recommendation below holds only if the owner accepts that the conclusions
+do not rely on these two findings.
+
+- **W-1, look-ahead.** The kickoff − 1 h results of injury (the game's own
+  snap counts) and of qb and v_adjustments (recorded starters, a proxy for
+  the announced starter). All three are excluded and shown as direction
+  only. Each is a "market is more reliable" verdict that leakage could only
+  have flattered. The frozen models are not changed: changing them restarts
+  the prospective record.
+- **W-2, the vault reproduction** missed the 1e−12 rule for efficiency's
+  combination gain (311 differing fields; none of them a verdict or a
+  segment reading). The probable cause is nflverse's 2026-11-17
+  play-by-play re-release, but it is not proven, because the vault's input
+  files were not kept. Efficiency's verdict rests on the paired test, which
+  reproduced exactly.
+
+**Recommended: Conditional pass.** The alternatives are **Pass**, which
+the reviewer and the agent both consider wrong while results are interim,
+and **Fail**, which is what the rules give if either waiver is refused.
+
+**Conditions, with dates.**
+
+| #   | Condition                                                                                                                                                                                                                                        | By                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| C-1 | The live recorder runs inside every kickoff − 1 h window. On its first scheduled day GitHub ran it three times, and the −1 h window is one hour wide (`live-cadence.json`). Proposed as its own task; any external-trigger setup is the owner's. | before 2026-11-22 17:00Z, the first Sunday −1 h window |
+| C-2 | The first Task 010 run-log rows and input snapshot ids in production, confirmed by a read-only gate audit (`gate-audit.yml`).                                                                                                                    | 2026-11-24, after the week's Monday game               |
+| C-3 | A decision-time market recorded for scored games (`withDecisionMarket` above zero in the prospective report).                                                                                                                                    | 2026-11-24                                             |
+| C-4 | The prospective targets: closing line value 300 games (about the rest of 2026 plus 2027), market-more-reliable 849 per decision time (about 3 seasons), outcome tests 1,385 (about 5 seasons). Interim until reached; no verdict before.         | read at each weekly report                             |
+
+- **Lapse.** If C-1 to C-3 are not met by 2026-12-01, the conditional pass
+  lapses and the gate is reviewed again.
+- **Scheduled re-review** after the 2026 regular season, with the first
+  full season's prospective record.
+
+**Stage 2 signal eligibility** (`docs/benchmarks/gate-011-2026-11-21/eligibility.json`,
+schema `stage2-signal-eligibility/1`):
+
+- **No model signal is approved.** Stage 2 (EV, trade quality, position
+  sizing) uses the market consensus as its probability; models appear only
+  as research context.
+- **The synthesis versions** are listed as what they are: the market
+  consensus, since no model passed the Task 008 gate.
+- **Shadow Elo** has no vault verdict. The pre-registered table has no row
+  for that case, so it is listed as not approved for the owner to decide.
+
+**Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
+W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.

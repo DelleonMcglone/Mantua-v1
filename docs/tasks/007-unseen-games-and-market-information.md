@@ -213,7 +213,8 @@ prospective set and times, is settled in the plan:
 - **Prospective.** Built and verified end to end on a scratch database.
   It is not running until the owner sets the `DATABASE_URL` and
   `ODDS_API_KEY` secrets, applies migration 0040 in production, and
-  Actions minutes are available. Every result is interim until 1,385
+  Actions minutes are available (_Task 011 audit: running since
+  2026-11-20_). Every result is interim until 1,385
   (outcome), 849 (market more reliable) and 300 (closing line value)
   games per decision time.
 
@@ -226,6 +227,8 @@ prospective set and times, is settled in the plan:
       a power analysis and weekly interim reports. The power analysis,
       recorder, market capture and weekly report are built and tested.
       They are not running until the owner actions above.
+      _Task 011 audit, 2026-11-21: running in production since 2026-11-20;
+      1 game scored, every line interim (`docs/benchmarks/gate-011-2026-11-21/prod/`)._
 - [x] Every candidate has a verdict with intervals and FDR-adjusted
       results, plus a segment map.
 - [x] A Stage 1 evidence report states which signals add information

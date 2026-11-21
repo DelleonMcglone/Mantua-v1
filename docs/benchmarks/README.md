@@ -23,6 +23,10 @@ supersede them with the corrected generator, and no verdict changed.
 | `calibration-2026-11-17-3efd2cc7`                  | 006              | calibration scorecards: closing line, 2025 consensus, Task 003 versions, Task 004–005 models; comparison and same-games views | —                             |
 | `power-007-2026-11-19`, `rehearsal-007-2026-11-19` | 007              | power study (development data) and rehearsal of the vault pipeline on 2014–2015                                               | —                             |
 | `vault-007-2026-11-19`                             | 007              | the historical vault 2006–2009, evaluated once under `docs/evaluation-plan-007.md`                                            | —                             |
+| `synthesis-008-2026-11-20`                         | 008              | synthesis engine: gate, method comparison, nested walk-forward; gate empty, so the synthesis is the market                    | —                             |
+| `explain-009-2026-11-20`, `slate-009-2026-w11`     | 009              | disagreement attribution, classification, track record, hand check; the week-11 slate                                         | —                             |
+| `vault-007-reproduction-2026-11-21`                | 011              | the logged reproduction opening of the vault (nothing decided from it)                                                        | —                             |
+| `gate-011-2026-11-21`                              | 011              | Stage 1 gate: static, look-ahead and read-only production audits, completion audit, eligibility list, review                  | —                             |
 
 Live calibration runs (`live-calibration-*`) are produced by the hourly
 workflow as artifacts, never committed beside the backtests.
