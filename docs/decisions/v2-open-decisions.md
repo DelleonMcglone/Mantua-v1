@@ -2717,3 +2717,86 @@ schema `stage2-signal-eligibility/1`):
 
 **Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
 W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.
+
+## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; signed off by the owner 2026-11-21)
+
+**Context.** Task 012 (Stage 2) reads live prices, book depth, liquidity
+and volume for NFL game contracts across prediction-market venues,
+read-only, and stores book snapshots and every top-of-book change for
+`as_of` queries. The brief makes the venue list a gate: no integration
+code before the owner approves it. The research, read 2026-11-21 from
+official sources, is in `docs/venues/` (comparison in
+`docs/venues/README.md`).
+
+**Findings.**
+
+- **Polymarket (international).**
+  - Public REST and a public websocket, apparently full books, generous
+    limits.
+  - Terms of Use still effective 2026-08-11, so D-139's reading stands.
+  - No sequence numbers: gaps are inferred from hashes and timestamps and
+    resolved by a REST snapshot.
+  - Historical books do not exist, so `as_of` depth comes only from what
+    Mantua stores.
+- **Kalshi.**
+  - Technically the best feed.
+  - Developer Agreement v1.1 (unchanged) limits API use to a member's own
+    trading and bars storing, caching and benchmarking. The Data Terms
+    bar public display and ML without written authorization.
+  - The websocket needs a member key even for public channels.
+- **Polymarket US.**
+  - App Terms (effective 2026-10-23, read in full in
+    `docs/audits/2026-11-21-polymarket-us-terms-reading.md`) cover its
+    APIs. They limit data to one's own trading on the DCM and bar bulk
+    downloads, derived commercial works, display and AI/ML use without an
+    express licence.
+  - Its Data Guide offers that licence for read-only consumers: a Market
+    Data Agreement from `data@polymarket.us`, read-only scopes, L2 depth
+    and a gRPC stream. The agreement's text is not public.
+- **Mantua on Arc.** Markets are held closed (G-017 / G-018), so there is
+  nothing to read yet.
+
+**Proposed decision.**
+
+1. **Polymarket (international) is the only venue in Task 012's first
+   build.** It is read-only, from documented public endpoints, with
+   `MANTUA_USER_AGENT`, behind its own flag, off by default.
+2. **D-139 is extended** from `t24` / `t1` quotes to continuous storage of
+   book snapshots and top-of-book changes. The scope is the moneyline,
+   spread and total markets Task 012 maps for NFL games. D-139's six
+   conditions apply in full:
+   - every stored row carries the Terms' effective date;
+   - stored rows are quarantined, never deleted, on a clean stop;
+   - nothing is redistributed.
+3. **Operator-only.** The cross-venue view and every venue price, depth
+   and executable-price output are operator-only (`MANTUA_OPS_KEY`) under
+   condition 2. A public surface needs the owner to widen condition 2
+   first.
+4. **Kalshi is excluded** until Kalshi grants written authorization for
+   storage, internal benchmarking and, if wanted, display. The adapter
+   interface admits it later without change.
+5. **Polymarket US is excluded** until the owner obtains its Market Data
+   Agreement and the agent's reading of it shows internal storage and
+   benchmarking are permitted. The public gateway is not used: its Terms
+   bar this use. If the agreement is accepted, Polymarket US is added as
+   the second venue on its read-only scopes, with keys from env vars and a
+   pinned, health-checked gRPC client.
+6. **Mantua's own Arc markets get an adapter when the first market
+   opens.** The interface allows a derived (quoter) book and blocks in
+   place of sequence numbers.
+
+**Recommended alongside (owner's actions; the agent sends nothing).**
+
+- The note to `hello@polymarket.com` that the 2026-11-05 reading proposed,
+  now covering continuous storage.
+- A request to `data@polymarket.us` for the Market Data Agreement.
+- A request to Kalshi for written authorization.
+- A re-read of the existing D-148 display of Kalshi and Polymarket prices
+  in agent briefs against Kalshi's display and caching clauses and D-139
+  condition 2. Task 012 changes neither.
+
+**Owner sign-off (2026-11-21).** Approved as amended: items 1–6 apply as
+written, including the extension of D-139 in item 2 and the operator-only
+rule in item 3. Task 012's integration work (Phases B–D) may start, on
+Polymarket (international) only. The three requests listed above stay the
+owner's to send; none is a precondition for the build.
