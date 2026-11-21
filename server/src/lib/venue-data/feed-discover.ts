@@ -1,11 +1,12 @@
 /**
- * Task 012 (D-164) — one discovery pass: read the venue's contracts, map
- * each to the canonical schedule (or the review queue), store contracts,
- * status changes and mappings, and follow every contract whose game
- * matched.
+ * Task 012 (D-164) — one discovery pass: read the venue's contracts, keep
+ * the main lines (`main-lines.ts`), map each to the canonical schedule (or
+ * the review queue), store contracts, status and statistics changes and
+ * mappings, and follow every contract whose game matched.
  */
 
 import { follow, type FeedBooks } from "./feed-events.ts";
+import { selectMainLines } from "./main-lines.ts";
 import { mapContract } from "./mapping.ts";
 import type { VenueAdapter } from "./adapter.ts";
 import type { FeedSink } from "./sink.ts";
@@ -25,27 +26,32 @@ const SCHEDULE_MARGIN_MS = 86_400_000;
  * Discover and map.
  * @param o adapter, sink, clock and approved templates
  * @param f the feed's books and write queue
- * @param status last status seen per contract (mutated: only changes are stored)
+ * @param seen last status and statistics stored per contract (mutated: only changes are stored)
  * @param window unix ms bounds on the venue's kickoff
  * @returns followed contract ids and the mapped / review counts
  */
 export async function discoverAndMap(
   o: DiscoverDeps,
   f: FeedBooks,
-  status: Map<string, string>,
+  seen: { status: Map<string, string>; stats: Map<string, string> },
   window: { from: number; to: number },
 ) {
   const at = o.now();
-  const contracts = await o.adapter.discover(window);
+  const contracts = selectMainLines(await o.adapter.discover(window));
   const games = await o.sink.games({
     from: window.from - SCHEDULE_MARGIN_MS,
     to: window.to + SCHEDULE_MARGIN_MS,
   });
   const results = contracts.map((c) => mapContract(c, games, o.approved));
-  const changed = contracts.filter((c) => status.get(c.contractId) !== c.status);
-  for (const c of changed) status.set(c.contractId, c.status);
+  const changed = contracts.filter((c) => seen.status.get(c.contractId) !== c.status);
+  const statsChanged = contracts.filter(
+    (c) => seen.stats.get(c.contractId) !== JSON.stringify(c.stats),
+  );
+  for (const c of statsChanged) seen.stats.set(c.contractId, JSON.stringify(c.stats));
+  for (const c of changed) seen.status.set(c.contractId, c.status);
   const v = f.venue;
   f.write((s) => s.contracts(v, contracts, at));
+  f.write((s) => s.stats(v, statsChanged, at));
   f.write((s) =>
     s.statuses(
       v,

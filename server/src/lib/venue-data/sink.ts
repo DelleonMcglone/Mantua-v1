@@ -47,8 +47,10 @@ export interface Incident {
 }
 
 export interface FeedSink {
-  /** Upsert contracts and append their statistics, observed at `at`. */
+  /** Upsert contracts, first seen at `at`. */
   contracts(venue: VenueId, cs: readonly VenueContract[], at: number): Promise<void>;
+  /** Append these contracts' venue statistics, observed at `at`. */
+  stats(venue: VenueId, cs: readonly VenueContract[], at: number): Promise<void>;
   statuses(venue: VenueId, rows: readonly StatusRow[]): Promise<void>;
   mappings(venue: VenueId, rs: readonly MappingResult[]): Promise<void>;
   book(s: BookSnapshot, source: "rest" | "stream"): Promise<void>;

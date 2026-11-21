@@ -25,6 +25,11 @@ export class MemorySink implements FeedSink {
     this.contractRows.push(...cs);
     return Promise.resolve();
   }
+  statsRows: VenueContract[] = [];
+  stats(_v: string, cs: readonly VenueContract[]) {
+    this.statsRows.push(...cs);
+    return Promise.resolve();
+  }
   statuses(_v: string, rows: readonly StatusRow[]) {
     this.statusRows.push(...rows);
     return Promise.resolve();

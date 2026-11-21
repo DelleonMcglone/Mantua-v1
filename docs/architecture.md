@@ -1728,6 +1728,96 @@ adapter receives no wallet and no trading credential.
   token is "fail";
 - `total(threshold, over|under)`.
 
+### Live data (`live-*.ts`, `polymarket/stream.ts`, `feed*.ts`, `runner.ts`)
+
+- **Stream.** Polymarket's public market channel. On open it subscribes
+  with `custom_feature_enabled` (adds `best_bid_ask` and
+  `market_resolved`), sends `PING` every 10 s, and closes the socket after
+  30 s of silence (a half-open connection).
+- **Reconnect.** After 1 s, 2 s, 4 s … capped at 30 s, with jitter. A
+  disconnect puts every book into resync.
+- **Gaps without sequence numbers.**
+  - Each `price_change` echoes the venue's best bid and ask after the
+    change, and `best_bid_ask` messages restate them. A local book that
+    disagrees with either, or a delta that crosses the book, means a missed
+    message.
+  - The delta is not applied, the book enters resync, and a REST snapshot
+    replaces it. Each contract's resync is retried at most every 10 s.
+  - An older message after a newer one is out of order: counted and
+    ignored.
+- **Staleness threshold: 120 s.** Every followed book is refreshed by REST
+  each minute. A book is stale when it has no snapshot, is waiting for a
+  resync, or nothing confirmed it for 120 s (two missed refreshes and no
+  stream message).
+- **Heartbeat.** A once-a-minute heartbeat records which books are stale.
+  A stale book is an incident the first time it is seen.
+- **Schedule (`runFeed`).**
+  - Discovery every 15 minutes, for kickoffs from 6 h ago to 8 days ahead.
+    The stream is reopened when the followed set changes.
+  - Refresh and heartbeat every minute.
+  - Resyncs within a second.
+- **Followed contracts.** Every contract in the D-164 families whose game
+  matched the schedule, mapped or queued, so data exists when the owner
+  approves a template.
+
+### Storage (migration 0042)
+
+**Tables.** Nine tables, operator-only. Venue rows carry the Terms'
+effective date and `quarantined_at`; a clean stop quarantines, never
+deletes.
+
+- `venue_contracts` and `venue_contract_mappings` hold the current state.
+  The review queue is `status = 'review'`.
+- Append-only:
+  - `venue_contract_status` (status history and settlement);
+  - `venue_market_stats` (volume 24 h and total, liquidity, open interest
+    where published);
+  - `venue_book_snapshots`;
+  - `venue_top_of_book`;
+  - `venue_trades`;
+  - `venue_feed_heartbeats` and `venue_feed_incidents`.
+
+**Policy, kept small for the Neon quota.**
+
+- Every top-of-book change and every trade is a row.
+- A full book is stored:
+  - when it is the first;
+  - when it ends a resync;
+  - when its hash changed and 5 minutes have passed since the last stored
+    book.
+- Heartbeats are one row a minute.
+
+**Reads (`read.ts`, `read-executable.ts`).** Every row is the latest at or
+before `as_of` **by our received time**, so nothing Mantua had not yet
+received is visible.
+
+- `getMarket(gameId, asOf)` lists the contracts first seen by then whose
+  mapping names the game. The mapping is the current review state; an
+  owner approval is not back-dated.
+- Per contract it returns:
+  - status and settlement, the top (bid, ask, mid, spread, sizes, both
+    timestamps), the last trade and the statistics;
+  - staleness: no price, a feed not confirmed within 120 s, or listed stale
+    by the heartbeat.
+- A stale contract has `top: null`. Its `lastKnownTop` is returned
+  labelled.
+- `getExecutablePrice(contractId, side, size, asOf)` walks the last stored
+  book.
+  - It returns the average fill, the worst price, the filled and unfilled
+    size, the impact against the mid (positive = cost) and the per-level
+    fills.
+  - `feesApplied: false`.
+  - `result` is null when stale, with `lastKnown` kept.
+  - `book_older_than_top` flags a later top-of-book change that disagrees
+    with the stored book.
+
+**Running it.**
+
+- Command: `npm run venue-data:run -w @mantua/server -- minutes=N`.
+  Nothing runs unless `VENUE_DATA_ENABLED=1`.
+- Workflow: `.github/workflows/venue-data.yml`. It is dispatch-only, up to
+  5.5 h, and gated on the repository variable `VENUE_DATA_ENABLED`.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

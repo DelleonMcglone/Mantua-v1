@@ -21,6 +21,11 @@ const schema = z.object({
    *  only. Unset/"0" = off (the default) and the clean stop: no venue
    *  request is made. Never prices, never trades, never served. */
   POLYMARKET_OBSERVATIONS_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Task 012 (D-164) — the live venue feed (`npm run venue-data:run`).
+   *  "1": read Polymarket's public NFL game contracts, books and stream into
+   *  the venue-data tables, operator-only. Unset/"0" = off (the default) and
+   *  the clean stop: the runner makes no venue request. Never trades. */
+  VENUE_DATA_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
   PORT: z.coerce.number().int().positive().default(3001),
   /** Task 001 (D-152) — The Odds API key for the historical odds feed.
    *  Optional: unset, the odds commands refuse to run and nothing else

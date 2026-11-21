@@ -13,6 +13,7 @@ import { parseClobBook } from "./polymarket/book.ts";
 import { parseGammaEvent } from "./polymarket/gamma.ts";
 import { POLYMARKET_CAPABILITIES } from "./polymarket/rest.ts";
 import { MemorySink } from "./sink-memory.ts";
+import type { FeedSink } from "./sink.ts";
 
 export const KICK = Date.parse("2026-11-22T18:00:00Z");
 const game = parseGammaEvent(
@@ -30,8 +31,9 @@ type Books = Record<string, { bid: string; ask: string; hash: string }>;
 /**
  * A feed over the fixture.
  * @param t0 the clock's start, unix ms
+ * @param sinkOverride a sink to write to instead of the in-memory one
  */
-export function setup(t0: number) {
+export function setup(t0: number, sinkOverride?: FeedSink) {
   let now = t0;
   let books: Books = {};
   const snap = (id: string): BookSnapshot | null => {
@@ -56,7 +58,7 @@ export function setup(t0: number) {
     snapshot: (ids) => Promise.resolve(ids.map(snap).filter((s): s is BookSnapshot => s !== null)),
   };
   const sink = new MemorySink(GAMES);
-  const feed = new VenueFeed({ adapter, sink, now: () => now, approved: [] });
+  const feed = new VenueFeed({ adapter, sink: sinkOverride ?? sink, now: () => now, approved: [] });
   return {
     feed,
     sink,

@@ -31,7 +31,7 @@ export class VenueFeed {
   writeErrors = 0;
   private readonly o: FeedOptions;
   private pending: Promise<void> = Promise.resolve();
-  private readonly status = new Map<string, string>();
+  private readonly seen = { status: new Map<string, string>(), stats: new Map<string, string>() };
   private readonly stale = new Set<string>();
 
   constructor(o: FeedOptions) {
@@ -60,11 +60,9 @@ export class VenueFeed {
     return [...this.f.books.keys()];
   }
 
-  /** Followed contracts whose book needs a fresh snapshot. */
+  /** Followed contracts flagged for a fresh snapshot (a book never seen waits for the minute refresh). */
   needsResync(): string[] {
-    return [...this.f.books.values()]
-      .filter((b) => b.resync !== null || b.snapshot === null)
-      .map((b) => b.contractId);
+    return [...this.f.books.values()].filter((b) => b.resync !== null).map((b) => b.contractId);
   }
 
   /**
@@ -72,7 +70,7 @@ export class VenueFeed {
    * @param window unix ms bounds on the venue's kickoff
    */
   discover(window: { from: number; to: number }) {
-    return discoverAndMap(this.o, this.f, this.status, window);
+    return discoverAndMap(this.o, this.f, this.seen, window);
   }
 
   /**
