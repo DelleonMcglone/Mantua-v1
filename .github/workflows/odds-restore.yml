@@ -1,0 +1,63 @@
+name: odds-restore
+
+# Task 001 follow-up — load a dump of the historical odds tables into
+# production without spending provider credits. Dispatch-only.
+#
+# The dump (`odds-dump.tar`, written by server/scripts/odds-dump.sh) is an
+# asset on a DRAFT release of this private repository, deleted after the
+# load. `dry` defaults to 1: every table is inserted inside a transaction,
+# counted, and rolled back. Only `dry=0` keeps the rows. Existing rows are
+# skipped (ON CONFLICT DO NOTHING), so a re-run resumes.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release that holds odds-dump.tar
+        default: odds-2025-restore
+        required: true
+      dry:
+        description: "1 = roll back and report; 0 = keep the rows"
+        default: "1"
+        required: true
+
+# A draft release is visible only with write access. The job reads one
+# asset from it and writes nothing to the repository.
+permissions:
+  contents: write
+
+concurrency:
+  group: odds-restore
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PRIVY_APP_ID: not-used-by-odds-restore
+      PRIVY_APP_SECRET: not-used-by-odds-restore
+      DATABASE_QUERY_TIMEOUT_MS: "60000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Download the dump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern odds-dump.tar --dir .
+          mkdir odds-dump
+          tar -xf odds-dump.tar -C odds-dump
+          ls -la odds-dump
+      - name: Restore
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DRY: ${{ inputs.dry }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          npm run odds:restore -w @mantua/server -- dir=../odds-dump "dry=$DRY"
