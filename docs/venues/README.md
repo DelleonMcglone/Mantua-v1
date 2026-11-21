@@ -8,9 +8,10 @@ public endpoints. One page per venue:
 - [Kalshi](kalshi.md)
 - [Mantua's own Arc markets](mantua-onchain.md)
 
-**This is the deliverable the brief makes a gate.** No integration code is
-written until the owner approves the venue list (D-164 draft in
-`docs/decisions/v2-open-decisions.md`).
+**This was the deliverable the brief made a gate.** The owner approved
+the venue list on 2026-11-21 (D-164 in
+`docs/decisions/v2-open-decisions.md`): Polymarket (international) only,
+for now.
 
 ## Comparison
 

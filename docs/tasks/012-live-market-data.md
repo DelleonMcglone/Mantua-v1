@@ -12,17 +12,18 @@ wallet signing, ever.
 
 ## Status
 
-| Phase                                | State                                                     |
-| ------------------------------------ | --------------------------------------------------------- |
-| A. Venue research and recommendation | **Done — waiting for the owner's approval (D-164 draft)** |
-| B. Adapter interface, model, mapping | Not started: needs Phase A approved                       |
-| C. Live streams, storage, queries    | Not started                                               |
-| D. Quality flags, coverage report    | Not started                                               |
+| Phase                                | State                                               |
+| ------------------------------------ | --------------------------------------------------- |
+| A. Venue research and recommendation | **Done — approved by the owner 2026-11-21 (D-164)** |
+| B. Adapter interface, model, mapping | Not started; unblocked                              |
+| C. Live streams, storage, queries    | Not started                                         |
+| D. Quality flags, coverage report    | Not started                                         |
 
-The brief makes Phase A a gate: **no integration code is written until the
-owner approves the venue list.** This branch therefore contains documents
-only. The research is in [`docs/venues/`](../venues/README.md); the
-decision to sign is the D-164 draft in `docs/decisions/v2-open-decisions.md`.
+The brief made Phase A a gate: no integration code until the owner
+approved the venue list. The owner approved D-164 on 2026-11-21:
+Polymarket (international) only, with D-139 extended to continuous book
+storage and every venue output operator-only. The research is in
+[`docs/venues/`](../venues/README.md).
 
 ## Description
 
@@ -127,9 +128,8 @@ Phase A (this branch):
 - [x] Polymarket US App Terms read in full
       (`docs/audits/2026-11-21-polymarket-us-terms-reading.md`), at the
       owner's request when amending D-164.
-- [x] D-164 drafted (amended after that reading), pending the owner's
-      sign-off.
-- [ ] **Owner approves the venue list (D-164).**
+- [x] D-164 drafted and amended after that reading.
+- [x] Owner approved the venue list (D-164), 2026-11-21.
 
 Phases B–D (after approval):
 

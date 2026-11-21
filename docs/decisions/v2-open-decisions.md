@@ -2718,7 +2718,7 @@ schema `stage2-signal-eligibility/1`):
 **Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
 W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.
 
-## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; pending the owner's sign-off)
+## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; signed off by the owner 2026-11-21)
 
 **Context.** Task 012 (Stage 2) reads live prices, book depth, liquidity
 and volume for NFL game contracts across prediction-market venues,
@@ -2795,5 +2795,8 @@ official sources, is in `docs/venues/` (comparison in
   in agent briefs against Kalshi's display and caching clauses and D-139
   condition 2. Task 012 changes neither.
 
-**Status.** Draft, pending the owner's sign-off. Until it is signed, no
-Task 012 integration code is written.
+**Owner sign-off (2026-11-21).** Approved as amended: items 1–6 apply as
+written, including the extension of D-139 in item 2 and the operator-only
+rule in item 3. Task 012's integration work (Phases B–D) may start, on
+Polymarket (international) only. The three requests listed above stay the
+owner's to send; none is a precondition for the build.
