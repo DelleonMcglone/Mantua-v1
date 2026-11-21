@@ -28,7 +28,10 @@ export function renderBias(r: Report, generatedAt: string): string {
     `**Basis:** ${r.basis}. Seed ${String(r.config.seed)}, ${String(r.config.resamples)} resamples, ${String(r.config.sizeContracts)} contracts per entry, decision times ${r.config.decisions.join(" and ")}.`,
     "",
     ...(r.note
-      ? [`**${r.note}.** The report has nothing to measure yet; it is not evidence either way.`, ""]
+      ? [
+          `**${r.note.charAt(0).toUpperCase()}${r.note.slice(1)}.** The report has nothing to measure yet; it is not evidence either way.`,
+          "",
+        ]
       : []),
     head,
     line("All", r.overall),
