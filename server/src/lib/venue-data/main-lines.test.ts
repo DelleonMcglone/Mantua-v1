@@ -5,13 +5,20 @@ import type { MarketKind, VenueContract } from "./model.ts";
 import { CONTRACTS } from "./feed-fake.ts";
 
 const base = CONTRACTS[0];
-const c = (marketId: string, kind: MarketKind, liq: number | null, label = "A"): VenueContract => ({
+const c = (
+  marketId: string,
+  kind: MarketKind,
+  liq: number | null,
+  label = "A",
+  quotedSpread: number | null = null,
+): VenueContract => ({
   ...base,
   marketId,
   contractId: `${marketId}-${label}`,
   marketKind: kind,
   outcomeLabel: label,
   stats: { ...base.stats, liquidityUsd: liq },
+  quotedSpread,
 });
 
 void describe("selectMainLines (Task 012: follow the main lines, not all ~56 markets a game)", () => {
@@ -31,7 +38,7 @@ void describe("selectMainLines (Task 012: follow the main lines, not all ~56 mar
   void it("keeps the moneyline whatever its liquidity, with both its contracts", () => {
     assert.equal(kept.filter((x) => x.marketId === "ml").length, 2);
   });
-  void it("keeps the two most liquid spread markets with both contracts", () => {
+  void it("with no quoted spread, keeps the two most liquid spread markets with both contracts", () => {
     assert.deepEqual(
       [...new Set(kept.filter((x) => x.marketKind === "spread").map((x) => x.marketId))],
       ["s2", "s3"],
@@ -41,6 +48,18 @@ void describe("selectMainLines (Task 012: follow the main lines, not all ~56 mar
     assert.deepEqual(
       kept.filter((x) => x.marketKind === "total").map((x) => x.marketId),
       ["t2"],
+    );
+  });
+  void it("the tightest books win: narrowest quoted spread first, liquidity breaks ties", () => {
+    const lines = [
+      c("w", "spread", 9000, "A", 0.2),
+      c("n1", "spread", 300, "A", 0.01),
+      c("n2", "spread", 800, "A", 0.01),
+      c("x", "spread", 500, "A", null),
+    ];
+    assert.deepEqual(
+      selectMainLines(lines).map((x) => x.marketId),
+      ["n1", "n2"],
     );
   });
 });

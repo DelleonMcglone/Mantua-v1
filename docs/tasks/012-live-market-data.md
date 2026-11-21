@@ -17,7 +17,7 @@ wallet signing, ever.
 | A. Venue research and recommendation | **Done — approved by the owner 2026-11-21 (D-164)** |
 | B. Adapter interface, model, mapping | **Done** (pure layer, `server/src/lib/venue-data/`) |
 | C. Live streams, storage, queries    | **Done** (feed, migration 0042, `as_of` reads)      |
-| D. Quality flags, coverage report    | Not started                                         |
+| D. Quality flags, coverage report    | **Done** (quality, cross-venue, coverage, routes)   |
 
 The brief made Phase A a gate: no integration code until the owner
 approved the venue list. The owner approved D-164 on 2026-11-21:
@@ -151,8 +151,17 @@ Phases B–D (after approval):
 - [x] `get_market` and `get_executable_price`, proven on hand-computed
       books including partial fills, and against Postgres for look-ahead
       (Phase C).
-- [ ] Cross-venue view (Phase D).
-- [ ] Quality flags and the daily coverage report.
+- [x] Cross-venue view beside the consensus and the synthesis (Phase D).
+- [x] Quality flags and the daily coverage report; the review queue by
+      template; operator-only routes (Phase D).
+- [ ] **Owner:** approve or reject the four wording templates in the
+      review queue (`npm run venue-data:coverage -w @mantua/server --
+  queue`). Until one is approved, every contract stays queued and no
+      gap to the consensus is computed.
+- [ ] **Owner:** to stream in production, set the repository variable
+      `VENUE_DATA_ENABLED=1` and dispatch `venue-data.yml` (or schedule
+      the dispatch from cron-job.org on game days). Unsetting it is the
+      clean stop.
 - [x] `.env.example` entry (`VENUE_DATA_ENABLED`); lint and typecheck
       clean (Phase C).
 - [x] Runner (`venue-data:run`) and the owner-gated `venue-data.yml`

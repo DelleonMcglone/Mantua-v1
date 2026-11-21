@@ -128,6 +128,11 @@ export interface VenueContract {
   minOrderSize: number | null;
   stats: MarketStats;
   venueUpdatedAt: number | null;
+  /**
+   * The venue's own best ask − best bid at discovery, used only to choose
+   * which lines to follow (`main-lines.ts`); never stored, never shown.
+   */
+  quotedSpread: number | null;
 }
 
 /** The settlement result of a contract's YES. */
