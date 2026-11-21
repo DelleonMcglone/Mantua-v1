@@ -7,6 +7,8 @@
  * only for games that had kicked off by T. The context is rebuilt with
  * its own constructor. A forecast at T rebuilt from this data must equal
  * the original exactly, or it read something it could not have known.
+ * `keep` puts one source back for one game (its snap rows, or its recorded
+ * starters), to name the input a changed forecast depended on.
  */
 
 import { buildContext } from "../adjust/context.ts";
@@ -14,17 +16,28 @@ import { rowAsOf } from "../adjust/injuries.ts";
 import { GAME_DURATION_MS } from "../benchmark/model-adapters.ts";
 import type { ModelData } from "../../scripts/models-data.ts";
 
-export function truncateAt(d: ModelData, T: number): ModelData {
+export interface Keep {
+  gameId: string;
+  snaps?: boolean;
+  starters?: boolean;
+}
+
+export function truncateAt(d: ModelData, T: number, keep?: Keep): ModelData {
   const kick = d.ctx.kickoffOf;
   const final = (id: string) => {
     const k = kick(id);
     return k !== undefined && k + GAME_DURATION_MS <= T;
   };
+  const kept = (id: string, what: "snaps" | "starters") =>
+    keep?.gameId === id && keep[what] === true;
   const games = d.ctx.games.map((g) =>
     final(g.gameId) ? g : { ...g, homeScore: null, awayScore: null },
   );
   const extras = new Map(
-    [...d.ctx.extras].map(([id, x]) => [id, final(id) ? x : { ...x, homeQb: null, awayQb: null }]),
+    [...d.ctx.extras].map(([id, x]) => [
+      id,
+      final(id) || kept(id, "starters") ? x : { ...x, homeQb: null, awayQb: null },
+    ]),
   );
   const weekKick = new Map<string, number>();
   for (const g of d.ctx.games)
@@ -41,7 +54,11 @@ export function truncateAt(d: ModelData, T: number): ModelData {
     byPlayer: new Map(
       [...d.ctx.snaps.byPlayer].map(([p, rows]) => [p, rows.filter((r) => final(r.gameId))]),
     ),
-    played: new Set([...d.ctx.snaps.played].filter((k) => final(k.split("|")[0]))),
+    played: new Set(
+      [...d.ctx.snaps.played].filter(
+        (k) => final(k.split("|")[0]) || kept(k.split("|")[0], "snaps"),
+      ),
+    ),
   };
   return {
     ctx: buildContext(games, extras, injuries, qbGames, snaps),

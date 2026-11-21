@@ -1,7 +1,7 @@
 /**
  * Task 011 — the run registry scan: every season list in every run
  * config (any key path under `config`) is checked for vault seasons
- * (2006–2009). The vault run itself may list them only as its test
+ * (2006–2009). The vault runs (the evaluation and its logged reproductions) may list them only as their test
  * seasons. Returns each other use with its run and path. Pure.
  */
 
@@ -14,14 +14,14 @@ export interface RunConfig {
 
 export function vaultSeasonUses(
   runs: readonly RunConfig[],
-  vaultRunId: string,
+  vaultRunIds: readonly string[],
 ): { runId: string; path: string; seasons: number[] }[] {
   const hits: { runId: string; path: string; seasons: number[] }[] = [];
   for (const r of runs) {
     const walk = (x: unknown, path: string): void => {
       if (Array.isArray(x)) {
         const v = x.filter((s): s is number => typeof s === "number" && isVaultSeason(s));
-        const allowed = r.runId === vaultRunId && /\.tests$/.test(path);
+        const allowed = vaultRunIds.includes(r.runId) && /\.tests$/.test(path);
         if (v.length && !allowed) hits.push({ runId: r.runId, path, seasons: v });
         x.forEach((y, i) => {
           if (y && typeof y === "object") walk(y, `${path}.${String(i)}`);

@@ -33,7 +33,7 @@ describe("vaultSeasonUses", () => {
       { runId: "bad", config: { dev: { trainSeasons: [2008, 2016] } } },
       { runId: "ok", config: { seasons: [2021, 2025] } },
     ];
-    const hits = vaultSeasonUses(runs, "vault-007");
+    const hits = vaultSeasonUses(runs, ["vault-007"]);
     assert.deepEqual(
       hits.map((h) => `${h.runId}:${h.path}`),
       ["bad:config.dev.trainSeasons"],
