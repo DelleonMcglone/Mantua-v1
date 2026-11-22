@@ -2268,13 +2268,21 @@ Depth whose reliability is not measured can be at most adequate.
 
 ### Reliability (`reliability.ts`)
 
-- **Resilience:** after a trade takes ask depth, the time for the size to
-  return to 80% of what it was, and the share that returns within 5
-  minutes.
-- **Quote stability:** the share of newly displayed ask depth withdrawn
-  within 30 seconds with no trade (the fragile share), and how often depth
-  is pulled within 5 seconds before a trade.
-- Fewer than 30 events leaves a measure unmeasured.
+Both measures are judged at the end of their window, not at the first
+dip. Market makers cancel and replace quotes within milliseconds and the
+feed stores each step, so a first-dip rule counts ordinary refreshing as
+vanished depth.
+
+- **Resilience:** one event per buy (a trade at or above the best ask)
+  that took ask depth, never more than the trade's own size.
+  - Refill share: how much of the taken depth is back 5 minutes later.
+  - Recovery time: only for trades that left the level under 80% of its
+    size; when it last returned to 80% and stayed.
+- **Quote stability:** the share of newly displayed ask depth that is
+  gone 30 seconds later with no buy to explain it (the fragile share),
+  and how often depth is pulled within 5 seconds before a trade.
+- Fewer than 30 events leaves a measure unmeasured. A window that runs
+  past as_of is not counted.
 
 ### Over time (`over-time.ts`) and slippage (`slippage.ts`)
 

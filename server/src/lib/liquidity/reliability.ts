@@ -2,15 +2,23 @@
  * Task 017 — how reliable displayed depth is, from stored top-of-book
  * changes (best price and size on each side) and trades.
  *
- *  - Resilience: after a buy takes ask depth (the best ask's size drops
- *    with a trade), how fast the size at that price or better returns to
- *    REFILL_LEVEL of what it was, and how much of the taken depth comes
- *    back within the window.
+ *  - Resilience: one event per buy (a trade at or above the best ask)
+ *    that took ask depth, never more than the trade's own size. How much
+ *    of the taken depth is back at the END of the window. For trades that
+ *    dented the level (left it under REFILL_LEVEL of its size), whether it
+ *    is back at that level at the end, and when it last returned and
+ *    stayed. A trade that never dented the level has nothing to recover.
  *  - Quote stability: when ask size appears (size grows at the best ask,
- *    or a better ask arrives), how often at least half of it is withdrawn
- *    within SOON_MS with no trade to explain it: the fragile share. And
- *    how often a trade is preceded, within PULL_MS, by ask size being
+ *    or a better ask arrives), whether at least half of it is gone at the
+ *    END of SOON_MS with no buy to explain it: the fragile share. And how
+ *    often a trade is preceded, within PULL_MS, by ask size being
  *    withdrawn.
+ * Both are judged at the end of their window, not at the first dip: market
+ * makers cancel and replace quotes within milliseconds, and the feed
+ * stores each step, so a first-dip rule counts ordinary refreshing as
+ * vanished depth (measured on a recorded feed, 2026-11-22: a third of the
+ * depth so flagged was back within the window, and "taken" events
+ * outnumbered trades).
  * Capacity discounts depth by the fragile share (`capacity.ts`). Pure.
  */
 
@@ -39,33 +47,58 @@ const median = (xs: number[]): number | null => {
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 const tradedNear = (trades: readonly Trade[], t: number): boolean =>
   trades.some((x) => x.t <= t + TRADE_MATCH_MS && x.t >= t - TRADE_MATCH_MS);
+const sizeAt = (x: SizedTop, price: number): number =>
+  x.ask !== null && x.ask <= price + 1e-9 ? (x.askSize ?? 0) : 0;
+/** The state in force at time t: the last change at or before it. */
+const stateAt = (tops: readonly SizedTop[], t: number): SizedTop | undefined =>
+  tops.filter((x) => x.t <= t).at(-1);
 
 /**
  * @param tops one contract's top-of-book changes, ascending
  * @param trades its trades, ascending
+ * @param endT the end of the observation (as_of): windows running past it are not counted
  */
-export function resilience(tops: readonly SizedTop[], trades: readonly Trade[]) {
+export function resilience(tops: readonly SizedTop[], trades: readonly Trade[], endT: number) {
   const times: number[] = [];
   const shares: number[] = [];
   let events = 0;
-  for (let i = 1; i < tops.length; i++) {
-    const [a, b] = [tops.at(i - 1), tops.at(i)];
-    if (!a || !b || a.ask === null || a.askSize === null || !tradedNear(trades, b.t)) continue;
-    const after = b.ask !== null && b.ask <= a.ask + 1e-9 ? (b.askSize ?? 0) : 0;
-    const taken = a.askSize - after;
+  let dented = 0;
+  let recovered = 0;
+  for (const tr of trades) {
+    if (tr.t + RECOVERY_WINDOW_MS > endT) continue;
+    const before = stateAt(tops, tr.t - TRADE_MATCH_MS);
+    if (!before || before.ask === null || before.askSize === null) continue;
+    // a buy lifts the ask: a trade under the best ask took bids, not this depth
+    if (tr.price < before.ask - 1e-9) continue;
+    const price = before.ask;
+    const after = stateAt(tops, tr.t + TRADE_MATCH_MS);
+    // one event per trade, and never more depth than the trade's own size
+    const taken = Math.min(before.askSize - (after ? sizeAt(after, price) : 0), tr.size);
     if (taken <= 0) continue;
     events += 1;
-    const window = tops.filter((x) => x.t > b.t && x.t <= b.t + RECOVERY_WINDOW_MS);
-    const sizeAt = (x: SizedTop) =>
-      x.ask !== null && x.ask <= (a.ask ?? 0) + 1e-9 ? (x.askSize ?? 0) : 0;
-    const back = window.find((x) => sizeAt(x) >= REFILL_LEVEL * (a.askSize ?? 0));
-    if (back) times.push(back.t - b.t);
-    shares.push(Math.min(Math.max(Math.max(after, ...window.map(sizeAt)) - after, 0) / taken, 1));
+    const low = before.askSize - taken;
+    const end = stateAt(tops, tr.t + RECOVERY_WINDOW_MS);
+    const endSize = end ? sizeAt(end, price) : 0;
+    shares.push(Math.min(Math.max(endSize - low, 0) / taken, 1));
+    // a trade that leaves the level at or above REFILL_LEVEL never dented it: nothing to recover
+    const level = REFILL_LEVEL * before.askSize;
+    if (low >= level) continue;
+    dented += 1;
+    if (endSize >= level) {
+      recovered += 1;
+      // the start of the stretch at or above the level that lasts to the window's end
+      const window = tops.filter((x) => x.t > tr.t && x.t <= tr.t + RECOVERY_WINDOW_MS);
+      const lastBelow = window.filter((x) => sizeAt(x, price) < level).at(-1);
+      const from = lastBelow ? window.find((x) => x.t > lastBelow.t) : window.at(0);
+      times.push(from ? from.t - tr.t : 0);
+    }
   }
   return {
     events,
+    /** Trades that took the level below REFILL_LEVEL of its size: recovery is measured on these. */
+    dentedEvents: dented,
     medianRecoveryMs: median(times),
-    recoveredWithinWindow: events ? r4(times.length / events) : null,
+    recoveredWithinWindow: dented ? r4(recovered / dented) : null,
     refillShare: shares.length ? r4(median(shares) ?? 0) : null,
   };
 }
@@ -73,32 +106,35 @@ export function resilience(tops: readonly SizedTop[], trades: readonly Trade[]) 
 /**
  * @param tops one contract's top-of-book changes, ascending
  * @param trades its trades, ascending
+ * @param endT the end of the observation (as_of): windows running past it are not counted
  */
-export function quoteStability(tops: readonly SizedTop[], trades: readonly Trade[]) {
+export function quoteStability(tops: readonly SizedTop[], trades: readonly Trade[], endT: number) {
   let appeared = 0;
   let fragile = 0;
   const pulls: number[] = [];
   for (let i = 1; i < tops.length; i++) {
     const [a, b] = [tops.at(i - 1), tops.at(i)];
     if (!a || !b || b.ask === null || b.askSize === null) continue;
-    const better = a.ask === null || b.ask < a.ask - 1e-9;
-    const same = a.ask !== null && Math.abs(b.ask - a.ask) < 1e-9;
+    const price = b.ask;
+    const better = a.ask === null || price < a.ask - 1e-9;
+    const same = a.ask !== null && Math.abs(price - a.ask) < 1e-9;
     const added = better ? b.askSize : same ? b.askSize - (a.askSize ?? 0) : 0;
     if (added > 0) {
+      if (b.t + SOON_MS > endT) continue;
       appeared += 1;
-      const gone = tops.find(
+      // judged at the end of the window: a quote cancelled and replaced in between is still there
+      const end = stateAt(tops, b.t + SOON_MS);
+      const gone = (end ? sizeAt(end, price) : 0) <= b.askSize - added / 2;
+      const bought = trades.some(
         (x) =>
-          x.t > b.t &&
-          x.t <= b.t + SOON_MS &&
-          !tradedNear(trades, x.t) &&
-          (x.ask === null ||
-            x.ask > (b.ask ?? 0) + 1e-9 ||
-            (x.askSize ?? 0) <= (b.askSize ?? 0) - added / 2),
+          x.t > b.t - TRADE_MATCH_MS &&
+          x.t <= b.t + SOON_MS + TRADE_MATCH_MS &&
+          x.price >= price - 1e-9,
       );
-      if (gone) fragile += 1;
+      if (gone && !bought) fragile += 1;
     } else if (
       !tradedNear(trades, b.t) &&
-      (b.ask > (a.ask ?? 0) + 1e-9 || (same && b.askSize < (a.askSize ?? 0)))
+      (price > (a.ask ?? 0) + 1e-9 || (same && b.askSize < (a.askSize ?? 0)))
     )
       pulls.push(b.t);
   }
