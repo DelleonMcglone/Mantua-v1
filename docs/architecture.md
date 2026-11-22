@@ -1121,6 +1121,24 @@ took, with nothing readable before it existed. Provider: The Odds API
 nflverse `games.csv`. Code in `server/src/lib/odds/`; commands
 `odds:backfill`, `odds:incremental`, `odds:report`, `odds:baseline-nflverse`.
 
+**Copying a season between databases (`restore.ts`).** A season already
+fetched into one database is copied to another without spending provider
+credits:
+
+- `server/scripts/odds-dump.sh <source-url> <season> <dir>` writes one
+  gzipped NDJSON file per table (the season's games, fetch ledger, raw
+  rows, no-vig rows and consensus rows).
+- `npm run odds:restore -- dir=<dir> [dry=0]` loads them into the database
+  `DATABASE_URL` names.
+  - Rows map by column name through `jsonb_populate_recordset`.
+  - Existing rows are skipped (`ON CONFLICT DO NOTHING`), so a re-run
+    resumes.
+  - One transaction per table. `dry=1`, the default, rolls each back and
+    reports what it would insert.
+- Production is loaded only through the dispatch-only `odds-restore`
+  workflow, which reads the dump from a draft release asset. The 2025
+  season was copied this way on 2026-11-21.
+
 ### Tables (migration 0039)
 
 | Table                     | One row per                                       | Key                                                                                    | Notes                                                                                                                                                          |
