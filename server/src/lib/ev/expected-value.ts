@@ -7,6 +7,7 @@
 
 import type { DB } from "../../db/client.ts";
 import type { CostModel } from "./costs.ts";
+import { liquidityOf } from "../liquidity/ev-liquidity.ts";
 import { evaluate } from "./evaluate.ts";
 import { readEvInputs, type SignalLoader } from "./ev-inputs-read.ts";
 
@@ -32,5 +33,11 @@ export async function expectedValue(
   loadSignal?: SignalLoader,
 ) {
   const i = await readEvInputs(db, contractId, side, size, asOf, costs, loadSignal);
-  return i ? evaluate(i) : null;
+  if (!i) return null;
+  const r = evaluate(i);
+  // Task 017: every EV result carries its liquidity label and conservative capacity
+  return { ...r, capacity: liquidityOf(i, r) };
 }
+
+/** An EV result as `expectedValue` returns it: the evaluation plus Task 017's capacity. */
+export type EvWithCapacity = NonNullable<Awaited<ReturnType<typeof expectedValue>>>;

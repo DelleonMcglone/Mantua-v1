@@ -22,6 +22,7 @@
     "team-strength:validate": "tsx src/scripts/team-strength-validate.ts",
     "scorecard": "tsx src/scripts/scorecard.ts",
     "benchmark:venue": "tsx src/scripts/venue-benchmark.ts",
+    "liquidity:report": "tsx --env-file-if-exists=.env src/scripts/liquidity-report.ts",
     "odds:backfill": "tsx --env-file-if-exists=.env src/scripts/odds-backfill.ts",
     "odds:incremental": "tsx --env-file-if-exists=.env src/scripts/odds-incremental.ts",
     "odds:report": "tsx --env-file-if-exists=.env src/scripts/odds-report.ts",

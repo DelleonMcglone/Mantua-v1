@@ -17,6 +17,8 @@ import { notEvaluable } from "./gates.ts";
 import { bucketOf, type PriceRisk } from "../uncertainty/price.ts";
 import { evUncertainty } from "../uncertainty/ev-uncertainty.ts";
 import type { SourceName } from "../uncertainty/types.ts";
+import { liquidityLabel, type Reliability } from "../liquidity/label.ts";
+import { bookProfile } from "../liquidity/profile.ts";
 import { evLabel, type EvInterval } from "./label.ts";
 import { evLadder } from "./ladder.ts";
 import { lockupOf } from "./evaluate-extras.ts";
@@ -65,6 +67,10 @@ export interface EvInputs {
   priceRisk: PriceRisk | null;
   /** Task 015 sources switched off (the label-change report and the reruns only). */
   disabled?: ReadonlySet<SourceName>;
+  /** Task 017: the venue's measured depth reliability (unmeasured when absent). */
+  reliability?: Reliability;
+  /** Simulation draws (Task 017's capacity search uses fewer); default Task 015's. */
+  draws?: number;
 }
 
 export const LADDER_SIZES = [1, 10, 100, 1000] as const;
@@ -100,6 +106,20 @@ export function evaluate(i: EvInputs) {
     voidRefund: central.pVoid > 0 ? ("cost" as const) : null,
   };
   const book = makeBook(levels(i.book.bids), levels(i.book.asks));
+  const minOrder = spec.trading.minOrderSize;
+  const liquidity = liquidityLabel(
+    bookProfile(book),
+    { stale: false, reasons: [] },
+    minOrder.status === "known" ? minOrder.value : 1,
+    i.reliability ?? { fragileShare: null, refillShare: null },
+  );
+  if (liquidity.label === "not tradeable")
+    return {
+      ...head,
+      evaluable: false as const,
+      label: "not evaluable" as const,
+      reason: `not tradeable: ${liquidity.reasons.join(", ")}`,
+    };
   const main = evLadder(book, payIn, [i.size], central.expectedPayout)[0];
   if (!main.ev || main.averagePrice === null)
     return {
@@ -150,6 +170,7 @@ export function evaluate(i: EvInputs) {
     },
     ...(cost ? { costPerContract: cost.subtractPerContract } : {}),
     ...(i.disabled ? { disabled: i.disabled } : {}),
+    ...(i.draws ? { draws: i.draws } : {}),
   });
   if (!u)
     return {
@@ -199,6 +220,7 @@ export function evaluate(i: EvInputs) {
     },
     ladder: evLadder(book, payIn, LADDER_SIZES, payout.probability),
     ...lockupOf(i, main.ev),
+    liquidity,
     costs: cost ? { model: i.costs?.id ?? "", ...cost } : null,
     netEv: net,
     includes: [
