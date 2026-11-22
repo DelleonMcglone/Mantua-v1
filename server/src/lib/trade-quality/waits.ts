@@ -5,7 +5,7 @@
  *     call recorded as a `reassessment` linked to the wait. If kickoff has
  *     come first, an `expiry` row is recorded and nothing is assessed. The
  *     trigger is a time; awaited data that appears earlier is picked up by
- *     step 2, which records a changed call whenever it runs.
+ *     step 2, which records the changed call as a `reassessment` too.
  *  2. Every contract on the week's slate is assessed and its call recorded
  *     when it differs from the latest one recorded for it.
  *

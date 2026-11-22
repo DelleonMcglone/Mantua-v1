@@ -52,8 +52,9 @@ prices, sizes or reaches an order function.
 - **A wait whose trigger never arrives.** Kickoff comes first: an
   `expiry` row is recorded and nothing is assessed.
 - **Information arriving early.** Every recording run assesses the whole
-  slate and records any call that changed, so an early change is picked
-  up without waiting for the trigger time.
+  slate and records any call that changed. A wait that resolves before
+  its trigger is recorded as a reassessment linked to it, with the same
+  alert.
 - **A call that changes several times.** Each version is a new row linked
   to the one before. An unchanged call is not repeated.
 - **A slate with nothing actionable.** A normal result, stated plainly.
