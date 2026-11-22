@@ -1,0 +1,25 @@
+{
+  "note": "The owner's exposure settings (Task 024). Never edit a version in place: add a new version with a later validFrom. The position limits themselves are Task 018's (docs/sizing/risk-settings.json); these settings say when a limit warns, the optional weekly risk budget, and when concentration alerts. `weeklyRiskBudgetPct` is the share of capital that may be lost in a bad week (the loss at `badWeekPercentile` of the correlated simulation); null means no budget is set. A concentration threshold is the largest share of capital in open positions that may rest on one factor, signal, team or venue; null means no alert for that measure.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-11-23T00:00:00Z",
+      "setBy": "default (Task 024)",
+      "reason": "Initial settings from the Task 024 brief. No weekly risk budget is set: it is optional and the owner's to choose. No threshold for signal or venue, because one signal source and one venue are in use.",
+      "warnLevel": 0.8,
+      "weeklyRiskBudgetPct": null,
+      "badWeekPercentile": 0.05,
+      "concentration": {
+        "factor": 0.5,
+        "signal": null,
+        "team": 0.4,
+        "venue": null
+      },
+      "correlation": {
+        "minPairs": 200,
+        "shrinkGrid": [0, 0.25, 0.5, 0.75, 1],
+        "refit": "after each completed NFL week, on Tuesday, by `npm run correlation:fit`; a refit whose estimates differ is a new model version"
+      }
+    }
+  ]
+}

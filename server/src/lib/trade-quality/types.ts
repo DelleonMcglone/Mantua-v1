@@ -75,6 +75,13 @@ export interface Facts {
     average: number | null;
     /** Average fill plus fees and other costs (Task 016). */ effective: number | null;
   };
+  /** Task 024's pre-trade exposure check at the proposed size, when one was run. */
+  exposure?: {
+    breaches: string[];
+    warnings: string[];
+    overBudget: boolean;
+    correlationModel: number | string;
+  };
   sources: Record<string, string | number | null>;
 }
 

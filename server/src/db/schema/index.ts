@@ -32,3 +32,4 @@ export * from "./trade-calls.ts";
 export * from "./theses.ts";
 export * from "./portfolio-ledger.ts";
 export * from "./pnl-records.ts";
+export * from "./exposure-snapshots.ts";

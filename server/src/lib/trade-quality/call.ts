@@ -7,9 +7,10 @@
  *     Every failed item is given as a reason, not only the first.
  *  2. INVESTIGATE if net EV is positive but something needs a human look:
  *     an unreviewed spec change, a data-quality flag, a disagreement the
- *     rules name, a gap to the market beyond the threshold, or a trade
- *     that a likely scenario flips for a reason no scheduled information
- *     will settle. It lists exactly what to check.
+ *     rules name, a gap to the market beyond the threshold, a trade that
+ *     a likely scenario flips for a reason no scheduled information will
+ *     settle, or one that would breach an exposure limit or the weekly
+ *     risk budget (Task 024). It lists exactly what to check.
  *  3. WAIT if net EV is positive but scheduled information due before
  *     kickoff would flip the decision, or liquidity is usually much deeper
  *     later. It gives the trigger and what would follow.
@@ -59,6 +60,8 @@ export function assess(f: Facts, rules: RulesVersion): Assessment {
     if (item("contract").result !== "pass")
       toCheck.push(`the contract's rules (${item("contract").value})`);
     if (item("data").result !== "pass") toCheck.push(`the market data (${item("data").value})`);
+    if (item("portfolio_fit").result === "fail")
+      toCheck.push(`the portfolio fit (${item("portfolio_fit").value})`);
     if (item("disagreement").result === "warning")
       toCheck.push(`why Mantua and the market disagree (${item("disagreement").value})`);
     const gap =

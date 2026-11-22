@@ -17,6 +17,7 @@
  * Pure.
  */
 
+import { EXPOSURE_BINDING, scaleToFit, type ExposureFit } from "./exposure-fit.ts";
 import { capsFor, tightest } from "./caps.ts";
 import { kellyStake, probabilityOfLoss } from "./kelly.ts";
 import type { PortfolioState } from "./portfolio.ts";
@@ -71,12 +72,14 @@ function kellySize(
  * @param pf the portfolio at as_of
  * @param v the settings version in force at as_of
  * @param flatStakeUsd the backtest's flat-stake rule: dollars staked in place of the Kelly stake
+ * @param fit Task 024's pre-trade exposure check for a size; when given, a size that fails it is scaled down
  */
 export function sizeOne(
   o: Opportunity,
   pf: PortfolioState,
   v: SettingsVersion,
   flatStakeUsd?: number,
+  fit?: ExposureFit,
 ): SizeResult {
   const s = v.settings;
   const sources = { ...o.sources, settingsVersion: v.version };
@@ -135,6 +138,13 @@ export function sizeOne(
     binding = "reduced until net EV at the size is positive";
     q = size >= o.minOrder ? o.at(size) : null;
   }
+  // Task 024: scale down until no limit is breached and the correlated risk budget holds
+  const fitBound = fit !== undefined && q !== null && size >= o.minOrder && !fit(size);
+  if (fitBound) {
+    size = scaleToFit(size, o.minOrder, fit);
+    binding = EXPOSURE_BINDING;
+    q = size >= o.minOrder ? o.at(size) : null;
+  }
   const chainOf = (qq: Quote) => {
     const full = kellyStake(
       { p: pCons(qq), c: qq.price, pVoid: qq.pVoid, notRefunded: qq.notRefunded },
@@ -158,9 +168,11 @@ export function sizeOne(
     return {
       ...zero(
         why,
-        cap && cap.contracts < o.minOrder
-          ? `limited by ${cap.name} at ${String(cap.contracts)} contracts`
-          : why,
+        fitBound
+          ? EXPOSURE_BINDING
+          : cap && cap.contracts < o.minOrder
+            ? `limited by ${cap.name} at ${String(cap.contracts)} contracts`
+            : why,
       ),
       chain: chainOf(q0),
     };

@@ -1,0 +1,88 @@
+name: exposure-report
+
+# Task 024 — the daily exposure report: capital allocation against the
+# Task 018 limits, exposure by outcome, team, factor, signal, venue and
+# settlement source, concentration, and portfolio risk with and without
+# the correlation model. Paper and live are reported separately.
+#
+# Read-only by default: a dispatch reports paper accounts over a read-only
+# connection (default_transaction_read_only, as gate-audit does) and
+# writes nothing. Live account data is not read in that mode, because
+# every such read must be written to the audit log.
+#
+# Recording is the owner's switch. Only when the repo variable
+# EXPOSURE_RECORDING is 1 does a run read live accounts, write the audit
+# log and store snapshots in the insert-only `exposure_snapshots` table
+# (migration 0050): the daily one, and the pre-kickoff one of an NFL week
+# on the first run inside the 24 hours before its first kickoff (15:00 UTC
+# daily covers Thursday night, Thanksgiving and Saturday starts). The
+# operator's exposure alerts come from the latest snapshot.
+#
+# This reports and checks. No order is placed and nothing is rebalanced.
+on:
+  schedule:
+    - cron: "0 15 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: exposure-report
+  cancel-in-progress: false
+
+jobs:
+  calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RECORDING: ${{ vars.EXPOSURE_RECORDING }}
+      PRIVY_APP_ID: not-used-by-portfolio
+      PRIVY_APP_SECRET: not-used-by-portfolio
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$RECORDING" = "1" ]; then
+            echo "record=1" >> "$GITHUB_OUTPUT"; echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "::notice::EXPOSURE_RECORDING is not 1: nothing is recorded, and a scheduled run does nothing."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "record=0" >> "$GITHUB_OUTPUT"; echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Connection (read-only unless recording)
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+          RECORD: ${{ steps.gate.outputs.record }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$RECORD" = "1" ]; then
+            echo "DATABASE_URL=$RAW_URL" >> "$GITHUB_ENV"
+          else
+            ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+            echo "::add-mask::$ro"
+            echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        name: Exposure report
+        run: npm run exposure:report -w @mantua/server -- out=../exposure-report record=${{ steps.gate.outputs.record }}
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: exposure-report-${{ github.run_id }}
+          path: exposure-report
+          retention-days: 365

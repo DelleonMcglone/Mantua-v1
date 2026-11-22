@@ -1,0 +1,51 @@
+{
+  "note": "The versioned correlation model (Task 024): how game results move together, estimated from model errors out of sample (never a vault season), each estimate shrunk toward zero by walk-forward validation. Never edit a version: a refit that differs is appended. `rho` is the estimate in use.",
+  "versions": [
+    {
+      "version": 1,
+      "fittedAt": "2026-11-22T23:29:21.571Z",
+      "data": {
+        "source": "the market consensus before kickoff (the probability in production under D-163)",
+        "seasons": [2025],
+        "games": 284,
+        "from": "2025_01_ARI_NO",
+        "to": "2025_22_SEA_NE"
+      },
+      "estimates": {
+        "same_team": {
+          "pairs": 4723,
+          "raw": 0.026,
+          "lambda": 0,
+          "rho": 0,
+          "ci": {
+            "lo": -0.0047,
+            "hi": 0.0587
+          },
+          "small": false
+        },
+        "same_week": {
+          "pairs": 1935,
+          "raw": 0.0099,
+          "lambda": 0,
+          "rho": 0,
+          "ci": {
+            "lo": -0.0329,
+            "hi": 0.061
+          },
+          "small": false
+        },
+        "other": {
+          "pairs": 33528,
+          "raw": -0.0019,
+          "lambda": 0,
+          "rho": 0,
+          "ci": {
+            "lo": -0.0097,
+            "hi": 0.0039
+          },
+          "small": false
+        }
+      }
+    }
+  ]
+}

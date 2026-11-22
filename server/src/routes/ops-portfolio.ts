@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { audit } from "../lib/ledger/access.ts";
 import { getBalances, getPositions } from "../lib/ledger/read.ts";
+import { getExposure, getPortfolioRisk } from "../lib/exposure/get-exposure.ts";
+import { ALLOCATION_KEYS } from "../lib/exposure/types.ts";
 import type { AccountType } from "../lib/ledger/types.ts";
 import { getPnl } from "../lib/pnl/get-pnl.ts";
 import { GROUP_KEYS } from "../lib/pnl/group.ts";
@@ -17,6 +19,8 @@ import { requireCronSecret } from "../middleware/cron-auth.ts";
  *
  *   GET /api/ops/portfolio/balances?type=paper|live&as_of=<unix ms>
  *   GET /api/ops/portfolio/positions?type=paper|live&as_of=<unix ms>
+ *   GET /api/ops/portfolio/exposure?type=paper|live&as_of=<unix ms>&group_by=<key>
+ *   GET /api/ops/portfolio/risk?type=paper|live&as_of=<unix ms>&correlated=true|false
  *   GET /api/ops/portfolio/pnl?type=paper|live&period=day|nfl_week|season|all&group_by=<key>&as_of=<unix ms>&mark=exit|mid
  */
 export const opsPortfolioRouter = Router();
@@ -90,5 +94,32 @@ opsPortfolioRouter.get(
     );
     res.setHeader("Cache-Control", "no-store");
     res.json(body);
+  },
+);
+
+/** Task 024 — `get_exposure`. States paper or live, the as_of time and the correlation model version. */
+opsPortfolioRouter.get(
+  "/api/ops/portfolio/exposure",
+  requireCronSecret,
+  async (req: Request, res: Response) => {
+    const q = query(req, res);
+    if (!q) return;
+    const by = ALLOCATION_KEYS.find((k) => k === req.query["group_by"]) ?? null;
+    await audit(db, "operator", q.type, "read exposure", { asOf: q.asOf });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await getExposure(db, q.type, q.asOf, by));
+  },
+);
+
+/** Task 024 — `get_portfolio_risk`, with the correlation model or, for comparison, without. */
+opsPortfolioRouter.get(
+  "/api/ops/portfolio/risk",
+  requireCronSecret,
+  async (req: Request, res: Response) => {
+    const q = query(req, res);
+    if (!q) return;
+    await audit(db, "operator", q.type, "read portfolio risk", { asOf: q.asOf });
+    res.setHeader("Cache-Control", "no-store");
+    res.json(await getPortfolioRisk(db, q.type, q.asOf, req.query["correlated"] !== "false"));
   },
 );
