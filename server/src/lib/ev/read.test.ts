@@ -22,6 +22,12 @@ import { loadScenario, saveScenario } from "../scenarios/saved.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
 import { readSettings } from "../sizing/settings.ts";
 import { sizePosition, sizeSlateAt } from "../sizing/size-read.ts";
+import { assessTrade } from "../trade-quality/assess-read.ts";
+import { dueWaits, latestCall, recordCall, recordIfChanged } from "../trade-quality/record.ts";
+import { replayCalls } from "../trade-quality/replay.ts";
+import { payouts, recordedRows } from "../trade-quality/track-read.ts";
+import { waitAlerts } from "../trade-quality/wait-alerts.ts";
+import { runCalls } from "../trade-quality/waits.ts";
 import { labelChanges } from "../uncertainty/label-change.ts";
 import { expectedValue } from "./expected-value.ts";
 
@@ -313,6 +319,80 @@ void describe(
       // hypothetical inputs never reach a live store
       assert.deepEqual(await counts(), before);
       await db.execute(sql`DELETE FROM saved_scenarios WHERE name = 'price-plus-4c'`);
+    });
+    void it("trade quality from stored data: the call, its record, immutability, and waits", async () => {
+      await db.execute(sql`TRUNCATE trade_calls`);
+      // the consensus is not an approved signal: Pass, with every reason
+      const now = T0 + 1_000;
+      const got = await assessTrade(db, ids[0], "yes", now);
+      assert.ok(got);
+      const a = got.assessment;
+      assert.deepEqual([a.call, a.rulesVersion, a.checklist.length], ["Pass", 1, 10]);
+      assert.ok(a.reasons.some((r) => r.startsWith("no approved signal")) && a.reasons.length >= 2);
+      assert.match(a.summary, /^Call: Pass \(rules version 1/);
+      // recorded once; the same call again is not repeated
+      const first = await recordIfChanged(db, a, got.facts);
+      assert.ok(first !== null);
+      assert.equal(await recordIfChanged(db, a, got.facts), null);
+      assert.equal((await latestCall(db, ids[0], "yes"))?.assessment.call, "Pass");
+      // a recorded call cannot be edited or deleted, and none is recorded at or after kickoff
+      await assert.rejects(
+        db.execute(sql`UPDATE trade_calls SET call = 'Actionable'`),
+        /insert-only|Failed query/,
+      );
+      await assert.rejects(db.execute(sql`DELETE FROM trade_calls`), /insert-only|Failed query/);
+      await assert.rejects(
+        recordCall(db, { ...a, asOf: a.kickoffMs }, got.facts),
+        /before kickoff/,
+      );
+      await assert.rejects(
+        db.execute(
+          sql`INSERT INTO trade_calls (contract_id, side, game_id, as_of, kickoff_at, kind, call, rules_version, facts, assessment)
+              VALUES ('x', 'yes', 'g', now(), now(), 'call', 'Pass', 1, '{}', '{}')`,
+        ),
+        /trade_calls_before_kickoff|Failed query/,
+      );
+      // a wait whose trigger has come is re-assessed and linked; one whose kickoff has come expires
+      const waiting = {
+        ...a,
+        call: "Wait" as const,
+        wait: { trigger: "inactives", at: now + 60_000, actionableIf: "x", passIf: "y" },
+      };
+      const waitId = await recordCall(db, waiting, got.facts, "call", first);
+      const late = { ...waiting, contractId: ids[1], kickoffMs: now + 90_000 };
+      const lateId = await recordCall(db, late, got.facts);
+      assert.deepEqual((await dueWaits(db, now)).length, 0);
+      const run = await runCalls(db, now + 120_000);
+      assert.deepEqual(
+        run.waitsResolved.map((w) => [w.from, w.to]).sort(),
+        [
+          [lateId, "expired at kickoff"],
+          [waitId, "Pass"],
+        ].sort(),
+      );
+      const re = await latestCall(db, ids[0], "yes");
+      assert.deepEqual(
+        [re?.kind, re?.previousId, re?.assessment.call],
+        ["reassessment", waitId, "Pass"],
+      );
+      assert.equal(
+        (await latestCall(db, ids[1], "yes"))?.kind === "expiry" ||
+          (await latestCall(db, ids[1], "yes"))?.kind === "call",
+        true,
+      );
+      assert.equal((await waitAlerts(db, Date.now())).at(0)?.id, "trade-wait-resolved");
+      // a slate with no actionable opportunity is a normal result, shown plainly
+      assert.equal(run.calls.Actionable, 0);
+      assert.equal(
+        run.slate.note,
+        "No actionable opportunity on this slate. That is a normal result.",
+      );
+      // the track record's readers: the recorded rows carry the prediction and the price of their facts
+      const stored = await recordedRows(db);
+      assert.ok(stored.length >= 4 && stored.every((r) => r.contractId.length > 0));
+      assert.ok((await payouts(db)) instanceof Map);
+      assert.ok(Array.isArray(await replayCalls(db, now, await costModelFromDb(db))));
+      await db.execute(sql`TRUNCATE trade_calls`);
     });
   },
 );

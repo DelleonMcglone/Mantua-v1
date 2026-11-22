@@ -2498,6 +2498,127 @@ stored.
 `scenario:report` and the read-only `scenario-report` workflow run it.
 First run: `docs/benchmarks/scenarios-019-2026-11-22/`.
 
+## Trade quality (task 020)
+
+One call per opportunity: Actionable, Investigate, Wait or Pass. Code is
+in `server/src/lib/trade-quality/`. It computes no probability, EV, cost,
+size or scenario; a test fails if a file there prices, sizes or reaches
+an order function. No order is placed or prepared. "Actionable" means
+ready for a trade preview.
+
+### Facts (`facts-read.ts`, `assess-read.ts`)
+
+`assess_trade(contract_id, side, as_of)` builds Task 019's scenario
+context and standard table, which already run Tasks 013–018 on the live
+inputs. The facts are read from those outputs: the signal and its
+evidence flag, the spec, staleness and book flags, the liquidity label,
+net EV with its interval, the recommended size, the robustness label and
+flips, scheduled news times, and the venue's usual liquidity by time
+before kickoff.
+
+### Checklist (`checklist.ts`, `checklist-context.ts`)
+
+Each item returns pass, fail or warning with a plain value and its
+source.
+
+| #   | Item                | Passes when                                                                                | Source        |
+| --- | ------------------- | ------------------------------------------------------------------------------------------ | ------------- |
+| 1   | Reliability         | An approved signal is in use and its evidence flag is true                                 | 011, 008      |
+| 2   | Contract            | Spec complete; an unreviewed rule change is a warning                                      | 013           |
+| 3   | Data                | Not stale; a data-quality flag is a warning                                                | 012           |
+| 4   | Executable price    | Liquidity deep or adequate, and the size fills at the quoted prices                        | 017, 012      |
+| 5   | Net EV              | Label "positive" after costs, whole interval above zero, per dollar at the owner's minimum | 014, 015, 016 |
+| 6   | Size                | A size at or above the minimum order                                                       | 018           |
+| 7   | Robustness          | Robust; mixed or fragile is a warning                                                      | 019           |
+| 8   | Disagreement        | Not a category the rules name (information timing, unexplained)                            | 009           |
+| 9   | Pending information | Nothing due before kickoff would flip the decision                                         | 015, 019      |
+| 10  | Portfolio fit       | Within exposure limits; at a limit is a warning                                            | 018           |
+
+### Call rules and precedence (`call.ts`, `outcomes.ts`)
+
+Applied in this order. The first that applies is the call.
+
+1. **Pass** if a blocking item fails: reliability, executable price, net
+   EV or size. Every failed item is given as a reason.
+2. **Investigate** if net EV is positive but a person needs to look: an
+   unreviewed spec change, a data-quality flag, a named disagreement, a
+   gap to the market beyond the threshold, or a fragile trade that no
+   scheduled information will settle. It lists what to check.
+3. **Wait** if scheduled information due before kickoff would flip the
+   decision, or liquidity is usually much deeper in a later window.
+4. **Actionable** only if nothing above applies and every remaining
+   warning is one the rules list as non-blocking. It gives the size, net
+   EV, robustness and the conditions that end it, including the average
+   fill price above which net EV is no longer positive.
+
+### Rules as versioned settings (`rules.ts`)
+
+`docs/trade-quality/call-rules.json` holds every version: the gap
+threshold (10 points), the liquidity ratio for waiting (2×), the
+disagreement categories to investigate and the non-blocking warnings. An
+assessment uses the version in force at as_of and records its number. A
+change is a new version approved by the owner. Nothing changes a rule
+automatically.
+
+### Wait triggers (`outcomes.ts`, `waits.ts`)
+
+- **Information.** The trigger is the scheduled time of the information
+  that would flip the decision (Task 017's news times, such as inactives
+  90 minutes before kickoff).
+- **Liquidity.** The trigger is the opening of the time-before-kickoff
+  window in which depth within 2¢ is usually at least 2× today's.
+- **Re-evaluation.** A recording run re-assesses each wait whose trigger
+  has come and records the new call as a `reassessment` linked to the
+  wait. If kickoff came first it records an `expiry`. The run then
+  assesses the whole slate and records any call that changed, so
+  information that arrives early is picked up.
+- **Alert.** `trade-wait-resolved` (info) on `/api/ops/alerts` when a
+  wait became Actionable or Pass, or expired, in the last day.
+
+### Record (`record.ts`, migration 0046)
+
+`trade_calls` holds each call with its facts, checklist, rules version
+and summary. A database trigger refuses UPDATE and DELETE. The code and
+a database check both refuse a call dated at or after kickoff; an
+`expiry` row is the only record made after it. A call is recorded when it differs from the latest
+one for the contract and side.
+
+### Summary (`summary.ts`, `render.ts`)
+
+Templated from the assessment's own fields: the call, the rules version,
+the count of failed and warned checks, then the reasons, what to check,
+the trigger or the size and its conditions. It never tells the reader to
+trade. The slate view groups calls by type: actionable by the low end of
+net EV per dollar, waits by trigger time, passes by reason.
+
+### Track record (`track.ts`, `track-read.ts`, `replay.ts`)
+
+The result of a call = what the contract paid − the net effective price
+at the call (Task 016's costs included), per contract.
+
+- **Actionable against Pass.** The call standing at kickoff, scored at
+  its own price. Mean and seeded bootstrap 95% interval for each.
+- **Wait.** The result at the trigger's price less the result at the
+  original price, for waits re-assessed at their trigger.
+- **Investigate.** The share later Actionable and later Pass, and each
+  group's mean result.
+- **Calibration of Actionable.** Realized ÷ predicted net EV, with an
+  interval.
+- **Proposals.** With at least 30 settled calls on each side, an
+  Actionable interval that overlaps Pass's, or a wait gain at or below
+  zero, is reported with a proposed rules review for the owner.
+- **Out of sample.** Recorded calls are reported apart from the replay.
+  The replay assesses each settled contract at kickoff − 24 h and
+  kickoff − 1 h from the books stored then, under today's rules
+  (`docs/trade-quality/replay-config.json`, seed 20261122). It never
+  reads the vault.
+- Closing line value is not measured: no closing price is stored with a
+  call.
+
+`trade:calls` and the `trade-calls` workflow run it. A dispatch is
+read-only. Recording runs only when the owner sets the repo variable
+`TRADE_CALLS_RECORDING` to `1`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of

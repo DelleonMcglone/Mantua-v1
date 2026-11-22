@@ -25,6 +25,7 @@
     "liquidity:report": "tsx --env-file-if-exists=.env src/scripts/liquidity-report.ts",
     "scenario:report": "tsx --env-file-if-exists=.env src/scripts/scenario-report.ts",
     "sizing:report": "tsx --env-file-if-exists=.env src/scripts/sizing-report.ts",
+    "trade:calls": "tsx --env-file-if-exists=.env src/scripts/trade-calls.ts",
     "odds:backfill": "tsx --env-file-if-exists=.env src/scripts/odds-backfill.ts",
     "odds:incremental": "tsx --env-file-if-exists=.env src/scripts/odds-incremental.ts",
     "odds:report": "tsx --env-file-if-exists=.env src/scripts/odds-report.ts",

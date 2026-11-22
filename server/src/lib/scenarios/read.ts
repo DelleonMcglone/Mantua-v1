@@ -38,6 +38,7 @@ const WEEK = 7 * 86_400_000;
  * @param contractId the YES contract
  * @param asOf unix ms
  * @param costs Task 016's cost model
+ * @param side yes (default), or no: the other outcome token of the market
  * @returns the context, or null when the contract or its game is unknown
  */
 export async function scenarioContext(
@@ -45,8 +46,9 @@ export async function scenarioContext(
   contractId: string,
   asOf: number,
   costs: CostModel,
+  side: "yes" | "no" = "yes",
 ): Promise<ScenarioContext | null> {
-  const inputs = await readEvInputs(db, contractId, "yes", 1, asOf, costs);
+  const inputs = await readEvInputs(db, contractId, side, 1, asOf, costs);
   if (!inputs) return null;
   const venue = inputs.spec?.spec.identity.venue ?? "polymarket";
   const next = (await versionsOf(db, venue))

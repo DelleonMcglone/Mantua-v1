@@ -323,6 +323,13 @@
       "when": 1794800000000,
       "tag": "0045_saved_scenarios",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794900000000,
+      "tag": "0046_trade_calls",
+      "breakpoints": true
     }
   ]
 }
