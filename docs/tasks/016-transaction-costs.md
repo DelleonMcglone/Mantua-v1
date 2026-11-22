@@ -71,15 +71,33 @@ only one venue is priced.
 
 ## Checklist
 
-- [ ] Sourced, versioned fee schedule; formula with rounding; as_of lookup.
-- [ ] `estimate_costs`: spread, impact, fees, delay, other; per-account
+- [x] Sourced, versioned fee schedule; formula with rounding; as_of lookup.
+- [x] `estimate_costs`: spread, impact, fees, delay, other; per-account
       costs apart; maker and exit paths.
-- [ ] Net EV in Task 014, costs in the Task 015 interval, labels on net
+- [x] Net EV in Task 014, costs in the Task 015 interval, labels on net
       EV, includes and excludes listed.
-- [ ] No-double-counting tests.
-- [ ] Hurdle table and chart, per-result note, cross-venue comparison.
-- [ ] Schedule re-fetch, new version on change, diff and alert.
-- [ ] Cost accuracy on stored books; real-fill comparison setup.
-- [ ] EV backtest with costs.
-- [ ] `docs/architecture.md`, `docs/venues/polymarket-fees.md`; lint,
+- [x] No-double-counting tests.
+- [x] Hurdle table and chart, per-result note, cross-venue comparison.
+- [x] Schedule re-fetch, new version on change, diff and alert.
+- [x] Cost accuracy on stored books; real-fill comparison setup.
+- [x] EV backtest with costs.
+- [x] `docs/architecture.md`, `docs/venues/polymarket-fees.md`; lint,
       typecheck and tests clean.
+
+## Results (2026-11-22)
+
+- **Schedule:** two dated versions for Polymarket, every number cited
+  (`docs/venues/polymarket-fees.md`). Sports taker rate 0.05; makers pay
+  nothing.
+- **Hurdle:** the fee alone needs up to 1.25 points of edge at 50¢.
+- **Not measured yet:** delay and cost accuracy need stored books, which
+  only production has (`costs-report` workflow). The backtest has no
+  settled contracts, so both "positive" counts are zero.
+- **Left as stated limits:**
+  - partial fills are fixed at the book at as_of; depth changing before
+    the fill is not modelled (Task 017 measures displayed-depth
+    reliability);
+  - real-fill records have no storage yet: the comparison functions are
+    ready, and the paper-trading task supplies the fills;
+  - only Polymarket is priced, so the cross-venue comparison has nothing
+    to compare.

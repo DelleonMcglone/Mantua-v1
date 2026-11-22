@@ -19,6 +19,14 @@ void describe("biasReport (Task 014 EV bias backtest)", () => {
       [0, null, null, "no settled contract with a stored book at a decision time yet"],
     );
     assert.equal(r.basis, "before fees and execution costs");
+    assert.equal(
+      biasReport([], BACKTEST_CONFIG, "after fees and execution costs").basis,
+      "after fees and execution costs",
+    );
+    assert.equal(
+      biasReport([e(0.08, -0.5, "positive"), e(0.01, 0.1)], BACKTEST_CONFIG).positive,
+      1,
+    );
   });
   void it("realized ÷ predicted as a ratio of sums, and the mean difference, hand-computed", () => {
     const r = biasReport([e(0.1, 0.2), e(0.1, -0.1), e(0.2, 0.3)], BACKTEST_CONFIG);

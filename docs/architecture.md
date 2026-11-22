@@ -2134,9 +2134,10 @@ it includes. Analysis, not a recommendation. Code is in
 - **Signature:** `expected_value(…, costs = null)`.
 - **Without a cost model:** every output's `excludes` says "before fees
   and execution costs".
-- **With one:** a `CostModel` (`estimate({ venue, contractId, side, fills,
-asOf })` returning a total with its items) adds `costs` and `netEv`, and
-  the exclusion is lifted.
+- **With Task 016's model** (`costModelFromDb`): the output adds the costs
+  object and `netEv` (per contract, total, interval, hurdle note), and the
+  label is on net EV. `includes` and `excludes` list each cost component.
+  If costs cannot be estimated, the EV is not evaluable.
 
 ### Slate and backtest
 
@@ -2152,6 +2153,73 @@ asOf })` returning a total with its items) adds `costs` and `netEv`, and
     realized − predicted, each with a seeded bootstrap CI (seed 20261121,
     2,000 resamples).
   - Results are overall, by EV bucket and by label, before costs.
+
+## Transaction costs (task 016)
+
+Every cost of entering a position, per venue, in a versioned form. Code is
+in `server/src/lib/costs/`.
+
+### One decomposition (`types.ts`, `estimate.ts`)
+
+    total execution cost = (average fill − mid) + fees + delay + other
+                         =  spread + impact      + fees + delay + other
+
+- **Spread** = best price − mid. **Impact** = average fill − best price.
+  Both come from Task 012's book walk and are already inside the fill
+  price Task 014's EV pays. Each component carries `inFillPrice`.
+- **Net EV** subtracts only fees, delay and other. Tests prove the
+  identity on hand-computed books.
+- **Fees** (`fees.ts`): the schedule's formula per fill, with its
+  rounding. Rates never live in code.
+- **Delay:** the measured mean adverse move of the best ask over the fill
+  horizon (Task 015's price history), with its 80% range. A favourable
+  drift is not credited. Its spread enters the interval through Task
+  015's price source, once.
+- **Other:** the schedule's per-trade costs. Per-account costs (deposit,
+  withdrawal, conversion) are listed apart and never spread over trades.
+- **Maker path** (`paths.ts`, `fill-prob.ts`): no fee, and a separate,
+  approximate estimate of the cost of not getting filled.
+- **Exit path:** the closing sale's spread, impact and fee on the book at
+  as_of. Informational: EV holds to settlement.
+
+### Fee schedules (`schedule.ts`, `monitor.ts`, `store.ts`)
+
+- **Reviewed versions** are data files, `docs/venues/fee-schedules/`,
+  each with sources, retrieval time and valid-from date. See
+  `docs/venues/polymarket-fees.md`.
+- **as_of:** `scheduleAt` returns the version in force then, never a later
+  one. Before the first recorded version there is no estimate.
+- **Refused, not guessed:** an unknown fee type, or an exponent other
+  than 1.
+- **Re-fetch:** at each feed discovery, the followed markets' published
+  fee parameters are compared with the version in force. A difference
+  stores a new version (`fee_schedule_versions`, migration 0044) from that
+  moment with its diff. It is used at once, flagged `detected`, and the
+  `fee-schedule-changed` alert stays up until it is acknowledged.
+
+### Hurdle (`hurdle.ts`, `ev/net.ts`)
+
+- **Table:** per venue, price level (every 5¢) and size, the edge over the
+  fill price needed for net EV > 0: (fees + delay + other) per contract.
+- **Per result:** the edge over the mid needed at that size, with the
+  book's spread and impact added, beside the estimate and its interval.
+- **Across venues** (`compare.ts`): for one Task 013 equivalence class,
+  the lowest all-in price per contract. One priced venue is said to be no
+  comparison; D-164 approves Polymarket only.
+
+### Accuracy (`accuracy.ts`, `fills.ts`)
+
+- **Stored books:** predicted cost over the mid at the decision against
+  the same order on the first stored book one fill horizon later, split
+  into delay and impact errors, by venue, liquidity level and size.
+  `costs:report` and the read-only `costs-report` workflow run it.
+- **Real fills:** `compareFill` and `fillBias` are ready for the paper
+  trading and execution tasks. The alert fires when actual costs exceed
+  predictions by more than 0.005 per contract on average over 30 fills.
+- **Backtest:** `ev:backtest` runs before and after costs and reports how
+  many "positive" results remain.
+
+First run: `docs/benchmarks/costs-016-2026-11-22/`.
 
 ## Uncertainty (task 015)
 

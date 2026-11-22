@@ -1,0 +1,44 @@
+name: costs-report
+
+# Task 016 — the costs report against production, read-only
+# (default_transaction_read_only on the connection, as gate-audit does).
+# Dispatch-only. Uploads the fee schedule in force, the hurdle table and
+# chart, and the cost-accuracy check on stored books.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRIVY_APP_ID: not-used-by-costs
+      PRIVY_APP_SECRET: not-used-by-costs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Costs report (read-only)
+        run: npm run costs:report -w @mantua/server -- out=../costs-report
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: costs-report-${{ github.run_id }}
+          path: costs-report
+          retention-days: 365

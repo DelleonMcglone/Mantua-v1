@@ -42,15 +42,16 @@ export async function bookProbsAt(
   return rows.map((r) => Number(r.p)).filter((p) => p > 0 && p < 1);
 }
 
-const cache = new Map<string, PriceRisk | null>();
+const cache = new Map<string, TopRow[][]>();
 
 /**
+ * Every contract's stored top-of-book changes on the venue over the
+ * lookback before as_of, quarantined rows excluded.
  * @param db the Drizzle client
  * @param venue the venue
  * @param asOf unix ms
- * @returns the measured price risk by bucket, or null without stored history
  */
-export async function priceRiskAt(db: DB, venue: string, asOf: number): Promise<PriceRisk | null> {
+export async function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
   // one read per venue and minute: a slate evaluates many contracts at one as_of
   const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
   const hit = cache.get(key);
@@ -82,8 +83,19 @@ export async function priceRiskAt(db: DB, venue: string, asOf: number): Promise<
     });
     by.set(r.c, list);
   }
-  const out = rows.length ? priceRisk([...by.values()]) : null;
+  const out = [...by.values()];
   if (cache.size > 256) cache.clear();
   cache.set(key, out);
   return out;
+}
+
+/**
+ * @param db the Drizzle client
+ * @param venue the venue
+ * @param asOf unix ms
+ * @returns the measured price risk by bucket, or null without stored history
+ */
+export async function priceRiskAt(db: DB, venue: string, asOf: number): Promise<PriceRisk | null> {
+  const series = await topSeriesAt(db, venue, asOf);
+  return series.length ? priceRisk(series) : null;
 }

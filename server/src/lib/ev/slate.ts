@@ -11,6 +11,7 @@ import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { venueContractMappings, venueContracts } from "../../db/schema/venue-data-contracts.ts";
+import type { CostModel } from "./costs.ts";
 import type { EvResult } from "./evaluate.ts";
 import { expectedValue, type SignalLoader } from "./expected-value.ts";
 
@@ -21,7 +22,8 @@ const WEEK = 7 * 86_400_000;
  * @param rs results
  */
 export function sortSlate(rs: readonly EvResult[]): EvResult[] {
-  const low = (r: EvResult) => (r.evaluable ? r.ev.interval.low : -Infinity);
+  // with costs, the low bound is net EV's
+  const low = (r: EvResult) => (r.evaluable ? (r.netEv ?? r.ev).interval.low : -Infinity);
   return [...rs].sort((a, b) => low(b) - low(a));
 }
 
@@ -78,17 +80,19 @@ export async function slateScope(
  * @param asOf unix ms
  * @param size contracts per evaluation
  * @param loadSignal an approved signal's loader, or none
+ * @param costs Task 016's cost model (net EV), or null (before costs)
  */
 export async function evSlate(
   db: DB,
   asOf: number,
   size = 100,
   loadSignal?: SignalLoader,
+  costs: CostModel | null = null,
 ): Promise<EvResult[]> {
   const { contractIds } = await slateScope(db, asOf);
   const out: EvResult[] = [];
   for (const id of contractIds) {
-    const r = await expectedValue(db, id, "yes", size, asOf, null, loadSignal);
+    const r = await expectedValue(db, id, "yes", size, asOf, costs, loadSignal);
     if (r) out.push(r);
   }
   return sortSlate(out);
