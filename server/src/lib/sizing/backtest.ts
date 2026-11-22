@@ -21,7 +21,7 @@ import { seededRandom } from "../calibration/random.ts";
 import { paperPortfolio } from "./portfolio.ts";
 import type { SettingsVersion } from "./settings.ts";
 import { sizeSlate } from "./slate.ts";
-import type { Opportunity } from "./types.ts";
+import type { Opportunity, Quote } from "./types.ts";
 
 export const KELLY_FRACTIONS = [0.1, 0.25, 0.5] as const;
 export const FLAT_STAKE_PCT = 0.01;
@@ -46,6 +46,22 @@ export const RULES: Rule[] = [
 ];
 
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
+
+/**
+ * What a position made once its contract settled: each contract pays its
+ * payout less the net effective price; a void refunds the price and keeps
+ * the fees. Task 019's contract scenarios use the same function.
+ * @param q the quote the position was bought at
+ * @param contracts the position's size
+ * @param payout what one contract paid (1, 0 or 0.5); ignored on a void
+ * @param voided whether the contract voided
+ */
+export const settlePnl = (
+  q: Pick<Quote, "price" | "notRefunded">,
+  contracts: number,
+  payout: number,
+  voided: boolean,
+): number => Math.round((voided ? -q.notRefunded : payout - q.price) * contracts * 100) / 100;
 
 /** One rule over the items: the slate returns (as shares of capital then held) and the bet outcomes. */
 function play(items: readonly BacktestItem[], base: SettingsVersion, rule: Rule, capital0: number) {
@@ -76,9 +92,9 @@ function play(items: readonly BacktestItem[], base: SettingsVersion, rule: Rule,
       const it = mine.find((i) => i.opp.contractId === s.contractId && i.opp.side === s.side);
       const q = it?.opp.at(s.contracts);
       if (!it || !q) continue;
-      const one = it.voided ? -q.notRefunded : it.payout - q.price;
-      pnl += one * s.contracts;
-      bets.push(one * s.contracts);
+      const won = settlePnl(q, s.contracts, it.payout, it.voided);
+      pnl += won;
+      bets.push(won);
       if (!/^(sized by fractional Kelly|flat stake)/.test(s.bindingLimit)) capped += 1;
     }
     if (sized.length > 0)
