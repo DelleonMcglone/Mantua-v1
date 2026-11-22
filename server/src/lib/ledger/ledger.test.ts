@@ -232,10 +232,18 @@ void describe("balances from the ledger (Task 022)", () => {
     );
   });
   void it("settings are versioned data: nothing is treated as a dollar by default", () => {
-    const v = portfolioSettingsAt(readPortfolioSettings(), END);
+    const all = readPortfolioSettings();
+    const first = portfolioSettingsAt(all, Date.parse("2026-11-22T12:00:00Z"));
     assert.deepEqual(
-      [v?.version, v?.treatAsUsd, v?.tolerances],
-      [1, [], { cash: 0.01, quantity: 0.0001 }],
+      [first?.version, first?.treatAsUsd, first?.tolerances, first?.lotMethod],
+      [1, [], { cash: 0.01, quantity: 0.0001 }, undefined],
     );
+    // a later version takes over from its own date; the lot method (Task 023) defaults to FIFO
+    const v = portfolioSettingsAt(all, END);
+    assert.deepEqual(
+      [v?.treatAsUsd, v?.tolerances, v?.lotMethod],
+      [[], { cash: 0.01, quantity: 0.0001 }, "fifo"],
+    );
+    assert.ok((v?.version ?? 0) >= 2);
   });
 });
