@@ -60,7 +60,7 @@ export const facts = (over: Partial<Facts> = {}): Facts => ({
   },
   pending: [],
   gap: { payoutProbability: 0.56, marketMid: 0.5 },
-  price: { average: 0.5 },
+  price: { average: 0.5, effective: 0.512 },
   sources: { specVersion: 3, settingsVersion: 2, costModel: "costs-016/1" },
   ...over,
 });

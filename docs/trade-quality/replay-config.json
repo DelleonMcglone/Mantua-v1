@@ -1,0 +1,8 @@
+{
+  "note": "The saved configuration of the trade quality track-record replay (Task 020). Every settled contract is assessed again at each decision time with only what was stored then (the Task 012 books; never the vault). The settings and rules applied are the versions in force when the replay runs, because none existed before 2026-11-22. A replay is reported apart from the recorded calls and never pooled with them.",
+  "seed": 20261122,
+  "resamples": 2000,
+  "side": "yes",
+  "size": "the size Task 018 recommends on paper capital; the minimum order when it recommends none",
+  "decisions": ["kickoff − 24 h", "kickoff − 1 h"]
+}

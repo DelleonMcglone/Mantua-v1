@@ -22,6 +22,7 @@
  */
 
 import { checklist } from "./checklist.ts";
+import { actionableOf, flippingInfo, waitOf } from "./outcomes.ts";
 import type { RulesVersion } from "./rules.ts";
 import { summarize } from "./summary.ts";
 import {
@@ -34,14 +35,6 @@ import {
 } from "./types.ts";
 
 const BLOCKING: readonly ItemId[] = ["reliability", "executable_price", "net_ev", "size"];
-const HOUR = 3_600_000;
-/** When a time-before-kickoff window (Task 017) opens, as hours before kickoff. */
-const WINDOW_OPENS: Readonly<Record<string, number>> = {
-  "final hour": 1,
-  "1–6 h": 6,
-  "6–24 h": 24,
-  "1–3 days": 72,
-};
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 const iso = (t: number): string => new Date(t).toISOString();
 
@@ -76,64 +69,20 @@ export function assess(f: Facts, rules: RulesVersion): Assessment {
       toCheck.push(
         `the gap to the market: ${(gap * 100).toFixed(1)} points, above the ${(t.maxGapToMarket * 100).toFixed(0)}-point threshold`,
       );
-    const info = f.pending
-      .filter((p) => p.wouldFlip && p.at > f.asOf && p.at < f.kickoffMs)
-      .sort((a, b) => a.at - b.at)
-      .at(0);
+    const info = flippingInfo(f);
     if (f.robustness.label === "fragile" && !info)
       toCheck.push(`a likely scenario flips it: ${f.robustness.why}`);
-    const opens = f.liquidity.bestWindow
-      ? f.kickoffMs - (WINDOW_OPENS[f.liquidity.bestWindow] ?? 0) * HOUR
-      : null;
-    const deeperLater =
-      opens !== null &&
-      opens > f.asOf &&
-      f.liquidity.depthNow !== null &&
-      f.liquidity.depthUsuallyLater !== null &&
-      f.liquidity.depthUsuallyLater >= t.betterLiquidityLaterRatio * f.liquidity.depthNow;
     const otherWarnings = items.filter(
       (i) => i.result === "warning" && !t.nonBlockingWarnings.includes(i.id),
     );
     if (toCheck.length > 0) call = "Investigate";
-    else if (info) {
-      call = "Wait";
-      wait = {
-        trigger: info.what,
-        at: info.at,
-        actionableIf:
-          "the awaited information leaves net EV positive after costs and the checklist clear",
-        passIf: "it turns net EV not positive, or kickoff comes first",
-      };
-    } else if (deeperLater) {
-      call = "Wait";
-      wait = {
-        trigger: `liquidity is usually deeper in the ${f.liquidity.bestWindow ?? ""} window`,
-        at: opens,
-        actionableIf: "net EV is still positive after costs at the deeper book",
-        passIf: "the price has moved so that net EV is not positive, or kickoff comes first",
-      };
-    } else if (otherWarnings.length > 0) {
+    else if ((wait = waitOf(f, t)) !== null) call = "Wait";
+    else if (otherWarnings.length > 0) {
       call = "Investigate";
       toCheck.push(...otherWarnings.map((i) => i.value));
     } else {
       call = "Actionable";
-      const stop =
-        f.price.average !== null && f.robustness.breakEvenPriceMoveCents !== null
-          ? r4(f.price.average + f.robustness.breakEvenPriceMoveCents / 100)
-          : null;
-      actionable = {
-        contracts: f.size.contracts,
-        dollars: f.size.dollars,
-        netEvPerContract: f.ev.netEvPerContract ?? 0,
-        netEvInterval: f.ev.interval ?? [0, 0],
-        robustness: f.robustness.label,
-        invalidatedIf: [
-          ...(stop === null ? [] : [`the average fill price rises above ${String(stop)}`]),
-          "the EV label is no longer positive after costs",
-          "the market halts or its data goes stale",
-          "the contract's rules change",
-        ],
-      };
+      actionable = actionableOf(f);
     }
   }
   const low = f.ev.interval?.[0] ?? null;

@@ -16,6 +16,7 @@
  * 10 portfolio     within exposure and concentration limits (018)
  */
 
+import { contextItems } from "./checklist-context.ts";
 import type { RulesVersion } from "./rules.ts";
 import type { ChecklistItem, Facts, ItemId, ItemResult } from "./types.ts";
 
@@ -100,56 +101,6 @@ export function checklist(f: Facts, rules: RulesVersion): ChecklistItem[] {
       : `no size: ${f.size.reason ?? "zero"}`,
     "Task 018",
   );
-  const flip = f.robustness.flips.at(0);
-  add(
-    "robustness",
-    f.robustness.label === "robust"
-      ? "pass"
-      : f.robustness.label === "not applicable"
-        ? "fail"
-        : "warning",
-    `${f.robustness.label}: ${f.robustness.why}${flip && f.robustness.label !== "robust" ? ` (first flip: ${flip.scenario})` : ""}`,
-    "Task 019",
-  );
-  add(
-    "disagreement",
-    f.disagreement && t.investigateDisagreements.includes(f.disagreement.category)
-      ? "warning"
-      : "pass",
-    f.disagreement
-      ? `${f.disagreement.category}: ${f.disagreement.note}`
-      : "no model disagreement to classify",
-    "Task 009",
-  );
-  const flipping = f.pending.filter((p) => p.wouldFlip);
-  add(
-    "pending_information",
-    flipping.length > 0 ? "warning" : "pass",
-    f.pending.length === 0
-      ? "nothing due before kickoff would change the decision"
-      : f.pending
-          .map(
-            (p) =>
-              `${p.what} at ${new Date(p.at).toISOString()}${p.wouldFlip ? " (would flip the decision)" : ""}`,
-          )
-          .join("; "),
-    "Tasks 015 and 019",
-  );
-  const capped =
-    /^limited by maximum (per game|per team|per day|per week|NFL exposure)|^limited by available capital/.test(
-      f.size.bindingLimit,
-    );
-  add(
-    "portfolio_fit",
-    f.size.contracts === 0 && /capital/.test(f.size.reason ?? "")
-      ? "fail"
-      : capped
-        ? "warning"
-        : "pass",
-    capped
-      ? `within limits, at one of them: ${f.size.bindingLimit}`
-      : "within exposure and concentration limits",
-    "Task 018",
-  );
+  for (const [id, result, value, source] of contextItems(f, t)) add(id, result, value, source);
   return out;
 }
