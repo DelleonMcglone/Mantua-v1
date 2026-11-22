@@ -1,0 +1,30 @@
+{
+  "note": "The owner's risk settings for position sizing (Task 018). Never edit a version in place: add a new version with a later validFrom. Sizing at as_of uses the version in force then.",
+  "paper": {
+    "capitalUsd": 10000,
+    "note": "Paper capital for the PortfolioState implementation until the portfolio tasks replace it."
+  },
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-11-22T00:00:00Z",
+      "setBy": "default (Task 018)",
+      "reason": "Conservative defaults. Mode is no_trades: the Task 018 backtest found nothing to trade for the current signal set (no model is approved under D-163), so no rule makes money after costs.",
+      "settings": {
+        "mode": "no_trades",
+        "kellyFraction": 0.25,
+        "conservativePercentile": 25,
+        "totalKellyBudget": 0.1,
+        "maxPctPerPosition": 0.02,
+        "maxPctPerGame": 0.03,
+        "maxPctPerTeam": 0.05,
+        "maxPctPerDay": 0.1,
+        "maxPctPerWeek": 0.15,
+        "maxPctNflExposure": 0.25,
+        "minNetEvPerDollar": 0.02,
+        "allowThin": false,
+        "maxKellyStake": 0.1
+      }
+    }
+  ]
+}
