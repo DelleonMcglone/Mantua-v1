@@ -12,6 +12,8 @@ import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
 import { saveSpecVersion } from "../contract-spec/store.ts";
 import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
+import { estimateCostsAt } from "../costs/estimate-read.ts";
+import { costModelFromDb } from "../costs/store.ts";
 import { labelChanges } from "../uncertainty/label-change.ts";
 import { expectedValue } from "./expected-value.ts";
 
@@ -134,6 +136,33 @@ void describe(
       assert.deepEqual(
         [stale.contracts, stale.evaluated, stale.notEvaluable],
         [2, 0, [{ reason: "stale order book: feed_not_confirmed", n: 2 }]],
+      );
+    });
+    void it("estimate_costs and net EV from stored data: 1 contract at the 0.42 ask pays a 0.01218 fee", async () => {
+      const c = await estimateCostsAt(db, ids[0], "yes", 1, T0 + 1_000);
+      assert.ok(c.available);
+      // 1 × 0.05 × 0.42 × 0.58 = 0.01218; mid (0.40 + 0.42) / 2 = 0.41 → spread 0.01
+      assert.deepEqual(
+        c.components.map((x) => [x.name, x.usd]),
+        [
+          ["spread", 0.01],
+          ["impact", 0],
+          ["fees", 0.01218],
+          ["delay", 0],
+          ["other", 0],
+        ],
+      );
+      const r = await expectedValue(db, ids[0], "yes", 1, T0 + 1_000, await costModelFromDb(db));
+      assert.ok(r?.evaluable && r.netEv);
+      assert.equal(r.netEv.perContract, Math.round((r.ev.perContract - 0.01218) * 1e4) / 1e4);
+      assert.equal(r.netEv.basis, "after fees and execution costs");
+      const stale = await estimateCostsAt(db, ids[0], "yes", 1, T0 + 10 * 60_000);
+      assert.deepEqual(stale, { available: false, reason: "stale order book: feed_not_confirmed" });
+      const maker = await estimateCostsAt(db, ids[0], "yes", 1, T0 + 1_000, "maker");
+      assert.ok(maker.available && maker.maker);
+      assert.deepEqual(
+        [maker.averagePrice, maker.components.find((x) => x.name === "fees")?.usd],
+        [0.4, 0],
       );
     });
   },

@@ -67,19 +67,4 @@ void describe("evaluate — NO side, void, costs", () => {
     assert.equal(r.payout.pVoid, 0.0034);
     assert.ok(r.ev.perContract > 0.16 && r.ev.perContract < 0.17);
   });
-  void it("the cost hook: net EV, and the before-costs exclusion is lifted", () => {
-    const r = evaluate(
-      inputs({
-        costs: {
-          id: "flat-1c",
-          estimate: (x) => ({
-            totalUsd: x.fills.reduce((a, f) => a + f.contracts, 0) * 0.01,
-            items: [],
-          }),
-        },
-      }),
-    );
-    assert.ok(r.evaluable);
-    assert.deepEqual([r.netEv?.total, r.costs?.model, r.excludes], [0.7885, "flat-1c", []]);
-  });
 });

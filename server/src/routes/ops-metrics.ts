@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from "express";
 import { slotAlerts } from "../lib/lifecycle/slot-alert.ts";
 import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/alerts.ts";
+import { feeScheduleAlerts } from "../lib/costs/monitor.ts";
+import { feeVersionsAwaitingReview } from "../lib/costs/store.ts";
 import { readSpecAlertInput } from "../lib/contract-spec/alerts-read.ts";
 import { productionSlotReader } from "../lib/lifecycle/slot-db.ts";
 import { SLOT, type Serving } from "../lib/lifecycle/slot-read.ts";
@@ -40,6 +42,8 @@ export interface OpsDeps {
   productionSlot?: () => Promise<Serving>;
   /** Task 013 — open spec reviews and flagged settlements. Optional: tests omit it. */
   contractSpec?: () => Promise<SpecAlertInput>;
+  /** Task 016: detected fee schedule versions awaiting review. */
+  feeSchedules?: () => ReturnType<typeof feeVersionsAwaitingReview>;
   now: () => number;
 }
 
@@ -55,18 +59,21 @@ export function defaultOpsDeps(): OpsDeps {
     },
     productionSlot: () => productionSlotReader(db)(),
     contractSpec: () => readSpecAlertInput(db),
+    feeSchedules: () => feeVersionsAwaitingReview(db),
     now: () => Date.now(),
   };
 }
 
-/** The platform alerts plus Task 010's slot alert and Task 013's contract-spec alerts. */
+/** The platform alerts plus Task 010's slot alert, Task 013's contract-spec alerts and Task 016's fee-schedule alert. */
 async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
   const slot = deps.productionSlot ? await deps.productionSlot().catch(() => null) : null;
   const spec = deps.contractSpec ? await deps.contractSpec().catch(() => null) : null;
+  const fees = deps.feeSchedules ? await deps.feeSchedules().catch(() => null) : null;
   return [
     ...evaluateAlerts(input),
     ...(slot ? slotAlerts(slot, SLOT) : []),
     ...(spec ? contractSpecAlerts(spec) : []),
+    ...(fees ? feeScheduleAlerts(fees) : []),
   ];
 }
 

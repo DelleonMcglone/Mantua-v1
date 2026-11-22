@@ -4,7 +4,7 @@
  * values are null, never defaulted.
  */
 
-import type { ApiRules } from "../model.ts";
+import type { ApiRules, PublishedFees } from "../model.ts";
 
 type Json = Record<string, unknown>;
 
@@ -47,5 +47,22 @@ export function apiRulesOf(m: Json): ApiRules {
     feeType: str(m["feeType"]),
     endDate: Number.isFinite(endMs) ? endMs : null,
     resolutionStatuses: statuses(m["umaResolutionStatuses"]),
+  };
+}
+
+/**
+ * The fee parameters of one Gamma market (`feeType`, `feesEnabled`, `feeSchedule`).
+ * @param m the market object as Gamma returns it
+ */
+export function publishedFeesOf(m: Json): PublishedFees {
+  const f = (m["feeSchedule"] ?? null) as Json | null;
+  const bool = (v: unknown): boolean | null => (typeof v === "boolean" ? v : null);
+  return {
+    feeType: str(m["feeType"]),
+    enabled: bool(m["feesEnabled"]),
+    rate: f ? num(f["rate"]) : null,
+    exponent: f ? num(f["exponent"]) : null,
+    takerOnly: f ? bool(f["takerOnly"]) : null,
+    rebateRate: f ? num(f["rebateRate"]) : null,
   };
 }

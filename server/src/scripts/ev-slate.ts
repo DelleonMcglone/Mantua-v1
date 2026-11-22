@@ -7,6 +7,7 @@
  */
 
 import { db } from "../db/client.ts";
+import { costModelFromDb } from "../lib/costs/store.ts";
 import { errorText } from "../lib/error-text.ts";
 import { evSlate } from "../lib/ev/slate.ts";
 
@@ -14,12 +15,16 @@ async function main(): Promise<void> {
   const size = Number(process.argv.find((a) => a.startsWith("size="))?.slice(5) ?? 100);
   if (!Number.isFinite(size) || size <= 0)
     throw new Error("size must be a positive number of contracts");
-  for (const r of await evSlate(db, Date.now(), size)) {
-    const ev = r.evaluable
-      ? `EV ${String(r.ev.perContract)} [${String(r.ev.interval.low)}, ${String(r.ev.interval.high)}] at ${String(r.price.averagePrice)}`
-      : r.reason;
+  const withCosts = process.argv.includes("costs=1");
+  const costs = withCosts ? await costModelFromDb(db) : null;
+  for (const r of await evSlate(db, Date.now(), size, undefined, costs)) {
+    if (!r.evaluable) {
+      console.log(`${r.contractId.slice(0, 14)}… ${r.label}: ${r.reason}`);
+      continue;
+    }
+    const e = r.netEv ?? r.ev;
     console.log(
-      `${r.contractId.slice(0, 14)}… ${r.label}: ${ev}${r.evaluable ? " (before fees and execution costs)" : ""}`,
+      `${r.contractId.slice(0, 14)}… ${r.label}: ${r.netEv ? "net EV" : "EV"} ${String(e.perContract)} [${String(e.interval.low)}, ${String(e.interval.high)}] at ${String(r.price.averagePrice)} (${r.netEv ? r.netEv.basis : "before fees and execution costs"})${r.netEv ? ` — ${r.netEv.hurdle.note}` : ""}`,
     );
   }
 }

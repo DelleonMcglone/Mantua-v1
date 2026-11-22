@@ -84,10 +84,18 @@ function summary(xs: readonly BacktestEntry[], cfg: BacktestConfig) {
  * @param entries one per (contract, decision time) with a predicted and a realized EV per contract
  * @param cfg the saved configuration
  */
-export function biasReport(entries: readonly BacktestEntry[], cfg: BacktestConfig) {
+export function biasReport(
+  entries: readonly BacktestEntry[],
+  cfg: BacktestConfig,
+  basis:
+    | "before fees and execution costs"
+    | "after fees and execution costs" = "before fees and execution costs",
+) {
   const labels = [...new Set(entries.map((x) => x.label))].sort();
   return {
-    basis: "before fees and execution costs" as const,
+    basis,
+    /** How many entries are labelled positive on this basis. */
+    positive: entries.filter((x) => x.label === "positive").length,
     config: cfg,
     note:
       entries.length === 0 ? "no settled contract with a stored book at a decision time yet" : null,

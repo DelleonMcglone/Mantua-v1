@@ -6,7 +6,9 @@
  * contract source; the payout probability under the contract's own rules
  * (Task 013, so a void on a tie follows the drawn tie rate); the fill price
  * moved by the price source; EV per contract at that price (Task 014's
- * formula). Pure and seeded.
+ * formula). With Task 016's costs, net EV subtracts the fixed costs (fees,
+ * expected delay, other) in every draw; the delay's spread is the price
+ * source, so it is counted once. Pure and seeded.
  */
 
 import { payoutProbability } from "../contract-spec/payout.ts";
@@ -40,6 +42,8 @@ export interface EvUncertaintyInput {
     filled: number;
     size: number;
   };
+  /** Task 016: fixed costs per contract (fees, expected delay, other) subtracted in every draw. */
+  costPerContract?: number;
   draws?: number;
   seed?: number;
   disabled?: ReadonlySet<SourceName>;
@@ -94,7 +98,7 @@ export function evSources(i: EvUncertaintyInput): Source[] {
  */
 export function evUncertainty(
   i: EvUncertaintyInput,
-): { payout: Uncertainty; ev: Uncertainty } | null {
+): { payout: Uncertainty; ev: Uncertainty; net: Uncertainty | null } | null {
   const pay = (d: Draw) =>
     payoutProbability(i.spec, {
       homeWin: (1 - d.tie) * d.pHome,
@@ -130,9 +134,11 @@ export function evUncertainty(
       { averagePrice: clamp(i.averagePrice + d.priceShift), filledContracts: 1 },
     ).perContract;
   };
+  const k = i.costPerContract;
   const noPrice = new Set<SourceName>([...(i.disabled ?? []), "price"]);
   return {
     payout: measure({ ...spec, disabled: noPrice }, (d) => e(d).expectedPayout),
     ev: measure(spec, ev),
+    net: k === undefined ? null : measure(spec, (d) => ev(d) - k),
   };
 }

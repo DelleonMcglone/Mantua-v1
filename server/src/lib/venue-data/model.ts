@@ -135,6 +135,18 @@ export interface VenueContract {
   quotedSpread: number | null;
   /** The venue's settlement and trading fields, as its API publishes them (Task 013). */
   apiRules: ApiRules;
+  /** The fee parameters the venue publishes for this market (Task 016's schedule monitor). */
+  publishedFees?: PublishedFees;
+}
+
+/** A market's fee parameters as the venue API publishes them. Null when absent. */
+export interface PublishedFees {
+  feeType: string | null;
+  enabled: boolean | null;
+  rate: number | null;
+  exponent: number | null;
+  takerOnly: boolean | null;
+  rebateRate: number | null;
 }
 
 /** Settlement and trading fields a venue API publishes per market (Task 013). Null when absent. */

@@ -15,6 +15,7 @@
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
 import { errorText } from "../lib/error-text.ts";
+import { feeScheduleHook } from "../lib/costs/feed-hook.ts";
 import { contractSpecHook } from "../lib/contract-spec/feed-hooks.ts";
 import { VenueFeed } from "../lib/venue-data/feed.ts";
 import { realHttp } from "../lib/venue-data/http.ts";
@@ -51,12 +52,17 @@ async function main(): Promise<void> {
     now: () => Date.now(),
     approved: APPROVED_WORDING_TEMPLATES,
   });
+  const specHook = contractSpecHook(db, http, () => Date.now());
+  const feeHook = feeScheduleHook(db, () => Date.now());
   const counts = await runFeed(feed, {
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     durationMs: minutes * 60_000,
     window: () => ({ from: Date.now() - 6 * HOUR, to: Date.now() + 8 * 24 * HOUR }),
-    afterDiscover: contractSpecHook(db, http, () => Date.now()),
+    afterDiscover: async (r) => {
+      await specHook(r);
+      await feeHook(r);
+    },
     onHookError: (e) => {
       console.error(JSON.stringify({ task: "013", error: errorText(e) }));
     },

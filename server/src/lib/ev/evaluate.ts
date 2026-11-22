@@ -19,7 +19,8 @@ import { evUncertainty } from "../uncertainty/ev-uncertainty.ts";
 import type { SourceName } from "../uncertainty/types.ts";
 import { evLabel, type EvInterval } from "./label.ts";
 import { evLadder } from "./ladder.ts";
-import { lockupAndCosts } from "./evaluate-extras.ts";
+import { lockupOf } from "./evaluate-extras.ts";
+import { netEv } from "./net.ts";
 
 export type Probability =
   | {
@@ -110,6 +111,27 @@ export function evaluate(i: EvInputs) {
   const bid = book.bids.at(0)?.price.prob;
   const ask = book.asks.at(0)?.price.prob;
   const bucket = bucketOf(bid === undefined || ask === undefined ? null : ask - bid);
+  const risk = i.priceRisk ? { ...i.priceRisk[bucket], bucket } : null;
+  const fee = spec.trading.feeScheduleRef;
+  const cost = i.costs
+    ? i.costs.estimate({
+        venue: spec.identity.venue,
+        contractId: i.contractId,
+        side: "buy",
+        size: i.size,
+        asOf: i.asOf,
+        book,
+        feeType: fee.status === "known" ? fee.value : null,
+        priceRisk: risk,
+      })
+    : null;
+  if (cost && !cost.available)
+    return {
+      ...head,
+      evaluable: false as const,
+      label: "not evaluable" as const,
+      reason: `costs: ${cost.reason}`,
+    };
   const u = evUncertainty({
     spec,
     seasonType: i.game.seasonType,
@@ -122,10 +144,11 @@ export function evaluate(i: EvInputs) {
       ageHours: Math.max(i.asOf - pr.asOf, 0) / 3_600_000,
     },
     price: {
-      risk: i.priceRisk ? { ...i.priceRisk[bucket], bucket } : null,
+      risk,
       filled: main.filled,
       size: i.size,
     },
+    ...(cost ? { costPerContract: cost.subtractPerContract } : {}),
     ...(i.disabled ? { disabled: i.disabled } : {}),
   });
   if (!u)
@@ -153,11 +176,12 @@ export function evaluate(i: EvInputs) {
     uncertainty: u.ev,
   };
   const top = book.asks[0]?.price.prob ?? main.averagePrice;
-  const extras = lockupAndCosts(i, book, main.ev);
+  const net = cost && u.net ? netEv(cost, main.ev, u.net, payout) : null;
   return {
     ...head,
     evaluable: true as const,
-    label: evLabel(pr.source, iv, pr.source === "signal" && pr.evidence),
+    // with costs, the label is on net EV
+    label: evLabel(pr.source, net ? net.interval : iv, pr.source === "signal" && pr.evidence),
     probability: pr,
     payout,
     price: {
@@ -174,12 +198,15 @@ export function evaluate(i: EvInputs) {
       interval: iv,
     },
     ladder: evLadder(book, payIn, LADDER_SIZES, payout.probability),
-    ...extras,
+    ...lockupOf(i, main.ev),
+    costs: cost ? { model: i.costs?.id ?? "", ...cost } : null,
+    netEv: net,
     includes: [
       "payout probability under the contract's rules",
       "executable fill price for the requested size",
+      ...(cost ? cost.includes : []),
     ],
-    excludes: i.costs ? [] : [BEFORE_COSTS],
+    excludes: cost ? cost.excludes : [BEFORE_COSTS],
     sources: {
       probability: pr.source === "signal" ? `${pr.signal}@${pr.version}` : "market consensus",
       probabilityAsOf: pr.asOf,
