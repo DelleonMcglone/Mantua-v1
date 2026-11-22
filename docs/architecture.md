@@ -2281,8 +2281,13 @@ vanished depth.
 - **Quote stability:** the share of newly displayed ask depth that is
   gone 30 seconds later with no buy to explain it (the fragile share),
   and how often depth is pulled within 5 seconds before a trade.
-- Fewer than 30 events leaves a measure unmeasured. A window that runs
-  past as_of is not counted.
+- **By liquidity level:** every event is assigned to the level of the
+  book it happened on (spread ≤ 1¢ tight, ≤ 3¢ medium, wider wide; Task
+  015's buckets). A book's label and capacity discount use its own
+  level's numbers. The venue's pooled numbers are reported but never
+  borrowed: they are dominated by wide, far-from-kickoff books.
+- Fewer than 30 events leaves a measure unmeasured at that level. A window
+  that runs past as_of is not counted.
 
 ### Over time (`over-time.ts`) and slippage (`slippage.ts`)
 

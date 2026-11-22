@@ -1,34 +1,84 @@
 /**
  * Task 017 — the venue's measured depth reliability and one contract's
  * recent activity, at as_of. Reliability pools every contract on the venue
- * over the lookback: the fragile share is fragile appearances over all
- * appearances; the refill share is the event-weighted mean of each
- * contract's median. Fewer than MIN_EVENTS of either leaves that measure
+ * over the lookback, in total and by the liquidity level of the book each
+ * event happened on (Task 015's spread buckets): the fragile share is
+ * fragile appearances over all appearances; the refill share is the
+ * event-weighted mean of each contract's median. A book is judged by its
+ * own level's numbers. Fewer than MIN_EVENTS of either leaves that measure
  * unmeasured (null), which the label and the capacity treat conservatively.
  */
 
 import type { DB } from "../../db/client.ts";
 import type { Reliability } from "./label.ts";
 import { LOOKBACK_MS, sizedTops, tradesOf } from "./read.ts";
-import { quoteStability, resilience } from "./reliability.ts";
+import { bucketOf, type Bucket } from "../uncertainty/price.ts";
+import {
+  quoteStability,
+  resilience,
+  type EventFilter,
+  type SizedTop,
+  type Trade,
+} from "./reliability.ts";
 
 export const MIN_EVENTS = 30;
 const DAY = 86_400_000;
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
-export interface VenueReliability extends Reliability {
+export interface LevelReliability extends Reliability {
   appearances: number;
   refillEvents: number;
   /** Trades that took the best level below 80% of its size; recovery time is measured on these. */
   dentedEvents: number;
   medianRecoveryMs: number | null;
+}
+export interface VenueReliability extends LevelReliability {
   pulledBeforeTrade: number | null;
+  /** The same measures for events on books of each liquidity level (spread ≤ 1¢, ≤ 3¢, wider). */
+  byLevel: Record<Bucket, LevelReliability>;
 }
 const cache = new Map<string, VenueReliability>();
+const LEVELS: readonly Bucket[] = ["tight", "medium", "wide"];
+const levelOf = (s: SizedTop): Bucket =>
+  bucketOf(s.bid === null || s.bid === undefined || s.ask === null ? null : s.ask - s.bid);
+
+function measure(
+  tops: ReadonlyMap<string, readonly SizedTop[]>,
+  trades: ReadonlyMap<string, Trade[]>,
+  asOf: number,
+  only?: EventFilter,
+) {
+  let [appear, fragile, events, refill, pulled, tradeCount, dented] = [0, 0, 0, 0, 0, 0, 0];
+  const recoveries: number[] = [];
+  for (const [id, rows] of tops) {
+    const tr = trades.get(id) ?? [];
+    const q = quoteStability(rows, tr, asOf, only);
+    const z = resilience(rows, tr, asOf, only);
+    appear += q.appearances;
+    fragile += (q.fragileShare ?? 0) * q.appearances;
+    pulled += (q.pulledBeforeTrade ?? 0) * q.trades;
+    tradeCount += q.trades;
+    events += z.events;
+    dented += z.dentedEvents;
+    refill += (z.refillShare ?? 0) * z.events;
+    if (z.medianRecoveryMs !== null) recoveries.push(z.medianRecoveryMs);
+  }
+  recoveries.sort((a, b) => a - b);
+  const level: LevelReliability = {
+    fragileShare: appear >= MIN_EVENTS ? r4(fragile / appear) : null,
+    refillShare: events >= MIN_EVENTS ? r4(refill / events) : null,
+    appearances: appear,
+    refillEvents: events,
+    dentedEvents: dented,
+    medianRecoveryMs: recoveries.at(Math.floor(recoveries.length / 2)) ?? null,
+  };
+  return { level, pulledBeforeTrade: tradeCount >= MIN_EVENTS ? r4(pulled / tradeCount) : null };
+}
 
 /**
  * @param db the Drizzle client
  * @param venue the venue
  * @param asOf unix ms
+ * @returns the venue's pooled measures and the same by liquidity level
  */
 export async function venueReliability(
   db: DB,
@@ -42,35 +92,38 @@ export async function venueReliability(
     sizedTops(db, venue, asOf - LOOKBACK_MS, asOf),
     tradesOf(db, venue, asOf - LOOKBACK_MS, asOf),
   ]);
-  let [appear, fragile, events, refill, pulled, tradeCount, dented] = [0, 0, 0, 0, 0, 0, 0];
-  const recoveries: number[] = [];
-  for (const [id, rows] of tops) {
-    const tr = trades.get(id) ?? [];
-    const q = quoteStability(rows, tr, asOf);
-    const z = resilience(rows, tr, asOf);
-    appear += q.appearances;
-    fragile += (q.fragileShare ?? 0) * q.appearances;
-    pulled += (q.pulledBeforeTrade ?? 0) * q.trades;
-    tradeCount += q.trades;
-    events += z.events;
-    dented += z.dentedEvents;
-    refill += (z.refillShare ?? 0) * z.events;
-    if (z.medianRecoveryMs !== null) recoveries.push(z.medianRecoveryMs);
-  }
-  recoveries.sort((a, b) => a - b);
+  const all = measure(tops, trades, asOf);
+  const at = (b: Bucket) => measure(tops, trades, asOf, (s) => levelOf(s) === b).level;
   const out: VenueReliability = {
-    fragileShare: appear >= MIN_EVENTS ? r4(fragile / appear) : null,
-    refillShare: events >= MIN_EVENTS ? r4(refill / events) : null,
-    appearances: appear,
-    refillEvents: events,
-    dentedEvents: dented,
-    medianRecoveryMs: recoveries.at(Math.floor(recoveries.length / 2)) ?? null,
-    pulledBeforeTrade: tradeCount >= MIN_EVENTS ? r4(pulled / tradeCount) : null,
+    ...all.level,
+    pulledBeforeTrade: all.pulledBeforeTrade,
+    byLevel: { tight: at("tight"), medium: at("medium"), wide: at("wide") },
   };
   if (cache.size > 256) cache.clear();
   cache.set(key, out);
   return out;
 }
+
+/**
+ * The reliability that applies to one book: its own liquidity level's.
+ * A level without enough events is unmeasured there (the venue's pooled
+ * numbers are not borrowed: they are dominated by other kinds of book).
+ * @param v the venue's measures
+ * @param spread the book's spread at as_of, or null without both sides
+ */
+export function reliabilityFor(
+  v: VenueReliability,
+  spread: number | null,
+): Reliability & { level: Bucket } {
+  const level = bucketOf(spread);
+  return {
+    level,
+    fragileShare: v.byLevel[level].fragileShare,
+    refillShare: v.byLevel[level].refillShare,
+  };
+}
+
+export { LEVELS };
 
 /**
  * One contract's last 24 hours: trades, volume, the median spread, and how long since the last trade.
