@@ -1,0 +1,88 @@
+name: portfolio-report
+
+# Task 022 — the daily portfolio and reconciliation report: balances and
+# positions derived from the event ledger, marks, and the reconciliation
+# of each live account against its venue. Paper and live are reported
+# separately.
+#
+# Read-only by default: a dispatch reports paper accounts over a read-only
+# connection (default_transaction_read_only, as gate-audit does) and
+# writes nothing. Live account data is not read in that mode, because
+# every such read must be written to the audit log.
+#
+# Reconciliation is the owner's switch. Only when the repo variable
+# PORTFOLIO_RECONCILIATION is 1 does a run read live accounts, write the
+# audit log and store reconciliation runs and issues (migration 0048: all
+# insert-only). The daily schedule exists for that; without the switch a
+# scheduled run exits at its first step.
+#
+# No venue account reader is approved, so no venue is contacted: a live
+# account's run says so and compares nothing. No order is placed, changed
+# or cancelled, and no money is moved.
+on:
+  schedule:
+    - cron: "15 9 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-report
+  cancel-in-progress: false
+
+jobs:
+  calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RECORDING: ${{ vars.PORTFOLIO_RECONCILIATION }}
+      PRIVY_APP_ID: not-used-by-portfolio
+      PRIVY_APP_SECRET: not-used-by-portfolio
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$RECORDING" = "1" ]; then
+            echo "record=1" >> "$GITHUB_OUTPUT"; echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "::notice::PORTFOLIO_RECONCILIATION is not 1: nothing is reconciled, and a scheduled run does nothing."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "record=0" >> "$GITHUB_OUTPUT"; echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Connection (read-only unless reconciling)
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+          RECORD: ${{ steps.gate.outputs.record }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$RECORD" = "1" ]; then
+            echo "DATABASE_URL=$RAW_URL" >> "$GITHUB_ENV"
+          else
+            ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+            echo "::add-mask::$ro"
+            echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        name: Portfolio and reconciliation report
+        run: npm run portfolio:report -w @mantua/server -- out=../portfolio-report reconcile=${{ steps.gate.outputs.record }}
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-report-${{ github.run_id }}
+          path: portfolio-report
+          retention-days: 365

@@ -23,6 +23,8 @@
     "scorecard": "tsx src/scripts/scorecard.ts",
     "benchmark:venue": "tsx src/scripts/venue-benchmark.ts",
     "liquidity:report": "tsx --env-file-if-exists=.env src/scripts/liquidity-report.ts",
+    "portfolio:admin": "tsx --env-file-if-exists=.env src/scripts/portfolio-admin.ts",
+    "portfolio:report": "tsx --env-file-if-exists=.env src/scripts/portfolio-report.ts",
     "scenario:report": "tsx --env-file-if-exists=.env src/scripts/scenario-report.ts",
     "sizing:report": "tsx --env-file-if-exists=.env src/scripts/sizing-report.ts",
     "theses": "tsx --env-file-if-exists=.env src/scripts/theses.ts",
