@@ -22,6 +22,12 @@ import { loadScenario, saveScenario } from "../scenarios/saved.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
 import { readSettings } from "../sizing/settings.ts";
 import { sizePosition, sizeSlateAt } from "../sizing/size-read.ts";
+import { generateThesisAt, runTheses } from "../thesis/generate-read.ts";
+import { generateThesis } from "../thesis/generate.ts";
+import { latestThesis, moveTo, recordThesis, stateOf } from "../thesis/record.ts";
+import { settleAndReview, storedReviews } from "../thesis/review-read.ts";
+import { input as thesisInput } from "../thesis/thesis-fake.ts";
+import { keyOf } from "../thesis/version.ts";
 import { assessTrade } from "../trade-quality/assess-read.ts";
 import { dueWaits, latestCall, recordCall, recordIfChanged } from "../trade-quality/record.ts";
 import { replayCalls } from "../trade-quality/replay.ts";
@@ -415,6 +421,101 @@ void describe(
       assert.ok((await payouts(db)) instanceof Map);
       assert.ok(Array.isArray(await replayCalls(db, now, await costModelFromDb(db))));
       await db.execute(sql`TRUNCATE trade_calls`);
+    });
+    void it("theses from stored data: none for a Pass; versions, lifecycle, immutability, settlement and review", async () => {
+      await db.execute(sql`TRUNCATE theses, thesis_events`);
+      await db.execute(sql`DELETE FROM contract_settlements WHERE contract_id = ${ids[0]}`);
+      const now = T0 + 1_000;
+      // the consensus is not an approved signal: the call is Pass, and a Pass has no thesis
+      const g = await generateThesisAt(db, ids[0], "yes", now);
+      assert.ok(g && !g.generated.ok);
+      assert.equal(g.generated.reason, "a Pass has no thesis");
+      assert.ok(g.input.detail.label.length > 0 && g.input.detail.scenarios.length > 0);
+      const run = await runTheses(db, now);
+      assert.deepEqual(
+        [run.theses.length, run.recorded.length, (run.calls["Pass"] ?? 0) > 0],
+        [0, 0, true],
+      );
+      // a constructed thesis on the stored contract: recorded once, a new linked version when a key input changes
+      const on = { contractId: ids[0], asOf: now, kickoffMs: KICK };
+      const i1 = thesisInput(on);
+      const i2 = thesisInput({ ...on, price: { average: 0.53, effective: 0.54 } });
+      const [t1, t2] = [generateThesis(i1), generateThesis(i2)];
+      assert.ok(t1.ok && t2.ok);
+      const first = await recordThesis(db, t1.thesis, keyOf(i1));
+      assert.deepEqual([first?.version, first?.changes], [1, []]);
+      assert.equal(await recordThesis(db, t1.thesis, keyOf(i1)), null);
+      assert.equal((await stateOf(db, ids[0], "yes"))?.state, "draft");
+      const second = await recordThesis(db, t2.thesis, keyOf(i2));
+      assert.deepEqual(
+        [second?.version, second?.changes],
+        [2, [{ field: "priceCents", from: 50, to: 53 }]],
+      );
+      assert.equal((await latestThesis(db, ids[0], "yes"))?.version, 2);
+      // nothing recorded is edited or deleted, and no version is recorded at or after kickoff
+      await assert.rejects(
+        db.execute(sql`UPDATE theses SET call = 'Pass'`),
+        /insert-only|Failed query/,
+      );
+      await assert.rejects(db.execute(sql`DELETE FROM thesis_events`), /insert-only|Failed query/);
+      await assert.rejects(
+        recordThesis(db, { ...t2.thesis, asOf: KICK }, keyOf(i2)),
+        /before kickoff/,
+      );
+      // lifecycle: an illegal move is refused; the slate's Pass invalidates the open thesis; a new version re-opens it
+      await assert.rejects(
+        moveTo(db, ids[0], "yes", "reviewed", now),
+        /cannot move from draft to reviewed/,
+      );
+      assert.deepEqual((await runTheses(db, now + 1_000)).invalidated.includes(ids[0]), true);
+      assert.equal((await stateOf(db, ids[0], "yes"))?.state, "invalidated");
+      const third = await recordThesis(db, t2.thesis, keyOf(i2));
+      assert.deepEqual([third?.version, (await stateOf(db, ids[0], "yes"))?.state], [3, "draft"]);
+      await moveTo(db, ids[0], "yes", "active", now + 2_000, {
+        source: "paper",
+        contracts: 100,
+        price: 0.512,
+      });
+      // settlement: the thesis is settled, reviewed, and the review stored
+      assert.deepEqual(await settleAndReview(db, KICK + 5 * 3_600_000), []);
+      await db.insert(schema.contractSettlements).values({
+        venue: "polymarket",
+        contractId: ids[0],
+        canonicalGameId: "2026_12_MIA_BUF",
+        settledAt: new Date(KICK + 4 * 3_600_000),
+        observedAt: new Date(KICK + 4 * 3_600_000),
+        actualPayout: "1",
+        predictedPayout: "1",
+        predictedReason: "test",
+        delayHours: "1",
+        judgedForTime: true,
+        flags: [],
+        statuses: [],
+      });
+      const reviews = await settleAndReview(db, KICK + 5 * 3_600_000);
+      const r = reviews.at(0);
+      // 100 × (1 − 0.512) = 48.8; no post-game factor data is stored, so the factors are unverifiable
+      assert.deepEqual(
+        [
+          reviews.length,
+          r?.outcome,
+          r?.pnlUsd,
+          r?.label,
+          r?.disagreement,
+          r?.invalidated?.length !== undefined,
+        ],
+        [1, "won", 48.8, "unverifiable", "valuation difference", true],
+      );
+      assert.deepEqual(
+        r?.factors.map((f) => f.factor),
+        ["quarterback", "team strength", "home field", "rest"],
+      );
+      assert.equal((await stateOf(db, ids[0], "yes"))?.state, "reviewed");
+      const stored = await storedReviews(db);
+      assert.deepEqual([stored.aggregate.reviews, stored.aggregate.labels.unverifiable], [1, 1]);
+      assert.deepEqual(await settleAndReview(db, KICK + 6 * 3_600_000), []);
+      await db.execute(sql`DELETE FROM contract_settlements WHERE contract_id = ${ids[0]}`);
+      await db.execute(sql`TRUNCATE theses, thesis_events`);
     });
   },
 );

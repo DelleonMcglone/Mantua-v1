@@ -11,6 +11,7 @@ import { costModelFromDb } from "../costs/store.ts";
 import type { CostModel } from "../ev/costs.ts";
 import { evaluate } from "../ev/evaluate.ts";
 import { slateScope } from "../ev/slate.ts";
+import type { ScenarioContext } from "../scenarios/apply.ts";
 import { scenarioContext, standardExtras } from "../scenarios/read.ts";
 import { standardScenarios } from "../scenarios/standard.ts";
 import { scenarioTable } from "../scenarios/table.ts";
@@ -20,6 +21,20 @@ import { assess } from "./call.ts";
 import { factsOf, type History } from "./facts-read.ts";
 import { readRules, rulesAt } from "./rules.ts";
 import type { Assessment, Facts } from "./types.ts";
+
+export interface AssessOpts {
+  portfolio?: PortfolioState;
+  costs?: CostModel;
+  history?: History;
+  versionsAsOf?: number;
+}
+/** The assessment with the scenario table and the live inputs it was read from (Task 021 reads these too). */
+export interface Detailed {
+  assessment: Assessment;
+  facts: Facts;
+  table: ReturnType<typeof scenarioTable>;
+  inputs: ScenarioContext["inputs"];
+}
 
 /**
  * @param db the Drizzle client
@@ -31,18 +46,13 @@ import type { Assessment, Facts } from "./types.ts";
  *   when they existed, and the caller may name a later time whose versions to apply instead
  * @returns the assessment and the facts it was made from, or null when the contract or game is unknown
  */
-export async function assessTrade(
+export async function assessDetailed(
   db: DB,
   contractId: string,
   side: "yes" | "no",
   asOf: number,
-  opts: {
-    portfolio?: PortfolioState;
-    costs?: CostModel;
-    history?: History;
-    versionsAsOf?: number;
-  } = {},
-): Promise<{ assessment: Assessment; facts: Facts } | null> {
+  opts: AssessOpts = {},
+): Promise<Detailed | null> {
   const settings = settingsAt(readSettings().versions, opts.versionsAsOf ?? asOf);
   const rules = rulesAt(readRules(), opts.versionsAsOf ?? asOf);
   if (!settings || !rules) throw new Error("no risk settings or call rules in force at as_of");
@@ -62,7 +72,22 @@ export async function assessTrade(
     settings,
   );
   const facts = factsOf(ctx, table, settings.settings.minNetEvPerDollar, opts.history);
-  return { assessment: assess(facts, rules), facts };
+  return { assessment: assess(facts, rules), facts, table, inputs: ctx.inputs };
+}
+
+/**
+ * `assess_trade`: the assessment and the facts it was made from.
+ * @returns null when the contract or game is unknown
+ */
+export async function assessTrade(
+  db: DB,
+  contractId: string,
+  side: "yes" | "no",
+  asOf: number,
+  opts: AssessOpts = {},
+): Promise<{ assessment: Assessment; facts: Facts } | null> {
+  const d = await assessDetailed(db, contractId, side, asOf, opts);
+  return d && { assessment: d.assessment, facts: d.facts };
 }
 
 /**

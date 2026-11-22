@@ -2621,6 +2621,106 @@ at the call (Task 016's costs included), per contract.
 read-only. Recording runs only when the owner sets the repo variable
 `TRADE_CALLS_RECORDING` to `1`.
 
+## Investment thesis (task 021)
+
+A structured, falsifiable argument for every Actionable, Wait and
+Investigate call. Code is in `server/src/lib/thesis/`. It is built only
+from Task 020's assessment, its facts and a detail block of the same
+sources. It computes no probability, EV, cost, size or scenario, uses no
+language model and cannot place an order; a test fails otherwise. A Pass
+has no thesis.
+
+### Structure (`build-*.ts`, `types.ts`)
+
+Structured rows first, prose second. Each row carries its value, the
+field path it was read from and the task that produced it.
+
+| #   | Section                | Holds                                                                                                             |
+| --- | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1   | Headline               | Contract, side, fill price and the call                                                                           |
+| 2   | The view               | Payout probability with its interval against the price; net EV after costs per contract and per dollar; the costs |
+| 3   | Why Mantua differs     | Task 009's gap in points, the disagreement type and each factor's contribution in log-odds                        |
+| 4   | Evidence quality       | Approval and evidence flag, the record of this disagreement type, the main uncertainty driver                     |
+| 5   | The market's case      | The market's price, the "market is right" and most-bearish-model scenarios, the timing flag, the market's factors |
+| 6   | Execution              | Size and binding limit, liquidity and conservative capacity, the venue                                            |
+| 7   | Risks and invalidation | Robustness and flipping scenarios, Task 020's invalidation conditions, tie and void results                       |
+| 8   | Catalysts and timing   | Information due before kickoff, and when liquidity is usually best                                                |
+| 9   | Plan                   | Hold to settlement by default, and when to re-assess                                                              |
+| 10  | Monitoring checklist   | What to watch, each with a source and a threshold (a list, read by the later monitoring task)                     |
+
+For a Wait or an Investigate, sections 6 and 9 say what must happen
+first instead of giving a size.
+
+### Generation rules (`writer.ts`, `generate.ts`, `checks.ts`)
+
+- **Fields only.** A value reaches a sentence through a field path
+  (`assessment.…`, `facts.…`, `detail.…`). The writer stores the paths
+  each sentence used. Templates hold no numbers.
+- **Template, not a model.** The prose is written by `template/1`, which
+  is recorded with the thesis. The same input gives the same text.
+- **Faithful.** Every sentence names a field, and every number and time
+  in it is a rendering of a mapped field's value.
+- **Balanced.** "The market's case" is present and not shorter in words
+  than "Why Mantua differs". The prose names at most two factors; if
+  Mantua's case would still be longer, it names one.
+- **Clean.** A filter refuses certainty and hype words and any
+  instruction to trade.
+- **Refused, not shipped.** A thesis that fails a check is returned as
+  refused with the reason and is never recorded.
+- **Length.** About 220 to 265 words of prose on the review samples.
+
+### Versions and record (`version.ts`, `record.ts`, migration 0047)
+
+- A version's key is Task 020's call and rules version, the EV,
+  liquidity and robustness labels, the size, the price to the cent, the
+  payout probability to the point, the disagreement type, the flipping
+  scenarios and pending information, the wait trigger, what to check and
+  the spec version.
+- A changed key before kickoff makes a new version linked to the one
+  before, with each changed input's old and new value.
+- `theses` and `thesis_events` are insert-only: a database trigger
+  refuses UPDATE and DELETE, and a check refuses a version dated at or
+  after kickoff.
+
+### Lifecycle (`lifecycle.ts`)
+
+| From                       | To          | When                                              |
+| -------------------------- | ----------- | ------------------------------------------------- |
+| none                       | draft       | The first version is recorded                     |
+| draft                      | active      | The user paper-trades or trades it                |
+| draft, active              | invalidated | The call became Pass before kickoff               |
+| invalidated                | draft       | The call came back before kickoff (a new version) |
+| draft, active, invalidated | settled     | The contract settled (Task 013)                   |
+| settled                    | reviewed    | The review was written                            |
+
+Each move is an appended event. No other move is allowed.
+
+### Review labels (`review.ts`, `review-read.ts`, `aggregate.ts`)
+
+Applied in this order:
+
+1. **No result (tie or void):** the side was paid neither 1 nor 0.
+2. **Unverifiable:** no "Why Mantua differs" factor could be checked.
+3. A factor failed, so a key assumption did not hold: **right for the
+   wrong reasons** if the side won, **wrong reasoning** if it lost.
+4. No factor failed and at least one held: **right for the right
+   reasons** if the side won, **wrong but reasonable** if it lost.
+
+- Closing line value is the venue's mid one minute before kickoff less
+  the fill price of the last version. Positive means the market moved
+  toward Mantua's view.
+- P&L is reported only for a thesis that was traded.
+- No post-game data on a factor's assumption is stored yet, so the
+  stored-data review records each factor as unverifiable.
+- The aggregate gives label counts, closing line value, and results by
+  disagreement type and by factor. The factor rows are data for Task
+  009's track record. Nothing changes a model or a rule automatically.
+
+`theses` and the `theses` workflow run it. A dispatch is read-only.
+Recording runs only when the owner sets the repo variable
+`THESIS_RECORDING` to `1`. Hand review:
+`docs/benchmarks/thesis-021-2026-11-22/`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
