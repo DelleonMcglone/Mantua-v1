@@ -2227,7 +2227,10 @@ workflow run these at kickoff − 24 h and kickoff − 90 min:
 - **EV coverage.** Realized against predicted EV summed over settled
   entries, as a z-score.
 - **Label changes.** Each slate contract evaluated with estimation only
-  and with all sources.
+  and with all sources. The report also gives the slate's scope (games in
+  the next seven days, mapped winner contracts, contracts still awaiting
+  mapping review) and the reason for every contract that could not be
+  evaluated, so an empty report explains itself.
 
 First run: `docs/benchmarks/uncertainty-015-2026-11-21/`.
 

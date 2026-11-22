@@ -26,6 +26,54 @@ export function sortSlate(rs: readonly EvResult[]): EvResult[] {
 }
 
 /**
+ * The slate's scope: the games kicking off in the next seven days, their
+ * mapped winner contracts, and how many more winner contracts are matched
+ * to those games but not yet mapped (the review queue; never evaluated).
+ * @param db the Drizzle client
+ * @param asOf unix ms
+ */
+export async function slateScope(
+  db: DB,
+  asOf: number,
+): Promise<{ games: number; contractIds: string[]; awaitingReview: number }> {
+  const games = await db
+    .select({ id: canonicalGames.gameId })
+    .from(canonicalGames)
+    .where(
+      and(
+        gte(canonicalGames.kickoffAt, new Date(asOf)),
+        lt(canonicalGames.kickoffAt, new Date(asOf + WEEK)),
+      ),
+    );
+  if (games.length === 0) return { games: 0, contractIds: [], awaitingReview: 0 };
+  const ids = await db
+    .select({ id: venueContractMappings.contractId, status: venueContractMappings.status })
+    .from(venueContractMappings)
+    .innerJoin(
+      venueContracts,
+      and(
+        eq(venueContracts.venue, venueContractMappings.venue),
+        eq(venueContracts.contractId, venueContractMappings.contractId),
+      ),
+    )
+    .where(
+      and(
+        eq(venueContracts.marketKind, "moneyline"),
+        inArray(
+          venueContractMappings.canonicalGameId,
+          games.map((g) => g.id),
+        ),
+      ),
+    );
+  const mapped = ids.filter((r) => r.status === "mapped");
+  return {
+    games: games.length,
+    contractIds: mapped.map((r) => r.id),
+    awaitingReview: ids.length - mapped.length,
+  };
+}
+
+/**
  * @param db the Drizzle client
  * @param asOf unix ms
  * @param size contracts per evaluation
@@ -37,38 +85,9 @@ export async function evSlate(
   size = 100,
   loadSignal?: SignalLoader,
 ): Promise<EvResult[]> {
-  const games = await db
-    .select({ id: canonicalGames.gameId })
-    .from(canonicalGames)
-    .where(
-      and(
-        gte(canonicalGames.kickoffAt, new Date(asOf)),
-        lt(canonicalGames.kickoffAt, new Date(asOf + WEEK)),
-      ),
-    );
-  if (games.length === 0) return [];
-  const ids = await db
-    .select({ id: venueContractMappings.contractId })
-    .from(venueContractMappings)
-    .innerJoin(
-      venueContracts,
-      and(
-        eq(venueContracts.venue, venueContractMappings.venue),
-        eq(venueContracts.contractId, venueContractMappings.contractId),
-      ),
-    )
-    .where(
-      and(
-        eq(venueContractMappings.status, "mapped"),
-        eq(venueContracts.marketKind, "moneyline"),
-        inArray(
-          venueContractMappings.canonicalGameId,
-          games.map((g) => g.id),
-        ),
-      ),
-    );
+  const { contractIds } = await slateScope(db, asOf);
   const out: EvResult[] = [];
-  for (const { id } of ids) {
+  for (const id of contractIds) {
     const r = await expectedValue(db, id, "yes", size, asOf, null, loadSignal);
     if (r) out.push(r);
   }
