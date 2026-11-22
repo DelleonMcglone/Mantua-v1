@@ -57,7 +57,7 @@ export const samples = (): { name: string; input: ThesisInput }[] => [
   },
   {
     name: "A8 actionable, no side",
-    input: input({ side: "no", price: { average: 0.43, effective: 0.441 } }, { label: "Dolphins" }),
+    input: input({ side: "no", price: { average: 0.43, effective: 0.441 } }),
   },
   { name: "A9 actionable, no factor breakdown", input: input({}, { explanation: null }) },
   {

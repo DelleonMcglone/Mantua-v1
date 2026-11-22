@@ -26,7 +26,7 @@ export function execution(w: Writer, i: ThesisInput): void {
     w.row("execution", "Waiting for", "assessment.wait.trigger", "Task 020");
     w.say(
       "execution",
-      w.t`No size applies yet. Waiting for: ${w.f("str", "assessment.wait.trigger")} (${w.f("time", "assessment.wait.at")}).`,
+      w.t`No size applies yet. It waits until ${w.f("time", "assessment.wait.at")}: ${w.f("str", "assessment.wait.trigger")}.`,
     );
   } else {
     w.row("execution", "To check first", "assessment.toCheck", "Task 020");
@@ -55,13 +55,13 @@ export function risks(w: Writer, i: ThesisInput): void {
     );
   });
   if (i.facts.robustness.label === "robust")
-    w.say("risks", w.t`Robustness is ${w.f("str", "facts.robustness.label")}.`, [
+    w.say("risks", w.t`Scenario robustness is rated ${w.f("str", "facts.robustness.label")}.`, [
       "facts.robustness.why",
     ]);
   else
     w.say(
       "risks",
-      w.t`Robustness is ${w.f("str", "facts.robustness.label")}: ${w.f("str", "facts.robustness.why")}.`,
+      w.t`Scenario robustness is rated ${w.f("str", "facts.robustness.label")}: ${w.f("str", "facts.robustness.why")}.`,
     );
   if (i.assessment.actionable) {
     w.row("risks", "Stops being actionable if", `${A}.invalidatedIf`, "Task 020");
@@ -82,7 +82,7 @@ export function risks(w: Writer, i: ThesisInput): void {
   });
   if (outcomes.length > 0) {
     const list = w.join(outcomes);
-    w.say("risks", { text: `By the contract's rules, ${list.text}`, fields: list.fields });
+    w.say("risks", { text: list.text, fields: list.fields });
   }
 }
 
@@ -125,11 +125,11 @@ export function plan(w: Writer, i: ThesisInput): void {
     w.row("plan", "Becomes a pass if", "assessment.wait.passIf", "Task 020");
     w.say(
       "plan",
-      w.t`Nothing is held yet. It becomes actionable if ${w.f("str", "assessment.wait.actionableIf")}; a pass if ${w.f("str", "assessment.wait.passIf")}.`,
+      w.t`It becomes actionable if ${w.f("str", "assessment.wait.actionableIf")}; a pass if ${w.f("str", "assessment.wait.passIf")}.`,
     );
   } else {
     w.row("plan", "To check first", "assessment.toCheck", "Task 020");
-    w.say("plan", w.t`Nothing is held yet. It is assessed again once the listed checks are done.`, [
+    w.say("plan", w.t`It is assessed again once the listed checks are done.`, [
       "assessment.toCheck",
     ]);
   }

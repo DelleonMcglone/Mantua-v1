@@ -34,7 +34,13 @@ export function evidence(w: Writer, i: ThesisInput): void {
     w.t`Signal ${w.f("str", "facts.signal.source")} is ${flag("facts.signal.approved", "approved", "not approved")}${seg}; its evidence flag is ${flag("facts.signal.evidence", "true", "false")}.`,
   );
   const r = i.detail.explanation?.record;
-  if (!r)
+  if (!i.detail.explanation)
+    w.say(
+      "evidence",
+      w.t`No disagreement type is recorded, so there is no out-of-sample record: the evidence is thin.`,
+      [E],
+    );
+  else if (!r)
     w.say(
       "evidence",
       w.t`This disagreement type has no out-of-sample record, so the evidence is thin.`,

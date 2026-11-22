@@ -57,10 +57,10 @@ export function assess(f: Facts, rules: RulesVersion): Assessment {
     reasons.push(...failed.map((i) => i.value));
   } else {
     if (item("contract").result !== "pass")
-      toCheck.push(`the contract's rules: ${item("contract").value}`);
-    if (item("data").result !== "pass") toCheck.push(`the market data: ${item("data").value}`);
+      toCheck.push(`the contract's rules (${item("contract").value})`);
+    if (item("data").result !== "pass") toCheck.push(`the market data (${item("data").value})`);
     if (item("disagreement").result === "warning")
-      toCheck.push(`why Mantua and the market disagree: ${item("disagreement").value}`);
+      toCheck.push(`why Mantua and the market disagree (${item("disagreement").value})`);
     const gap =
       f.gap.payoutProbability !== null && f.gap.marketMid !== null
         ? Math.abs(f.gap.payoutProbability - f.gap.marketMid)
@@ -71,7 +71,7 @@ export function assess(f: Facts, rules: RulesVersion): Assessment {
       );
     const info = flippingInfo(f);
     if (f.robustness.label === "fragile" && !info)
-      toCheck.push(`a likely scenario flips it: ${f.robustness.why}`);
+      toCheck.push(`the trade's robustness (${f.robustness.why})`);
     const otherWarnings = items.filter(
       (i) => i.result === "warning" && !t.nonBlockingWarnings.includes(i.id),
     );

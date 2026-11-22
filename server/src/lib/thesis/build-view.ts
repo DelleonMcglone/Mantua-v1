@@ -45,7 +45,7 @@ export function view(w: Writer): void {
   if (w.has("detail.payout") && w.has("facts.price.average"))
     w.say(
       "view",
-      w.t`Mantua's payout probability is ${w.f("pct", "detail.payout.probability")} (${w.f("pct", "detail.payout.low")} to ${w.f("pct", "detail.payout.high")}); the fill price is ${w.f("cents", "facts.price.average")}.`,
+      w.t`Mantua's payout probability is ${w.f("pct", "detail.payout.probability")} (interval ${w.f("pct", "detail.payout.low")} to ${w.f("pct", "detail.payout.high")}); the fill price is ${w.f("cents", "facts.price.average")}.`,
     );
   if (
     !w.has("facts.ev.netEvPerContract") ||
@@ -53,7 +53,7 @@ export function view(w: Writer): void {
     !w.has("facts.ev.perDollar")
   )
     return;
-  const net = w.t`After costs, net EV is ${w.f("num", "facts.ev.netEvPerContract")} per contract (${w.f("num", "facts.ev.interval.0")} to ${w.f("num", "facts.ev.interval.1")}), ${w.f("num", "facts.ev.perDollar")} per dollar against your minimum of ${w.f("num", "facts.ev.minPerDollar")}`;
+  const net = w.t`After costs, net EV is ${w.f("num", "facts.ev.netEvPerContract")} per contract (interval ${w.f("num", "facts.ev.interval.0")} to ${w.f("num", "facts.ev.interval.1")}), ${w.f("num", "facts.ev.perDollar")} per dollar against your minimum of ${w.f("num", "facts.ev.minPerDollar")}`;
   w.say(
     "view",
     w.join(

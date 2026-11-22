@@ -41,11 +41,11 @@ void describe("thesis sections from the assessment (Task 021)", () => {
     assert.equal(text(t, "headline"), "Bills YES at 50¢ — Actionable.");
     assert.match(
       text(t, "view"),
-      /payout probability is 56\.0% \(52\.0% to 60\.0%\); the fill price is 50¢\./,
+      /payout probability is 56\.0% \(interval 52\.0% to 60\.0%\); the fill price is 50¢\./,
     );
     assert.match(
       text(t, "view"),
-      /net EV is 0\.04 per contract \(0\.015 to 0\.065\), 0\.08 per dollar against your minimum of 0\.02; costs take 0\.012 per contract\./,
+      /net EV is 0\.04 per contract \(interval 0\.015 to 0\.065\), 0\.08 per dollar against your minimum of 0\.02; costs take 0\.012 per contract\./,
     );
     assert.match(
       text(t, "why_differs"),
@@ -69,6 +69,10 @@ void describe("thesis sections from the assessment (Task 021)", () => {
       /9 out-of-sample cases, too few to judge: the evidence is thin\./,
     );
     assert.match(
+      text(made(input({}, { explanation: null })), "evidence"),
+      /No disagreement type is recorded, so there is no out-of-sample record: the evidence is thin\./,
+    );
+    assert.match(
       text(made(input({}, { explanation: explanation({ record: null }) })), "evidence"),
       /no out-of-sample record, so the evidence is thin\./,
     );
@@ -76,7 +80,7 @@ void describe("thesis sections from the assessment (Task 021)", () => {
     assert.match(m, /The market prices this at 50¢, and may be right\./);
     assert.match(
       m,
-      /If the market is right the EV label becomes negative \(net EV -0\.012 per contract\); under the most bearish eligible model the EV label becomes uncertain/,
+      /If the market is right the EV label is negative \(net EV -0\.012\); under the most bearish eligible model the EV label is uncertain \(net EV 0\.006\)\./,
     );
     assert.match(m, /A price 3\.5 cents worse removes the edge\./);
     const none = made(
@@ -87,7 +91,7 @@ void describe("thesis sections from the assessment (Task 021)", () => {
     );
     assert.match(
       text(none, "market_case"),
-      /If the market is right could not be tested \(no model is eligible\)\./,
+      /The scenario market-is-right could not be tested \(no model is eligible\)\./,
     );
   });
   void it("execution, risks, catalysts, plan and monitoring for an Actionable call", () => {
@@ -99,9 +103,12 @@ void describe("thesis sections from the assessment (Task 021)", () => {
     );
     assert.match(
       text(t, "risks"),
-      /Robustness is robust\. It stops being actionable if the average fill price rises above 0\.535, or on another listed condition\./,
+      /Scenario robustness is rated robust\. It stops being actionable if the average fill price rises above 0\.535, or on another listed condition\./,
     );
-    assert.match(text(t, "risks"), /under contract-void the result is −\$4\.8\./);
+    assert.match(
+      text(t, "risks"),
+      /Under contract-tie the result is \$0; under contract-void the result is −\$4\.8\./,
+    );
     assert.match(
       text(t, "plan"),
       /Hold to settlement by default; re-assess on an invalidation condition/,
@@ -120,9 +127,9 @@ void describe("thesis sections from the assessment (Task 021)", () => {
     assert.equal(wait.call, "Wait");
     assert.match(
       text(wait, "execution"),
-      /No size applies yet\. Waiting for: inactives \(kickoff − 90 min\) \(2026-11-29T16:30Z\)\./,
+      /No size applies yet\. It waits until 2026-11-29T16:30Z: inactives \(kickoff − 90 min\)\./,
     );
-    assert.match(text(wait, "plan"), /Nothing is held yet\. It becomes actionable if /);
+    assert.match(text(wait, "plan"), /It becomes actionable if /);
     assert.match(
       text(wait, "catalysts"),
       /is due at 2026-11-29T16:30Z and would flip the decision\./,
@@ -151,7 +158,7 @@ void describe("faithfulness, balance and banned language (Task 021)", () => {
     for (const { name, g } of all) {
       assert.ok(g.ok, `${name}: ${g.ok ? "" : g.reason}`);
       assert.ok(
-        g.thesis.words >= 120 && g.thesis.words <= 280,
+        g.thesis.words >= 120 && g.thesis.words <= 265,
         `${name}: ${String(g.thesis.words)} words`,
       );
     }
@@ -201,7 +208,7 @@ void describe("faithfulness, balance and banned language (Task 021)", () => {
     );
     assert.match(
       text(one, "market_case"),
-      /In log-odds, the market weighs quarterback at \+0\.06 where the model has \+0\.3\./,
+      /In log-odds, the market has quarterback at \+0\.06 \(model \+0\.3\)\./,
     );
   });
   void it("banned language is caught, and a thesis that contains it is refused", () => {

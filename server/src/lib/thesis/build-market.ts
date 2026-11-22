@@ -23,13 +23,13 @@ function scenario(w: Writer, i: ThesisInput, id: string, lead: string): Piece | 
     w.row("market_case", `${lead}: EV label`, `${p}.label`, "Task 019");
     w.row("market_case", `${lead}: net EV per contract`, `${p}.netEvPerContract`, "Task 019");
     return w.has(`${p}.netEvPerContract`)
-      ? w.t`${said} the EV label becomes ${w.f("str", `${p}.label`)} (net EV ${w.f("num", `${p}.netEvPerContract`)} per contract)`
-      : w.t`${said} the EV label becomes ${w.f("str", `${p}.label`)}`;
+      ? w.t`${said} the EV label is ${w.f("str", `${p}.label`)} (net EV ${w.f("num", `${p}.netEvPerContract`)})`
+      : w.t`${said} the EV label is ${w.f("str", `${p}.label`)}`;
   }
   if (s < 0) return null;
   const p = `detail.skipped.${String(s)}`;
   w.row("market_case", `${lead}: not run`, `${p}.reason`, "Task 019");
-  return w.t`${{ text: lead, field: `${p}.id` }} could not be tested (${w.f("str", `${p}.reason`)})`;
+  return w.t`the scenario ${w.f("str", `${p}.id`)} could not be tested (${w.f("str", `${p}.reason`)})`;
 }
 
 /**
@@ -69,12 +69,12 @@ export function marketCase(w: Writer, i: ThesisInput, maxFactors: number): void 
       `${p}.market`,
       "Task 009",
     );
-    return w.t`${w.f("str", `${p}.factor`)} at ${w.f("signed", `${p}.market`)} where the model has ${w.f("signed", `${p}.model`)}`;
+    return w.t`${w.f("str", `${p}.factor`)} at ${w.f("signed", `${p}.market`)} (model ${w.f("signed", `${p}.model`)})`;
   });
   if (weighed.length > 0) {
     const list = w.join(weighed, "; ", " and ");
     w.say("market_case", {
-      text: `In log-odds, the market weighs ${list.text}`,
+      text: `In log-odds, the market has ${list.text}`,
       fields: list.fields,
     });
   }

@@ -236,15 +236,15 @@ void describe("the call: order and precedence", () => {
     };
     assert.match(
       check({ spec: { ...base.spec, unreviewedChange: true } }),
-      /^the contract's rules: spec version 3 has a rule change not yet reviewed/,
+      /^the contract's rules \(spec version 3 has a rule change not yet reviewed\)/,
     );
     assert.match(
       check({ data: { stale: false, staleReasons: [], qualityFlags: ["extreme_spread"] } }),
-      /^the market data: data-quality flags: extreme_spread/,
+      /^the market data \(data-quality flags: extreme_spread/,
     );
     assert.match(
       check({ disagreement: { category: "unexplained", note: "no source reaches 40%" } }),
-      /^why Mantua and the market disagree: unexplained/,
+      /^why Mantua and the market disagree \(unexplained/,
     );
     assert.match(
       check({ gap: { payoutProbability: 0.65, marketMid: 0.5 } }),
@@ -258,7 +258,7 @@ void describe("the call: order and precedence", () => {
           why: "a likely scenario flips it: price-plus-1c",
         },
       }),
-      /^a likely scenario flips it/,
+      /^the trade's robustness \(a likely scenario flips it/,
     );
   });
   void it("Wait, each reason: flipping information due before kickoff; liquidity usually much deeper later", () => {
