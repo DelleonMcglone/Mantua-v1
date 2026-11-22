@@ -22,7 +22,7 @@ import {
 } from "../lib/liquidity/over-time.ts";
 import { bookProfile } from "../lib/liquidity/profile.ts";
 import { booksWithKickoff, LOOKBACK_MS, tradesOf } from "../lib/liquidity/read.ts";
-import { venueReliability } from "../lib/liquidity/reliability-read.ts";
+import { LEVELS, venueReliability } from "../lib/liquidity/reliability-read.ts";
 import { liquiditySlate } from "../lib/liquidity/slate.ts";
 import { slippageValidation } from "../lib/liquidity/slippage.ts";
 import { getConsensus } from "../lib/odds/read.ts";
@@ -136,10 +136,20 @@ async function main(): Promise<void> {
     "",
     "## Reliability of displayed depth",
     "",
-    `- Fragile share (new depth gone 30 s after appearing, with no buy to explain it): ${n(reliability.fragileShare)} over ${String(reliability.appearances)} appearances.`,
-    `- Refill share after buys that took ask depth (depth back 5 minutes later): ${n(reliability.refillShare)} over ${String(reliability.refillEvents)} buys. ${String(reliability.dentedEvents)} of them took the best level below 80% of its size; median time for those to return and stay: ${n(reliability.medianRecoveryMs === null ? null : Math.round(reliability.medianRecoveryMs / 1000))} s.`,
-    `- Depth pulled within 5 s before a trade: ${n(reliability.pulledBeforeTrade)}.`,
-    "- A measure shown as — has fewer than 30 events and is treated as unmeasured: depth counts at half and no contract is labelled deep.",
+    "By the liquidity level of the book each event happened on (spread ≤ 1¢ tight, ≤ 3¢ medium, wider wide). A book is judged by its own level.",
+    "",
+    "| Level | New depth gone 30 s later, no buy (fragile share) | Appearances | Taken depth back 5 min later (refill share) | Buys that took ask depth | Buys that took the level below 80% | Median time to return and stay |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...[
+      ...LEVELS.map((l) => [l, reliability.byLevel[l]] as const),
+      ["all levels", reliability] as const,
+    ].map(
+      ([name, r]) =>
+        `| ${name} | ${n(r.fragileShare)} | ${String(r.appearances)} | ${n(r.refillShare)} | ${String(r.refillEvents)} | ${String(r.dentedEvents)} | ${r.medianRecoveryMs === null ? "—" : `${String(Math.round(r.medianRecoveryMs / 1000))} s`} |`,
+    ),
+    "",
+    `- Depth pulled within 5 s before a trade (all levels): ${n(reliability.pulledBeforeTrade)}.`,
+    "- A measure shown as — has fewer than 30 events and is unmeasured: depth at that level counts at half and no contract there is labelled deep.",
     "",
     "## Slippage validation (Task 016's estimates against the later stored book)",
     "",

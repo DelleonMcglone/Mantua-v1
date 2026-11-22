@@ -10,13 +10,18 @@
 
 import type { DB } from "../../db/client.ts";
 import { getSpec } from "../contract-spec/store.ts";
-import { venueReliability } from "../liquidity/reliability-read.ts";
+import { reliabilityFor, venueReliability } from "../liquidity/reliability-read.ts";
 import { getConsensus } from "../odds/read.ts";
 import { bookProbsAt, priceRiskAt } from "../uncertainty/read.ts";
 import type { CostModel } from "./costs.ts";
 import type { EvInputs, Probability } from "./evaluate.ts";
 import { bookAt, contractBought, mappedGame } from "./ev-read-parts.ts";
 import { approvedSignal, decisionOf, readEligibility } from "./signal.ts";
+
+const spreadOf = (b: EvInputs["book"]): number | null => {
+  const [bid, ask] = [b?.bids.at(0)?.[0], b?.asks.at(0)?.[0]];
+  return bid === undefined || ask === undefined ? null : Number(ask) - Number(bid);
+};
 
 /** An approved signal's probability at as_of (evaluation scripts only: it reads Task 010 stores). */
 export type SignalLoader = (
@@ -55,7 +60,7 @@ export async function readEvInputs(
   const fromSignal =
     approved && loadSignal ? await loadSignal(approved.signal, game.gameId, asOf) : null;
   const cons = fromSignal ? null : await getConsensus(db, game.gameId, new Date(asOf));
-  const [bookProbs, priceRisk, reliability] = await Promise.all([
+  const [bookProbs, priceRisk, venueRel] = await Promise.all([
     cons ? bookProbsAt(db, game.gameId, cons.asOf, cons.noVigMethod) : Promise.resolve([]),
     priceRiskAt(db, c.venue, asOf),
     venueReliability(db, c.venue, asOf),
@@ -82,6 +87,7 @@ export async function readEvInputs(
     probability,
     costs,
     priceRisk,
-    reliability,
+    // Task 017: the reliability measured on books of this book's own liquidity level
+    reliability: reliabilityFor(venueRel, spreadOf(market.book)),
   };
 }

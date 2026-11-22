@@ -130,3 +130,46 @@ void describe("quote stability", () => {
     );
   });
 });
+
+void describe("by liquidity level", () => {
+  const sized = (t: number, bid: number, ask: number, askSize: number) => ({
+    t,
+    bid,
+    ask,
+    askSize,
+  });
+  const tight = (s: { bid?: number | null; ask: number | null }) =>
+    s.ask !== null && (s.bid ?? 0) >= s.ask - 0.011;
+  void it("an event belongs to the level of the book it happened on: fragile on wide books, solid on tight ones", () => {
+    // a wide book (10¢ spread) whose new depth vanishes, then a tight book (1¢) whose new depth stays
+    const tops = [
+      sized(0, 0.4, 0.5, 100),
+      sized(10 * S, 0.4, 0.5, 600),
+      sized(20 * S, 0.4, 0.5, 100),
+      sized(100 * S, 0.49, 0.5, 100),
+      sized(110 * S, 0.49, 0.5, 600),
+      sized(300 * S, 0.49, 0.5, 600),
+    ];
+    assert.deepEqual(
+      [quoteStability(tops, [], END).appearances, quoteStability(tops, [], END).fragileShare],
+      [2, 0.5],
+    );
+    assert.deepEqual(
+      [
+        quoteStability(tops, [], END, tight).appearances,
+        quoteStability(tops, [], END, tight).fragileShare,
+      ],
+      [1, 0],
+    );
+    assert.equal(quoteStability(tops, [], END, (x) => !tight(x)).fragileShare, 1);
+  });
+  void it("a buy is counted at the level of the book before it", () => {
+    const tops = [
+      sized(0, 0.49, 0.5, 500),
+      sized(10 * S, 0.49, 0.5, 100),
+      sized(30 * S, 0.49, 0.5, 500),
+    ];
+    assert.equal(resilience(tops, [trade(10 * S, 400)], END, tight).events, 1);
+    assert.equal(resilience(tops, [trade(10 * S, 400)], END, (x) => !tight(x)).events, 0);
+  });
+});

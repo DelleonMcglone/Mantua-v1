@@ -26,7 +26,11 @@ export interface SizedTop {
   t: number;
   ask: number | null;
   askSize: number | null;
+  /** The best bid, when known: lets a caller keep only events at one liquidity level. */
+  bid?: number | null;
 }
+/** Keeps an event by the state of the book it happened on (e.g. one liquidity level). */
+export type EventFilter = (state: SizedTop) => boolean;
 export interface Trade {
   t: number;
   price: number;
@@ -57,8 +61,14 @@ const stateAt = (tops: readonly SizedTop[], t: number): SizedTop | undefined =>
  * @param tops one contract's top-of-book changes, ascending
  * @param trades its trades, ascending
  * @param endT the end of the observation (as_of): windows running past it are not counted
+ * @param only keeps an event by the book state it happened on; all events when omitted
  */
-export function resilience(tops: readonly SizedTop[], trades: readonly Trade[], endT: number) {
+export function resilience(
+  tops: readonly SizedTop[],
+  trades: readonly Trade[],
+  endT: number,
+  only?: EventFilter,
+) {
   const times: number[] = [];
   const shares: number[] = [];
   let events = 0;
@@ -68,6 +78,7 @@ export function resilience(tops: readonly SizedTop[], trades: readonly Trade[], 
     if (tr.t + RECOVERY_WINDOW_MS > endT) continue;
     const before = stateAt(tops, tr.t - TRADE_MATCH_MS);
     if (!before || before.ask === null || before.askSize === null) continue;
+    if (only && !only(before)) continue;
     // a buy lifts the ask: a trade under the best ask took bids, not this depth
     if (tr.price < before.ask - 1e-9) continue;
     const price = before.ask;
@@ -107,8 +118,14 @@ export function resilience(tops: readonly SizedTop[], trades: readonly Trade[], 
  * @param tops one contract's top-of-book changes, ascending
  * @param trades its trades, ascending
  * @param endT the end of the observation (as_of): windows running past it are not counted
+ * @param only keeps an event by the book state it happened on; all events when omitted
  */
-export function quoteStability(tops: readonly SizedTop[], trades: readonly Trade[], endT: number) {
+export function quoteStability(
+  tops: readonly SizedTop[],
+  trades: readonly Trade[],
+  endT: number,
+  only?: EventFilter,
+) {
   let appeared = 0;
   let fragile = 0;
   const pulls: number[] = [];
@@ -120,7 +137,7 @@ export function quoteStability(tops: readonly SizedTop[], trades: readonly Trade
     const same = a.ask !== null && Math.abs(price - a.ask) < 1e-9;
     const added = better ? b.askSize : same ? b.askSize - (a.askSize ?? 0) : 0;
     if (added > 0) {
-      if (b.t + SOON_MS > endT) continue;
+      if (b.t + SOON_MS > endT || (only && !only(b))) continue;
       appeared += 1;
       // judged at the end of the window: a quote cancelled and replaced in between is still there
       const end = stateAt(tops, b.t + SOON_MS);

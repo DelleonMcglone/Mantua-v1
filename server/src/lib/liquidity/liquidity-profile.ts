@@ -19,7 +19,7 @@ import { liquidityOf } from "./ev-liquidity.ts";
 import { liquidityLabel } from "./label.ts";
 import { bestWindow, gameType, newsTimes, type overTime } from "./over-time.ts";
 import { bookProfile, combineProfiles } from "./profile.ts";
-import { recentActivity, venueReliability } from "./reliability-read.ts";
+import { recentActivity, reliabilityFor, venueReliability } from "./reliability-read.ts";
 
 const levels = (rows: [string, string][]): BookLevel[] =>
   rows.map(([p, s]) => level(p, s)).filter((l): l is BookLevel => l !== null);
@@ -46,11 +46,13 @@ export async function liquidityProfile(
   const min = base.spec?.spec.trading.minOrderSize;
   const minOrder = min?.status === "known" ? min.value : 1;
   const i = { ...base, size: minOrder };
-  const [reliability, recent] = await Promise.all([
+  const [venueRel, recent] = await Promise.all([
     venueReliability(db, venue, asOf),
     recentActivity(db, venue, contractId, asOf),
   ]);
   const profile = i.book ? bookProfile(makeBook(levels(i.book.bids), levels(i.book.asks))) : null;
+  // the book is judged by the reliability measured on books of its own liquidity level
+  const reliability = reliabilityFor(venueRel, profile?.spread ?? null);
   const label = profile
     ? liquidityLabel(
         profile,
@@ -77,7 +79,11 @@ export async function liquidityProfile(
     evLabel: ev.label,
     profile,
     recent,
-    reliability,
+    reliability: {
+      ...venueRel.byLevel[reliability.level],
+      level: reliability.level,
+      venue: venueRel,
+    },
     capacity: liq
       ? {
           ...liq.capacity,

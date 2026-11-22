@@ -111,3 +111,14 @@ one event per buy at or above the best ask, capped at the trade's size;
 and recovery time is reported only for trades that dented the level. On
 the same recording the fragile share falls from 0.25 to 0.19 and the 5
 trades give 2 events.
+
+## Correction (2026-11-22): reliability by liquidity level
+
+The brief asks for resilience and quote stability by venue and liquidity
+level; the first version pooled the venue. Corrected pooled numbers on
+production were a fragile share of 0.39 and a refill share of 0.09, but
+they mix tight near-kickoff books with markets more than three days out
+(spreads of 9–11¢, no depth near the mid). Each event is now assigned to
+the level of the book it happened on, and a book's label and capacity
+discount use its own level. A level with fewer than 30 events is
+unmeasured there.
