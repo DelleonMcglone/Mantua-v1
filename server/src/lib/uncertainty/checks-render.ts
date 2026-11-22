@@ -83,8 +83,16 @@ export function renderChecks(r: ChecksReport): string {
     "",
     "## Labels with all sources on",
     "",
-    `${String(r.labels.evaluated)} slate contracts evaluated at ${new Date(r.labels.asOf).toISOString()}; ${String(r.labels.labelsChanged)} labels changed (the consensus is labelled "no approved signal" either way).`,
+    `Slate at ${new Date(r.labels.asOf).toISOString()}: ${String(r.labels.games)} games in the next seven days, ${String(r.labels.contracts)} mapped winner contracts (${String(r.labels.awaitingReview)} more awaiting mapping review, not evaluated), ${String(r.labels.evaluated)} evaluated. ${String(r.labels.labelsChanged)} labels changed (the consensus is labelled "no approved signal" either way).`,
     "",
+    ...(r.labels.notEvaluable.length
+      ? [
+          "| Not evaluable: reason | Contracts |",
+          "| --- | --- |",
+          ...r.labels.notEvaluable.map((x) => `| ${x.reason} | ${String(x.n)} |`),
+          "",
+        ]
+      : []),
     "| Interval verdict: estimation only → all sources | Contracts |",
     "| --- | --- |",
     ...r.labels.verdictMoves.map((m) => `| ${m.move} | ${String(m.n)} |`),

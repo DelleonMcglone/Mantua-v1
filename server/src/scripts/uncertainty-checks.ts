@@ -85,6 +85,10 @@ async function main(): Promise<void> {
   const asOf = Date.now();
   const labels = (await orMissing(() => labelChanges(db, asOf))) ?? {
     asOf,
+    games: 0,
+    contracts: 0,
+    awaitingReview: 0,
+    notEvaluable: [],
     evaluated: 0,
     labelsChanged: 0,
     verdictMoves: [],
@@ -103,7 +107,20 @@ async function main(): Promise<void> {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "uncertainty-checks.json"), `${JSON.stringify(report, null, 2)}\n`);
   writeFileSync(join(out, "uncertainty-checks.md"), renderChecks(report));
-  console.log(JSON.stringify({ rows: rows.length, scale, ev: ev.n, slate: labels.evaluated }));
+  console.log(
+    JSON.stringify({
+      rows: rows.length,
+      scale,
+      ev: ev.n,
+      slate: {
+        games: labels.games,
+        contracts: labels.contracts,
+        awaitingReview: labels.awaitingReview,
+        evaluated: labels.evaluated,
+      },
+      notEvaluable: labels.notEvaluable,
+    }),
+  );
 }
 
 main()

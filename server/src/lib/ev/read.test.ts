@@ -12,6 +12,7 @@ import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
 import { saveSpecVersion } from "../contract-spec/store.ts";
 import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
+import { labelChanges } from "../uncertainty/label-change.ts";
 import { expectedValue } from "./expected-value.ts";
 
 /**
@@ -120,6 +121,20 @@ void describe(
       const late = await expectedValue(db, ids[0], "yes", 1, T0 + 10 * 60_000);
       assert.equal(early?.evaluable ? null : early?.reason, "no order book at as_of");
       assert.equal(late?.evaluable ? null : late?.reason, "stale order book: feed_not_confirmed");
+    });
+    void it("the label-change report covers the slate and says why a contract was not evaluated", async () => {
+      // the slate takes mapped contracts only; the fixture's mappings await review, and the report says so
+      const queued = await labelChanges(db, T0 + 1_000, 1);
+      assert.deepEqual([queued.contracts, queued.awaitingReview, queued.evaluated], [0, 2, 0]);
+      await db.execute(sql`UPDATE venue_contract_mappings SET status = 'mapped'`);
+      const fresh = await labelChanges(db, T0 + 1_000, 1);
+      assert.ok(fresh.games >= 1);
+      assert.deepEqual([fresh.contracts, fresh.evaluated, fresh.notEvaluable], [2, 2, []]);
+      const stale = await labelChanges(db, T0 + 10 * 60_000, 1);
+      assert.deepEqual(
+        [stale.contracts, stale.evaluated, stale.notEvaluable],
+        [2, 0, [{ reason: "stale order book: feed_not_confirmed", n: 2 }]],
+      );
     });
   },
 );
