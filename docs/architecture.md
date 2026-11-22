@@ -2570,8 +2570,10 @@ automatically.
 - **Re-evaluation.** A recording run re-assesses each wait whose trigger
   has come and records the new call as a `reassessment` linked to the
   wait. If kickoff came first it records an `expiry`. The run then
-  assesses the whole slate and records any call that changed, so
-  information that arrives early is picked up.
+  assesses the whole slate and records any call that changed. A wait
+  that stops being a wait before its trigger (the information arrived
+  early) is recorded as a `reassessment` linked to it, so it alerts and
+  counts in the track record like one made at the trigger.
 - **Alert.** `trade-wait-resolved` (info) on `/api/ops/alerts` when a
   wait became Actionable or Pass, or expired, in the last day.
 

@@ -387,6 +387,28 @@ void describe(
         run.slate.note,
         "No actionable opportunity on this slate. That is a normal result.",
       );
+      // information arriving early: a wait whose call changes before its trigger is a reassessment
+      // linked to the wait (so it alerts and counts in the track record); a wait that stays a wait is not
+      const far = { ...waiting, wait: { ...waiting.wait, at: now + 3_600_000 } };
+      const earlyWait = await recordIfChanged(db, far, got.facts);
+      assert.equal((await latestCall(db, ids[0], "yes"))?.kind, "call");
+      const moved = { ...far, wait: { ...far.wait, at: now + 1_800_000 } };
+      const movedWait = await recordIfChanged(db, moved, got.facts);
+      assert.deepEqual(
+        [
+          (await latestCall(db, ids[0], "yes"))?.kind,
+          (await latestCall(db, ids[0], "yes"))?.previousId,
+        ],
+        ["call", earlyWait],
+      );
+      assert.equal((await dueWaits(db, now)).length, 0);
+      const resolvedEarly = await recordIfChanged(db, a, got.facts);
+      const early = await latestCall(db, ids[0], "yes");
+      assert.deepEqual(
+        [early?.id, early?.kind, early?.previousId, early?.assessment.call],
+        [resolvedEarly, "reassessment", movedWait, "Pass"],
+      );
+      assert.equal(await recordIfChanged(db, a, got.facts), null);
       // the track record's readers: the recorded rows carry the prediction and the price of their facts
       const stored = await recordedRows(db);
       assert.ok(stored.length >= 4 && stored.every((r) => r.contractId.length > 0));
