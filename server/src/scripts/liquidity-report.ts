@@ -136,16 +136,16 @@ async function main(): Promise<void> {
     "",
     "## Reliability of displayed depth",
     "",
-    "By the liquidity level of the book each event happened on (spread ≤ 1¢ tight, ≤ 3¢ medium, wider wide). A book is judged by its own level.",
+    "By the liquidity level of the book each event happened on (spread ≤ 1¢ tight, ≤ 3¢ medium, wider wide). A book is judged by its own level. After a buy the price often moves and depth re-forms at the new best price, so the refill share reads the best ask wherever it then is, and the price move is shown beside it.",
     "",
-    "| Level | New depth gone 30 s later, no buy (fragile share) | Appearances | Taken depth back 5 min later (refill share) | Buys that took ask depth | Buys that took the level below 80% | Median time to return and stay |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| Level | New depth gone 30 s later, no buy (fragile share) | Appearances | Best-ask size 5 min after a buy ÷ before (refill share) | Taken depth back at the old price | Lasting price move | Buys that took ask depth | Buys that left the best ask below 80% | Median time to return and stay |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...[
       ...LEVELS.map((l) => [l, reliability.byLevel[l]] as const),
       ["all levels", reliability] as const,
     ].map(
       ([name, r]) =>
-        `| ${name} | ${n(r.fragileShare)} | ${String(r.appearances)} | ${n(r.refillShare)} | ${String(r.refillEvents)} | ${String(r.dentedEvents)} | ${r.medianRecoveryMs === null ? "—" : `${String(Math.round(r.medianRecoveryMs / 1000))} s`} |`,
+        `| ${name} | ${n(r.fragileShare)} | ${String(r.appearances)} | ${n(r.refillShare)} | ${n(r.samePriceRefillShare)} | ${n(r.medianPriceMove)} | ${String(r.refillEvents)} | ${String(r.dentedEvents)} | ${r.medianRecoveryMs === null ? "—" : `${String(Math.round(r.medianRecoveryMs / 1000))} s`} |`,
     ),
     "",
     `- Depth pulled within 5 s before a trade (all levels): ${n(reliability.pulledBeforeTrade)}.`,

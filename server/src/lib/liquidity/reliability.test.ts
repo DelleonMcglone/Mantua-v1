@@ -8,37 +8,62 @@ const top = (t: number, ask: number | null, askSize: number | null) => ({ t, ask
 const trade = (t: number, size = 100, price = 0.5) => ({ t, price, size });
 
 void describe("resilience after trades (Task 017, synthetic histories)", () => {
-  void it("a book that refills in 20 seconds: recovery time 20 s, all of the taken depth back", () => {
+  const R = (over: object) => ({
+    events: 1,
+    dentedEvents: 1,
+    medianRecoveryMs: null,
+    recoveredWithinWindow: 0,
+    refillShare: 0,
+    samePriceRefillShare: 0,
+    medianPriceMove: 0,
+    ...over,
+  });
+  void it("a book that refills in 20 seconds at the same price: all the depth back, no price move", () => {
     const tops = [top(0, 0.5, 500), top(10 * S, 0.5, 100), top(30 * S, 0.5, 500)];
-    assert.deepEqual(resilience(tops, [trade(10 * S, 400)], END), {
-      events: 1,
-      dentedEvents: 1,
-      medianRecoveryMs: 20 * S,
-      recoveredWithinWindow: 1,
-      refillShare: 1,
-    });
+    assert.deepEqual(
+      resilience(tops, [trade(10 * S, 400)], END),
+      R({
+        medianRecoveryMs: 20 * S,
+        recoveredWithinWindow: 1,
+        refillShare: 1,
+        samePriceRefillShare: 1,
+      }),
+    );
   });
-  void it("a book that never refills: no recovery time, none of the depth back", () => {
+  void it("a book that never refills: the best ask keeps a fifth of its size", () => {
     const tops = [top(0, 0.5, 500), top(10 * S, 0.5, 100), top(400 * S, 0.5, 100)];
-    assert.deepEqual(resilience(tops, [trade(10 * S, 400)], END), {
-      events: 1,
-      dentedEvents: 1,
-      medianRecoveryMs: null,
-      recoveredWithinWindow: 0,
-      refillShare: 0,
-    });
+    assert.deepEqual(resilience(tops, [trade(10 * S, 400)], END), R({ refillShare: 0.2 }));
   });
-  void it("a half refill, and a level taken out entirely (the best ask moves up)", () => {
+  void it("the price moves and depth re-forms there: depth is back, the old price is not, and the move is 2¢", () => {
+    // a 500 buy clears 0.50; the next level, 0.52 × 800, is the new best and stays
+    const tops = [top(0, 0.5, 500), top(10 * S, 0.52, 800), top(400 * S, 0.52, 800)];
+    assert.deepEqual(
+      resilience(tops, [trade(10 * S, 500)], END),
+      R({
+        dentedEvents: 0,
+        recoveredWithinWindow: null,
+        refillShare: 1,
+        samePriceRefillShare: 0,
+        medianPriceMove: 0.02,
+      }),
+    );
+  });
+  void it("the price moves to a thin level that fills in later: dented, then recovered at the new price", () => {
+    const tops = [top(0, 0.5, 500), top(10 * S, 0.52, 50), top(70 * S, 0.52, 450)];
+    assert.deepEqual(
+      resilience(tops, [trade(10 * S, 500)], END),
+      R({
+        medianRecoveryMs: 60 * S,
+        recoveredWithinWindow: 1,
+        refillShare: 0.9,
+        medianPriceMove: 0.02,
+      }),
+    );
+  });
+  void it("a half refill at the old price: the best ask holds 60% of its size", () => {
     const half = [top(0, 0.5, 500), top(10 * S, 0.5, 100), top(40 * S, 0.5, 300)];
-    assert.equal(resilience(half, [trade(10 * S, 400)], END).refillShare, 0.5);
-    const cleared = [top(0, 0.5, 500), top(10 * S, 0.52, 800), top(50 * S, 0.5, 450)];
-    assert.deepEqual(resilience(cleared, [trade(10 * S, 500)], END), {
-      events: 1,
-      dentedEvents: 1,
-      medianRecoveryMs: 40 * S,
-      recoveredWithinWindow: 1,
-      refillShare: 0.9,
-    });
+    const r = resilience(half, [trade(10 * S, 400)], END);
+    assert.deepEqual([r.refillShare, r.samePriceRefillShare], [0.6, 0.5]);
   });
   void it("a size drop with no trade is a cancellation, not a resilience event", () => {
     assert.equal(resilience([top(0, 0.5, 500), top(10 * S, 0.5, 100)], [], END).events, 0);
@@ -54,15 +79,11 @@ void describe("resilience after trades (Task 017, synthetic histories)", () => {
       top(10.9 * S, 0.5, 450),
       top(60 * S, 0.5, 450),
     ];
-    const r = resilience(tops, [trade(10 * S, 50)], END);
-    // depth settles at 450: none of the 50 taken came back; 50 of 500 never dented the level, so no recovery is claimed
-    assert.deepEqual(r, {
-      events: 1,
-      dentedEvents: 0,
-      medianRecoveryMs: null,
-      recoveredWithinWindow: null,
-      refillShare: 0,
-    });
+    // the best ask settles at 450 of 500: 50 of 500 never dented it, so no recovery is claimed
+    assert.deepEqual(
+      resilience(tops, [trade(10 * S, 50)], END),
+      R({ dentedEvents: 0, recoveredWithinWindow: null, refillShare: 0.9 }),
+    );
   });
   void it("a sell (a trade under the best ask) takes bids, not ask depth; a window past the data's end is not counted", () => {
     const tops = [top(0, 0.5, 500), top(10 * S, 0.5, 100)];

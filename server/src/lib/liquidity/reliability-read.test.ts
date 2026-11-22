@@ -13,6 +13,8 @@ const level = (fragileShare: number | null, refillShare: number | null): LevelRe
   refillEvents: 40,
   dentedEvents: 5,
   medianRecoveryMs: null,
+  samePriceRefillShare: null,
+  medianPriceMove: null,
 });
 const venue: VenueReliability = {
   ...level(0.39, 0.09),

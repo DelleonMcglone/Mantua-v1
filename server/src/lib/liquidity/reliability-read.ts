@@ -3,8 +3,9 @@
  * recent activity, at as_of. Reliability pools every contract on the venue
  * over the lookback, in total and by the liquidity level of the book each
  * event happened on (Task 015's spread buckets): the fragile share is
- * fragile appearances over all appearances; the refill share is the
- * event-weighted mean of each contract's median. A book is judged by its
+ * fragile appearances over all appearances; the refill share (the best
+ * ask's size five minutes after a buy over its size before, at whatever
+ * price) is the event-weighted mean of each contract's median. A book is judged by its
  * own level's numbers. Fewer than MIN_EVENTS of either leaves that measure
  * unmeasured (null), which the label and the capacity treat conservatively.
  */
@@ -30,6 +31,10 @@ export interface LevelReliability extends Reliability {
   /** Trades that took the best level below 80% of its size; recovery time is measured on these. */
   dentedEvents: number;
   medianRecoveryMs: number | null;
+  /** The share of taken depth back at the old price (reported; not the label's test). */
+  samePriceRefillShare: number | null;
+  /** The best ask 5 minutes after a buy minus the best ask before it: the lasting price move. */
+  medianPriceMove: number | null;
 }
 export interface VenueReliability extends LevelReliability {
   pulledBeforeTrade: number | null;
@@ -48,6 +53,7 @@ function measure(
   only?: EventFilter,
 ) {
   let [appear, fragile, events, refill, pulled, tradeCount, dented] = [0, 0, 0, 0, 0, 0, 0];
+  let [same, move] = [0, 0];
   const recoveries: number[] = [];
   for (const [id, rows] of tops) {
     const tr = trades.get(id) ?? [];
@@ -60,6 +66,8 @@ function measure(
     events += z.events;
     dented += z.dentedEvents;
     refill += (z.refillShare ?? 0) * z.events;
+    same += (z.samePriceRefillShare ?? 0) * z.events;
+    move += (z.medianPriceMove ?? 0) * z.events;
     if (z.medianRecoveryMs !== null) recoveries.push(z.medianRecoveryMs);
   }
   recoveries.sort((a, b) => a - b);
@@ -70,6 +78,8 @@ function measure(
     refillEvents: events,
     dentedEvents: dented,
     medianRecoveryMs: recoveries.at(Math.floor(recoveries.length / 2)) ?? null,
+    samePriceRefillShare: events >= MIN_EVENTS ? r4(same / events) : null,
+    medianPriceMove: events >= MIN_EVENTS ? r4(move / events) : null,
   };
   return { level, pulledBeforeTrade: tradeCount >= MIN_EVENTS ? r4(pulled / tradeCount) : null };
 }

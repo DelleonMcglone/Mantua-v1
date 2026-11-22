@@ -7,8 +7,9 @@
  *
  * Otherwise, on the side being bought (the asks):
  *   deep      spread ≤ 0.02, ≥ 1,000 contracts within 2¢ of the mid,
- *             concentration ≤ 0.6, fragile share ≤ 0.25, and trades
- *             refill ≥ half the depth they take (when measured);
+ *             concentration ≤ 0.6, fragile share ≤ 0.25, and five minutes
+ *             after a buy the best ask holds ≥ half the size it had
+ *             before, at whatever price it then is (when measured);
  *   adequate  spread ≤ 0.04 and ≥ 100 contracts within 2¢;
  *   thin      anything else.
  * Depth whose reliability is not measured can be at most adequate:
@@ -27,7 +28,7 @@ export const THRESHOLDS = {
 export interface Reliability {
   /** Share of newly displayed depth that is withdrawn soon after without trading; null: not measured. */
   fragileShare: number | null;
-  /** Share of traded-away depth that returns within the window; null: not measured. */
+  /** The best ask's size five minutes after a buy over its size before, at whatever price; null: not measured. */
   refillShare: number | null;
 }
 

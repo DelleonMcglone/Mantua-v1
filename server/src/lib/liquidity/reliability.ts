@@ -3,11 +3,18 @@
  * changes (best price and size on each side) and trades.
  *
  *  - Resilience: one event per buy (a trade at or above the best ask)
- *    that took ask depth, never more than the trade's own size. How much
- *    of the taken depth is back at the END of the window. For trades that
- *    dented the level (left it under REFILL_LEVEL of its size), whether it
- *    is back at that level at the end, and when it last returned and
- *    stayed. A trade that never dented the level has nothing to recover.
+ *    that took ask depth, never more than the trade's own size. After a
+ *    sizeable buy the price usually moves and depth re-forms at the new
+ *    best price, so depth and price are read separately at the END of the
+ *    window:
+ *      refill share   the best ask's size then over its size before the
+ *                     buy, at whatever price the best ask now is;
+ *      price move     the best ask then minus the best ask before;
+ *      same-price     the share of the taken depth back at the old price
+ *                     (reported; near zero when prices move, so it is not
+ *                     the label's test).
+ *    For buys that dented the best ask (left it under REFILL_LEVEL of its
+ *    size), whether and when it returned to that level and stayed.
  *  - Quote stability: when ask size appears (size grows at the best ask,
  *    or a better ask arrives), whether at least half of it is gone at the
  *    END of SOON_MS with no buy to explain it: the fragile share. And how
@@ -71,9 +78,13 @@ export function resilience(
 ) {
   const times: number[] = [];
   const shares: number[] = [];
+  const samePrice: number[] = [];
+  const moves: number[] = [];
   let events = 0;
   let dented = 0;
   let recovered = 0;
+  /** The best ask's size, at whatever price the best ask is. */
+  const best = (x: SizedTop | undefined): number => (x && x.ask !== null ? (x.askSize ?? 0) : 0);
   for (const tr of trades) {
     if (tr.t + RECOVERY_WINDOW_MS > endT) continue;
     const before = stateAt(tops, tr.t - TRADE_MATCH_MS);
@@ -82,35 +93,45 @@ export function resilience(
     // a buy lifts the ask: a trade under the best ask took bids, not this depth
     if (tr.price < before.ask - 1e-9) continue;
     const price = before.ask;
+    const pre = before.askSize;
     const after = stateAt(tops, tr.t + TRADE_MATCH_MS);
     // one event per trade, and never more depth than the trade's own size
-    const taken = Math.min(before.askSize - (after ? sizeAt(after, price) : 0), tr.size);
+    const taken = Math.min(pre - (after ? sizeAt(after, price) : 0), tr.size);
     if (taken <= 0) continue;
     events += 1;
-    const low = before.askSize - taken;
     const end = stateAt(tops, tr.t + RECOVERY_WINDOW_MS);
-    const endSize = end ? sizeAt(end, price) : 0;
-    shares.push(Math.min(Math.max(endSize - low, 0) / taken, 1));
-    // a trade that leaves the level at or above REFILL_LEVEL never dented it: nothing to recover
-    const level = REFILL_LEVEL * before.askSize;
-    if (low >= level) continue;
+    // depth back: the best ask's size at the window's end, wherever the price now is
+    shares.push(Math.min(best(end) / pre, 1));
+    samePrice.push(
+      Math.min(Math.max((end ? sizeAt(end, price) : 0) - (pre - taken), 0) / taken, 1),
+    );
+    if (end && end.ask !== null) moves.push(end.ask - price);
+    // a trade that leaves the best ask at or above REFILL_LEVEL never dented it: nothing to recover
+    const level = REFILL_LEVEL * pre;
+    if (best(after) >= level) continue;
     dented += 1;
-    if (endSize >= level) {
+    if (best(end) >= level) {
       recovered += 1;
       // the start of the stretch at or above the level that lasts to the window's end
       const window = tops.filter((x) => x.t > tr.t && x.t <= tr.t + RECOVERY_WINDOW_MS);
-      const lastBelow = window.filter((x) => sizeAt(x, price) < level).at(-1);
+      const lastBelow = window.filter((x) => best(x) < level).at(-1);
       const from = lastBelow ? window.find((x) => x.t > lastBelow.t) : window.at(0);
       times.push(from ? from.t - tr.t : 0);
     }
   }
+  const med = (xs: number[]) => (xs.length ? r4(median(xs) ?? 0) : null);
   return {
     events,
-    /** Trades that took the level below REFILL_LEVEL of its size: recovery is measured on these. */
+    /** Buys that left the best ask under REFILL_LEVEL of its size: recovery is measured on these. */
     dentedEvents: dented,
     medianRecoveryMs: median(times),
     recoveredWithinWindow: dented ? r4(recovered / dented) : null,
-    refillShare: shares.length ? r4(median(shares) ?? 0) : null,
+    /** The best ask's size at the window's end over its size before the buy (capped at 1), at whatever price. */
+    refillShare: med(shares),
+    /** The share of the taken depth back at the old price or better. */
+    samePriceRefillShare: med(samePrice),
+    /** The best ask at the window's end minus the best ask before the buy: the lasting price move. */
+    medianPriceMove: med(moves),
   };
 }
 

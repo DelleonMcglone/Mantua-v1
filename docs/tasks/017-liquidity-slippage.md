@@ -122,3 +122,16 @@ they mix tight near-kickoff books with markets more than three days out
 the level of the book it happened on, and a book's label and capacity
 discount use its own level. A level with fewer than 30 events is
 unmeasured there.
+
+## Correction (2026-11-22): refill read at the new best price
+
+By level, production showed tight books with a fragile share of 0.22 but a
+refill share of 0.09, and none of the 39 buys that dented the best level
+saw it return. The measure looked only at the old price or better. After a
+sizeable buy the price usually moves and depth re-forms at the new best
+price, so a price move was being counted as missing depth.
+
+The refill share is now the best ask's size five minutes after a buy over
+its size before, at whatever price the best ask then is. The lasting price
+move and the same-price refill are reported beside it. The label's test
+(refill share of at least 0.5) uses the new definition.
