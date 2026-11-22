@@ -16,6 +16,9 @@ import { estimateCostsAt } from "../costs/estimate-read.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import { liquidityProfile } from "../liquidity/liquidity-profile.ts";
 import { liquiditySlate } from "../liquidity/slate.ts";
+import { paperPortfolio } from "../sizing/portfolio.ts";
+import { readSettings } from "../sizing/settings.ts";
+import { sizePosition, sizeSlateAt } from "../sizing/size-read.ts";
 import { labelChanges } from "../uncertainty/label-change.ts";
 import { expectedValue } from "./expected-value.ts";
 
@@ -204,6 +207,36 @@ void describe(
           ["thin", 0, "no approved signal"],
         ],
       );
+    });
+    void it("size_position and the sized slate from stored data: the consensus is never sized", async () => {
+      const pf = paperPortfolio(10_000);
+      // the committed settings (version 1) are in no-trades mode
+      const byDefault = await sizePosition(db, ids[0], "yes", T0 + 1_000, pf);
+      assert.ok(byDefault && byDefault.contracts === 0);
+      assert.match(byDefault.reason ?? "", /^settings version 1 is set to no trades: /);
+      // with sizing switched on, the zero comes from the label: no approved signal
+      const on = [
+        {
+          ...readSettings().versions[0],
+          version: 2,
+          settings: { ...readSettings().versions[0].settings, mode: "sized" as const },
+        },
+      ];
+      const sized = await sizePosition(db, ids[0], "yes", T0 + 1_000, pf, on);
+      assert.deepEqual(
+        [
+          sized?.contracts,
+          sized?.reason,
+          sized?.sources["settingsVersion"],
+          sized?.sources["specVersion"],
+        ],
+        [0, 'the EV label is "no approved signal": only "positive" is sized', 2, 1],
+      );
+      const slate = await sizeSlateAt(db, T0 + 1_000, pf, on);
+      assert.deepEqual([slate?.sized, slate?.leftOut.length, slate?.settingsVersion], [[], 2, 2]);
+      // before any settings version exists, nothing is sized
+      const early = await sizePosition(db, ids[0], "yes", T0 + 1_000, pf, []);
+      assert.equal(early?.reason, "no risk settings in force at as_of");
     });
   },
 );

@@ -1,0 +1,45 @@
+name: sizing-report
+
+# Task 018 — the sizing report against production, read-only
+# (default_transaction_read_only on the connection, as gate-audit does).
+# Dispatch-only. Uploads the sizing backtest (a simulation), the default it
+# supports, and the week's slate sized on paper capital. No order is
+# placed or prepared.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRIVY_APP_ID: not-used-by-sizing
+      PRIVY_APP_SECRET: not-used-by-sizing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Sizing report (read-only)
+        run: npm run sizing:report -w @mantua/server -- out=../sizing-report
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sizing-report-${{ github.run_id }}
+          path: sizing-report
+          retention-days: 365

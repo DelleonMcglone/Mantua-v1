@@ -2310,6 +2310,99 @@ vanished depth.
 `liquidity:report` and the read-only `liquidity-report` workflow run all
 of it, with the week's liquidity slate (`slate.ts`).
 
+## Position sizing (task 018)
+
+A recommended size, possibly zero, for each opportunity. Code is in
+`server/src/lib/sizing/`. It recommends only: no order is placed or
+prepared, and Stage 3 enforces risk limits again on its own.
+
+### Inputs
+
+- **From Tasks 013–017**, through one function per opportunity that
+  returns the result at any size: the EV label, net EV with its interval,
+  the net effective price (average fill + fees + other costs), the payout
+  probability at its central value and its 25th and 10th percentiles, and
+  the void probability. Plus the liquidity label, the conservative
+  capacity and the contract's limits.
+- **Risk settings** (`settings.ts`): versioned data in
+  `docs/sizing/risk-settings.json`. A change is a new version; sizing at
+  as_of uses the version in force then.
+- **Portfolio** (`portfolio.ts`): the `PortfolioState` interface (capital,
+  available capital, positions, exposure by filter, committed since a
+  time). `paperPortfolio` implements it from paper capital and a list of
+  positions until the portfolio tasks replace it.
+
+### Method (`kelly.ts`, `size.ts`, `caps.ts`)
+
+1. **Zero first**, each with its reason: the settings' `no_trades` mode;
+   any EV label but "positive" (which already needs an approved signal
+   and evidence); a not-tradeable contract, or a thin one unless enabled;
+   net EV per dollar under the minimum; no available capital.
+2. **Kelly** for a contract paying $1 bought at net effective price c
+   with payout probability p: f\* = (p − c) / (1 − c). NO is the same
+   formula on the other outcome token. With a void probability, a void
+   refunds the price but not the fees, and the stake that maximizes
+   expected log growth is found by bisection.
+3. **Conservative probability:** p is the settings' percentile of Task
+   015's payout distribution (25th by default), never the central
+   estimate. The size at the central estimate and at the 10th percentile
+   are reported for comparison only.
+4. **Fractional:** times the settings' Kelly fraction. The full stake is
+   also capped at `maxKellyStake`, because Kelly is jumpy near 1¢ and 99¢.
+5. **Consistent with the price:** the price rises with size, so the size
+   is the largest one the stake at that size's own price still buys
+   (bisection).
+6. **Caps, in order:** conservative capacity; the venue's maximum order
+   and position limit; the owner's limits per position, game, team, day
+   and week and total NFL exposure; available capital. Existing exposure
+   counts against each. The first cap to give the smallest size is the
+   binding limit.
+7. **Rounding:** whole contracts; under the minimum order the size is
+   zero.
+8. **Positive at the size:** net EV is re-read at the final size and must
+   still be labelled positive, or the size steps down.
+
+### Slates (`slate.ts`)
+
+- **Same game is one exposure.** Each opportunity pays on one team; YES on
+  a team and NO on its opponent are the same exposure. Within a game the
+  best by conservative net EV per dollar is kept. One paying the other
+  team would offset it, and one paying the same team elsewhere would
+  double it; both are left out with the reason. A position already held
+  decides the side.
+- **Scaling.** If the stakes together exceed the slate limit (the least of
+  the total Kelly budget, the day, week and NFL-exposure room, and
+  available capital), every stake is scaled down by the same factor.
+- **Ranking and what was left out.** Results are ranked by conservative
+  net EV per dollar; everything left out is listed with its reason.
+- Different games are treated as independent, with a flag saying so.
+
+### Output
+
+`size_position(contract_id, side, as_of, portfolio, settings)` and the
+slate version (`size-read.ts`) return: contracts, dollars and share of
+capital; the binding limit in plain terms; the chain (probabilities,
+price, full and fractional Kelly, every cap); net EV at the size with its
+interval, the maximum loss and the probability of loss; the sensitivity
+sizes; source ids including the settings version; and the note that it is
+a recommendation.
+
+### Backtest and default (`backtest.ts`)
+
+- **Rules:** a flat stake of 1% of starting capital, and Kelly at 0.1,
+  0.25 and 0.5, all under the same caps. Seed 20261122, 2,000 resamples.
+- **Per rule:** total return with its interval, growth per slate, maximum
+  drawdown, longest losing streak, volatility, the chance of ending 20%
+  down (resampling seasons), and how often a cap decided the size.
+- **Choice:** among Kelly fractions whose return is inside the best one's
+  interval, the least likely to end 20% down. If no rule places a bet or
+  none makes money, the default is no trades.
+- **Today:** no trades. Nothing is sizeable without an approved signal.
+  Every figure is labelled a simulation.
+
+`sizing:report` and the read-only `sizing-report` workflow run it. First
+run: `docs/benchmarks/sizing-018-2026-11-22/`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
