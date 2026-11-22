@@ -8,6 +8,7 @@ import { AS_OF, inputs, samplesBetween } from "../ev/evaluate-fake.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
 import { settings } from "../sizing/size-fake.ts";
 import type { ScenarioContext } from "./apply.ts";
+import { backCheck, NO_CASES_TODAY } from "./backcheck.ts";
 import { validateOverrides } from "./schema.ts";
 import { ENUMERATE_UP_TO, INDEPENDENCE_FLAG, slatePnl, slateScenarios } from "./slate-pnl.ts";
 import { standardScenarios, type StandardExtras } from "./standard.ts";
@@ -341,5 +342,22 @@ void describe("the engine has no EV, cost or sizing math of its own, and writes 
         for (const write of [".insert(", ".update(", ".delete(", "pgSink", "writeFileSync"])
           assert.ok(!src.includes(write), `${f} writes: ${write}`);
     }
+  });
+});
+
+void describe("back-check of information scenarios against the closing market", () => {
+  void it("predicted against actual shift: mean error, mean absolute error, and how often the direction matched", () => {
+    const r = backCheck([
+      { gameId: "g1", player: "A", predictedShift: -0.4, marketShift: -0.3 },
+      { gameId: "g2", player: "B", predictedShift: -0.2, marketShift: -0.4 },
+      { gameId: "g3", player: "C", predictedShift: 0.1, marketShift: -0.1 },
+    ]);
+    // errors −0.1, +0.2, +0.2 → mean 0.1, mean absolute 0.1667; two of three in the market's direction
+    assert.deepEqual([r.n, r.meanError, r.meanAbsError, r.sameDirection], [3, 0.1, 0.1667, 0.6667]);
+  });
+  void it("no cases is said with its reason, not reported as zero error", () => {
+    const r = backCheck([], NO_CASES_TODAY);
+    assert.deepEqual([r.n, r.meanError], [0, null]);
+    assert.match(r.note ?? "", /^no information model is wired/);
   });
 });

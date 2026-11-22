@@ -37,6 +37,12 @@ function opportunityMinOrder(ctx: ScenarioContext): number {
   return m?.status === "known" ? m.value : 1;
 }
 
+/** Whether the contract's outcome is the home team winning. */
+function paysOnHome(ctx: ScenarioContext): boolean {
+  const id = ctx.inputs.spec?.spec.identity;
+  return id?.outcome?.kind === "winner" && id.outcome.teamKey === id.homeTeamKey;
+}
+
 /** The root of a falling function on [lo, hi] by bisection; null when it has no sign change there. */
 function root(f: (x: number) => number | null, lo: number, hi: number): number | null {
   const [a, b] = [f(lo), f(hi)];
@@ -89,10 +95,7 @@ export function scenarioTable(
       : [];
   });
   // break-evens read net EV at the minimum order straight from the pipeline on the overridden inputs
-  const minOrder =
-    base.evaluatedAtContracts > 0 && base.recommendedContracts === 0
-      ? base.evaluatedAtContracts
-      : opportunityMinOrder(ctx);
+  const minOrder = opportunityMinOrder(ctx);
   const at = (o: StandardScenario["overrides"]) =>
     evaluate({ ...applyOverrides(ctx, o), size: minOrder, draws: SEARCH_DRAWS });
   const net = (o: StandardScenario["overrides"]) => {
@@ -125,6 +128,10 @@ export function scenarioTable(
   const infoFlip = flips.find((f) => f.kind === "information");
   return {
     contractId: ctx.inputs.contractId,
+    gameId: ctx.inputs.game.gameId,
+    /** Whether the contract pays on the home team, and the model's P(home): the slate P&L's inputs. */
+    paysOnHome: paysOnHome(ctx),
+    pHome: ctx.inputs.probability?.pHome ?? null,
     baseAsOf: ctx.inputs.asOf,
     base,
     rows: rows.map(({ s, r }) => ({

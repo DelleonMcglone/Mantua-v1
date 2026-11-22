@@ -16,6 +16,9 @@ import { estimateCostsAt } from "../costs/estimate-read.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import { liquidityProfile } from "../liquidity/liquidity-profile.ts";
 import { liquiditySlate } from "../liquidity/slate.ts";
+import { BASE } from "../scenarios/engine.ts";
+import { runScenarioAt, scenarioTableAt } from "../scenarios/read.ts";
+import { loadScenario, saveScenario } from "../scenarios/saved.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
 import { readSettings } from "../sizing/settings.ts";
 import { sizePosition, sizeSlateAt } from "../sizing/size-read.ts";
@@ -237,6 +240,79 @@ void describe(
       // before any settings version exists, nothing is sized
       const early = await sizePosition(db, ids[0], "yes", T0 + 1_000, pf, []);
       assert.equal(early?.reason, "no risk settings in force at as_of");
+    });
+    void it("scenarios from stored data: saved versions, run_scenario, the table, and nothing written to live stores", async () => {
+      const counts = async () =>
+        (
+          await db.execute(
+            sql`select (select count(*) from venue_book_snapshots)::int as books, (select count(*) from venue_top_of_book)::int as tops, (select count(*) from consensus_probabilities)::int as consensus, (select count(*) from contract_spec_versions)::int as specs, (select count(*) from fee_schedule_versions)::int as fees`,
+          )
+        ).rows[0];
+      const before = await counts();
+      await db.execute(sql`DELETE FROM saved_scenarios WHERE name = 'price-plus-4c'`);
+      // saved, versioned: the same overrides again add nothing; changed overrides are version 2
+      const v1 = await saveScenario(db, "price-plus-4c", { price_shift_cents: 4 });
+      const again = await saveScenario(db, "price-plus-4c", { price_shift_cents: 4 });
+      const v2 = await saveScenario(db, "price-plus-4c", {
+        price_shift_cents: 4,
+        depth_multiplier: 0.5,
+      });
+      assert.deepEqual([v1.version, again.version, v2.version], [1, 1, 2]);
+      assert.deepEqual((await loadScenario(db, "price-plus-4c", 1))?.overrides, {
+        price_shift_cents: 4,
+      });
+      assert.equal((await loadScenario(db, "price-plus-4c"))?.version, 2);
+      await assert.rejects(saveScenario(db, "Bad Name", {}), /lower-case letters/);
+      // run_scenario: the saved version on the stored book, 4¢ worse than the live result
+      const pf = paperPortfolio(10_000);
+      const on = [
+        {
+          ...readSettings().versions[0],
+          version: 2,
+          settings: { ...readSettings().versions[0].settings, mode: "sized" as const },
+        },
+      ];
+      const [base] = await runScenarioAt(db, [ids[0]], BASE, T0 + 1_000, pf, on);
+      const [moved] = await runScenarioAt(db, [ids[0]], v1, T0 + 1_000, pf, on);
+      assert.ok(base.result && moved.result);
+      const drop = (base.result.netEvPerContract ?? 0) - (moved.result.netEvPerContract ?? 0);
+      assert.ok(drop > 0.039 && drop < 0.042, String(drop));
+      assert.deepEqual(
+        [
+          moved.result.hypothetical,
+          moved.result.scenario.id,
+          moved.result.scenario.version,
+          moved.result.baseAsOf,
+        ],
+        [true, "price-plus-4c", 1, T0 + 1_000],
+      );
+      // a status override has no model to translate it for the consensus, and says so
+      const [refused] = await runScenarioAt(
+        db,
+        [ids[0]],
+        { id: "hurts-out", version: 1, overrides: { qb_status: { "nfl:BUF": "out" } } },
+        T0 + 1_000,
+        pf,
+        on,
+      );
+      assert.match(
+        refused.errors.at(0) ?? "",
+        /^qb_status: no information model translates a player's status/,
+      );
+      // the standard table: the consensus is not positive, so robustness does not apply
+      const table = await scenarioTableAt(db, ids[0], T0 + 1_000, pf, on);
+      assert.ok(table);
+      assert.deepEqual(
+        [table.robustness.label, table.base.label],
+        ["not applicable", "no approved signal"],
+      );
+      assert.ok(
+        table.rows.some((r) => r.id === "price-plus-3c") &&
+          table.skipped.some((x) => x.id === "information"),
+      );
+      // hypothetical inputs never reach a live store
+      assert.deepEqual(await counts(), before);
+      await db.execute(sql`DELETE FROM saved_scenarios WHERE name = 'price-plus-4c'`);
     });
   },
 );

@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2026-11-22T17:48:02.467Z",
+  "hypothetical": true,
+  "tables": [],
+  "slate": [
+    {
+      "id": "base",
+      "note": "each game at the model's probability",
+      "method": "enumerated",
+      "games": 0,
+      "positions": 0,
+      "outcomes": 1,
+      "expectedPnl": 0,
+      "probabilityOfLoss": 0,
+      "worstCase": 0,
+      "badWeek": 0,
+      "median": 0,
+      "best": 0,
+      "flags": [
+        "Games are treated as independent. Correlation between games is handled in the later portfolio exposure task."
+      ]
+    },
+    {
+      "id": "model-wrong-on-every-game",
+      "note": "every game at the market's probability: zero edge everywhere",
+      "method": "enumerated",
+      "games": 0,
+      "positions": 0,
+      "outcomes": 1,
+      "expectedPnl": 0,
+      "probabilityOfLoss": 0,
+      "worstCase": 0,
+      "badWeek": 0,
+      "median": 0,
+      "best": 0,
+      "flags": [
+        "Games are treated as independent. Correlation between games is handled in the later portfolio exposure task."
+      ]
+    },
+    {
+      "id": "all-prices-plus-3c",
+      "note": "every position filled 3¢ worse",
+      "method": "enumerated",
+      "games": 0,
+      "positions": 0,
+      "outcomes": 1,
+      "expectedPnl": 0,
+      "probabilityOfLoss": 0,
+      "worstCase": 0,
+      "badWeek": 0,
+      "median": 0,
+      "best": 0,
+      "flags": [
+        "Games are treated as independent. Correlation between games is handled in the later portfolio exposure task."
+      ]
+    }
+  ],
+  "backCheck": {
+    "n": 0,
+    "meanError": null,
+    "meanAbsError": null,
+    "sameDirection": null,
+    "note": "no information model is wired (the market consensus prices player status itself, and Task 004's quarterback models run offline and are not approved), so no information scenario makes a prediction to check"
+  }
+}
