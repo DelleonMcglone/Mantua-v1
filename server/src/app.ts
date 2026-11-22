@@ -75,6 +75,7 @@ import { platformStatusRouter } from "./routes/platform-status.ts";
 import { liveStreamRouter } from "./routes/live-stream.ts";
 import { cronLiveSyncRouter } from "./routes/cron-live-sync.ts";
 import { opsMetricsRouter } from "./routes/ops-metrics.ts";
+import { opsPortfolioRouter } from "./routes/ops-portfolio.ts";
 import { opsVenueBenchmarkRouter } from "./routes/ops-venue-benchmark.ts";
 import { createOpsVenueDataRouter } from "./routes/ops-venue-data.ts";
 import { createOpsContractSpecRouter } from "./routes/ops-contract-spec.ts";
@@ -163,6 +164,7 @@ app.use(institutionReportsRouter);
 app.use(resolutionOpsRouter);
 // Phase 7 / R-010 — operator metrics + alerts (cron-secret guarded).
 app.use(opsMetricsRouter);
+app.use(opsPortfolioRouter);
 // Task 101 (D-141) — the venue benchmark, operator-key guarded, read-only.
 app.use(opsVenueBenchmarkRouter);
 app.use(createOpsVenueDataRouter());

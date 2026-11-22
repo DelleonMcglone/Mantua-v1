@@ -2721,6 +2721,137 @@ Recording runs only when the owner sets the repo variable
 `THESIS_RECORDING` to `1`. Hand review:
 `docs/benchmarks/thesis-021-2026-11-22/`.
 
+## Portfolio ledger (task 022)
+
+One append-only ledger of money and position events is the single source
+of truth. Balances and positions are derived from it and never stored.
+Code is in `server/src/lib/ledger/`. It is read-only for venues: nothing
+there places, changes or cancels an order or moves money, and a test
+fails otherwise. No venue account reader exists; each venue's account
+access is documented in `docs/venues/` and integrated only after the
+owner approves it.
+
+### Accounts
+
+An account is `paper` or `live`, on one venue, in one currency. The two
+types are never added together: every read takes the type, and every
+output names it. A live account's outside identifier is a public wallet
+address. Private keys and seed phrases are refused.
+
+### Ledger schema (`ledger_events`, migration 0048)
+
+| Column                                     | Meaning                                                                             |
+| ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `id`                                       | Ledger sequence                                                                     |
+| `account_id`, `venue`                      | Whose event, and where                                                              |
+| `type`                                     | One of the eight event types below                                                  |
+| `contract_id`, `side`, `quantity`, `price` | The contract and the fill, where they apply                                         |
+| `amount`, `currency`                       | Signed cash effect in the account's currency; positive is cash in                   |
+| `venue_time`, `recorded_at`                | When it happened at the venue, and when Mantua recorded it                          |
+| `source`                                   | `venue`, `paper` or `manual`                                                        |
+| `venue_record_enc`, `venue_record_key`     | The venue's record id, sealed, and its keyed hash                                   |
+| `reverses`                                 | The event this one corrects                                                         |
+| `estimated`                                | A fee estimated from Task 016's schedule                                            |
+| `note`, `links`                            | Why (required for adjustments and reversals); the Task 020 call and Task 021 thesis |
+
+### Event types (`events.ts`)
+
+| Type         | Cash      | Rule                                                    |
+| ------------ | --------- | ------------------------------------------------------- |
+| `deposit`    | in        |                                                         |
+| `withdrawal` | out       |                                                         |
+| `fill`       | out or in | Amount = quantity × price; out for a buy, in for a sell |
+| `fee`        | out       | May be estimated                                        |
+| `settlement` | in        | Says how many contracts it paid                         |
+| `refund`     | in        | With a quantity, a void; without one, a fee refund      |
+| `transfer`   | either    | Between venues                                          |
+| `adjustment` | either    | The owner's action only, with a note                    |
+
+- **Append-only.** A database trigger refuses UPDATE and DELETE.
+- **Corrections.** A new event that reverses the original: same type,
+  contract and quantity, opposite amount. An event is reversed at most
+  once, and a reversal cannot be reversed.
+- **Idempotent ingestion.** A repeated venue record id is skipped, so
+  reading a venue's history again adds nothing.
+- **Estimated fees.** Reversed and replaced when the venue's fee arrives.
+
+### Derivation rules (`positions.ts`, `balances.ts`)
+
+Events apply in venue-time order, at or before as_of, so any past time
+can be reconstructed.
+
+- **Positions.** A buy adds quantity and cost. A fee on a buy adds cost.
+  A sell removes quantity at the average cost and realizes the
+  difference. A settlement or a void closes the position at what it
+  paid. Average cost includes fees.
+- **Status.** Open; pending settlement (the market has closed and not
+  paid); settled; voided; closed (sold out before settlement).
+- **Balances.** Cash is the sum of every amount. Locked in positions is
+  the cost of open positions; pending settlement is the cost of those
+  awaiting payout. Available is cash less collateral behind resting
+  orders, which is zero unless a venue reports it.
+- **Dollars.** A balance has a dollar value only with a rate: the account
+  is in dollars, the owner has set the stablecoin equal to a dollar
+  (`docs/portfolio/settings.json`, empty by default), or a rate was
+  recorded with its source and time. A total is not shown when any
+  account in it has no rate.
+- **By game.** Positions carry Task 013's game and team, and are grouped
+  by game so that one game across venues is one exposure.
+
+### Marking (`mark.ts`, `mark-read.ts`)
+
+- **Mid value:** quantity × mid.
+- **Exit value:** what selling the quantity into the bids returns (Task
+  012's `get_executable_price`) less the exit fee (Task 016). It is the
+  value used for capital and risk.
+- **Stale.** When the data is stale, or the market is paused or closed,
+  there is no current value. The mark shows the last stored value with
+  its time.
+- **Settled.** After Task 013 records the settlement, the value is the
+  payout.
+
+### Reconciliation (`reconcile.ts`, `reconcile-run.ts`)
+
+- Derived cash and positions are compared with the venue's report at the
+  report's time. A difference above tolerance (cash 0.01, quantity
+  0.0001, versioned settings) is an issue with both values, a likely
+  cause and the events involved.
+- Likely causes: a position opened outside Mantua; settlement timing; a
+  missing or duplicated fill; estimated fees not yet replaced; a missing
+  deposit, withdrawal or fee.
+- An issue is resolved by appending the missing or correcting events and
+  running again. Runs and issues are insert-only.
+- A venue outage is stored as "venue unavailable" with no issues.
+- Alerts on `/api/ops/alerts`: `portfolio-reconciliation` (warn) and
+  `portfolio-reconciliation-unavailable` (info).
+
+### PortfolioState (`portfolio-state.ts`, `state-read.ts`)
+
+Task 018's interface from the ledger, one account type at a time.
+Capital is cash plus the value of held positions (exit value; last good
+value when stale; cost when there is no mark). Exposure is what was paid,
+as Task 018 defines it. Sizing, scenarios and trade quality take it
+through their existing `portfolio` option with no code change.
+
+### Security (`vault.ts`, `access.ts`)
+
+- **At rest.** Account identifiers and venue record ids are sealed with
+  AES-256-GCM under `PORTFOLIO_DATA_KEY`. A keyed hash of the record id
+  gives idempotency without storing the id in the clear.
+- **Credentials.** Read from the environment by name only; never logged,
+  printed, returned in an error or stored. A test scans outputs and
+  errors for them.
+- **Read-only keys.** A key whose permissions include trading,
+  withdrawal or transfer is refused. So is a key the venue cannot show
+  to be read-only.
+- **Access.** Portfolio reads are operator-only (Bearer `CRON_SECRET`).
+  Every read of live account data is written to `portfolio_audit_log`;
+  a run that cannot write the audit log does not read live data.
+
+`portfolio:report` and the `portfolio-report` workflow run the daily
+report. `portfolio:admin` is the owner's tool for creating an account and
+for a manual adjustment.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
