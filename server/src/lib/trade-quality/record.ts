@@ -97,13 +97,17 @@ export async function recordCall(
 /**
  * Record a call only when it differs from the latest one for the contract
  * and side, so a call that changes several times before kickoff has every
- * version and an unchanged one is not repeated.
+ * version and an unchanged one is not repeated. A wait that stops being a
+ * wait before its trigger (the information arrived early) is recorded as
+ * a `reassessment` linked to the wait, like one made at the trigger.
  * @returns the new row's id, or null when nothing changed
  */
 export async function recordIfChanged(db: DB, a: Assessment, facts: Facts): Promise<number | null> {
   const last = await latestCall(db, a.contractId, a.side);
-  if (last && last.kind !== "expiry" && signature(last.assessment) === signature(a)) return null;
-  return recordCall(db, a, facts, "call", last?.id ?? null);
+  const open = last && last.kind !== "expiry" ? last.assessment : null;
+  if (open && signature(open) === signature(a)) return null;
+  const endsWait = open?.call === "Wait" && a.call !== "Wait";
+  return recordCall(db, a, facts, endsWait ? "reassessment" : "call", last?.id ?? null);
 }
 
 /** Waits whose trigger time has come and that have no later row for their contract and side. */
