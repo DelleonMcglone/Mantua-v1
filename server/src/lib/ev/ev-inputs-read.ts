@@ -10,6 +10,7 @@
 
 import type { DB } from "../../db/client.ts";
 import { getSpec } from "../contract-spec/store.ts";
+import { venueReliability } from "../liquidity/reliability-read.ts";
 import { getConsensus } from "../odds/read.ts";
 import { bookProbsAt, priceRiskAt } from "../uncertainty/read.ts";
 import type { CostModel } from "./costs.ts";
@@ -54,9 +55,10 @@ export async function readEvInputs(
   const fromSignal =
     approved && loadSignal ? await loadSignal(approved.signal, game.gameId, asOf) : null;
   const cons = fromSignal ? null : await getConsensus(db, game.gameId, new Date(asOf));
-  const [bookProbs, priceRisk] = await Promise.all([
+  const [bookProbs, priceRisk, reliability] = await Promise.all([
     cons ? bookProbsAt(db, game.gameId, cons.asOf, cons.noVigMethod) : Promise.resolve([]),
     priceRiskAt(db, c.venue, asOf),
+    venueReliability(db, c.venue, asOf),
   ]);
   const probability: Probability | null =
     fromSignal ??
@@ -69,5 +71,17 @@ export async function readEvInputs(
           bookProbs,
         }
       : null);
-  return { contractId, side, size, asOf, spec, ...market, game, probability, costs, priceRisk };
+  return {
+    contractId,
+    side,
+    size,
+    asOf,
+    spec,
+    ...market,
+    game,
+    probability,
+    costs,
+    priceRisk,
+    reliability,
+  };
 }

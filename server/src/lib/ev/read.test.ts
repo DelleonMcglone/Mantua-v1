@@ -14,6 +14,8 @@ import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
 import { estimateCostsAt } from "../costs/estimate-read.ts";
 import { costModelFromDb } from "../costs/store.ts";
+import { liquidityProfile } from "../liquidity/liquidity-profile.ts";
+import { liquiditySlate } from "../liquidity/slate.ts";
 import { labelChanges } from "../uncertainty/label-change.ts";
 import { expectedValue } from "./expected-value.ts";
 
@@ -163,6 +165,44 @@ void describe(
       assert.deepEqual(
         [maker.averagePrice, maker.components.find((x) => x.name === "fees")?.usd],
         [0.4, 0],
+      );
+    });
+    void it("liquidity_profile and the liquidity slate from stored data, as of then", async () => {
+      const p = await liquidityProfile(db, ids[0], T0 + 1_000);
+      assert.ok(p?.profile && p.capacity);
+      // one 10-contract ask level, 2¢ spread, nothing measured about its reliability
+      assert.deepEqual(
+        [p.label, p.profile.ask.totalContracts, p.profile.ask.concentration],
+        ["thin", 10, 1],
+      );
+      assert.deepEqual(
+        [p.capacity.displayedDepth, p.capacity.usableDepth, p.capacity.depthDiscount],
+        [10, 5, "unmeasured depth counted at half"],
+      );
+      // the consensus prices the Dolphins at 0.4003 against a 0.42 ask: no size has positive net EV
+      assert.deepEqual(
+        [p.capacity.central, p.capacity.conservative, p.evLabel],
+        [0, 0, "no approved signal"],
+      );
+      assert.deepEqual(
+        [p.sources.specVersion, p.sources.costModel, p.sources.feeScheduleVersion],
+        [1, "costs-016/1", 2],
+      );
+      assert.deepEqual([p.recent.tradeCount, p.reliability.fragileShare], [0, null]);
+      // as_of filtering: once the feed has stopped confirming, the same contract is not tradeable
+      const stale = await liquidityProfile(db, ids[0], T0 + 10 * 60_000);
+      assert.deepEqual(
+        [stale?.label, stale?.reasons, stale?.capacity],
+        ["not tradeable", ["stale data: feed_not_confirmed"], null],
+      );
+      const slate = await liquiditySlate(db, T0 + 1_000);
+      assert.equal(slate.contracts, 2);
+      assert.deepEqual(
+        slate.rows.map((r) => [r.label, r.conservativeCapacity, r.evLabel]),
+        [
+          ["thin", 5, "no approved signal"],
+          ["thin", 0, "no approved signal"],
+        ],
       );
     });
   },

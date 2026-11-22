@@ -13,7 +13,7 @@ import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { venueContractMappings, venueContracts } from "../../db/schema/venue-data-contracts.ts";
 import type { CostModel } from "./costs.ts";
 import type { EvResult } from "./evaluate.ts";
-import { expectedValue, type SignalLoader } from "./expected-value.ts";
+import { expectedValue, type EvWithCapacity, type SignalLoader } from "./expected-value.ts";
 
 const WEEK = 7 * 86_400_000;
 
@@ -21,7 +21,7 @@ const WEEK = 7 * 86_400_000;
  * Order: evaluable by interval low (high first), then not evaluable.
  * @param rs results
  */
-export function sortSlate(rs: readonly EvResult[]): EvResult[] {
+export function sortSlate<T extends EvResult>(rs: readonly T[]): T[] {
   // with costs, the low bound is net EV's
   const low = (r: EvResult) => (r.evaluable ? (r.netEv ?? r.ev).interval.low : -Infinity);
   return [...rs].sort((a, b) => low(b) - low(a));
@@ -88,9 +88,9 @@ export async function evSlate(
   size = 100,
   loadSignal?: SignalLoader,
   costs: CostModel | null = null,
-): Promise<EvResult[]> {
+): Promise<EvWithCapacity[]> {
   const { contractIds } = await slateScope(db, asOf);
-  const out: EvResult[] = [];
+  const out: EvWithCapacity[] = [];
   for (const id of contractIds) {
     const r = await expectedValue(db, id, "yes", size, asOf, costs, loadSignal);
     if (r) out.push(r);

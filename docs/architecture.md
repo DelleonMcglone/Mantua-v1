@@ -2221,6 +2221,76 @@ in `server/src/lib/costs/`.
 
 First run: `docs/benchmarks/costs-016-2026-11-22/`.
 
+## Liquidity and slippage (task 017)
+
+A view of each market's liquidity. Code is in `server/src/lib/liquidity/`.
+It prices nothing: every price, EV, interval and cost comes from Tasks
+012, 014, 015 and 016, and a test fails if a file here walks a book or
+applies a fee.
+
+### Profile (`profile.ts`, `reliability-read.ts`)
+
+- **Depth bands:** contracts and dollars within 1¢, 2¢ and 5¢ of the mid,
+  on each side.
+- **Spread:** now, and its median over the last 24 hours.
+- **Activity:** trades and volume in the last 24 hours, and time since the
+  last trade.
+- **Concentration:** the share of a side's depth at its largest level.
+  Books store price levels, not single orders.
+- **Across venues:** total depth per band and each venue's share, for one
+  Task 013 equivalence class.
+
+### Labels (`label.ts`)
+
+| Label         | Rule (on the asks)                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| Not tradeable | Stale data; an empty, one-sided or crossed book; ask depth below the minimum order. No EV and no capacity. |
+| Deep          | Spread ≤ 0.02, ≥ 1,000 contracts within 2¢, concentration ≤ 0.6, fragile share ≤ 0.25, refill share ≥ 0.5. |
+| Adequate      | Spread ≤ 0.04 and ≥ 100 contracts within 2¢.                                                               |
+| Thin          | Anything else.                                                                                             |
+
+Depth whose reliability is not measured can be at most adequate.
+
+### Capacity (`capacity.ts`, `ev-liquidity.ts`)
+
+- **EV capacity:** the largest size at which net EV per contract is above
+  zero, at the central estimate and at the 95% interval's low bound. The
+  low-bound one is the conservative capacity.
+- **Impact capacity:** the largest size whose impact (Task 016's impact
+  component) stays within 2¢ of the best price.
+- **Usable depth:** displayed depth less the measured fragile share.
+  Unmeasured depth counts at half. No capacity exceeds it.
+- **Curve:** net EV with its interval against size.
+- **On every EV result:** `expected_value` returns `capacity` beside the
+  EV, with the liquidity label.
+- **Split (`split.ts`):** a read-only simulation of dividing one order
+  across two venues at each venue's all-in price. No order is placed.
+
+### Reliability (`reliability.ts`)
+
+- **Resilience:** after a trade takes ask depth, the time for the size to
+  return to 80% of what it was, and the share that returns within 5
+  minutes.
+- **Quote stability:** the share of newly displayed ask depth withdrawn
+  within 30 seconds with no trade (the fragile share), and how often depth
+  is pulled within 5 seconds before a trade.
+- Fewer than 30 events leaves a measure unmeasured.
+
+### Over time (`over-time.ts`) and slippage (`slippage.ts`)
+
+- **Time buckets:** 3+ days, 1–3 days, 6–24 h, 1–6 h, final hour, in play;
+  by venue and game type (prime time or daytime; pick'em or favourite).
+- **News:** the hour before against the hour after inactives (kickoff − 90
+  min), the final injury report and large trades.
+- **Timing note:** when liquidity is usually best for the game type,
+  beside what would narrow Task 015's interval most.
+- **Slippage validation:** Task 016's `accuracyRows`, split by time before
+  kickoff. A group underestimated by more than 0.005 per contract over at
+  least 30 orders is logged as a fix for Task 016, where the fix is made.
+
+`liquidity:report` and the read-only `liquidity-report` workflow run all
+of it, with the week's liquidity slate (`slate.ts`).
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
