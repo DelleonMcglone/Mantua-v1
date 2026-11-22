@@ -62,3 +62,52 @@ void describe("specAsOf (no look-ahead)", () => {
     assert.equal(specAsOf(versions, 5000)?.version, 2);
   });
 });
+
+void describe("nextVersion — key order (the spec comes back from jsonb reordered)", () => {
+  const reorder = (x: unknown): unknown =>
+    Array.isArray(x)
+      ? x.map(reorder)
+      : x !== null && typeof x === "object"
+        ? Object.fromEntries(
+            Object.entries(x)
+              .reverse()
+              .map(([k, v]) => [k, reorder(v)]),
+          )
+        : x;
+  void it("the same spec with its keys in another order is unchanged: no new version", () => {
+    const spec = extractPolymarketSpec(input("moneyline", "Bills"));
+    const stored = reorder(spec) as typeof spec;
+    assert.notEqual(JSON.stringify(stored), JSON.stringify(spec));
+    assert.deepEqual(
+      nextVersion(
+        {
+          version: 3,
+          validFrom: 0,
+          spec: stored,
+          rawHash: spec.provenance.rawHash,
+          reviewStatus: "initial",
+        },
+        spec,
+      ),
+      { action: "none" },
+    );
+  });
+  void it("a real change is still a new version", () => {
+    const spec = extractPolymarketSpec(input("moneyline", "Bills"));
+    const changed = {
+      ...spec,
+      trading: { ...spec.trading, minOrderSize: { ...spec.trading.minOrderSize, value: 7 } },
+    } as typeof spec;
+    const next = nextVersion(
+      {
+        version: 3,
+        validFrom: 0,
+        spec: reorder(spec) as typeof spec,
+        rawHash: spec.provenance.rawHash,
+        reviewStatus: "initial",
+      },
+      changed,
+    );
+    assert.deepEqual([next.action, next.action === "create" ? next.version : null], ["create", 4]);
+  });
+});

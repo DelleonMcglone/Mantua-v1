@@ -7,6 +7,7 @@ import * as schema from "../../db/schema/index.ts";
 import type { DB } from "../../db/client.ts";
 import { input, RETRIEVED } from "./extract-fake.ts";
 import { extractPolymarketSpec } from "./polymarket-extract.ts";
+import { nextVersion } from "./versioning.ts";
 import { openSettlementFlags, readSettlementHistory, saveSettlement } from "./settlement-store.ts";
 import {
   acknowledgeSpecVersion,
@@ -59,6 +60,13 @@ void describe(
       assert.equal((await getSpec(db, id, RETRIEVED + 59_999))?.version, 1);
       assert.equal((await getSpec(db, id, RETRIEVED + 60_000))?.version, 2);
       assert.equal((await latestSpecVersions(db, "polymarket", [id])).get(id)?.version, 2);
+    });
+    void it("a spec read back from Postgres equals the spec it was saved from: re-syncing creates no new version", async () => {
+      const stored = (await latestSpecVersions(db, "polymarket", [id])).get(id);
+      assert.ok(stored);
+      // jsonb does not keep key order, so the comparison must not depend on it
+      assert.notEqual(JSON.stringify(stored.spec), JSON.stringify(spec));
+      assert.deepEqual(nextVersion(stored, spec), { action: "none" });
     });
     void it("a changed version awaits review until acknowledged", async () => {
       assert.deepEqual(

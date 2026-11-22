@@ -31,8 +31,24 @@ export interface SpecDiff {
   textRemoved: string[];
 }
 
+/**
+ * JSON with object keys sorted at every level. A spec read back from
+ * Postgres jsonb has its keys in jsonb's order, not the extractor's, so
+ * two equal specs must not differ by key order (they did: every re-sync
+ * created a new version).
+ */
+const stable = (x: unknown): unknown =>
+  Array.isArray(x)
+    ? x.map(stable)
+    : x !== null && typeof x === "object"
+      ? Object.fromEntries(
+          Object.entries(x)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([k, v]) => [k, stable(v)]),
+        )
+      : x;
 const content = (s: ContractSpec): string =>
-  JSON.stringify({ ...s, provenance: { ...s.provenance, retrievedAt: 0 } });
+  JSON.stringify(stable({ ...s, provenance: { ...s.provenance, retrievedAt: 0 } }));
 const lines = (t: string): string[] =>
   t
     .split(/\n+/)
@@ -46,7 +62,7 @@ const lines = (t: string): string[] =>
  */
 export function diffSpecs(a: ContractSpec, b: ContractSpec): SpecDiff {
   const fields = fieldPaths(b).filter(
-    (p) => JSON.stringify(fieldAt(a, p)) !== JSON.stringify(fieldAt(b, p)),
+    (p) => JSON.stringify(stable(fieldAt(a, p))) !== JSON.stringify(stable(fieldAt(b, p))),
   );
   const la = lines(a.provenance.rawText);
   const lb = lines(b.provenance.rawText);
