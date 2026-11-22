@@ -2274,9 +2274,15 @@ feed stores each step, so a first-dip rule counts ordinary refreshing as
 vanished depth.
 
 - **Resilience:** one event per buy (a trade at or above the best ask)
-  that took ask depth, never more than the trade's own size.
-  - Refill share: how much of the taken depth is back 5 minutes later.
-  - Recovery time: only for trades that left the level under 80% of its
+  that took ask depth, never more than the trade's own size. After a
+  sizeable buy the price usually moves and depth re-forms at the new best
+  price, so depth and price are read separately, 5 minutes later:
+  - Refill share: the best ask's size then over its size before the buy,
+    at whatever price the best ask now is. This is the label's test.
+  - Price move: the best ask then minus the best ask before.
+  - Same-price refill: the share of the taken depth back at the old
+    price. Reported only: it is near zero whenever prices move.
+  - Recovery time: only for buys that left the best ask under 80% of its
     size; when it last returned to 80% and stayed.
 - **Quote stability:** the share of newly displayed ask depth that is
   gone 30 seconds later with no buy to explain it (the fragile share),
