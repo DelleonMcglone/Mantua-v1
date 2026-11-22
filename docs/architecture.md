@@ -2852,6 +2852,115 @@ through their existing `portfolio` option with no code change.
 report. `portfolio:admin` is the owner's tool for creating an account and
 for a manual adjustment.
 
+## Realized and unrealized P&L (task 023)
+
+Profit and loss from Task 022's ledger. Code is in `server/src/lib/pnl/`.
+Paper and live are never read together, and every result names the
+account type, the lot method and the mark method.
+
+### Exact money (`dec.ts`)
+
+- Every amount is a whole number of millionths in a `bigint`. Sums and
+  differences are exact.
+- A product or quotient is rounded to the millionth, half away from zero.
+- A split across parts gives each its floor share and hands the leftover
+  millionths to the largest remainders, so the parts add to the total.
+- Only `dec.ts` converts between numbers and money. A test fails if
+  another file rounds or parses floats. Return ratios are not money.
+
+### Lot methods (`lots.ts`)
+
+| Method           | Opening                        | Closing                      |
+| ---------------- | ------------------------------ | ---------------------------- |
+| `fifo` (default) | Each buy opens a lot           | The oldest lots first        |
+| `average`        | Every buy joins one pooled lot | The pool's share by quantity |
+
+- A buy fee joins the most recent buy lot. A sell fee, and a fee refund
+  once nothing is held, join the most recent close.
+- A partial close takes each lot's cost and fees in proportion to the
+  quantity closed.
+- An event and the event that reverses it count for nothing.
+- The method is a versioned setting (`docs/portfolio/settings.json`,
+  `lotMethod`). The method in force when P&L is produced applies to all
+  history. Each stored result (`pnl_records`, migration 0049,
+  insert-only) keeps the method it was computed under.
+
+### P&L definitions (`position-pnl.ts`, `account-pnl.ts`)
+
+- **Realized, sale:** proceeds − cost of the lots closed − fees on both
+  sides.
+- **Realized, settlement:** payout − cost − fees.
+- **Realized, void:** refund − cost − fees, less fee refunds. Reported
+  apart.
+- **Unrealized:** exit value − cost basis (the default) and mid value −
+  cost basis beside it. A stale mark gives a stale figure from the last
+  good value, with its time.
+- **Pending:** a market that has closed and not paid. The expected payout
+  from the official result under the Task 013 spec, less cost basis,
+  labeled pending and in neither figure above.
+- **Account fees:** fees and refunds that belong to no contract.
+- **Flows:** deposits, withdrawals, transfers and manual adjustments.
+  Money moved, not earned.
+
+### Breakdown (`parts.ts`, `dollars.ts`)
+
+`total = trading result − fees − execution cost`, exactly, for every
+figure.
+
+- **Trading result:** the result before fees and execution.
+- **Fees:** the ledger's fees, less refunds. Estimated fees are counted
+  and flagged until the actual fee arrives.
+- **Execution cost:** for a trade linked to a Task 020 call, what the
+  fill cost above the call's decision-time mid. Zero without a link.
+  Each linked fill is compared with Task 016's estimate at the decision
+  time through `compareFill` and `fillBias` (`fills-feed.ts`).
+- **Currency effect:** only in the dollar view of a period. It is the
+  starting equity revalued from the start rate to the end rate. The
+  period's flows and P&L are converted at the end rate.
+
+### Return methods (`returns.ts`)
+
+- **Simple:** total P&L ÷ (starting equity + net money added in the
+  period).
+- **Time-weighted:** the period is cut at every flow. Each piece's
+  return is its ending equity just before the flow ÷ its starting equity
+  just after the previous one; the pieces are multiplied. Deposits and
+  withdrawals do not distort it.
+
+### Tie-out identity (`tie-out.ts`)
+
+In the account's own currency, to one millionth:
+
+`starting equity + deposits − withdrawals + transfers + adjustments + realized P&L + change in unrealized P&L (exit marks) = ending equity`
+
+- Equity = cash + exit value of open positions + cost basis of positions
+  awaiting settlement.
+- The two sides are computed apart: equity from the sum of ledger
+  amounts and the marks, P&L from the lots.
+- It runs every time P&L is produced. A difference is shown with the
+  events the P&L could not place, raises the critical `pnl-tie-out`
+  alert once stored, and the result is not final.
+- A result is final only when it ties out, no mark is stale or missing,
+  and, for a live account, the latest reconciliation matched.
+
+### Periods, groups and output (`periods.ts`, `group.ts`, `get-pnl.ts`, `csv.ts`)
+
+- **Periods, UTC:** day; NFL week (Tuesday 08:00 to the next); season
+  (1 March to the next); all time. A period's P&L is the difference
+  between the account's state at its two ends.
+- **Groups:** account type, venue, account, game, team, contract type,
+  call type, signal version, thesis review label. A missing label is
+  "none".
+- **`get_pnl(account_type, period, group_by, as_of, mark)`** and
+  **`get_position_pnl(position_id, as_of)`**, also on the operator route
+  `/api/ops/portfolio/pnl`.
+- **CSV:** realized lots and P&L by day, each headed "records, not tax
+  advice".
+
+`pnl:report` and the `pnl-report` workflow run it. A dispatch is
+read-only and reports paper accounts. Recording runs only when the owner
+sets the repo variable `PNL_RECORDING` to `1`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of

@@ -4,11 +4,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { accountPnl } from "./account-pnl.ts";
 import { NOT_TAX_ADVICE, periodsCsv, realizedLotsCsv } from "./csv.ts";
 import { micro } from "./dec.ts";
+import { dollarView } from "./dollars.ts";
 import { groupBy, type Labels, type Row } from "./group.ts";
 import { periodAt, periodsBetween } from "./periods.ts";
 import { input } from "./pnl-fake.ts";
+import { renderPnl } from "./render.ts";
 import { simpleReturn, timeWeightedReturn } from "./returns.ts";
 import { periodPnl } from "./tie-out.ts";
+import { accountView } from "./view.ts";
 
 const at = (s: string): number => Date.parse(s);
 
@@ -205,5 +208,53 @@ void describe("groups and exports (Task 023)", () => {
         for (const float of ["Math.round(", "parseFloat(", ".toFixed("])
           assert.ok(!src.includes(float), `${f} uses ${float}`);
     }
+  });
+});
+
+void describe("the P&L report (Task 023)", () => {
+  void it("heads each section with its type and methods, keeps realized, unrealized and pending apart, and says NOT FINAL first", () => {
+    const end = accountPnl(
+      input({ pending: new Set(["c2"]), expectedPayout: new Map([["c2", 1]]) }),
+    );
+    const p = periodPnl(null, end);
+    const feed = {
+      accountType: "paper" as const,
+      comparisons: [],
+      bias: { n: 0, meanExcessPerContract: null, alerts: [] },
+      skipped: [],
+    };
+    const series = {
+      accountType: "paper" as const,
+      lotMethod: "fifo" as const,
+      markMethod: "exit" as const,
+      rows: [],
+      curve: [],
+      returns: [],
+    };
+    const result = (final: boolean) => ({
+      accountType: "paper" as const,
+      period: periodAt("all", end.asOf),
+      lotMethod: "fifo" as const,
+      markMethod: "exit" as const,
+      asOf: end.asOf,
+      accounts: [accountView(p, "exit", dollarView(p, null, null), null)],
+      groups: null,
+      final,
+      notFinalBecause: final ? [] : ["paper-1: the tie-out fails"],
+      states: { ends: [end], periods: [p] },
+    });
+    const md = renderPnl(end.asOf, [{ result: result(true), series, feed, methods: [] }]);
+    assert.match(md, /^## PAPER accounts — all time$/m);
+    assert.match(md, /Lot method: fifo\. Mark method: exit\./);
+    assert.match(md, /\*\*Final:\*\* every account ties out to its balance\./);
+    // c1: realized 7.6 and unrealized 11.1; c2 pending at an expected payout of 50 against a cost of 20
+    assert.match(md, /\| \*\*Realized, all\*\* \| 8\.8 \| 0\.4 \| 0\.8 \| 7\.6 \|/);
+    assert.match(md, /\| Change in unrealized \(exit marks\) \| 13\.2 \| 0\.9 \| 1\.2 \| 11\.1 \|/);
+    assert.match(md, /\| Pending settlement \(expected, in neither\) \| 30 \| 0 \| 0 \| 30 \|/);
+    assert.match(md, /In dollars: not shown \(no dollar rate for USD at the period's start\)\./);
+    assert.match(md, /records, not tax advice/);
+    const bad = renderPnl(end.asOf, [{ result: result(false), series, feed, methods: [] }]);
+    assert.match(bad, /\*\*NOT FINAL\.\*\* paper-1: the tie-out fails\./);
+    assert.doesNotMatch(bad, /\*\*Final:\*\*/);
   });
 });

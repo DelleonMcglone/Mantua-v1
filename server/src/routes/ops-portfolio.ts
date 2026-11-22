@@ -3,6 +3,9 @@ import { db } from "../db/client.ts";
 import { audit } from "../lib/ledger/access.ts";
 import { getBalances, getPositions } from "../lib/ledger/read.ts";
 import type { AccountType } from "../lib/ledger/types.ts";
+import { getPnl } from "../lib/pnl/get-pnl.ts";
+import { GROUP_KEYS } from "../lib/pnl/group.ts";
+import type { PeriodKind } from "../lib/pnl/periods.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
 
 /**
@@ -14,6 +17,7 @@ import { requireCronSecret } from "../middleware/cron-auth.ts";
  *
  *   GET /api/ops/portfolio/balances?type=paper|live&as_of=<unix ms>
  *   GET /api/ops/portfolio/positions?type=paper|live&as_of=<unix ms>
+ *   GET /api/ops/portfolio/pnl?type=paper|live&period=day|nfl_week|season|all&group_by=<key>&as_of=<unix ms>&mark=exit|mid
  */
 export const opsPortfolioRouter = Router();
 
@@ -51,6 +55,39 @@ opsPortfolioRouter.get(
     if (!q) return;
     await audit(db, "operator", q.type, "read positions", { asOf: q.asOf });
     const { info: _info, ...body } = await getPositions(db, q.type, q.asOf);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(body);
+  },
+);
+
+const PERIODS: readonly string[] = ["day", "nfl_week", "season", "all"];
+
+/** Task 023 — `get_pnl`. Every result names the account type, the lot method and the mark method. */
+opsPortfolioRouter.get(
+  "/api/ops/portfolio/pnl",
+  requireCronSecret,
+  async (req: Request, res: Response) => {
+    const q = query(req, res);
+    if (!q) return;
+    const raw = req.query["period"];
+    const period = typeof raw === "string" ? raw : "all";
+    const by = GROUP_KEYS.find((k) => k === req.query["group_by"]) ?? null;
+    const mark = req.query["mark"] === "mid" ? "mid" : "exit";
+    if (!PERIODS.includes(period)) {
+      res
+        .status(400)
+        .json({ error: "period must be day, nfl_week, season or all.", code: "BAD_REQUEST" });
+      return;
+    }
+    await audit(db, "operator", q.type, "read P&L", { asOf: q.asOf, period });
+    const { states: _states, ...body } = await getPnl(
+      db,
+      q.type,
+      period as PeriodKind,
+      by,
+      q.asOf,
+      mark,
+    );
     res.setHeader("Cache-Control", "no-store");
     res.json(body);
   },

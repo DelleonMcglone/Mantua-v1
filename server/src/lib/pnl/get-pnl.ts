@@ -56,7 +56,7 @@ export async function getPnl(
     const before = start.inputs.find((x) => x.account.id === e.accountId);
     return periodPnl(before ? accountPnl(before) : null, e);
   });
-  const reasons: string[] = [];
+  const reasons: string[] = periods.length === 0 ? [`no ${type} account exists`] : [];
   const accounts = [];
   for (const x of periods) {
     const run =

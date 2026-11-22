@@ -66,6 +66,7 @@ export function accountView(
     reconciled,
     dollars: dollars.available
       ? {
+          available: true as const,
           startRate: dollars.startRate,
           endRate: dollars.endRate,
           realized: num(dollars.realized),
@@ -77,6 +78,6 @@ export function accountView(
           startEquity: num(dollars.startEquity),
           endEquity: num(dollars.endEquity),
         }
-      : { unavailable: dollars.reason },
+      : { available: false as const, unavailable: dollars.reason },
   };
 }

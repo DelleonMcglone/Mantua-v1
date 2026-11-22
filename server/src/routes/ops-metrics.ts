@@ -4,6 +4,7 @@ import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/al
 import { feeScheduleAlerts } from "../lib/costs/monitor.ts";
 import { feeVersionsAwaitingReview } from "../lib/costs/store.ts";
 import { reconciliationAlerts } from "../lib/ledger/reconcile-alerts.ts";
+import { pnlAlerts } from "../lib/pnl/store.ts";
 import { waitAlerts } from "../lib/trade-quality/wait-alerts.ts";
 import { readSpecAlertInput } from "../lib/contract-spec/alerts-read.ts";
 import { productionSlotReader } from "../lib/lifecycle/slot-db.ts";
@@ -50,6 +51,8 @@ export interface OpsDeps {
   tradeWaits?: () => Promise<Alert[]>;
   /** Task 022: differences found by the latest reconciliation of each live account. */
   reconciliation?: () => Promise<Alert[]>;
+  /** Task 023: a P&L result that does not tie to its balance. */
+  pnl?: () => Promise<Alert[]>;
   now: () => number;
 }
 
@@ -68,6 +71,7 @@ export function defaultOpsDeps(): OpsDeps {
     feeSchedules: () => feeVersionsAwaitingReview(db),
     tradeWaits: () => waitAlerts(db, Date.now()),
     reconciliation: () => reconciliationAlerts(db),
+    pnl: () => pnlAlerts(db),
     now: () => Date.now(),
   };
 }
@@ -79,6 +83,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
   const fees = deps.feeSchedules ? await deps.feeSchedules().catch(() => null) : null;
   const waits = deps.tradeWaits ? await deps.tradeWaits().catch(() => null) : null;
   const recon = deps.reconciliation ? await deps.reconciliation().catch(() => null) : null;
+  const pnl = deps.pnl ? await deps.pnl().catch(() => null) : null;
   return [
     ...evaluateAlerts(input),
     ...(slot ? slotAlerts(slot, SLOT) : []),
@@ -86,6 +91,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
     ...(fees ? feeScheduleAlerts(fees) : []),
     ...(waits ?? []),
     ...(recon ?? []),
+    ...(pnl ?? []),
   ];
 }
 
