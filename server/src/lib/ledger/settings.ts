@@ -14,6 +14,8 @@ export interface PortfolioSettings {
   treatAsUsd: string[];
   /** The largest derived-against-reported difference that is not an issue. */
   tolerances: { cash: number; quantity: number };
+  /** How lots are matched to closes for P&L (Task 023). A version without it uses FIFO. */
+  lotMethod?: "fifo" | "average";
 }
 export const SETTINGS_URL = new URL("../../../../docs/portfolio/settings.json", import.meta.url);
 
