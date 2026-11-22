@@ -1,0 +1,22 @@
+{
+  "note": "The versioned rules of the trade quality call (Task 020). Never edit a version in place: a change of rule or threshold is a new version with a later validFrom, approved by the owner. Rules are never changed automatically.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-11-22T00:00:00Z",
+      "setBy": "default (Task 020)",
+      "reason": "Initial rules from the Task 020 brief.",
+      "thresholds": {
+        "maxGapToMarket": 0.1,
+        "betterLiquidityLaterRatio": 2,
+        "investigateDisagreements": ["information timing", "unexplained"],
+        "nonBlockingWarnings": [
+          "robustness",
+          "pending_information",
+          "disagreement",
+          "portfolio_fit"
+        ]
+      }
+    }
+  ]
+}
