@@ -18,6 +18,8 @@ jobs:
     env:
       PRIVY_APP_ID: not-used-by-scenarios
       PRIVY_APP_SECRET: not-used-by-scenarios
+      # A batch report reads a week of stored books in one query; the API's 15 s limit is for request handlers.
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
