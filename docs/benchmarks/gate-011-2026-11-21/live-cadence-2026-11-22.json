@@ -1,0 +1,110 @@
+{
+  "schema": "gate-live-cadence/2",
+  "purpose": "Check of the first real kickoff − 1 h windows after PR #249 (in-run wait until each decision time; cron-job.org dispatch at :55). Follows live-cadence.json.",
+  "change": {
+    "pr": 249,
+    "mergedAt": "2026-11-21T01:20:11Z",
+    "waitMinutes": 40,
+    "windowSemantics": "unchanged (live.ts): report [K − 24 h, K), inactives [K − 1 h, K)"
+  },
+  "trigger": {
+    "cronJobOrg": "not set up yet (owner step in docs/runbook-live-recorder.md); no workflow_dispatch run appeared at :55",
+    "githubScheduleRunsSincePrMerge": [
+      "2026-11-21T08:51:29Z",
+      "2026-11-21T16:26:20Z",
+      "2026-11-21T21:55:45Z",
+      "2026-11-22T02:41:24Z",
+      "2026-11-22T10:23:08Z",
+      "2026-11-22T18:05:25Z"
+    ],
+    "standIn": "for this check only, the session dispatched the workflow by hand at the times cron-job.org would have"
+  },
+  "runs": [
+    {
+      "id": 45046433995,
+      "event": "workflow_dispatch",
+      "createdAt": "2026-11-22T16:54:37Z",
+      "passAt": "2026-11-22T16:55:56Z",
+      "firstPass": "11 due pairs (−24 h), 0 new, 165 already recorded",
+      "waits": [
+        {
+          "decisionTime": "2026-11-22T17:00:00Z",
+          "kickoff": "2026-11-22T18:00:00Z",
+          "sleptSeconds": 229,
+          "recordedAt": "2026-11-22T17:01:27Z",
+          "lateBySeconds": 87,
+          "duePairs": 18,
+          "inserted": 105,
+          "alreadyRecorded": 165,
+          "refusedByDatabase": 0,
+          "note": "7 games × 15 forecasts (14 models + synthesis), all inactives"
+        }
+      ],
+      "conclusion": "success"
+    },
+    {
+      "id": 45063190018,
+      "event": "workflow_dispatch",
+      "createdAt": "2026-11-22T19:52:18Z",
+      "passAt": "2026-11-22T19:53:35Z",
+      "firstPass": "4 due pairs (−24 h), 0 new, 60 already recorded",
+      "waits": [
+        {
+          "decisionTime": "2026-11-22T20:05:00Z",
+          "kickoff": "2026-11-22T21:05:00Z",
+          "sleptSeconds": 677,
+          "recordedAt": "2026-11-22T20:06:25Z",
+          "lateBySeconds": 85,
+          "duePairs": 5,
+          "inserted": 15,
+          "alreadyRecorded": 60,
+          "refusedByDatabase": 0
+        },
+        {
+          "decisionTime": "2026-11-22T20:25:00Z",
+          "kickoff": "2026-11-22T21:25:00Z",
+          "sleptSeconds": 1144,
+          "recordedAt": "2026-11-22T20:26:21Z",
+          "lateBySeconds": 81,
+          "duePairs": 7,
+          "inserted": 15,
+          "alreadyRecorded": 90,
+          "refusedByDatabase": 0,
+          "note": "two games kick off at 21:25Z (LV_DEN, PIT_PHI); 30 new rows were expected, 15 were inserted and 15 counted as already recorded — see openItems"
+        }
+      ],
+      "conclusion": "success"
+    }
+  ],
+  "productionRead": {
+    "workflow": "gate-audit (read-only session, default_transaction_read_only=on)",
+    "runId": 45070997879,
+    "readAt": "2026-11-22T21:16:30Z",
+    "afterKickoff": 0,
+    "unmappedVersions": 0,
+    "liveModelForecasts": {
+      "inactives": {
+        "modelVersions": 15,
+        "rows": 149,
+        "perModel": "10 for each of the 14 models (1 on 2026-11-20, 9 on 2026-11-22); synthesis 9, all on 2026-11-22",
+        "lastRecordedAt": "2026-11-22T20:26:21Z"
+      },
+      "report": {
+        "modelVersions": 15,
+        "rows": 179,
+        "perModel": "12 for each of the 14 models; synthesis 11 (from 2026-11-21T21:58Z)",
+        "lastRecordedAt": "2026-11-22T02:44:10Z"
+      }
+    },
+    "shadowRuns": { "rows": 165, "first": "2026-11-21T21:58:16Z", "before": 0 },
+    "outcomes": { "rows": 1, "decided": 1 }
+  },
+  "findings": [
+    "Every −1 h decision time on 2026-11-22 that a run covered (17:00Z, 20:05Z, 20:25Z) was recorded 81–87 s after the window opened, with zero rows refused and zero rows at or after kickoff.",
+    "The Task 010 run log (shadow_runs) now has 165 rows; it was empty at the 2026-11-21 audit.",
+    "On-time runs on Sunday came from hand dispatches, not a standing trigger. Until the owner creates the cron-job.org job, only GitHub's throttled schedule fires (6 runs in the 44 h since the merge), so −24 h rows are still hours late (e.g. the 18:00Z games' −24 h rows at 2026-11-21T21:58Z, about 4 h after the decision time) and −1 h windows are missed."
+  ],
+  "openItems": [
+    "One 21:25Z game's −1 h rows are unaccounted for: the 20:26Z recorder pass reported 15 inserted and 15 already recorded for the two new 21:25Z games, and the audit's per-model inactives count (9 games on 2026-11-22) is consistent with only one of them stored. The aggregate audit cannot tell which game or why; resolving it needs a read-only per-(game, decision) count, which gate-prod-audit does not output today."
+  ]
+}
