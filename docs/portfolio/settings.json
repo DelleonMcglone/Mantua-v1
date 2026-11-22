@@ -1,0 +1,16 @@
+{
+  "note": "The owner's portfolio settings (Task 022). Never edit a version in place: add a new version with a later validFrom. `treatAsUsd` lists the stablecoins the owner has chosen to count as equal to one US dollar; it is empty by default, so a stablecoin balance is shown in its own currency and converted only at a recorded rate. Tolerances are the largest difference between Mantua's derived number and the venue's reported number that is not raised as a reconciliation issue.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-11-22T00:00:00Z",
+      "setBy": "default (Task 022)",
+      "reason": "Initial settings from the Task 022 brief.",
+      "treatAsUsd": [],
+      "tolerances": {
+        "cash": 0.01,
+        "quantity": 0.0001
+      }
+    }
+  ]
+}

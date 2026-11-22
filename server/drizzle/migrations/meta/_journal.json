@@ -337,6 +337,13 @@
       "when": 1794986400000,
       "tag": "0047_theses",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795072800000,
+      "tag": "0048_portfolio_ledger",
+      "breakpoints": true
     }
   ]
 }
