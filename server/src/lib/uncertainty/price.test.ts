@@ -15,7 +15,7 @@ void describe("price risk from stored top of book (Task 015)", () => {
       bid: 0.49,
       ask: i % 2 ? 0.52 : 0.51,
     }));
-    assert.deepEqual(priceRisk([steady], H).tight, { sd: 0, pairs: 10 });
+    assert.deepEqual(priceRisk([steady], H).tight, { sd: 0, pairs: 10, mean: 0 });
     const r = priceRisk([moving], H).medium;
     assert.equal(r.pairs, 10);
     assert.ok(Math.abs(r.sd - 0.01) < 1e-9);

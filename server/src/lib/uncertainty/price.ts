@@ -17,7 +17,8 @@ export interface TopRow {
   bid: number | null;
   ask: number | null;
 }
-export type PriceRisk = Record<Bucket, { sd: number; pairs: number }>;
+/** Per bucket: the RMS change (`sd`), the mean signed change (`mean`, Task 016's delay cost) and the steps measured. */
+export type PriceRisk = Record<Bucket, { sd: number; pairs: number; mean: number }>;
 
 /** Prices are decimals: 0.51 − 0.50 is 0.010000000000000009. */
 const EPS = 1e-9;
@@ -57,11 +58,10 @@ export function priceRisk(
       acc[bucketOf(a.bid === null ? null : a.ask - a.bid)].push(b.ask - a.ask);
     }
   }
-  const rms = (xs: number[]) =>
-    xs.length ? Math.sqrt(xs.reduce((s, x) => s + x * x, 0) / xs.length) : 0;
-  return {
-    tight: { sd: rms(acc.tight), pairs: acc.tight.length },
-    medium: { sd: rms(acc.medium), pairs: acc.medium.length },
-    wide: { sd: rms(acc.wide), pairs: acc.wide.length },
-  };
+  const stat = (xs: number[]) => ({
+    sd: xs.length ? Math.sqrt(xs.reduce((s, x) => s + x * x, 0) / xs.length) : 0,
+    pairs: xs.length,
+    mean: xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0,
+  });
+  return { tight: stat(acc.tight), medium: stat(acc.medium), wide: stat(acc.wide) };
 }
