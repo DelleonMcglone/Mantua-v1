@@ -15,6 +15,7 @@
 
 import { seededRandom } from "../calibration/random.ts";
 import { settlePnl } from "../sizing/backtest.ts";
+import { slateRisk } from "./slate-risk.ts";
 
 export interface SlatePosition {
   gameId: string;
@@ -33,8 +34,14 @@ export const ENUMERATE_UP_TO = 12;
 export const SIMULATIONS = 20_000;
 export const SLATE_SEED = 20261122;
 export const BAD_WEEK_PERCENTILE = 0.05;
+/** The flag of the independent version, kept for comparison beside the correlated one (Task 024). */
 export const INDEPENDENCE_FLAG =
-  "Games are treated as independent. Correlation between games is handled in the later portfolio exposure task.";
+  "Games are treated as independent: this is the comparison version. The correlated version uses the Task 024 correlation model.";
+/** How games are correlated in a slate simulation: the model's version and the correlation between two games' home results. */
+export interface SlateCorrelation {
+  version: number | string;
+  rho: (a: string, b: string) => number;
+}
 const r2 = (x: number): number => Math.round(x * 100) / 100 + 0;
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 
@@ -42,11 +49,13 @@ const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
  * @param positions the positions (recommended sizes and positions already held)
  * @param games each game's probability that the home team wins
  * @param forceSimulation simulate even a small slate (tests compare the two methods)
+ * @param correlation the Task 024 correlation model to draw correlated games from; null for the independent version only
  */
 export function slatePnl(
   positions: readonly SlatePosition[],
   games: readonly SlateGame[],
   forceSimulation = false,
+  correlation: SlateCorrelation | null = null,
 ) {
   const used = games.filter((g) => positions.some((p) => p.gameId === g.gameId));
   const pnlOf = (homeWins: readonly boolean[]) =>
@@ -90,7 +99,15 @@ export function slatePnl(
     badWeek: r2(percentile(BAD_WEEK_PERCENTILE)),
     median: r2(percentile(0.5)),
     best: r2(outcomes.at(-1)?.pnl ?? 0),
-    flags: [INDEPENDENCE_FLAG],
+    flags: correlation
+      ? [
+          `Games are drawn with correlation model version ${String(correlation.version)} (Task 024); the figures above are the independent comparison.`,
+        ]
+      : [INDEPENDENCE_FLAG],
+    /** With correlated games, when a correlation model is given; the fields above stay the independent comparison. */
+    correlated: correlation
+      ? { modelVersion: correlation.version, ...slateRisk(positions, games, correlation.rho) }
+      : null,
   };
 }
 
@@ -100,29 +117,25 @@ export function slatePnl(
  * @param positions the positions
  * @param games each game's probability under the model
  * @param marketPHome game id → the market's P(home), for "the model is wrong on every game"
+ * @param correlation the Task 024 correlation model; null gives the independent version only
  */
 export function slateScenarios(
   positions: readonly SlatePosition[],
   games: readonly SlateGame[],
   marketPHome: Readonly<Record<string, number>>,
+  correlation: SlateCorrelation | null = null,
 ) {
+  const run = (ps: readonly SlatePosition[], gs: readonly SlateGame[]) =>
+    slatePnl(ps, gs, false, correlation);
+  const atMarket = games.map((g) => ({ ...g, pHome: marketPHome[g.gameId] ?? g.pHome }));
+  const worse = positions.map((p) => ({ ...p, price: Math.min(p.price + 0.03, 0.999) }));
   return [
-    { id: "base", note: "each game at the model's probability", ...slatePnl(positions, games) },
+    { id: "base", note: "each game at the model's probability", ...run(positions, games) },
     {
       id: "model-wrong-on-every-game",
       note: "every game at the market's probability: zero edge everywhere",
-      ...slatePnl(
-        positions,
-        games.map((g) => ({ ...g, pHome: marketPHome[g.gameId] ?? g.pHome })),
-      ),
+      ...run(positions, atMarket),
     },
-    {
-      id: "all-prices-plus-3c",
-      note: "every position filled 3¢ worse",
-      ...slatePnl(
-        positions.map((p) => ({ ...p, price: Math.min(p.price + 0.03, 0.999) })),
-        games,
-      ),
-    },
+    { id: "all-prices-plus-3c", note: "every position filled 3¢ worse", ...run(worse, games) },
   ];
 }
