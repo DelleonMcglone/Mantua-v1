@@ -158,6 +158,8 @@ export async function recentActivity(db: DB, venue: string, contractId: string, 
     tradeCount: day.length,
     volumeContracts: r4(day.reduce((a, t) => a + t.size, 0)),
     medianSpread: spreads.length ? r4(spreads[Math.floor(spreads.length / 2)] ?? 0) : null,
+    /** The widest spread in the window (Task 019's spread scenario). */
+    spreadHigh: spreads.length ? r4(spreads.at(-1) ?? 0) : null,
     msSinceLastTrade: last ? asOf - last.t : null,
   };
 }

@@ -27,3 +27,4 @@ export * from "./venue-data-books.ts";
 export * from "./venue-data-feed.ts";
 export * from "./contract-spec.ts";
 export * from "./fee-schedules.ts";
+export * from "./saved-scenarios.ts";

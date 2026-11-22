@@ -23,6 +23,7 @@
     "scorecard": "tsx src/scripts/scorecard.ts",
     "benchmark:venue": "tsx src/scripts/venue-benchmark.ts",
     "liquidity:report": "tsx --env-file-if-exists=.env src/scripts/liquidity-report.ts",
+    "scenario:report": "tsx --env-file-if-exists=.env src/scripts/scenario-report.ts",
     "sizing:report": "tsx --env-file-if-exists=.env src/scripts/sizing-report.ts",
     "odds:backfill": "tsx --env-file-if-exists=.env src/scripts/odds-backfill.ts",
     "odds:incremental": "tsx --env-file-if-exists=.env src/scripts/odds-incremental.ts",

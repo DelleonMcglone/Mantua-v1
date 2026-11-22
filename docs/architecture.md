@@ -2403,6 +2403,101 @@ a recommendation.
 `sizing:report` and the read-only `sizing-report` workflow run it. First
 run: `docs/benchmarks/sizing-018-2026-11-22/`.
 
+## Scenario analysis (task 019)
+
+What happens to a trade if something specific turns out a certain way.
+Code is in `server/src/lib/scenarios/`. The engine applies overrides to
+the inputs at as_of and re-runs Tasks 013–018 on them. It computes nothing
+itself; a test fails if a scenario file prices, sizes or writes to a live
+store. Every result is marked hypothetical and carries the scenario id and
+version, the base as_of and the source ids.
+
+### Override schema (`schema.ts`)
+
+| Field                             | Meaning                                                     |
+| --------------------------------- | ----------------------------------------------------------- |
+| `p_home_set`                      | P(home) outright, in (0, 1)                                 |
+| `p_home_logit_shift`              | A shift of P(home) in log-odds, at most 5 either way        |
+| `probability_source: "consensus"` | The market is right: zero edge                              |
+| `payout_percentile`               | 10 or 25: that percentile of Task 015's payout distribution |
+| `qb_status`, `player_status`      | "out" or "plays", translated by an information model        |
+| `price_shift_cents`               | The book moves against a buyer before the fill (−20 to 50)  |
+| `depth_multiplier`                | Displayed depth times this (0 to 10)                        |
+| `spread_widen_to`                 | The spread widens to this                                   |
+| `fee_schedule: "next"`            | The next announced fee version                              |
+| `contract_outcome`                | "tie", "postponed" or "void": the P&L if so                 |
+
+Validation rejects unknown fields, impossible values, a team not in the
+game, a player not on the roster, overrides that conflict, and overrides
+the context cannot honour.
+
+### Engine (`apply.ts`, `engine.ts`)
+
+- **Apply:** only inputs change: the probability, the order book, and
+  which fee schedule the cost model is asked about. The live inputs are
+  never mutated.
+- **Run:** Task 014's `evaluate` (which calls 013, 015 and 016), Task
+  017's liquidity and Task 018's sizing, on the overridden inputs.
+- **Base:** with no overrides the inputs are the live inputs, so the base
+  scenario is the live result exactly.
+- **Information model:** a pluggable interface that turns a player's
+  status into a log-odds shift. None is wired today: the consensus prices
+  status itself and Task 004's models are offline and not approved.
+
+### Standard set (`standard.ts`)
+
+| Kind                | Scenarios                                                                    | Likely            |
+| ------------------- | ---------------------------------------------------------------------------- | ----------------- |
+| Information         | Each uncertain key input resolved each way                                   | Yes               |
+| Model               | The market is right; the 10th percentile; the most bearish eligible model    | No                |
+| Price and liquidity | The price 1¢, 3¢, 5¢ against us; depth halved; the spread at its recent high | 1¢ and the spread |
+| Cost                | Slippage at Task 016's measured error; the next fee schedule                 | Slippage          |
+| Contract            | A tie, a postponement, a void, each with its P&L                             | No                |
+
+A scenario that cannot be built is listed as skipped, with the reason.
+
+### Table (`table.ts`)
+
+- **Decision flips:** a "positive" base turned into another label, or a
+  recommended size that changes by half or more.
+- **Break-evens:** the price move and the probability shift at which net
+  EV at the minimum order is zero, found by bisection on the pipeline.
+- **Robustness**, for a base whose net EV is positive: "robust" when net
+  EV stays positive under every standard information, price and cost
+  scenario; "fragile" when a likely one flips it, naming it; "mixed"
+  otherwise. A base that is not positive is "not applicable".
+- **Wait:** when an information scenario flips the decision, the table
+  says that the information arrives at inactives, before kickoff.
+
+### Own scenarios (`read.ts`, `saved.ts`)
+
+`run_scenario(contract_ids, overrides, as_of)` validates and runs a
+scenario on each contract. Named scenarios are saved as versioned
+definitions (`saved_scenarios`, migration 0045): the same overrides again
+add nothing, changed overrides add the next version. Results are never
+stored.
+
+### Slate P&L (`slate-pnl.ts`)
+
+- Each game is won by the home or the away team with the game's
+  probability; each position pays $1 per contract when its team wins.
+- Up to 12 games every joint outcome is enumerated; beyond that, 20,000
+  seeded simulations.
+- Reported: expected P&L, probability of a loss, worst case, the 5th
+  percentile (a bad week), the median and the best case.
+- Slate scenarios: the model wrong on every game; every price 3¢ worse.
+- **Games are treated as independent**, and the result says so.
+
+### Validation (`backcheck.ts`)
+
+- The base scenario equals the live result (tested).
+- Back-check: the shift an information scenario predicted against the
+  shift the closing consensus made. It has no cases while no information
+  model is wired, and the report says why.
+
+`scenario:report` and the read-only `scenario-report` workflow run it.
+First run: `docs/benchmarks/scenarios-019-2026-11-22/`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
