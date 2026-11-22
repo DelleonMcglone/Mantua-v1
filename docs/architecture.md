@@ -2961,6 +2961,121 @@ In the account's own currency, to one millionth:
 read-only and reports paper accounts. Recording runs only when the owner
 sets the repo variable `PNL_RECORDING` to `1`.
 
+## Exposure and correlation (task 024)
+
+Where capital is allocated, what it depends on, how positions move
+together, and whether a proposed trade fits. Code is in
+`server/src/lib/exposure/`. It reports and checks; it places no order
+and rebalances nothing. Paper and live are never read together, and
+every result states the account type, the as_of time and the correlation
+model version.
+
+### Exposure measures (`allocation.ts`, `outcomes.ts`, `concentration.ts`)
+
+| Measure                             | What it is                                                                                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Capital                             | Equity, cash, open positions at cost and at exit value, pending settlement, available                                |
+| Allocation                          | Cost and exit value by venue, account, game, team, week, contract type, call type, signal, thesis, settlement source |
+| Limits                              | Each Task 018 limit: used, remaining, share, and ok, warning or breached                                             |
+| By game outcome                     | Every position on a game as one P&L for home win, away win, tie and void; the largest loss                           |
+| By team                             | Everything that depends on one team, across games and weeks                                                          |
+| By factor                           | Capital split across the Task 009 factors behind each edge; "unattributed" when there are none                       |
+| By signal, venue, settlement source | Share of capital in open positions on each                                                                           |
+| Concentration                       | Largest game, top-five share, HHI, and the effective number of independent bets                                      |
+
+Effective bets = (Σ w)² ÷ Σᵢ Σⱼ wᵢ wⱼ ρᵢⱼ over games, with w a game's
+largest loss and ρ from the correlation model. Without correlation it is
+1 ÷ HHI.
+
+### Correlation method (`pairs.ts`, `correlation.ts`, `history-read.ts`)
+
+- **Data:** finished games outside the vault with the probability in
+  production before kickoff, and the result. A vault season is refused.
+- **Error:** (won − p) ÷ √(p(1 − p)) for a team. The correlation of two
+  errors is the mean of their products.
+- **Kinds of pair:** same team in one season (errors taken for the shared
+  team); same week with no shared team; other games.
+- **Interval:** a seeded bootstrap that resamples whole weeks.
+- **Small samples:** an estimate on fewer than 200 pairs is flagged.
+
+### Shrinkage
+
+Each estimate is multiplied by a factor from {0, 0.25, 0.5, 0.75, 1}.
+The factor is chosen walk-forward by week: for each week in turn, the
+factor times the estimate from earlier weeks is scored against that
+week's own pairs, and the factor with the least squared error is kept
+(the smallest on a tie).
+
+### The versioned model (`correlation-model.ts`)
+
+`docs/exposure/correlation-model.json` holds every fit as a version. A
+refit that differs is appended; no version is edited. An estimate whose
+sign differs from the version before is flagged. Refit after each
+completed NFL week with `correlation:fit`.
+
+Between two games' home results: a shared team gives ± the same-team
+estimate (plus when the team is at home in both or away in both); the
+same week gives the same-week estimate; otherwise the other-games one.
+
+### Simulation approach (`scenarios/slate-risk.ts`, `scenarios/gaussian.ts`)
+
+A Gaussian copula. Each game has a hidden standard normal variable, and
+the home team wins when it falls below the point that gives the game its
+own probability. The variables are drawn with the model's correlation
+matrix through its Cholesky factor, so each game keeps its probability
+while games move together. A matrix that is not positive definite is
+pulled toward independence until it is, and the result says so.
+
+- Task 019's `slatePnl` keeps the independent figures and adds the
+  correlated ones beside them when a model is given.
+- Reported for both: expected P&L, probability of loss, the bad-week
+  percentile (5th), worst case, expected loss beyond the percentile, and
+  each game's mean P&L in the bad weeks.
+- 20,000 seeded simulations.
+
+### Pre-trade check (`check.ts`)
+
+`check_exposure(proposed_position, portfolio, as_of)` returns every
+limit before and after the trade, the limits it would breach, the change
+in correlated bad-week risk against the weekly budget, and the change in
+concentration and effective bets. It passes only with no breach and the
+budget kept.
+
+- **Task 018:** `sizeOne` takes the check as an optional function. A size
+  that fails is scaled down to the largest that passes; the binding limit
+  is "limited by correlated exposure".
+- **Task 020:** the portfolio-fit item fails when the trade would breach
+  a limit or the budget, and a failing fit makes the call Investigate. It
+  warns past the warning level.
+- Limits are enforced again in the execution layer. This check is one
+  safeguard.
+
+### Limit and alert thresholds (`docs/exposure/settings.json`, `monitor.ts`)
+
+| Condition                                            | Threshold            | Alert    |
+| ---------------------------------------------------- | -------------------- | -------- |
+| A Task 018 limit past its warning level              | 80% of the limit     | warn     |
+| A Task 018 limit breached                            | over 100%            | critical |
+| Capital in positions on one factor                   | over 50%             | warn     |
+| Capital in positions on one team                     | over 40%             | warn     |
+| Capital on one signal or one venue                   | not set              | none     |
+| Correlated bad-week loss over the weekly risk budget | the budget (not set) | critical |
+
+Every alert names the positions involved. The weekly risk budget is
+optional and unset.
+
+### Monitoring (`snapshots.ts`, migration 0050)
+
+Exposure is recalculated from the ledger and the marks each time it is
+asked for. The daily run stores a snapshot, and a pre-kickoff snapshot
+for an NFL week on the first run inside the 24 hours before its first
+kickoff. Operator alerts come from the latest snapshot of each account
+type. Snapshots are insert-only.
+
+`exposure:report` and the `exposure-report` workflow run it. A dispatch
+is read-only. Snapshots are stored only when the owner sets the repo
+variable `EXPOSURE_RECORDING` to `1`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of

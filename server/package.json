@@ -24,6 +24,7 @@
     "benchmark:venue": "tsx src/scripts/venue-benchmark.ts",
     "liquidity:report": "tsx --env-file-if-exists=.env src/scripts/liquidity-report.ts",
     "correlation:fit": "tsx --env-file-if-exists=.env src/scripts/correlation-fit.ts",
+    "exposure:report": "tsx --env-file-if-exists=.env src/scripts/exposure-report.ts",
     "pnl:report": "tsx --env-file-if-exists=.env src/scripts/pnl-report.ts",
     "portfolio:admin": "tsx --env-file-if-exists=.env src/scripts/portfolio-admin.ts",
     "portfolio:report": "tsx --env-file-if-exists=.env src/scripts/portfolio-report.ts",

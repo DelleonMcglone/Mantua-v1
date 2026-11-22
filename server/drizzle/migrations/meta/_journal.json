@@ -351,6 +351,13 @@
       "when": 1795159200000,
       "tag": "0049_pnl_records",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795245600000,
+      "tag": "0050_exposure_snapshots",
+      "breakpoints": true
     }
   ]
 }

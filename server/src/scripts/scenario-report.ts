@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "../db/client.ts";
 import { errorText } from "../lib/error-text.ts";
+import { slateCorrelation } from "../lib/exposure/games-read.ts";
 import { slateScope } from "../lib/ev/slate.ts";
 import { backCheck, NO_CASES_TODAY } from "../lib/scenarios/backcheck.ts";
 import { scenarioTableAt } from "../lib/scenarios/read.ts";
@@ -58,7 +59,9 @@ async function main(): Promise<void> {
     });
     games.set(t.gameId, { gameId: t.gameId, pHome: t.pHome });
   }
-  const slate = slateScenarios(positions, [...games.values()], {});
+  // Task 024: games are drawn with the correlation model; the independent figures stay for comparison
+  const correlation = scope ? await slateCorrelation(db, [...games.keys()], now) : null;
+  const slate = slateScenarios(positions, [...games.values()], {}, correlation);
   const check = backCheck([], NO_CASES_TODAY);
   const count = (label: string) => tables.filter((t) => t.robustness.label === label).length;
   const md = [
@@ -102,6 +105,12 @@ async function main(): Promise<void> {
       : []),
     "",
     slate.at(0)?.flags.at(0) ?? "",
+    ...(slate.at(0)?.correlated
+      ? [
+          "",
+          `With correlation model version ${String(slate.at(0)?.correlated?.modelVersion)}: bad week ${String(slate.at(0)?.correlated?.badWeek)}, expected loss beyond it ${String(slate.at(0)?.correlated?.expectedShortfall)}, probability of loss ${String(slate.at(0)?.correlated?.probabilityOfLoss)}.`,
+        ]
+      : []),
     "",
     "## Validation",
     "",
