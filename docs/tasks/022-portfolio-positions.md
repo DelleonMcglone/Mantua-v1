@@ -17,6 +17,7 @@ or cancels no order and moves no money.
 **No venue account is integrated.** The brief requires the owner's
 approval of each venue's account API first. Polymarket's is documented in
 `docs/venues/polymarket-account-api.md`, with a recommendation to hold.
+The owner decided on 2026-11-22 to hold it (D-167).
 Everything else is built and tested on paper accounts and recorded,
 anonymized fixtures.
 

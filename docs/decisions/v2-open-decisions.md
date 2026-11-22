@@ -2868,3 +2868,26 @@ these confirmations say.
 spec complete, so the cross-venue view computes the gap between a venue
 price and the consensus's payout probability under the contract's rules.
 Settlements are judged on time against 24 hours.
+
+## D-167 — Task 022: the Polymarket (international) live-account integration is held; the ledger runs on paper accounts (owner, 2026-11-22)
+
+**Context.** Task 022 builds the portfolio ledger and requires the
+owner's approval of each venue's account API before any integration.
+`docs/venues/polymarket-account-api.md` documents Polymarket's account
+data access and recommends holding: the Terms do not permit trading from
+the United States, D-139 condition 4 is "no wallet, no orders", a
+standard API key can trade and carries no checkable scope, and no record
+gives the fee charged on a fill.
+
+**Decision (owner: "Yes, hold").** No live account reader is built for
+Polymarket (international). `readerFor` in
+`server/src/lib/ledger/venue-report.ts` returns none, and a test fails if
+the ledger module contacts a venue.
+
+**Consequence.** The ledger, balances, positions, marks, reconciliation
+and `PortfolioState` run on paper accounts and recorded fixtures. Live
+reconciliation compares nothing until a reader is approved. The
+address-only design in the venue document (public Data API and the
+on-chain collateral balance, no API key) is the starting point if the
+owner reopens this, and would need its own approval. Kalshi and
+Polymarket US stay closed under D-164.

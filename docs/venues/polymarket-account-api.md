@@ -1,7 +1,8 @@
 # Polymarket (international) — account data access
 
-**Status: documented, not integrated. No code reads a Polymarket account.
-Integration waits for the owner's approval (Task 022).**
+**Status: documented, not integrated, and held. The owner decided on
+2026-11-22 to hold this integration (D-167). No code reads a Polymarket
+account.**
 
 Read on 2026-11-22 from `docs.polymarket.com`, the Data API's OpenAPI
 file, the official GitHub organisation and the Terms of Use (effective
@@ -162,6 +163,9 @@ fill, fee and redemption events.
    side, size and price, since a hash may not be unique to a row.
 
 ## Questions for the owner
+
+Answered on 2026-11-22: the integration is held (D-167). The questions
+are kept for when it is reopened.
 
 1. Does a live account on Polymarket (international) exist, or is one
    intended, given D-139 condition 4? If not, this integration stays
