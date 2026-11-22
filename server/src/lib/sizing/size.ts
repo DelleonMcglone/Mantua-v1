@@ -70,8 +70,14 @@ function kellySize(
  * @param o the opportunity
  * @param pf the portfolio at as_of
  * @param v the settings version in force at as_of
+ * @param flatStakeUsd the backtest's flat-stake rule: dollars staked in place of the Kelly stake
  */
-export function sizeOne(o: Opportunity, pf: PortfolioState, v: SettingsVersion): SizeResult {
+export function sizeOne(
+  o: Opportunity,
+  pf: PortfolioState,
+  v: SettingsVersion,
+  flatStakeUsd?: number,
+): SizeResult {
   const s = v.settings;
   const sources = { ...o.sources, settingsVersion: v.version };
   const zero = (reason: string, bindingLimit = reason): SizeResult => ({
@@ -106,7 +112,11 @@ export function sizeOne(o: Opportunity, pf: PortfolioState, v: SettingsVersion):
   const capital = pf.capitalUsd();
   if (capital <= 0 || pf.availableUsd() <= 0) return zero("no available capital");
   const pCons = (q: Quote) => (s.conservativePercentile === 10 ? q.p10 : q.p25);
-  const kelly = kellySize(o, capital, v, pCons);
+  // the backtest's flat-stake rule replaces the Kelly stake and keeps every other step
+  const kelly =
+    flatStakeUsd === undefined
+      ? kellySize(o, capital, v, pCons)
+      : Math.floor(flatStakeUsd / q0.price + 1e-9);
   const priceAt = (n: number) =>
     o.at(Math.max(Math.min(n, o.conservativeCapacity), o.minOrder))?.price ?? q0.price;
   const caps = capsFor(o, priceAt(kelly), pf, s);
@@ -115,7 +125,9 @@ export function sizeOne(o: Opportunity, pf: PortfolioState, v: SettingsVersion):
   let binding =
     cap && cap.contracts < kelly
       ? `limited by ${cap.name} at ${String(cap.contracts)} contracts`
-      : `sized by fractional Kelly (${String(s.kellyFraction)} of Kelly at the ${String(s.conservativePercentile)}th-percentile probability)`;
+      : flatStakeUsd !== undefined
+        ? `flat stake of ${String(flatStakeUsd)} dollars`
+        : `sized by fractional Kelly (${String(s.kellyFraction)} of Kelly at the ${String(s.conservativePercentile)}th-percentile probability)`;
   // never a size whose net EV is not positive: step down until it is
   let q = size >= o.minOrder ? o.at(size) : null;
   for (let k = 0; q && (q.label !== "positive" || q.netEv <= 0) && k < MAX_ITERATIONS; k++) {

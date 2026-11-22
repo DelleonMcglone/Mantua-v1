@@ -1,0 +1,78 @@
+{
+  "generatedAt": "2026-11-22T02:42:41.611Z",
+  "simulation": true,
+  "settingsVersion": 1,
+  "settled": 0,
+  "backtest": [
+    {
+      "rule": "flat stake",
+      "kellyFraction": null,
+      "simulation": true,
+      "bets": 0,
+      "slates": 0,
+      "totalReturn": 0,
+      "totalReturnCi": null,
+      "growthRate": 0,
+      "maxDrawdown": 0,
+      "longestLosingStreak": 0,
+      "volatility": 0,
+      "probabilityBelowLossThreshold": null,
+      "capsBindingShare": null,
+      "resampledBy": "slate"
+    },
+    {
+      "rule": "Kelly × 0.1",
+      "kellyFraction": 0.1,
+      "simulation": true,
+      "bets": 0,
+      "slates": 0,
+      "totalReturn": 0,
+      "totalReturnCi": null,
+      "growthRate": 0,
+      "maxDrawdown": 0,
+      "longestLosingStreak": 0,
+      "volatility": 0,
+      "probabilityBelowLossThreshold": null,
+      "capsBindingShare": null,
+      "resampledBy": "slate"
+    },
+    {
+      "rule": "Kelly × 0.25",
+      "kellyFraction": 0.25,
+      "simulation": true,
+      "bets": 0,
+      "slates": 0,
+      "totalReturn": 0,
+      "totalReturnCi": null,
+      "growthRate": 0,
+      "maxDrawdown": 0,
+      "longestLosingStreak": 0,
+      "volatility": 0,
+      "probabilityBelowLossThreshold": null,
+      "capsBindingShare": null,
+      "resampledBy": "slate"
+    },
+    {
+      "rule": "Kelly × 0.5",
+      "kellyFraction": 0.5,
+      "simulation": true,
+      "bets": 0,
+      "slates": 0,
+      "totalReturn": 0,
+      "totalReturnCi": null,
+      "growthRate": 0,
+      "maxDrawdown": 0,
+      "longestLosingStreak": 0,
+      "volatility": 0,
+      "probabilityBelowLossThreshold": null,
+      "capsBindingShare": null,
+      "resampledBy": "slate"
+    }
+  ],
+  "default": {
+    "mode": "no_trades",
+    "kellyFraction": null,
+    "why": "No rule placed a bet: nothing in the current signal set is sizeable (no approved signal with a positive label), so no rule makes money after costs."
+  },
+  "slate": null
+}

@@ -33,8 +33,14 @@ export const INDEPENDENCE_FLAG =
  * @param opps the slate's opportunities, all at one as_of
  * @param pf the portfolio at as_of
  * @param v the settings version in force at as_of
+ * @param flatStakeUsd the backtest's flat-stake rule, or none
  */
-export function sizeSlate(opps: readonly Opportunity[], pf: PortfolioState, v: SettingsVersion) {
+export function sizeSlate(
+  opps: readonly Opportunity[],
+  pf: PortfolioState,
+  v: SettingsVersion,
+  flatStakeUsd?: number,
+) {
   const leftOut: { contractId: string; side: string; gameId: string; reason: string }[] = [];
   const out = (o: Opportunity, reason: string) =>
     leftOut.push({ contractId: o.contractId, side: o.side, gameId: o.gameId, reason });
@@ -43,7 +49,7 @@ export function sizeSlate(opps: readonly Opportunity[], pf: PortfolioState, v: S
     const held = pf.positions().find((p) => p.gameId === gameId);
     const sized = opps
       .filter((o) => o.gameId === gameId)
-      .map((o) => ({ o, r: sizeOne(o, pf, v) }))
+      .map((o) => ({ o, r: sizeOne(o, pf, v, flatStakeUsd) }))
       .sort((a, b) => b.r.rankKey - a.r.rankKey);
     let chosen: Opportunity | null = null;
     for (const x of sized) {

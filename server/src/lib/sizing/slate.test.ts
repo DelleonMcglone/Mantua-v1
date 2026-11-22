@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { paperPortfolio } from "./portfolio.ts";
 import { CAPITAL, opp, quoteAt, settings, T } from "./size-fake.ts";
 import { INDEPENDENCE_FLAG, sizeSlate } from "./slate.ts";
@@ -145,5 +146,27 @@ void describe("same game is one exposure", () => {
   });
   void it("settings changed mid-slate: the slate carries the version it was sized under", () => {
     assert.equal(sizeSlate([game(1)], pf, settings()).settingsVersion, 7);
+  });
+});
+
+void describe("recommendations only", () => {
+  void it("no sizing file places, signs or prepares an order, or reaches a wallet or a venue's trading API", () => {
+    const dir = new URL("./", import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+    assert.ok(files.length >= 8);
+    for (const f of files) {
+      const src = readFileSync(new URL(f, dir), "utf8");
+      for (const banned of [
+        "placeOrder",
+        "createOrder",
+        "postOrder",
+        "signTypedData",
+        "sendTransaction",
+        "privateKey",
+        "wallet",
+        "fetch(",
+      ])
+        assert.ok(!src.includes(banned), `${f} mentions ${banned}`);
+    }
   });
 });
