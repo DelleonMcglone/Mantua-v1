@@ -18,6 +18,8 @@ const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 export interface VenueReliability extends Reliability {
   appearances: number;
   refillEvents: number;
+  /** Trades that took the best level below 80% of its size; recovery time is measured on these. */
+  dentedEvents: number;
   medianRecoveryMs: number | null;
   pulledBeforeTrade: number | null;
 }
@@ -40,17 +42,18 @@ export async function venueReliability(
     sizedTops(db, venue, asOf - LOOKBACK_MS, asOf),
     tradesOf(db, venue, asOf - LOOKBACK_MS, asOf),
   ]);
-  let [appear, fragile, events, refill, pulled, tradeCount] = [0, 0, 0, 0, 0, 0];
+  let [appear, fragile, events, refill, pulled, tradeCount, dented] = [0, 0, 0, 0, 0, 0, 0];
   const recoveries: number[] = [];
   for (const [id, rows] of tops) {
     const tr = trades.get(id) ?? [];
-    const q = quoteStability(rows, tr);
-    const z = resilience(rows, tr);
+    const q = quoteStability(rows, tr, asOf);
+    const z = resilience(rows, tr, asOf);
     appear += q.appearances;
     fragile += (q.fragileShare ?? 0) * q.appearances;
     pulled += (q.pulledBeforeTrade ?? 0) * q.trades;
     tradeCount += q.trades;
     events += z.events;
+    dented += z.dentedEvents;
     refill += (z.refillShare ?? 0) * z.events;
     if (z.medianRecoveryMs !== null) recoveries.push(z.medianRecoveryMs);
   }
@@ -60,6 +63,7 @@ export async function venueReliability(
     refillShare: events >= MIN_EVENTS ? r4(refill / events) : null,
     appearances: appear,
     refillEvents: events,
+    dentedEvents: dented,
     medianRecoveryMs: recoveries.at(Math.floor(recoveries.length / 2)) ?? null,
     pulledBeforeTrade: tradeCount >= MIN_EVENTS ? r4(pulled / tradeCount) : null,
   };

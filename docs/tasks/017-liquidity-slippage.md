@@ -91,3 +91,23 @@ This task computes no fee and no impact of its own; a test enforces it.
     before kickoff, which is approximate for Thursday games;
   - capacity is computed for the consensus too. Its EV label stays "no
     approved signal" and is shown beside every capacity.
+
+## Correction (2026-11-22): reliability measured at the end of the window
+
+The first production run reported a fragile share of 0.58, a refill share
+of 0.36 and a median refill time of 0 seconds. A three-minute recording of
+the public feed showed two distortions in the first version:
+
+- **Quote churn counted as fragile depth.** Makers cancel and replace
+  quotes within milliseconds (median 381 ms on the recording). Of the
+  depth flagged as withdrawn, about a third was back within the 30-second
+  window.
+- **More "depth taken" events than trades** (7 events from 5 trades): any
+  size drop within 2 seconds of a trade counted, whatever its size or
+  side.
+
+Both measures now judge the state at the end of the window; resilience is
+one event per buy at or above the best ask, capped at the trade's size;
+and recovery time is reported only for trades that dented the level. On
+the same recording the fragile share falls from 0.25 to 0.19 and the 5
+trades give 2 events.
