@@ -87,7 +87,12 @@ export async function chat(
   ]);
   const focus = (recent.at(-1)?.focus as Focus | undefined) ?? { gameIds: [], note: null };
   const accountId = await defaultAccount(db, s).catch(() => "none");
-  const a = await converse(message, history, focus, client, TOOLS, { db, now, accountId });
+  const a = await converse(message, history, focus, client, TOOLS, {
+    db,
+    now,
+    accountId,
+    conversationId: id,
+  });
   await db.insert(assistantTurns).values({
     conversationId: id,
     at: new Date(now),

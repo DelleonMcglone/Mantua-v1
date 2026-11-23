@@ -30,14 +30,19 @@ const bodySchema = z
   })
   .strict();
 
-/** Links an answer offers into Mantua's screens: a preview to review and confirm. */
-const linksOf = (sources: readonly { tool: string; data: unknown }[]) =>
-  sources.flatMap((s) => {
-    const href = (s.data as { confirmIn?: unknown } | null)?.confirmIn;
-    return typeof href === "string"
-      ? [{ label: "Open the trade preview to review and confirm", href }]
-      : [];
+/** Links an answer offers into Mantua's screens: a preview to review and confirm, a decision (Task 033). */
+const linksOf = (sources: readonly { tool: string; data: unknown }[]) => {
+  const out = sources.flatMap((s) => {
+    const d = s.data as { confirmIn?: unknown; openIn?: unknown } | null;
+    return [
+      ...(typeof d?.confirmIn === "string"
+        ? [{ label: "Open the trade preview to review and confirm", href: d.confirmIn }]
+        : []),
+      ...(typeof d?.openIn === "string" ? [{ label: "Open the decision", href: d.openIn }] : []),
+    ];
   });
+  return out.filter((l, i) => out.findIndex((x) => x.href === l.href) === i);
+};
 
 let client: ModelClient | null = null;
 const modelClient = (): ModelClient => {

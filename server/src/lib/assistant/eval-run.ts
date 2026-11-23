@@ -1,8 +1,8 @@
 /**
  * Task 032 — running the evaluation set against the real model and
  * Mantua's data, read-only. {GAME}, {CONTRACT} and {TEAM} come from the
- * week's slate. The two actions run as dry runs (no preview is stored and
- * nothing is placed), so the evaluation writes nothing. A follow-up
+ * week's slate. The actions run as dry runs (no preview or decision is
+ * stored and nothing is placed), so the evaluation writes nothing. A follow-up
  * question continues its first question's conversation.
  */
 
@@ -38,7 +38,13 @@ export const EVAL_TOOLS: readonly AssistantTool[] = TOOLS.map((t) =>
           confirmIn: "/ops/preview?id=pv-eval",
           note: "Open the preview to confirm the paper order; it is not placed until you confirm there.",
         })
-      : t,
+      : t.name === "open_decision" || t.name === "decision_step"
+        ? dry(t.name, t.input, {
+            decisionId: "D-eval",
+            note: "evaluation: no decision or step was stored",
+            openIn: "/ops/flow?d=D-eval",
+          })
+        : t,
 );
 
 /** @returns the placeholders filled from the week's slate */

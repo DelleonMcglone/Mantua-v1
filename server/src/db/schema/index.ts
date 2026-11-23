@@ -40,3 +40,4 @@ export * from "./research.ts";
 export * from "./event-monitor.ts";
 export * from "./event-alerts.ts";
 export * from "./assistant.ts";
+export * from "./decisions.ts";

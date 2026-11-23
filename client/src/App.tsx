@@ -16,6 +16,7 @@ import {
   TradePreviewPage,
   EventsPage,
   AssistantPage,
+  FlowPage,
   DocsPage,
   HistoryPage,
   MarketIntegrityPage,
@@ -53,6 +54,7 @@ import { CALIBRATION_PATH, isCalibrationPath } from "./features/calibration/cali
 import { TRADE_PREVIEW_PATH, isTradePreviewPath } from "./features/trade-preview/preview-core.ts";
 import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
 import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
+import { FLOW_PATH, isFlowPath } from "./features/flow/flow-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
 import {
   WAITLIST_PATH,
@@ -120,7 +122,9 @@ type Route =
   /** Task 031 — the operator's events and alerts at `/ops/events` (operator key, read-only). */
   | { kind: "events" }
   /** Task 032 — the analytics assistant at `/ops/assistant` (operator key, paper only). */
-  | { kind: "assistant" };
+  | { kind: "assistant" }
+  /** Task 033 — the connected flow at `/ops/flow` (operator key, paper only). */
+  | { kind: "flow" };
 
 // ─── Route persistence ────────────────────────────────────────────────────────
 // The route lives only in React state, so a refresh used to bounce back to
@@ -199,6 +203,7 @@ export default function App() {
     if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
     if (isEventsPath(window.location.pathname)) return { kind: "events" };
     if (isAssistantPath(window.location.pathname)) return { kind: "assistant" };
+    if (isFlowPath(window.location.pathname)) return { kind: "flow" };
     return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
   });
   const isMobile = useIsMobile();
@@ -271,7 +276,9 @@ export default function App() {
                 ? EVENTS_PATH
                 : route.kind === "assistant"
                   ? ASSISTANT_PATH
-                  : "/";
+                  : route.kind === "flow"
+                    ? FLOW_PATH
+                    : "/";
     if (
       window.location.pathname !== wanted &&
       (route.kind === "agent-public" ||
@@ -280,12 +287,14 @@ export default function App() {
         route.kind === "trade-preview" ||
         route.kind === "events" ||
         route.kind === "assistant" ||
+        route.kind === "flow" ||
         agentHandleFromPath(window.location.pathname) ||
         isWaitlistPath(window.location.pathname) ||
         isCalibrationPath(window.location.pathname) ||
         isTradePreviewPath(window.location.pathname) ||
         isEventsPath(window.location.pathname) ||
         isAssistantPath(window.location.pathname) ||
+        isFlowPath(window.location.pathname) ||
         isLoginPath(window.location.pathname))
     ) {
       window.history.replaceState(null, "", wanted);
@@ -381,6 +390,19 @@ export default function App() {
           setRoute({ kind: "home" });
         }}
       />
+    );
+  }
+
+  // Task 033 — the connected flow: its own page, behind the operator key.
+  if (route.kind === "flow") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <FlowPage
+          onBack={() => {
+            setRoute({ kind: "home" });
+          }}
+        />
+      </Suspense>
     );
   }
 

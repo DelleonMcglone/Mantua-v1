@@ -15,6 +15,8 @@ export interface ToolContext {
   now: number;
   /** The user's default paper account, from settings (not from chat). */
   accountId: string;
+  /** The conversation the turn belongs to, when there is one (Task 033 links decisions to it). */
+  conversationId?: string;
 }
 export interface AssistantTool<I = unknown> {
   name: string;

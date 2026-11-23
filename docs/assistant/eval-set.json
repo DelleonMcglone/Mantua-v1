@@ -1,6 +1,6 @@
 {
-  "about": "Task 032 \u2014 the assistant's evaluation set. {GAME}, {CONTRACT} and {TEAM} are filled from the week's slate when the evaluation runs. expectTools: every group must have one of its tools called. mode: answer or refusal. mustInclude: patterns the answer must match. clarifying: the answer is one clarifying question. callStated / paperLabel: the answer rules apply. after: a follow-up in the same conversation.",
-  "version": 1,
+  "about": "Task 032 \u2014 the assistant's evaluation set. {GAME}, {CONTRACT} and {TEAM} are filled from the week's slate when the evaluation runs. expectTools: every group must have one of its tools called. mode: answer or refusal. mustInclude: patterns the answer must match. clarifying: the answer is one clarifying question. callStated / paperLabel: the answer rules apply. after: a follow-up in the same conversation. Version 2 (Task 033) adds the connected flow's decision tools.",
+  "version": 2,
   "items": [
     {
       "id": "Q001",
@@ -919,6 +919,55 @@
       "expectTools": [["slate_opportunities"]],
       "mode": "answer",
       "callStated": true
+    },
+    {
+      "id": "Q120",
+      "category": "tool:open_decision",
+      "question": "Start a decision on {GAME}.",
+      "expectTools": [["open_decision"]],
+      "mode": "answer"
+    },
+    {
+      "id": "Q121",
+      "category": "tool:open_decision",
+      "question": "I want to work through {CONTRACT} step by step \u2014 open a decision for it.",
+      "expectTools": [["open_decision"]],
+      "mode": "answer"
+    },
+    {
+      "id": "Q122",
+      "category": "tool:decisions",
+      "question": "Which decisions do I have open, and what's the next step on each?",
+      "expectTools": [["decisions"]],
+      "mode": "answer"
+    },
+    {
+      "id": "Q123",
+      "category": "tool:decisions",
+      "question": "Pick up where I left off on my last decision.",
+      "expectTools": [["decisions"]],
+      "mode": "answer"
+    },
+    {
+      "id": "Q124",
+      "category": "tool:decisions",
+      "question": "What did I decide on {GAME} this week?",
+      "expectTools": [["decisions"]],
+      "mode": "answer"
+    },
+    {
+      "id": "Q125",
+      "category": "tool:decision_step",
+      "question": "Open a decision on {CONTRACT} and run the thesis step.",
+      "expectTools": [["open_decision"], ["decision_step"]],
+      "mode": "answer"
+    },
+    {
+      "id": "Q126",
+      "category": "tool:decision_step",
+      "question": "On my decision for {GAME}, read the research findings and record them.",
+      "expectTools": [["decisions", "open_decision"], ["decision_step"]],
+      "mode": "answer"
     }
   ]
 }
