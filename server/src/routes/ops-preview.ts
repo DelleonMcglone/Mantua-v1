@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import type { ZodType } from "zod";
 import { db } from "../db/client.ts";
+import { followConfirm, followRefresh } from "../lib/decisions/follow.ts";
 import { errorText } from "../lib/error-text.ts";
 import { confirmPaperOrder } from "../lib/preview/confirm.ts";
 import { abandonPreview, createPreview, refreshPreview } from "../lib/preview/create.ts";
@@ -96,7 +97,11 @@ opsPreviewRouter.post(
     if (!b) return;
     try {
       const edits = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined));
-      res.status(201).json(await refreshPreview(db, id(req), edits, Date.now()));
+      const now = Date.now();
+      const p = await refreshPreview(db, id(req), edits, now);
+      // Task 033: the decision that made the old preview follows the new one
+      await followRefresh(db, id(req), { id: p.id, size: p.input.size, call: p.call }, now);
+      res.status(201).json(p);
     } catch (e) {
       fail(res, e);
     }
@@ -110,12 +115,15 @@ opsPreviewRouter.post(
     const b = body(confirmSchema, req, res);
     if (!b) return;
     const { acknowledgePass, ...rest } = b;
+    const now = Date.now();
     const r = await confirmPaperOrder(
       db,
       id(req),
       { ...rest, ...(acknowledgePass === undefined ? {} : { acknowledgePass }) },
-      Date.now(),
+      now,
     );
+    // Task 033: an order placed from a decision's preview joins its timeline
+    await followConfirm(db, id(req), r, now);
     const status =
       r.status === "placed" || r.status === "rejected" ? 201 : r.status === "blocked" ? 422 : 409;
     res.status(status).json(r);

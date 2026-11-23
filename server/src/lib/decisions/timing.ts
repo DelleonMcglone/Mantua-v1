@@ -17,6 +17,9 @@ export async function timed<T>(f: () => Promise<T>): Promise<{ value: T; ms: num
   return { value, ms: Math.round(performance.now() - start) };
 }
 
+/** @returns the start of a look-back window ending now, unix ms */
+export const windowStart = (now: number, hours: number): number => now - hours * 3_600_000;
+
 /** @returns the 95th percentile of durations, or null without any */
 export function p95(ms: readonly number[]): number | null {
   const s = [...ms].sort((a, b) => a - b);
