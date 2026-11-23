@@ -16,7 +16,9 @@ import * as schema from "../../db/schema/index.ts";
 import type { DB } from "../../db/client.ts";
 import { runStep } from "./steps.ts";
 import { addStep, openDecision, stepsOf } from "./store.ts";
+import { slateRows, watchlistView } from "./slate.ts";
 import { watch, watchlistNow } from "./watchlist.ts";
+import { stepTimings } from "./timing-read.ts";
 import { decisionView } from "./view.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
@@ -112,6 +114,14 @@ void describe(
       assert.equal(v.timeline.length, 2);
       assert.equal(v.account, "paper");
       assert.equal(await decisionView(db, "D-none", NOW), null);
+
+      const t = await stepTimings(db, NOW - 1);
+      assert.equal(t.targetMs, 3_000);
+      assert.deepEqual(
+        t.kinds.map((k) => [k.kind, k.steps, k.withinTarget]),
+        [["findings", 1, true]],
+        "the opened step has no duration and is left out",
+      );
     });
 
     it("cannot edit or delete a decision or step", async () => {
@@ -128,6 +138,14 @@ void describe(
         w.map((e) => e.gameId),
         ["2026_13_BUF_KC"],
       );
+      const view = await watchlistView(db, NOW);
+      assert.deepEqual(
+        view.map((e) => [e.gameId, e.call, e.events]),
+        [["2026_13_BUF_KC", null, []]],
+        "no call is recorded on a game-only entry, and no events are stored",
+      );
+      const slate = await slateRows(db, NOW);
+      assert.ok(Array.isArray(slate.rows));
     });
   },
 );

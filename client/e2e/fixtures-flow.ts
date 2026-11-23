@@ -1,7 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import type { Reply } from "../src/features/assistant/assistant-core.ts";
-import type { DecisionView } from "../src/features/flow/flow-core.ts";
-import { AT, addStep as add, runStep } from "./fixtures-flow-store.ts";
+import type { DecisionView, Watched } from "../src/features/flow/flow-core.ts";
+import { AT, SLATE, addStep as add, runStep, type FlowServer } from "./fixtures-flow-store.ts";
 import { PREVIEW } from "./fixtures-preview.ts";
 
 /**
@@ -10,15 +10,9 @@ import { PREVIEW } from "./fixtures-preview.ts";
  * does. It records every request's key and what was confirmed, so the
  * journeys can check that nothing was entered twice and state is shared.
  */
-export interface FlowServer {
-  auth: (string | null)[];
-  confirms: number;
-  views: DecisionView[];
-}
-
 export async function mockFlowApi(page: Page, opts: { call?: string } = {}): Promise<FlowServer> {
   const s: FlowServer = { auth: [], confirms: 0, views: [] };
-  const watch: { gameId: string; contractId: string | null; since: number }[] = [];
+  const watch: Watched[] = [];
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body });
   await page.route("**/api/ops/**", async (route) => {
     const req = route.request();
@@ -28,9 +22,16 @@ export async function mockFlowApi(page: Page, opts: { call?: string } = {}): Pro
     const byId = (id: string) => s.views.find((v) => v.decision.id === id);
     if (path === "/api/ops/watchlist") {
       if (req.method() === "POST")
-        watch.push({ gameId: String(body["gameId"]), contractId: null, since: 1 });
+        watch.push({
+          gameId: String(body["gameId"]),
+          contractId: null,
+          since: 1,
+          call: null,
+          events: [],
+        });
       return json(route, { watchlist: watch });
     }
+    if (path === "/api/ops/decisions/slate") return json(route, SLATE);
     if (path === "/api/ops/decisions" && req.method() === "GET")
       return json(route, {
         decisions: s.views.map((v) => ({

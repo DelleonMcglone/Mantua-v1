@@ -6,6 +6,13 @@ import { PREVIEW } from "./fixtures-preview.ts";
  * the way the server does (timeline, latest, next step) and what each
  * step's module "returns" in words.
  */
+/** What the journeys check: every request's key, confirmations, the decisions held. */
+export interface FlowServer {
+  auth: (string | null)[];
+  confirms: number;
+  views: DecisionView[];
+}
+
 const SUMMARY: Record<string, string> = {
   findings: "2 findings read",
   comparison: "market consensus 0.41 (home)",
@@ -54,3 +61,18 @@ export function runStep(
       call: "Pass",
     });
 }
+
+/** This week's slate as the server returns it (Task 020's calls). */
+export const SLATE = {
+  note: null,
+  rows: [
+    {
+      gameId: "2026_13_NYJ_MIA",
+      contractId: "tok-mia",
+      side: "yes",
+      call: "Wait",
+      summary: "wait",
+    },
+    { gameId: "2026_13_BUF_KC", contractId: "tok-kc", side: "no", call: "Pass", summary: "pass" },
+  ],
+};

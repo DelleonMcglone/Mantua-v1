@@ -3,6 +3,7 @@ import { FlowChat } from "./FlowChat.tsx";
 import { FlowPreview } from "./FlowPreview.tsx";
 import { FlowSidebar } from "./FlowSidebar.tsx";
 import { MonitorPanel } from "./MonitorPanel.tsx";
+import { SlateList } from "./SlateList.tsx";
 import { useFlow } from "./use-flow.ts";
 
 /**
@@ -69,14 +70,21 @@ export function FlowPage({ onBack }: { onBack: () => void }) {
       )}
       {f.ready && (
         <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
-          <FlowSidebar
-            list={f.list}
-            watchlist={f.watchlist}
-            busy={f.busy}
-            onSelect={(id) => void f.select(id)}
-            onOpen={(g, c, s, o) => void f.open(g, c, s, o)}
-            onFromPosition={(c) => void f.fromPosition(c)}
-          />
+          <div className="space-y-5">
+            <FlowSidebar
+              list={f.list}
+              watchlist={f.watchlist}
+              busy={f.busy}
+              onSelect={(id) => void f.select(id)}
+              onOpen={(g, c, s, o) => void f.open(g, c, s, o)}
+              onFromPosition={(c) => void f.fromPosition(c)}
+            />
+            <SlateList
+              opKey={f.key}
+              busy={f.busy}
+              onOpen={(g, c, s, o) => void f.open(g, c, s, o)}
+            />
+          </div>
           <div className="min-w-0 space-y-6">
             {v && (
               <>

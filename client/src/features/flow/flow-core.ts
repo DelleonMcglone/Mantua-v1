@@ -128,6 +128,21 @@ export interface ListItem {
   last: string | null;
 }
 
+export interface Watched {
+  gameId: string;
+  contractId: string | null;
+  since: number;
+  call: string | null;
+  events: { id: string; type: string; severity: string; summary: string }[];
+}
+export interface SlateRow {
+  gameId: string;
+  contractId: string;
+  side: "yes" | "no";
+  call: string;
+  summary: string;
+}
+
 /** @returns who took a step, in words */
 export const actorLabel = (a: TimelineStep["actor"]): string =>
   a === "chat" ? "in chat" : a === "mantua" ? "by Mantua" : "by you";

@@ -28,10 +28,11 @@ async function stepTo(page: Page, label: RegExp, summary: string) {
 test("Sunday slate: from an opportunity to a paper order and monitoring, typing the key once", async ({
   page,
 }) => {
-  const server = await start(
-    page,
-    "/ops/flow?game=2026_13_NYJ_MIA&contract=tok-mia&contractSide=yes&origin=opportunity",
-  );
+  const server = await start(page, "/ops/flow");
+  // the slate view: any opportunity opens its decision in one action, game, contract and side carried
+  await page.getByRole("button", { name: "Load the slate" }).click();
+  await page.getByRole("button", { name: "Wait: 2026_13_NYJ_MIA · tok-mia · yes" }).click();
+  await expect(page.getByText("paper account · opened from opportunity")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "2026_13_NYJ_MIA · tok-mia · yes" }),
   ).toBeVisible();
@@ -76,7 +77,7 @@ test("no-trade week: Pass, watch the game, resume later from the decision list",
   await stepTo(page, /Mantua's call/, "Mantua's call: Pass");
   await page.getByRole("button", { name: "Watch this game" }).click();
   await expect(page.getByRole("complementary", { name: "Decisions" })).toContainText(
-    "2026_13_BUF_KC",
+    "2026_13_BUF_KC — call none recorded, 0 events",
   );
   // a later session: the decision list resumes it with its timeline and next step intact
   await page.goto("/ops/flow");

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { STEP_LABEL, type ListItem, type Origin } from "./flow-core.ts";
+import { STEP_LABEL, type ListItem, type Origin, type Watched } from "./flow-core.ts";
 
 /**
  * Task 033 — where decisions start and resume: the recent decisions with
- * their next step, the watchlist, a game (and contract) to start on, and a
+ * their next step, the watchlist with each entry's call and events, a game (and contract) to start on, and a
  * position's contract to find the decision that made it.
  */
 export function FlowSidebar({
@@ -15,7 +15,7 @@ export function FlowSidebar({
   onFromPosition,
 }: {
   list: ListItem[];
-  watchlist: { gameId: string; contractId: string | null }[];
+  watchlist: Watched[];
   busy: boolean;
   onSelect: (id: string) => void;
   onOpen: (gameId: string, contractId: string | null, side: "yes" | "no" | null, o: Origin) => void;
@@ -65,7 +65,8 @@ export function FlowSidebar({
                 }}
               >
                 {w.gameId}
-                {w.contractId ? ` · ${w.contractId}` : ""}
+                {w.contractId ? ` · ${w.contractId}` : ""} — call {w.call ?? "none recorded"},{" "}
+                {w.events.length} events
               </button>
             </li>
           ))}

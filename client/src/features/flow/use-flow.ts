@@ -8,6 +8,7 @@ import {
   type ListItem,
   type Origin,
   type Runnable,
+  type Watched,
 } from "./flow-core.ts";
 
 /**
@@ -20,7 +21,7 @@ export function useFlow() {
   const [key, setKey] = useState("");
   const [ready, setReady] = useState(false);
   const [list, setList] = useState<ListItem[]>([]);
-  const [watchlist, setWatchlist] = useState<{ gameId: string; contractId: string | null }[]>([]);
+  const [watchlist, setWatchlist] = useState<Watched[]>([]);
   const [v, setV] = useState<DecisionView | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [monitor, setMonitor] = useState<Record<string, unknown> | null>(null);

@@ -1,5 +1,5 @@
 import { API_BASE } from "@/lib/api.ts";
-import type { DecisionView, ListItem, Origin, Runnable } from "./flow-core.ts";
+import type { DecisionView, ListItem, Origin, Runnable, SlateRow, Watched } from "./flow-core.ts";
 
 /**
  * Task 033 — the decisions API from the flow page. Operator endpoints: the
@@ -40,15 +40,10 @@ export const flowApi = {
     call<Record<string, unknown>>(key, `/api/ops/decisions/${enc(id)}/monitor`),
   byContract: (key: string, contractId: string) =>
     call<{ decisionIds: string[] }>(key, `/api/ops/decisions/by-contract/${enc(contractId)}`),
-  watchlist: (key: string) =>
-    call<{ watchlist: { gameId: string; contractId: string | null; since: number }[] }>(
-      key,
-      "/api/ops/watchlist",
-    ),
+  watchlist: (key: string) => call<{ watchlist: Watched[] }>(key, "/api/ops/watchlist"),
   watch: (key: string, action: "add" | "remove", gameId: string, contractId: string | null) =>
-    call<{ watchlist: { gameId: string; contractId: string | null; since: number }[] }>(
-      key,
-      "/api/ops/watchlist",
-      { action, gameId, contractId },
-    ),
+    call<{ watchlist: Watched[] }>(key, "/api/ops/watchlist", { action, gameId, contractId }),
+  /** This week's contracts and calls (Task 020's slate assessment); slow, so loaded on request. */
+  slate: (key: string) =>
+    call<{ note: string | null; rows: SlateRow[] }>(key, "/api/ops/decisions/slate"),
 };
