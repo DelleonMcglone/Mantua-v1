@@ -7,10 +7,11 @@
  */
 
 import type Anthropic from "@anthropic-ai/sdk";
+import type { DB } from "../../db/client.ts";
 import { z, type ZodType } from "zod";
 
 export interface ToolContext {
-  db: unknown;
+  db: DB;
   now: number;
   /** The user's default paper account, from settings (not from chat). */
   accountId: string;

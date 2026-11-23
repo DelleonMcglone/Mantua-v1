@@ -8,11 +8,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
+import type { DB } from "../../db/client.ts";
 import { msg, scripted, text, toolUse } from "../research/agent-fake.ts";
 import type { AssistantTool } from "./registry.ts";
 import { converse } from "./runtime.ts";
 
-const ctx = { db: null, now: Date.parse("2026-11-29T15:00:00Z"), accountId: "paper-a" };
+const ctx = {
+  db: null as unknown as DB,
+  now: Date.parse("2026-11-29T15:00:00Z"),
+  accountId: "paper-a",
+};
 const assess: AssistantTool<{ gameId: string }> = {
   name: "assess_contract",
   description: "Mantua's call for a game's contract",
