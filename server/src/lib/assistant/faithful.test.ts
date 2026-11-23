@@ -66,3 +66,11 @@ test("identifiers, dates, times and list numbering are not claims", () => {
   );
   assert.deepEqual(r.unsupported, []);
 });
+
+test("a number a tool wrote in its own text is supported", () => {
+  const r = checkFaithfulness("Task 009 has no stored explanation for week 11.", [
+    { note: "Task 009 has no stored explanation (stored: week 11)" },
+  ]);
+  assert.deepEqual(r.unsupported, []);
+  assert.equal(checkFaithfulness("Week 12 is next.", [{ note: "week 11" }]).ok, false);
+});

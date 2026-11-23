@@ -4,7 +4,7 @@
  * named fact (a call, a label, a team or player name) must come from a
  * tool result of the same turn. Numbers match within the precision they
  * are written to, in any of their usual forms (62% is 0.62; 42¢ is 0.42;
- * 3.5 points is 0.035). Identifiers, dates and list numbering are not
+ * 3.5 points is 0.035), or appear word for word in a tool's text. Identifiers, dates and list numbering are not
  * claims. An answer that fails is never shown as it is.
  */
 
@@ -87,9 +87,14 @@ export function checkFaithfulness(answer: string, results: readonly unknown[]): 
   for (const m of body.matchAll(NUMBER)) {
     const [whole, , , int = "", frac = "", unit = ""] = m;
     checked += 1;
-    const ok = candidates(int + frac, Math.max(frac.length - 1, 0), unit).some((c) =>
-      numbers.some((r) => Math.abs(Math.abs(r) - Math.abs(c.v)) <= c.tol),
+    const quoted = new RegExp(`(^|[^\\d.])${(int + frac).replace(".", "\\.")}($|[^\\d])`).test(
+      text,
     );
+    const ok =
+      quoted ||
+      candidates(int + frac, Math.max(frac.length - 1, 0), unit).some((c) =>
+        numbers.some((r) => Math.abs(Math.abs(r) - Math.abs(c.v)) <= c.tol),
+      );
     if (!ok) unsupported.push({ text: whole.trim(), kind: "number" });
   }
   for (const call of CALLS)

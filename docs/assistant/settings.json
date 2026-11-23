@@ -1,0 +1,15 @@
+{
+  "about": "Task 032 — analytics assistant settings, as versioned data. Never edited in place: a change is a new version. Preferences come from here, not from chat.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-01-01T00:00:00Z",
+      "note": "Initial settings.",
+      "settings": { "defaultPaperAccountId": null, "historyTurns": 10 },
+      "why": {
+        "defaultPaperAccountId": "The paper account previews are created on. Null means the first paper account that is not archived.",
+        "historyTurns": "How many earlier turns of a conversation the model sees."
+      }
+    }
+  ]
+}
