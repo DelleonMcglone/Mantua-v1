@@ -3,11 +3,11 @@
   "versions": [
     {
       "version": 1,
-      "validFrom": "2026-11-23T00:00:00Z",
+      "validFrom": "2026-09-01T00:00:00Z",
       "recordedAt": "2026-11-23T00:00:00Z",
       "setBy": "agent",
       "ownerConfirmed": false,
-      "note": "Initial settings, chosen to err towards worse fills.",
+      "note": "Initial settings, chosen to err towards worse fills. In force from the start of the 2026 season, so a replay of any recorded period uses them.",
       "settings": {
         "latencyMs": 2000,
         "atLimitFillShare": 0.1,
