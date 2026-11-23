@@ -3079,6 +3079,95 @@ type. Snapshots are insert-only.
 is read-only. Snapshots are stored only when the owner sets the repo
 variable `EXPOSURE_RECORDING` to `1`.
 
+## Performance attribution (task 025)
+
+Realized P&L broken into the decisions that produced it, and every trade
+evaluated. Code is in `server/src/lib/attribution/`. Every number comes
+from an earlier task: Task 023's P&L, the Task 020 call linked to each
+buy, Task 021's reviews, and Task 020's own scored calls for the
+universe. A test fails if a file here prices, costs, sizes or derives
+P&L, or writes anything.
+
+### The trade
+
+A trade is one lot (the buy that opened it) and the part of it one close
+event closed. Its cost and fees are Task 023's; a sale's proceeds and
+closing fees are shared across its lots by quantity with Task 023's
+exact split, and its execution cost is Task 023's rule.
+
+### Attribution method (`identity.ts`)
+
+`realized = expected edge + timing + luck + execution + fees + settlement + unattributed`,
+exactly, in micro-units, for every trade and every total.
+
+| Part          | What it is                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| Expected edge | Net EV per contract at the decision (Tasks 014 and 016) × quantity; after a Wait, at the original decision |
+| Timing        | After a Wait: (EV at the trigger − EV at the original decision) × quantity                                 |
+| Execution     | Predicted execution cost (average price − mid) less the actual one                                         |
+| Fees          | Predicted fees and other costs (effective − average price) less the actual fees                            |
+| Luck          | The trading result less what was expected of it                                                            |
+| Settlement    | What luck would be, for a tie or a void                                                                    |
+| Unattributed  | A trade with no linked call: its whole trading result                                                      |
+
+Currency effects stay in Task 023's dollar view. Attribution is not
+produced for a period whose Task 023 tie-out fails.
+
+Not in the sum: **closing line value** (the venue's last mid before
+kickoff, and the closing consensus, less the entry price) and the
+**market move** after entry.
+
+### Decisions and benchmarks (`decisions.ts`, `benchmarks.ts`)
+
+- **Selection:** mean realized per contract of the trades taken against
+  every Actionable call, and every positive-EV call, of the period.
+- **Sizing:** each trade's realized per contract × (size traded − a flat
+  stake of 1% of capital), and × (size traded − Task 018's size).
+- **Call type:** Actionable trades, trades against the call, and the
+  Actionable calls not taken at their recommended size.
+- **Benchmarks, cumulative:** market only (each trade worth minus its
+  predicted costs), the same trades at a flat stake, and every Actionable
+  call at its recommended size.
+
+### Process grade rules (`grade.ts`)
+
+| Check      | Passes when                                                                       |
+| ---------- | --------------------------------------------------------------------------------- |
+| Call rules | Opened on an Actionable call, directly or at a Wait's trigger                     |
+| Limits     | No larger than Task 018 recommended, and Task 024 found no breach                 |
+| Execution  | Fill and fees cost no more than predicted plus 1¢ a contract (versioned)          |
+| Plan       | Held to settlement, or sold after the thesis was invalidated (n/a with no thesis) |
+
+A when every check that applies passes; B, C, D for one, two, three or
+more failures; "ungraded" with no linked call. The grade is apart from
+the outcome.
+
+### Skill against luck (`skill.ts`)
+
+- **Realized against expected:** the luck a total could hold has
+  standard deviation √Σ q² p(1 − p), with p the payout probability at
+  entry. The result is consistent with zero skill when it is within 1.96
+  of those from the zero-skill benchmark (each trade worth minus its
+  predicted costs).
+- **CLV significance:** mean CLV with a seeded bootstrap interval and a t
+  statistic; significant when the interval excludes zero.
+- **EV calibration:** realized ÷ expected edge by bucket of net EV per
+  dollar at entry, with a bootstrap interval.
+- **Sample size:** ((z(1 − α/2) + z(power)) σ ÷ μ)² trades at the current
+  mean CLV and its spread (α 0.05, power 0.8, versioned). Below it the
+  report is interim.
+
+### Report (`render.ts`, `attribution-report` workflow)
+
+Weekly on Tuesday after each NFL week, and per season on dispatch:
+attribution, benchmarks, skill against luck, best and worst groups,
+process grades, and findings. A finding needs a group of at least 20
+trades. It is a proposal for the owner and changes nothing.
+`attribute(period, account_type, group_by)` and
+`trade_report_card(trade_id)` return every number with its source ids.
+Paper accounts are reported read-only; live accounts only when the owner
+sets the repo variable `ATTRIBUTION_LIVE` to `1`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of

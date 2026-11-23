@@ -38,7 +38,7 @@ export interface PositionInput {
 type Portion = { quantity: Micro; cost: Micro; links: LedgerEvent["links"] };
 
 /** What a quantity cost above the decision-time mid, where its fill is linked to a call. */
-function execution(lots: readonly Portion[], mids: ReadonlyMap<number, number>): Micro {
+export function execution(lots: readonly Portion[], mids: ReadonlyMap<number, number>): Micro {
   return sum(
     lots.map((l) => {
       const mid = l.links?.callId === undefined ? undefined : mids.get(l.links.callId);
