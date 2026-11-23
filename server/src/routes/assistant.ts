@@ -30,6 +30,15 @@ const bodySchema = z
   })
   .strict();
 
+/** Links an answer offers into Mantua's screens: a preview to review and confirm. */
+const linksOf = (sources: readonly { tool: string; data: unknown }[]) =>
+  sources.flatMap((s) => {
+    const href = (s.data as { confirmIn?: unknown } | null)?.confirmIn;
+    return typeof href === "string"
+      ? [{ label: "Open the trade preview to review and confirm", href }]
+      : [];
+  });
+
 let client: ModelClient | null = null;
 const modelClient = (): ModelClient => {
   if (client) return client;
@@ -43,12 +52,10 @@ const modelClient = (): ModelClient => {
 assistantRouter.post("/api/ops/assistant", requireOpsAuth, async (req: Request, res: Response) => {
   const parsed = bodySchema.safeParse(req.body);
   if (!parsed.success) {
-    res
-      .status(400)
-      .json({
-        error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
-        code: "BAD_REQUEST",
-      });
+    res.status(400).json({
+      error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+      code: "BAD_REQUEST",
+    });
     return;
   }
   try {
@@ -66,6 +73,7 @@ assistantRouter.post("/api/ops/assistant", requireOpsAuth, async (req: Request, 
       sources: r.sources.map((s) => ({ resultId: s.resultId, tool: s.tool, input: s.input })),
       checks: r.checks,
       focus: r.focus,
+      links: linksOf(r.sources),
       model: r.model,
       promptVersion: r.promptVersion,
     });
