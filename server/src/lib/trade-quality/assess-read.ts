@@ -6,6 +6,8 @@
  * force at as_of. Read-only; no order is placed or prepared.
  */
 
+import { asFact } from "../exposure/fit.ts";
+import { exposureToolsAt } from "../exposure/fit-read.ts";
 import type { DB } from "../../db/client.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import type { CostModel } from "../ev/costs.ts";
@@ -15,6 +17,7 @@ import type { ScenarioContext } from "../scenarios/apply.ts";
 import { scenarioContext, standardExtras } from "../scenarios/read.ts";
 import { standardScenarios } from "../scenarios/standard.ts";
 import { scenarioTable } from "../scenarios/table.ts";
+import { opportunityOf } from "../sizing/size-read.ts";
 import { paperPortfolio, type PortfolioState } from "../sizing/portfolio.ts";
 import { readSettings, settingsAt } from "../sizing/settings.ts";
 import { assess } from "./call.ts";
@@ -65,13 +68,25 @@ export async function assessDetailed(
   );
   if (!ctx) return null;
   const pf = opts.portfolio ?? paperPortfolio(readSettings().paperCapitalUsd);
+  // Task 024: sizing in every scenario uses the exposure check, and the portfolio-fit item reads it
+  const tools = await exposureToolsAt(
+    db,
+    [ctx.inputs.game.gameId, ...pf.positions().map((p) => p.gameId)],
+    asOf,
+  );
+  if (tools) ctx.exposureFit = tools.fitFor;
   const table = scenarioTable(
     ctx,
     standardScenarios(ctx, evaluate(ctx.inputs), await standardExtras(db, ctx)),
     pf,
     settings,
   );
-  const facts = factsOf(ctx, table, settings.settings.minNetEvPerDollar, opts.history);
+  const base = factsOf(ctx, table, settings.settings.minNetEvPerDollar, opts.history);
+  const size = table.base.recommendedContracts;
+  const facts =
+    tools && size > 0
+      ? { ...base, exposure: asFact(tools.checkAt(opportunityOf(ctx.inputs), pf, size)) }
+      : base;
   return { assessment: assess(facts, rules), facts, table, inputs: ctx.inputs };
 }
 

@@ -3043,10 +3043,13 @@ budget kept.
 
 - **Task 018:** `sizeOne` takes the check as an optional function. A size
   that fails is scaled down to the largest that passes; the binding limit
-  is "limited by correlated exposure".
-- **Task 020:** the portfolio-fit item fails when the trade would breach
-  a limit or the budget, and a failing fit makes the call Investigate. It
-  warns past the warning level.
+  is "limited by correlated exposure". `sizePosition`, `sizeSlateAt` and
+  the Task 019 scenario engine pass it (`exposure/fit-read.ts`), built from
+  the same portfolio state sizing reads.
+- **Task 020:** `assessTrade` runs the check at the recommended size. The
+  portfolio-fit item fails when the trade would breach a limit or the
+  budget, and a failing fit makes the call Investigate. It warns past the
+  warning level.
 - Limits are enforced again in the execution layer. This check is one
   safeguard.
 

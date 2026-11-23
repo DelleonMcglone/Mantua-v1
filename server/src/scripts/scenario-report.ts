@@ -13,6 +13,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { exposureToolsAt, slateGameIds } from "../lib/exposure/fit-read.ts";
 import { db } from "../db/client.ts";
 import { errorText } from "../lib/error-text.ts";
 import { slateCorrelation } from "../lib/exposure/games-read.ts";
@@ -44,7 +45,11 @@ async function main(): Promise<void> {
     if (t) tables.push(t);
   }
   // the slate's positions are the sizes recommended for the slate as a whole (one exposure per game)
-  const sized = scope ? ((await sizeSlateAt(db, now, pf))?.sized ?? []) : [];
+  // Task 024: slate sizing uses the pre-trade exposure check
+  const tools = scope ? await exposureToolsAt(db, await slateGameIds(db, now), now) : null;
+  const sized = scope
+    ? ((await sizeSlateAt(db, now, pf, undefined, tools?.fitFor))?.sized ?? [])
+    : [];
   const positions: SlatePosition[] = [];
   const games = new Map<string, SlateGame>();
   for (const s of sized) {

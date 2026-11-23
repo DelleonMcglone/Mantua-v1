@@ -7,8 +7,13 @@
  * Sizing itself stays free of exposure code: it only calls the function.
  */
 
+import type { PortfolioState } from "./portfolio.ts";
+import type { Opportunity } from "./types.ts";
+
 /** Whether a size, in contracts, passes the pre-trade exposure check. */
 export type ExposureFit = (contracts: number) => boolean;
+/** The check for one opportunity against one portfolio state (slate sizing adds positions as it goes). */
+export type FitFor = (o: Opportunity, pf: PortfolioState) => ExposureFit;
 export const EXPOSURE_BINDING = "limited by correlated exposure";
 
 /**
