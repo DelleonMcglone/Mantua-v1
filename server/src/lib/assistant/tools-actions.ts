@@ -1,6 +1,7 @@
 /**
  * Task 032 — research findings (Task 030), events and alerts (031), and
- * the only two actions the assistant has:
+ * the two trading-related actions the assistant has (Task 033's decision
+ * actions are in tools-decisions.ts and place nothing):
  *
  *  - create_preview: Task 028's preview for a paper order, on the user's
  *    default paper account (from settings, not from chat);

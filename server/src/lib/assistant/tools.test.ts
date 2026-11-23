@@ -1,6 +1,7 @@
 /**
  * Task 032 — the tool layer: one tool per analytics area, strict typed
- * inputs, only two actions, and no path to live trading, settings, the
+ * inputs, four actions (a preview, its hand-off to the confirmation
+ * screen, and opening or advancing a Task 033 decision), and no path to live trading, settings, the
  * risk policy, permissions, credentials or order placement.
  */
 
@@ -19,12 +20,15 @@ test("one tool per analytics area, each with a strict schema the API accepts", (
     "compare_game",
     "costs",
     "create_preview",
+    "decision_step",
+    "decisions",
     "events",
     "expected_value",
     "exposure",
     "game_market",
     "liquidity",
     "list_games",
+    "open_decision",
     "paper_orders",
     "pnl",
     "portfolio",
@@ -48,7 +52,7 @@ test("one tool per analytics area, each with a strict schema the API accepts", (
   }
 });
 
-test("only the preview and paper-order handoff act; nothing names a forbidden capability", () => {
+test("only the preview, the paper-order handoff and decisions act; nothing names a forbidden capability", () => {
   assert.deepEqual(
     TOOLS.filter((t) => t.kind === "action").map((t) => t.name),
     [...ACTION_TOOL_NAMES],
@@ -64,11 +68,14 @@ test("only the preview and paper-order handoff act; nothing names a forbidden ca
 });
 
 test("no assistant module can reach order placement, confirmation, ledger writes or settings", () => {
-  const root = fileURLToPath(new URL(".", import.meta.url));
   const banned =
     /from "[^"]*(paper-trading\/(place|engine|tick|store|persist|accounts)|preview\/confirm|ledger\/(store|ingest|vault)|risk\/policy|agent-send|agent-swap|market-trade|strategy-execute|x402|circle|custody|sizing\/settings-write|users\.ts)"/;
-  for (const f of readdirSync(root).filter((x) => x.endsWith(".ts")))
-    assert.doesNotMatch(readFileSync(join(root, f), "utf8"), banned, f);
+  // Task 033: the decisions the assistant advances are held to the same rule
+  for (const dir of [".", "../decisions/"]) {
+    const root = fileURLToPath(new URL(dir, import.meta.url));
+    for (const f of readdirSync(root).filter((x) => x.endsWith(".ts")))
+      assert.doesNotMatch(readFileSync(join(root, f), "utf8"), banned, f);
+  }
 });
 
 test("start_paper_order places nothing: it returns the preview's confirmation link", () => {
