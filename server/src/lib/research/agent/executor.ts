@@ -7,7 +7,7 @@
  * refused with an error result, never executed.
  */
 
-import { detectInjection, wrapExternalResult } from "../../agent/untrusted.ts";
+import { detectInjection, MAX_ARRAY_ITEMS, wrapExternalResult } from "../../agent/untrusted.ts";
 import type { InjuryRow } from "../../adjust/injuries.ts";
 import type { CanonicalGame } from "../../odds/schedule.ts";
 import type { PricePoint } from "../checks.ts";
@@ -61,9 +61,21 @@ export async function executeTool(
   state.toolCalls += 1;
   if (name === "list_source_records") {
     const teams = scopeTeams(state, readers);
-    const recs = (await readers.records(String(input["sourceId"]), String(input["feed"]))).filter(
-      (r) => r.publishedMs <= state.scope.asOfMs && r.hints.teams.some((t) => teams.has(t)),
-    );
+    let all: SourceRecord[];
+    try {
+      all = await readers.records(String(input["sourceId"]), String(input["feed"]));
+    } catch (e) {
+      return {
+        content: {
+          error: `the feed could not be read: ${e instanceof Error ? e.message : String(e)}`,
+        },
+        isError: true,
+      };
+    }
+    const recs = all
+      .filter((r) => r.publishedMs <= state.scope.asOfMs && r.hints.teams.some((t) => teams.has(t)))
+      .sort((a, b) => b.publishedMs - a.publishedMs)
+      .slice(0, MAX_ARRAY_ITEMS); // the envelope keeps no more; the agent may cite only what it saw
     for (const r of recs) {
       state.retrieved.set(r.id, r);
       if (detectInjection(r.text).length > 0) state.suspicious.add(r.id);

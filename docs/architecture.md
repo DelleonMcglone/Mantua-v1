@@ -3479,6 +3479,60 @@ never a countdown; plain buttons, nothing styled to push towards buying;
 kept in memory for the page's life only. Checked by Playwright on desktop
 and on two phone sizes.
 
+## Research agents (task 030)
+
+Research agents read approved outside sources about the games in scope
+and record **findings**: structured, attributed claims that never change
+a model input or a probability (`server/src/lib/research/`).
+
+Flow of one run (`run.ts`, script `research-run.ts`, workflow
+`research-agents.yml` behind the owner's `RESEARCH_AGENTS` switch):
+
+1. **Agent** (`agent/runtime.ts`): `claude-opus-5-5` on the Messages API,
+   adaptive thinking, prompt `research-findings/1`. Five read-only tools
+   (`agent/tools.ts`): `list_source_records` (an approved feed, limited to
+   the scope's teams, inside the untrusted-data envelope),
+   `get_mantua_game`, `get_mantua_injury_inputs`, `get_mantua_market`,
+   `get_existing_findings`. The runtime enforces the tool allowlist, the
+   budget (tool calls, tokens, wall time) and the output schema
+   (`agent/output.ts`); any failure ends the run with no findings.
+2. **Sources** (`approved.ts`, `fetch.ts`, `records/`): Sportradar NFL
+   (official), nflverse injury reports (official), ESPN site API
+   (established). Every URL is checked against the list before a request.
+3. **Validation** (`validate.ts`): cited records must have been shown in
+   this run and not flagged as instructions; excerpts verbatim and at most
+   20 words; the claim supported by its excerpts (`faithful.ts`); names
+   linked to one player (`linking.ts`, nflverse roster crosswalk of GSIS,
+   ESPN and Sportradar ids).
+4. **Versions** (`versioning.ts`): key = source, type, subject, games;
+   duplicates merge; a new status or records make a version; retractions
+   are versions.
+5. **Checks** (`checks.ts`, `finalize.ts`): already in Mantua (Task 004
+   injury rows known at as_of); already priced (Task 012 book mid, else
+   Task 001 consensus; 2 points); importance (`rules.ts`).
+6. **Conflicts** (`conflicts.ts`): available against unavailable for the
+   same player and game; official-and-newer or same-tier-newer resolves,
+   otherwise unresolved.
+7. **Summaries** (`summary.ts`): model sentences citing finding ids,
+   checked; the template summary otherwise.
+8. **Rules** (`rules.ts`, version 1): R-1 alert, R-2 Investigate (Task 020
+   reads the findings in `trade-quality/research-facts.ts`), R-3
+   re-evaluate a Wait.
+9. **Storage** (migration 0054, all insert-only): `research_runs`,
+   `research_records` (metadata, excerpt, content hash; never the text),
+   `research_findings`, `research_conflicts`, `research_summaries`,
+   `research_actions`.
+
+Task 021 theses gain an **External evidence** section
+(`thesis/build-external.ts`): active findings' claims with citations and
+source rows, apart from Mantua's numbers; a failing citation refuses the
+thesis, and a new finding version makes a new thesis version.
+
+Evaluation (`eval.ts`, script `research-eval.ts`, workflow
+`research-eval.yml`, read-only): faithfulness re-checked on everything
+stored, a 30-finding hand-check sheet across types, and timeliness of
+quarterback "out" events against the official report's release time.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of

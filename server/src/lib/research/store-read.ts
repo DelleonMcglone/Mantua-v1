@@ -5,7 +5,7 @@
 
 import { sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
-import { researchFindings } from "../../db/schema/research.ts";
+import { researchFindings, researchSummaries } from "../../db/schema/research.ts";
 import type { Importance } from "./rules.ts";
 import type { Entities, Finding, FindingSource, InMantua, Priced } from "./types.ts";
 
@@ -52,4 +52,16 @@ export async function latestFindings(
   const best = new Map<string, Row>();
   for (const r of rows) if ((best.get(r.key)?.version ?? 0) < r.version) best.set(r.key, r);
   return [...best.values()].map(toStored).sort((a, b) => a.publishedMs - b.publishedMs);
+}
+
+/** Every stored finding version, oldest first: for the evaluation. */
+export async function allVersions(db: DB): Promise<Stored[]> {
+  const rows = await db.select().from(researchFindings).orderBy(researchFindings.id);
+  return rows.map(toStored);
+}
+
+/** Every stored summary's sentences: for the evaluation. */
+export async function allSummaries(db: DB): Promise<{ text: string; findingIds: string[] }[][]> {
+  const rows = await db.select().from(researchSummaries);
+  return rows.map((r) => r.sentences as { text: string; findingIds: string[] }[]);
 }

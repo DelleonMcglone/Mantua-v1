@@ -14,6 +14,7 @@ import { execution, catalysts, plan, risks } from "./build-plan.ts";
 import { marketCase } from "./build-market.ts";
 import { monitoring } from "./build-monitoring.ts";
 import { evidence } from "./build-evidence.ts";
+import { externalEvidence } from "./build-external.ts";
 import { headline, view, whyDiffers } from "./build-view.ts";
 import { check } from "./checks.ts";
 import { THESIS_NOTE, type Thesis, type ThesisInput } from "./types.ts";
@@ -55,6 +56,7 @@ function build(i: ThesisInput, maxFactors: number): Thesis | null {
     monitoring: watch,
     words: prose.split(/\s+/).filter(Boolean).length,
     checks: check(w.sentences, i),
+    externalEvidence: externalEvidence(i.findings ?? []),
     sources: { ...a.sources, thesisWriter: "template/1" },
     note: THESIS_NOTE,
   };
@@ -74,9 +76,11 @@ export function generateThesis(i: ThesisInput): Generated {
   }
   if (!thesis) return { ok: false, reason: "a Pass has no thesis", thesis: null };
   const c = thesis.checks;
-  if (c.ok) return { ok: true, thesis };
+  const external = thesis.externalEvidence.problems;
+  if (c.ok && external.length === 0) return { ok: true, thesis };
   const reason = [
     ...c.unfaithful,
+    ...external.map((p) => `external evidence: ${p}`),
     ...(c.balance.ok ? [] : ["the market's case is missing or shorter than Mantua's"]),
     ...c.banned.map((b) => `banned language: ${b}`),
   ].join("; ");

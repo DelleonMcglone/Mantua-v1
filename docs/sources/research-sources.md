@@ -1,8 +1,28 @@
-# Research sources — Task 030 (proposed, awaiting owner approval)
+# Research sources — Task 030
 
-Status: **PROPOSED 2026-11-23. No source below is integrated until the
-owner approves it.** Research agents may only use sources on the approved
-list; there is no open-web search or scraping.
+Status: **APPROVED 2026-11-23 (list version 1).** The owner approved
+sources 1 and 2 (Sportradar NFL, nflverse injury reports) and the ESPN
+site API "not limited to prototyping"; the owner did not approve the X
+API. Research agents read only these three
+(`server/src/lib/research/approved.ts`); a fetch to any other host is
+refused, and there is no open-web search or scraping.
+
+## Approved list (version 1)
+
+| Source                                     | Tier                                   | Feeds read                                                           | Terms followed                                                                                                                                                                                                                 |
+| ------------------------------------------ | -------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Sportradar NFL API                         | official                               | Weekly Injuries, Daily Transactions                                  | Licensed (D-102). Key from `SPORTRADAR_API_KEY` in a header only. Stored: metadata, a 20-word excerpt and a content hash.                                                                                                      |
+| nflverse injury reports and weekly rosters | official (mirror of the league report) | `injuries_{season}.csv`, `roster_weekly_{season}.csv` (id crosswalk) | Open data, already used by Task 004.                                                                                                                                                                                           |
+| ESPN site API                              | established outlet                     | `/news` (headline and description only), `/injuries`                 | Owner decision 2026-11-23: approved for production use, not only prototyping. No contract, so Mantua stores and shows headlines, excerpts of at most 20 words and links, never articles; premium items keep the headline only. |
+
+Not approved: the X API, NFL.com and team sites, Sportradar Editorial,
+news aggregators. Adding a source is an owner decision and a new list
+version.
+
+The local Sportradar trial key returned "Authentication Error" on
+2026-11-23, so the Sportradar fixtures are built to the documented
+payload shape rather than recorded; the owner's production key (or a
+renewed trial) is needed before those feeds return data.
 
 ## What the agents need
 
@@ -26,7 +46,7 @@ scratches and status changes between the final injury report and kickoff.
 | 8   | NewsAPI.org, GNews, Mediastack                                                                      | Headlines and links from many outlets                                                                                           | Variable                                                                | NewsAPI commercial use from $449/month                                                                       | Headlines and URLs only below Enterprise, which pushes towards fetching article bodies (scraping) | other                                                        |
 | 9   | ESPN site API                                                                                       | Injuries, news                                                                                                                  | Fast                                                                    | Free                                                                                                         | Undocumented, no contract (D-102 keeps it prototyping-only)                                       | —                                                            |
 
-## Recommendation
+## Recommendation (as proposed; the owner's decisions above supersede it)
 
 Approve a small first list, enough to build and evaluate the agents:
 
@@ -70,12 +90,13 @@ bodies), and ESPN (no contract).
 - Everything fetched is untrusted data, passed through
   `server/src/lib/agent/untrusted.ts`.
 
-## Owner decisions needed
+## Owner decisions (2026-11-23)
 
-1. Approve, change or reject sources 1–3.
-2. For X: approve the account list (we will propose it) and buy credits.
-3. Whether to request quotes for a licensed player-news feed (source 4)
-   and a Sportradar production key.
+1. Sources 1 and 2 approved; the X API not approved.
+2. ESPN's site API approved for production use, not limited to
+   prototyping.
+3. A licensed player-news feed and a Sportradar production key: not
+   decided.
 
 ## References
 

@@ -22,6 +22,7 @@ import { scenarioTable } from "../scenarios/table.ts";
 import { opportunityOf } from "../sizing/size-read.ts";
 import { paperPortfolio, type PortfolioState } from "../sizing/portfolio.ts";
 import { readSettings, settingsAt } from "../sizing/settings.ts";
+import { withResearch } from "./research-facts.ts";
 import { assess } from "./call.ts";
 import { factsOf, type History } from "./facts-read.ts";
 import { readRules, rulesAt } from "./rules.ts";
@@ -89,10 +90,11 @@ export async function assessDetailed(
   );
   const base = factsOf(ctx, table, settings.settings.minNetEvPerDollar, opts.history);
   const size = table.base.recommendedContracts;
-  const facts =
+  const sized =
     tools && size > 0
       ? { ...base, exposure: asFact(tools.checkAt(opportunityOf(ctx.inputs), pf, size)) }
       : base;
+  const facts = await withResearch(db, sized); // Task 030 rule R-2
   const made = assess(facts, rules);
   const assessment = opts.responses ? callWith(made, opts.responses) : made;
   return { assessment, facts, table, inputs: ctx.inputs };

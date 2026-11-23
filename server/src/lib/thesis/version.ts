@@ -39,6 +39,7 @@ export function keyOf(i: ThesisInput): Key {
     waitAt: a.wait?.at ?? null,
     toCheck: a.toCheck.join("; "),
     specVersion: f.spec.version,
+    findings: (i.findings ?? []).map((x) => `${x.key}@${String(x.version)}`).join(", "),
   };
 }
 

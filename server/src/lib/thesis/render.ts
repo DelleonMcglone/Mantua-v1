@@ -37,9 +37,29 @@ export function renderThesis(t: Thesis, title?: string): string[] {
       ),
     ),
     "",
+    ...externalLines(t),
     "Monitoring checklist:",
     "",
     ...t.monitoring.map((m) => `- ${m.watch}: ${m.threshold} (${m.source})`),
+    "",
+  ];
+}
+
+/** Task 030: the external evidence, each sentence with the findings it cites, and the source rows. */
+function externalLines(t: Thesis): string[] {
+  const e = t.externalEvidence;
+  return [
+    `**External evidence.** ${e.note}`,
+    "",
+    ...e.sentences.map((s) => `- ${s.text} [${s.findingIds.join(", ")}]`),
+    ...(e.rows.length
+      ? [
+          "",
+          "| Finding | Sources | Published | In Mantua's inputs |",
+          "| --- | --- | --- | --- |",
+          ...e.rows.map((r) => `| ${r.finding} | ${r.sources} | ${r.published} | ${r.inMantua} |`),
+        ]
+      : []),
     "",
   ];
 }

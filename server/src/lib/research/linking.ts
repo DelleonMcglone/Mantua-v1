@@ -104,8 +104,13 @@ export function link(r: SourceRecord, cw: Crosswalk, games: readonly CanonicalGa
   r.hints.gsisIds.forEach((id) => add(cw.byGsis.get(id)));
   r.hints.espnAthleteIds.forEach((id) => add(cw.byEspn.get(id)));
   r.hints.sportradarPlayerIds.forEach((id) => add(cw.bySportradar.get(id)));
+  // Each name a source gives comes with that player's id; when every id linked, the names
+  // are those players (a nickname such as "Dax" for "Daxton" included).
+  const ids =
+    r.hints.gsisIds.length + r.hints.espnAthleteIds.length + r.hints.sportradarPlayerIds.length;
+  const allIdsLinked = ids > 0 && players.size === ids && r.hints.names.length <= ids;
   const unconfirmed: string[] = [];
-  for (const name of r.hints.names) {
+  for (const name of allIdsLinked ? [] : r.hints.names) {
     const n = normName(name);
     if ([...players.values()].some((p) => normName(p.name) === n)) continue;
     const onTeam = (cw.byName.get(n) ?? []).filter((p) => r.hints.teams.includes(p.team));

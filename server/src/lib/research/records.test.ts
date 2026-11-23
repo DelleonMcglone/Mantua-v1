@@ -97,3 +97,25 @@ test("a common name links only with a team; otherwise it stays unconfirmed", () 
   assert.deepEqual(link(rec(["Josh Williams"], ["BUF"]), cw, []).entities.playerIds, ["00-2"]);
   assert.deepEqual(link(rec(["Caleb Williams"], []), cw, []).unconfirmed, ["Caleb Williams"]);
 });
+
+test("a name whose id linked is not unconfirmed, even when the roster spells it differently", () => {
+  const roster = [
+    "season,week,team,position,full_name,gsis_id,espn_id,sportradar_id,status",
+    "2026,11,CIN,DB,Daxton Hill,00-9,4362087,sr-9,ACT",
+  ].join("\n");
+  const base = espnNewsRecords(fixtureJson("espn-news.json"), NOW)[0];
+  assert.ok(base);
+  const rec = {
+    ...base,
+    hints: { ...base.hints, espnAthleteIds: ["4362087"], names: ["Dax Hill"], teams: ["CIN"] },
+  };
+  const l = link(rec, parseCrosswalk(roster), []);
+  assert.deepEqual(l.entities.playerIds, ["00-9"]);
+  assert.deepEqual(l.unconfirmed, []);
+  const unknownId = { ...rec, hints: { ...rec.hints, espnAthleteIds: ["999"] } };
+  assert.deepEqual(
+    link(unknownId, parseCrosswalk(roster), []).entities.playerIds,
+    [],
+    "a nickname alone does not link",
+  );
+});
