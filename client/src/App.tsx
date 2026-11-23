@@ -14,6 +14,7 @@ import {
   AssetsCard,
   CalibrationPage,
   TradePreviewPage,
+  EventsPage,
   DocsPage,
   HistoryPage,
   MarketIntegrityPage,
@@ -49,6 +50,7 @@ import { InputBar } from "./components/shell/InputBar.tsx";
 import { PublicAgentPage } from "./features/reputation/PublicAgentPage.tsx";
 import { CALIBRATION_PATH, isCalibrationPath } from "./features/calibration/calibration-core.ts";
 import { TRADE_PREVIEW_PATH, isTradePreviewPath } from "./features/trade-preview/preview-core.ts";
+import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
 import {
   WAITLIST_PATH,
@@ -112,7 +114,9 @@ type Route =
   /** Task 077 — the public forecast-calibration page at `/calibration` (no login). */
   | { kind: "calibration" }
   /** Task 028 — the operator's trade preview at `/ops/preview` (operator key, paper only). */
-  | { kind: "trade-preview" };
+  | { kind: "trade-preview" }
+  /** Task 031 — the operator's events and alerts at `/ops/events` (operator key, read-only). */
+  | { kind: "events" };
 
 // ─── Route persistence ────────────────────────────────────────────────────────
 // The route lives only in React state, so a refresh used to bounce back to
@@ -189,6 +193,7 @@ export default function App() {
     if (isWaitlistPath(window.location.pathname)) return { kind: "waitlist" };
     if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
     if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
+    if (isEventsPath(window.location.pathname)) return { kind: "events" };
     return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
   });
   const isMobile = useIsMobile();
@@ -257,17 +262,21 @@ export default function App() {
             ? CALIBRATION_PATH
             : route.kind === "trade-preview"
               ? TRADE_PREVIEW_PATH
-              : "/";
+              : route.kind === "events"
+                ? EVENTS_PATH
+                : "/";
     if (
       window.location.pathname !== wanted &&
       (route.kind === "agent-public" ||
         route.kind === "waitlist" ||
         route.kind === "calibration" ||
         route.kind === "trade-preview" ||
+        route.kind === "events" ||
         agentHandleFromPath(window.location.pathname) ||
         isWaitlistPath(window.location.pathname) ||
         isCalibrationPath(window.location.pathname) ||
         isTradePreviewPath(window.location.pathname) ||
+        isEventsPath(window.location.pathname) ||
         isLoginPath(window.location.pathname))
     ) {
       window.history.replaceState(null, "", wanted);
@@ -363,6 +372,19 @@ export default function App() {
           setRoute({ kind: "home" });
         }}
       />
+    );
+  }
+
+  // Task 031 — the operator's events and alerts: its own page, behind the operator key.
+  if (route.kind === "events") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <EventsPage
+          onBack={() => {
+            setRoute({ kind: "home" });
+          }}
+        />
+      </Suspense>
     );
   }
 

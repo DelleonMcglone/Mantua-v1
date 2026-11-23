@@ -47,6 +47,13 @@ export const TradePreviewPage = lazy(() =>
     default: m.TradePreviewPage,
   })),
 );
+
+// Task 031 — the operator's events and alerts at `/ops/events`.
+export const EventsPage = lazy(() =>
+  import("./features/events/EventsPage.tsx").then((m) => ({
+    default: m.EventsPage,
+  })),
+);
 export const DocsPage = lazy(() =>
   import("./components/docs/DocsPage.tsx").then((m) => ({ default: m.DocsPage })),
 );
