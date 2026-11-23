@@ -17,11 +17,13 @@ import type { ResearchReaders } from "./agent/executor.ts";
 import { SUMMARY_PROMPT_VERSION } from "./agent/prompt.ts";
 import { DEFAULT_BUDGET, runFindingsAgent, type ModelClient } from "./agent/runtime.ts";
 import { SOURCES_VERSION } from "./approved.ts";
-import { inMantua, priced } from "./checks.ts";
 import { detectConflicts } from "./conflicts.ts";
 import type { Crosswalk } from "./linking.ts";
-import { actionsFor, importanceOf, RULES_VERSION, type Action, type OpenCall } from "./rules.ts";
-import { latestFindings, saveFindings, saveOutcome, saveRecords, type Stored } from "./store.ts";
+import { finalize } from "./finalize.ts";
+import { actionsFor, RULES_VERSION, type Action, type OpenCall } from "./rules.ts";
+import { saveOutcome } from "./store-outcome.ts";
+import { latestFindings, type Stored } from "./store-read.ts";
+import { saveFindings, saveRecords } from "./store.ts";
 import { summarize, type Summary } from "./summary.ts";
 import type { Budget, Scope } from "./types.ts";
 import { validateProposal, type Draft, type Rejected } from "./validate.ts";
@@ -86,19 +88,7 @@ export async function runResearch(
     const at = scope.asOfMs;
     const before = await latestFindings(db, scope.gameIds);
     const versions = assignVersions(drafts, new Map(before.map((f) => [f.key, f])));
-    report.newVersions = versions.map((v) => {
-      const positions = v.entities.playerIds.map(
-        (id) => deps.crosswalk.byGsis.get(id)?.position ?? "",
-      );
-      const market = v.entities.gameIds[0] ? deps.readers.market(v.entities.gameIds[0], at) : null;
-      return {
-        ...v,
-        inMantua: inMantua(v, deps.injuryRows, deps.games, at),
-        priced: priced(v.publishedMs, market?.series ?? [], market?.venue ?? null, at),
-        importance: importanceOf(v, positions),
-        recordedMs: now(),
-      };
-    });
+    report.newVersions = versions.map((v) => finalize(v, deps, at, now()));
     report.accepted = drafts.length;
     await saveRecords(db, runId, [...agent.retrieved.values()], agent.suspicious);
     await saveFindings(db, runId, report.newVersions);

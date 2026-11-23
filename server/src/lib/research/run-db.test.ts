@@ -10,30 +10,18 @@ import assert from "node:assert/strict";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
 import pg from "pg";
-import type Anthropic from "@anthropic-ai/sdk";
 import * as schema from "../../db/schema/index.ts";
 import type { DB } from "../../db/client.ts";
 import { parseInjuries } from "../adjust/injuries.ts";
 import type { ModelClient } from "./agent/runtime.ts";
+import { msg, scripted, text, toolUse } from "./agent-fake.ts";
 import { fakeReaders, fixtureCrosswalk, fixtureGames, fixtureText, NOW } from "./research-fake.ts";
 import { runResearch } from "./run.ts";
-import { latestFindings } from "./store.ts";
+import { latestFindings } from "./store-read.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const WIPE = sql`TRUNCATE research_runs, research_records, research_findings, research_conflicts, research_summaries, research_actions`;
 const SCOPE = { kind: "game" as const, gameIds: ["2026_12_WAS_ARI"], asOfMs: NOW };
-const m = (content: unknown[], stop: string) =>
-  ({
-    content,
-    stop_reason: stop,
-    usage: { input_tokens: 10, output_tokens: 10 },
-  }) as unknown as Anthropic.Message;
-const tool = {
-  type: "tool_use",
-  id: "t1",
-  name: "list_source_records",
-  input: { sourceId: "espn_site", feed: "injuries" },
-};
 const findings = (claims: { claim: string; excerpt: string; id: string }[]) =>
   JSON.stringify({
     findings: claims.map((c) => ({
@@ -44,13 +32,11 @@ const findings = (claims: { claim: string; excerpt: string; id: string }[]) =>
     })),
   });
 
-function client(final: string): ModelClient {
-  const q = [m([tool], "tool_use"), m([{ type: "text", text: final }], "end_turn")];
-  return {
-    create: () =>
-      Promise.resolve(q.shift() ?? m([{ type: "text", text: '{"sentences":[]}' }], "end_turn")),
-  };
-}
+const client = (final: string): ModelClient =>
+  scripted([
+    msg([toolUse("list_source_records", { sourceId: "espn_site", feed: "injuries" })], "tool_use"),
+    msg([text(final)], "end_turn"),
+  ]);
 
 void describe(
   "research runs on stored data (Task 030)",
