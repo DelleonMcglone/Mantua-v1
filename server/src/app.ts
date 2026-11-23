@@ -78,6 +78,7 @@ import { opsMetricsRouter } from "./routes/ops-metrics.ts";
 import { opsPortfolioRouter } from "./routes/ops-portfolio.ts";
 import { opsPreviewRouter } from "./routes/ops-preview.ts";
 import { eventsRouter } from "./routes/events.ts";
+import { assistantRouter } from "./routes/assistant.ts";
 import { opsVenueBenchmarkRouter } from "./routes/ops-venue-benchmark.ts";
 import { createOpsVenueDataRouter } from "./routes/ops-venue-data.ts";
 import { createOpsContractSpecRouter } from "./routes/ops-contract-spec.ts";
@@ -169,6 +170,7 @@ app.use(opsMetricsRouter);
 app.use(opsPortfolioRouter);
 app.use(opsPreviewRouter);
 app.use(eventsRouter);
+app.use(assistantRouter);
 // Task 101 (D-141) — the venue benchmark, operator-key guarded, read-only.
 app.use(opsVenueBenchmarkRouter);
 app.use(createOpsVenueDataRouter());
