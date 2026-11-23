@@ -3631,6 +3631,7 @@ and replaced by the results table (`table.ts`) if it fails again.
 | `research_findings`, `events`                 | 030, 031                                                          |
 | `create_preview` (action)                     | creates a Task 028 preview on the default paper account           |
 | `start_paper_order` (action)                  | returns the preview's confirmation link; places nothing           |
+| `decisions`, `open_decision`, `decision_step` | Task 033's decisions (read; open or resume; run a step)           |
 
 **Faithfulness**: numbers match tool values in their usual forms within
 written precision, or appear word for word in a tool's text; calls and
@@ -3642,8 +3643,44 @@ portfolio figures, no hype or trade instructions.
 0056: `assistant_conversations`, `assistant_turns`) with sources, checks,
 focus, model and prompt version; the default paper account comes from
 `docs/assistant/settings.json`. **Evaluation**: `eval-set.json` (119
-questions), `eval.ts` scoring, `eval-run.ts` (read-only, dry-run
+questions; 126 since Task 033), `eval.ts` scoring, `eval-run.ts` (read-only, dry-run
 actions), workflow `assistant-eval.yml`.
+
+## Connected flow (task 033)
+
+A **decision** joins research, analysis, the paper order and monitoring
+into one flow, shared by the page at `/ops/flow` and the assistant
+(`server/src/lib/decisions/`; operator key; `/api/ops/decisions*` and
+`/api/ops/watchlist`). The flow layer calls existing modules only; a
+static test keeps arithmetic out of it (`timing.ts` aside).
+
+**Object** (migration 0057, insert-only): `decisions` (game, contract,
+side, origin, conversation) and `decision_steps` (kind, actor, source
+task, ref ids, summary, duration) — status, latest step per kind and the
+next step are derived (`state.ts`); `watchlist_entries` (add/remove,
+latest wins). Opening the same game and contract while a decision is open
+resumes it, from any device or from chat.
+
+**Steps** (`steps.ts`) run through the assistant's tool layer, so the UI
+and chat read the same thing:
+
+```
+findings (030) → comparison (009) → call (020) → thesis (021)
+  → scenarios (019) → size (018) → preview (028, size pre-filled)
+  → paper order (027, confirmed in 028) → position and monitoring
+```
+
+A refreshed preview and an order confirmed from it join the decision
+from any screen (`follow.ts`, in the Task 028 routes). **Monitoring**
+(`monitor.ts`): position P&L (023), game exposure (024), risk (026),
+events (031), call and wait (020), the thesis checklist now (021) and,
+after settlement, the review (021) and report cards (025). **Links**
+(`links.ts`): position contract → decisions, preview → decision. **Entry
+points** (`slate.ts`): the slate's calls and the watchlist with each
+entry's call and events. **Chat**: `decisions`, `open_decision`,
+`decision_step`. **Timing**: targets p95 step 3 s, view 2.5 s,
+monitoring 4 s; durations recorded per step,
+`GET /api/ops/decisions/timing`.
 
 ## Uncertainty (task 015)
 
