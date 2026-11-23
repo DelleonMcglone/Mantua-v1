@@ -12,6 +12,7 @@
  * Versions are recorded only before kickoff. No order is placed.
  */
 
+import { riskResponsesAt } from "../risk/responses-read.ts";
 import type { DB } from "../../db/client.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import { slateScope } from "../ev/slate.ts";
@@ -56,8 +57,10 @@ export async function runTheses(db: DB, now: number, opts: AssessOpts & { record
   const refused: { contractId: string; reason: string }[] = [];
   const invalidated: string[] = [];
   const calls: Record<string, number> = { Actionable: 0, Investigate: 0, Wait: 0, Pass: 0 };
+  // Task 026: the paper portfolio's risk policy responses, read once for the run
+  const responses = opts.responses ?? (await riskResponsesAt(db, "paper", now));
   for (const id of (await slateScope(db, now)).contractIds) {
-    const g = await generateThesisAt(db, id, "yes", now, { ...opts, costs });
+    const g = await generateThesisAt(db, id, "yes", now, { ...opts, costs, responses });
     if (!g) continue;
     const a = g.input.assessment;
     calls[a.call] = (calls[a.call] ?? 0) + 1;

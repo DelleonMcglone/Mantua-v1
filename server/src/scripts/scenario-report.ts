@@ -13,7 +13,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { exposureToolsAt, slateGameIds } from "../lib/exposure/fit-read.ts";
+import { gatedSlateAt } from "../lib/risk/slate-read.ts";
 import { db } from "../db/client.ts";
 import { errorText } from "../lib/error-text.ts";
 import { slateCorrelation } from "../lib/exposure/games-read.ts";
@@ -23,7 +23,6 @@ import { scenarioTableAt } from "../lib/scenarios/read.ts";
 import { slateScenarios, type SlateGame, type SlatePosition } from "../lib/scenarios/slate-pnl.ts";
 import { paperPortfolio } from "../lib/sizing/portfolio.ts";
 import { readSettings } from "../lib/sizing/settings.ts";
-import { sizeSlateAt } from "../lib/sizing/size-read.ts";
 
 const arg = (k: string, d: string) =>
   process.argv.find((a) => a.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
@@ -45,11 +44,8 @@ async function main(): Promise<void> {
     if (t) tables.push(t);
   }
   // the slate's positions are the sizes recommended for the slate as a whole (one exposure per game)
-  // Task 024: slate sizing uses the pre-trade exposure check
-  const tools = scope ? await exposureToolsAt(db, await slateGameIds(db, now), now) : null;
-  const sized = scope
-    ? ((await sizeSlateAt(db, now, pf, undefined, tools?.fitFor))?.sized ?? [])
-    : [];
+  // Tasks 024 and 026: slate sizing uses the exposure check and the risk policy
+  const sized = scope ? ((await gatedSlateAt(db, now, pf)).slate?.sized ?? []) : [];
   const positions: SlatePosition[] = [];
   const games = new Map<string, SlateGame>();
   for (const s of sized) {

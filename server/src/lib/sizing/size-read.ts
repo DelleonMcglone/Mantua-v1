@@ -8,6 +8,8 @@
  * no order is placed or prepared.
  */
 
+import { sizingWith } from "../risk/responses.ts";
+import type { ActiveResponse } from "../risk/status.ts";
 import type { DB } from "../../db/client.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import type { CostModel } from "../ev/costs.ts";
@@ -57,10 +59,12 @@ export async function sizePosition(
   versions: readonly SettingsVersion[] = readSettings().versions,
   costs?: CostModel,
   fitFor?: FitFor,
+  responses?: readonly ActiveResponse[],
 ): Promise<SizeResult | null> {
   const i = await readEvInputs(db, contractId, side, 1, asOf, costs ?? (await costModelFromDb(db)));
   if (!i) return null;
-  const v = settingsAt(versions, asOf);
+  const inForce = settingsAt(versions, asOf);
+  const v = inForce && responses ? sizingWith(inForce, responses) : inForce;
   const o = opportunityOf(i);
   return v
     ? sizeOne(o, portfolio, v, undefined, fitFor?.(o, portfolio))
@@ -83,8 +87,10 @@ export async function sizeSlateAt(
   portfolio: PortfolioState,
   versions: readonly SettingsVersion[] = readSettings().versions,
   fitFor?: FitFor,
+  responses?: readonly ActiveResponse[],
 ) {
-  const v = settingsAt(versions, asOf);
+  const inForce = settingsAt(versions, asOf);
+  const v = inForce && responses ? sizingWith(inForce, responses) : inForce;
   if (!v) return null;
   const costs = await costModelFromDb(db);
   const opps: Opportunity[] = [];

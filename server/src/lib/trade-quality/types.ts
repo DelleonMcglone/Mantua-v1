@@ -140,6 +140,8 @@ export interface Assessment {
   summary: string;
   sources: Record<string, string | number | null>;
   note: string;
+  /** Task 026: when the risk policy changed the call, the call the rules made and why it changed. */
+  policy?: { originalCall: Call; responses: string[] };
 }
 
 export const NOTE =

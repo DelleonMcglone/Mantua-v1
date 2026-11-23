@@ -3168,6 +3168,107 @@ trades. It is a proposal for the owner and changes nothing.
 Paper accounts are reported read-only; live accounts only when the owner
 sets the repo variable `ATTRIBUTION_LIVE` to `1`.
 
+## Drawdowns, the risk policy and portfolio reports (task 026)
+
+Code is in `server/src/lib/risk/`. The risk policy gates Mantua's
+recommendations only: nothing places, cancels or closes an order, and a
+breach is reported, never acted on.
+
+### Drawdown methods (`drawdown.ts`, `drawdown-attr.ts`)
+
+- **%:** a time-weighted index. Each day's return is its P&L ÷ (its
+  starting equity + any money added that day); drawdown is the index ÷
+  its running peak − 1. Deposits and withdrawals neither make nor hide a
+  drawdown.
+- **$:** cumulative P&L (equity less every flow) − its running peak, in
+  exact micro-units.
+- **Episodes:** from a peak to the low point to the recovery (or ongoing),
+  with length and time to recover. One running across a season boundary
+  is one episode.
+- **Drivers:** the loss from the peak to the low point is split into Task
+  025's parts of the trades closed in that window, plus the change in
+  unrealized P&L, adding to the loss exactly.
+
+### Forward simulation (`forward.ts`, `forward-read.ts`)
+
+Seeded, the rest of the season, from today's equity and peak. Open
+positions settle in the first week. Each later week adds the recent
+weekly number of Actionable calls, each like the recent ones on average,
+sized by fractional Kelly on the believed probability and capped by the
+per-position limit. Trades of one week share a common factor (the
+same-week correlation of Task 024's model). The policy's drawdown
+responses apply as the season goes. Scenarios: base; no edge (the true
+probability is the mid, at the sizes the believed edge gives); high costs
+(twice the costs). Each is run at Kelly fractions 0.1, 0.25 and 0.5.
+Reported: the probability of reaching 10%, 20% and 30%, the expected
+maximum drawdown and the probability of falling below the floor. The
+assumptions are in `docs/risk/forward-config.json`.
+
+### The risk policy (`policy.ts`, `changes.ts`)
+
+`docs/risk/policy.json` is the one place every limit is defined:
+
+| Field                                                                                   | Meaning                                                              |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `maxPctPerPosition`, `…PerGame`, `…PerTeam`, `…PerDay`, `…PerWeek`, `maxPctNflExposure` | Task 018's position limits, shares of equity                         |
+| `maxPctPerFactor`, `…PerSignal`, `…PerVenue`, `…PerSettlementSource`                    | Capital on one value, a share of equity; null when not set           |
+| `warnLevel`, `weeklyRiskBudgetPct`, `badWeekPercentile`, `concentration`                | Task 024's warning level, weekly budget and concentration thresholds |
+| `maxLossPctPerDay`, `…PerWeek`, `…PerSeason`                                            | Realized + unrealized loss, a share of the period's starting equity  |
+| `drawdownResponses`                                                                     | Levels with a response each                                          |
+| `capitalFloorUsd`                                                                       | Below it, no new Actionable calls                                    |
+| `drawdownListThreshold`                                                                 | Drawdowns deeper than this are listed with their drivers             |
+
+Tasks 018 and 024 read their limits from it; their own settings files
+hold none, and their readers refuse a file that does.
+
+**Change rules.** Every version has `recordedAt` and `effectiveFrom`. A
+version that only tightens takes effect at its `effectiveFrom`. One that
+loosens anything (a higher limit, a limit removed, a later or weaker or
+removed drawdown response, a larger Kelly multiplier, a lower floor)
+needs `ownerConfirmed` true, a note, and an `effectiveFrom` at least 24
+hours after `recordedAt`; otherwise it is refused and the version before
+stays in force. The versions are the log. No code writes the policy; a
+test fails if one does.
+
+### Drawdown responses and `risk_status` (`status.ts`, `responses.ts`)
+
+`risk_status(account_type, as_of)` returns every limit's use with
+warnings (from 80%) and breaches and the positions involved, the
+drawdown and the levels passed, the capital floor, and the responses on.
+Each level passed turns its response on; equity below the floor or a
+breached loss limit stops new Actionable calls.
+
+| Response              | Task 018 sizing                                                 | Task 020 calls                                            |
+| --------------------- | --------------------------------------------------------------- | --------------------------------------------------------- |
+| `reduce_kelly`        | Kelly fraction × the multiplier; "limited by drawdown response" | —                                                         |
+| `require_investigate` | —                                                               | Actionable and Wait become Investigate ("risk policy: …") |
+| `stop_actionable`     | No new positions sized                                          | Actionable becomes Pass ("risk policy: …")                |
+
+The original call is kept beside the changed one. Production sizes and
+calls are for the paper portfolio; the responses are read once per run.
+Alerts on `/api/ops/alerts`: a limit past its warning level or breached,
+a new drawdown level, a response turning on or off.
+
+### Reports (`report-read.ts`, `render.ts`, `risk-report` workflow)
+
+- **Daily:** equity, cash, available, the day's realized, unrealized and
+  pending P&L, open positions with marks and stale flags, exposure,
+  risk status, drawdown, tie-out and reconciliation.
+- **Weekly:** adds the pre-kickoff exposure snapshot, the week's calls,
+  Task 025's attribution, skill and notable trades, limit events and
+  forward drawdown risk.
+- **Season:** adds benchmarks, the drawdown history with drivers, the
+  policy's versions and refused changes, and findings proposed for the
+  owner.
+- A report is **INCOMPLETE**, with the reason, when Task 023's tie-out or
+  Task 022's reconciliation fails. Each states the run id, the policy
+  version and the correlation model, and writes CSV tables (limits,
+  drawdowns, underwater, forward) and an underwater SVG.
+
+Paper accounts are reported read-only. Live accounts are read, and risk
+status recorded for alerts, only when the owner sets the repo variable
+`RISK_RECORDING` to `1`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of

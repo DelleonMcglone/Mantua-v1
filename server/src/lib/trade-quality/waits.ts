@@ -12,6 +12,7 @@
  * Calls are recorded only before kickoff. Nothing here places an order.
  */
 
+import { riskResponsesAt } from "../risk/responses-read.ts";
 import type { DB } from "../../db/client.ts";
 import { assessSlate, assessTrade } from "./assess-read.ts";
 import type { History } from "./facts-read.ts";
@@ -23,7 +24,9 @@ import { dueWaits, recordCall, recordIfChanged } from "./record.ts";
  * @param opts the venue's liquidity history (Task 017), for the liquidity wait
  * @returns what was recorded
  */
-export async function runCalls(db: DB, now: number, opts: { history?: History } = {}) {
+export async function runCalls(db: DB, now: number, given: { history?: History } = {}) {
+  // Task 026: the paper portfolio's risk policy responses, read once for the run
+  const opts = { ...given, responses: await riskResponsesAt(db, "paper", now) };
   const resolved: { contractId: string; from: number; to: string }[] = [];
   for (const w of await dueWaits(db, now)) {
     const a = w.assessment;

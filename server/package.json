@@ -29,6 +29,7 @@
     "pnl:report": "tsx --env-file-if-exists=.env src/scripts/pnl-report.ts",
     "portfolio:admin": "tsx --env-file-if-exists=.env src/scripts/portfolio-admin.ts",
     "portfolio:report": "tsx --env-file-if-exists=.env src/scripts/portfolio-report.ts",
+    "risk:report": "tsx --env-file-if-exists=.env src/scripts/risk-report.ts",
     "scenario:report": "tsx --env-file-if-exists=.env src/scripts/scenario-report.ts",
     "sizing:report": "tsx --env-file-if-exists=.env src/scripts/sizing-report.ts",
     "theses": "tsx --env-file-if-exists=.env src/scripts/theses.ts",
