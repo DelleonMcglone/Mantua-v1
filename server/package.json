@@ -41,6 +41,7 @@
     "research:eval": "tsx --env-file-if-exists=.env src/scripts/research-eval.ts",
     "events:run": "tsx --env-file-if-exists=.env src/scripts/events-run.ts",
     "events:replay": "tsx --env-file-if-exists=.env src/scripts/events-replay.ts",
+    "assistant:eval": "tsx --env-file-if-exists=.env src/scripts/assistant-eval.ts",
     "odds:backfill": "tsx --env-file-if-exists=.env src/scripts/odds-backfill.ts",
     "odds:incremental": "tsx --env-file-if-exists=.env src/scripts/odds-incremental.ts",
     "odds:report": "tsx --env-file-if-exists=.env src/scripts/odds-report.ts",

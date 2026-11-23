@@ -1,0 +1,140 @@
+/**
+ * Task 032 — one chat turn. Refusals are decided before the model runs.
+ * The model answers by calling registered tools only (the allowlist);
+ * each result gets an id and third-party text is wrapped as untrusted
+ * data. The answer is then checked: every number and named fact against
+ * this turn's results, and the answer rules. A failing answer is rewritten
+ * once with the reasons; if it still fails, the results are shown as a
+ * table instead. An unchecked answer is never returned.
+ */
+
+import type Anthropic from "@anthropic-ai/sdk";
+import type { ModelClient } from "../research/agent/runtime.ts";
+import { checkFaithfulness, type Faithfulness } from "./faithful.ts";
+import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION, focusLine, SYSTEM } from "./prompt.ts";
+import { executor } from "./execute.ts";
+import { toApi, type AssistantTool, type ToolContext } from "./registry.ts";
+import { refusalFor, ruleProblems } from "./rules.ts";
+import { resultsTable, type Sourced } from "./table.ts";
+
+export interface Focus {
+  gameIds: string[];
+  note: string | null;
+}
+export interface Answer {
+  mode: "model" | "regenerated" | "table" | "refusal" | "error";
+  text: string;
+  sources: (Sourced & { input: unknown })[];
+  checks: { faithfulness: Faithfulness | null; rules: string[] };
+  focus: Focus;
+  model: string;
+  promptVersion: string;
+}
+
+const textOf = (m: Anthropic.Message) =>
+  m.content
+    .flatMap((b) => (b.type === "text" ? [b.text] : []))
+    .join("\n")
+    .trim();
+
+/**
+ * @param message the user's message
+ * @param history earlier turns of this conversation, as text
+ * @param focus the conversation's session context
+ * @param client the model client
+ * @param tools the registered tools
+ * @param ctx what tools read with (database, now, the default paper account)
+ */
+export async function converse(
+  message: string,
+  history: readonly { role: "user" | "assistant"; text: string }[],
+  focus: Focus,
+  client: ModelClient,
+  tools: readonly AssistantTool[],
+  ctx: ToolContext,
+): Promise<Answer> {
+  const base = { model: ASSISTANT_MODEL, promptVersion: ASSISTANT_PROMPT_VERSION };
+  const refusal = refusalFor(message);
+  if (refusal)
+    return {
+      ...base,
+      mode: "refusal",
+      text: refusal.text,
+      sources: [],
+      checks: { faithfulness: null, rules: [] },
+      focus,
+    };
+  const byName = new Map(tools.map((t) => [t.name, t]));
+  const sources: Answer["sources"] = [];
+  const next = { ...focus, gameIds: [...focus.gameIds] };
+  const messages: Anthropic.MessageParam[] = [
+    ...history.map((h) => ({ role: h.role, content: h.text })),
+    { role: "user", content: message },
+  ];
+  const run = executor(byName, ctx, sources, next);
+  let problems: string[] = [];
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (;;) {
+      const res = await client.create({
+        model: ASSISTANT_MODEL,
+        max_tokens: 16_000,
+        system: [
+          { type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } },
+          { type: "text", text: focusLine(next) },
+        ],
+        thinking: { type: "adaptive" },
+        output_config: { effort: "medium" },
+        tools: tools.map(toApi),
+        messages,
+      });
+      if (res.stop_reason === "refusal")
+        return {
+          ...base,
+          mode: "refusal",
+          text: "I can't help with that request. I can answer questions about Mantua's games, prices, calls and your paper portfolio.",
+          sources,
+          checks: { faithfulness: null, rules: [] },
+          focus: next,
+        };
+      messages.push({ role: "assistant", content: res.content });
+      const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+      if (calls.length === 0) {
+        const text = textOf(res);
+        const faithfulness = checkFaithfulness(
+          text,
+          sources.map((s) => s.data),
+        );
+        problems = [
+          ...faithfulness.unsupported.map((u) => `not in any tool result: ${u.text}`),
+          ...ruleProblems(
+            text,
+            sources.map((s) => s.tool),
+          ),
+        ];
+        if (problems.length === 0)
+          return {
+            ...base,
+            mode: attempt === 0 ? "model" : "regenerated",
+            text,
+            sources,
+            checks: { faithfulness, rules: [] },
+            focus: next,
+          };
+        messages.push({
+          role: "user",
+          content: `[Mantua check] Your answer was not shown: ${problems.join("; ")}. Rewrite it using only values in this turn's tool results, and keep to the answer rules.`,
+        });
+        break;
+      }
+      messages.push({ role: "user", content: await Promise.all(calls.map(run)) });
+    }
+  }
+  return {
+    ...base,
+    mode: "table",
+    text: resultsTable(sources),
+    sources,
+    checks: { faithfulness: null, rules: problems },
+    focus: next,
+  };
+}

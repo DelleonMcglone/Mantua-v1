@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ConfirmStep } from "./ConfirmStep.tsx";
 import { previewApi, type ConfirmResult } from "./preview-api.ts";
+import { OpenPreview } from "./OpenPreview.tsx";
 import { PreviewForm } from "./PreviewForm.tsx";
 import { expiryLine, type Preview } from "./preview-core.ts";
 import { PreviewSections } from "./PreviewSections.tsx";
@@ -20,6 +21,8 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // Task 032: a link from the assistant names a stored preview to open and confirm
+  const linked = new URLSearchParams(window.location.search).get("id");
   useEffect(() => {
     if (!p) return;
     // one re-render when the preview expires, so the screen says so: no ticking countdown
@@ -59,16 +62,29 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
         Review price, size, expected value, costs, risks and portfolio impact before a paper order.
         Paper trading only.
       </p>
-      <PreviewForm
-        busy={busy}
-        onSubmit={(key, form) => {
-          setKey(key);
-          void run(async () => {
-            setResult(null);
-            setP(await previewApi.create(key, form));
-          });
-        }}
-      />
+      {linked && !p ? (
+        <OpenPreview
+          id={linked}
+          busy={busy}
+          onOpen={(k) => {
+            setKey(k);
+            void run(async () => {
+              setP((await previewApi.get(k, linked)).preview);
+            });
+          }}
+        />
+      ) : (
+        <PreviewForm
+          busy={busy}
+          onSubmit={(key, form) => {
+            setKey(key);
+            void run(async () => {
+              setResult(null);
+              setP(await previewApi.create(key, form));
+            });
+          }}
+        />
+      )}
       {error && (
         <p role="alert" className="mt-4 text-sm">
           <strong>Error:</strong> {error}

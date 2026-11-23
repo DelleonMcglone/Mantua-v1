@@ -393,6 +393,13 @@
       "when": 1795677600000,
       "tag": "0055_event_monitoring",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795764000000,
+      "tag": "0056_assistant",
+      "breakpoints": true
     }
   ]
 }

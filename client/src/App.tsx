@@ -15,6 +15,7 @@ import {
   CalibrationPage,
   TradePreviewPage,
   EventsPage,
+  AssistantPage,
   DocsPage,
   HistoryPage,
   MarketIntegrityPage,
@@ -51,6 +52,7 @@ import { PublicAgentPage } from "./features/reputation/PublicAgentPage.tsx";
 import { CALIBRATION_PATH, isCalibrationPath } from "./features/calibration/calibration-core.ts";
 import { TRADE_PREVIEW_PATH, isTradePreviewPath } from "./features/trade-preview/preview-core.ts";
 import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
+import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
 import {
   WAITLIST_PATH,
@@ -116,7 +118,9 @@ type Route =
   /** Task 028 — the operator's trade preview at `/ops/preview` (operator key, paper only). */
   | { kind: "trade-preview" }
   /** Task 031 — the operator's events and alerts at `/ops/events` (operator key, read-only). */
-  | { kind: "events" };
+  | { kind: "events" }
+  /** Task 032 — the analytics assistant at `/ops/assistant` (operator key, paper only). */
+  | { kind: "assistant" };
 
 // ─── Route persistence ────────────────────────────────────────────────────────
 // The route lives only in React state, so a refresh used to bounce back to
@@ -194,6 +198,7 @@ export default function App() {
     if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
     if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
     if (isEventsPath(window.location.pathname)) return { kind: "events" };
+    if (isAssistantPath(window.location.pathname)) return { kind: "assistant" };
     return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
   });
   const isMobile = useIsMobile();
@@ -264,7 +269,9 @@ export default function App() {
               ? TRADE_PREVIEW_PATH
               : route.kind === "events"
                 ? EVENTS_PATH
-                : "/";
+                : route.kind === "assistant"
+                  ? ASSISTANT_PATH
+                  : "/";
     if (
       window.location.pathname !== wanted &&
       (route.kind === "agent-public" ||
@@ -272,11 +279,13 @@ export default function App() {
         route.kind === "calibration" ||
         route.kind === "trade-preview" ||
         route.kind === "events" ||
+        route.kind === "assistant" ||
         agentHandleFromPath(window.location.pathname) ||
         isWaitlistPath(window.location.pathname) ||
         isCalibrationPath(window.location.pathname) ||
         isTradePreviewPath(window.location.pathname) ||
         isEventsPath(window.location.pathname) ||
+        isAssistantPath(window.location.pathname) ||
         isLoginPath(window.location.pathname))
     ) {
       window.history.replaceState(null, "", wanted);
@@ -372,6 +381,19 @@ export default function App() {
           setRoute({ kind: "home" });
         }}
       />
+    );
+  }
+
+  // Task 032 — the analytics assistant: its own page, behind the operator key.
+  if (route.kind === "assistant") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <AssistantPage
+          onBack={() => {
+            setRoute({ kind: "home" });
+          }}
+        />
+      </Suspense>
     );
   }
 

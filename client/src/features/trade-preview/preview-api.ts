@@ -35,6 +35,9 @@ async function call<T>(key: string, path: string, body?: unknown): Promise<T> {
 }
 
 export const previewApi = {
+  /** A stored preview, e.g. one the assistant created (Task 032) */
+  get: (key: string, id: string) =>
+    call<{ preview: Preview }>(key, `/api/ops/preview/${encodeURIComponent(id)}`),
   /** `create_preview` */
   create: (key: string, b: CreateBody) => call<Preview>(key, "/api/ops/preview", b),
   /** `refresh_preview`, with any edits */
