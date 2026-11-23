@@ -29,6 +29,9 @@ export interface CallRow {
   previousId: number | null;
   predicted: number | null;
   price: number | null;
+  /** The recommended contracts and the decision time, when read from the store. */
+  contracts?: number;
+  asOf?: number;
 }
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 const settled = (c: Call): c is "Actionable" | "Pass" => c === "Actionable" || c === "Pass";
@@ -60,6 +63,9 @@ export function scoreRecorded(
         call: standing.call,
         predicted: standing.predicted,
         realized: realized(standing),
+        ...(standing.contracts === undefined
+          ? {}
+          : { callId: standing.id, contracts: standing.contracts, at: standing.asOf }),
       });
     for (const r of calls) {
       if (r.call !== "Wait" && r.call !== "Investigate") continue;
@@ -92,6 +98,8 @@ export async function recordedRows(db: DB): Promise<CallRow[]> {
       previousId: r.previousId,
       predicted: f.ev.netEvPerContract,
       price: f.price.effective,
+      contracts: f.size.contracts,
+      asOf: r.asOf.getTime(),
     };
   });
 }

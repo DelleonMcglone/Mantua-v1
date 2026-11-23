@@ -31,6 +31,10 @@ export interface ScoredCall {
   realizedAtTrigger?: number | null;
   /** For an investigate or wait: the call it was later re-assessed to. */
   resolvedTo?: Call | null;
+  /** The standing call's id, recommended contracts and time, when the row carries them (Task 025 reads these). */
+  callId?: number;
+  contracts?: number;
+  at?: number;
 }
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 const ci = (xs: number[], k: number) => {
