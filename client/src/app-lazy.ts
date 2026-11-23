@@ -78,3 +78,9 @@ export const AssistantPage = lazy(() =>
     default: m.AssistantPage,
   })),
 );
+// Task 033 — the connected flow at `/ops/flow`.
+export const FlowPage = lazy(() =>
+  import("./features/flow/FlowPage.tsx").then((m) => ({
+    default: m.FlowPage,
+  })),
+);
