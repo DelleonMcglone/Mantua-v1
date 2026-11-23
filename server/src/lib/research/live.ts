@@ -24,7 +24,7 @@ import type { Scope } from "./types.ts";
 export const SLATE_WINDOW_MS = 7 * 86_400_000;
 
 /** The latest recorded Task 020 call per contract and side on the games. */
-async function openCalls(db: DB, gameIds: readonly string[]): Promise<OpenCall[]> {
+export async function openCalls(db: DB, gameIds: readonly string[]): Promise<OpenCall[]> {
   if (gameIds.length === 0) return [];
   const rows = await db
     .select()

@@ -1,0 +1,48 @@
+{
+  "about": "Task 031 — event monitor thresholds, as versioned data. Never edited in place: a change is a new version. Every event records the version it was detected under.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2015-01-01T00:00:00Z",
+      "note": "Initial thresholds. In force from 2015 so replays of earlier seasons use them.",
+      "settings": {
+        "newsMinImportance": "medium",
+        "priceJump": 0.03,
+        "priceWindowMinutes": 15,
+        "spreadWidening": 0.03,
+        "depthDropShare": 0.5,
+        "volumeSpikeMultiple": 3,
+        "volumeMinContracts": 500,
+        "baselineHours": 6,
+        "outageGuardMinutes": 5,
+        "unexplainedWindowBeforeMinutes": 120,
+        "unexplainedWindowAfterMinutes": 15,
+        "mergeWindowHours": 12,
+        "marketMergeMinutes": 30,
+        "severeMove": 0.08,
+        "severeUnexplained": 0.05,
+        "latencyTargetMinutes": { "news": 15, "status": 15, "market": 10, "alert": 5 },
+        "behindAfterMinutes": 30
+      },
+      "why": {
+        "newsMinImportance": "Research findings of medium or high importance (Task 030 rules) become news events; low-importance findings (coaching, travel, other) do not.",
+        "priceJump": "A mid move of 3 probability points or more within the price window is a market event.",
+        "priceWindowMinutes": "Price jumps are measured against the mid 15 minutes earlier.",
+        "spreadWidening": "A spread 3 points wider than its baseline median is a market event.",
+        "depthDropShare": "Top-of-book depth falling below half its baseline median is a market event.",
+        "volumeSpikeMultiple": "Traded volume in the price window at three times the baseline's average for a window of that length is a volume spike.",
+        "volumeMinContracts": "A volume spike needs at least 500 contracts traded in the window, so a quiet market's few trades are not a spike.",
+        "baselineHours": "Baselines (median spread and depth, average volume) cover the 6 hours before the window.",
+        "outageGuardMinutes": "A venue incident (disconnect, resync, stale book) within 5 minutes of a change makes it a venue issue, not a market move: an outage must not look like a price move.",
+        "unexplainedWindowBeforeMinutes": "A market move is explained by a news or status event on the same game published up to 2 hours before it.",
+        "unexplainedWindowAfterMinutes": "…or up to 15 minutes after it (news can trail a move it explains).",
+        "mergeWindowHours": "News and status signals about the same player, game and status within 12 hours are one event.",
+        "marketMergeMinutes": "Market signals on the same contract within 30 minutes are one event.",
+        "severeMove": "A market move of 8 points or more is high severity.",
+        "severeUnexplained": "An unexplained move of 5 points or more is high severity.",
+        "latencyTargetMinutes": "Targets from publication to detection (news, status, market) and from detection to alert.",
+        "behindAfterMinutes": "No monitor run for 30 minutes while switched on means detection has fallen behind."
+      }
+    }
+  ]
+}

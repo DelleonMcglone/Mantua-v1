@@ -6,8 +6,8 @@
  *   - the worst fill price for its size moving by the settings' tolerance
  *     or more from the previewed one, either way;
  *   - any input going stale (Task 012), the market no longer open, the
- *     contract's rules changing (a new Task 013 spec version), or Mantua's
- *     call changing (Task 020).
+ *     contract's rules changing (a new Task 013 spec version), Mantua's
+ *     call changing (Task 020), or an event affecting the game (Task 031).
  *
  * Then it must be refreshed; the refreshed preview lists what changed.
  * Pure.
@@ -29,6 +29,8 @@ export interface Current {
   specVersion: number | null;
   call: string | null;
   status: string | null;
+  /** Task 031: events that affected the game since the preview was made. */
+  events?: string[];
 }
 
 /**
@@ -57,6 +59,7 @@ export function validity(
       `the contract's rules changed (spec version ${String(p.specVersion)} → ${String(c.specVersion)})`,
     );
   if (c.call !== p.call) r.push(`Mantua's call changed from ${p.call} to ${c.call ?? "none"}`);
+  for (const e of c.events ?? []) r.push(`an event affected this game: ${e}`);
   return { valid: r.length === 0, reasons: r };
 }
 
