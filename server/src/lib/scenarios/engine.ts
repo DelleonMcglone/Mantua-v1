@@ -67,7 +67,7 @@ export function runScenario(
 ) {
   const inputs = applyOverrides(ctx, s.overrides);
   const opp = opportunityOf(inputs);
-  const size = sizeOne(opp, pf, v);
+  const size = sizeOne(opp, pf, v, undefined, ctx.exposureFit?.(opp, pf));
   // the EV shown is at the recommended size, or at the minimum order when nothing is recommended
   const at = Math.max(size.contracts, opp.minOrder);
   const ev = evaluate({ ...inputs, size: at });

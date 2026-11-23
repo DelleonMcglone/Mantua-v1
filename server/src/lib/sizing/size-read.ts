@@ -9,81 +9,17 @@
  */
 
 import type { DB } from "../../db/client.ts";
-import type { Field } from "../contract-spec/model.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import type { CostModel } from "../ev/costs.ts";
-import { evaluate, type EvInputs, type EvResult } from "../ev/evaluate.ts";
 import { readEvInputs } from "../ev/ev-inputs-read.ts";
 import { slateScope } from "../ev/slate.ts";
-import { liquidityOf, SEARCH_DRAWS } from "../liquidity/ev-liquidity.ts";
 import type { PortfolioState } from "./portfolio.ts";
 import { readSettings, settingsAt, type SettingsVersion } from "./settings.ts";
+import type { FitFor } from "./exposure-fit.ts";
+import { opportunityOf } from "./opportunity.ts";
 import { sizeOne } from "./size.ts";
 import { sizeSlate } from "./slate.ts";
-import { NOTE, type Opportunity, type Quote, type SizeResult } from "./types.ts";
-
-/** Task 014–016's result at one size, reduced to what sizing reads. */
-function quoteOf(x: EvResult): Quote | null {
-  if (!x.evaluable || !x.price.complete) return null;
-  const e = x.netEv ?? x.ev;
-  // the net effective price: average fill + fees + other costs (the delay is a forecast, not a charge)
-  const charged = (x.costs?.components ?? [])
-    .filter((c) => c.name === "fees" || c.name === "other")
-    .reduce((a, c) => a + c.perContract, 0);
-  const u = x.payout.uncertainty.intervals;
-  return {
-    label: x.label,
-    netEv: e.perContract,
-    low: e.interval.low,
-    high: e.interval.high,
-    price: x.price.averagePrice + charged,
-    notRefunded: charged,
-    pCentral: x.payout.probability,
-    p25: u["50"][0],
-    p10: u["80"][0],
-    pVoid: x.payout.pVoid,
-  };
-}
-
-/**
- * @param i Task 014's inputs at as_of, with the cost model
- * @returns the opportunity sizing reads
- */
-export function opportunityOf(i: EvInputs): Opportunity {
-  const t = i.spec?.spec.trading;
-  const known = (f: Field<number> | undefined): number | null =>
-    f?.status === "known" ? f.value : null;
-  const minOrder = known(t?.minOrderSize) ?? 1;
-  const base = evaluate({ ...i, size: minOrder });
-  const liq = liquidityOf({ ...i, size: minOrder }, base);
-  const outcome = i.spec?.spec.identity.outcome;
-  const memo = new Map<number, Quote | null>();
-  return {
-    contractId: i.contractId,
-    side: i.side,
-    venue: i.spec?.spec.identity.venue ?? "",
-    gameId: i.game.gameId,
-    teamKey: outcome?.kind === "winner" ? outcome.teamKey : "unknown",
-    asOf: i.asOf,
-    minOrder,
-    maxOrder: known(t?.maxOrderSize),
-    positionLimit: known(t?.positionLimit),
-    liquidityLabel: base.evaluable ? base.liquidity.label : "not tradeable",
-    conservativeCapacity: liq?.capacity.conservative ?? 0,
-    at: (size) => {
-      if (!memo.has(size)) memo.set(size, quoteOf(evaluate({ ...i, size, draws: SEARCH_DRAWS })));
-      return memo.get(size) ?? null;
-    },
-    sources: {
-      evResult: base.evaluable ? base.sources.probability : null,
-      specVersion: i.spec?.version ?? null,
-      bookReceivedAt: i.book?.receivedAt ?? null,
-      costModel: i.costs?.id ?? null,
-      liquidityLabel: base.evaluable ? base.liquidity.label : null,
-      conservativeCapacity: liq?.capacity.conservative ?? null,
-    },
-  };
-}
+import { NOTE, type Opportunity, type SizeResult } from "./types.ts";
 
 const noSettings = (contractId: string, side: "yes" | "no", gameId: string): SizeResult => ({
   contractId,
@@ -120,11 +56,15 @@ export async function sizePosition(
   portfolio: PortfolioState,
   versions: readonly SettingsVersion[] = readSettings().versions,
   costs?: CostModel,
+  fitFor?: FitFor,
 ): Promise<SizeResult | null> {
   const i = await readEvInputs(db, contractId, side, 1, asOf, costs ?? (await costModelFromDb(db)));
   if (!i) return null;
   const v = settingsAt(versions, asOf);
-  return v ? sizeOne(opportunityOf(i), portfolio, v) : noSettings(contractId, side, i.game.gameId);
+  const o = opportunityOf(i);
+  return v
+    ? sizeOne(o, portfolio, v, undefined, fitFor?.(o, portfolio))
+    : noSettings(contractId, side, i.game.gameId);
 }
 
 /**
@@ -142,6 +82,7 @@ export async function sizeSlateAt(
   asOf: number,
   portfolio: PortfolioState,
   versions: readonly SettingsVersion[] = readSettings().versions,
+  fitFor?: FitFor,
 ) {
   const v = settingsAt(versions, asOf);
   if (!v) return null;
@@ -151,5 +92,7 @@ export async function sizeSlateAt(
     const i = await readEvInputs(db, id, "yes", 1, asOf, costs);
     if (i) opps.push(opportunityOf(i));
   }
-  return sizeSlate(opps, portfolio, v);
+  return sizeSlate(opps, portfolio, v, undefined, fitFor);
 }
+
+export { opportunityOf };

@@ -15,6 +15,7 @@
  *  - Fees: the cost model is asked as of the next version's start.
  */
 
+import type { FitFor } from "../sizing/exposure-fit.ts";
 import { outcomeProbs, payoutProbability } from "../contract-spec/payout.ts";
 import { evaluate, type EvInputs, type Probability } from "../ev/evaluate.ts";
 import type { Overrides, Status } from "./schema.ts";
@@ -34,6 +35,8 @@ export interface ScenarioContext {
   info: InformationModel | null;
   /** When the next announced fee schedule version starts; null when none is announced. */
   nextFeesAt: number | null;
+  /** Task 024's pre-trade exposure check for sizing, when one is in use. */
+  exposureFit?: FitFor;
 }
 
 type Rows = [string, string][];

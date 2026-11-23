@@ -13,6 +13,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
+import { exposureToolsAt, slateGameIds } from "../lib/exposure/fit-read.ts";
 import { db } from "../db/client.ts";
 import { contractSettlements } from "../db/schema/contract-spec.ts";
 import { canonicalGames } from "../db/schema/odds-games.ts";
@@ -81,7 +82,11 @@ async function main(): Promise<void> {
   const settled = (await orNull(items)) ?? [];
   const rows = sizingBacktest(settled, v, paperCapitalUsd);
   const choice = chooseDefault(rows);
-  const slate = await orNull(() => sizeSlateAt(db, now, paperPortfolio(paperCapitalUsd), versions));
+  // Task 024: slate sizing uses the pre-trade exposure check
+  const tools = await orNull(async () => exposureToolsAt(db, await slateGameIds(db, now), now));
+  const slate = await orNull(() =>
+    sizeSlateAt(db, now, paperPortfolio(paperCapitalUsd), versions, tools?.fitFor),
+  );
   const md = [
     `# Sizing report — ${new Date(now).toISOString()}`,
     "",

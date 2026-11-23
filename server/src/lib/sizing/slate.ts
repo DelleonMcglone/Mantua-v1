@@ -18,6 +18,7 @@
  * are treated as independent here. Pure; no order is placed.
  */
 
+import type { FitFor } from "./exposure-fit.ts";
 import type { PortfolioState } from "./portfolio.ts";
 import type { SettingsVersion } from "./settings.ts";
 import { sizeOne } from "./size.ts";
@@ -40,6 +41,7 @@ export function sizeSlate(
   pf: PortfolioState,
   v: SettingsVersion,
   flatStakeUsd?: number,
+  fitFor?: FitFor,
 ) {
   const leftOut: { contractId: string; side: string; gameId: string; reason: string }[] = [];
   const out = (o: Opportunity, reason: string) =>
@@ -49,7 +51,7 @@ export function sizeSlate(
     const held = pf.positions().find((p) => p.gameId === gameId);
     const sized = opps
       .filter((o) => o.gameId === gameId)
-      .map((o) => ({ o, r: sizeOne(o, pf, v, flatStakeUsd) }))
+      .map((o) => ({ o, r: sizeOne(o, pf, v, flatStakeUsd, fitFor?.(o, pf)) }))
       .sort((a, b) => b.r.rankKey - a.r.rankKey);
     let chosen: Opportunity | null = null;
     for (const x of sized) {

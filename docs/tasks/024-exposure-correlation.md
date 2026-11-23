@@ -73,6 +73,22 @@ nothing yet about a model's errors, because no model is in production.
   figures and adds the correlated ones beside them when a model is given;
   its flag now says which version each is.
 
+## Follow-up: the check in production paths (2026-11-23)
+
+The first delivery passed the check only as an optional argument, and no
+production reader used it. It now runs wherever Mantua sizes or assesses
+a trade, from the same portfolio state sizing reads:
+
+- `sizePosition` and `sizeSlateAt` (Task 018) take it, and the sizing and
+  scenario reports pass it for the week's slate.
+- The Task 019 scenario engine sizes every scenario with it, so Task
+  020's assessment reads a size that already fits.
+- `assessTrade` (Task 020) runs it at the recommended size and records it
+  in the facts, so the portfolio-fit item reads it in production.
+
+A held position's tie is counted as paying nothing and its void as
+refunding the price, the cautious reading where its spec is not at hand.
+
 ## Edge cases
 
 - **Both teams of one game.** The game's P&L per outcome nets them; its
@@ -104,9 +120,6 @@ nothing yet about a model's errors, because no model is in production.
   what is stored.
 - **Automatic refits.** `correlation:fit` is run by hand after each NFL
   week and a changed fit is committed as a new version.
-- **The exposure check inside stored-data sizing.** `sizeOne` and the
-  checklist take the check; the stored-data callers (`sizePosition`,
-  `assessTrade`) do not pass one yet, since the portfolio has no account.
 - **Recalculation on every change of a mark.** Exposure is recalculated
   each time it is asked for and on the daily schedule; nothing pushes it.
 - **Snapshots in production** are off until the owner sets the repo
