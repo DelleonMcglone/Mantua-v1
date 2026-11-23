@@ -66,3 +66,7 @@ test("status words map to classes, and available contradicts unavailable", () =>
   assert.ok(!contradicts("questionable", "out"));
   assert.ok(!contradicts("out", "injured_reserve"));
 });
+
+test("season-ending reads as out (first production run, finding 15)", () => {
+  assert.equal(statusClass("suffers season-ending ankle injury"), "out");
+});

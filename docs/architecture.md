@@ -3489,7 +3489,7 @@ Flow of one run (`run.ts`, script `research-run.ts`, workflow
 `research-agents.yml` behind the owner's `RESEARCH_AGENTS` switch):
 
 1. **Agent** (`agent/runtime.ts`): `claude-opus-5-5` on the Messages API,
-   adaptive thinking, prompt `research-findings/1`. Five read-only tools
+   adaptive thinking, prompt `research-findings/2` (version 1 until 2026-11-23). Five read-only tools
    (`agent/tools.ts`): `list_source_records` (an approved feed, limited to
    the scope's teams, inside the untrusted-data envelope),
    `get_mantua_game`, `get_mantua_injury_inputs`, `get_mantua_market`,

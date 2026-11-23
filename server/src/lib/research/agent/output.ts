@@ -38,11 +38,11 @@ export const summaryOutputSchema = z
         z
           .object({
             text: z.string().min(1).max(400),
-            findingIds: z.array(z.string().min(1).max(80)).min(1).max(6),
+            findingIds: z.array(z.string().min(1).max(80)).min(1).max(25),
           })
           .strict(),
       )
-      .max(30),
+      .max(40),
   })
   .strict();
 export type SummaryOutput = z.infer<typeof summaryOutputSchema>;

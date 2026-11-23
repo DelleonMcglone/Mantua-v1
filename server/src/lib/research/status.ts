@@ -30,6 +30,7 @@ const PHRASES: readonly (readonly [StatusClass, readonly string[]])[] = [
       "inactive",
       "sidelined",
       "out for",
+      "season-ending",
       "\\bout\\b",
     ],
   ],
