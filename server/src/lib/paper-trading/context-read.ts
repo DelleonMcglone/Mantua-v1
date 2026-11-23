@@ -21,6 +21,7 @@ import { latestBook, latestStatuses } from "../venue-data/read-rows.ts";
 import type { ContractStatus } from "../venue-data/model.ts";
 import { micro, num, type Micro } from "../pnl/dec.ts";
 import { accountState } from "./account-read.ts";
+import { previewCheck } from "./preview-check.ts";
 import { bestAsk, walk } from "./book.ts";
 import type { PreTradeContext } from "./checks.ts";
 import { feeRulesAt } from "./fees.ts";
@@ -80,6 +81,7 @@ export async function preTradeContext(
     exposure: buy
       ? await exposureOf(db, venue, o, t, book ? priceOf(o, book) : null)
       : { ok: true, reasons: [] },
+    preview: await previewCheck(db, o, t, mode),
   };
 }
 

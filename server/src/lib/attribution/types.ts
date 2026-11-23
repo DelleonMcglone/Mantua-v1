@@ -59,6 +59,8 @@ export interface Trade {
   /** The call linked to the opening buy, and the Wait it followed when it did; null when opened outside Mantua. */
   entry: EntryCall | null;
   wait: EntryCall | null;
+  /** The Task 028 preview the opening order was confirmed from: its call and whether the trade went against it. */
+  preview?: { id: string; call: string; againstCall: boolean } | null;
   /** The Task 021 thesis: its review label and whether it was invalidated before this close. */
   thesis: { id: number; reviewLabel: string | null; invalidatedBefore: boolean } | null;
   /** The last stored mid before kickoff on this contract, and the closing consensus for this side (Task 001); null when none. */

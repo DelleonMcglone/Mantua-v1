@@ -372,6 +372,13 @@
       "when": 1795418400000,
       "tag": "0052_paper_trading",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795504800000,
+      "tag": "0053_trade_previews",
+      "breakpoints": true
     }
   ]
 }

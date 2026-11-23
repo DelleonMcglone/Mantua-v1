@@ -84,6 +84,11 @@ export function checkExposure(
       overBudget,
     },
     concentration: { before: conc(before), after: conc(after) },
+    /** Capital available before the trade and after paying its cost. */
+    capital: {
+      availableBefore: portfolio.capital.available,
+      availableAfter: Math.round((portfolio.capital.available - proposed.cost) * 100) / 100,
+    },
     ok: breaches.length === 0 && !overBudget,
     /** Why it does not pass, in plain terms. */
     reasons: [

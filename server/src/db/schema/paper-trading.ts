@@ -52,6 +52,8 @@ export const simOrders = pgTable(
     predictedCosts: jsonb("predicted_costs"),
     decisionMid: numeric("decision_mid", { precision: 10, scale: 6 }),
     liquidityLabel: varchar("liquidity_label", { length: 16 }),
+    /** Task 028: the confirmed trade preview the order came from (migration 0053). */
+    previewId: varchar("preview_id", { length: 40 }),
     recordedAt: recordedAt(),
   },
   (t) => [index("paper_sim_orders_account").on(t.accountId, t.placedAt)],

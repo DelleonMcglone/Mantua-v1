@@ -30,6 +30,7 @@ const ctx = (over: Partial<PreTradeContext> = {}): PreTradeContext => ({
   fees: { ok: true, params: FEES, version: 1 },
   risk: [],
   exposure: { ok: true, reasons: [] },
+  preview: { required: false, reasons: [] },
   ...over,
 });
 const req = (over: Partial<OrderRequest> = {}): OrderRequest => ({
@@ -42,6 +43,7 @@ const req = (over: Partial<OrderRequest> = {}): OrderRequest => ({
   tif: "GTC",
   expiresAt: null,
   links: null,
+  previewId: null,
   ...over,
 });
 
@@ -165,6 +167,14 @@ describe("pre-trade checks", () => {
       "the paper account is archived (reset): orders go to its replacement",
       "the account is a replay account, not live_paper",
     ]);
+  });
+  it("puts Task 028's preview requirement first, with its reasons", () => {
+    const r = preTradeChecks(
+      req(),
+      ctx({ preview: { required: true, reasons: ["the trade preview was not confirmed"] } }),
+    );
+    assert.deepEqual(r.reasons, ["the trade preview was not confirmed"]);
+    assert.ok(preTradeChecks(req(), ctx({ preview: { required: true, reasons: [] } })).ok);
   });
   it("checks the order's own fields", () => {
     assert.deepEqual(preTradeChecks(req({ kind: "market", tif: "GTC" }), ctx()).reasons, [

@@ -117,6 +117,8 @@ export async function replayOrders(
         tif: kind === "market" || kind === "limit_cross" ? "IOC" : "GTD",
         expiresAt: kind.startsWith("resting") ? at + c.restingHoldMs : null,
         links: null,
+        // replay orders are the configured test set, run in a rolled-back shadow ledger: no preview
+        previewId: null,
       },
     });
   }

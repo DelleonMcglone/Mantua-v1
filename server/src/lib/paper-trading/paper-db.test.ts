@@ -22,7 +22,8 @@ import {
   trade,
   WIPE,
 } from "./paper-db-fake.ts";
-import { placeOrder } from "./place.ts";
+import { confirmedPreview } from "./preview-fixture.ts";
+import { placeOrder as place } from "./place.ts";
 import { requestCancel } from "./store.ts";
 import { runPaperEngine } from "./tick.ts";
 import type { OrderRequest } from "./types.ts";
@@ -40,8 +41,13 @@ const buy = (accountId: string, over: Partial<OrderRequest> = {}): OrderRequest 
   tif: "IOC",
   expiresAt: null,
   links: null,
+  previewId: null,
   ...over,
 });
+
+/** Place a live paper order the way Task 028 does: from a confirmed preview that matches it. */
+const placeOrder = async (db: DB, o: OrderRequest, t: number, mode: "live_paper") =>
+  place(db, { ...o, previewId: await confirmedPreview(db, o, t) }, t, mode);
 
 void describe(
   "paper trading on stored data (Task 027)",
@@ -203,6 +209,47 @@ void describe(
       assert.equal(
         (await eventsOf(db, "paper-a")).filter((e) => e.type === "settlement").length,
         1,
+      );
+    });
+
+    void it("Task 028's rule: no order without a confirmed, valid, unused preview that it matches", async () => {
+      const t = T + 65_000;
+      const o = buy("paper-a", {
+        kind: "limit",
+        limitPrice: micro("0.30"),
+        tif: "GTC",
+        quantity: micro("10"),
+      });
+      const none = await place(db, o, t, "live_paper");
+      assert.ok(
+        none.reasons.includes(
+          "no trade preview: every paper order needs a confirmed, valid preview (Task 028)",
+        ),
+      );
+      const unconfirmed = await confirmedPreview(db, o, t, { confirmed: false });
+      assert.ok(
+        (await place(db, { ...o, previewId: unconfirmed }, t, "live_paper")).reasons.includes(
+          "the trade preview was not confirmed",
+        ),
+      );
+      const old = await confirmedPreview(db, o, t - 120_000);
+      assert.ok(
+        (await place(db, { ...o, previewId: old }, t, "live_paper")).reasons.some((r) =>
+          r.startsWith("the trade preview expired at"),
+        ),
+      );
+      const other = await confirmedPreview(db, { ...o, quantity: micro("20") }, t);
+      assert.ok(
+        (await place(db, { ...o, previewId: other }, t, "live_paper")).reasons.includes(
+          "the order does not match its trade preview (size)",
+        ),
+      );
+      const once = await confirmedPreview(db, o, t);
+      await place(db, { ...o, previewId: once }, t, "live_paper");
+      const twice = await place(db, { ...o, previewId: once }, t + 1, "live_paper");
+      assert.equal(twice.state, "rejected");
+      assert.ok(
+        twice.reasons.some((r) => r.startsWith("the trade preview was already used by order")),
       );
     });
 

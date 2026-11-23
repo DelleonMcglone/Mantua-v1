@@ -1,0 +1,160 @@
+import type { Page, Route } from "@playwright/test";
+import type { Preview } from "../src/features/trade-preview/preview-core.ts";
+
+/**
+ * Task 028 — a trade preview as the server returns it (a Pass on a
+ * Dolphins contract, nine sections, numbers with their sources), and the
+ * scripted preview API. The screen shows these numbers as they are.
+ */
+const n = (
+  key: string,
+  label: string,
+  value: number | null,
+  unit: Preview["sections"][number]["numbers"][number]["unit"],
+  task: string,
+) => ({
+  key,
+  label,
+  value,
+  unit,
+  source: { task, path: key },
+});
+
+export const PREVIEW: Preview = {
+  id: "pv-e2e-1",
+  createdAt: Date.parse("2026-11-29T17:00:00Z"),
+  expiresAt: Date.parse("2099-01-01T00:01:00Z"),
+  settingsVersion: 1,
+  input: { contractId: "tok-mia", accountId: "paper-a", kind: "limit", limitPrice: 0.42, size: 10 },
+  callNotice: "Mantua's call is Pass, not Actionable: no approved signal (D-163)",
+  call: "Pass",
+  sections: [
+    {
+      id: "what",
+      title: "What you're buying",
+      numbers: [n("payout_per_contract", "Pays per contract if it wins", 1, "usd", "Task 013")],
+      notes: ["moneyline market: Dolphins (buy), on polymarket."],
+      warnings: ["Non-standard rule: A tie pays 50¢ per contract."],
+    },
+    {
+      id: "call",
+      title: "Mantua's call: Pass",
+      numbers: [],
+      notes: ["Reason: no approved signal (D-163)"],
+      warnings: [],
+    },
+    {
+      id: "price",
+      title: "Price",
+      numbers: [
+        n("average_fill", "Average fill for this size", 0.42, "price", "Task 012"),
+        n("worst_price", "Worst price for this size", 0.42, "price", "Task 012"),
+        n("mid", "Mid", 0.41, "price", "Task 012"),
+      ],
+      notes: ["Liquidity: thin (Task 017)."],
+      warnings: [],
+    },
+    {
+      id: "size",
+      title: "Size",
+      numbers: [
+        n("chosen_size", "Your size", 10, "contracts", "Task 028 input"),
+        n("recommended_size", "Recommended size", 0, "contracts", "Task 018"),
+      ],
+      notes: ["The recommendation was set by: no_trades (Task 018)."],
+      warnings: [
+        "Your size differs from the recommendation: see what set the recommendation above.",
+      ],
+    },
+    {
+      id: "money",
+      title: "Money at risk",
+      numbers: [
+        n("total_cost", "Total cost", 4.27, "usd", "Task 018"),
+        n("max_loss", "Maximum loss", 4.27, "usd", "Task 018"),
+        n("max_payout", "Maximum payout", 10, "usd", "Task 018"),
+      ],
+      notes: [],
+      warnings: [],
+    },
+    {
+      id: "ev",
+      title: "Expected value",
+      numbers: [
+        n("net_ev", "Net expected value", -0.27, "usd", "Tasks 014–016"),
+        n("break_even", "Break-even payout probability", 0.427, "probability", "Task 018"),
+      ],
+      notes: ["Label: no approved signal (Task 014)."],
+      warnings: [],
+    },
+    {
+      id: "costs",
+      title: "Costs",
+      numbers: [
+        n("fees", "Fees", 0.07, "usd", "Task 016"),
+        n("spread", "Spread", 0.05, "usd", "Task 016"),
+      ],
+      notes: [],
+      warnings: [],
+    },
+    {
+      id: "risks",
+      title: "Risks",
+      numbers: [],
+      notes: ["Robustness: not applicable (Task 019)."],
+      warnings: [],
+    },
+    {
+      id: "portfolio",
+      title: "Portfolio impact",
+      numbers: [
+        n("available_after", "Available capital, after the trade", 9995.73, "usd", "Task 024"),
+      ],
+      notes: [],
+      warnings: [],
+    },
+  ],
+  blocked: [],
+  needsPassAcknowledgement: true,
+  confirm: { side: "buy", size: 10, limitPrice: 0.42, totalCostUsd: 4.27, maxLossUsd: 4.27 },
+  refreshedFrom: null,
+  changes: [],
+  live: false,
+};
+
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+/** Script the preview API; returns the bodies the screen sent. */
+export async function mockPreviewApi(
+  page: Page,
+): Promise<{ sent: { path: string; body: unknown; auth: string | null }[] }> {
+  const sent: { path: string; body: unknown; auth: string | null }[] = [];
+  await page.route("**/api/ops/preview**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    sent.push({
+      path,
+      body: req.postDataJSON() as unknown,
+      auth: req.headers()["authorization"] ?? null,
+    });
+    if (path.endsWith("/confirm"))
+      return json(route, { status: "placed", orderId: "12", reasons: [] }, 201);
+    if (path.endsWith("/refresh"))
+      return json(
+        route,
+        {
+          ...PREVIEW,
+          id: "pv-e2e-2",
+          refreshedFrom: PREVIEW.id,
+          input: { ...PREVIEW.input, size: 8 },
+          confirm: { ...PREVIEW.confirm, size: 8 },
+          changes: [{ key: "input.size", label: "Your size", before: 10, after: 8 }],
+        },
+        201,
+      );
+    if (path.endsWith("/abandon")) return json(route, { abandoned: PREVIEW.id });
+    return json(route, PREVIEW, 201);
+  });
+  return { sent };
+}

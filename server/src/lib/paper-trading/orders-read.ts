@@ -72,6 +72,7 @@ function toWorking(
     filled: micro(filled),
     arrived: rest !== null,
     queueAhead: rest === null ? null : micro(rest.queueAhead),
+    previewId: r.previewId,
   };
 }
 
