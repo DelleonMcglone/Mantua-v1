@@ -54,7 +54,9 @@ follow the documented shape.
   from the records and Mantua's data, never from the model.
 - **Model and prompts pinned:** `claude-opus-5-5`, adaptive thinking,
   effort medium for findings and low for summaries; prompt versions
-  `research-findings/1` and `research-summary/1`; both recorded with
+  `research-findings/2` (version 1 for the first run; version 2 asks for
+  excerpts holding the player's name and one sentence per claim) and
+  `research-summary/1`; both recorded with
   every run. SDK 0.91.1 has no typings for server-side refusal
   fallbacks, so a refusal ends the run with no findings (fail closed).
 - **Budgets enforced by the runtime:** 24 tool calls, 400,000 tokens and
@@ -116,8 +118,10 @@ follow the documented shape.
   stored findings from real runs. ESPN's API does not serve past news
   (its athlete filter is ignored), so a past week cannot be replayed from
   it; timeliness is measured on weeks recorded from the first run
-  onwards, against the official report's release time. **Not yet run:**
-  production runs wait for the owner's switch and key (see the PR).
+  onwards, against the official report's release time. The first
+  production run was on 2026-11-23; the week 12 reports are the first
+  measurable ones.
+- Hand check: `docs/research/hand-check-2026-11-23.md`.
 
 ## Checklist
 
@@ -132,5 +136,8 @@ follow the documented shape.
 - [x] Decision rules R-1 to R-3; Task 020 Investigate from findings.
 - [x] Insert-only storage (migration 0054); run and evaluation scripts
       and workflows.
-- [ ] Hand check of 30 findings and timeliness results (after the first
-      production runs).
+- [x] Hand check: all 45 findings of the first production run
+      (`docs/research/hand-check-2026-11-23.md`): 45 accurate, 44 supported
+      by their excerpts, 45 entities right, 45 attributions right; the three
+      checker gaps it found are fixed.
+- [ ] Timeliness results (after the week 12 final reports).

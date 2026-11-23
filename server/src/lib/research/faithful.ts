@@ -48,11 +48,22 @@ const lc = (s: string): string => s.toLowerCase().replace(/[’']/g, "'");
 /** Capitalized words after the first, minus common words: the names a text states. */
 export function namesIn(text: string): string[] {
   const words = text.match(/[A-Z][A-Za-z.'’-]+/g) ?? [];
-  return words.filter((w, i) => !STOP.has(w) && !(i === 0 && text.startsWith(w) && STOP.has(w)));
+  const bare = (w: string) => w.replace(/[.'’]+$/, "");
+  return words.filter((w) => !STOP.has(bare(w)) && !STATUS_WORDS.has(bare(w).toLowerCase()));
 }
 
+/** Status words are checked as statuses (status.ts), not as names. */
+const STATUS_WORDS = new Set(
+  "out doubtful questionable injured reserve ir active inactive suspended probable".split(" "),
+);
+const NUMBER_WORDS =
+  /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b/gi;
+
 /** @returns the numbers a text states */
-export const numbersIn = (text: string): string[] => text.match(/\d+(\.\d+)?/g) ?? [];
+export const numbersIn = (text: string): string[] => [
+  ...(text.match(/\d+(\.\d+)?/g) ?? []),
+  ...(text.match(NUMBER_WORDS) ?? []).map((w) => w.toLowerCase()),
+];
 
 /**
  * @param text a claim or summary sentence
@@ -64,7 +75,9 @@ export function unsupported(text: string, support: readonly string[]): string[] 
   const problems: string[] = [];
   for (const n of namesIn(text))
     if (!all.includes(lc(n.replace(/[.'’]+$/, "")))) problems.push(`name "${n}"`);
-  for (const n of numbersIn(text)) if (!all.includes(n)) problems.push(`number ${n}`);
+  for (const n of numbersIn(text))
+    if (!new RegExp(`(^|[^a-z0-9])${n.replace(".", "\\.")}($|[^a-z0-9])`).test(all))
+      problems.push(`number ${n}`);
   const supportClasses = statusClasses(support.join(" "));
   for (const c of statusClasses(text))
     if (!supportClasses.includes(c)) problems.push(`status "${c}"`);

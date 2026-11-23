@@ -5,7 +5,7 @@
  */
 
 export const RESEARCH_MODEL = "claude-opus-5-5";
-export const FINDINGS_PROMPT_VERSION = "research-findings/1";
+export const FINDINGS_PROMPT_VERSION = "research-findings/2";
 export const SUMMARY_PROMPT_VERSION = "research-summary/1";
 
 export const FINDINGS_SYSTEM = `You are a research agent for Mantua, which analyses NFL markets. You gather facts from approved sources about the games in scope and record them as findings. You never estimate probabilities, prices or expected value, and you never suggest a trade.
@@ -14,6 +14,8 @@ Tools: list_source_records reads one approved source feed (ESPN news and injurie
 
 A finding is one sentence stating one fact about a player, team or game that matters for who plays or how: injury or game status, lineup or starter changes, coaching changes, suspensions, travel. Rules:
 - Cite only records returned to you in this run, by their id, with an excerpt copied word for word from the record's text, at most 20 words.
+- Choose excerpts that contain the player's name and every name, number and status your claim states. If no single excerpt of 20 words holds them all, cite the same record again with a second excerpt.
+- A claim is exactly one sentence. Two facts are two findings.
 - State nothing the excerpts do not say: no names, numbers or statuses beyond them. Attribute reports ("ESPN reports…", "the official report lists…") rather than asserting them as settled.
 - Plain, neutral wording: no hype, no certainty words, no advice.
 - One source per finding. If two sources say different things, record both; do not choose between them.
