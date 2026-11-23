@@ -1,0 +1,130 @@
+import { Router, type Request, type Response } from "express";
+import type { ZodType } from "zod";
+import { db } from "../db/client.ts";
+import { errorText } from "../lib/error-text.ts";
+import { confirmPaperOrder } from "../lib/preview/confirm.ts";
+import { abandonPreview, createPreview, refreshPreview } from "../lib/preview/create.ts";
+import { currentOf } from "../lib/preview/current-read.ts";
+import { validity } from "../lib/preview/freeze.ts";
+import { previewSettingsAt, readPreviewSettings } from "../lib/preview/settings.ts";
+import { decisionsOf, getPreview } from "../lib/preview/store.ts";
+import { requireOpsAuth } from "../middleware/ops-auth.ts";
+import { confirmSchema, createSchema, refreshSchema } from "./ops-preview-schema.ts";
+
+/**
+ * Task 028 — the trade preview API, behind the operator key
+ * (`MANTUA_OPS_KEY`), like the other operator endpoints: venue data is
+ * operator-only (D-139). Paper accounts only; there is no live option.
+ *
+ *   POST /api/ops/preview                 create_preview {contractId, accountId, kind, limitPrice?, size?} → Preview
+ *   GET  /api/ops/preview/:id             the stored preview, its decisions and whether it is valid now
+ *   POST /api/ops/preview/:id/refresh     refresh_preview {size?, limitPrice?, kind?} → the new Preview, with what changed
+ *   POST /api/ops/preview/:id/confirm     confirm_paper_order {side, size, limitPrice, totalCostUsd, maxLossUsd, acknowledgePass?}
+ *   POST /api/ops/preview/:id/abandon     record that the preview was left
+ */
+export const opsPreviewRouter = Router();
+
+function body<T>(schema: ZodType<T>, req: Request, res: Response): T | null {
+  const r = schema.safeParse(req.body);
+  if (r.success) return r.data;
+  res.status(400).json({
+    error: r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+    code: "BAD_REQUEST",
+  });
+  return null;
+}
+const id = (req: Request): string => String(req.params["id"]);
+const fail = (res: Response, e: unknown) => {
+  const msg = errorText(e);
+  const status = /^unknown /.test(msg)
+    ? 404
+    : /already|must be/.test(msg)
+      ? 409
+      : /settings in force/.test(msg)
+        ? 503
+        : 500;
+  res.status(status).json({
+    error: msg,
+    code: status === 404 ? "NOT_FOUND" : status === 409 ? "CONFLICT" : "ERROR",
+  });
+};
+
+opsPreviewRouter.post("/api/ops/preview", requireOpsAuth, async (req: Request, res: Response) => {
+  const b = body(createSchema, req, res);
+  if (!b) return;
+  try {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(201).json(await createPreview(db, { ...b, side: "yes" }, Date.now()));
+  } catch (e) {
+    fail(res, e);
+  }
+});
+
+opsPreviewRouter.get(
+  "/api/ops/preview/:id",
+  requireOpsAuth,
+  async (req: Request, res: Response) => {
+    const s = await getPreview(db, id(req));
+    if (!s) {
+      res.status(404).json({ error: `unknown trade preview ${id(req)}`, code: "NOT_FOUND" });
+      return;
+    }
+    const now = Date.now();
+    const tolerance = previewSettingsAt(readPreviewSettings(), s.preview.createdAt).settings
+      .priceTolerance;
+    const current = await currentOf(db, s.preview.input.contractId, s.preview.input.size, now);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      preview: s.preview,
+      decisions: await decisionsOf(db, id(req)),
+      validity: validity(s.frozen, current, tolerance),
+    });
+  },
+);
+
+opsPreviewRouter.post(
+  "/api/ops/preview/:id/refresh",
+  requireOpsAuth,
+  async (req: Request, res: Response) => {
+    const b = body(refreshSchema, req, res);
+    if (!b) return;
+    try {
+      const edits = Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined));
+      res.status(201).json(await refreshPreview(db, id(req), edits, Date.now()));
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);
+
+opsPreviewRouter.post(
+  "/api/ops/preview/:id/confirm",
+  requireOpsAuth,
+  async (req: Request, res: Response) => {
+    const b = body(confirmSchema, req, res);
+    if (!b) return;
+    const { acknowledgePass, ...rest } = b;
+    const r = await confirmPaperOrder(
+      db,
+      id(req),
+      { ...rest, ...(acknowledgePass === undefined ? {} : { acknowledgePass }) },
+      Date.now(),
+    );
+    const status =
+      r.status === "placed" || r.status === "rejected" ? 201 : r.status === "blocked" ? 422 : 409;
+    res.status(status).json(r);
+  },
+);
+
+opsPreviewRouter.post(
+  "/api/ops/preview/:id/abandon",
+  requireOpsAuth,
+  async (req: Request, res: Response) => {
+    try {
+      await abandonPreview(db, id(req), Date.now());
+      res.json({ abandoned: id(req) });
+    } catch (e) {
+      fail(res, e);
+    }
+  },
+);

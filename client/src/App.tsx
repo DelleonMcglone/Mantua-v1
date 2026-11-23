@@ -13,6 +13,7 @@ import {
   AssetDetailPanel,
   AssetsCard,
   CalibrationPage,
+  TradePreviewPage,
   DocsPage,
   HistoryPage,
   MarketIntegrityPage,
@@ -47,6 +48,7 @@ import { InputBar } from "./components/shell/InputBar.tsx";
 // Task 070 (Phase 13) — the public performance page, the agent's voice, support.
 import { PublicAgentPage } from "./features/reputation/PublicAgentPage.tsx";
 import { CALIBRATION_PATH, isCalibrationPath } from "./features/calibration/calibration-core.ts";
+import { TRADE_PREVIEW_PATH, isTradePreviewPath } from "./features/trade-preview/preview-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
 import {
   WAITLIST_PATH,
@@ -108,7 +110,9 @@ type Route =
   /** Task 072 — the Combo Builder (legs picked from league pages). */
   | { kind: "combos" }
   /** Task 077 — the public forecast-calibration page at `/calibration` (no login). */
-  | { kind: "calibration" };
+  | { kind: "calibration" }
+  /** Task 028 — the operator's trade preview at `/ops/preview` (operator key, paper only). */
+  | { kind: "trade-preview" };
 
 // ─── Route persistence ────────────────────────────────────────────────────────
 // The route lives only in React state, so a refresh used to bounce back to
@@ -139,7 +143,8 @@ function sanitizeRouteForStorage(route: Route): Route | null {
     route.kind === "docs" ||
     route.kind === "agent-public" ||
     route.kind === "waitlist" ||
-    route.kind === "calibration"
+    route.kind === "calibration" ||
+    route.kind === "trade-preview"
   )
     return null;
   if (route.kind === "agent") return { kind: "agent" };
@@ -183,6 +188,7 @@ export default function App() {
     if (handle) return { kind: "agent-public", handle };
     if (isWaitlistPath(window.location.pathname)) return { kind: "waitlist" };
     if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
+    if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
     return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
   });
   const isMobile = useIsMobile();
@@ -249,15 +255,19 @@ export default function App() {
           ? WAITLIST_PATH
           : route.kind === "calibration"
             ? CALIBRATION_PATH
-            : "/";
+            : route.kind === "trade-preview"
+              ? TRADE_PREVIEW_PATH
+              : "/";
     if (
       window.location.pathname !== wanted &&
       (route.kind === "agent-public" ||
         route.kind === "waitlist" ||
         route.kind === "calibration" ||
+        route.kind === "trade-preview" ||
         agentHandleFromPath(window.location.pathname) ||
         isWaitlistPath(window.location.pathname) ||
         isCalibrationPath(window.location.pathname) ||
+        isTradePreviewPath(window.location.pathname) ||
         isLoginPath(window.location.pathname))
     ) {
       window.history.replaceState(null, "", wanted);
@@ -353,6 +363,19 @@ export default function App() {
           setRoute({ kind: "home" });
         }}
       />
+    );
+  }
+
+  // Task 028 — the operator's trade preview: its own page, behind the operator key.
+  if (route.kind === "trade-preview") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <TradePreviewPage
+          onBack={() => {
+            setRoute({ kind: "home" });
+          }}
+        />
+      </Suspense>
     );
   }
 

@@ -50,7 +50,17 @@ export async function placeOrder(
   const extra = await placementFacts(db, o, t);
   const id = await insertOrder(
     db,
-    { ...o, venue, mode, placedAt: t, settingsVersion: v.version },
+    {
+      ...o,
+      // a preview backs one order: a second order naming it is recorded without the link
+      previewId: checks.reasons.some((r) => r.startsWith("the trade preview was already used"))
+        ? null
+        : o.previewId,
+      venue,
+      mode,
+      placedAt: t,
+      settingsVersion: v.version,
+    },
     {
       checks: { reasons: checks.reasons, warnings: checks.warnings, reserve: text(checks.reserve) },
       ...extra,

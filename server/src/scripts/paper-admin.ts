@@ -77,6 +77,8 @@ async function main(): Promise<void> {
         tif: need("tif") as TimeInForce,
         expiresAt: arg("expires") ? Date.parse(need("expires")) : null,
         links: links(),
+        // the confirmed Task 028 preview the order comes from (the preview API confirms and places it)
+        previewId: arg("preview") ?? null,
       },
       now,
       "live_paper",

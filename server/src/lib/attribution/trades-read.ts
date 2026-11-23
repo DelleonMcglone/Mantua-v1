@@ -102,6 +102,7 @@ export async function tradesIn(
       eventIds: [r.l.openedBy, ...r.c.eventIds],
       entry: entry?.entry ?? null,
       wait: entry?.wait ?? null,
+      preview: r.l.links?.preview ?? null,
       thesis: thesis
         ? {
             id: thesis.id,

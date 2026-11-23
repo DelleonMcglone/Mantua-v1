@@ -1,0 +1,18 @@
+{
+  "about": "Task 028 — trade preview settings, as versioned data. Never edited in place: a change is a new version. Every preview records the version it used.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-09-01T00:00:00Z",
+      "note": "Initial settings.",
+      "settings": {
+        "expirySeconds": 60,
+        "priceTolerance": 0.01
+      },
+      "why": {
+        "expirySeconds": "A preview is good for 60 seconds from its creation; after that it must be refreshed before an order can be confirmed.",
+        "priceTolerance": "A preview is no longer valid as soon as the worst fill price for its size moves by one cent (0.01 a contract) or more from the previewed one, in either direction."
+      }
+    }
+  ]
+}

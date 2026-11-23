@@ -99,6 +99,7 @@ export function order(o: Partial<WorkingOrder> & { quantity?: Micro }): WorkingO
     tif: "IOC",
     expiresAt: null,
     links: null,
+    previewId: null,
     venue: "polymarket",
     mode: "replay",
     placedAt: T0,

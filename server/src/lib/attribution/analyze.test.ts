@@ -48,7 +48,7 @@ void describe("the analysis of a period (Task 025)", () => {
       ],
       [24, 5, 4, 2],
     );
-    assert.deepEqual(Object.keys(r.groups).length, 11);
+    assert.deepEqual(Object.keys(r.groups).length, 12); // Task 028 added previewCall
     assert.deepEqual(
       r.groups["grade"].map((g) => [g.group, g.trades]),
       [

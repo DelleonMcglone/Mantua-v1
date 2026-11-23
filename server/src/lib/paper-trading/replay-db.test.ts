@@ -9,6 +9,7 @@ import { vaultFrom } from "../ledger/vault.ts";
 import { micro } from "../pnl/dec.ts";
 import { createPaperAccount } from "./accounts.ts";
 import { book, CID, heartbeat, seedContract, WIPE } from "./paper-db-fake.ts";
+import { confirmedPreview } from "./preview-fixture.ts";
 import { placeOrder } from "./place.ts";
 import { readReplayConfig } from "./replay-orders.ts";
 import { replay } from "./replay.ts";
@@ -58,19 +59,21 @@ void describe(
         venue: "polymarket",
         at: T - 500,
       });
+      const order = {
+        accountId: "paper-live",
+        contractId: CID,
+        side: "buy" as const,
+        kind: "market" as const,
+        quantity: micro("10"),
+        limitPrice: null,
+        tif: "IOC" as const,
+        expiresAt: null,
+        links: null,
+        previewId: null,
+      };
       await placeOrder(
         db,
-        {
-          accountId: "paper-live",
-          contractId: CID,
-          side: "buy",
-          kind: "market",
-          quantity: micro("10"),
-          limitPrice: null,
-          tif: "IOC",
-          expiresAt: null,
-          links: null,
-        },
+        { ...order, previewId: await confirmedPreview(db, order, T) },
         T,
         "live_paper",
       );

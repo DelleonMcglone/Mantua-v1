@@ -14,6 +14,7 @@ import type { Trade } from "./types.ts";
 
 export const GROUPINGS = [
   "callType",
+  "previewCall",
   "signal",
   "factor",
   "venue",
@@ -40,6 +41,12 @@ const sizeBucket = (contracts: number): string =>
 export function labelOf(t: Trade, c: ReportCard, g: Grouping): string {
   const e = t.entry;
   if (g === "callType") return e?.call ?? "none";
+  if (g === "previewCall")
+    return t.preview
+      ? t.preview.againstCall
+        ? "against the call"
+        : "with the call"
+      : "no preview";
   if (g === "signal") return e?.signal ?? "none";
   if (g === "factor") return "unattributed";
   if (g === "venue") return t.venue;

@@ -65,6 +65,8 @@ export interface NewEvent {
     callId?: number;
     thesisId?: number;
     paper?: { orderId: string; mode: string; settingsVersion: number; rule?: string };
+    /** The Task 028 trade preview the order was confirmed from, its call, and whether it went against the call. */
+    preview?: { id: string; call: string; againstCall: boolean };
   } | null;
 }
 /** An event as stored: with its ledger id and the time it was recorded. */

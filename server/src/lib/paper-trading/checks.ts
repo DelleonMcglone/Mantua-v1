@@ -41,6 +41,8 @@ export interface PreTradeContext {
   /** Responses on in Task 026's risk status; null when it could not be read. */
   risk: { response: string; because: string }[] | null;
   exposure: { ok: boolean; reasons: readonly string[] } | null;
+  /** Task 028: whether the order needs a confirmed preview, and why it does not have a valid one. */
+  preview: { required: boolean; reasons: readonly string[] };
 }
 
 export interface CheckResult {
@@ -63,6 +65,7 @@ export function preTradeChecks(o: OrderRequest, c: PreTradeContext): CheckResult
     a === null || a.mode === c.mode,
     `the account is a ${a?.mode ?? "?"} account, not ${c.mode}`,
   );
+  if (c.preview.required) r.push(...c.preview.reasons);
   need(o.quantity > ZERO, "the quantity must be positive");
   if (o.kind === "market") {
     need(o.limitPrice === null, "a market order has no limit price");

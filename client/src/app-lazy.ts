@@ -41,6 +41,12 @@ export const CalibrationPage = lazy(() =>
     default: m.CalibrationPage,
   })),
 );
+// Task 028 — the operator's trade preview at `/ops/preview`.
+export const TradePreviewPage = lazy(() =>
+  import("./features/trade-preview/TradePreviewPage.tsx").then((m) => ({
+    default: m.TradePreviewPage,
+  })),
+);
 export const DocsPage = lazy(() =>
   import("./components/docs/DocsPage.tsx").then((m) => ({ default: m.DocsPage })),
 );

@@ -37,7 +37,13 @@ export interface OrderRequest {
   /** For GTD. */
   expiresAt: number | null;
   /** The Task 020 call and Task 021 thesis version the order follows, where one exists. */
-  links: { callId?: number; thesisId?: number } | null;
+  links: {
+    callId?: number;
+    thesisId?: number;
+    preview?: { id: string; call: string; againstCall: boolean };
+  } | null;
+  /** The confirmed Task 028 trade preview the order comes from; required for every live paper order. */
+  previewId: string | null;
 }
 
 export interface Order extends OrderRequest {

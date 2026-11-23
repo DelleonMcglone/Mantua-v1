@@ -3302,7 +3302,8 @@ signing or credential code, or any wallet or venue-trading package.
   (any breach rejects). Unreadable risk or exposure rejects. A sell only
   reduces a position, so the risk checks do not stop it.
 - Orders are the owner's (`paper:admin`, or the `paper-admin` workflow).
-  No agent places one.
+  No agent places one. Since Task 028 every live paper order needs a
+  confirmed trade preview (see "Trade preview (task 028)").
 
 ### Fill rules (`engine.ts`, `taker.ts`, `resting.ts`, `impact.ts`, `fees.ts`)
 
@@ -3379,6 +3380,104 @@ Tasks 023–026 read paper accounts with no change to their code.
   per contract in price and fee. It reports "no live fills yet" until
   live execution exists.
 - Every paper report says SIMULATED and the settings version.
+
+## Trade preview (task 028)
+
+Code is in `server/src/lib/preview/`, the API in
+`server/src/routes/ops-preview.ts`, the screen in
+`client/src/features/trade-preview/` at `/ops/preview`. A preview is the
+required step before any paper order now, and before any live order in
+Stage 3. There is no live option anywhere in it.
+
+### Contents (in screen order)
+
+A call that is not Actionable is stated above everything first.
+
+| Section               | From                                                                                                                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. What you're buying | contract, side, venue, Task 013's plain summary; non-standard rules (ties, voids) as warnings                                                                                                                           |
+| 2. Mantua's call      | Task 020's call, reasons, what to check or wait for; Task 021's thesis                                                                                                                                                  |
+| 3. Price              | Task 012's average fill and worst price at the size, the mid, Task 014's payout probability (the consensus under D-163), Task 017's label; partial-fill and stale warnings                                              |
+| 4. Size               | the chosen size, Task 018's recommendation and what set it, the difference, Task 017's capacity, the minimum order                                                                                                      |
+| 5. Money at risk      | Task 018 at the size: total cost, maximum loss, maximum payout (before EV)                                                                                                                                              |
+| 6. Expected value     | net EV with its interval and label, the break-even probability, Mantua's estimate, Task 016's hurdle; each says what it includes                                                                                        |
+| 7. Costs              | Task 016: fees, spread, impact, delay, in dollars                                                                                                                                                                       |
+| 8. Risks              | Task 019's robustness and the scenarios that flip it, Task 020's invalidation conditions, Task 015's pending information                                                                                                |
+| 9. Portfolio impact   | Task 024's check_exposure at the size (available capital before and after, game and team exposure before and after with the limit, bad-week loss with correlation, effective number of bets) and Task 026's risk status |
+
+**No number is calculated in the preview.** The modules' outputs are
+read into a source snapshot (`sources-read.ts`; fields picked and
+renamed only), and every shown number is the snapshot's field at a path
+(`pick.ts`), with its task and path. Where a number did not exist, the
+owning module gained it: Task 018's `atSize` (total cost, maximum loss
+and payout, net EV in dollars, break-even, the difference from the
+recommendation) and Task 024's capital after the trade. Tests check that
+every number equals its snapshot field and that the assembly code has no
+arithmetic.
+
+### Freezing, expiry and tolerance (`freeze.ts`, `docs/preview/settings.json`)
+
+A preview has an id, its creation time, the book snapshot id and every
+source version (spec, call rules, thesis, fee schedule, risk policy,
+correlation model, settings), and is stored whole with its snapshot.
+Version 1: valid for 60 seconds, or until the worst fill price for its
+size moves by 0.01 or more either way, whichever comes first. It is also
+invalid at once when an input is stale (Task 012), the market is not
+open, the spec version changes (Task 013) or the call changes (Task 020).
+A refresh makes a new preview from the same inputs (with any edit to the
+size, limit price or order type; a new size without a new limit takes the
+worst price for that size) and lists what changed.
+
+### Confirmation (`confirm.ts`)
+
+1. The confirmation restates side, size, price limit, total cost and
+   maximum loss; anything different is refused.
+2. The preview must be undecided and still valid now; otherwise refresh.
+3. A breach (Task 024's check, Task 026's risk status) or any of Task
+   027's pre-trade reasons blocks the order: recorded as blocked.
+4. A Pass needs the acknowledgement box; it is recorded, and the order is
+   marked against the call (Task 025's `previewCall` grouping).
+5. The decision is recorded as confirmed and the paper order placed with
+   the preview's id.
+
+### The preview-id rule (Task 027, `paper-trading/preview-check.ts`)
+
+Every live paper order needs a preview that exists, was confirmed, had
+not expired at the order's time, backs no other order (a unique index),
+and whose account, contract, side, order type, size and limit the order
+repeats exactly. Otherwise Task 027 rejects it with the reason. Replay
+orders (the configured test set, in a rolled-back shadow ledger) are the
+one exception. Stage 3's live orders will use the same rule.
+
+### Records (migration 0053)
+
+`trade_previews` (every preview, expired and refreshed ones included,
+with its snapshot) and `trade_preview_decisions` (confirmed, edited,
+refreshed, abandoned, blocked; the size, limit and acknowledgements; the
+preview that followed), both insert-only. `paper_sim_orders.preview_id`
+links an order to its preview.
+
+### API (operator key, `MANTUA_OPS_KEY`)
+
+| Endpoint                            | Input                                                                                   | Output                                                                                                     |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `POST /api/ops/preview`             | `contractId`, `accountId` (paper), `kind` (`market` or `limit`), `limitPrice?`, `size?` | the preview (201)                                                                                          |
+| `GET /api/ops/preview/:id`          | —                                                                                       | the stored preview, its decisions, and whether it is valid now                                             |
+| `POST /api/ops/preview/:id/refresh` | `size?`, `limitPrice?`, `kind?`                                                         | the new preview with `changes` (201); 409 if already decided                                               |
+| `POST /api/ops/preview/:id/confirm` | `side`, `size`, `limitPrice`, `totalCostUsd`, `maxLossUsd`, `acknowledgePass?`          | `placed` or `rejected` with the order id (201); `blocked` (422); `refused` or `invalid` with reasons (409) |
+| `POST /api/ops/preview/:id/abandon` | —                                                                                       | records the abandonment                                                                                    |
+
+Unknown fields are refused (400): there is no live option to pass.
+
+### Screen
+
+Sections in the order above as labelled regions; each number a term and
+value whose screen-reader label says the number, what it includes and
+its source; warnings start with the word "Warning"; the expiry is a time,
+never a countdown; plain buttons, nothing styled to push towards buying;
+44 px touch targets; no horizontal scroll at 360 px. The operator key is
+kept in memory for the page's life only. Checked by Playwright on desktop
+and on two phone sizes.
 
 ## Uncertainty (task 015)
 

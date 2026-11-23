@@ -55,6 +55,7 @@ export async function insertOrder(
       predictedCosts: extra.predictedCosts,
       decisionMid: dec(extra.decisionMid),
       liquidityLabel: extra.label,
+      previewId: o.previewId,
     })
     .returning({ id: simOrders.id });
   return String(rows[0].id);
