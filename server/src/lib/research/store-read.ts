@@ -65,3 +65,14 @@ export async function allSummaries(db: DB): Promise<{ text: string; findingIds: 
   const rows = await db.select().from(researchSummaries);
   return rows.map((r) => r.sentences as { text: string; findingIds: string[] }[]);
 }
+
+/** Finding versions recorded in (sinceMs, untilMs], oldest first: Task 031's news stream. */
+export async function versionsRecordedBetween(db: DB, sinceMs: number, untilMs: number): Promise<Stored[]> {
+  const t = researchFindings;
+  const rows = await db
+    .select()
+    .from(t)
+    .where(sql`${t.recordedAt} > ${new Date(sinceMs)} AND ${t.recordedAt} <= ${new Date(untilMs)}`)
+    .orderBy(t.id);
+  return rows.map(toStored);
+}

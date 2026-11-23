@@ -37,3 +37,5 @@ export * from "./risk-status-snapshots.ts";
 export * from "./paper-trading.ts";
 export * from "./trade-previews.ts";
 export * from "./research.ts";
+export * from "./event-monitor.ts";
+export * from "./event-alerts.ts";

@@ -15,40 +15,17 @@
  */
 
 import type { MonitorSettings } from "./settings.ts";
+import {
+  median,
+  mid,
+  r4,
+  type BookPoint,
+  type ContractFeed,
+  type Incident,
+} from "./market-types.ts";
 import type { Signal } from "./types.ts";
 
-export interface BookPoint {
-  ms: number;
-  bid: number | null;
-  ask: number | null;
-  bidSize: number | null;
-  askSize: number | null;
-}
-export interface ContractFeed {
-  contractId: string;
-  venue: string;
-  gameId: string;
-  teamKey: string;
-  /** True when YES on this contract is the home team winning. */
-  home: boolean;
-  books: BookPoint[];
-  trades: { ms: number; size: number }[];
-}
-export interface Incident {
-  ms: number;
-  venue: string;
-  contractId: string | null;
-  kind: string;
-}
-
-const MIN = 60_000;
-const median = (xs: number[]): number | null => {
-  const s = [...xs].sort((a, b) => a - b);
-  return s.length ? (s[Math.floor((s.length - 1) / 2)] ?? null) : null;
-};
-const mid = (p: BookPoint): number | null =>
-  p.bid !== null && p.ask !== null ? (p.bid + p.ask) / 2 : null;
-const r4 = (x: number): number => Math.round(x * 10_000) / 10_000;
+export type { BookPoint, ContractFeed, Incident };
 
 /**
  * @param feeds each contract's books and trades, covering the baseline and the window
@@ -65,6 +42,7 @@ export function marketSignals(
   s: MonitorSettings,
 ): Signal[] {
   const out: Signal[] = [];
+  const MIN = 60_000;
   const w = s.priceWindowMinutes * MIN;
   for (const f of feeds) {
     const books = [...f.books].sort((a, b) => a.ms - b.ms);

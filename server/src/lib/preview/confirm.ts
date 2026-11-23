@@ -78,7 +78,7 @@ export async function confirmPaperOrder(
   const tolerance = previewSettingsAt(readPreviewSettings(), p.createdAt).settings.priceTolerance;
   const v = validity(
     s.frozen,
-    await currentOf(db, p.input.contractId, p.input.size, now),
+    await currentOf(db, p.input.contractId, p.input.size, now, id),
     tolerance,
   );
   if (!v.valid) return { status: "invalid", reasons: [...v.reasons, "refresh the preview"] };

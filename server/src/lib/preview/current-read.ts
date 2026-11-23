@@ -12,6 +12,7 @@ import { riskStatusAt } from "../risk/status-read.ts";
 import { assessDetailed } from "../trade-quality/assess-read.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
 import { latestStatuses } from "../venue-data/read-rows.ts";
+import { invalidationsOf } from "../events/preview-read.ts";
 import type { Current } from "./freeze.ts";
 
 /**
@@ -19,12 +20,14 @@ import type { Current } from "./freeze.ts";
  * @param contractId the previewed contract
  * @param size the previewed size
  * @param now unix ms
+ * @param previewId the preview, whose event invalidations (Task 031) are read
  */
 export async function currentOf(
   db: DB,
   contractId: string,
   size: number,
   now: number,
+  previewId: string | null = null,
 ): Promise<Current> {
   const exec = size > 0 ? await getExecutablePrice(db, contractId, "buy", size, now) : null;
   const pf = await portfolioStateAt(db, "paper", now);
@@ -41,5 +44,6 @@ export async function currentOf(
     specVersion: (await getSpec(db, contractId, now))?.version ?? null,
     call: d?.assessment.call ?? null,
     status: (await latestStatuses(db, [contractId], new Date(now))).at(0)?.status ?? null,
+    events: previewId ? await invalidationsOf(db, previewId, now) : [],
   };
 }
