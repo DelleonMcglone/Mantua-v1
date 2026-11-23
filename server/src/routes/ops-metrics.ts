@@ -4,6 +4,7 @@ import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/al
 import { feeScheduleAlerts } from "../lib/costs/monitor.ts";
 import { feeVersionsAwaitingReview } from "../lib/costs/store.ts";
 import { exposureAlerts } from "../lib/exposure/snapshots.ts";
+import { riskAlerts } from "../lib/risk/snapshots.ts";
 import { reconciliationAlerts } from "../lib/ledger/reconcile-alerts.ts";
 import { pnlAlerts } from "../lib/pnl/store.ts";
 import { waitAlerts } from "../lib/trade-quality/wait-alerts.ts";
@@ -56,6 +57,8 @@ export interface OpsDeps {
   pnl?: () => Promise<Alert[]>;
   /** Task 024: limits, concentration and the weekly risk budget, from the latest exposure snapshot. */
   exposure?: () => Promise<Alert[]>;
+  /** Task 026: risk policy limits, drawdown levels and responses, from the latest risk status snapshots. */
+  risk?: () => Promise<Alert[]>;
   now: () => number;
 }
 
@@ -76,6 +79,7 @@ export function defaultOpsDeps(): OpsDeps {
     reconciliation: () => reconciliationAlerts(db),
     pnl: () => pnlAlerts(db),
     exposure: () => exposureAlerts(db),
+    risk: () => riskAlerts(db),
     now: () => Date.now(),
   };
 }
@@ -89,6 +93,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
   const recon = deps.reconciliation ? await deps.reconciliation().catch(() => null) : null;
   const pnl = deps.pnl ? await deps.pnl().catch(() => null) : null;
   const exposure = deps.exposure ? await deps.exposure().catch(() => null) : null;
+  const risk = deps.risk ? await deps.risk().catch(() => null) : null;
   return [
     ...evaluateAlerts(input),
     ...(slot ? slotAlerts(slot, SLOT) : []),
@@ -98,6 +103,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
     ...(recon ?? []),
     ...(pnl ?? []),
     ...(exposure ?? []),
+    ...(risk ?? []),
   ];
 }
 

@@ -7,6 +7,7 @@
  */
 
 import { readFileSync } from "node:fs";
+import { limitsAt, readPolicy, type Policy } from "../risk/policy.ts";
 
 export interface RiskSettings {
   /** `no_trades`: every size is zero (the backtest's verdict for the current signal set). */
@@ -29,9 +30,28 @@ export interface RiskSettings {
   allowThin: boolean;
   /** The full-Kelly stake is never taken above this share of capital (prices near 1¢ and 99¢ make it jumpy). */
   maxKellyStake: number;
+  /** Task 026: a drawdown response in force that reduced the Kelly fraction, in words. */
+  policyResponse?: string;
+  /** Task 026: a policy response that stops new positions, in words. */
+  policyStop?: string;
 }
 
+/** The limits sizing reads from the risk policy (Task 026); the settings file holds none of them. */
+export const LIMIT_KEYS = [
+  "maxPctPerPosition",
+  "maxPctPerGame",
+  "maxPctPerTeam",
+  "maxPctPerDay",
+  "maxPctPerWeek",
+  "maxPctNflExposure",
+] as const;
+type LimitKey = (typeof LIMIT_KEYS)[number];
+
 export interface SettingsVersion {
+  /** Set on versions read from the settings file: their limits come from the risk policy at as_of. */
+  fromPolicy?: boolean;
+  /** The risk policy version the limits were taken from. */
+  policyVersion?: number;
   version: number;
   validFrom: number;
   setBy: string;
@@ -41,22 +61,48 @@ export interface SettingsVersion {
 
 export const SETTINGS_URL = new URL("../../../../docs/sizing/risk-settings.json", import.meta.url);
 
+const pick = (l: ReturnType<typeof limitsAt>) =>
+  Object.fromEntries(LIMIT_KEYS.map((k) => [k, l[k]])) as Pick<RiskSettings, LimitKey>;
+
 /**
  * @param url where the settings data is (injectable for tests)
- * @returns every version, oldest first, and the paper capital
+ * @param policy the risk policy the limits come from
+ * @returns every version, oldest first, each with the policy's limits at its start, and the paper capital
+ * @throws when the settings file defines a limit: limits live only in the risk policy
  */
-export function readSettings(url: URL = SETTINGS_URL): {
+export function readSettings(
+  url: URL = SETTINGS_URL,
+  policy: Policy = readPolicy(),
+): {
   versions: SettingsVersion[];
   paperCapitalUsd: number;
 } {
   const doc = JSON.parse(readFileSync(url, "utf8")) as {
     paper: { capitalUsd: number };
-    versions: (Omit<SettingsVersion, "validFrom"> & { validFrom: string })[];
+    versions: (Omit<SettingsVersion, "validFrom" | "settings"> & {
+      validFrom: string;
+      settings: Omit<RiskSettings, LimitKey>;
+    })[];
   };
+  const dup = doc.versions.flatMap((v) => LIMIT_KEYS.filter((k) => k in v.settings));
+  if (dup.length > 0)
+    throw new Error(
+      `the sizing settings define ${[...new Set(dup)].join(", ")}: limits are defined only in docs/risk/policy.json`,
+    );
   return {
     paperCapitalUsd: doc.paper.capitalUsd,
     versions: doc.versions
-      .map((v) => ({ ...v, validFrom: Date.parse(v.validFrom) }))
+      .map((v) => {
+        const validFrom = Date.parse(v.validFrom);
+        const l = limitsAt(validFrom, policy);
+        return {
+          ...v,
+          validFrom,
+          fromPolicy: true,
+          policyVersion: l.policyVersion,
+          settings: { ...v.settings, ...pick(l) },
+        };
+      })
       .sort((a, b) => a.validFrom - b.validFrom),
   };
 }
@@ -64,16 +110,20 @@ export function readSettings(url: URL = SETTINGS_URL): {
 /**
  * @param versions every settings version
  * @param asOf unix ms
- * @returns the version in force at as_of, or null before the first
+ * @param policy the risk policy (the committed one when omitted)
+ * @returns the version in force at as_of, with the policy's limits in force then, or null before the first
  */
 export function settingsAt(
   versions: readonly SettingsVersion[],
   asOf: number,
+  policy?: Policy,
 ): SettingsVersion | null {
-  return (
+  const v =
     [...versions]
-      .filter((v) => v.validFrom <= asOf)
+      .filter((x) => x.validFrom <= asOf)
       .sort((a, b) => b.validFrom - a.validFrom || b.version - a.version)
-      .at(0) ?? null
-  );
+      .at(0) ?? null;
+  if (!v?.fromPolicy) return v;
+  const l = limitsAt(asOf, policy ?? readPolicy());
+  return { ...v, policyVersion: l.policyVersion, settings: { ...v.settings, ...pick(l) } };
 }

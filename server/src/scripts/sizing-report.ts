@@ -13,7 +13,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { exposureToolsAt, slateGameIds } from "../lib/exposure/fit-read.ts";
+import { gatedSlateAt } from "../lib/risk/slate-read.ts";
 import { db } from "../db/client.ts";
 import { contractSettlements } from "../db/schema/contract-spec.ts";
 import { canonicalGames } from "../db/schema/odds-games.ts";
@@ -28,7 +28,7 @@ import {
 } from "../lib/sizing/backtest.ts";
 import { paperPortfolio } from "../lib/sizing/portfolio.ts";
 import { readSettings, settingsAt } from "../lib/sizing/settings.ts";
-import { opportunityOf, sizeSlateAt } from "../lib/sizing/size-read.ts";
+import { opportunityOf } from "../lib/sizing/size-read.ts";
 
 /** Decision times before kickoff, as in Task 014's backtest. */
 const DECISIONS_MS = [24 * 3_600_000, 3_600_000];
@@ -82,11 +82,10 @@ async function main(): Promise<void> {
   const settled = (await orNull(items)) ?? [];
   const rows = sizingBacktest(settled, v, paperCapitalUsd);
   const choice = chooseDefault(rows);
-  // Task 024: slate sizing uses the pre-trade exposure check
-  const tools = await orNull(async () => exposureToolsAt(db, await slateGameIds(db, now), now));
-  const slate = await orNull(() =>
-    sizeSlateAt(db, now, paperPortfolio(paperCapitalUsd), versions, tools?.fitFor),
-  );
+  // Tasks 024 and 026: slate sizing uses the exposure check and the risk policy
+  const slate =
+    (await orNull(() => gatedSlateAt(db, now, paperPortfolio(paperCapitalUsd), versions)))?.slate ??
+    null;
   const md = [
     `# Sizing report — ${new Date(now).toISOString()}`,
     "",

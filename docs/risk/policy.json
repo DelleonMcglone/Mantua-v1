@@ -1,0 +1,70 @@
+{
+  "note": "The one risk policy (Task 026): every limit Mantua's recommendations are gated by. Sizing (Task 018), exposure (Task 024) and the calls (Task 020) read their limits from here and from nowhere else. Policy changes are the owner's only; no code writes this file. Rules for a new version: a version that only tightens takes effect at its effectiveFrom, which may be its recordedAt. A version that loosens anything (a higher limit, a limit removed, a lower capital floor, a weaker or removed drawdown response) needs ownerConfirmed true and a note, and its effectiveFrom must be at least changeRules.looseningDelayHours after its recordedAt; otherwise it is refused and the version before stays in force. Never edit a version in place. Percentages are shares of equity. null means the limit is not set.",
+  "changeRules": { "looseningDelayHours": 24 },
+  "versions": [
+    {
+      "version": 1,
+      "recordedAt": "2026-11-22T00:00:00Z",
+      "effectiveFrom": "2026-11-22T00:00:00Z",
+      "setBy": "migrated by Task 026",
+      "ownerConfirmed": true,
+      "note": "The limits that were in docs/sizing/risk-settings.json (Task 018, version 1) and docs/exposure/settings.json (Task 024, version 1), moved here unchanged.",
+      "limits": {
+        "maxPctPerPosition": 0.02,
+        "maxPctPerGame": 0.03,
+        "maxPctPerTeam": 0.05,
+        "maxPctPerDay": 0.1,
+        "maxPctPerWeek": 0.15,
+        "maxPctNflExposure": 0.25,
+        "maxPctPerFactor": null,
+        "maxPctPerSignal": null,
+        "maxPctPerVenue": null,
+        "maxPctPerSettlementSource": null,
+        "warnLevel": 0.8,
+        "weeklyRiskBudgetPct": null,
+        "badWeekPercentile": 0.05,
+        "concentration": { "factor": 0.5, "signal": null, "team": 0.4, "venue": null },
+        "maxLossPctPerDay": null,
+        "maxLossPctPerWeek": null,
+        "maxLossPctPerSeason": null,
+        "drawdownResponses": [],
+        "capitalFloorUsd": null,
+        "drawdownListThreshold": 0.05
+      }
+    },
+    {
+      "version": 2,
+      "recordedAt": "2026-11-23T00:00:00Z",
+      "effectiveFrom": "2026-11-23T00:00:00Z",
+      "setBy": "default (Task 026)",
+      "ownerConfirmed": false,
+      "note": "Adds the Task 026 loss limits and drawdown responses, from the brief's examples. Only tightens, so it takes effect at once. No capital floor is set: it is the owner's to choose.",
+      "limits": {
+        "maxPctPerPosition": 0.02,
+        "maxPctPerGame": 0.03,
+        "maxPctPerTeam": 0.05,
+        "maxPctPerDay": 0.1,
+        "maxPctPerWeek": 0.15,
+        "maxPctNflExposure": 0.25,
+        "maxPctPerFactor": null,
+        "maxPctPerSignal": null,
+        "maxPctPerVenue": null,
+        "maxPctPerSettlementSource": null,
+        "warnLevel": 0.8,
+        "weeklyRiskBudgetPct": null,
+        "badWeekPercentile": 0.05,
+        "concentration": { "factor": 0.5, "signal": null, "team": 0.4, "venue": null },
+        "maxLossPctPerDay": 0.03,
+        "maxLossPctPerWeek": 0.06,
+        "maxLossPctPerSeason": 0.15,
+        "drawdownResponses": [
+          { "level": 0.1, "response": "reduce_kelly", "kellyMultiplier": 0.5 },
+          { "level": 0.2, "response": "require_investigate" },
+          { "level": 0.3, "response": "stop_actionable" }
+        ],
+        "capitalFloorUsd": null,
+        "drawdownListThreshold": 0.05
+      }
+    }
+  ]
+}

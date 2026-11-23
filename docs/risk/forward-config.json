@@ -1,0 +1,10 @@
+{
+  "note": "The saved configuration of the forward drawdown simulation (Task 026). Assumptions: future activity is the recent weekly number of Actionable calls (Task 020) over `activityLookbackWeeks`, each trade like the recent ones on average (decision mid, predicted costs per contract, payout probability); sizes follow Task 018's fractional Kelly on that probability, capped at the per-position limit of the risk policy; trades of one week are correlated by the same-week estimate of the correlation model (Task 024); the policy's drawdown responses apply inside each simulated season. Never edit in place: change with a note in the commit.",
+  "seed": 20261125,
+  "simulations": 10000,
+  "levels": [0.1, 0.2, 0.3],
+  "kellyFractions": [0.1, 0.25, 0.5],
+  "activityLookbackWeeks": 4,
+  "highCostMultiplier": 2,
+  "seasonEndsWithWeek": 18
+}

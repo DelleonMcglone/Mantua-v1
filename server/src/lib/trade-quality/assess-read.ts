@@ -6,6 +6,8 @@
  * force at as_of. Read-only; no order is placed or prepared.
  */
 
+import { riskResponsesAt } from "../risk/responses-read.ts";
+import { callWith, sizingWith, type ActiveResponse } from "../risk/responses.ts";
 import { asFact } from "../exposure/fit.ts";
 import { exposureToolsAt } from "../exposure/fit-read.ts";
 import type { DB } from "../../db/client.ts";
@@ -30,6 +32,8 @@ export interface AssessOpts {
   costs?: CostModel;
   history?: History;
   versionsAsOf?: number;
+  /** Task 026: the risk policy's responses in force; none when omitted. */
+  responses?: ActiveResponse[];
 }
 /** The assessment with the scenario table and the live inputs it was read from (Task 021 reads these too). */
 export interface Detailed {
@@ -56,7 +60,9 @@ export async function assessDetailed(
   asOf: number,
   opts: AssessOpts = {},
 ): Promise<Detailed | null> {
-  const settings = settingsAt(readSettings().versions, opts.versionsAsOf ?? asOf);
+  const inForce = settingsAt(readSettings().versions, opts.versionsAsOf ?? asOf);
+  // Task 026: a drawdown or loss response reduces or stops the sizes, and may change the call
+  const settings = inForce && opts.responses ? sizingWith(inForce, opts.responses) : inForce;
   const rules = rulesAt(readRules(), opts.versionsAsOf ?? asOf);
   if (!settings || !rules) throw new Error("no risk settings or call rules in force at as_of");
   const ctx = await scenarioContext(
@@ -68,7 +74,7 @@ export async function assessDetailed(
   );
   if (!ctx) return null;
   const pf = opts.portfolio ?? paperPortfolio(readSettings().paperCapitalUsd);
-  // Task 024: sizing in every scenario uses the exposure check, and the portfolio-fit item reads it
+  // Task 024: every scenario sizes with the exposure check; the portfolio-fit item reads it
   const tools = await exposureToolsAt(
     db,
     [ctx.inputs.game.gameId, ...pf.positions().map((p) => p.gameId)],
@@ -87,7 +93,9 @@ export async function assessDetailed(
     tools && size > 0
       ? { ...base, exposure: asFact(tools.checkAt(opportunityOf(ctx.inputs), pf, size)) }
       : base;
-  return { assessment: assess(facts, rules), facts, table, inputs: ctx.inputs };
+  const made = assess(facts, rules);
+  const assessment = opts.responses ? callWith(made, opts.responses) : made;
+  return { assessment, facts, table, inputs: ctx.inputs };
 }
 
 /**
@@ -105,20 +113,18 @@ export async function assessTrade(
   return d && { assessment: d.assessment, facts: d.facts };
 }
 
-/**
- * The week's slate: every mapped winner contract assessed, calls grouped
- * by type, actionable ones by conservative net EV per dollar, waits by
- * trigger time.
- */
+/** The week's slate: every mapped winner contract assessed and grouped by call (actionable by conservative net EV per dollar, waits by trigger time). */
 export async function assessSlate(
   db: DB,
   asOf: number,
-  opts: { portfolio?: PortfolioState; history?: History } = {},
+  opts: { portfolio?: PortfolioState; history?: History; responses?: ActiveResponse[] } = {},
 ) {
   const costs = await costModelFromDb(db);
+  // Task 026: the paper portfolio's risk policy responses, read once for the slate
+  const responses = opts.responses ?? (await riskResponsesAt(db, "paper", asOf));
   const all: { assessment: Assessment; facts: Facts }[] = [];
   for (const id of (await slateScope(db, asOf)).contractIds) {
-    const a = await assessTrade(db, id, "yes", asOf, { ...opts, costs });
+    const a = await assessTrade(db, id, "yes", asOf, { ...opts, costs, responses });
     if (a) all.push(a);
   }
   const of = (call: Assessment["call"]) =>

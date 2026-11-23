@@ -101,6 +101,7 @@ export function sizeOne(
   });
   if (s.mode === "no_trades")
     return zero(`settings version ${String(v.version)} is set to no trades: ${v.reason}`);
+  if (s.policyStop) return zero(s.policyStop, "limited by drawdown response");
   const q0 = o.at(o.minOrder);
   if (!q0) return zero("not evaluable at the minimum order");
   if (q0.label !== "positive")
@@ -130,7 +131,9 @@ export function sizeOne(
       ? `limited by ${cap.name} at ${String(cap.contracts)} contracts`
       : flatStakeUsd !== undefined
         ? `flat stake of ${String(flatStakeUsd)} dollars`
-        : `sized by fractional Kelly (${String(s.kellyFraction)} of Kelly at the ${String(s.conservativePercentile)}th-percentile probability)`;
+        : s.policyResponse
+          ? `limited by drawdown response (${s.policyResponse})`
+          : `sized by fractional Kelly (${String(s.kellyFraction)} of Kelly at the ${String(s.conservativePercentile)}th-percentile probability)`;
   // never a size whose net EV is not positive: step down until it is
   let q = size >= o.minOrder ? o.at(size) : null;
   for (let k = 0; q && (q.label !== "positive" || q.netEv <= 0) && k < MAX_ITERATIONS; k++) {
