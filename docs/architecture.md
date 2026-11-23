@@ -3602,6 +3602,49 @@ out, the false alert rate and latency.
 | `GET /api/alerts/settings`   | signed-in user | settings and version                                         |
 | `PUT /api/alerts/settings`   | signed-in user | saves a new version                                          |
 
+## Analytics assistant (task 032)
+
+A chat at `/ops/assistant` (operator key; `POST /api/ops/assistant`,
+`GET /api/ops/assistant/:id` to resume) that answers from Mantua's read
+modules only (`server/src/lib/assistant/`).
+
+**Turn** (`runtime.ts`): refusals first (`rules.ts`: live trading,
+settings and limits, credentials, bypass, guarantees — each with what the
+assistant can do instead); then `claude-opus-5-5` (prompt `assistant/1`)
+calls tools from the allowlist (`tools.ts`), each result numbered (R1,
+R2, …) and third-party text wrapped as untrusted (`execute.ts`); the
+answer is checked (`faithful.ts`, `rules.ts`), rewritten once on failure,
+and replaced by the results table (`table.ts`) if it fails again.
+
+**Tools** (one per analytics area, typed strict inputs):
+
+| Tool                                          | Reads                                                             |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| `list_games`, `game_market`                   | schedule (Task 001), contracts and books (012)                    |
+| `slate_opportunities`, `assess_contract`      | calls (020)                                                       |
+| `compare_game`                                | stored Task 009 explanation (with its date), live consensus (001) |
+| `expected_value`                              | EV and uncertainty (014–015)                                      |
+| `costs`, `liquidity`                          | 016, 017                                                          |
+| `size_position`, `scenarios`, `thesis`        | 018, 019, 021 (paper portfolio)                                   |
+| `portfolio`, `pnl`, `exposure`, `risk_status` | 022–024, 026 (paper)                                              |
+| `attribution`, `paper_orders`                 | 025, 027 (paper)                                                  |
+| `research_findings`, `events`                 | 030, 031                                                          |
+| `create_preview` (action)                     | creates a Task 028 preview on the default paper account           |
+| `start_paper_order` (action)                  | returns the preview's confirmation link; places nothing           |
+
+**Faithfulness**: numbers match tool values in their usual forms within
+written precision, or appear word for word in a tool's text; calls and
+names must appear in the results; identifiers, dates and list numbers are
+ignored. **Answer rules**: call and uncertainty with EV, "paper" on
+portfolio figures, no hype or trade instructions.
+
+**Context**: conversations and turns are stored insert-only (migration
+0056: `assistant_conversations`, `assistant_turns`) with sources, checks,
+focus, model and prompt version; the default paper account comes from
+`docs/assistant/settings.json`. **Evaluation**: `eval-set.json` (119
+questions), `eval.ts` scoring, `eval-run.ts` (read-only, dry-run
+actions), workflow `assistant-eval.yml`.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
