@@ -1,0 +1,68 @@
+name: paper-admin
+
+# Task 027 — the owner's paper-trading actions, from GitHub: open a paper
+# account with a starting capital, reset one, place a paper order, or
+# cancel one. These are the owner's actions only: no agent dispatches
+# this workflow. It does nothing unless the repo variable PAPER_TRADING
+# is 1, and it needs the PORTFOLIO_DATA_KEY secret. Paper orders are
+# filled by the paper-trading workflow against stored books; nothing here
+# reaches a venue or moves money.
+#
+#   create-account  args: id=paper-a capital=10000          text: the strategy label
+#   reset           args: account=paper-a new=paper-a2       text: the reason
+#   place           args: account=paper-a contract=<token id> side=buy kind=limit qty=100 limit=0.45 tif=GTC
+#   cancel          args: order=42
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "create-account, reset, place or cancel"
+        type: choice
+        options: [create-account, reset, place, cancel]
+      args:
+        description: "key=value pairs separated by spaces (no spaces inside a value)"
+        required: true
+      text:
+        description: "The strategy label (create-account) or the reason (reset)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-trading
+  cancel-in-progress: false
+
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SWITCH: ${{ vars.PAPER_TRADING }}
+      PRIVY_APP_ID: not-used-by-paper-trading
+      PRIVY_APP_SECRET: not-used-by-paper-trading
+    steps:
+      - name: The owner's switch
+        run: |
+          if [ "$SWITCH" != "1" ]; then echo "::error::PAPER_TRADING is not 1: paper trading is off."; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Paper action
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PORTFOLIO_DATA_KEY: ${{ secrets.PORTFOLIO_DATA_KEY }}
+          ACTION: ${{ inputs.action }}
+          ARGS: ${{ inputs.args }}
+          TEXT: ${{ inputs.text }}
+        run: |
+          read -r -a parts <<< "$ARGS"
+          extra=()
+          if [ "$ACTION" = "create-account" ]; then extra=("strategy=$TEXT"); fi
+          if [ "$ACTION" = "reset" ]; then extra=("note=$TEXT"); fi
+          npm run paper:admin -w @mantua/server -- "action=$ACTION" "${parts[@]}" "${extra[@]}"

@@ -3269,6 +3269,117 @@ Paper accounts are reported read-only. Live accounts are read, and risk
 status recorded for alerts, only when the owner sets the repo variable
 `RISK_RECORDING` to `1`.
 
+## Paper trading (task 027)
+
+Code is in `server/src/lib/paper-trading/`. It is separate from the
+earlier pool-based paper portfolio of Task 109 (`server/src/lib/paper/`,
+migration 0037's `paper_*` tables): this engine trades venue contracts
+(Task 012's books) into the Task 022 ledger, and its own tables are
+`paper_sim_*` (migration 0052, insert-only). There is no code path to a
+venue's trading endpoints: paper orders are filled only by the
+simulation, against stored books and trades. A test walks every module
+the engine and its scripts can import at runtime and fails on any order,
+signing or credential code, or any wallet or venue-trading package.
+
+### Order model (`types.ts`, `lifecycle.ts`, `checks.ts`, `place.ts`)
+
+- **Order:** account, contract, side (buy, or sell of what is held: no
+  short sales), quantity, limit price, time in force, the Task 020 call
+  and Task 021 thesis it follows, the mode, and the simulation settings
+  version in force at placement. Quantities and prices are exact
+  millionths (Task 023's `Micro`).
+- **Types:** market (IOC, or FOK), limit (GTC, GTD), limit IOC.
+- **States:** new → accepted | rejected → partially filled → filled |
+  cancelled | expired. Every change is stored with its time and reason.
+- **Pre-trade checks**, all reported, not just the first: the account
+  (exists, the order's mode, not archived), the order's own fields, the
+  spec complete (Task 013), the market open and not paused, the tick size
+  (and a price between one tick and one minus a tick), the minimum and
+  maximum order and the position limit, the fee rules (Task 016), the
+  paper capital after what working buys hold back (or the contracts held,
+  for a sell), and for a buy Task 026's `risk_status` (a stop response
+  rejects; other responses are warnings) and Task 024's `check_exposure`
+  (any breach rejects). Unreadable risk or exposure rejects. A sell only
+  reduces a position, so the risk checks do not stop it.
+- Orders are the owner's (`paper:admin`, or the `paper-admin` workflow).
+  No agent places one.
+
+### Fill rules (`engine.ts`, `taker.ts`, `resting.ts`, `impact.ts`, `fees.ts`)
+
+One time-ordered pass over what was stored (books, trades, status
+changes, heartbeats, settlements), each order's arrival, GTD expiries,
+the owner's cancels and stale-book deadlines. Data received at t is
+applied before orders act at t; nothing after the run's end is read.
+
+| Case                              | Rule                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Arrival                           | placement + latency; the book stored then, never the one seen at placement                                                                  |
+| Market order                      | walks the book level by level; partial when depth runs out, the rest cancelled; FOK all or nothing                                          |
+| Limit crossing the book           | walks up to the limit price as a taker; IOC cancels the rest, GTC/GTD rests it                                                              |
+| Resting limit, trade through      | a trade at a better price for us than the limit fills up to that trade's size, at the limit, as a maker                                     |
+| Resting limit, trade at the limit | fills only the settings' share of the trade's size (the queue ahead)                                                                        |
+| Resting limit, price past         | the other side moved the settings' ticks through the limit: fills from that depth, at the limit                                             |
+| Touch only                        | never fills                                                                                                                                 |
+| Own impact                        | depth a paper fill took, and trade volume a resting order claimed, are unavailable to any later paper order of the same mode for the window |
+| Fees                              | Task 016's schedule in force at the fill, maker or taker, per level                                                                         |
+| Cash                              | a buy is capped by paper cash after the fee, a sell by the contracts held, in hundredths of a contract                                      |
+| Stale or missing book             | Task 012's rule; the order waits up to the settings' wait for a current book, then is cancelled; resting orders do not fill meanwhile       |
+| Pause, close, settle              | a pause keeps resting orders unfilled; a close expires working orders; a settlement or void cancels them                                    |
+
+### Simulation settings (`docs/paper/sim-settings.json`, `settings.ts`)
+
+Version 1: latency 2 s, at-limit share 10%, one tick past, impact window
+5 minutes (the longest gap between stored books), stale wait 60 s, a
+trade without a size fills nothing; optimism horizon 60 s, threshold half
+a cent a contract over at least 30 fills. A version that makes any
+setting more generous (shorter latency, larger share, fewer ticks,
+shorter window, longer wait, a looser optimism threshold) is refused
+unless it carries the owner's confirmation and a note; a more
+conservative one applies at once. Each order keeps its version.
+
+### Ledger and settlement (`ledger-events.ts`, `persist.ts`)
+
+Each fill level is a Task 022 `fill` event and its simulated fee a `fee`
+event, source `paper`, noted as simulated, linked to the order, the mode
+and the settings version; record ids come from the order, so a run
+written twice adds nothing. A starting capital is a `deposit`. A held
+position whose contract settles gets a `settlement` of what the venue
+paid per contract (a void with a refund would be a `refund` of the fill
+cost or the mid, per Task 013). Order state changes move no cash and are
+kept in the order log, not the ledger. Each fill stores Task 016's
+`compareFill` against the costs predicted at placement, labelled paper.
+Tasks 023–026 read paper accounts with no change to their code.
+
+### Modes (`tick.ts`, `replay.ts`, `shadow.ts`)
+
+- **Live paper:** the `paper-trading` workflow runs the engine every 15
+  minutes from where the last run ended (a gap is filled from stored
+  data), when the owner's repo variable `PAPER_TRADING` is 1.
+- **Replay:** `docs/paper/replay-config.json`'s seeded orders, priced from
+  the book stored at their moment only, run through the same checks and
+  engine. The replay runs in one transaction that is always rolled back,
+  with an empty temporary table in front of each ledger, paper and
+  recorded-results table, so every Task 022–026 reader sees only the
+  replay's account; market data comes from the stored tables. The
+  connection stays read-only by default; only that transaction is
+  read-write.
+
+### Realism (`optimism.ts`, `evidence-read.ts`, `paper-vs-live.ts`)
+
+- **Optimism check:** per replayed fill, the paper advantage per contract
+  against what the book and trades showed by the horizon. Taker fill: the
+  same size walked on the first book after the horizon, less the paper
+  price. Resting fill: zero when trades through the limit, or at it beyond
+  the queue ahead, cover it; otherwise taking the other side at the
+  horizon less the limit. Reported by order type, venue, size and
+  liquidity label. "Optimistic" is a proposal for a more conservative
+  settings version.
+- **Paper vs live:** each live fill matched with the nearest similar live
+  paper fill (contract, side, size bucket, within 10 minutes); the gap
+  per contract in price and fee. It reports "no live fills yet" until
+  live execution exists.
+- Every paper report says SIMULATED and the settings version.
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
