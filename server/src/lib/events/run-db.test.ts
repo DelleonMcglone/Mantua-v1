@@ -16,7 +16,9 @@ import * as schema from "../../db/schema/index.ts";
 import type { DB } from "../../db/client.ts";
 import { fixtureCrosswalk, fixtureGames } from "../research/research-fake.ts";
 import { DEFAULT_ALERT_SETTINGS } from "./alert-settings.ts";
+import { alertSettingsOf } from "./log-read.ts";
 import { invalidationsOf } from "./preview-read.ts";
+import { saveAlertSettings } from "./view-read.ts";
 import { runMonitor } from "./run.ts";
 import { seedMonitor, WIPE_EVENTS } from "./run-db-fake.ts";
 
@@ -92,6 +94,15 @@ void describe(
       assert.ok((runs[0]?.latency as { status: { n: number } }).status.n >= 0);
       const flags = await db.select().from(schema.eventTimingFlags);
       assert.equal(flags[0]?.explained, true, "the Beck news 20 minutes earlier explains the move");
+    });
+
+    it("saving alert settings adds a version; the latest is read back", async () => {
+      const v = await saveAlertSettings(db, "u1", { ...DEFAULT_ALERT_SETTINGS, push: false }, NOW);
+      assert.equal(v, 2);
+      assert.deepEqual(await alertSettingsOf(db, "u1"), {
+        version: 2,
+        settings: { ...DEFAULT_ALERT_SETTINGS, push: false },
+      });
     });
 
     it("a second run repeats no event and no alert; every table refuses edits", async () => {

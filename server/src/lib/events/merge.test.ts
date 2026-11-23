@@ -67,7 +67,8 @@ test("severity rules: quarterback, open position, move sizes, venue issues", () 
   assert.ok(qb);
   assert.equal(severityOf(qb, new Set(), s).rule, "S-1 quarterback status");
   const wr = must(mergeSignals([{ ...must(status[0]), position: "WR" }], [], s)[0]);
-  assert.deepEqual(severityOf(wr, new Set(), s), {
+  assert.deepEqual(severityOf(wr, new Set(), s), { severity: "low", rule: "S-6 news or status" });
+  assert.deepEqual(severityOf(wr, new Set(), s, new Set(["G1"])), {
     severity: "medium",
     rule: "S-6 news or status",
   });

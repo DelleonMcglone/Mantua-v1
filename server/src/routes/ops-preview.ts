@@ -72,7 +72,13 @@ opsPreviewRouter.get(
     const now = Date.now();
     const tolerance = previewSettingsAt(readPreviewSettings(), s.preview.createdAt).settings
       .priceTolerance;
-    const current = await currentOf(db, s.preview.input.contractId, s.preview.input.size, now);
+    const current = await currentOf(
+      db,
+      s.preview.input.contractId,
+      s.preview.input.size,
+      now,
+      id(req),
+    );
     res.setHeader("Cache-Control", "no-store");
     res.json({
       preview: s.preview,

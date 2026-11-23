@@ -32,6 +32,8 @@ export interface TickInput {
   /** The latest version of events logged recently. */
   logged: readonly Logged[];
   positionGames: ReadonlySet<string>;
+  /** Games with an open Task 020 call (severity rule S-6). */
+  callGames?: ReadonlySet<string>;
   series: ReadonlyMap<string, PricePoint[]>;
   positions: ReadonlyMap<string, string>;
 }
@@ -44,7 +46,7 @@ export function tick(i: TickInput, s: MonitorSettings): Logged[] {
   const known = [...news, ...status, ...i.logged.flatMap((e) => e.signals)];
   const unexplained = unexplainedSignals(market, known, s);
   return mergeSignals([...news, ...status, ...market, ...unexplained], i.logged, s).map((d) =>
-    classify(d, i.positionGames, i.series, s, i.untilMs),
+    classify(d, i.positionGames, i.series, s, i.untilMs, i.callGames),
   );
 }
 

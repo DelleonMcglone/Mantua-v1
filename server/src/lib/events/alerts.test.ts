@@ -6,7 +6,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_ALERT_SETTINGS, quietUntil, type AlertSettings } from "./alert-settings.ts";
+import {
+  alertSettingsSchema,
+  DEFAULT_ALERT_SETTINGS,
+  quietUntil,
+  type AlertSettings,
+} from "./alert-settings.ts";
 import { buildAlerts, type Prior } from "./alerts.ts";
 import type { MonitoredEvent, Severity } from "./types.ts";
 
@@ -84,4 +89,23 @@ test("over the hourly limit, medium alerts wait an hour; high ones do not", () =
   ];
   assert.equal(run([ev("E-1", "medium")], prior)[0]?.deliverAfterMs, NOON_ET + 3_600_000);
   assert.equal(run([ev("E-1", "high")], prior)[0]?.deliverAfterMs, NOON_ET);
+});
+
+test("alert settings are strict: channels, push priority, quiet hours, bundling and a limit", () => {
+  assert.equal(alertSettingsSchema.safeParse(DEFAULT_ALERT_SETTINGS).success, true);
+  assert.equal(
+    alertSettingsSchema.safeParse({ ...DEFAULT_ALERT_SETTINGS, live: true }).success,
+    false,
+  );
+  assert.equal(
+    alertSettingsSchema.safeParse({ ...DEFAULT_ALERT_SETTINGS, minPushPriority: "low" }).success,
+    false,
+  );
+  assert.equal(
+    alertSettingsSchema.safeParse({
+      ...DEFAULT_ALERT_SETTINGS,
+      quietHours: { start: "25", end: "07:00", timeZone: "UTC" },
+    }).success,
+    false,
+  );
 });

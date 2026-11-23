@@ -3,8 +3,8 @@
   "versions": [
     {
       "version": 1,
-      "validFrom": "2026-01-01T00:00:00Z",
-      "note": "Initial thresholds.",
+      "validFrom": "2015-01-01T00:00:00Z",
+      "note": "Initial thresholds. In force from 2015 so replays of earlier seasons use them.",
       "settings": {
         "newsMinImportance": "medium",
         "priceJump": 0.03,

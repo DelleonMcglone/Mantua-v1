@@ -77,6 +77,7 @@ export async function runMonitor(db: DB, env: MonitorEnv, now: number) {
       incidents,
       logged: await recentEvents(db, now - 3 * 86_400_000),
       positionGames: ctx.positionGames,
+      callGames: new Set(ctx.calls.map((c) => c.gameId)),
       series: new Map([...market].map(([g, m]) => [g, m.series])),
       positions: new Map([...env.crosswalk.byGsis].map(([id, p]) => [id, p.position])),
     },
@@ -91,7 +92,11 @@ export async function runMonitor(db: DB, env: MonitorEnv, now: number) {
     env.flags,
     now,
   );
-  await saveActions(db, runId, done);
+  await saveActions(
+    db,
+    runId,
+    done.map((d) => ({ ...d, outcome: { ...d.outcome, said: d.said } })),
+  );
   const alerts = await alertAll(db, runId, events, done, exposure, now);
   const latency = runLatency(events, alerts, s);
   const stall = stalled(last, now, s);

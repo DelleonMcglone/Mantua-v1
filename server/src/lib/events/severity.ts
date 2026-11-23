@@ -7,7 +7,9 @@
  *  S-4 price move: high at `severeMove` or more, else medium.
  *  S-5 venue issue: medium on a game with an open position, else low.
  *  S-6 news or status: medium when the player is now unavailable (out,
- *      injured reserve, suspended, doubtful), else low.
+ *      injured reserve, suspended, doubtful) on a game with an open Task
+ *      020 call; otherwise low (logged, not alerted), so designations on
+ *      games Mantua holds nothing on do not make noise.
  *  S-7 low: spread, depth and volume changes.
  *
  * The market's reaction is the home-win price change since the event
@@ -25,12 +27,14 @@ const UNAVAILABLE = ["out", "injured_reserve", "suspended", "doubtful"];
 /**
  * @param e the event
  * @param positionGames games with an open position
+ * @param callGames games with an open Task 020 call
  * @param s the monitor settings
  */
 export function severityOf(
   e: Draft,
   positionGames: ReadonlySet<string>,
   s: MonitorSettings,
+  callGames: ReadonlySet<string> = new Set(),
 ): { severity: Severity; rule: string } {
   const info = e.signals.filter((x) => x.stream !== "market");
   const move = Math.max(0, ...e.signals.map((x) => Math.abs(x.magnitude ?? 0)));
@@ -49,7 +53,11 @@ export function severityOf(
     return { severity: held ? "medium" : "low", rule: "S-5 venue issue" };
   if (info.length > 0)
     return {
-      severity: info.some((x) => UNAVAILABLE.includes(x.statusClass ?? "")) ? "medium" : "low",
+      severity:
+        info.some((x) => UNAVAILABLE.includes(x.statusClass ?? "")) &&
+        e.entities.gameIds.some((g) => callGames.has(g))
+          ? "medium"
+          : "low",
       rule: "S-6 news or status",
     };
   return { severity: "low", rule: "S-7 spread, depth or volume" };
@@ -77,8 +85,9 @@ export function classify(
   series: ReadonlyMap<string, PricePoint[]>,
   s: MonitorSettings,
   atMs: number,
+  callGames: ReadonlySet<string> = new Set(),
 ): MonitoredEvent & { key: string; version: number } {
-  const sev = severityOf(e, positionGames, s);
+  const sev = severityOf(e, positionGames, s, callGames);
   const first = e.signals.at(0);
   const sources = new Set(e.signals.map((x) => x.source.kind)).size;
   return {
