@@ -73,6 +73,14 @@ Any failure here blocks the gate. Each check states its evidence:
     - the immutability triggers on forecasts, calls, theses, previews, preview decisions, ledger events and decisions exist and are enabled;
     - no forecast, call, thesis or preview recorded before kickoff was changed afterwards: there are no update paths, the triggers block them, and no row's recorded time is at or after its kickoff where the table forbids that.
 
+### Amendment A-1 (2026-11-23, before any audit result)
+
+Some simulated-trading and forecast surfaces predate Stage 2. One example is Task 114's consumer agent paper loop: the hourly `paper-loop` workflow writes `paper_portfolios`, `paper_positions` and `paper_fills`, not the Stage 2 ledger. Another is the consumer app's model probabilities. These surfaces are handled as follows:
+
+- **Preview requirement (check 8).** The check covers the Stage 2 ledger (`ledger_events`) and `paper_sim_orders`.
+- **Legacy surfaces.** They are inventoried separately: what they write, which signal they use, whether they are reachable, and how many rows production holds.
+- **Not decided by the agent.** Each is reported as a finding for the owner, who decides whether it is in the gate's scope. The agent counts none of them in or out on its own.
+
 ### Part 3 — End-to-end workflow test
 
 **The prompt.** The vision document's Sunday Investment Desk example: "Analyze today's NFL slate. Find the three strongest opportunities, compare your probabilities against market prices, and show how each trade would affect my portfolio."
