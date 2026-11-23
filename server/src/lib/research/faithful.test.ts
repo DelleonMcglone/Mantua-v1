@@ -44,3 +44,30 @@ test("a summary sentence must cite findings that state what it says", () => {
     /probability or price/,
   );
 });
+
+test("number words and ordinals count as numbers (first production run, finding 14)", () => {
+  const ex = ["Fernando Mendoza settling in as Raiders' starting QB", "ESPN"];
+  assert.match(
+    claimProblems("ESPN reports Fernando Mendoza made his second start.", ex).join(),
+    /number second/,
+  );
+  assert.match(claimProblems("Fernando Mendoza will miss three weeks.", ex).join(), /number three/);
+  assert.deepEqual(
+    claimProblems("ESPN reports Fernando Mendoza is settling in as starting QB.", ex),
+    [],
+  );
+});
+
+test("a status word is checked as a status, never reported as a name", () => {
+  const p = claimProblems("ESPN lists A.J. Brown as Doubtful.", [
+    "A.J. Brown (WR) has a hamstring injury.",
+    "ESPN",
+  ]);
+  assert.ok(p.includes('status "doubtful"'));
+  assert.ok(!p.some((x) => x.startsWith("name") && /Doubtful/.test(x)), p.join());
+  const ir = claimProblems("ESPN lists Romeo Doubs on Injured Reserve.", [
+    "Romeo Doubs (WR) status: Injured Reserve.",
+    "ESPN",
+  ]);
+  assert.deepEqual(ir, []);
+});

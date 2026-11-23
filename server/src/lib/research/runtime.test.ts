@@ -30,7 +30,7 @@ test("a scripted run reads a source, returns findings, and records model and pro
   const run = await runFindingsAgent(SCOPE, client, fakeReaders(), undefined, () => NOW);
   assert.equal(run.status, "ok");
   assert.equal(run.model, "claude-opus-5-5");
-  assert.equal(run.promptVersion, "research-findings/1");
+  assert.equal(run.promptVersion, "research-findings/2");
   assert.equal(run.usage.toolCalls, 1);
   assert.ok(
     [...run.retrieved.values()].every(

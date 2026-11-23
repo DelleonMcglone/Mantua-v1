@@ -109,7 +109,7 @@ void describe(
       assert.deepEqual(r.actions.map((a) => a.rule).sort(), ["R-1", "R-2", "R-3"]);
       const runs = await db.select().from(schema.researchRuns);
       assert.equal(runs[0]?.model, "claude-opus-5-5");
-      assert.equal(runs[0]?.promptVersion, "research-findings/1");
+      assert.equal(runs[0]?.promptVersion, "research-findings/2");
       const recs = await db.select().from(schema.researchRecords);
       assert.ok(recs.length > 0 && recs.every((x) => x.excerpt.split(/\s+/).length <= 20));
     });
