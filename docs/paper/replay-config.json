@@ -1,0 +1,14 @@
+{
+  "about": "Task 027 — the historical replay's saved configuration: the seeded set of paper orders the optimism check replays against recorded books. Buys only (a sell needs a holding). Replays use their own paper account, labelled replay, inside a transaction that is always rolled back.",
+  "version": 1,
+  "seed": 20261127,
+  "lookbackDays": 7,
+  "orders": 120,
+  "maxContracts": 40,
+  "minBooks": 5,
+  "sizes": [10, 100, 1000],
+  "kinds": ["market", "limit_cross", "resting_at_bid", "resting_below_bid"],
+  "restingHoldMs": 7200000,
+  "startingCapital": "100000",
+  "strategy": "optimism check"
+}

@@ -1,0 +1,35 @@
+{
+  "about": "Task 027 — the paper engine's simulation settings, as versioned data. Never edited in place: a change is a new version. A version may only make fills worse (more conservative) unless it carries the owner's confirmation and a note; the reader refuses it otherwise. Every simulated fill records the version it used.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-11-23T00:00:00Z",
+      "recordedAt": "2026-11-23T00:00:00Z",
+      "setBy": "agent",
+      "ownerConfirmed": false,
+      "note": "Initial settings, chosen to err towards worse fills.",
+      "settings": {
+        "latencyMs": 2000,
+        "atLimitFillShare": 0.1,
+        "clearPastTicks": 1,
+        "impactWindowMs": 300000,
+        "staleWaitMs": 60000,
+        "unknownTradeSize": "no_fill",
+        "optimismHorizonMs": 60000,
+        "optimismThresholdPerContract": 0.005,
+        "optimismMinFills": 30
+      },
+      "why": {
+        "latencyMs": "From the decision to the order reaching the venue's book: the book used is the one stored at placement + 2 s, never the one seen at placement.",
+        "atLimitFillShare": "A trade exactly at a resting order's price fills only 10% of its size: the order is assumed to be behind most of the queue at that price.",
+        "clearPastTicks": "A resting order fills from the book only when the other side has moved at least one tick through its price; a touch never fills.",
+        "impactWindowMs": "A paper fill removes the depth it took (or the trade volume it claimed) from later paper orders on the same contract for 5 minutes, across every paper account: the longest gap between stored full books.",
+        "staleWaitMs": "An order that meets a stale book waits for a current one for up to 60 s, then is cancelled. It never fills against stale data.",
+        "unknownTradeSize": "A trade printed without a size fills no resting order.",
+        "optimismHorizonMs": "The optimism check compares each replayed fill with what the book and trades showed up to 60 s after it.",
+        "optimismThresholdPerContract": "Mean paper advantage over the later evidence that flags the settings as optimistic: half a cent a contract, Task 016's alert level.",
+        "optimismMinFills": "Fills needed before the optimism verdict is given (Task 016's minimum)."
+      }
+    }
+  ]
+}

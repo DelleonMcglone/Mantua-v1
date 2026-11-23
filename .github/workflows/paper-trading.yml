@@ -1,0 +1,100 @@
+name: paper-trading
+
+# Task 027 — live paper trading. Every 15 minutes the paper engine fills
+# the owner's working paper orders against the order books Mantua stored
+# since its last run (latency, book walking, resting-order rules, own
+# impact, simulated fees, stale-data waits), writes the fills, fees and
+# settlements to the ledger as paper events, and writes the report
+# (labelled SIMULATED, with the simulation settings version).
+#
+# The owner's switch: only when the repo variable PAPER_TRADING is 1 does
+# a run fill orders and write (it needs the PORTFOLIO_DATA_KEY secret).
+# Otherwise scheduled runs do nothing and a dispatched run writes the
+# report over a read-only connection. Live fills are read for the
+# paper-vs-live gap only when dispatched with live=true while the switch
+# is on (the read is audited).
+#
+# There is no path to a venue's trading endpoints: paper orders are
+# filled only against stored data, and no money moves.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also read live fills for the paper-vs-live gap (only with PAPER_TRADING = 1)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-trading
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SWITCH: ${{ vars.PAPER_TRADING }}
+      PRIVY_APP_ID: not-used-by-paper-trading
+      PRIVY_APP_SECRET: not-used-by-paper-trading
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        env:
+          EVENT: ${{ github.event_name }}
+          LIVE: ${{ inputs.live }}
+        run: |
+          if [ "$SWITCH" = "1" ]; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            if [ "$LIVE" = "true" ]; then echo "live=1" >> "$GITHUB_OUTPUT"; else echo "live=0" >> "$GITHUB_OUTPUT"; fi
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "::notice::PAPER_TRADING is not 1: no order is filled and nothing is written; the report is read-only."
+            echo "run=0" >> "$GITHUB_OUTPUT"
+            echo "live=0" >> "$GITHUB_OUTPUT"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.go == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.go == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.go == 'true'
+        name: Connection (read-only unless the switch is on)
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+          RUN: ${{ steps.gate.outputs.run }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$RUN" = "1" ]; then
+            echo "DATABASE_URL=$RAW_URL" >> "$GITHUB_ENV"
+          else
+            ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+            echo "::add-mask::$ro"
+            echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          fi
+      - if: steps.gate.outputs.go == 'true'
+        name: Paper engine and report
+        env:
+          PORTFOLIO_DATA_KEY: ${{ secrets.PORTFOLIO_DATA_KEY }}
+        run: npm run paper:trading -w @mantua/server -- out=../paper-report run=${{ steps.gate.outputs.run }} live=${{ steps.gate.outputs.live }}
+      - if: always() && steps.gate.outputs.go == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-report-${{ github.run_id }}
+          path: paper-report
+          retention-days: 90

@@ -34,3 +34,4 @@ export * from "./portfolio-ledger.ts";
 export * from "./pnl-records.ts";
 export * from "./exposure-snapshots.ts";
 export * from "./risk-status-snapshots.ts";
+export * from "./paper-trading.ts";

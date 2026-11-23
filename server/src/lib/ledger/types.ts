@@ -57,8 +57,15 @@ export interface NewEvent {
   estimated: boolean;
   /** Required for a manual adjustment and for a reversal. */
   note: string | null;
-  /** The Task 020 call and Task 021 thesis version in force at the trade, where one exists. */
-  links: { callId?: number; thesisId?: number } | null;
+  /**
+   * The Task 020 call and Task 021 thesis version in force at the trade, where one exists;
+   * for a paper event, the paper order, the mode and the simulation settings version (Task 027).
+   */
+  links: {
+    callId?: number;
+    thesisId?: number;
+    paper?: { orderId: string; mode: string; settingsVersion: number; rule?: string };
+  } | null;
 }
 /** An event as stored: with its ledger id and the time it was recorded. */
 export interface LedgerEvent extends NewEvent {
