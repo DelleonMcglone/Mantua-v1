@@ -3533,6 +3533,75 @@ Evaluation (`eval.ts`, script `research-eval.ts`, workflow
 stored, a 30-finding hand-check sheet across types, and timeliness of
 quarterback "out" events against the official report's release time.
 
+## Event monitoring (task 031)
+
+The event monitor (`server/src/lib/events/`, script `events-run.ts`,
+workflow `event-monitoring.yml` behind the owner's `EVENT_MONITORING`
+switch, every ten minutes) turns three streams into events, routes them
+and alerts on them. Thresholds are versioned data
+(`docs/events/monitor-settings.json`). Events never change a model input
+and never place or cancel an order; a test proves no events module can
+reach order, ledger-ingest or model code.
+
+**Detectors** (`detect-*.ts`, run together by the pure `engine.ts` tick,
+the same code live and in replay):
+
+| Stream      | Source                                                                                           | Signal                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| News        | Task 030 finding versions recorded in the window (`versionsRecordedBetween`)                     | medium or high importance; retractions too                                                                    |
+| Status      | Task 004 report rows at filing time or the report rule; the `injuries` feed (reported, resolved) | a player's status class changing for a game                                                                   |
+| Market      | Task 012 top of book, trades and venue incidents for mapped winner contracts                     | price jump, spread widening, depth drop, volume spike; an incident within five minutes makes it a venue issue |
+| Unexplained | market price signals                                                                             | a move with no news or status on the game from two hours before to 15 minutes after                           |
+
+**Merge** (`merge.ts`): one event per player, games and status (12 hours)
+or per contract and kind (30 minutes), linking every source; a later
+signal makes the logged event's next version.
+
+**Severity** (`severity.ts`, rules S-1 to S-7) and **reaction** (the
+home-win price change since publication).
+
+**Routing** (`route.ts`, rules R-1 to R-6; `apply.ts` carries them out):
+invalidate every open Task 028 preview on the game
+(`preview_event_invalidations`, read by `preview/current-read.ts`, so the
+preview's validity lists the event); re-assess open Task 020 calls and
+re-evaluate waits now (recorded only under `TRADE_CALLS_RECORDING`);
+check draft and active Task 021 theses against their monitoring checklist
+(`thesis-check.ts`; invalidated under `THESIS_RECORDING` when the call is
+now Pass); flag position games with their Task 024 exposure; set the game's
+Task 009 information-timing flag (`event_timing_flags`) for price and
+unexplained moves.
+
+**Alerts** (`alerts.ts`, `alert-run.ts`, `deliver.ts`): low events are
+logged only; one alert per game per run; once per event; bundling,
+quiet hours and an hourly limit from versioned per-user settings
+(`event_alert_settings`); high priority never held. In-app always (the
+operator's `/ops/events` page; users' `GET /api/alerts`), phone push
+through the web-push dispatch, email recorded as unavailable (no
+provider).
+
+**Latency** (`latency.ts`): per run, publication to detection by stream
+and detection to alert against the targets; a run over target, an
+unreadable stream or no run for 30 minutes raises a high operator alert,
+at most once an hour.
+
+**Event log** (migration 0055, all insert-only): `monitor_runs`,
+`monitor_events` (by event id and version), `monitor_actions` (with
+outcomes), `monitor_alerts`, `monitor_alert_deliveries`,
+`event_alert_settings`, `preview_event_invalidations`,
+`event_timing_flags`.
+
+**Replay** (`replay.ts`, `replay-score.ts`, script `events-replay.ts`,
+workflow `events-replay.yml`, read-only): the tick over past weeks on the
+official report and the recorded consensus; recall on quarterbacks ruled
+out, the false alert rate and latency.
+
+| API                          | Auth           | Returns                                                      |
+| ---------------------------- | -------------- | ------------------------------------------------------------ |
+| `GET /api/ops/events?hours=` | operator key   | recent events with their actions, operator alerts, last runs |
+| `GET /api/alerts`            | signed-in user | the user's alerts, last 7 days                               |
+| `GET /api/alerts/settings`   | signed-in user | settings and version                                         |
+| `PUT /api/alerts/settings`   | signed-in user | saves a new version                                          |
+
 ## Uncertainty (task 015)
 
 One module, `server/src/lib/uncertainty/`, measures every source of
