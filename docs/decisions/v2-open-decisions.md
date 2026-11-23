@@ -2891,3 +2891,23 @@ address-only design in the venue document (public Data API and the
 on-chain collateral balance, no API key) is the starting point if the
 owner reopens this, and would need its own approval. Kalshi and
 Polymarket US stay closed under D-164.
+
+## D-168 — Task 030: the research agents' approved sources; ESPN's site API approved for production use (owner, 2026-11-23)
+
+**Context.** Task 030 requires owner approval of every source the
+research agents read. `docs/sources/research-sources.md` compared nine
+candidates and proposed Sportradar NFL, nflverse injury reports and the X
+API (allowlisted accounts), and left out the ESPN site API because it has
+no contract (D-102 keeps it as a prototyping-only fallback).
+
+**Decision (owner: "Approve 1–2 only", then "ESPN's site API, dont limit
+to prototyping").** The approved list, version 1, is Sportradar NFL
+(official tier), nflverse injury reports and weekly rosters (official),
+and the ESPN site API (established outlet), for production use. The X
+API is not approved.
+
+**Consequence.** `server/src/lib/research/approved.ts` lists exactly
+these three and refuses any other host. Because ESPN has no contract,
+Mantua stores and shows only headlines, excerpts of at most 20 words and
+links. D-102's provider selection for game data (Sportradar primary when
+configured) is unchanged by this decision.

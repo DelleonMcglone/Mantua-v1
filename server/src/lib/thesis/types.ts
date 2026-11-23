@@ -7,6 +7,7 @@
  */
 
 import type { Assessment, Call, Facts } from "../trade-quality/types.ts";
+import type { EvidenceFinding, ExternalEvidence } from "./build-external.ts";
 
 /** One factor of Task 009's gap attribution, in log-odds as that task reports it. */
 export interface FactorPart {
@@ -64,6 +65,8 @@ export interface ThesisInput {
   assessment: Assessment;
   facts: Facts;
   detail: Detail;
+  /** Task 030 research findings on the game; none when omitted. */
+  findings?: EvidenceFinding[];
 }
 
 export const SECTION_IDS = [
@@ -136,6 +139,8 @@ export interface Thesis {
   monitoring: Watch[];
   words: number;
   checks: Checks;
+  /** Task 030: findings with attribution, apart from Mantua's numbers. */
+  externalEvidence: ExternalEvidence;
   sources: Record<string, string | number | null>;
   note: string;
 }

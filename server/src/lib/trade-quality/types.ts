@@ -70,6 +70,7 @@ export interface Facts {
   pending: { what: string; at: number; wouldFlip: boolean }[];
   /** Mantua's payout probability and the venue's mid, for the gap check. */
   gap: { payoutProbability: number | null; marketMid: number | null };
+  research?: { unreflected: { key: string; claim: string }[] }; // Task 030 rule R-2
   /** The fill price the size was evaluated at: for the invalidation condition and the track record. */
   price: {
     average: number | null;

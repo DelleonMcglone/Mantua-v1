@@ -1,0 +1,77 @@
+name: research-agents
+
+# Task 030 — research agents: the agent reads the approved sources (ESPN,
+# Sportradar, the official injury report via nflverse) for the games in
+# the next week and records findings, conflicts, cited summaries and the
+# decision-rule actions in the insert-only research tables (migration
+# 0054). Findings never change a model input or a probability, and
+# nothing here places or prepares an order.
+#
+# The owner's switch: only when the repo variable RESEARCH_AGENTS is 1
+# does anything run, scheduled or dispatched. It needs the repo secret
+# ANTHROPIC_API_KEY (the owner adds it); SPORTRADAR_API_KEY is optional
+# (without it the agent is told those feeds are unavailable), and the
+# repo variable SPORTRADAR_ENV says trial or production.
+#
+# Every two hours: each run is bounded by the runtime budget (24 tool
+# calls, 400,000 tokens, 5 minutes); GitHub may delay scheduled runs.
+on:
+  schedule:
+    - cron: "15 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      game:
+        description: "One canonical game id (blank for the slate)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: research-agents
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SWITCH: ${{ vars.RESEARCH_AGENTS }}
+      PRIVY_APP_ID: not-used-by-research
+      PRIVY_APP_SECRET: not-used-by-research
+      DATABASE_QUERY_TIMEOUT_MS: "120000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$SWITCH" = "1" ]; then echo "run=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::RESEARCH_AGENTS is not 1: research agents do not run."; echo "run=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Research run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SPORTRADAR_API_KEY: ${{ secrets.SPORTRADAR_API_KEY }}
+          SPORTRADAR_ENV: ${{ vars.SPORTRADAR_ENV }}
+          GAME: ${{ inputs.game }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "::error::Repo secret ANTHROPIC_API_KEY is not set."; exit 1; fi
+          npm run research:run -w @mantua/server -- out=../research-run game="$GAME"
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-run-${{ github.run_id }}
+          path: research-run
+          retention-days: 90

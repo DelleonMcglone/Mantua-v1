@@ -37,6 +37,8 @@
     "sizing:report": "tsx --env-file-if-exists=.env src/scripts/sizing-report.ts",
     "theses": "tsx --env-file-if-exists=.env src/scripts/theses.ts",
     "trade:calls": "tsx --env-file-if-exists=.env src/scripts/trade-calls.ts",
+    "research:run": "tsx --env-file-if-exists=.env src/scripts/research-run.ts",
+    "research:eval": "tsx --env-file-if-exists=.env src/scripts/research-eval.ts",
     "odds:backfill": "tsx --env-file-if-exists=.env src/scripts/odds-backfill.ts",
     "odds:incremental": "tsx --env-file-if-exists=.env src/scripts/odds-incremental.ts",
     "odds:report": "tsx --env-file-if-exists=.env src/scripts/odds-report.ts",

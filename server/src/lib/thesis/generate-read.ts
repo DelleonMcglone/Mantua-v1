@@ -17,11 +17,30 @@ import type { DB } from "../../db/client.ts";
 import { costModelFromDb } from "../costs/store.ts";
 import { slateScope } from "../ev/slate.ts";
 import { assessDetailed, type AssessOpts } from "../trade-quality/assess-read.ts";
+import { latestFindings, type Stored } from "../research/store-read.ts";
+import type { EvidenceFinding } from "./build-external.ts";
 import { detailOf } from "./detail-read.ts";
 import { generateThesis } from "./generate.ts";
 import { moveTo, recordThesis, stateOf } from "./record.ts";
 import type { Thesis, ThesisInput } from "./types.ts";
 import { keyOf } from "./version.ts";
+
+/** A stored research finding (Task 030) as the thesis shows it. */
+const evidenceOf = (f: Stored): EvidenceFinding => ({
+  key: f.key,
+  version: f.version,
+  status: f.status,
+  claim: f.claim,
+  publishedMs: f.publishedMs,
+  importance: f.importance,
+  inMantua: `${f.inMantua.reflected}: ${f.inMantua.detail}`,
+  sources: f.sources.map((s) => ({
+    outlet: s.outlet,
+    tier: s.tier,
+    url: s.url,
+    publishedMs: s.publishedMs,
+  })),
+});
 
 /**
  * @param db the Drizzle client
@@ -39,7 +58,13 @@ export async function generateThesisAt(
 ) {
   const d = await assessDetailed(db, contractId, side, asOf, opts);
   if (!d) return null;
-  const input: ThesisInput = { assessment: d.assessment, facts: d.facts, detail: detailOf(d) };
+  const findings = (await latestFindings(db, [d.assessment.gameId], asOf)).map(evidenceOf);
+  const input: ThesisInput = {
+    assessment: d.assessment,
+    facts: d.facts,
+    detail: detailOf(d),
+    findings,
+  };
   return { input, generated: generateThesis(input), key: keyOf(input) };
 }
 

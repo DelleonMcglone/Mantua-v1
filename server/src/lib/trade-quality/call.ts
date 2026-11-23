@@ -73,6 +73,8 @@ export function assess(f: Facts, rules: RulesVersion): Assessment {
         `the gap to the market: ${(gap * 100).toFixed(1)} points, above the ${(t.maxGapToMarket * 100).toFixed(0)}-point threshold`,
       );
     const info = flippingInfo(f);
+    for (const r of f.research?.unreflected ?? [])
+      toCheck.push(`important news not yet in Mantua's inputs: ${r.claim} (finding ${r.key})`);
     if (f.robustness.label === "fragile" && !info)
       toCheck.push(`the trade's robustness (${f.robustness.why})`);
     const otherWarnings = items.filter(

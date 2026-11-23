@@ -1,0 +1,51 @@
+name: research-eval
+
+# Task 030 — the research evaluation, read-only: faithfulness re-checked
+# on every stored finding and summary, the 30-finding hand-check sheet,
+# and timeliness of quarterback "out" events against the official
+# report. Runs on a read-only connection (default_transaction_read_only)
+# and writes nothing; the report is uploaded as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season"
+        required: false
+        default: "2026"
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PRIVY_APP_ID: not-used-by-research
+      PRIVY_APP_SECRET: not-used-by-research
+      DATABASE_QUERY_TIMEOUT_MS: "120000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Evaluate
+        run: npm run research:eval -w @mantua/server -- out=../research-eval season=${{ inputs.season }}
+      - if: always()
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: research-eval-${{ github.run_id }}
+          path: research-eval
+          retention-days: 365

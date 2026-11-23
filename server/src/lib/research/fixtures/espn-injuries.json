@@ -1,0 +1,781 @@
+{
+  "timestamp": "2026-11-23T17:23:50Z",
+  "injuries": [
+    {
+      "id": "22",
+      "displayName": "Arizona Cardinals",
+      "injuries": [
+        {
+          "id": "-2082945",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:17Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Ankle",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Jon Gaines II",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4367199/jon-gaines-ii"
+              }
+            ],
+            "position": {
+              "abbreviation": "G"
+            },
+            "team": {
+              "abbreviation": "ARI"
+            }
+          }
+        },
+        {
+          "id": "-2082944",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:17Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Back",
+            "location": "Torso",
+            "detail": "Spasms",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Carson Beck",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4430841/carson-beck"
+              }
+            ],
+            "position": {
+              "abbreviation": "QB"
+            },
+            "team": {
+              "abbreviation": "ARI"
+            }
+          }
+        },
+        {
+          "id": "649128",
+          "shortComment": "Simon (calf) is questionable to return to Sunday's game against the Chiefs.",
+          "status": "Questionable",
+          "date": "2026-11-22T20:06Z",
+          "type": {
+            "id": "2",
+            "name": "INJURY_STATUS_QUESTIONABLE",
+            "description": "questionable",
+            "abbreviation": "Q"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Calf",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Cody Simon",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4429071/cody-simon"
+              }
+            ],
+            "position": {
+              "abbreviation": "LB"
+            },
+            "team": {
+              "abbreviation": "ARI"
+            }
+          }
+        },
+        {
+          "id": "648938",
+          "shortComment": "Carter (knee) has been ruled out for Sunday's game against the Chiefs, Zach Gershman of the Cardinals' official site reports.",
+          "status": "Injured Reserve",
+          "date": "2026-11-21T01:35Z",
+          "type": {
+            "id": "5",
+            "name": "INJURY_STATUS_IR",
+            "description": "Injured Reserve",
+            "abbreviation": "IR"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "IR-R",
+              "abbreviation": "IR-R"
+            },
+            "type": "Knee",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Zachary Carter",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4240619/zachary-carter"
+              }
+            ],
+            "position": {
+              "abbreviation": "DT"
+            },
+            "team": {
+              "abbreviation": "ARI"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "1",
+      "displayName": "Atlanta Falcons",
+      "injuries": [
+        {
+          "id": "-2080077",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-17T12:21Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Forearm",
+            "location": "Arm",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Divine Deablo",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4037626/divine-deablo"
+              }
+            ],
+            "position": {
+              "abbreviation": "LB"
+            },
+            "team": {
+              "abbreviation": "ATL"
+            }
+          }
+        },
+        {
+          "id": "-2080071",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-17T12:20Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Hamstring",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Zachariah Branch",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4870612/zachariah-branch"
+              }
+            ],
+            "position": {
+              "abbreviation": "WR"
+            },
+            "team": {
+              "abbreviation": "ATL"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "33",
+      "displayName": "Baltimore Ravens",
+      "injuries": [
+        {
+          "id": "-2082955",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:19Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Personal",
+            "location": "Other",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Marlon Humphrey",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/3126356/marlon-humphrey"
+              }
+            ],
+            "position": {
+              "abbreviation": "CB"
+            },
+            "team": {
+              "abbreviation": "BAL"
+            }
+          }
+        },
+        {
+          "id": "-2082956",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:19Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Hamstring",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Nnamdi Madubuike",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4035245/nnamdi-madubuike"
+              }
+            ],
+            "position": {
+              "abbreviation": "DT"
+            },
+            "team": {
+              "abbreviation": "BAL"
+            }
+          }
+        },
+        {
+          "id": "-2082954",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:19Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Knee",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Left",
+            "returnDate": "2026-11-29"
+          },
+          "athlete": {
+            "displayName": "Jaylinn Hawkins",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/3858276/jaylinn-hawkins"
+              }
+            ],
+            "position": {
+              "abbreviation": "S"
+            },
+            "team": {
+              "abbreviation": "BAL"
+            }
+          }
+        },
+        {
+          "id": "648455",
+          "shortComment": "The Ravens believe \"there's a chance\" that Jackson (thumb) could return for their Week 16 matchup with the Browns, assuming all goes well in his recovery from right thumb surgery, Dan Graziano of ESPN.com reports.",
+          "status": "Injured Reserve",
+          "date": "2026-11-18T15:52Z",
+          "type": {
+            "id": "5",
+            "name": "INJURY_STATUS_IR",
+            "description": "Injured Reserve",
+            "abbreviation": "IR"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "IR",
+              "abbreviation": "IR"
+            },
+            "type": "Thumb",
+            "location": "Arm",
+            "detail": "Surgery",
+            "side": "Right",
+            "returnDate": "2026-12-27"
+          },
+          "athlete": {
+            "displayName": "Lamar Jackson",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/3916387/lamar-jackson"
+              }
+            ],
+            "position": {
+              "abbreviation": "QB"
+            },
+            "team": {
+              "abbreviation": "BAL"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "displayName": "Buffalo Bills",
+      "injuries": [
+        {
+          "id": "-2082968",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:20Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Calf",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-26"
+          },
+          "athlete": {
+            "displayName": "Dorian Williams",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4568624/dorian-williams"
+              }
+            ],
+            "position": {
+              "abbreviation": "LB"
+            },
+            "team": {
+              "abbreviation": "BUF"
+            }
+          }
+        },
+        {
+          "id": "-2082964",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:20Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Groin",
+            "location": "Groin",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-26"
+          },
+          "athlete": {
+            "displayName": "Christian Benford",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4379778/christian-benford"
+              }
+            ],
+            "position": {
+              "abbreviation": "CB"
+            },
+            "team": {
+              "abbreviation": "BUF"
+            }
+          }
+        },
+        {
+          "id": "649079",
+          "shortComment": "Sanders (shoulder) is inactive for Sunday's game against Miami.",
+          "status": "Out",
+          "date": "2026-11-22T17:08Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Shoulder",
+            "location": "Arm",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-26"
+          },
+          "athlete": {
+            "displayName": "T.J. Sanders",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4684527/tj-sanders"
+              }
+            ],
+            "position": {
+              "abbreviation": "DT"
+            },
+            "team": {
+              "abbreviation": "BUF"
+            }
+          }
+        },
+        {
+          "id": "649045",
+          "shortComment": "Kincaid (thumb/ankle) is inactive for Sunday's game against the Dolphins, Cameron Wolfe of NFL Network reports.",
+          "status": "Out",
+          "date": "2026-11-22T16:34Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Thumb",
+            "location": "Arm",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-26"
+          },
+          "athlete": {
+            "displayName": "Dalton Kincaid",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4385690/dalton-kincaid"
+              }
+            ],
+            "position": {
+              "abbreviation": "TE"
+            },
+            "team": {
+              "abbreviation": "BUF"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "29",
+      "displayName": "Carolina Panthers",
+      "injuries": [
+        {
+          "id": "-2082983",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:21Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Foot",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-30"
+          },
+          "athlete": {
+            "displayName": "Bobby Okereke",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/3117253/bobby-okereke"
+              }
+            ],
+            "position": {
+              "abbreviation": "LB"
+            },
+            "team": {
+              "abbreviation": "CAR"
+            }
+          }
+        },
+        {
+          "id": "649160",
+          "shortComment": "Coker entered the league's concussion protocol following Sunday's 35-33 win over the Ravens, Sheena Quick of Fox Sports Radio 1340 reports.",
+          "status": "Questionable",
+          "date": "2026-11-22T21:49Z",
+          "type": {
+            "id": "2",
+            "name": "INJURY_STATUS_QUESTIONABLE",
+            "description": "questionable",
+            "abbreviation": "Q"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Concussion",
+            "location": "Head",
+            "detail": "Concussion",
+            "side": "Not Specified",
+            "returnDate": "2026-11-30"
+          },
+          "athlete": {
+            "displayName": "Jalen Coker",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4695883/jalen-coker"
+              }
+            ],
+            "position": {
+              "abbreviation": "WR"
+            },
+            "team": {
+              "abbreviation": "CAR"
+            }
+          }
+        },
+        {
+          "id": "649024",
+          "shortComment": "Christensen (hamstring) has been downgraded to out for Sunday's game against the Ravens.",
+          "status": "Injured Reserve",
+          "date": "2026-11-22T00:59Z",
+          "type": {
+            "id": "5",
+            "name": "INJURY_STATUS_IR",
+            "description": "Injured Reserve",
+            "abbreviation": "IR"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "IR-R",
+              "abbreviation": "IR-R"
+            },
+            "type": "Hamstring",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-30"
+          },
+          "athlete": {
+            "displayName": "Brady Christensen",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4256062/brady-christensen"
+              }
+            ],
+            "position": {
+              "abbreviation": "G"
+            },
+            "team": {
+              "abbreviation": "CAR"
+            }
+          }
+        },
+        {
+          "id": "649022",
+          "shortComment": "The Panthers placed Simmons (knee) on injured reserve Saturday.",
+          "status": "Injured Reserve",
+          "date": "2026-11-22T00:57Z",
+          "type": {
+            "id": "5",
+            "name": "INJURY_STATUS_IR",
+            "description": "Injured Reserve",
+            "abbreviation": "IR"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "IR",
+              "abbreviation": "IR"
+            },
+            "type": "Knee",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-12-20"
+          },
+          "athlete": {
+            "displayName": "Isaiah Simmons",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4035462/isaiah-simmons"
+              }
+            ],
+            "position": {
+              "abbreviation": "S"
+            },
+            "team": {
+              "abbreviation": "CAR"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "displayName": "Chicago Bears",
+      "injuries": [
+        {
+          "id": "-2082982",
+          "shortComment": "out",
+          "status": "Out",
+          "date": "2026-11-23T15:21Z",
+          "type": {
+            "id": "4",
+            "name": "INJURY_STATUS_OUT",
+            "description": "out",
+            "abbreviation": "O"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Shoulder",
+            "location": "Arm",
+            "detail": "Not Specified",
+            "side": "Left",
+            "returnDate": "2026-11-26"
+          },
+          "athlete": {
+            "displayName": "Kyler Gordon",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4361093/kyler-gordon"
+              }
+            ],
+            "position": {
+              "abbreviation": "CB"
+            },
+            "team": {
+              "abbreviation": "CHI"
+            }
+          }
+        },
+        {
+          "id": "649123",
+          "shortComment": "Johnson (ankle) has been ruled out for the rest of Sunday's game against the Saints, Courtney Cronin of ESPN.com reports.",
+          "status": "Questionable",
+          "date": "2026-11-22T19:58Z",
+          "type": {
+            "id": "2",
+            "name": "INJURY_STATUS_QUESTIONABLE",
+            "description": "questionable",
+            "abbreviation": "Q"
+          },
+          "details": {
+            "fantasyStatus": {
+              "description": "QUESTIONABLE",
+              "abbreviation": "QUESTIONABLE"
+            },
+            "type": "Ankle",
+            "location": "Leg",
+            "detail": "Not Specified",
+            "side": "Not Specified",
+            "returnDate": "2026-11-26"
+          },
+          "athlete": {
+            "displayName": "Roschon Johnson",
+            "links": [
+              {
+                "href": "https://www.espn.com/nfl/player/_/id/4426386/roschon-johnson"
+              }
+            ],
+            "position": {
+              "abbreviation": "RB"
+            },
+            "team": {
+              "abbreviation": "CHI"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
