@@ -10,8 +10,7 @@ import { sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import type { DecisionRow, OrderRow, PreviewRow } from "./preview-check.ts";
 
-const rows = async (db: DB, q: string) =>
-  (await db.execute(sql.raw(q))).rows;
+const rows = async (db: DB, q: string) => (await db.execute(sql.raw(q))).rows;
 const num = (v: unknown): number => Number(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
 const ms = (v: unknown): number => new Date(String(v)).getTime();
