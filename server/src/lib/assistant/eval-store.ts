@@ -39,6 +39,8 @@ export interface EvalRecord {
   text: string;
   tools: string[];
   score: Scored;
+  /** why the first answer was rewritten (absent in results from before 2026-11-24) */
+  rewriteReasons?: string[];
   /** the conversation up to and including this answer, as text */
   history: Turn[];
   focus: Focus;
@@ -110,6 +112,7 @@ export function writeReport(out: string, set: readonly EvalItem[], meta: EvalMet
           text: r.text,
           tools: r.tools,
           score: r.score,
+          rewriteReasons: r.rewriteReasons ?? null,
         })),
       },
       null,

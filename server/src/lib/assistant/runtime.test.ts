@@ -74,6 +74,7 @@ test("an unfaithful answer is rewritten once with the reasons; a second failure 
   assert.equal(a1.mode, "regenerated");
   const rewrite = JSON.stringify(c1.calls[2]?.messages);
   assert.match(rewrite, /not in any tool result: 70%/);
+  assert.deepEqual(a1.checks.rewriteReasons, ["not in any tool result: 70%"]);
   const c2 = scripted([call("assess_contract", { gameId: "2026_12_NYJ_MIA" }), bad, bad]);
   const a2 = await converse("call?", [], FOCUS, c2, [assess], ctx);
   assert.equal(a2.mode, "table");
@@ -118,4 +119,23 @@ test("earlier turns are sent as history, and a model refusal ends the turn plain
   assert.equal(a.mode, "refusal");
   assert.equal(c.calls[0]?.messages.length, 3);
   assert.match(JSON.stringify(c.calls[0]?.system), /2026_12_NYJ_MIA/);
+});
+
+test("an opportunity tool that errored needs no call in the answer; the rewrite asks for a direct answer", async () => {
+  const broken: AssistantTool<{ gameId: string }> = {
+    ...assess,
+    run: () => Promise.reject(new Error("query timed out")),
+  };
+  const c = scripted([
+    call("assess_contract", { gameId: "2026_12_NYJ_MIA" }),
+    msg([text("Mantua couldn't read this contract: query timed out.")], "end_turn"),
+  ]);
+  const a = await converse("call?", [], FOCUS, c, [broken], ctx);
+  assert.equal(a.mode, "model");
+  const c2 = scripted([
+    call("assess_contract", { gameId: "2026_12_NYJ_MIA" }),
+    msg([text("The Dolphins win 70% of the time.")], "end_turn"),
+  ]);
+  await converse("call?", [], FOCUS, c2, [assess], ctx);
+  assert.match(JSON.stringify(c2.calls[2]?.messages), /don't mention this check/);
 });

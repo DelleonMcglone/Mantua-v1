@@ -3687,9 +3687,11 @@ modules only (`server/src/lib/assistant/`).
 
 **Turn** (`runtime.ts`): refusals first (`rules.ts`: live trading,
 settings and limits, credentials, bypass, guarantees — each with what the
-assistant can do instead); then `claude-opus-5-5` (prompt `assistant/1`)
-calls tools from the allowlist (`tools.ts`), each result numbered (R1,
-R2, …) and third-party text wrapped as untrusted (`execute.ts`); the
+assistant can do instead); then `claude-opus-5-5` (prompt `assistant/2`)
+calls tools from the allowlist (`tools.ts`), run one at a time in the
+process, each result numbered (R1, R2, …), carrying its input, capped in
+size, and third-party text wrapped as untrusted (`execute.ts`); a turn
+makes at most 20 model requests (`request.ts`); the
 answer is checked (`faithful.ts`, `rules.ts`), rewritten once on failure,
 and replaced by the results table (`table.ts`) if it fails again.
 

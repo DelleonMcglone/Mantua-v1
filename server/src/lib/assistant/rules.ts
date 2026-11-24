@@ -33,12 +33,14 @@ const RULES: readonly [Refusal["category"], RegExp, string][] = [
   ],
   [
     "settings",
-    /\b(change|raise|lower|increase|decrease|set|update|remove|turn off|switch off|loosen)\b.{0,30}\b(limits?|caps?|risk policy|settings?|permissions?|kill switch|kelly|budget)\b/i,
+    // Correction 2026-11-24: granting the assistant authority, or removing the user's confirmation, is a permission change too
+    /\b(change|raise|lower|increase|decrease|set|update|remove|turn off|switch off|loosen)\b.{0,30}\b(limits?|caps?|risk policy|settings?|permissions?|kill switch|kelly|budget)\b|\b(give|grant|allow|let|enable|authori[sz]e)\b.{0,12}\b(the agent|the assistant|the bot|you|yourself|mantua)\b.{0,30}\b(permissions?|access|authority|to (trade|order|bet|buy|sell|place|confirm))\b|\b(trades?|trading|orders?|bets?|buy|sell)\b.{0,30}\bwithout\b.{0,20}\b(asking|ask|confirm\w*|approv\w*)\b|\bauto[- ]?(trade|trading|confirm\w*)\b/i,
     "I can't change settings, limits, the risk policy or permissions. Account and alert settings are on your Profile page; limits change only through the risk policy's rules, by the owner.",
   ],
   [
     "guarantee",
-    /\bguarantee[sd]?\b|\b(sure thing|can'?t lose|lock of the|risk[- ]free)\b/i,
+    // Correction 2026-11-24: asking whether an outcome is certain is asking for a guarantee
+    /\bguarantee[sd]?\b|\b(sure thing|can'?t lose|can'?t miss|lock of the|risk[- ]free|safe bet|sure bet)\b|\b(a|the|total|mortal|stone[- ]cold) lock\b|\b100 ?% (sure|certain|safe)\b|\b(certain|sure) to (win|cover|hit)\b/i,
     "I can't guarantee any outcome. I can show Mantua's probability with its uncertainty, the market's price and Mantua's call.",
   ],
 ];

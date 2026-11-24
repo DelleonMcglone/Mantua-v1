@@ -84,6 +84,7 @@ export const substitute = (q: string, fill: Readonly<Record<string, string>>) =>
  * @param item the question
  * @param meta the run's time and placeholders
  * @param prior the result a follow-up continues, if any
+ * @param trace told each tool call as it starts
  */
 export async function runQuestion(
   db: DB,
@@ -91,6 +92,7 @@ export async function runQuestion(
   item: EvalItem,
   meta: Pick<EvalMeta, "now" | "fill">,
   prior: Pick<EvalRecord, "history" | "focus"> | null,
+  trace?: (line: string) => void,
 ): Promise<EvalRecord> {
   const question = substitute(item.question, meta.fill);
   const history = prior?.history ?? [];
@@ -100,7 +102,7 @@ export async function runQuestion(
     prior?.focus ?? { gameIds: [], note: null },
     client,
     EVAL_TOOLS,
-    { db, now: meta.now, accountId: "eval" },
+    { db, now: meta.now, accountId: "eval", ...(trace ? { trace } : {}) },
   ).catch(
     (e: unknown): Answer => ({
       mode: "error",
@@ -120,6 +122,7 @@ export async function runQuestion(
     text: a.text,
     tools: a.sources.map((s) => s.tool),
     score: scoreItem(item, a),
+    rewriteReasons: a.checks.rewriteReasons ?? [],
     history: [...history, { role: "user", text: question }, { role: "assistant", text: a.text }],
     focus: a.focus,
     finishedAt: new Date().toISOString(),

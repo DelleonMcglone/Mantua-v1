@@ -34,7 +34,9 @@ async function main(): Promise<void> {
   const a = new Anthropic({ apiKey: key });
   writeRecord(
     out,
-    await runQuestion(db, { create: (p) => a.messages.create(p) }, item, meta, prior),
+    await runQuestion(db, { create: (p) => a.messages.create(p) }, item, meta, prior, (line) => {
+      console.error(`[${id}] ${line.slice(0, 300)}`);
+    }),
   );
 }
 
