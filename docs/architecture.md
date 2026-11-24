@@ -2403,6 +2403,10 @@ a recommendation.
 `sizing:report` and the read-only `sizing-report` workflow run it. First
 run: `docs/benchmarks/sizing-018-2026-11-22/`.
 
+A settled position's P&L is `settlePnl`: `settlePerContract` (the payout
+less the net effective price; a void keeps the fees) times the contracts,
+rounded to the cent. Tasks 019 and 026 settle with the same two functions.
+
 ## Scenario analysis (task 019)
 
 What happens to a trade if something specific turns out a certain way.
@@ -3202,7 +3206,11 @@ probability is the mid, at the sizes the believed edge gives); high costs
 (twice the costs). Each is run at Kelly fractions 0.1, 0.25 and 0.5.
 Reported: the probability of reaching 10%, 20% and 30%, the expected
 maximum drawdown and the probability of falling below the floor. The
-assumptions are in `docs/risk/forward-config.json`.
+assumptions are in `docs/risk/forward-config.json`. The simulation sizes
+with Task 018's `kellyStake` (`sizing/kelly.ts`) and settles each
+contract with `settlePerContract` (`sizing/backtest.ts`, the rule inside
+`settlePnl`, unrounded); it holds no Kelly or payoff formula of its own
+(Stage 2 gate fix F3-1, 2026-11-23).
 
 ### The risk policy (`policy.ts`, `changes.ts`)
 
