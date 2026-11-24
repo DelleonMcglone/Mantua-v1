@@ -83,3 +83,22 @@ prices, sizes or writes to a live store.
     is eligible;
   - the slippage and spread scenarios need stored history and are skipped
     where it is missing.
+
+## Correction (2026-11-23): slate P&L settled by each contract's payout probability
+
+The Stage 2 gate (Task 029, finding F4-1) found that the slate P&L
+compared a raw consensus P(home) with what each position cost: positions
+were settled as paying $1 when their team won, with the game's raw
+P(home), and ties were left out.
+
+Each position now pays what its own contract pays in each outcome of its
+game, by Task 013's `payout_probability` for that contract (its side and
+its tie, overtime and void rules). A game's outcomes lie on one line; a
+home and an away contract share its tie band, so both sides of one game
+stay consistent, and a contract whose regulation tie loses loses with
+both. A void keeps only what is not refunded. The enumeration is still
+exact (outcomes with the same P&L are merged game by game). A position
+with no spec in force is valued at its price and listed. The size of the
+change is at most about 0.17 points of probability per position for an
+overtime-included contract whose tie pays half, and about 3 points for
+one that excludes overtime and loses a regulation tie.

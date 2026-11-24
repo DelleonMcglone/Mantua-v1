@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom } from "../calibration/random.ts";
 import { cholesky, inverseNormal, normalFrom } from "../scenarios/gaussian.ts";
+import { HOME } from "../scenarios/payout-rule-fake.ts";
 import { slatePnl } from "../scenarios/slate-pnl.ts";
 import { slateRisk } from "../scenarios/slate-risk.ts";
 import {
@@ -215,6 +216,7 @@ void describe("the correlated simulation (Task 024)", () => {
     contracts: 100,
     price: 0.5,
     notRefunded: 0,
+    rule: HOME,
   });
   void it("the numerical pieces: the inverse normal, seeded normals, and a Cholesky factor", () => {
     assert.deepEqual(
@@ -286,10 +288,11 @@ void describe("the correlated simulation (Task 024)", () => {
       /^Games are treated as independent: this is the comparison version\./,
     );
     const both = slatePnl([long("a"), long("b")], two, false, { version: 3, rho: () => 0.6 });
-    // the independent figures stay as they were, and the correlated ones sit beside them
+    // the independent figures stay as they were, and the correlated ones sit beside them;
+    // each game is lost at 0.5(1−t) and tied (paying half, P&L 0) at t = 8/2383: P(loss) = (0.5(1−t))² + 2 × 0.5(1−t) × t
     assert.deepEqual(
       [both.probabilityOfLoss, both.expectedPnl, both.correlated?.modelVersion],
-      [0.25, 0, 3],
+      [0.2517, 0, 3],
     );
     assert.ok((both.correlated?.probabilityOfLoss ?? 0) > 0.33);
     assert.match(both.flags.at(0) ?? "", /^Games are drawn with correlation model version 3/);

@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { rulesForGames } from "../scenarios/payout-rule-fake.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
 import { opp, settings } from "../sizing/size-fake.ts";
 import { sizeOne } from "../sizing/size.ts";
@@ -19,6 +20,7 @@ const inputs = (over: Partial<FitInputs> = {}): FitInputs => ({
     ["g1", 0.5],
     ["g2", 0.5],
   ]),
+  rules: rulesForGames(GAMES.values()),
   settings: exposureSettingsAt(readExposureSettings(), AS_OF),
   limits: LIMITS,
   asOf: AS_OF,

@@ -3,7 +3,9 @@
  * them, from stored data: the ledger's positions and marks (Task 022),
  * each contract's game, team and type (Tasks 012 and 013), what settles
  * it and what a tie pays (the Task 013 spec), the call and signal of the
- * trade that opened it (Task 020) and its thesis (Task 021).
+ * trade that opened it (Task 020) and its thesis (Task 021), and each
+ * held contract's payout rules (its spec and season type), by which the
+ * risk simulation values it (Task 029 fix F4-1).
  *
  * Task 009's factor attributions are not stored with a trade, so every
  * position's factors are null and exposure by factor shows it as
@@ -23,6 +25,7 @@ import { getBalances, getPositions } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { getConsensus } from "../odds/read.ts";
 import { callsOf } from "../pnl/inputs-read.ts";
+import type { PayoutRule } from "../scenarios/position-payout.ts";
 import type { Capital } from "./allocation.ts";
 import type { GameMeta } from "./correlation-model.ts";
 import type { ExposurePosition } from "./types.ts";
@@ -65,9 +68,16 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
     if (p > 0 && p < 1) pHome.set(g.gameId, p);
   }
   const positions: ExposurePosition[] = [];
+  // Task 029 fix F4-1: each held contract's spec and season type, for its payout probability
+  const rules = new Map<string, PayoutRule>();
   for (const p of open) {
     const game = games.find((g) => g.gameId === p.gameId);
     const spec = await getSpec(db, p.contractId, asOf);
+    if (spec && game)
+      rules.set(p.contractId, {
+        spec: spec.spec,
+        seasonType: game.seasonType === "POST" ? "POST" : "REG",
+      });
     const tie = spec
       ? predictedPayout(spec.spec, { status: "final", homeScore: 0, awayScore: 0, overtime: true })
           .payout
@@ -126,7 +136,9 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
     positions,
     capital,
     games: meta,
+    /** Each game's two-way P(home | decided): only ever turned into payout regions. */
     pHome,
+    rules,
     /** Accounts counted in their own currency because it has no dollar rate. */
     unconverted: balances.accounts.filter((b) => b.usdRate === null).map((b) => b.accountId),
   };

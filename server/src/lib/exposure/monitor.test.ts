@@ -22,6 +22,7 @@ const risk = (budget: number | null) =>
     model: null,
     games: new Map(),
     pHome: new Map(),
+    rules: new Map(),
     settings: { ...base, weeklyRiskBudgetPct: budget },
     capitalUsd: 10_000,
   });

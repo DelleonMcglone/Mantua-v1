@@ -10,6 +10,7 @@ import { settings } from "../sizing/size-fake.ts";
 import type { ScenarioContext } from "./apply.ts";
 import { backCheck, NO_CASES_TODAY } from "./backcheck.ts";
 import { validateOverrides } from "./schema.ts";
+import { AWAY, HOME } from "./payout-rule-fake.ts";
 import { ENUMERATE_UP_TO, INDEPENDENCE_FLAG, slatePnl, slateScenarios } from "./slate-pnl.ts";
 import { standardScenarios, type StandardExtras } from "./standard.ts";
 import { scenarioTable } from "./table.ts";
@@ -262,14 +263,17 @@ void describe("slate P&L across joint game outcomes", () => {
     contracts: 100,
     price,
     notRefunded: 0.01,
+    rule: paysOnHome ? HOME : AWAY,
   });
   const two = [pos("g1", true, 0.5), pos("g2", false, 0.4)];
   const games = [
     { gameId: "g1", pHome: 0.6 },
     { gameId: "g2", pHome: 0.5 },
   ];
-  void it("two games by enumeration, hand-computed: expected +20, a 20% chance of losing, worst −90", () => {
-    // (H,H) +50 −40 = +10 at 0.30; (H,A) +50 +60 = +110 at 0.30; (A,H) −50 −40 = −90 at 0.20; (A,A) −50 +60 = +10 at 0.20
+  void it("two games by enumeration, hand-computed with each contract's payout (Task 013): expected +19.97, P(loss) 0.2017, worst −90", () => {
+    // t = 8/2383 ties, paying half. g1 (home @ 0.5, P(home | decided) 0.6): +50 at 0.6(1−t), 0 at t, −50 at 0.4(1−t).
+    // g2 (away @ 0.4, 0.5): +60 at 0.5(1−t), +10 at t, −40 at 0.5(1−t). Nine joint outcomes.
+    // E = 100 × (payout − price) per game = 9.966 + 10.0; a loss is g1 −50 unless g2 +60, or a g1 tie with g2 −40.
     const r = slatePnl(two, games);
     assert.deepEqual(
       [
@@ -282,7 +286,7 @@ void describe("slate P&L across joint game outcomes", () => {
         r.median,
         r.best,
       ],
-      ["enumerated", 4, 20, 0.2, -90, -90, 10, 110],
+      ["enumerated", 9, 19.97, 0.2017, -90, -90, 10, 110],
     );
     assert.deepEqual(r.flags, [INDEPENDENCE_FLAG]);
   });
@@ -318,8 +322,9 @@ void describe("slate P&L across joint game outcomes", () => {
       s.map((x) => x.id),
       ["base", "model-wrong-on-every-game", "all-prices-plus-3c"],
     );
-    // at the market's 0.5 and 0.6: g1 is worth 0, g2 pays the away side 0.4 → 40 − 40 = 0; +3¢ costs 6 on 200 contracts
-    assert.deepEqual([s[1]?.expectedPnl, s[2]?.expectedPnl], [0, 14]);
+    // at the market's 0.5 and 0.6: g1's payout is 0.5 → 0; g2's away payout is 0.4(1−t) + t/2 = 0.4 + 0.1t → +0.03
+    // +3¢ costs 6 on 200 contracts
+    assert.deepEqual([s[1]?.expectedPnl, s[2]?.expectedPnl], [0.03, 13.97]);
   });
   void it("no positions: nothing to lose", () => {
     assert.deepEqual(

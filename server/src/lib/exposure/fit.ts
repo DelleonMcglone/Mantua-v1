@@ -3,10 +3,12 @@
  * it, built from the same `PortfolioState` sizing already reads. Each
  * held position and the proposed one become exposure positions (the
  * game's teams and week from the schedule); the capital is the
- * portfolio's. A tie is counted as paying nothing and a void as refunding
- * the price, the cautious reading where the spec is not at hand. Pure.
+ * portfolio's. The risk simulation values each position by its contract's
+ * payout rules (`rules`); the allocation fields count a tie as paying
+ * nothing and a void as refunding the price, the cautious reading. Pure.
  */
 
+import type { PayoutRule } from "../scenarios/position-payout.ts";
 import type { FitFor } from "../sizing/exposure-fit.ts";
 import type { PortfolioState } from "../sizing/portfolio.ts";
 import type { RiskSettings } from "../sizing/settings.ts";
@@ -21,6 +23,8 @@ export interface FitInputs {
   model: CorrelationModel | null;
   games: ReadonlyMap<string, GameMeta>;
   pHome: ReadonlyMap<string, number>;
+  /** The payout rules of the contracts on those games, by contract id (Task 013). */
+  rules: ReadonlyMap<string, PayoutRule>;
   settings: ExposureSettings;
   limits: RiskSettings;
   asOf: number;

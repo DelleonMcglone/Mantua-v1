@@ -8,11 +8,20 @@
  * weeks. The weekly risk budget, when the owner has set one, is checked
  * against the correlated bad-week loss.
  *
- * A game with no probability from the model is simulated at the
- * probability its position's price implies, and is listed. Pure.
+ * Each position pays what its own contract pays (Task 013's payout
+ * probability for its spec, side and tie, overtime and void rules). A
+ * position with no spec in force, or on a game with no probability from
+ * the model, is valued at its price, and its game is listed. Corrected
+ * 2026-11-23 (Task 029 finding F4-1): positions were settled with the raw
+ * consensus P(home) and ties left out. Pure.
  */
 
-import type { SlateGame, SlatePosition } from "../scenarios/slate-pnl.ts";
+import type { PayoutRule } from "../scenarios/position-payout.ts";
+import {
+  pricedPositions,
+  type SlateGame,
+  type SlatePosition,
+} from "../scenarios/slate-outcomes.ts";
 import { slateRisk } from "../scenarios/slate-risk.ts";
 import { homeRho, INDEPENDENT, type CorrelationModel, type GameMeta } from "./correlation-model.ts";
 import type { ExposureSettings } from "./settings.ts";
@@ -22,10 +31,28 @@ export interface RiskContext {
   model: CorrelationModel | null;
   /** Each game's home team, away team and week. */
   games: ReadonlyMap<string, GameMeta>;
-  /** Each game's probability that the home team wins. */
+  /** Each game's two-way P(home | decided): only ever turned into payout regions. */
   pHome: ReadonlyMap<string, number>;
+  /** Each held contract's spec and season type, by contract id. */
+  rules: ReadonlyMap<string, PayoutRule>;
   settings: ExposureSettings;
   capitalUsd: number;
+}
+
+/**
+ * The rules a position settles by: its own contract's, else (a NO side,
+ * held as the other outcome token) a rule on its game for its team.
+ */
+export function ruleFor(rules: ReadonlyMap<string, PayoutRule>, p: ExposurePosition) {
+  const pays = (r: PayoutRule) => {
+    const o = r.spec.identity.outcome;
+    return o?.kind === "winner" && o.teamKey === p.teamKey;
+  };
+  const own = rules.get(p.contractId);
+  if (own && pays(own)) return own;
+  return (
+    [...rules.values()].find((r) => r.spec.identity.canonicalGameId === p.gameId && pays(r)) ?? null
+  );
 }
 
 /** The positions and games as the slate simulation takes them. */
@@ -37,16 +64,13 @@ export function slateOf(positions: readonly ExposurePosition[], c: RiskContext) 
     contracts: p.contracts,
     price: p.cost / p.contracts,
     notRefunded: 0,
+    rule: ruleFor(c.rules, p),
   }));
-  const implied: string[] = [];
-  const games: SlateGame[] = [...new Set(open.map((p) => p.gameId))].map((gameId) => {
-    const known = c.pHome.get(gameId);
-    if (known !== undefined) return { gameId, pHome: known };
-    implied.push(gameId);
-    const p = open.find((x) => x.gameId === gameId);
-    const price = p ? Math.min(Math.max(p.cost / p.contracts, 0.01), 0.99) : 0.5;
-    return { gameId, pHome: p?.paysOnHome ? price : 1 - price };
-  });
+  const games: SlateGame[] = [...new Set(open.map((p) => p.gameId))].map((gameId) => ({
+    gameId,
+    pHome: c.pHome.get(gameId) ?? null,
+  }));
+  const implied = [...new Set(pricedPositions(slate, games).map((x) => x.gameId))];
   return { slate, games, implied };
 }
 
@@ -81,6 +105,7 @@ export function portfolioRisk(positions: readonly ExposurePosition[], c: RiskCon
             badWeekLoss: r2(-Math.min(correlated.badWeek, 0)),
             within: -correlated.badWeek <= budgetUsd + 1e-9,
           },
+    /** Games with a position valued at its price: no spec in force, or no probability. */
     impliedFromPrice: implied,
   };
 }
