@@ -42,5 +42,10 @@
       "Every one of the 30 prospective lines (14 models and synthesis, at both decision times) has withDecisionMarket 9 of 10 scored games (9 of 9 for synthesis) (prospective-2026-11-24/run.json lines)."
     ],
     "readsAs": "met"
+  },
+  "ownerDecision": {
+    "date": "2026-11-24",
+    "accepted": ["C-1", "C-2", "C-3"],
+    "note": "The owner accepted C-1 as met with the hourly cron-job.org dispatch in place; the two missed week-12 −1 h windows stay on record. Recorded in D-163."
   }
 }

@@ -200,7 +200,8 @@ On production:
 
 Read-only `gate-audit` run 45305484580; evidence in
 `docs/benchmarks/gate-011-2026-11-21/prod/conditions-2026-11-24/conditions.json`.
-The owner judges each condition.
+**The owner accepted C-1, C-2 and C-3 as met on 2026-11-24** (D-163).
+The lapse on 2026-12-01 no longer applies; C-4 stays open.
 
 - **C-2, run log.** 225 `shadow_runs` rows since 2026-11-21 21:58Z, each
   with a snapshot id (the column is NOT NULL). Reads as met.
