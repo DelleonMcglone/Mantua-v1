@@ -105,6 +105,10 @@ export async function counts(db: DB) {
     replayInputs: await one(
       "with b as (select contract_id, count(*)::int as n, count(*) filter (where quarantined_at is null)::int as clean from venue_book_snapshots where received_at >= now() - interval '7 days' group by contract_id) select count(*)::int as contracts, count(*) filter (where clean >= 5)::int as with_5_clean_books, max(clean) as most_books, (select count(*)::int from b join venue_contracts c on c.contract_id = b.contract_id where c.tick_size is not null) as with_tick, (select count(*)::int from venue_book_snapshots where received_at >= now() - interval '7 days' and quarantined_at is not null) as quarantined from b",
     ),
+    // the replay reads each contract's tick from the spec valid at the window's start
+    replaySpecs: await one(
+      "with b as (select contract_id from venue_book_snapshots where received_at >= now() - interval '7 days' and quarantined_at is null group by contract_id having count(*) >= 5) select count(*)::int as contracts, count(*) filter (where exists (select 1 from contract_spec_versions s where s.contract_id = b.contract_id and s.valid_from <= now() - interval '7 days'))::int as spec_at_window_start, count(*) filter (where exists (select 1 from contract_spec_versions s where s.contract_id = b.contract_id))::int as spec_ever from b",
+    ),
     legacy: {
       paperPortfolios: await one("select count(*)::int as n from paper_portfolios"),
       paperPositions: await one("select count(*)::int as n from paper_positions"),
