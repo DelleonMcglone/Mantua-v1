@@ -48,9 +48,23 @@ export const RULES: Rule[] = [
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 
 /**
- * What a position made once its contract settled: each contract pays its
- * payout less the net effective price; a void refunds the price and keeps
- * the fees. Task 019's contract scenarios use the same function.
+ * What one contract made once it settled, unrounded: its payout less the
+ * net effective price; a void refunds the price and keeps the fees. Task
+ * 026's forward simulation uses it directly (fix F3-1, 2026-11-23).
+ * @param q the quote the position was bought at
+ * @param payout what one contract paid (1, 0 or 0.5); ignored on a void
+ * @param voided whether the contract voided
+ */
+export const settlePerContract = (
+  q: Pick<Quote, "price" | "notRefunded">,
+  payout: number,
+  voided: boolean,
+): number => (voided ? -q.notRefunded : payout - q.price);
+
+/**
+ * What a position made once its contract settled, in cents:
+ * `settlePerContract` times the contracts. Task 019's contract scenarios
+ * use the same function.
  * @param q the quote the position was bought at
  * @param contracts the position's size
  * @param payout what one contract paid (1, 0 or 0.5); ignored on a void
@@ -61,7 +75,7 @@ export const settlePnl = (
   contracts: number,
   payout: number,
   voided: boolean,
-): number => Math.round((voided ? -q.notRefunded : payout - q.price) * contracts * 100) / 100;
+): number => Math.round(settlePerContract(q, payout, voided) * contracts * 100) / 100;
 
 /** One rule over the items: the slate returns (as shares of capital then held) and the bet outcomes. */
 function play(items: readonly BacktestItem[], base: SettingsVersion, rule: Rule, capital0: number) {

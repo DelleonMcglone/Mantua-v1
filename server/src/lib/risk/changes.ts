@@ -44,6 +44,8 @@ export function looseningsOf(a: Limits, b: Limits): string[] {
     "warnLevel",
     "badWeekPercentile",
     "drawdownListThreshold",
+    "totalKellyBudget",
+    "maxKellyStake",
   ] as const;
   for (const k of caps) if (looserCap(a[k], b[k])) out.push(k);
   for (const k of ["factor", "signal", "team", "venue"] as const)

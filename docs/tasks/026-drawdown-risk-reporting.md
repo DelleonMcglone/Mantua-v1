@@ -72,6 +72,26 @@ at once. Task 018's and Task 024's existing tests pass unchanged.
 - **No trades in a period:** no drawdown, and the forward simulation says
   there is nothing to simulate when there is no equity.
 
+## Correction (2026-11-23): one Kelly and one settlement rule
+
+The Stage 2 gate (Task 029, finding F3-1) found that the forward
+simulation (`server/src/lib/risk/forward.ts`) wrote the Kelly formula and
+the settlement payoff inline, a second copy of Task 018's
+`sizing/kelly.ts:kellyStake` and `sizing/backtest.ts:settlePnl`. It now
+calls `kellyStake` for the full Kelly stake and
+`sizing/backtest.ts:settlePerContract` for what each contract makes.
+`settlePerContract` is the per-contract rule that `settlePnl` already
+applied, now exported unrounded; `settlePnl` wraps it and rounds to the
+cent as before. The simulation keeps the unrounded value, as it did
+before, because rounding every simulated trade to the cent would have
+changed its figures.
+
+Nothing the simulation reports changed. `forward-pin.test.ts` pins two
+seeded tables (15 rows, recorded from the code before the fix) and
+passes on the code before and after the fix. A 40-seed sweep, six rows
+each, also gave byte-identical output. `forward-shared.test.ts` checks
+that `forward.ts` contains no Kelly or payoff arithmetic of its own.
+
 ## What is not built
 
 - **Drawdown response for open positions.** A response gates new sizes
@@ -98,3 +118,13 @@ at once. Task 018's and Task 024's existing tests pass unchanged.
 - [x] Daily, weekly and season reports with CSV exports, refusing final
       on a failed tie-out or reconciliation.
 - [x] `docs/architecture.md`; lint, typecheck and tests clean.
+
+## Correction (2026-11-23): open positions in the forward simulation
+
+The Stage 2 gate (Task 029, finding F4-2) found that the forward drawdown
+simulation took each open position's probability of paying from the raw
+consensus P(home) for its team. Each open position is now given the
+expected return of its own contract: Task 013's `payout_probability` at
+the consensus, a void refunding the price (`forward-positions.ts`). With
+no spec or no consensus it is the price paid (zero edge), as before when
+there was no consensus. The simulation itself (`forward.ts`) is unchanged.

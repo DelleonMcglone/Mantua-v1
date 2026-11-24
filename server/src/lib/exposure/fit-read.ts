@@ -1,8 +1,9 @@
 /**
  * Task 024 — the pre-trade exposure check from stored data: the
  * correlation model in force, the games' teams and weeks from the
- * schedule, each game's market consensus at as_of, the exposure settings
- * and Task 018's limits. Read once per run, then used for every size
+ * schedule, each game's market consensus at as_of, the payout rules of the
+ * contracts on those games (Task 013 specs: fix F4-1, 2026-11-23), the
+ * exposure settings and Task 018's limits. Read once per run, then used for every size
  * sizing tries. Read-only.
  */
 
@@ -13,6 +14,7 @@ import { getConsensus } from "../odds/read.ts";
 import { readSettings, settingsAt } from "../sizing/settings.ts";
 import { modelAt, readModels, type GameMeta } from "./correlation-model.ts";
 import { exposureTools, type ExposureTools } from "./fit.ts";
+import { payoutRulesAt } from "./rules-read.ts";
 import { exposureSettingsAt, readExposureSettings } from "./settings.ts";
 
 const WEEK = 7 * 86_400_000;
@@ -61,6 +63,7 @@ export async function exposureToolsAt(
     model: modelAt(readModels(), asOf),
     games,
     pHome,
+    rules: await payoutRulesAt(db, rows, asOf),
     settings: exposureSettingsAt(readExposureSettings(), asOf),
     limits: limits.settings,
     asOf,

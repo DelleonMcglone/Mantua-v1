@@ -1,35 +1,27 @@
 /**
  * Task 019 — the profit and loss of a set of positions across joint game
- * outcomes. Each game is won by the home or the away team with the game's
- * probability (ties are left out of the joint outcomes: 0.34% of
- * regular-season games); each position pays $1 per contract when its team
- * wins and costs its net effective price. With at most ENUMERATE_UP_TO
- * games every outcome is enumerated exactly; beyond that the outcomes are
- * simulated with a fixed seed.
+ * outcomes. Each position pays what its contract pays in each outcome of
+ * its game, by Task 013's payout probability for that contract (its side,
+ * and its tie, overtime and void rules: `slate-outcomes.ts`), and costs its
+ * net effective price. With at most ENUMERATE_UP_TO games every outcome is
+ * enumerated exactly; beyond that the outcomes are simulated with a fixed
+ * seed. A position with no usable spec is valued at its price and listed.
+ *
+ * Corrected 2026-11-23 (Task 029 finding F4-1): positions were settled
+ * with the raw P(home) and ties left out.
  *
  * GAMES ARE TREATED AS INDEPENDENT. The result carries a flag saying so;
  * correlation between games is the later portfolio exposure task's, which
- * plugs in here. Positions on both sides of one game are handled: one of
- * them pays in every outcome. Pure.
+ * plugs in here. Positions on both sides of one game are handled: they
+ * share the game's outcome line. Pure.
  */
 
 import { seededRandom } from "../calibration/random.ts";
-import { settlePnl } from "../sizing/backtest.ts";
+import { gameSegments, pricedPositions, segmentAt } from "./slate-outcomes.ts";
+import type { SlateGame, SlatePosition } from "./slate-outcomes.ts";
 import { slateRisk } from "./slate-risk.ts";
 
-export interface SlatePosition {
-  gameId: string;
-  /** True when the position pays on the home team. */
-  paysOnHome: boolean;
-  contracts: number;
-  /** Net effective price per contract, and the part a void would not refund. */
-  price: number;
-  notRefunded: number;
-}
-export interface SlateGame {
-  gameId: string;
-  pHome: number;
-}
+export type { SlateGame, SlatePosition } from "./slate-outcomes.ts";
 export const ENUMERATE_UP_TO = 12;
 export const SIMULATIONS = 20_000;
 export const SLATE_SEED = 20261122;
@@ -47,7 +39,7 @@ const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
 
 /**
  * @param positions the positions (recommended sizes and positions already held)
- * @param games each game's probability that the home team wins
+ * @param games each game's P(home | decided), turned into each position's payout regions
  * @param forceSimulation simulate even a small slate (tests compare the two methods)
  * @param correlation the Task 024 correlation model to draw correlated games from; null for the independent version only
  */
@@ -58,26 +50,32 @@ export function slatePnl(
   correlation: SlateCorrelation | null = null,
 ) {
   const used = games.filter((g) => positions.some((p) => p.gameId === g.gameId));
-  const pnlOf = (homeWins: readonly boolean[]) =>
-    positions.reduce((a, p) => {
-      const k = used.findIndex((g) => g.gameId === p.gameId);
-      return k < 0 ? a : a + settlePnl(p, p.contracts, homeWins[k] === p.paysOnHome ? 1 : 0, false);
-    }, 0);
+  const segs = used.map((g) => gameSegments(positions, g));
   /** Outcomes as (P&L, probability weight). */
-  const outcomes: { pnl: number; w: number }[] = [];
+  let outcomes: { pnl: number; w: number }[] = [{ pnl: 0, w: 1 }];
   const exact = used.length <= ENUMERATE_UP_TO && !forceSimulation;
   if (exact) {
-    for (let mask = 0; mask < 2 ** used.length; mask++) {
-      const wins = used.map((_, k) => (mask >> k) % 2 === 1);
-      outcomes.push({
-        pnl: pnlOf(wins),
-        w: used.reduce((a, g, k) => a * (wins[k] ? g.pHome : 1 - g.pHome), 1),
-      });
+    // game by game, merging outcomes with the same P&L (to the cent): the distribution is exact
+    for (const s of segs) {
+      const next = new Map<number, { pnl: number; w: number }>();
+      for (const o of outcomes)
+        for (const x of s) {
+          const pnl = o.pnl + x.pnl;
+          const key = Math.round(pnl * 100);
+          const e = next.get(key);
+          if (e) e.w += o.w * x.width;
+          else next.set(key, { pnl: key / 100, w: o.w * x.width });
+        }
+      outcomes = [...next.values()];
     }
   } else {
     const rand = seededRandom(SLATE_SEED);
+    outcomes = [];
     for (let n = 0; n < SIMULATIONS; n++)
-      outcomes.push({ pnl: pnlOf(used.map((g) => rand() < g.pHome)), w: 1 / SIMULATIONS });
+      outcomes.push({
+        pnl: segs.reduce((a, s) => a + segmentAt(s, rand()).pnl, 0),
+        w: 1 / SIMULATIONS,
+      });
   }
   outcomes.sort((a, b) => a.pnl - b.pnl);
   const percentile = (q: number): number => {
@@ -92,7 +90,9 @@ export function slatePnl(
     method: exact ? ("enumerated" as const) : ("simulated" as const),
     games: used.length,
     positions: positions.length,
-    outcomes: exact ? outcomes.length : SIMULATIONS,
+    outcomes: exact ? segs.reduce((a, x) => a * x.length, 1) : SIMULATIONS,
+    /** Positions valued at their price: no payout probability could be computed for them. */
+    valuedAtPrice: pricedPositions(positions, used),
     expectedPnl: r2(outcomes.reduce((a, o) => a + o.pnl * o.w, 0)),
     probabilityOfLoss: r4(outcomes.filter((o) => o.pnl < 0).reduce((a, o) => a + o.w, 0)),
     worstCase: r2(outcomes.at(0)?.pnl ?? 0),

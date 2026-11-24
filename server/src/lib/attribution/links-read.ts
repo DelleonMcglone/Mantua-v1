@@ -3,7 +3,8 @@
  * of its buy (and the Wait it followed), the Task 021 thesis with its
  * review label and when it was invalidated, and the closing prices (the
  * venue's last stored mid before kickoff, Task 012, and the closing
- * consensus for the side, Task 001). Read-only.
+ * consensus, Task 001, as the held contract's payout probability, Task
+ * 013 — fix F4-3, 2026-11-23). Read-only.
  */
 
 import { and, eq, inArray } from "drizzle-orm";
@@ -11,7 +12,9 @@ import type { DB } from "../../db/client.ts";
 import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { thesisEvents, theses } from "../../db/schema/theses.ts";
 import { tradeCalls } from "../../db/schema/trade-calls.ts";
+import { getSpec } from "../contract-spec/store.ts";
 import { getConsensus } from "../odds/read.ts";
+import { consensusPayout, type PayoutRule } from "../scenarios/position-payout.ts";
 import type { Facts } from "../trade-quality/types.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
 import type { EntryCall } from "./types.ts";
@@ -89,7 +92,7 @@ export async function thesesOf(db: DB, ids: readonly number[]) {
 
 /**
  * @param game the contract's game, or null when unmapped
- * @returns the last stored mid a minute before kickoff and the closing consensus for the team, each null when none
+ * @returns the last stored mid a minute before kickoff and the closing consensus as this contract's payout probability, each null when none
  */
 export async function closingOf(
   db: DB,
@@ -103,6 +106,10 @@ export async function closingOf(
   const price = view?.result?.mid ?? view?.lastKnown?.mid ?? null;
   const c = await getConsensus(db, game.gameId, new Date(game.kickoffAt.getTime() - 1));
   const home = c ? Number(c.homeProb) : NaN;
-  const consensus = home > 0 && home < 1 ? (team === game.homeTeamKey ? home : 1 - home) : null;
+  const spec = await getSpec(db, contractId, game.kickoffAt.getTime());
+  const rule: PayoutRule | null = spec
+    ? { spec: spec.spec, seasonType: game.seasonType === "POST" ? "POST" : "REG" }
+    : null;
+  const consensus = consensusPayout(rule, team, home > 0 && home < 1 ? home : null);
   return { price, consensus };
 }

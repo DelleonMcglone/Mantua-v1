@@ -20,6 +20,8 @@
 
 import { seededRandom } from "../calibration/random.ts";
 import { inverseNormal, normalFrom } from "../scenarios/gaussian.ts";
+import { settlePerContract } from "../sizing/backtest.ts";
+import { kellyStake } from "../sizing/kelly.ts";
 import type { DrawdownResponse } from "./policy.ts";
 
 export type Stress = "base" | "no_edge" | "high_costs";
@@ -65,7 +67,10 @@ export function forwardRisk(i: ForwardInput) {
     i.stress === "high_costs" ? a.costPerContract * i.highCostMultiplier : a.costPerContract;
   const price = Math.min(a.mid + cost, 0.99);
   const trueP = i.stress === "no_edge" ? a.mid : a.believedP;
-  const fullKelly = Math.max((a.believedP - price) / (1 - price), 0);
+  const fullKelly = kellyStake({ p: a.believedP, c: price, pVoid: 0, notRefunded: 0 });
+  /** What a contract bought at this price makes, on the shared settlement rule (Task 018). */
+  const settle = (paid: number, won: boolean) =>
+    settlePerContract({ price: paid, notRefunded: 0 }, won ? 1 : 0, false);
   const maxDd: number[] = [];
   let floorHits = 0;
   const finals: number[] = [];
@@ -81,14 +86,15 @@ export function forwardRisk(i: ForwardInput) {
       const draw = (p: number) =>
         Math.sqrt(i.sameWeekRho) * g + Math.sqrt(1 - i.sameWeekRho) * normal() < inverseNormal(p);
       let pnl = 0;
-      if (w === 0) for (const p of i.positions) pnl += draw(p.p) ? p.contracts - p.stake : -p.stake;
+      if (w === 0)
+        for (const p of i.positions) pnl += settle(p.stake / p.contracts, draw(p.p)) * p.contracts;
       const r = respond(i.responses, 1 - e / peak);
       const n = Math.floor(a.perWeek) + (rand() < a.perWeek % 1 ? 1 : 0);
       const stake = r.stop
         ? 0
         : Math.min(fullKelly * i.kellyFraction * r.multiplier * e, i.maxPctPerPosition * e);
       for (let k = 0; k < n && stake > 0; k += 1)
-        pnl += draw(trueP) ? stake / price - stake : -stake;
+        pnl += settle(price, draw(trueP)) * (stake / price);
       e += pnl;
       peak = Math.max(peak, e);
       worst = Math.max(worst, 1 - e / peak);

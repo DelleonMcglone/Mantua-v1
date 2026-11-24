@@ -84,16 +84,18 @@ export interface LedgerPosition {
   /** Outcome tokens are bought and held: every position is long the contract. */
   side: "long";
   quantity: number;
-  /** Per contract, fees included. */
+  /** Per contract, fees included: Task 023's lots (`pnl/cost-basis.ts`). */
   averageCost: number | null;
-  /** What the open quantity cost, fees included, in the account's currency. */
+  /** What the open lots cost, fees included, in the account's currency: Task 023's lots. */
   costBasis: number;
+  /** The lot method the cost figures were computed under (Task 023's `lotMethod` setting). */
+  lotMethod: "fifo" | "average";
   /** When the current open quantity was first opened. */
   openedAt: number | null;
   status: PositionStatus;
-  /** Cash received on sells, settlements and refunds less the cost of what they closed. */
+  /** Proceeds of sells, settlements and voids less the lots they closed and fees: Task 023's realized P&L. */
   realized: number;
-  /** More was sold than the ledger holds: an event is missing. */
+  /** More was sold than the ledger holds, or a fee had nothing to join: an event is missing. */
   inconsistent: boolean;
   links: NewEvent["links"];
 }

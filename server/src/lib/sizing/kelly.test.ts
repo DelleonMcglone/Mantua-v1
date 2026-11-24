@@ -85,11 +85,14 @@ void describe("PortfolioState (paper implementation) and versioned settings", ()
       [1, "no_trades", 0.25, 25],
     );
     assert.equal(settingsAt(versions, Date.parse("2026-11-01T00:00:00Z")), null);
+    const last = versions.at(-1);
+    assert.ok(last);
+    const next = last.version + 1;
     const later = [
       ...versions,
-      { ...versions[0], version: 2, validFrom: Date.parse("2026-12-01T00:00:00Z") },
+      { ...last, version: next, validFrom: Date.parse("2026-12-01T00:00:00Z") },
     ];
-    assert.equal(settingsAt(later, Date.parse("2026-11-30T23:59:59Z"))?.version, 1);
-    assert.equal(settingsAt(later, Date.parse("2026-12-01T00:00:00Z"))?.version, 2);
+    assert.equal(settingsAt(later, Date.parse("2026-11-30T23:59:59Z"))?.version, last.version);
+    assert.equal(settingsAt(later, Date.parse("2026-12-01T00:00:00Z"))?.version, next);
   });
 });

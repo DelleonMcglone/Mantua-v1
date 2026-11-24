@@ -195,3 +195,21 @@ On production:
   C-3 are not met.
 - **Eligibility.** `docs/benchmarks/gate-011-2026-11-21/eligibility.json`:
   no model signal approved; market consensus is the baseline.
+
+## Conditions check, 2026-11-24
+
+Read-only `gate-audit` run 45305484580; evidence in
+`docs/benchmarks/gate-011-2026-11-21/prod/conditions-2026-11-24/conditions.json`.
+**The owner accepted C-1, C-2 and C-3 as met on 2026-11-24** (D-163).
+The lapse on 2026-12-01 no longer applies; C-4 stays open.
+
+- **C-2, run log.** 225 `shadow_runs` rows since 2026-11-21 21:58Z, each
+  with a snapshot id (the column is NOT NULL). Reads as met.
+- **C-3, decision-time market.** `withDecisionMarket` is 9 of 10 scored
+  games on all 30 prospective lines. Reads as met.
+- **C-1, on-time recorder.** The cron-job.org dispatch (every hour at :55)
+  exists since 2026-11-24. Before it, two week-12 kickoff − 1 h windows were
+  missed: the Monday game's, and one of Sunday's two 21:25Z games. Two
+  recorder runs were not started by GitHub because of account billing.
+- **Integrity.** No forecast at or after kickoff, no unmapped version,
+  triggers enabled, shadow re-run identical.
