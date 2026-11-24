@@ -90,3 +90,14 @@ owner.
 - [x] No attribution when Task 023's tie-out fails.
 - [x] `attribute` and `trade_report_card` with source ids.
 - [x] `docs/architecture.md`; lint, typecheck and tests clean.
+
+## Correction (2026-11-23): CLV against the closing consensus's payout probability
+
+The Stage 2 gate (Task 029, finding F4-3) found that CLV "against the
+closing consensus" subtracted the entry price from the raw closing
+consensus P(home) for the team. It now subtracts it from the held
+contract's payout probability at the closing consensus (Task 013, the
+contract's spec at kickoff: its side and its tie, overtime and void
+rules). With no spec, or a spec on the other side, there is no closing
+consensus and no CLV against it; CLV against the venue's closing mid is
+unchanged.

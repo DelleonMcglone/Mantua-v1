@@ -17,6 +17,8 @@ export interface ToolContext {
   accountId: string;
   /** The conversation the turn belongs to, when there is one (Task 033 links decisions to it). */
   conversationId?: string;
+  /** Told each tool call as it starts (the evaluation logs them, so a crash shows the last one). */
+  trace?: (line: string) => void;
 }
 export interface AssistantTool<I = unknown> {
   name: string;

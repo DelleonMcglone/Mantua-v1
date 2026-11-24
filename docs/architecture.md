@@ -2326,7 +2326,9 @@ prepared, and Stage 3 enforces risk limits again on its own.
   capacity and the contract's limits.
 - **Risk settings** (`settings.ts`): versioned data in
   `docs/sizing/risk-settings.json`. A change is a new version; sizing at
-  as_of uses the version in force then.
+  as_of uses the version in force then. The limits, and since D-177 the
+  total Kelly budget and `maxKellyStake`, come from the risk policy
+  (`docs/risk/policy.json`) in force at as_of (`kelly-caps.ts`).
 - **Portfolio** (`portfolio.ts`): the `PortfolioState` interface (capital,
   available capital, positions, exposure by filter, committed since a
   time). `paperPortfolio` implements it from paper capital and a list of
@@ -2402,6 +2404,10 @@ a recommendation.
 
 `sizing:report` and the read-only `sizing-report` workflow run it. First
 run: `docs/benchmarks/sizing-018-2026-11-22/`.
+
+A settled position's P&L is `settlePnl`: `settlePerContract` (the payout
+less the net effective price; a void keeps the fees) times the contracts,
+rounded to the cent. Tasks 019 and 026 settle with the same two functions.
 
 ## Scenario analysis (task 019)
 
@@ -2497,6 +2503,17 @@ stored.
 
 `scenario:report` and the read-only `scenario-report` workflow run it.
 First run: `docs/benchmarks/scenarios-019-2026-11-22/`.
+
+**Correction (2026-11-23, Task 029 finding F4-1).** The slate P&L
+(`slate-pnl.ts`, `slate-risk.ts`) settled each position with the raw
+consensus P(home) and left ties out. Each position now pays what its own
+contract pays across its game's outcomes, by Task 013's payout probability
+for that contract (its side and its tie, overtime and void rules):
+`scenarios/position-payout.ts` lays a game's outcomes on one line and
+`slate-outcomes.ts` cuts it where any position's payoff changes, so a home
+and an away contract share the tie band. A position with no spec in force
+is valued at its price and listed (`valuedAtPrice`). The script reads each
+contract's rule with `exposure/rules-read.ts payoutRuleOf`.
 
 ## Trade quality (task 020)
 
@@ -2780,12 +2797,17 @@ address. Private keys and seed phrases are refused.
 Events apply in venue-time order, at or before as_of, so any past time
 can be reconstructed.
 
-- **Positions.** A buy adds quantity and cost. A fee on a buy adds cost.
-  A sell removes quantity at the average cost and realizes the
-  difference. A settlement or a void closes the position at what it
-  paid. Average cost includes fees.
+- **Positions.** A buy adds quantity; a sell, a settlement or a void
+  removes it. Cost basis, average cost and realized P&L are Task 023's
+  lots (`pnl/cost-basis.ts`, through `positionPnl`) under the lot method
+  in force. That is FIFO by default, with buy fees in the cost.
+  `positions.ts` does no cost arithmetic, and each position names its
+  `lotMethod`. Until 2026-11-23 it kept its own float average cost
+  (Stage 2 gate finding F3-2); see "One cost-basis definition" under
+  Task 023.
 - **Status.** Open; pending settlement (the market has closed and not
-  paid); settled; voided; closed (sold out before settlement).
+  paid); settled; voided; closed (sold out before settlement). A
+  position that is no longer held takes its status from its last close.
 - **Balances.** Cash is the sum of every amount. Locked in positions is
   the cost of open positions; pending settlement is the cost of those
   awaiting payout. Available is cash less collateral behind resting
@@ -2901,6 +2923,20 @@ account type, the lot method and the mark method.
 - **Account fees:** fees and refunds that belong to no contract.
 - **Flows:** deposits, withdrawals, transfers and manual adjustments.
   Money moved, not earned.
+
+### One cost-basis definition (`cost-basis.ts`)
+
+The lots are the only definition of a position's cost basis, average
+cost and realized P&L. Task 022's position view takes them from
+`positionCost`, which reads `positionPnl` with no mark. Its figures are
+the nearest numbers to the exact millionths. Balances (locked in
+positions, pending settlement), `PortfolioState` (cost, and capital for
+an unmarked holding), exposure (cost, void refund), the positions
+endpoint, the assistant's `portfolio` tool and `/ops/flow` therefore
+show the figures `get_pnl` reports for the same position. The ledger
+reads use the lot method in force now (`lotMethodAt`, in
+`ledger/settings.ts`), as `get_pnl` does. Stage 2 gate finding F3-2,
+2026-11-23; `ledger/cost-basis.test.ts`.
 
 ### Breakdown (`parts.ts`, `dollars.ts`)
 
@@ -3079,6 +3115,17 @@ type. Snapshots are insert-only.
 is read-only. Snapshots are stored only when the owner sets the repo
 variable `EXPOSURE_RECORDING` to `1`.
 
+**Correction (2026-11-23, Task 029 finding F4-1).** Portfolio risk
+(`risk.ts`, behind `get_exposure`, `get_portfolio_risk` and
+`check_exposure`) simulated held positions with the raw consensus P(home).
+`RiskContext` now carries each held contract's payout rule (`rules`: spec
+in force and season type; read by `positions-read.ts`, and by
+`rules-read.ts payoutRulesAt` for the check), and the simulation values
+each position by its contract's payout probability. A NO side held as the
+other outcome token takes its game's rule for its team (`ruleFor`). A
+position with no spec, or on a game with no consensus, is valued at its
+price and its game is listed in `impliedFromPrice`.
+
 ## Performance attribution (task 025)
 
 Realized P&L broken into the decisions that produced it, and every trade
@@ -3168,6 +3215,13 @@ trades. It is a proposal for the owner and changes nothing.
 Paper accounts are reported read-only; live accounts only when the owner
 sets the repo variable `ATTRIBUTION_LIVE` to `1`.
 
+**Correction (2026-11-23, Task 029 finding F4-3).** CLV "against the
+closing consensus" compared the raw closing P(home) for the team with the
+entry price. `links-read.ts closingOf` now turns the closing consensus
+into the held contract's payout probability (its spec at kickoff, through
+`scenarios/position-payout.ts consensusPayout`); with no spec, or a spec on
+the other side, there is no closing consensus and no CLV against it.
+
 ## Drawdowns, the risk policy and portfolio reports (task 026)
 
 Code is in `server/src/lib/risk/`. The risk policy gates Mantua's
@@ -3202,7 +3256,11 @@ probability is the mid, at the sizes the believed edge gives); high costs
 (twice the costs). Each is run at Kelly fractions 0.1, 0.25 and 0.5.
 Reported: the probability of reaching 10%, 20% and 30%, the expected
 maximum drawdown and the probability of falling below the floor. The
-assumptions are in `docs/risk/forward-config.json`.
+assumptions are in `docs/risk/forward-config.json`. The simulation sizes
+with Task 018's `kellyStake` (`sizing/kelly.ts`) and settles each
+contract with `settlePerContract` (`sizing/backtest.ts`, the rule inside
+`settlePnl`, unrounded); it holds no Kelly or payoff formula of its own
+(Stage 2 gate fix F3-1, 2026-11-23).
 
 ### The risk policy (`policy.ts`, `changes.ts`)
 
@@ -3268,6 +3326,17 @@ a new drawdown level, a response turning on or off.
 Paper accounts are reported read-only. Live accounts are read, and risk
 status recorded for alerts, only when the owner sets the repo variable
 `RISK_RECORDING` to `1`.
+
+**Correction (2026-11-23, Task 029 finding F4-2).** The forward
+simulation's open positions paid $1 with the raw consensus P(home) for the
+team. `forward-positions.ts` now gives each the expected return of its own
+contract (Task 013's payout probability at the consensus, a void refunding
+the price); with no spec or no consensus it is the price paid (zero edge).
+`forward.ts` is unchanged.
+
+**Check.** `server/src/lib/gate2/payout-route-check.ts` extends the gate's
+check 4: in the modules that value positions against prices, a raw P(home)
+may only reach a payout function (tested in `payout-route-check.test.ts`).
 
 ## Paper trading (task 027)
 
@@ -3357,8 +3426,16 @@ Tasks 023–026 read paper accounts with no change to their code.
   minutes from where the last run ended (a gap is filled from stored
   data), when the owner's repo variable `PAPER_TRADING` is 1.
 - **Replay:** `docs/paper/replay-config.json`'s seeded orders, priced from
-  the book stored at their moment only, run through the same checks and
-  engine. The replay runs in one transaction that is always rolled back,
+  the book stored at their moment only and checked against the contract
+  spec in force at that same moment (Task 013's `getSpec(contract,
+as_of)`; `replay-plan.ts`, pure, with the reads in `replay-orders.ts`),
+  run through the same checks and engine. An order that cannot be planned
+  (no spec yet, tick size unknown, no book, a one-sided book, a limit
+  below one tick, or no contracts at all) is counted under that reason;
+  the report shows requested, planned and skipped by reason, which add
+  up. Until the gate 029 correction (2026-11-23) the tick size was read
+  at the period's start, and every production order was dropped. The
+  replay runs in one transaction that is always rolled back,
   with an empty temporary table in front of each ledger, paper and
   recorded-results table, so every Task 022–026 reader sees only the
   replay's account; market data comes from the stored tables. The
@@ -3610,9 +3687,11 @@ modules only (`server/src/lib/assistant/`).
 
 **Turn** (`runtime.ts`): refusals first (`rules.ts`: live trading,
 settings and limits, credentials, bypass, guarantees — each with what the
-assistant can do instead); then `claude-opus-5-5` (prompt `assistant/1`)
-calls tools from the allowlist (`tools.ts`), each result numbered (R1,
-R2, …) and third-party text wrapped as untrusted (`execute.ts`); the
+assistant can do instead); then `claude-opus-5-5` (prompt `assistant/2`)
+calls tools from the allowlist (`tools.ts`), run one at a time in the
+process, each result numbered (R1, R2, …), carrying its input, capped in
+size, and third-party text wrapped as untrusted (`execute.ts`); a turn
+makes at most 20 model requests (`request.ts`); the
 answer is checked (`faithful.ts`, `rules.ts`), rewritten once on failure,
 and replaced by the results table (`table.ts`) if it fails again.
 

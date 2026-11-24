@@ -29,6 +29,7 @@ async function context(db: DB, type: AccountType, asOf: number, correlated: bool
     model,
     games: i.games,
     pHome: i.pHome,
+    rules: i.rules,
     settings: exposureSettingsAt(readExposureSettings(), asOf),
     capitalUsd: i.capital.equity,
   };

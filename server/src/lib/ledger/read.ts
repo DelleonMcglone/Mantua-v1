@@ -20,7 +20,7 @@ import {
 import { balancesAt, totalsByType, type Rate } from "./balances.ts";
 import type { ContractInfo } from "./portfolio-state.ts";
 import { held, positionsAt } from "./positions.ts";
-import { portfolioSettingsAt, readPortfolioSettings } from "./settings.ts";
+import { lotMethodAt, portfolioSettingsAt, readPortfolioSettings } from "./settings.ts";
 import { accountsOf, eventsOf } from "./store.ts";
 import type { AccountType, LedgerEvent } from "./types.ts";
 
@@ -82,7 +82,7 @@ export async function ratesOf(db: DB): Promise<Rate[]> {
   }));
 }
 
-/** One account type's accounts with their events and the markets closed at as_of. */
+/** One account type's accounts, their events, the markets closed at as_of, and the lot method in force now. */
 export async function ledgerAt(db: DB, type: AccountType, asOf: number) {
   const accounts = await accountsOf(db, type);
   const events = new Map<string, LedgerEvent[]>();
@@ -90,14 +90,14 @@ export async function ledgerAt(db: DB, type: AccountType, asOf: number) {
   const ids = [...new Set([...events.values()].flat().flatMap((e) => e.contractId ?? []))];
   const status = await statusAt(db, ids, asOf);
   const closed = new Set(ids.filter((id) => ["closed", "settled"].includes(status.get(id) ?? "")));
-  return { accounts, events, ids, status, closed };
+  return { accounts, events, ids, status, closed, method: lotMethodAt(Date.now()) };
 }
 
 /**
  * @param db the Drizzle client
  * @param type paper or live
  * @param asOf unix ms
- * @returns each account's balances and the type's totals by currency
+ * @returns each account's balances and the type's totals by currency; cost under the lot method in force now, as the P&L
  */
 export async function getBalances(db: DB, type: AccountType, asOf: number) {
   const l = await ledgerAt(db, type, asOf);
@@ -106,6 +106,7 @@ export async function getBalances(db: DB, type: AccountType, asOf: number) {
     closed: l.closed,
     rates: await ratesOf(db),
     treatAsUsd: settings?.treatAsUsd ?? [],
+    method: l.method,
   };
   const accounts = l.accounts.map((a) => balancesAt(a, l.events.get(a.id) ?? [], asOf, opts));
   return { accountType: type, asOf, accounts, totals: totalsByType(accounts, type) };
@@ -115,13 +116,13 @@ export async function getBalances(db: DB, type: AccountType, asOf: number) {
  * @param db the Drizzle client
  * @param type paper or live
  * @param asOf unix ms
- * @returns every position (held and closed) with its game and team, and the held ones grouped by game
+ * @returns every position (held and closed) with its game and team, and the held ones grouped by game; cost figures as getBalances
  */
 export async function getPositions(db: DB, type: AccountType, asOf: number) {
   const l = await ledgerAt(db, type, asOf);
   const info = await contractInfo(db, l.ids);
   const positions = l.accounts.flatMap((a) =>
-    positionsAt(l.events.get(a.id) ?? [], asOf, l.closed).map((p) => ({
+    positionsAt(l.events.get(a.id) ?? [], asOf, l.closed, l.method).map((p) => ({
       ...p,
       accountType: type,
       currency: a.currency,

@@ -16,15 +16,13 @@ import { getSpec } from "../contract-spec/store.ts";
 import { marksAt } from "../ledger/mark-read.ts";
 import { held, positionsAt } from "../ledger/positions.ts";
 import { contractInfo, ledgerAt } from "../ledger/read.ts";
-import { portfolioSettingsAt, readPortfolioSettings } from "../ledger/settings.ts";
 import type { AccountType } from "../ledger/types.ts";
 import type { Facts } from "../trade-quality/types.ts";
 import type { AccountInput } from "./account-pnl.ts";
 import type { LotMethod } from "./lots.ts";
 
 /** The lot method in force when P&L is produced: it applies to all history. */
-export const lotMethodAt = (now: number): LotMethod =>
-  portfolioSettingsAt(readPortfolioSettings(), now)?.lotMethod ?? "fifo";
+export { lotMethodAt } from "../ledger/settings.ts";
 
 /** The linked Task 020 calls of some events: their call, signal and decision-time mid, by call id. */
 export async function callsOf(db: DB, ids: readonly number[]) {
@@ -64,7 +62,7 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
   const inputs: AccountInput[] = [];
   for (const account of l.accounts) {
     const events = l.events.get(account.id) ?? [];
-    const open = held(positionsAt(events, asOf, l.closed));
+    const open = held(positionsAt(events, asOf, l.closed, method));
     const waiting = open.filter((p) => p.status === "pending settlement");
     const expectedPayout = new Map<string, number>();
     for (const p of waiting) {

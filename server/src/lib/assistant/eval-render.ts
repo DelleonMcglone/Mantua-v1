@@ -4,15 +4,23 @@
  * answer and what went wrong. Pure.
  */
 
-import { summarize } from "./eval.ts";
-import type { Ran } from "./eval-run.ts";
+import { summarize, type EvalItem, type Scored } from "./eval.ts";
+import type { Answer } from "./runtime.ts";
+
+/** What the report shows of one question. */
+export interface ReportRow {
+  item: Pick<EvalItem, "id" | "category">;
+  question: string;
+  answer: Pick<Answer, "mode" | "text">;
+  score: Scored;
+}
 
 const pct = (x: number | null) => (x === null ? "—" : `${(x * 100).toFixed(1)}%`);
 const cell = (s: string) => s.replaceAll("|", "\\|").replace(/\s+/g, " ").slice(0, 220);
 
 /** @param ran every question's run and score */
 export function renderEval(
-  ran: readonly Ran[],
+  ran: readonly ReportRow[],
   meta: { model: string; promptVersion: string; at: string; fill: Record<string, string> },
 ): string[] {
   const s = summarize(ran.map((r) => r.score));

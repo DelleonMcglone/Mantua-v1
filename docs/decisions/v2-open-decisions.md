@@ -2718,6 +2718,15 @@ schema `stage2-signal-eligibility/1`):
 **Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
 W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.
 
+**Conditions accepted (owner, 2026-11-24).** The owner accepted C-1, C-2
+and C-3 as met, on the read-only audit of 2026-11-24 (gate-audit run
+45305484580; `docs/benchmarks/gate-011-2026-11-21/prod/conditions-2026-11-24/conditions.json`).
+For C-1 the owner accepted the hourly cron-job.org dispatch (from
+2026-11-24) as meeting it, with the two week-12 kickoff − 1 h windows
+missed before it on record. The lapse on 2026-12-01 no longer applies.
+C-4 stays open and is read at each weekly report; the re-review after the
+2026 regular season is unchanged.
+
 ## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; signed off by the owner 2026-11-21)
 
 **Context.** Task 012 (Stage 2) reads live prices, book depth, liquidity
@@ -2911,3 +2920,80 @@ these three and refuses any other host. Because ESPN has no contract,
 Mantua stores and shows only headlines, excerpts of at most 20 words and
 links. D-102's provider selection for game data (Sportradar primary when
 configured) is unchanged by this decision.
+
+## D-177 — Task 029 finding F5-1: the two Kelly caps in the sizing settings are risk limits, under the loosening rule (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: ✅ ACCEPTED — option A.** Owner, 2026-11-24 (UTC): "A: both into
+policy".
+
+**Context.** The Stage 2 gate (Task 029, integrity check 5) found two
+bankroll-fraction caps in `docs/sizing/risk-settings.json` (version 1),
+outside `docs/risk/policy.json`:
+
+- `totalKellyBudget` (0.10): the most of capital all new stakes on one
+  slate may take together, applied in `server/src/lib/sizing/slate.ts`
+  beside the day, week and NFL-exposure room;
+- `maxKellyStake` (0.10): the full-Kelly stake is never taken above this
+  share of capital, applied in `server/src/lib/sizing/size.ts`; its stated
+  purpose is that Kelly is jumpy near 1¢ and 99¢.
+
+Task 026 made the policy the one source of limits and put every
+loosening under the owner's confirmation, a note and a 24-hour delay. It
+moved only the six position limits, so a raise of either cap today takes
+effect as soon as a new settings version is valid, with no confirmation
+or delay. `server/src/lib/risk/policy.test.ts` checks only the six moved
+keys, so it does not notice them.
+
+**What either cap can do today.** Neither binds at the current values.
+The per-position limit (2%) is below `kellyFraction × maxKellyStake`
+(0.25 × 0.10 = 2.5%), so every stake the Kelly ceiling would cut is cut
+further by the policy. The slate budget (10%) equals the daily limit
+(10%), and the daily room is never larger than that. A raise of either,
+on its own, therefore lets no stake past a policy limit. The gap is
+latent: it opens once the policy itself is loosened (through the 24-hour
+rule) and these caps become the binding ones.
+
+**Options.**
+
+| Option | What changes                                                                          | Consequences                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A      | Both move into the risk policy as limits, under the loosening rule                    | A policy version 3 with every version-2 limit unchanged plus the two caps at 0.10. Adding a limit only tightens, so it is in force at once. A sizing settings version 2, without the two, starts at the same time; version 1 keeps them for sizing as of earlier times, so past slates still reproduce. The sizing reader refuses them in any version the policy covers; the loosening rule and its tests cover them. One source of limits, no classification left to argue at the gate re-run |
+| B      | Both stay as sizing-method settings, documented as not limits                         | No code or data change. A test and the settings note say they are method, not limits, and that the policy's per-position and daily limits bound every stake whatever their values. A raise stays ungated; harmless now, but the gate's single-source check relies on that reasoning rather than on the rule                                                                                                                                                                                    |
+| C      | Only `totalKellyBudget` moves into the policy; `maxKellyStake` stays a method setting | `totalKellyBudget` is applied exactly like the day and week limits (a share of capital in the slate's limit list), so it reads as a limit; `maxKellyStake` is a guard on the Kelly formula near 1¢ and 99¢, below the per-position limit. Same mechanics as A for the one cap and as B for the other. Draws the line by purpose, which is one more rule to keep in mind                                                                                                                        |
+
+**Recommendation: A.** Both are shares of capital that cap what Mantua
+would stake, which is what the policy is for. A closes F5-1 without a
+classification argument, costs one policy version and one settings
+version with unchanged values, and makes any later raise wait 24 hours
+with the owner's confirmation and note. C is a reasonable alternative if
+the owner prefers to keep the Kelly formula's own guard with the method.
+
+**Related, outside this decision.** The gate also noted `kellyFraction`
+(0.25), the base the policy's drawdown `kellyMultiplier` scales, and the
+settings file's `mode` (`no_trades`); raising either is not gated by the
+24-hour rule. They are method settings under every option above; the
+owner may want them reviewed separately.
+
+**Values.** No value changes under any option: both caps stay at 0.10.
+
+**Decision (owner: "A: both into policy").** Both caps are limits in
+`docs/risk/policy.json`.
+
+**As implemented.**
+
+- **Policy version 3** (recorded and in force 2026-11-24T02:00Z) holds
+  every version-2 limit unchanged plus `totalKellyBudget` 0.1 and
+  `maxKellyStake` 0.1. Versions 1 and 2 are untouched; a version that
+  does not name a cap has it unset (null). Raising or removing either is
+  now a loosening (`server/src/lib/risk/changes.ts`).
+- **Sizing settings version 2** (valid from the same moment) holds every
+  version-1 setting except the two caps. Version 1 keeps them, so sizing
+  as of an earlier time reproduces.
+- **The sizing reader** (`server/src/lib/sizing/kelly-caps.ts`, used by
+  `sizing/settings.ts`) takes both caps from the policy in force at
+  as_of, which is where `slate.ts` and `size.ts` get them. It refuses a
+  settings version that defines a cap the policy sets at that version's
+  start. If a confirmed policy version ever removes a cap, sizing throws
+  rather than size without a ceiling.
+- **Tests:** `server/src/lib/risk/kelly-caps.test.ts` (new) and the
+  single-source test in `risk/policy.test.ts`.

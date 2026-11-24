@@ -118,7 +118,10 @@ export function DecisionPanel({
         <p className="text-sm">
           Position:{" "}
           {v.positions
-            .map((p) => `${String(p["quantity"])} at ${String(p["averageCost"])}`)
+            .map(
+              (p) =>
+                `${String(p["quantity"])} at ${String(p["averageCost"])}${typeof p["lotMethod"] === "string" ? ` (${p["lotMethod"]} lots)` : ""}`,
+            )
             .join(", ")}
         </p>
       )}

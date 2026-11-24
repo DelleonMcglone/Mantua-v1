@@ -3,7 +3,7 @@
  * days (Task 001 schedule), one game's contracts and prices (Task 012),
  * the whole slate's calls (Task 020) and a game's model-against-market
  * comparison (Task 009's stored slate, with its date, and the live Task
- * 001 consensus). Read-only.
+ * 001 consensus, labelled as a game's P(home)). Read-only.
  */
 
 import { readFileSync } from "node:fs";
@@ -19,16 +19,13 @@ const gameId = z
   .string()
   .regex(/^\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}$/)
   .describe("Canonical game id, e.g. 2026_12_NYJ_MIA");
-const CALL_FIELDS = [
-  "contractId",
-  "gameId",
-  "call",
-  "summary",
-  "reasons",
-  "toCheck",
-  "wait",
-  "actionable",
-];
+const CALLS = ["Actionable", "Investigate", "Wait", "Pass"] as const;
+type Lower = "actionable" | "investigate" | "wait" | "pass";
+// prettier-ignore
+const CALL_FIELDS = ["contractId", "gameId", "call", "summary", "reasons", "toCheck", "wait", "actionable"];
+/** O4-1 (2026-11-24): the consensus is a game's P(home), not a contract's payout probability. */
+const CONSENSUS_NOTE =
+  "Sportsbook consensus P(home win) for the game, not a contract's payout probability: compare a contract's price with expected_value's payout probability.";
 const SLATE_009 = new URL(
   "../../../../docs/benchmarks/slate-009-2026-w11/slate.json",
   import.meta.url,
@@ -95,12 +92,8 @@ export const slateOpportunities: AssistantTool<Record<string, never>> = {
     const s = await assessSlate(db, now);
     return {
       asOf: iso(now),
-      counts: {
-        actionable: s.actionable.length,
-        investigate: s.investigate.length,
-        wait: s.wait.length,
-        pass: s.pass.length,
-      },
+      // each call by its name, so "0 Investigate" is a value of the result (correction 2026-11-24)
+      counts: CALLS.map((call) => ({ call, contracts: s[call.toLowerCase() as Lower].length })),
       note: s.note,
       actionable: pickList(s.actionable, CALL_FIELDS),
       investigate: pickList(s.investigate, CALL_FIELDS),
@@ -137,7 +130,12 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
             note: `Task 009 has no stored explanation for this game (stored: week ${String(doc.week)}, as of ${doc.asOf})`,
           },
       consensus: c
-        ? { homeProb: Number(c.homeProb), asOf: iso(c.asOf.getTime()), bookCount: c.bookCount }
+        ? {
+            homeProb: Number(c.homeProb),
+            asOf: iso(c.asOf.getTime()),
+            bookCount: c.bookCount,
+            note: CONSENSUS_NOTE,
+          }
         : null,
     };
   },

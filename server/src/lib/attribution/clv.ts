@@ -5,7 +5,11 @@
  *   CLV          the closing price − the entry price, per contract, for
  *                the side held: positive means the market moved toward
  *                the trade. Against the venue's last mid before kickoff,
- *                and against the closing consensus (Task 001).
+ *                and against the closing consensus (Task 001) turned into
+ *                the held contract's payout probability (Task 013: its
+ *                side, tie, overtime and void rules). Corrected 2026-11-23
+ *                (Task 029 finding F4-3): it was the raw consensus P(home)
+ *                for the team.
  *   market move  the mid now (or at kickoff, once the game has started)
  *                − the mid at the decision, for open and closed positions.
  *

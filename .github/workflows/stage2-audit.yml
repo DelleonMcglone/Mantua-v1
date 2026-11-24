@@ -8,6 +8,7 @@
 # against the Stage 1 eligibility list, the paper optimism check, research
 # findings by status, and the legacy pre-Stage-2 inventory (amendment A-1).
 # Uploads stage2-prod-audit.json. Requires the repo secret DATABASE_URL (owner).
+# Gate re-run 2026-11-24: run again on main's fixes (#288–#294).
 name: stage2-audit
 
 on:

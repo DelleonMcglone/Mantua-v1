@@ -1,8 +1,9 @@
 /**
  * Task 026 — the forward simulation's inputs from stored data, by the
  * documented assumptions (`docs/risk/forward-config.json`): today's
- * equity and peak (the drawdown history), the open positions with their
- * consensus probabilities (Task 024's reader), the recent weekly number
+ * equity and peak (the drawdown history), the open positions with what
+ * each is expected to pay (Task 024's reader, then `forward-positions.ts`:
+ * Task 013's payout probability, Task 029 fix F4-2), the recent weekly number
  * of Actionable calls and a typical one (Task 020's record), the weeks
  * left in the season (the schedule), the same-week correlation (Task
  * 024's model), the Kelly fraction (Task 018) and the policy's limits and
@@ -19,6 +20,7 @@ import { exposureInputs } from "../exposure/positions-read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { readSettings, settingsAt } from "../sizing/settings.ts";
 import type { Facts } from "../trade-quality/types.ts";
+import { forwardPositions } from "./forward-positions.ts";
 import { forwardTable } from "./forward.ts";
 import { limitsAt } from "./policy.ts";
 import type { drawdownsAt } from "./series-read.ts";
@@ -72,16 +74,7 @@ export async function forwardAt(
     peakEquity: dd.current.pct < 0 ? equity / (1 + dd.current.pct) : equity,
     floorUsd: limits.capitalFloorUsd,
     weeks: new Set(ahead.map((x) => x.w)).size,
-    positions: ex.positions
-      .filter((p) => !p.pending)
-      .map((p) => {
-        const h = ex.pHome.get(p.gameId);
-        return {
-          stake: p.cost,
-          contracts: p.contracts,
-          p: h === undefined ? p.cost / p.contracts : p.paysOnHome ? h : 1 - h,
-        };
-      }),
+    positions: forwardPositions(ex),
     activity: {
       perWeek: recent.length / cfg.activityLookbackWeeks,
       mid: mean(

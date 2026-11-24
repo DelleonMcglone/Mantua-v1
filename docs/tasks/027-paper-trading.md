@@ -84,6 +84,27 @@ engine's tables are `paper_sim_*` (migration 0052).
   up to 60 s, then cancels it; a gap between engine runs is filled from
   what was stored.
 
+## Correction (2026-11-23): the replay reads each order's spec at its own time
+
+The Stage 2 gate (Task 029, production audit run 45302908877) found the
+week-12 replay planned no orders. The planner read each contract's tick
+size from the spec in force at the **start** of the 7-day window. None of
+the 854 contracts with enough recorded books had a spec at that moment:
+796 got one later in the week, and 58 never did. Every tick lookup was
+empty, so every order was skipped without being counted.
+
+- Each order now reads the spec (its tick size) as of the order's own
+  decision time, with Task 013's as-of reader, as placement already did.
+  A contract whose spec arrives mid-week is replayed from then on.
+- An order that cannot be planned is counted under its reason:
+  `no_spec`, `tick_unknown`, `no_book`, `one_sided_book`,
+  `limit_below_tick`, or `no_contracts`. The report shows requested,
+  planned and skipped by reason, and they add up.
+- The replay is still one rolled-back transaction: it writes nothing
+  durable and places no order.
+
+The gate re-runs the production replay after this merges.
+
 ## What is not built
 
 - **Live execution and its fills:** the paper-vs-live comparison reports

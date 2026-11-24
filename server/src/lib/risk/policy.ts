@@ -46,6 +46,10 @@ export interface Limits {
   drawdownResponses: DrawdownResponse[];
   capitalFloorUsd: number | null;
   drawdownListThreshold: number;
+  /** D-177: the most of capital all new stakes on a slate may take together (null before version 3). */
+  totalKellyBudget: number | null;
+  /** D-177: the full-Kelly stake is never taken above this share of capital (null before version 3). */
+  maxKellyStake: number | null;
 }
 export interface PolicyVersion {
   version: number;
@@ -68,7 +72,9 @@ export const POLICY_URL = new URL("../../../../docs/risk/policy.json", import.me
 export function readPolicy(url: URL = POLICY_URL): Policy {
   const doc = JSON.parse(readFileSync(url, "utf8")) as {
     changeRules: { looseningDelayHours: number };
-    versions: (Omit<PolicyVersion, "recordedAt" | "effectiveFrom"> & {
+    versions: (Omit<PolicyVersion, "recordedAt" | "effectiveFrom" | "limits"> & {
+      limits: Omit<Limits, "totalKellyBudget" | "maxKellyStake"> &
+        Partial<Pick<Limits, "totalKellyBudget" | "maxKellyStake">>;
       recordedAt: string;
       effectiveFrom: string;
     })[];
@@ -76,6 +82,8 @@ export function readPolicy(url: URL = POLICY_URL): Policy {
   const all = doc.versions
     .map((v) => ({
       ...v,
+      // a limit a version does not name is not set (versions before D-177 name neither Kelly cap)
+      limits: { totalKellyBudget: null, maxKellyStake: null, ...v.limits },
       recordedAt: Date.parse(v.recordedAt),
       effectiveFrom: Date.parse(v.effectiveFrom),
     }))
