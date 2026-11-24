@@ -1,0 +1,46 @@
+{
+  "schema": "gate-conditions/1",
+  "decision": "D-163",
+  "purpose": "Evidence for conditions C-1 to C-3 of the Stage 1 conditional pass, from the read-only gate-audit run 45305484580 (prod-audit.json, prospective-2026-11-24/run.json) and the calibration-live run history. The owner judges whether each condition is met.",
+  "auditRun": {
+    "id": 45305484580,
+    "readAt": "2026-11-24T01:31:53Z",
+    "readOnly": true,
+    "note": "Read during the week-12 Monday game. No run-log row or forecast can be added for a game after its kickoff, so a later read would show the same rows for it; only its outcome would change."
+  },
+  "integrity": {
+    "afterKickoff": 0,
+    "unmappedVersions": 0,
+    "triggersEnabled": "every live-store, lifecycle and run-log trigger listed in prod-audit.json triggers has enabled = O",
+    "shadowRerun": "identical on two reads (prod-audit.json shadowRerun)"
+  },
+  "C-1": {
+    "condition": "The live recorder runs inside every kickoff − 1 h window.",
+    "evidence": [
+      "Sunday 2026-11-22: the 17:00Z, 20:05Z and 20:25Z −1 h windows were recorded 81–87 s after opening (live-cadence-2026-11-22.json), from hand dispatches.",
+      "The cron-job.org job 'Mantua calibration-live dispatch' (55 * * * *, POST workflow dispatch, wait_minutes 40) was created on 2026-11-24; its test produced calibration-live run 45304881719 (workflow_dispatch, 2026-11-24T01:25:04Z, success).",
+      "From 2026-11-24 the recorder is dispatched every hour at :55; the GitHub schedule stays as a fallback."
+    ],
+    "shortfalls": [
+      "Week-12 Monday game: no kickoff − 1 h row. Every model's last inactives row is 2026-11-23T00:21:49Z (prod-audit.json versions); no run fell inside the window, and run 45304881719 at 01:26:58Z found 'nothing due'. Its kickoff − 24 h row was recorded at 2026-11-23T15:29:06Z, inside its window but about 14 h after it opened.",
+      "Sunday 21:25Z: one of the two games' −1 h rows is unaccounted for (live-cadence-2026-11-22.json openItems); still open.",
+      "calibration-live runs 45109782751 (2026-11-23T04:06Z) and the 2026-11-22T10:23Z run were not started by GitHub: 'recent account payments have failed or your spending limit needs to be increased' (owner billing)."
+    ],
+    "readsAs": "trigger in place from 2026-11-24; two −1 h windows of week 12 missed before it"
+  },
+  "C-2": {
+    "condition": "The first Task 010 run-log rows and input snapshot ids in production, confirmed by a read-only gate audit.",
+    "evidence": [
+      "shadow_runs has 225 rows, the first at 2026-11-21T21:58:16Z (prod-audit.json runLog); it had 0 at the 2026-11-21 audit and 165 on 2026-11-22.",
+      "snapshot_id is NOT NULL on shadow_runs (server/drizzle/migrations/0041_model_lifecycle.sql), so every row carries an input snapshot id."
+    ],
+    "readsAs": "met"
+  },
+  "C-3": {
+    "condition": "A decision-time market recorded for scored games (withDecisionMarket above zero).",
+    "evidence": [
+      "Every one of the 30 prospective lines (14 models and synthesis, at both decision times) has withDecisionMarket 9 of 10 scored games (9 of 9 for synthesis) (prospective-2026-11-24/run.json lines)."
+    ],
+    "readsAs": "met"
+  }
+}
