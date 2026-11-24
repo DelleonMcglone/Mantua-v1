@@ -41,7 +41,8 @@ export interface VenueReliability extends LevelReliability {
   /** The same measures for events on books of each liquidity level (spread ≤ 1¢, ≤ 3¢, wider). */
   byLevel: Record<Bucket, LevelReliability>;
 }
-const cache = new Map<string, VenueReliability>();
+/** In-flight and settled reads: parallel tool calls at one as_of share one read. */
+const cache = new Map<string, Promise<VenueReliability>>();
 const LEVELS: readonly Bucket[] = ["tight", "medium", "wide"];
 const levelOf = (s: SizedTop): Bucket =>
   bucketOf(s.bid === null || s.bid === undefined || s.ask === null ? null : s.ask - s.bid);
@@ -90,14 +91,21 @@ function measure(
  * @param asOf unix ms
  * @returns the venue's pooled measures and the same by liquidity level
  */
-export async function venueReliability(
-  db: DB,
-  venue: string,
-  asOf: number,
-): Promise<VenueReliability> {
+export function venueReliability(db: DB, venue: string, asOf: number): Promise<VenueReliability> {
   const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
   const hit = cache.get(key);
   if (hit) return hit;
+  if (cache.size > 256) cache.clear();
+  const read = measureVenue(db, venue, asOf);
+  cache.set(key, read);
+  // a failed read is not kept: the next call tries again
+  read.catch(() => {
+    if (cache.get(key) === read) cache.delete(key);
+  });
+  return read;
+}
+
+async function measureVenue(db: DB, venue: string, asOf: number): Promise<VenueReliability> {
   const [tops, trades] = await Promise.all([
     sizedTops(db, venue, asOf - LOOKBACK_MS, asOf),
     tradesOf(db, venue, asOf - LOOKBACK_MS, asOf),
@@ -109,8 +117,6 @@ export async function venueReliability(
     pulledBeforeTrade: all.pulledBeforeTrade,
     byLevel: { tight: at("tight"), medium: at("medium"), wide: at("wide") },
   };
-  if (cache.size > 256) cache.clear();
-  cache.set(key, out);
   return out;
 }
 

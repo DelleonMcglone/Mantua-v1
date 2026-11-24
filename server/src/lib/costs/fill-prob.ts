@@ -4,10 +4,12 @@
  * counts as filled if the best ask falls to that price or below within the
  * horizon (the market traded through it). Measured on a grid over stored
  * top-of-book history. It ignores queue position, so it overstates fills
- * at a crowded price; the output is always flagged approximate. Pure.
+ * at a crowded price; the output is always flagged approximate. Rows must
+ * be ascending by t (binary searches, `venue-data/by-time.ts`). Pure.
  */
 
 import type { TopRow } from "../uncertainty/price.ts";
+import { firstAfter, lastAtOrBefore } from "../venue-data/by-time.ts";
 
 export const MAKER_HORIZON_MS = 60 * 60_000;
 
@@ -27,14 +29,19 @@ export function makerFillProbability(
     const last = rows.at(-1);
     if (!first || !last) continue;
     for (let t = first.t; t + horizonMs <= last.t; t += horizonMs) {
-      const start = rows.filter((r) => r.t <= t).at(-1);
+      const start = lastAtOrBefore(rows, t);
       if (!start || start.bid === null) continue;
       const bid = start.bid;
       pairs += 1;
-      if (
-        rows.some((r) => r.t > t && r.t <= t + horizonMs && r.ask !== null && r.ask <= bid + 1e-9)
-      )
-        filled += 1;
+      // the rows with t < r.t ≤ t + horizon: did the ask fall to the bid?
+      for (let i = firstAfter(rows, t); i < rows.length; i++) {
+        const r = rows[i];
+        if (r.t > t + horizonMs) break;
+        if (r.ask !== null && r.ask <= bid + 1e-9) {
+          filled += 1;
+          break;
+        }
+      }
     }
   }
   return { probability: pairs ? filled / pairs : 0, pairs };
