@@ -2498,6 +2498,17 @@ stored.
 `scenario:report` and the read-only `scenario-report` workflow run it.
 First run: `docs/benchmarks/scenarios-019-2026-11-22/`.
 
+**Correction (2026-11-23, Task 029 finding F4-1).** The slate P&L
+(`slate-pnl.ts`, `slate-risk.ts`) settled each position with the raw
+consensus P(home) and left ties out. Each position now pays what its own
+contract pays across its game's outcomes, by Task 013's payout probability
+for that contract (its side and its tie, overtime and void rules):
+`scenarios/position-payout.ts` lays a game's outcomes on one line and
+`slate-outcomes.ts` cuts it where any position's payoff changes, so a home
+and an away contract share the tie band. A position with no spec in force
+is valued at its price and listed (`valuedAtPrice`). The script reads each
+contract's rule with `exposure/rules-read.ts payoutRuleOf`.
+
 ## Trade quality (task 020)
 
 One call per opportunity: Actionable, Investigate, Wait or Pass. Code is
@@ -3079,6 +3090,17 @@ type. Snapshots are insert-only.
 is read-only. Snapshots are stored only when the owner sets the repo
 variable `EXPOSURE_RECORDING` to `1`.
 
+**Correction (2026-11-23, Task 029 finding F4-1).** Portfolio risk
+(`risk.ts`, behind `get_exposure`, `get_portfolio_risk` and
+`check_exposure`) simulated held positions with the raw consensus P(home).
+`RiskContext` now carries each held contract's payout rule (`rules`: spec
+in force and season type; read by `positions-read.ts`, and by
+`rules-read.ts payoutRulesAt` for the check), and the simulation values
+each position by its contract's payout probability. A NO side held as the
+other outcome token takes its game's rule for its team (`ruleFor`). A
+position with no spec, or on a game with no consensus, is valued at its
+price and its game is listed in `impliedFromPrice`.
+
 ## Performance attribution (task 025)
 
 Realized P&L broken into the decisions that produced it, and every trade
@@ -3167,6 +3189,13 @@ trades. It is a proposal for the owner and changes nothing.
 `trade_report_card(trade_id)` return every number with its source ids.
 Paper accounts are reported read-only; live accounts only when the owner
 sets the repo variable `ATTRIBUTION_LIVE` to `1`.
+
+**Correction (2026-11-23, Task 029 finding F4-3).** CLV "against the
+closing consensus" compared the raw closing P(home) for the team with the
+entry price. `links-read.ts closingOf` now turns the closing consensus
+into the held contract's payout probability (its spec at kickoff, through
+`scenarios/position-payout.ts consensusPayout`); with no spec, or a spec on
+the other side, there is no closing consensus and no CLV against it.
 
 ## Drawdowns, the risk policy and portfolio reports (task 026)
 
@@ -3268,6 +3297,17 @@ a new drawdown level, a response turning on or off.
 Paper accounts are reported read-only. Live accounts are read, and risk
 status recorded for alerts, only when the owner sets the repo variable
 `RISK_RECORDING` to `1`.
+
+**Correction (2026-11-23, Task 029 finding F4-2).** The forward
+simulation's open positions paid $1 with the raw consensus P(home) for the
+team. `forward-positions.ts` now gives each the expected return of its own
+contract (Task 013's payout probability at the consensus, a void refunding
+the price); with no spec or no consensus it is the price paid (zero edge).
+`forward.ts` is unchanged.
+
+**Check.** `server/src/lib/gate2/payout-route-check.ts` extends the gate's
+check 4: in the modules that value positions against prices, a raw P(home)
+may only reach a payout function (tested in `payout-route-check.test.ts`).
 
 ## Paper trading (task 027)
 

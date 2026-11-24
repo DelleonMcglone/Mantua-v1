@@ -98,3 +98,13 @@ at once. Task 018's and Task 024's existing tests pass unchanged.
 - [x] Daily, weekly and season reports with CSV exports, refusing final
       on a failed tie-out or reconciliation.
 - [x] `docs/architecture.md`; lint, typecheck and tests clean.
+
+## Correction (2026-11-23): open positions in the forward simulation
+
+The Stage 2 gate (Task 029, finding F4-2) found that the forward drawdown
+simulation took each open position's probability of paying from the raw
+consensus P(home) for its team. Each open position is now given the
+expected return of its own contract: Task 013's `payout_probability` at
+the consensus, a void refunding the price (`forward-positions.ts`). With
+no spec or no consensus it is the price paid (zero edge), as before when
+there was no consensus. The simulation itself (`forward.ts`) is unchanged.

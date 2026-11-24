@@ -17,6 +17,7 @@ import { gatedSlateAt } from "../lib/risk/slate-read.ts";
 import { db } from "../db/client.ts";
 import { errorText } from "../lib/error-text.ts";
 import { slateCorrelation } from "../lib/exposure/games-read.ts";
+import { payoutRuleOf } from "../lib/exposure/rules-read.ts";
 import { slateScope } from "../lib/ev/slate.ts";
 import { backCheck, NO_CASES_TODAY } from "../lib/scenarios/backcheck.ts";
 import { scenarioTableAt } from "../lib/scenarios/read.ts";
@@ -57,6 +58,8 @@ async function main(): Promise<void> {
       contracts: s.contracts,
       price: s.dollars / s.contracts,
       notRefunded: 0,
+      // Task 029 fix F4-1: settled by the contract's own payout probability, not the raw P(home)
+      rule: await payoutRuleOf(db, t.contractId, now),
     });
     games.set(t.gameId, { gameId: t.gameId, pHome: t.pHome });
   }

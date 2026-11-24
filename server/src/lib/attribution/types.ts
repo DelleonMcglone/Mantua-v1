@@ -63,7 +63,7 @@ export interface Trade {
   preview?: { id: string; call: string; againstCall: boolean } | null;
   /** The Task 021 thesis: its review label and whether it was invalidated before this close. */
   thesis: { id: number; reviewLabel: string | null; invalidatedBefore: boolean } | null;
-  /** The last stored mid before kickoff on this contract, and the closing consensus for this side (Task 001); null when none. */
+  /** The last stored mid before kickoff on this contract, and the closing consensus (Task 001) as its payout probability (Task 013); null when none. */
   closingPrice: number | null;
   closingConsensus: number | null;
 }

@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { rulesForGames } from "../scenarios/payout-rule-fake.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
 import { CAPITAL as SIZING_CAPITAL, opp, settings } from "../sizing/size-fake.ts";
 import { sizeOne } from "../sizing/size.ts";
@@ -41,6 +42,7 @@ const ctx = (over: Partial<CheckContext> = {}): CheckContext => ({
     ["g3", 0.5],
     ["g4", 0.5],
   ]),
+  rules: rulesForGames(GAMES.values()),
   settings: base,
   capitalUsd: 10_000,
   limits: LIMITS,

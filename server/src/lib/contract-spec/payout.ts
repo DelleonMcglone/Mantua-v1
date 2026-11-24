@@ -65,6 +65,26 @@ export function outcomeProbs(pHomeGivenDecided: number, seasonType: "REG" | "POS
  * @param p the forecaster's outcome probabilities
  */
 export function payoutProbability(spec: ContractSpec, p: OutcomeProbs): PayoutResult {
+  const x = payoutExact(spec, p);
+  if (!x.supported) return x;
+  return {
+    ...x,
+    expectedPayout: r4(x.expectedPayout),
+    pFull: r4(x.pFull),
+    pHalf: r4(x.pHalf),
+    pZero: r4(x.pZero),
+    pVoid: r4(x.pVoid),
+  };
+}
+
+/**
+ * `payoutProbability` before rounding: for a simulation that lays a
+ * game's outcomes on one line, where rounded shares of two contracts on
+ * the same game would overlap (Task 029 fix F4-1).
+ * @param spec the contract's spec in force
+ * @param p the forecaster's outcome probabilities
+ */
+export function payoutExact(spec: ContractSpec, p: OutcomeProbs): PayoutResult {
   const o = spec.identity.outcome;
   if (spec.identity.marketKind !== "moneyline" || o?.kind !== "winner")
     return {
@@ -108,11 +128,11 @@ export function payoutProbability(spec: ContractSpec, p: OutcomeProbs): PayoutRe
   const e = (win + tieP * tieYes) / (1 - voidP);
   return {
     supported: true,
-    expectedPayout: r4(e),
-    pFull: r4(win + (tieYes === 1 ? tieP : 0)),
-    pHalf: r4(tieYes > 0 && tieYes < 1 ? tieP : 0),
-    pZero: r4(lose + (t.kind === "pays" && tieYes === 0 ? tieP : 0)),
-    pVoid: r4(voidP),
+    expectedPayout: e,
+    pFull: win + (tieYes === 1 ? tieP : 0),
+    pHalf: tieYes > 0 && tieYes < 1 ? tieP : 0,
+    pZero: lose + (t.kind === "pays" && tieYes === 0 ? tieP : 0),
+    pVoid: voidP,
     noResult: {
       payout: postponement.status === "known" ? postponement.value.ifNotPlayed : null,
       probability: null,

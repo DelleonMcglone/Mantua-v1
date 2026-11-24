@@ -139,3 +139,20 @@ refunding the price, the cautious reading where its spec is not at hand.
 - [x] Alerts, the daily report and the pre-kickoff snapshot.
 - [x] `get_exposure` and `get_portfolio_risk`.
 - [x] `docs/architecture.md`; lint, typecheck and tests clean.
+
+## Correction (2026-11-23): portfolio risk by each contract's payout probability
+
+The Stage 2 gate (Task 029, finding F4-1) found that `get_exposure`,
+`get_portfolio_risk` and `check_exposure` simulated held positions with
+the raw consensus P(home), not Task 013's `payout_probability`.
+
+The risk context now carries each held contract's payout rule (its spec
+in force and its game's season type), read with the positions and, for
+the check, for every contract mapped to the games being sized. The
+simulation (Task 019's, corrected the same day) values each position by
+its contract's payout probability. A NO side held as the other outcome
+token takes its game's rule for its team. A position with no spec, or on
+a game with no consensus, is valued at its price, and its game is listed
+in `impliedFromPrice`. The weekly risk budget is still unset in policy v2,
+so the check gated nothing before or after; the reported bad-week figures
+change.
