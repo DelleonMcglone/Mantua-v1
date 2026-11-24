@@ -34,7 +34,13 @@ async function main(): Promise<void> {
   writeFileSync(join(out, "replay-report.md"), renderReplay(r, runId));
   writeFileSync(join(out, "replay-report.json"), json(r));
   console.log(
-    json({ planned: r.planned, fills: r.fills, verdict: r.optimism.verdict, all: r.optimism.all }),
+    json({
+      planned: r.planned,
+      skipped: r.skipped,
+      fills: r.fills,
+      verdict: r.optimism.verdict,
+      all: r.optimism.all,
+    }),
   );
 }
 

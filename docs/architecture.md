@@ -3357,8 +3357,16 @@ Tasks 023–026 read paper accounts with no change to their code.
   minutes from where the last run ended (a gap is filled from stored
   data), when the owner's repo variable `PAPER_TRADING` is 1.
 - **Replay:** `docs/paper/replay-config.json`'s seeded orders, priced from
-  the book stored at their moment only, run through the same checks and
-  engine. The replay runs in one transaction that is always rolled back,
+  the book stored at their moment only and checked against the contract
+  spec in force at that same moment (Task 013's `getSpec(contract,
+as_of)`; `replay-plan.ts`, pure, with the reads in `replay-orders.ts`),
+  run through the same checks and engine. An order that cannot be planned
+  (no spec yet, tick size unknown, no book, a one-sided book, a limit
+  below one tick, or no contracts at all) is counted under that reason;
+  the report shows requested, planned and skipped by reason, which add
+  up. Until the gate 029 correction (2026-11-23) the tick size was read
+  at the period's start, and every production order was dropped. The
+  replay runs in one transaction that is always rolled back,
   with an empty temporary table in front of each ledger, paper and
   recorded-results table, so every Task 022–026 reader sees only the
   replay's account; market data comes from the stored tables. The

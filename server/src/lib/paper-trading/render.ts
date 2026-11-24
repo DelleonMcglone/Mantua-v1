@@ -105,11 +105,15 @@ export function renderReplay(r: Replay, runId: string): string {
     "",
     `Period ${new Date(r.from).toISOString()} to ${new Date(r.to).toISOString()}; replay config v${String(r.config.version)}, seed ${String(r.config.seed)}; account \`${r.account}\` in a shadow ledger that was rolled back (nothing kept).`,
     "",
-    `Orders planned ${String(r.planned)}; states: ${
+    `Orders requested ${String(r.requested)}, planned ${String(r.planned)}; states: ${
       Object.entries(states)
         .map(([k, v]) => `${k} ${String(v)}`)
         .join(", ") || "none"
     }. Fills: ${String(r.fills)}.`,
+    "",
+    "Skipped before placement (each order's spec and book are read as of its own time):",
+    "",
+    table(["Reason", "Orders"], Object.entries(r.skipped)),
     "",
     ...(Object.keys(why).length
       ? [

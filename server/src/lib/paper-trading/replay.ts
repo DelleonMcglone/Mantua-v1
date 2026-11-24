@@ -6,13 +6,13 @@
  * transaction with its own shadow ledger (`shadow.ts`) and its own
  * replay-labelled paper account, and the transaction is always rolled
  * back: nothing is kept, and live paper is never read or changed. The
- * result is the report: orders, fills, the optimism check, and Tasks 023
- * and 026 read on the replay account, as they read any paper account.
+ * result is the report: orders planned and skipped (by reason), fills,
+ * the optimism check, and Tasks 023 and 026 read on the replay account,
+ * as they read any paper account.
  */
 
 import { randomBytes } from "node:crypto";
 import type { DB } from "../../db/client.ts";
-import { getSpec } from "../contract-spec/store.ts";
 import { vaultFrom } from "../ledger/vault.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
@@ -72,15 +72,17 @@ async function inside(db: DB, c: ReplayConfig, to: number) {
     venue: "polymarket",
     at: from,
   });
-  const tick = async (cid: string) => {
-    const f = (await getSpec(db, cid, from))?.spec.trading.tickSize;
-    return f?.status === "known" ? micro(f.value) : null;
-  };
-  const planned = await replayOrders(db, c, id, from, to, tick);
+  // each order is checked against the spec in force at its own time, not the period's start
+  const plan = await replayOrders(db, c, id, from, to);
   const placed = [];
-  for (const p of planned) {
+  for (const p of plan.orders) {
     await runPaperEngine(db, vault, "replay", p.at);
-    placed.push({ kind: p.kind, ...(await placeOrder(db, p.order, p.at, "replay")) });
+    placed.push({
+      kind: p.kind,
+      at: p.at,
+      contractId: p.order.contractId,
+      ...(await placeOrder(db, p.order, p.at, "replay")),
+    });
   }
   await runPaperEngine(db, vault, "replay", to);
   const settings = simSettingsAt(readSimSettings().versions, to);
@@ -97,7 +99,9 @@ async function inside(db: DB, c: ReplayConfig, to: number) {
     to,
     shadowed,
     account: id,
-    planned: planned.length,
+    requested: c.orders,
+    planned: plan.orders.length,
+    skipped: plan.skipped,
     placed,
     states: orders.map((o) => ({ id: o.order.id, state: o.order.state, filled: o.order.filled })),
     fills: evidence.length,
