@@ -1,0 +1,86 @@
+    ok 1 - closing consensus P(home) 0.6 on a contract whose regulation tie loses: CLV is 0.567 − entry, not 0.6 − entry
+    ok 2 - a spec on the other side, or none: no closing consensus, so no CLV against it
+ok 1 - CLV against the closing consensus uses the held contract's payout (Task 029 fix F4-3)
+    ok 1 - tie resolves 50-50: E = P(win) + 0.5·P(tie)
+    ok 2 - tie resolves NO: E = P(win), not P(win | no tie)
+    ok 3 - tie voids: E is conditional on no void, and the void probability is reported
+    ok 4 - overtime excluded: regulation probabilities, historical regulation-tie rate stated
+    ok 5 - the no-result payout is reported; its probability is stated as not estimated
+ok 2 - payoutProbability — winner contracts, each edge rule (Task 013)
+    ok 1 - spread and total contracts need a margin or total distribution no forecaster gives
+    ok 2 - an unknown tie or overtime rule is refused, never assumed
+    ok 3 - a two-way probability gets the documented regular-season tie rate, and says so
+ok 3 - payoutProbability — refusals and inputs
+    ok 1 - finds arithmetic when it is there
+    ok 2 - has none outside timing.ts
+ok 4 - no new calculations in the flow layer (Task 033)
+    ok 1 - get_exposure / get_portfolio_risk: expected P&L 1000 × (0.567 − 0.5) = 67, not the raw 100
+    ok 2 - no spec in force: valued at its price, and the game is listed
+    ok 3 - a NO side held as the other outcome token finds its game's rule for its team; never the other side's
+    ok 4 - check_exposure (sizing and trade quality): both sides of a game lose a regulation tie together, so the bad week is −90
+ok 5 - exposure risk values each position by its contract's payout (Task 029 fix F4-1)
+    ok 1 - reads runtime imports, not type-only imports or packages
+    ok 2 - follows them transitively, with a path to each module
+    ok 3 - reaches a stop module without following it
+ok 6 - import graph (Task 029)
+    ok 1 - every module that values positions against prices routes P(home) only into a payout function
+    ok 2 - it finds the three findings as they were before the fix
+    ok 3 - plumbing and payout functions pass: range checks, equality, a pHome field or map, Task 013's functions
+    ok 4 - a local named like a raw one elsewhere in the file is not confused with it
+ok 7 - Stage 2 gate check 4, extended: no raw P(home) reaches a price comparison (Task 029 fix F4)
+    ok 1 - passes a paper order confirmed from its own preview
+    ok 2 - names every way an order can lack a valid confirmed preview
+ok 8 - preview requirement (Task 029, check 8)
+    ok 1 - draws the same 20 with the same seed, all when fewer
+    ok 2 - passes consensus-only results and names each leak of an unapproved signal
+    ok 3 - accepts a signal the eligibility list approves
+ok 9 - signals (Task 029, check 1)
+    ok 1 - covers every Stage 2 route and the assistant's tools
+    ok 2 - reaches no shadow store, except the operator's slot-serving status
+    ok 3 - has teeth: the pattern finds the codebase's real writers, none of them reached
+    ok 4 - reaches no code that signs, sends, places or moves anything
+ok 10 - Stage 2 user-facing paths (Task 029, checks 2 and 10)
+    ok 1 - the per-position cap binds: every stress case at three Kelly fractions
+    ok 2 - the Kelly stake binds: a looser cap, another seed
+ok 11 - forward simulation output, pinned (fix F3-1)
+    ok 1 - overtime excluded, a regulation tie losing: p = 0.567, not the raw consensus 0.6
+    ok 2 - a tie that voids refunds the price: p = (1 − P(void)) × payout + P(void) × price
+    ok 3 - no spec or no consensus: the price paid (zero edge); pending and empty positions are left out
+ok 12 - the forward simulation's open positions pay by their contract's payout (Task 029 fix F4-2)
+    ok 1 - finds the arithmetic the gate found
+    ok 2 - has none, and calls the shared modules instead
+ok 13 - forward.ts computes no Kelly stake or payoff of its own (fix F3-1)
+    ok 1 - a small case with a known answer: one position of 100 at even odds loses 10% half the time
+    ok 2 - today's drawdown carries in, and the same seed gives the same figures
+    ok 3 - no edge: the same sizes with the true probability at the mid show the drawdowns of costs and luck alone, deeper than the base
+    ok 4 - drawdown responses inside the season: stopping new trades at a level caps how deep later trades can take it
+ok 14 - forward drawdown risk (Task 026)
+    ok 1 - policy version 3 sets both at 0.10, keeps every other limit, and is in force at once
+    ok 2 - sizing takes them from the policy from version 3 on, and from settings version 1 before; the values do not change
+    ok 3 - no sizing settings version in force under policy version 3 defines them
+    ok 4 - a policy change reaches the slate budget and the Kelly ceiling
+    ok 5 - a raise without the owner's confirmation is refused; sizing keeps the caps in force
+    ok 6 - a confirmed removal leaves sizing no ceiling, so sizing refuses rather than size without one
+    ok 7 - the sizing reader refuses a settings version that defines a cap the policy sets
+    ok 8 - raising or removing either cap is loosening; lowering or adding one is not
+ok 15 - the Kelly caps are risk limits (D-177)
+    ok 1 - loads its versions; each has an effective time; the one in force is used
+    ok 2 - Tasks 018 and 024 read their limits from it, and their own files define none
+    ok 3 - a tightening version takes effect at once, without confirmation
+    ok 4 - a loosening version needs the owner's confirmation, a note and the delay; otherwise it is refused
+    ok 5 - what counts as loosening, limit by limit
+    ok 6 - no code writes the policy: the agent never changes it
+ok 16 - the risk policy (Task 026)
+    ok 1 - overtime excluded and a regulation tie loses: the contract is worth 0.567 where the raw P(home) is 0.6
+    ok 2 - no spec, no probability, or a spec on the other side: valued at its price, with the reason
+    ok 3 - a consensus as the held contract's payout probability; null on the other side's team or without a spec
+ok 17 - payout regions: Task 013's payout probability for the held contract (Task 029 fix F4)
+    ok 1 - a regulation-tie-loses contract: expected P&L 100 × (0.567 − 0.5) = 6.7, not the raw 10, enumerated and simulated
+    ok 2 - both sides of one game, each losing a regulation tie: the 5.5% tie loses both, where the raw P(home) had one side always paying
+    ok 3 - a tie that voids: the void outcome keeps only what is not refunded
+    ok 4 - a position with no spec is valued at its price and listed
+ok 18 - slate P&L settles each position by its own contract's payout (Task 029 fix F4-1)
+# tests 64
+# suites 18
+# pass 64
+# fail 0

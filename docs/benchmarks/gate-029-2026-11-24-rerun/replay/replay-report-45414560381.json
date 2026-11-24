@@ -1,0 +1,596 @@
+{
+  "label": "SIMULATED — historical replay",
+  "settingsVersion": 1,
+  "config": {
+    "about": "Task 027 — the historical replay's saved configuration: the seeded set of paper orders the optimism check replays against recorded books. Buys only (a sell needs a holding). Replays use their own paper account, labelled replay, inside a transaction that is always rolled back.",
+    "version": 1,
+    "seed": 20261127,
+    "lookbackDays": 7,
+    "orders": 120,
+    "maxContracts": 40,
+    "minBooks": 5,
+    "sizes": [10, 100, 1000],
+    "kinds": ["market", "limit_cross", "resting_at_bid", "resting_below_bid"],
+    "restingHoldMs": 7200000,
+    "startingCapital": "100000",
+    "strategy": "optimism check"
+  },
+  "from": 1794925850377,
+  "to": 1795530650377,
+  "shadowed": [
+    "portfolio_accounts",
+    "ledger_events",
+    "portfolio_audit_log",
+    "reconciliation_runs",
+    "reconciliation_issues",
+    "pnl_records",
+    "exposure_snapshots",
+    "risk_status_snapshots",
+    "paper_sim_accounts",
+    "paper_sim_orders",
+    "paper_sim_order_events",
+    "paper_sim_order_rests",
+    "paper_sim_cancel_requests",
+    "paper_sim_fills",
+    "paper_sim_runs"
+  ],
+  "account": "replay-1-20261127",
+  "requested": 120,
+  "planned": 31,
+  "skipped": {
+    "no_contracts": 0,
+    "no_spec": 86,
+    "tick_unknown": 0,
+    "no_book": 0,
+    "one_sided_book": 3,
+    "limit_below_tick": 0
+  },
+  "placed": [
+    {
+      "kind": "resting_at_bid",
+      "at": 1795322742516,
+      "contractId": "102032956253534173387472941864809967862977940162090219525100705277205935979693",
+      "orderId": "1",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795333912983,
+      "contractId": "104333253748349195134271206332104956491020551243967957248422614201278049120547",
+      "orderId": "2",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795354427876,
+      "contractId": "104149971953460845287666702160531403587805490771505369722558642526621682080487",
+      "orderId": "3",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795359608162,
+      "contractId": "100463626072965074654546001647210353642676972376754324301463404348737553231846",
+      "orderId": "4",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "limit_cross",
+      "at": 1795361962510,
+      "contractId": "104287512370587920398570751018994140754381474333021987922773980932191812220494",
+      "orderId": "5",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795367550564,
+      "contractId": "104290319826052765053753718724598094827606948141216609792583089845072205445923",
+      "orderId": "6",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795368999327,
+      "contractId": "100477558934756262525565132430106822009681600748854750362411127617231405852151",
+      "orderId": "7",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "limit_cross",
+      "at": 1795372733161,
+      "contractId": "104287512370587920398570751018994140754381474333021987922773980932191812220494",
+      "orderId": "8",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795384090579,
+      "contractId": "100477558934756262525565132430106822009681600748854750362411127617231405852151",
+      "orderId": "9",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_below_bid",
+      "at": 1795385044307,
+      "contractId": "104287512370587920398570751018994140754381474333021987922773980932191812220494",
+      "orderId": "10",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795386345199,
+      "contractId": "10211349776249184112634675208776108523790499217313296215460260779358800577160",
+      "orderId": "11",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_below_bid",
+      "at": 1795388046226,
+      "contractId": "102364164012969312850518144934283157622226077814604038302484553161747893703744",
+      "orderId": "12",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "limit_cross",
+      "at": 1795392864369,
+      "contractId": "10051261048305209885655875130025210274087874146674326417216732352125015816678",
+      "orderId": "13",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795401046149,
+      "contractId": "102831419452441566201980134542985459507387499285964889843776887023395205903219",
+      "orderId": "14",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795406330597,
+      "contractId": "102831419452441566201980134542985459507387499285964889843776887023395205903219",
+      "orderId": "15",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795419542958,
+      "contractId": "101366075060546334494957596289565632109201229691663124481074249749805551714652",
+      "orderId": "16",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_below_bid",
+      "at": 1795435866172,
+      "contractId": "100168034798444433211093673865043594575890785523114220586594453549944977423660",
+      "orderId": "17",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795438124586,
+      "contractId": "10051261048305209885655875130025210274087874146674326417216732352125015816678",
+      "orderId": "18",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795438255671,
+      "contractId": "103509613898949148158665835188689795710526207521935195824080706706105734326574",
+      "orderId": "19",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795443646262,
+      "contractId": "104287512370587920398570751018994140754381474333021987922773980932191812220494",
+      "orderId": "20",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_below_bid",
+      "at": 1795463583448,
+      "contractId": "103093432116223116333224873849896856004408340361550450485497100759116559095268",
+      "orderId": "21",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795470635602,
+      "contractId": "100168034798444433211093673865043594575890785523114220586594453549944977423660",
+      "orderId": "22",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795472804759,
+      "contractId": "101848249446342779255159449908637842470614379531697908461253745364560262718238",
+      "orderId": "23",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_below_bid",
+      "at": 1795477801729,
+      "contractId": "100168034798444433211093673865043594575890785523114220586594453549944977423660",
+      "orderId": "24",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795482326666,
+      "contractId": "10180878318551937095877039501226535618592182843386174469531586856432419871763",
+      "orderId": "25",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795489813233,
+      "contractId": "10035290569706264991598697596001986066976408481939711936630587652937422569272",
+      "orderId": "26",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "limit_cross",
+      "at": 1795491535273,
+      "contractId": "102142918420933487225078441193712500757036737735266157406451647558729879968808",
+      "orderId": "27",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795491730054,
+      "contractId": "103908088743070824430601220354274886472439099707728611511898975233082448289142",
+      "orderId": "28",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "market",
+      "at": 1795496160892,
+      "contractId": "102354597633917623176455910097205226880943638987042625494681280422655315753515",
+      "orderId": "29",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795499322120,
+      "contractId": "103509613898949148158665835188689795710526207521935195824080706706105734326574",
+      "orderId": "30",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    },
+    {
+      "kind": "resting_at_bid",
+      "at": 1795522713128,
+      "contractId": "103093432116223116333224873849896856004408340361550450485497100759116559095268",
+      "orderId": "31",
+      "state": "accepted",
+      "reasons": [],
+      "warnings": [],
+      "settingsVersion": 1
+    }
+  ],
+  "states": [
+    {
+      "id": "1",
+      "state": "expired",
+      "filled": 0
+    },
+    {
+      "id": "2",
+      "state": "expired",
+      "filled": 0
+    },
+    {
+      "id": "3",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "4",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "5",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "6",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "7",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "8",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "9",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "10",
+      "state": "expired",
+      "filled": 0
+    },
+    {
+      "id": "11",
+      "state": "expired",
+      "filled": 0
+    },
+    {
+      "id": "12",
+      "state": "filled",
+      "filled": 100
+    },
+    {
+      "id": "13",
+      "state": "cancelled",
+      "filled": 270
+    },
+    {
+      "id": "14",
+      "state": "expired",
+      "filled": 0
+    },
+    {
+      "id": "15",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "16",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "17",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "18",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "19",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "20",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "21",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "22",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "23",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "24",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "25",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "26",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "27",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "28",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "29",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "30",
+      "state": "cancelled",
+      "filled": 0
+    },
+    {
+      "id": "31",
+      "state": "expired",
+      "filled": 0
+    }
+  ],
+  "fills": 2,
+  "optimism": {
+    "all": {
+      "group": "all",
+      "fills": 2,
+      "withEvidence": 1,
+      "meanAdvantagePerContract": -0.06,
+      "restingUnsupported": 1
+    },
+    "verdict": "too few fills with evidence (1 of the 30 needed)",
+    "rows": [
+      {
+        "group": "order type: limit_cross",
+        "fills": 1,
+        "withEvidence": 0,
+        "meanAdvantagePerContract": null,
+        "restingUnsupported": 0
+      },
+      {
+        "group": "order type: resting",
+        "fills": 1,
+        "withEvidence": 1,
+        "meanAdvantagePerContract": -0.06,
+        "restingUnsupported": 1
+      },
+      {
+        "group": "venue: polymarket",
+        "fills": 2,
+        "withEvidence": 1,
+        "meanAdvantagePerContract": -0.06,
+        "restingUnsupported": 1
+      },
+      {
+        "group": "size: 100–1000",
+        "fills": 1,
+        "withEvidence": 0,
+        "meanAdvantagePerContract": null,
+        "restingUnsupported": 0
+      },
+      {
+        "group": "size: 10–100",
+        "fills": 1,
+        "withEvidence": 1,
+        "meanAdvantagePerContract": -0.06,
+        "restingUnsupported": 1
+      },
+      {
+        "group": "liquidity: adequate",
+        "fills": 1,
+        "withEvidence": 0,
+        "meanAdvantagePerContract": null,
+        "restingUnsupported": 0
+      },
+      {
+        "group": "liquidity: thin",
+        "fills": 1,
+        "withEvidence": 1,
+        "meanAdvantagePerContract": -0.06,
+        "restingUnsupported": 1
+      }
+    ]
+  },
+  "pnl": [
+    {
+      "accountId": "replay-1-20261127",
+      "total": 0.14364,
+      "startEquity": 0
+    }
+  ],
+  "pnlFinal": false,
+  "risk": {
+    "accounts": 1,
+    "drawdown": {
+      "currentPct": 0.0002,
+      "level": null
+    },
+    "responses": [],
+    "breaches": 0
+  }
+}
