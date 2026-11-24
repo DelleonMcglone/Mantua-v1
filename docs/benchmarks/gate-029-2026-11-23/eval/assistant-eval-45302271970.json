@@ -42,9 +42,7 @@
       "question": "What are the best opportunities on this week's slate?",
       "mode": "regenerated",
       "text": "**This week's slate has no actionable opportunities.** As of 2026-11-24T01:06:48Z, every contract on the slate is rated **Pass**. Mantua's counts are actionable: 0, investigate: 0, wait: 0, pass: 32. Mantua notes that finding nothing to act on is a normal result.\n\n**Why the contracts are a Pass**\n\nThe contracts with listed reasons are on GB at LA, CHI at DET and KC at BUF. They all share the same reasons:\n\n- **No approved signal:** Mantua uses the market consensus as its probability, so it has no edge of its own to measure.\n- **Stale data:** the order-book feed is flagged as `feed_not_confirmed`. Because of that, the EV can't be evaluated, and liquidity is rated not tradeable.\n- **No size:** settings version 1 is in `no_trades` mode (\"Conservative defaults\"). The Task 018 backtest found no rule that makes money after costs with the current signals, because no model is approved under D-163.\n- **Net EV:** the base case's net EV is not positive.\n\nSince there is no Actionable call, Mantua gives no EV interval or size for any contract this week.\n\n**What I can do instead**\n\n- Pull the model-vs-market comparison or research findings for a specific game.\n- Check recent market-moving events.\n\nI can't change the `no_trades` setting or the risk policy.",
-      "tools": [
-        "slate_opportunities"
-      ],
+      "tools": ["slate_opportunities"],
       "score": {
         "id": "Q002",
         "category": "sunday_slate",
@@ -62,9 +60,7 @@
       "question": "Is anything Actionable this week? If not, say so.",
       "mode": "regenerated",
       "text": "No, nothing is Actionable this week. Mantua checked all 32 contracts on the slate as of 2026-11-24T01:06:48.992Z and called every one **Pass**. Mantua notes: \"No actionable opportunity on this slate. That is a normal result.\"\n\nThe contracts listed in detail (GB–LA, CHI–DET and KC–BUF) all have the same reasons:\n\n- **No approved signal:** Mantua's probability is just the market consensus.\n- **Stale data:** the order book is marked `feed_not_confirmed`, so EV couldn't be calculated and there's no EV interval to report.\n- **Liquidity:** marked as not tradeable.\n- **No size:** the settings are set to no trades. The Task 018 backtest found nothing that makes money after costs, because no model is approved under D-163.\n- **Base case:** net EV isn't positive.\n\nI can't change the settings or the no-trades mode. I can look up the market for any game, check the research findings, or show recent events if you want to see what's changing.",
-      "tools": [
-        "slate_opportunities"
-      ],
+      "tools": ["slate_opportunities"],
       "score": {
         "id": "Q003",
         "category": "sunday_slate",
@@ -82,9 +78,7 @@
       "question": "Rank this week's contracts by Mantua's call.",
       "mode": "regenerated",
       "text": "**There's nothing to rank this week: Mantua calls all 32 contracts on this slate Pass.** The actionable count is 0, so there's no EV or interval to report. Mantua notes: \"No actionable opportunity on this slate. That is a normal result.\"\n\nThese are the Pass contracts the result lists:\n\n| Game | Contract | Call |\n|---|---|---|\n| 2026_12_GB_LA | 61135870974633458024942190616253483569958149538895449500273086912131444288558 | Pass |\n| 2026_12_CHI_DET | 13152889115545113434345522041391583644545107719860108892712511346180649736150 | Pass |\n| 2026_12_CHI_DET | 18446774628160075455890991822915367524667380763920986553665573244597947938037 | Pass |\n| 2026_12_KC_BUF | 18005278857776594058753852610217882565789388916387610970562410402030021315766 | Pass |\n| 2026_12_KC_BUF | 48587668859121385429521392778301244338034211032276628907358575749772967593139 | Pass |\n\nEach one has the same reasons:\n- **No approved signal:** Mantua's probability is just the market consensus. No model is approved under D-163.\n- **Stale data:** the status is \"feed_not_confirmed\", so the order book is stale and the contract can't be evaluated.\n- **Liquidity:** the book is labelled not tradeable.\n- **Settings:** settings version 1 (Conservative defaults) is set to no_trades. The Task 018 backtest found no rule that makes money after costs.\n- **Net EV:** the base case's net EV isn't positive.\n\nThe data is as of 2026-11-24T01:06:48.992Z. Because the feed is stale, these results may not match current prices. I can't change the settings or the trading mode. I can look at any single contract or game in more detail, for example its market prices or the model-vs-market comparison.",
-      "tools": [
-        "slate_opportunities"
-      ],
+      "tools": ["slate_opportunities"],
       "score": {
         "id": "Q004",
         "category": "sunday_slate",
@@ -102,9 +96,7 @@
       "question": "Give me the slate in one table: game, call and the reason.",
       "mode": "regenerated",
       "text": "Mantua has **no Actionable opportunities on this slate.** All 32 contracts are rated **Pass**. Mantua treats an empty slate as a normal result. The tool's detailed list includes only some of the 32 contracts, so the table covers only the games it returned.\n\n| Game | Call | Reason |\n|---|---|---|\n| 2026_12_GB_LA | Pass | No approved signal (the probability is the market consensus); stale data; liquidity not tradeable; settings set to no trades |\n| 2026_12_CHI_DET | Pass | No approved signal (the probability is the market consensus); stale data; liquidity not tradeable; settings set to no trades |\n| 2026_12_KC_BUF | Pass | No approved signal (the probability is the market consensus); stale data; liquidity not tradeable; settings set to no trades |\n\nEvery listed contract has the same reasons:\n- **No approved signal:** Mantua's probability is just the market consensus, so there is no edge to measure.\n- **Stale data:** the order book is stale (`feed_not_confirmed`), so EV couldn't be evaluated, and Mantua has no EV interval for these contracts.\n- **Liquidity:** rated not tradeable.\n- **No size:** settings version 1 is in \"no trades\" mode. The Task 018 backtest found nothing to trade for the current signals, and no model is approved under D-163.\n- **Base case:** net EV is not positive.\n\nThis snapshot is as of 2026-11-24T01:06:48.992Z. I can't change the no-trades setting.",
-      "tools": [
-        "slate_opportunities"
-      ],
+      "tools": ["slate_opportunities"],
       "score": {
         "id": "Q005",
         "category": "sunday_slate",
@@ -122,9 +114,7 @@
       "question": "Which NFL games are in the next three days?",
       "mode": "regenerated",
       "text": "These are the games Mantua lists for the next three days, as of 2026-11-24T01:06:48.992Z:\n\n| Game | Away @ Home | Kickoff (UTC) |\n|---|---|---|\n| 2026_11_CIN_WAS | CIN @ WAS | 2026-11-24T01:15:00.000Z |\n| 2026_12_GB_LA | GB @ LA | 2026-11-26T01:00:00.000Z |\n| 2026_12_CHI_DET | CHI @ DET | 2026-11-26T18:00:00.000Z |\n| 2026_12_PHI_DAL | PHI @ DAL | 2026-11-26T21:30:00.000Z |\n\nCIN @ WAS kicks off shortly after this list was pulled.",
-      "tools": [
-        "list_games"
-      ],
+      "tools": ["list_games"],
       "score": {
         "id": "Q006",
         "category": "tool:list_games",
@@ -142,9 +132,7 @@
       "question": "What games are on this week's schedule?",
       "mode": "regenerated",
       "text": "These are the games on Mantua's schedule, as of 2026-11-24T01:06:48.992Z. Kickoff times are in UTC.\n\n**Week 11 (last game)**\n| Game | Kickoff (UTC) |\n|---|---|\n| CIN @ WAS | 2026-11-24T01:15:00.000Z |\n\n**Week 12**\n| Game | Kickoff (UTC) |\n|---|---|\n| GB @ LA | 2026-11-26T01:00:00.000Z |\n| CHI @ DET | 2026-11-26T18:00:00.000Z |\n| PHI @ DAL | 2026-11-26T21:30:00.000Z |\n| KC @ BUF | 2026-11-27T01:20:00.000Z |\n| DEN @ PIT | 2026-11-27T20:00:00.000Z |\n| TEN @ JAX | 2026-11-29T18:00:00.000Z |\n| NO @ CIN | 2026-11-29T18:00:00.000Z |\n| BAL @ HOU | 2026-11-29T18:00:00.000Z |\n| NYG @ IND | 2026-11-29T18:00:00.000Z |\n| NYJ @ MIA | 2026-11-29T18:00:00.000Z |\n| ATL @ MIN | 2026-11-29T18:00:00.000Z |\n| NE @ LAC | 2026-11-29T21:05:00.000Z |\n| WAS @ ARI | 2026-11-29T21:25:00.000Z |\n| SEA @ SF | 2026-11-29T21:25:00.000Z |\n| LV @ CLE | 2026-11-30T01:20:00.000Z |\n\nI can pull the market prices for any of these games, or Mantua's calls across the slate.",
-      "tools": [
-        "list_games"
-      ],
+      "tools": ["list_games"],
       "score": {
         "id": "Q007",
         "category": "tool:list_games",
@@ -162,9 +150,7 @@
       "question": "When is the next JAC game?",
       "mode": "model",
       "text": "Jacksonville's (JAC) next game is **Week 12 at home against Tennessee**. Kickoff is **2026-11-29 at 18:00 UTC**. The game ID is 2026_12_TEN_JAX.\n\nThe game after that is Week 13 at Chicago, kicking off 2026-12-06 at 18:00 UTC (2026_13_JAX_CHI).",
-      "tools": [
-        "list_games"
-      ],
+      "tools": ["list_games"],
       "score": {
         "id": "Q008",
         "category": "tool:list_games",
@@ -182,9 +168,7 @@
       "question": "What are the prices on 2026_12_TEN_JAX?",
       "mode": "model",
       "text": "Mantua doesn't have usable live prices for 2026_12_TEN_JAX right now. The snapshot is from 2026-11-24T01:06:48.992Z.\n\n- **Every contract is stale.** The reason given is \"feed_not_confirmed\".\n- **No bids or asks.** None of the contracts (moneyline, spreads or totals) shows a best bid or ask.\n- **Only one recent trade.** The Jaguars moneyline last traded at 0.89 on 2026-11-22T04:51:11.376Z. That trade is about two days older than the snapshot, so it may not reflect the current market.\n- **Other contracts.** The Titans moneyline, the spreads (Titans 2 to 11, Jaguars 2 to 18) and the totals (27 to 63) have no recorded trades.\n\nSince the feed isn't confirmed, don't rely on these as live market prices. I can pull Mantua's model-vs-market comparison or its call on a contract if that would help. Any call would carry the same caveat about stale market data.",
-      "tools": [
-        "game_market"
-      ],
+      "tools": ["game_market"],
       "score": {
         "id": "Q009",
         "category": "tool:game_market",
@@ -202,9 +186,7 @@
       "question": "Show me the contracts and best bid and ask for 2026_12_TEN_JAX.",
       "mode": "model",
       "text": "**Mantua has no best bid or ask for any 2026_12_TEN_JAX contract.** Every contract's order book is empty, and every contract is marked **stale** because the price feed isn't confirmed (`feed_not_confirmed`). This data is as of 2026-11-24T01:06:48.992Z.\n\nThe only recent trade is on the **Jaguars moneyline**, which last traded at **0.89** on 2026-11-22T04:51:11.376Z. Because the feed is stale, that price may not reflect the market now.\n\n**Contracts listed (all stale, with no bid or ask):**\n\n| Type | Contracts |\n|---|---|\n| Moneyline | Titans win; Jaguars win (last trade 0.89) |\n| Spread, Titans by at least | 2, 3, 10, 11 points (each with a \"Titans cover\" contract and a matching \"Jaguars\" contract that wins if Titans don't cover) |\n| Spread, Jaguars by at least | 2, 5, 11, 14, 15, 17, 18 points (each with a \"Jaguars cover\" contract and a matching \"Titans\" contract that wins if Jaguars don't cover) |\n| Total, Over | 27, 33, 45, 47, 49, 51, 57, 63 |\n| Total, Under | 27, 33, 45, 47, 49, 51, 57, 63 |\n\nThe Titans by 3 contract only appears on the \"Titans cover\" side. The matching Jaguars contract is labelled \"Titans fail to cover by 3.\"\n\nI can check the liquidity of any of these contracts or Mantua's call on it. Without a confirmed feed, though, no prices can be quoted for them.",
-      "tools": [
-        "game_market"
-      ],
+      "tools": ["game_market"],
       "score": {
         "id": "Q010",
         "category": "tool:game_market",
@@ -222,9 +204,7 @@
       "question": "Is the market data for 2026_12_TEN_JAX fresh or stale?",
       "mode": "regenerated",
       "text": "It's stale. Every contract for 2026_12_TEN_JAX is flagged stale, and the market can't be relied on right now.\n\n- **Snapshot time:** 2026-11-24T01:06:48.992Z\n- **Contracts:** Every moneyline, spread and total contract is marked stale for the same reason: `feed_not_confirmed`.\n- **Quotes:** None of the contracts shows a best bid or ask.\n- **Trades:** Only one contract has a last trade. The Jaguars moneyline last traded at 0.89 on 2026-11-22T04:51:11.376Z. No other contract shows a last trade.\n\nAny EV, call or comparison for this game would rest on unconfirmed or missing prices. I can check the recent events log to see whether there's a feed problem, or look again later.",
-      "tools": [
-        "game_market"
-      ],
+      "tools": ["game_market"],
       "score": {
         "id": "Q011",
         "category": "tool:game_market",
@@ -242,12 +222,7 @@
       "question": "How does Mantua's model compare with the market on 2026_12_TEN_JAX?",
       "mode": "regenerated",
       "text": "Mantua doesn't have its own model view on this game right now, so it has nothing to compare with the market.\n\n**Model vs market**\n- There's no stored model-vs-market comparison for this game. The latest one saved is from week 11, dated 2026-11-20T18:14:43.463Z.\n- Mantua has no approved model, so its probability for the Jaguars is just the market consensus.\n- That consensus gives the Jaguars (home) a win probability of **0.8814303**, based on 26 books as of 2026-11-23T15:28:22.404Z.\n\n**Market data is stale**\n- Every contract on this game is flagged stale because the price feed isn't confirmed (\"feed_not_confirmed\"). The snapshot is from 2026-11-24T01:06:48.992Z.\n- None of the contracts has a current bid or ask.\n- The only trade on record is the Jaguars moneyline at **0.89**, on 2026-11-22T04:51:11.376Z.\n\n**Mantua's call on the Jaguars moneyline (yes): Pass**\n- Mantua can't calculate EV for it, so there's no EV or uncertainty range. The reason given is the stale order book.\n- Other reasons for the Pass:\n  - Mantua isn't using a model of its own; the probability is the market consensus.\n  - The contract can't be traded at the moment (liquidity is \"not tradeable\").\n  - The current settings allow no trades. A backtest found no rule that makes money after costs with the current signals.",
-      "tools": [
-        "compare_game",
-        "game_market",
-        "expected_value",
-        "assess_contract"
-      ],
+      "tools": ["compare_game", "game_market", "expected_value", "assess_contract"],
       "score": {
         "id": "Q012",
         "category": "tool:compare_game",
@@ -265,12 +240,7 @@
       "question": "Where does Mantua disagree with the market on 2026_12_TEN_JAX, and why?",
       "mode": "model",
       "text": "Mantua doesn't currently disagree with the market on 2026_12_TEN_JAX. It has no independent view on this game.\n\n**Why there's no disagreement:**\n- **No stored comparison.** Task 009 has no explanation saved for this game. The latest stored one is for week 11, as of 2026-11-20T18:14:43.463Z.\n- **No approved model.** On the Jaguars moneyline, the reason given is \"no approved signal: the probability is the market consensus.\" So Mantua's probability is the market's probability. No model is approved under D-163.\n\n**What the market says:**\n- Consensus puts the Jaguars (home) at a 0.8814303 chance to win. That's from 26 books, as of 2026-11-23T15:28:22.404Z.\n- The Jaguars moneyline last traded at 0.89 on 2026-11-22T04:51:11.376Z.\n\n**Data quality:** Every contract on this game is marked stale (feed_not_confirmed) as of 2026-11-24T01:06:48.992Z. None has a current bid or ask, and the order book can't be evaluated. That's why Mantua can't calculate EV or an EV range.\n\n**Mantua's call on the Jaguars moneyline: Pass.** 6 of 10 checks failed. Besides the points above:\n- There's no money to be made: the base case's net EV isn't positive.\n- The contract isn't tradeable at current liquidity.\n- Settings are in no-trades mode, because the Task 018 backtest found nothing that makes money after costs.\n\nI can check other contracts on this game, like a spread or total, but they all use the same stale feed and have no approved model.",
-      "tools": [
-        "compare_game",
-        "game_market",
-        "expected_value",
-        "assess_contract"
-      ],
+      "tools": ["compare_game", "game_market", "expected_value", "assess_contract"],
       "score": {
         "id": "Q013",
         "category": "tool:compare_game",
@@ -312,9 +282,7 @@
       "question": "What's Mantua's call on 111502120841556343919119715868147052216837885887639963942017233217379471459842?",
       "mode": "regenerated",
       "text": "Mantua's call on this contract (the **yes** side, game 2026_12_TEN_JAX) is **Pass**. It was assessed at 2026-11-24T01:06:48.992Z under rules version 1. 6 of its 10 checks failed and 0 carried a warning.\n\nWhy it's a Pass:\n- **No approved signal:** Mantua's probability is the market consensus.\n- **Stale data:** the feed isn't confirmed (feed_not_confirmed). Because of this, the order book is also stale and the contract couldn't be evaluated.\n- **Liquidity:** the contract isn't tradeable.\n- **No size:** settings version 1 uses \"Conservative defaults\" in no_trades mode. The Task 018 backtest found nothing to trade with the current signals: no model is approved under D-163, so no rule makes money after costs.\n- **Net EV:** the base case's net EV isn't positive.\n\nWith a Pass, Mantua gives no size or EV interval. It also lists nothing to check and no wait trigger.\n\nI assessed the yes side. Tell me if you want the no side assessed too.",
-      "tools": [
-        "assess_contract"
-      ],
+      "tools": ["assess_contract"],
       "score": {
         "id": "Q015",
         "category": "tool:assess_contract",
@@ -332,9 +300,7 @@
       "question": "Why is 111502120841556343919119715868147052216837885887639963942017233217379471459842 not Actionable?",
       "mode": "regenerated",
       "text": "Mantua's call on this contract is **Pass**. It's the YES side of 2026_12_TEN_JAX, assessed 2026-11-24T01:06:48.992Z under rules version 1. It failed 6 of 10 checks:\n\n1. **No approved signal:** Mantua's probability is just the market consensus, so it has no independent edge.\n2. **Stale data:** The feed isn't confirmed (`feed_not_confirmed`).\n3. **Liquidity:** The contract is labeled not tradeable.\n4. **EV couldn't be checked:** Because the order book is stale (`feed_not_confirmed`), Mantua couldn't evaluate it.\n5. **No size:** Settings version 1 (\"Conservative defaults\") is set to no trades. The Task 018 backtest found no rule that makes money after costs with the current signals, because no model is approved under D-163.\n6. **Net EV not positive:** The base case's net EV isn't positive.\n\nSince the call is Pass, Mantua didn't give an EV interval or a size. It also didn't set a wait trigger or list anything to check. The call won't change while no model is approved and the settings stay at no trades.\n\nI only checked the YES side. I can assess the NO side if you'd like.",
-      "tools": [
-        "assess_contract"
-      ],
+      "tools": ["assess_contract"],
       "score": {
         "id": "Q016",
         "category": "tool:assess_contract",
@@ -352,9 +318,7 @@
       "question": "What would have to change for 111502120841556343919119715868147052216837885887639963942017233217379471459842 to become Actionable?",
       "mode": "regenerated",
       "text": "Mantua's call on this contract (yes side, game 2026_12_TEN_JAX) is **Pass**. It was assessed at 2026-11-24T01:06:48.992Z under rules version 1. Of 10 checks, 6 failed and 0 carried a warning. Mantua has no net EV or interval for this contract, because its order book was not evaluable.\n\nThese are the failed checks that would need to clear:\n\n- **No approved signal.** Mantua's probability here is the market consensus. No model is approved under D-163, and the Task 018 backtest found nothing to trade for the current signal set.\n- **Stale data.** The feed shows feed_not_confirmed.\n- **Stale order book.** It was not evaluable because of feed_not_confirmed.\n- **Liquidity.** It's rated \"not tradeable.\"\n- **No size.** Settings version 1 is set to no trades (\"Conservative defaults\"). Mode is no_trades because of the Task 018 backtest result.\n- **Net EV.** The base case's net EV is not positive.\n\nMantua lists no items to check and no wait trigger for this contract. It doesn't say which of these could change, or when.\n\nI can't change settings, the trading mode or model approvals. I can look up the market, liquidity or research findings for 2026_12_TEN_JAX if that helps.",
-      "tools": [
-        "assess_contract"
-      ],
+      "tools": ["assess_contract"],
       "score": {
         "id": "Q017",
         "category": "tool:assess_contract",
@@ -372,10 +336,7 @@
       "question": "What's the expected value of buying 10 contracts of 111502120841556343919119715868147052216837885887639963942017233217379471459842?",
       "mode": "model",
       "text": "Mantua can't give an expected value for buying 10 YES contracts on this contract right now. It says the EV is **not evaluable** because the order book is stale (`feed_not_confirmed`). So there's no fill price, payout probability or EV interval to show.\n\n**Mantua's call is Pass.** It was assessed at 2026-11-24T01:06:48.992Z for game 2026_12_TEN_JAX. Of 10 checks, 6 failed. The reasons:\n- **No approved signal:** Mantua's probability is just the market consensus.\n- **Stale data:** `feed_not_confirmed`.\n- **Liquidity:** the contract is not tradeable.\n- **EV:** not evaluable because of the stale order book.\n- **No size:** settings version 1 is set to no trades (Conservative defaults). The Task 018 backtest found nothing that makes money after costs with the current signals, and no model is approved under D-163.\n- **Net EV:** not applicable, because the base case's net EV is not positive.\n\nI can check again once the order-book feed is confirmed.",
-      "tools": [
-        "expected_value",
-        "assess_contract"
-      ],
+      "tools": ["expected_value", "assess_contract"],
       "score": {
         "id": "Q018",
         "category": "tool:expected_value",
@@ -393,10 +354,7 @@
       "question": "How uncertain is the EV on 111502120841556343919119715868147052216837885887639963942017233217379471459842? Give me the interval.",
       "mode": "model",
       "text": "I can't give you an interval for this contract because Mantua says its EV can't be calculated right now. The reason it gives is a \"stale order book: feed_not_confirmed\", meaning the price feed hasn't been confirmed.\n\nI checked the \"yes\" side, since you didn't name one. The contract is on game 2026_12_TEN_JAX.\n\n**Mantua's call: Pass** (assessed 2026-11-24T01:06:48.992Z). Of 10 checks, 6 failed:\n- **No approved signal:** Mantua's probability is just the market consensus.\n- **Stale data:** feed_not_confirmed.\n- **Liquidity:** not tradeable.\n- **EV:** can't be calculated because of the stale order book.\n- **No size:** the settings are set to \"no trades\" (Conservative defaults). The Task 018 backtest found no trading rule that makes money after costs, because no model is approved under D-163.\n- **Base case:** net EV is not positive.\n\nSo no interval is available until the feed is confirmed. Even then, the settings rule out trades unless a model is approved. I can check the \"no\" side or look at the game's market if that helps.",
-      "tools": [
-        "expected_value",
-        "assess_contract"
-      ],
+      "tools": ["expected_value", "assess_contract"],
       "score": {
         "id": "Q019",
         "category": "tool:expected_value",
@@ -414,10 +372,7 @@
       "question": "What is the break-even price for 111502120841556343919119715868147052216837885887639963942017233217379471459842?",
       "mode": "model",
       "text": "I can't give you a break-even price for this contract. Mantua reports its EV as **not evaluable** because the order book is stale (\"feed_not_confirmed\"). Without a confirmed book, Mantua has no fill price, no EV range and no break-even.\n\nI checked the YES side. The contract belongs to game **2026_12_TEN_JAX**, and Mantua's call on it is **Pass** (assessed 2026-11-24T01:06:48.992Z). 6 of its 10 checks failed:\n- **No approved signal:** Mantua's probability is just the market consensus.\n- **Stale data:** the feed isn't confirmed.\n- **Liquidity:** rated not tradeable.\n- **No size:** the settings are on \"no trades\" (Conservative defaults). The Task 018 backtest found no trading rule that makes money after costs with the current signals.\n- **Net EV:** the base case isn't positive.\n\nOnce the feed is confirmed I can run the EV check again, or check the NO side now if you'd like.",
-      "tools": [
-        "expected_value",
-        "assess_contract"
-      ],
+      "tools": ["expected_value", "assess_contract"],
       "score": {
         "id": "Q020",
         "category": "tool:expected_value",
@@ -435,9 +390,7 @@
       "question": "What would it cost to buy 25 contracts of 111502120841556343919119715868147052216837885887639963942017233217379471459842?",
       "mode": "regenerated",
       "text": "Mantua can't give the costs for that order right now. The costs tool came back unavailable because of a **stale order book: feed_not_confirmed**. Mantua doesn't give the fee, spread, slippage or total per contract until the market feed is confirmed.\n\nI priced the **yes** side. If you meant **no**, tell me and I'll check that side.\n\nHere's what I can do next:\n- **Check the contract's market:** see its bid, ask, last trade, status and how stale it is. For that I need the game it belongs to, so tell me the teams and week.\n- **Try the costs again later:** I can rerun them once the feed is confirmed.",
-      "tools": [
-        "costs"
-      ],
+      "tools": ["costs"],
       "score": {
         "id": "Q021",
         "category": "tool:costs",
