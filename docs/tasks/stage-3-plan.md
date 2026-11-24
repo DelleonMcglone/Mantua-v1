@@ -1,19 +1,27 @@
 # Stage 3 plan — users keep control of capital, permissions and risk (live execution)
 
-Draft brief for the owner's sign-off, 2026-11-23. Branch
+Brief drafted 2026-11-23 and signed off by the owner on 2026-11-24. Branch
 `stage-3-brief`, from `main` after Task 033 (PR #285). Documents only:
 nothing is built, no switch is set, no venue is contacted.
 
 **The owner's goal:** "Stage 3 gate: users keep control of capital,
 permissions & risk."
 
-**Status: draft.** No Stage 3 task starts until:
+**Status: signed off by the owner on 2026-11-24** ("sign off the Stage
+3 plan"). The owner accepted every recommendation in D-169 to D-176
+(`docs/decisions/v2-open-decisions.md`) and the suggested live caps in
+D-173: $25 per order, $100 per day and $250 total at risk, with the
+capital floor set when the pilot account is funded. **Signed now, tasks
+wait:** no Stage 3 task starts until:
 
-1. the owner signs the decisions D-169 to D-176
-   (`docs/decisions/v2-open-decisions.md`, all drafts);
-2. the Stage 2 gate (Task 029) is signed off;
-3. its readiness list, `docs/stage-3-readiness.md`, is merged into this
+1. the Stage 2 gate (Task 029) is signed off;
+2. its readiness list, `docs/stage-3-readiness.md`, is merged into this
    plan (see [Stage 2 readiness inputs](#stage-2-readiness-inputs-pending-task-029)).
+
+Still open, and the owner's: G-017 closed and markets opened, and the
+Task 076 hook sign-off (D-169's prerequisites); and, at the gate's
+start, the pilot's dates and minimum sample, and whether an external
+security review of the execution path is required (D-176).
 
 The agent prepares; the owner decides. Every switch named here is the
 owner's, off by default, and no agent sets one.
@@ -267,7 +275,7 @@ lint and typecheck before every commit, architecture notes.
 
 ### Order of work
 
-1. **Decisions first:** D-169 to D-176, then the Stage 2 gate's sign-off
+1. **Decisions first:** D-169 to D-176 (signed 2026-11-24), then the Stage 2 gate's sign-off
    and its readiness list.
 2. **Read side and accounts:** 115 and 116, which can run in parallel.
 3. **Controls before any order path:** 117, 118 and 120.

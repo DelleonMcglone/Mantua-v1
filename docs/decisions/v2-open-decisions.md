@@ -2921,17 +2921,19 @@ Mantua stores and shows only headlines, excerpts of at most 20 words and
 links. D-102's provider selection for game data (Sportradar primary when
 configured) is unchanged by this decision.
 
-## Stage 3 — decisions needed before any task starts (drafts, 2026-11-23)
+## Stage 3 — decisions needed before any task starts (drafted 2026-11-23, signed off 2026-11-24)
 
-The Stage 3 plan (`docs/tasks/stage-3-plan.md`) needs eight owner
-decisions before any of its tasks (115–126) starts. Each below is a
-**draft: not signed off.** The agent prepared them and stopped. They are
-numbered after D-168, the last on `main` on 2026-11-23; if the Stage 2
-gate's decision (Task 029) is recorded first, these move up by one.
+The Stage 3 plan (`docs/tasks/stage-3-plan.md`) needed eight owner
+decisions before any of its tasks (115–126) starts. The agent drafted
+them on 2026-11-23 and stopped. **The owner signed off all eight on
+2026-11-24**, accepting every recommendation. No Stage 3 task starts
+until the Stage 2 gate (Task 029) is signed off and
+`docs/stage-3-readiness.md` is merged into the plan (D-176).
 
-## D-169 — Stage 3 venue: where live orders could go (draft 2026-11-23; not signed off)
+## D-169 — Stage 3 venue: where live orders could go (draft 2026-11-23; signed off by the owner 2026-11-24)
 
-**Status: draft.** Owner's decision. Nothing is integrated.
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** Stage 3 places live orders. Every external venue Mantua
 reads is closed to orders:
@@ -2973,9 +2975,16 @@ code path to any external venue's order, cancel or transfer endpoint is
 built, and the gate checks this (its check 8). Stage 3's live pilot
 cannot start while markets are closed.
 
-## D-170 — Stage 3 live participants: whose capital, and who may trade live (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Option A, reached through E, as
+recommended (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)"). The prerequisites stay owner actions and remain open:
+G-017 closed and markets opened, and the Task 076 security sign-off for
+the current hook address (P0 audit P0.1-5). No live order goes to Arc
+Mainnet before both, and before Task 125's rehearsal passes.
 
-**Status: draft.** Owner's decision.
+## D-170 — Stage 3 live participants: whose capital, and who may trade live (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** "Users keep control" could mean the owner alone, invited
 users or every consumer user. Stage 2's surfaces are operator-only
@@ -3004,9 +3013,14 @@ gate's pilot uses the owner's accounts only. The pilot measures control,
 not profit: with no approved signal (D-163) it is expected to lose about
 its costs.
 
-## D-171 — Stage 3 custody and signing: who holds the keys for live orders (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Option 1, an owner-only pilot on the
+owner's own accounts and USDC, as recommended (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)"). Opening live trading
+to anyone else stays a separate decision after the gate.
 
-**Status: draft.** Owner's decision.
+## D-171 — Stage 3 custody and signing: who holds the keys for live orders (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** Two wallets exist (D-008, D-110): the user's Privy embedded
 wallet (the user holds the key) and the agent's Circle
@@ -3037,9 +3051,14 @@ address. Gas: Arc gas is USDC; the agent wallet is sponsored by the
 existing Gas Station policy, and the user's path pays its own gas unless
 the owner turns on the paymaster (D-111, off today).
 
-## D-172 — Stage 3 agent authority: what the agent may do with live money (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Option 1: the holder signs every order
+from their own wallet, and the agent wallet spends only what the holder
+moves into it, within the mandate. As recommended (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)").
 
-**Status: draft.** Owner's decision.
+## D-172 — Stage 3 agent authority: what the agent may do with live money (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** Stage 2's rule is "orders are the owner's; no agent places
 one" (Task 027). Older surfaces let the agent act with less: the
@@ -3068,9 +3087,15 @@ closes (S-4) and the combo cron (S-7) either come under per-order
 confirmation or stay off for live money (D-175). The agent never holds
 a tool that writes a mandate, limit or switch.
 
-## D-173 — Stage 3 live limits and pilot caps (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Option 2, with option 1 as the pilot's
+starting point: the agent submits from the agent wallet only after the
+holder confirms that order's preview; no standing mandate in Stage 3. As
+recommended (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)").
 
-**Status: draft.** Owner's decision; the values are the owner's.
+## D-173 — Stage 3 live limits and pilot caps (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** The risk policy (`docs/risk/policy.json`, version 2) holds
 percentage limits and drawdown responses, with no capital floor. Task 026
@@ -3098,9 +3123,22 @@ daily cap stays as a second, independent stop.
 gate's check 2 audits every live order against the version in force at
 its time. The agent does not write the policy file.
 
-## D-174 — Stage 3 kill switches, automatic halts and withdrawals (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Option 1, as recommended (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)"), with the
+suggested values (owner: "Use the suggested values (Recommended)"):
 
-**Status: draft.** Owner's decision.
+- $25 per order;
+- $100 per day;
+- $250 total at risk;
+- the capital floor is set when the pilot account is funded.
+
+`docs/risk/policy.json` is not edited by this decision. Task 118 adds
+the `live` section as a new policy version; adding limits only tightens,
+so it takes effect at once and is recorded then.
+
+## D-174 — Stage 3 kill switches, automatic halts and withdrawals (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** `MANTUA_KILL_SWITCH` (deploy-time) and the runtime key
 `mantua:kill-switch` block every write method, agent sends included,
@@ -3131,10 +3169,15 @@ its reason, such as resolution, which must keep running for withdrawals
 to be redeemable), and exempts the holder's own withdrawal and
 redemption. The gate drills each level in production.
 
-## D-175 — Stage 3 and the older consumer surfaces: in scope, reused or retired (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Option 1: three levels plus automatic
+halts, each stopping new live orders only, never forcing a trade and
+never blocking the holder's withdrawal or a redemption, with a human
+resetting every halt. As recommended (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)").
 
-**Status: draft.** Owner's decision, row by row. The agent counts none
-in or out.
+## D-175 — Stage 3 and the older consumer surfaces: in scope, reused or retired (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** Nine surfaces predate Stage 2 (inventory S-1 to S-9 in
 `docs/tasks/stage-3-plan.md`). None uses the Stage 2 risk policy,
@@ -3159,9 +3202,13 @@ markets open.
 check 11 lists any surface kept out of scope, with its state. Until S-1
 is routed, markets should not open to anyone but the owner's pilot.
 
-## D-176 — Stage 3 plan and gate method adopted (draft 2026-11-23; not signed off)
+**Owner sign-off (2026-11-24).** Every row as recommended in the table
+above (owner, 2026-11-24: "sign off the Stage 3 plan"; on D-169 to D-175: "Accept all recommended (Recommended)").
 
-**Status: draft.** Owner's decision.
+## D-176 — Stage 3 plan and gate method adopted (draft 2026-11-23; signed off by the owner 2026-11-24)
+
+**Status: signed off.** The agent prepared this and stopped. On
+2026-11-24 the owner accepted the recommendation.
 
 **Context.** `docs/tasks/stage-3-plan.md` sets Stage 3's scope, Tasks
 115–126 and the gate's pre-registered method (Task 126: completion and
@@ -3189,6 +3236,15 @@ one).
 **Consequences if accepted.** Tasks 115 and 116 may start; no order path
 (119) starts before 117, 118 and 120 are merged; nothing touches Arc
 Mainnet before Task 125 passes; every switch stays the owner's.
+
+**Owner sign-off (2026-11-24).** Option 1, adopted as written with
+D-169 to D-175 as signed (owner: "sign off the Stage 3 plan"; timing:
+"Signed now, tasks wait (Recommended)"). The precondition stands: no
+Stage 3 task starts until the Stage 2 gate (Task 029) is signed off and
+`docs/stage-3-readiness.md` is merged into the plan's readiness table.
+Two questions stay open for the start of the gate: the pilot's dates and
+minimum sample, and whether an external security review of the execution
+path is required.
 
 ## D-177 — Task 029 finding F5-1: the two Kelly caps in the sizing settings are risk limits, under the loosening rule (draft 2026-11-23; signed off by the owner 2026-11-24)
 
