@@ -1,0 +1,354 @@
+{
+  "asOf": "2026-11-24T00:06:16.518Z",
+  "triggers": {
+    "triggers": [
+      {
+        "table": "assistant_turns",
+        "trigger": "assistant_turns_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "decision_steps",
+        "trigger": "decision_steps_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "decisions",
+        "trigger": "decisions_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "ledger_events",
+        "trigger": "ledger_events_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_forecasts",
+        "trigger": "live_model_forecasts_immutable",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_forecasts",
+        "trigger": "live_model_forecasts_no_truncate",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_forecasts",
+        "trigger": "live_model_forecasts_stamp",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_outcomes",
+        "trigger": "live_model_outcomes_immutable",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_outcomes",
+        "trigger": "live_model_outcomes_no_truncate",
+        "enabled": "O"
+      },
+      {
+        "table": "paper_sim_fills",
+        "trigger": "paper_sim_fills_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "paper_sim_orders",
+        "trigger": "paper_sim_orders_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "research_findings",
+        "trigger": "research_findings_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "theses",
+        "trigger": "theses_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "thesis_events",
+        "trigger": "thesis_events_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "trade_calls",
+        "trigger": "trade_calls_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "trade_preview_decisions",
+        "trigger": "trade_preview_decisions_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "trade_previews",
+        "trigger": "trade_previews_no_change",
+        "enabled": "O"
+      }
+    ],
+    "without": []
+  },
+  "preview": {
+    "orders": 0,
+    "previews": 0,
+    "violations": []
+  },
+  "tieOuts": [],
+  "signals": {
+    "seed": 20261123,
+    "slateSize": 32,
+    "approved": [
+      "market consensus"
+    ],
+    "sample": [
+      {
+        "contractId": "109734544952122872732790094397916187372134394204804905930336523847646361037040",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "102015438293652077643091420290606017190367002973657744206734456015264282984220",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "13057864097725041021348674776849103139666406395773658257455457625675269236889",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "105222002690282917354150695789925352255782887451522472191947758740756816058494",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "92345047127728900951733686339253075921566264584468002148036420973047027897675",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "82345169483919466561970807105702955855024769181162760279180600902603906943894",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "33678801969154878003190296564319238736095593651188085158434507652744413459026",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "6470137902508496864940321653433079370495029321638369739661166285903886587400",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "15676796137270262638025698523139062883460167461171021056918764681848637876323",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "18446774628160075455890991822915367524667380763920986553665573244597947938037",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "74861046749763387173958818758042512779415352922341298077561103380485424148096",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "48587668859121385429521392778301244338034211032276628907358575749772967593139",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "12467730037215665904255134242141188261193890562239625381058386019766319134759",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "61135870974633458024942190616253483569958149538895449500273086912131444288558",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "92154047555995510858045479379882997241595850825173013701906638283047591212323",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "57995913966064780356878694518345191679598979117506726544917397183999613331603",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "56975600025854173855908217304140634730784361385467717873361835062991804506249",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "77798657250010273830084721257545995200204745947126699263344807766151099073332",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "25928607590139629031876149478210019127952627484160641506797579725613292362156",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      },
+      {
+        "contractId": "69930278449666647421292749061373427611547422043372630829241501396207242586223",
+        "call": "Pass",
+        "signal": {
+          "approved": false,
+          "source": "the market consensus"
+        },
+        "evLabel": "not evaluable",
+        "sizeContracts": 0
+      }
+    ],
+    "violations": []
+  },
+  "paperRealism": {
+    "settingsVersion": 1,
+    "optimism": {
+      "all": {
+        "group": "all",
+        "fills": 0,
+        "withEvidence": 0,
+        "meanAdvantagePerContract": null,
+        "restingUnsupported": 0
+      },
+      "verdict": "too few fills with evidence (0 of the 30 needed)",
+      "rows": []
+    },
+    "accounts": 0
+  },
+  "counts": {
+    "accounts": [],
+    "ledgerEvents": [],
+    "paperOrdersByMode": [],
+    "reconciliation": [],
+    "findingsByStatus": [
+      {
+        "status": "active",
+        "n": 45
+      }
+    ],
+    "decisions": [
+      {
+        "n": 0
+      }
+    ],
+    "legacy": {
+      "paperPortfolios": [
+        {
+          "n": 0
+        }
+      ],
+      "paperPositions": [
+        {
+          "n": 0
+        }
+      ],
+      "paperFills": []
+    }
+  }
+}
