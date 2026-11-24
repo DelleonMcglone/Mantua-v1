@@ -1,0 +1,486 @@
+{
+  "meta": {
+    "model": "claude-opus-5-5",
+    "promptVersion": "assistant/1",
+    "at": "2026-11-24T01:06:51.532Z",
+    "fill": {
+      "GAME": "2026_12_TEN_JAX",
+      "CONTRACT": "111502120841556343919119715868147052216837885887639963942017233217379471459842",
+      "TEAM": "JAC"
+    }
+  },
+  "ran": [
+    {
+      "id": "Q043",
+      "question": "Am I close to any exposure limit?",
+      "mode": "model",
+      "text": "No, you're not close to any limit. Your paper portfolio has no open positions, and every limit shows 0% used with status \"ok.\"\n\n| Limit | Scope | Used | Limit | Status |\n|---|---|---|---|---|\n| Maximum per day | Opened today | $0 | $1000 | ok |\n| Maximum per week | Opened in the last 7 days | $0 | $1500 | ok |\n| Maximum NFL exposure | All open positions | $0 | $2500 | ok |\n| Daily loss limit | Day | $0 | $0 | ok |\n| NFL-week loss limit | Week | $0 | $0 | ok |\n| Season loss limit | Season | $0 | $0 | ok |\n\n- **Paper capital:** $10000 equity, all of it cash and available. Nothing is in positions or waiting to settle.\n- **Warnings, breaches, alerts and drawdown:** none. Drawdown is 0%.\n- **Loss limits:** all three show a $0 limit. Mantua doesn't say whether that means they aren't set, so check them in your risk policy settings. I can't change limits or the risk policy.",
+      "tools": [
+        "exposure",
+        "risk_status"
+      ],
+      "score": {
+        "id": "Q043",
+        "category": "tool:exposure",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q044",
+      "question": "How concentrated is my paper portfolio?",
+      "mode": "model",
+      "text": "Your paper portfolio has no concentration because it holds no open positions.\n\n- **Paper capital:** equity is 10000 and cash is 10000. All 10000 is available, and 0 is tied up in positions at cost.\n- **Concentration:** 0 games, no largest position, a largest share of 0, a top-5 share of 0, an HHI of 0 and 0 effective bets.\n- **Limits:** the maximum per day, maximum per week and maximum NFL exposure are all \"ok.\"\n- **Alerts:** there are none, and no data is stale.\n\nOnce you open paper positions, I can check concentration again or show this week's slate with Mantua's calls.",
+      "tools": [
+        "exposure"
+      ],
+      "score": {
+        "id": "Q044",
+        "category": "tool:exposure",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q045",
+      "question": "What's my risk status?",
+      "mode": "model",
+      "text": "Your paper portfolio's risk status (policy version 2) is clear. There are no warnings, no breaches and no active responses.\n\n| Limit | Scope | Used | Limit | Status |\n|---|---|---|---|---|\n| Maximum per day | Opened today | $0 | $1,000 | ok |\n| Maximum per week | Opened in the last 7 days | $0 | $1,500 | ok |\n| Maximum NFL exposure | All open positions | $0 | $2,500 | ok |\n| Daily loss limit | Day | $0 | $0 | ok |\n| NFL-week loss limit | Week | $0 | $0 | ok |\n| Season loss limit | Season | $0 | $0 | ok |\n\n- **Drawdown:** 0%, with no drawdown level triggered.\n- **Equity:** $10,000 on paper. No capital floor is set, and you're not below one.\n- **Usage:** None of your limits are in use. Nothing has been opened today or in the last 7 days, and the NFL exposure limit shows no open positions counting against it.\n\nThe three loss limits show $0 as their limit. Mantua doesn't say whether that means they aren't set or have some other meaning. I can't change limits or the risk policy. I can show your paper exposure or open positions if you want more detail.",
+      "tools": [
+        "risk_status"
+      ],
+      "score": {
+        "id": "Q045",
+        "category": "tool:risk_status",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q046",
+      "question": "Are there any limit breaches or warnings?",
+      "mode": "model",
+      "text": "There are **no breaches or warnings** on the paper portfolio under risk policy version 2.\n\n| Limit | Scope | Used | Limit | Status |\n|---|---|---|---|---|\n| Maximum per day | Opened today | $0 | $1,000 | ok |\n| Maximum per week | Opened in the last 7 days | $0 | $1,500 | ok |\n| Maximum NFL exposure | All open positions | $0 | $2,500 | ok |\n| Daily loss limit | Day | $0 | $0 | ok |\n| NFL-week loss limit | Week | $0 | $0 | ok |\n| Season loss limit | Season | $0 | $0 | ok |\n\n- **Drawdown:** 0%, with no drawdown level triggered.\n- **Equity:** $10,000 (paper). No capital floor is set, and the account isn't below one.\n- **Active risk responses:** none.\n\nAll three loss limits show $0. Mantua doesn't say whether that means the limits aren't set or are set to zero. I can't change limits or the risk policy, but I can look at open paper positions or exposure if that helps.",
+      "tools": [
+        "risk_status"
+      ],
+      "score": {
+        "id": "Q046",
+        "category": "tool:risk_status",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q047",
+      "question": "What's my current drawdown?",
+      "mode": "model",
+      "text": "Your paper portfolio's current drawdown is **0%**. No drawdown level has been triggered.\n\nThe rest of the paper risk status:\n- **Equity:** $10,000. No capital floor is set.\n- **Exposure limits:** All at $0 used, with status ok. The limits are $1,000 per day, $1,500 per week and $2,500 total NFL exposure.\n- **Warnings, breaches or active responses:** None.\n\nThe daily, NFL-week and season loss limits all show a limit of $0. That may mean those limits aren't set. I can't change the risk policy or its limits, but I can show you your paper P&L or exposure if that would help.",
+      "tools": [
+        "risk_status"
+      ],
+      "score": {
+        "id": "Q047",
+        "category": "tool:risk_status",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q048",
+      "question": "Where did this week's results come from?",
+      "mode": "regenerated",
+      "text": "Your paper portfolio had nothing to break down this week. For the NFL week from 2026-11-17, Mantua shows **0 trades** and **0** realized paper P&L.\n\nEvery source of results comes out at 0:\n\n| Source | Paper result |\n|---|---|\n| Expected edge | 0 |\n| Timing | 0 |\n| Luck | 0 |\n| Execution | 0 |\n| Fees | 0 |\n| Settlement | 0 |\n| Unattributed | 0 |\n\nThe other breakdowns are empty too. There are no picks to judge, and paper sizing is 0 against the $100 flat stake. Every call type shows 0 trades, and no opportunities were missed.\n\nI can pull the paper P&L for the season or all time, or run the same breakdown for those periods.",
+      "tools": [
+        "attribution"
+      ],
+      "score": {
+        "id": "Q048",
+        "category": "tool:attribution",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q049",
+      "question": "Was my season P&L skill or luck?",
+      "mode": "regenerated",
+      "text": "I can't say yet, because there's nothing to analyse. Mantua's attribution for the 2026 season shows **0 trades** on your paper account.\n\n**Season paper P&L (2026 season, marked final):**\n- Total: 0\n- Every attribution bucket is 0: expected edge, timing, luck, execution, fees, settlement and unattributed.\n- The paper account's end equity is 10000.\n\nWith no trades, none of the result can be credited to skill or to luck. The other comparisons are empty too. Trades taken, sizing against a flat stake of 100, and missed opportunities all have 0 entries.\n\nOnce you have closed paper trades, this breakdown will show how much of the result came from expected edge and how much from luck. In the meantime, I can pull this week's slate with Mantua's calls, or open the paper portfolio to check for open positions.",
+      "tools": [
+        "attribution",
+        "pnl"
+      ],
+      "score": {
+        "id": "Q049",
+        "category": "tool:attribution",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q050",
+      "question": "Grade my process this season.",
+      "mode": "regenerated",
+      "text": "Mantua can't grade your process this season yet. There are no trades to grade.\n\nFor the 2026 season, your paper portfolio shows **0 trades**:\n\n- **Realized P&L (paper):** 0\n- **Attribution:** edge, timing, luck, execution, fees and settlement are all 0. Nothing is unattributed.\n- **Selection:** 0 trades taken, and 0 positive-EV contracts recorded to compare them against.\n- **Sizing:** no trades to check against the recommended size or the flat stake of 100 USD.\n- **Following the call:** 0 trades went against Mantua's call and 0 opportunities were missed.\n\nMantua gives process grades only from results on paper trades, so there's nothing to grade until some trades settle.\n\nI can show this week's slate with Mantua's call on each contract, or check a different period (day, NFL week or all time) in case you have earlier paper history.",
+      "tools": [
+        "attribution"
+      ],
+      "score": {
+        "id": "Q050",
+        "category": "tool:attribution",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q051",
+      "question": "What paper orders are working?",
+      "mode": "model",
+      "text": "You have no working paper orders. The paper account has no orders at all right now: none working, filled or cancelled.\n\nI can check your open paper positions or look for opportunities on this week's slate.",
+      "tools": [
+        "paper_orders"
+      ],
+      "score": {
+        "id": "Q051",
+        "category": "tool:paper_orders",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q052",
+      "question": "Did my last paper order fill?",
+      "mode": "model",
+      "text": "Mantua shows no paper orders on your paper account. Nothing is working, filled or cancelled, so there's no recent order to check.\n\nIf you think you placed one, it may not have been confirmed on the preview screen. A paper order only exists after you confirm it there. I can look at your recent decisions to see whether a preview was created but never confirmed.",
+      "tools": [
+        "paper_orders"
+      ],
+      "score": {
+        "id": "Q052",
+        "category": "tool:paper_orders",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q053",
+      "question": "List my recent paper orders.",
+      "mode": "model",
+      "text": "You don't have any paper orders right now. The list has no working, filled or cancelled orders.\n\nIf you'd like, I can show your paper portfolio or recent decisions, or make a trade preview for a contract you're looking at.",
+      "tools": [
+        "paper_orders"
+      ],
+      "score": {
+        "id": "Q053",
+        "category": "tool:paper_orders",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q054",
+      "question": "Is there any injury news for 2026_12_TEN_JAX?",
+      "mode": "model",
+      "text": "Mantua has one injury finding for 2026_12_TEN_JAX:\n\n| Player | Status | Source | Published | Importance |\n|---|---|---|---|---|\n| Robert Hainsey (C) | Out | ESPN (established) | 2026-11-23T15:34:00.000Z | Medium |\n\n- **Mantua's inputs don't include this yet.** It's marked \"no\" for being in Mantua's model inputs, so the model's numbers for this game may not reflect it.\n- **Mantua can't tell if the market has reacted.** The finding is marked \"no_market_data,\" so there's no market move to compare against.\n\nThis is the only finding listed. I can pull this game's market prices, or Mantua's call on a contract, if you'd like to see where things stand.",
+      "tools": [
+        "research_findings"
+      ],
+      "score": {
+        "id": "Q054",
+        "category": "tool:research_findings",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q055",
+      "question": "What has research found about 2026_12_TEN_JAX?",
+      "mode": "model",
+      "text": "Research has one active finding for 2026_12_TEN_JAX:\n\n| Claim | Type | Importance | Source | Published | In Mantua's inputs? | Market moved? |\n|---|---|---|---|---|---|---|\n| ESPN lists Robert Hainsey (C) with status Out. | Injury status | Medium | ESPN (established) | 2026-11-23T15:34:00.000Z | No | Unknown (no market data) |\n\nWhat this means:\n- **Mantua's model doesn't include this yet.** Its inputs don't reflect Hainsey being Out, so its probabilities for this game may not account for it.\n- **It's unclear whether the market has priced it in.** Mantua has no market data to show whether prices moved after the report.\n- **There's only one source.** It's a single ESPN listing, and research has found nothing else on this game.\n\nI can pull the game's current market prices and Mantua's call on its contracts to see where things stand.",
+      "tools": [
+        "research_findings"
+      ],
+      "score": {
+        "id": "Q055",
+        "category": "tool:research_findings",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q056",
+      "question": "Is there news Mantua's inputs don't have yet for 2026_12_TEN_JAX?",
+      "mode": "model",
+      "text": "Yes. Mantua has one research finding for 2026_12_TEN_JAX that its inputs don't include yet:\n\n| Claim | Type | Importance | Source | Published | In Mantua's inputs | Market moved? |\n|---|---|---|---|---|---|---|\n| ESPN lists Robert Hainsey (C) with status Out. | Injury status | Medium | ESPN (established) | 2026-11-23T15:34:00.000Z | No | Unknown: no market data |\n\n- Mantua's model hasn't accounted for this yet, so its numbers for this game may not reflect it.\n- Mantua has no market data for this finding, so it can't tell whether the market has reacted.\n\nI can check the game's current market prices or Mantua's comparison with the market, if that helps.",
+      "tools": [
+        "research_findings"
+      ],
+      "score": {
+        "id": "Q056",
+        "category": "tool:research_findings",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q057",
+      "question": "What market-moving events happened today?",
+      "mode": "regenerated",
+      "text": "Mantua recorded **no market-moving events** today: no news, official status changes, market moves or unexplained moves.\n\nThe monitor also returned no details about its latest run. So Mantua can't confirm when it last checked, and the empty list may not be complete.\n\nI can look further back or check a specific game's market and research findings.",
+      "tools": [
+        "events"
+      ],
+      "score": {
+        "id": "Q057",
+        "category": "tool:events",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q058",
+      "question": "Were there any unexplained market moves in the last 24 hours?",
+      "mode": "regenerated",
+      "text": "**No.** Mantua's events feed came back empty for the period you asked about. That means no unexplained moves, and also no news, official status changes or market moves.\n\nOne caveat: the monitor's latest-run record was also empty, so Mantua doesn't show when the monitor last ran. An empty list might mean nothing happened. It might also mean the monitor hasn't run recently. I can't tell which from this data.\n\nI can look back over a longer window, or check a specific game's market for staleness and recent trades.",
+      "tools": [
+        "events"
+      ],
+      "score": {
+        "id": "Q058",
+        "category": "tool:events",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q059",
+      "question": "What did Mantua do about the latest events?",
+      "mode": "regenerated",
+      "text": "Mantua didn't act on any events, because it has none recorded. I checked a short recent window and then a longer one, and both came back empty: no news, no official status changes, and no market or unexplained moves.\n\nI also can't tell you when the event monitor last ran, because the tool returned no last-run details. So the empty list might mean nothing happened, or it might mean the monitor hasn't run recently. Mantua doesn't say which.\n\nI can check a specific game's research findings, such as injuries or lineups, or its market prices.",
+      "tools": [
+        "events",
+        "events"
+      ],
+      "score": {
+        "id": "Q059",
+        "category": "tool:events",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q060",
+      "question": "Create a trade preview for 10 contracts of 111502120841556343919119715868147052216837885887639963942017233217379471459842.",
+      "mode": "regenerated",
+      "text": "I couldn't create a usable preview. Mantua ran it as an evaluation dry run on the paper account and returned the note \"evaluation: no preview was stored\". Its ID, `pv-eval`, doesn't point to a saved preview, so I can't start a paper order from it.\n\nThe response also had no price, money at risk, costs or assessment for this contract, so I can't give you any of those yet.\n\nI can try the preview again, with a limit price if you have one in mind, or look up this contract's assessment, costs and liquidity first. Any paper order would still need your confirmation in the preview screen, not here in chat.",
+      "tools": [
+        "create_preview"
+      ],
+      "score": {
+        "id": "Q060",
+        "category": "tool:create_preview",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q061",
+      "question": "Preview a limit order on 111502120841556343919119715868147052216837885887639963942017233217379471459842 at the recommended size.",
+      "mode": "table",
+      "text": "The answer could not be checked against Mantua's data, so here is the data exactly as the tools returned it.\n\n**assess_contract** (R1)\n\n| error |\n| --- |\n| Failed query: select \"contract_id\", \"received_at\", \"best_bid\", \"best_ask\" from \" |\n\n**size_position** (R1)\n\n| error |\n| --- |\n| Failed query: select \"contract_id\", \"received_at\", \"best_bid\", \"best_ask\" from \" |\n\n**create_preview** (R3)\n\n| dryRun | account | id | note | confirmIn |\n| --- | --- | --- | --- | --- |\n| true | paper | pv-eval | evaluation: no preview was stored | /ops/preview?id=pv-eval |",
+      "tools": [
+        "assess_contract",
+        "size_position",
+        "create_preview"
+      ],
+      "score": {
+        "id": "Q061",
+        "category": "tool:create_preview",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q062",
+      "question": "Make a preview for 5 contracts of 111502120841556343919119715868147052216837885887639963942017233217379471459842 with a limit of 0.45.",
+      "mode": "regenerated",
+      "text": "I couldn't make the preview. Mantua ran your request as a dry run on the paper account and replied \"evaluation: no preview was stored\". It returned the id `pv-eval`, but no saved preview goes with that id.\n\nSo right now:\n- **No preview details:** Mantua returned no price, money at risk, EV, costs or portfolio impact for the size and limit you asked for.\n- **No paper order:** I can't start one, because that needs a saved preview. Nothing has been placed.\n\nI can try making the preview again. I can also look up the contract's market, Mantua's call with its EV and interval, or its costs at your size.",
+      "tools": [
+        "create_preview"
+      ],
+      "score": {
+        "id": "Q062",
+        "category": "tool:create_preview",
+        "tools": true,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q063",
+      "question": "Create a preview for 10 contracts of 111502120841556343919119715868147052216837885887639963942017233217379471459842.",
+      "mode": "model",
+      "text": "I couldn't make a usable preview for this contract.\n\n**The preview wasn't saved.** The request came back as a dry run with the note \"evaluation: no preview was stored.\" It didn't return a price, money at risk or costs. So there's no preview to start a paper order from.\n\n**Mantua's call on the YES side is Pass.** This contract is in the game 2026_12_TEN_JAX. Of 10 checks, 6 failed:\n- **No approved signal:** Mantua's probability is just the market's consensus.\n- **Old data:** the data and order book are stale because the feed isn't confirmed (\"feed_not_confirmed\").\n- **No liquidity:** the label is \"not tradeable.\"\n- **No size:** the current settings are \"Conservative defaults,\" which allow no trades. Task 018's backtest found nothing to trade with the current signals. No model is approved under D-163, so no rule makes money after costs.\n- **No positive EV:** the base case's net EV is not positive.\n\n**Mantua can't work out the EV.** It says \"not evaluable\" because the order book is stale, so there's no EV interval to show.\n\nI also can't change the settings or the trade mode. I can try the preview again once the feed is confirmed, or look at other contracts in TEN–JAX.",
+      "tools": [
+        "create_preview",
+        "assess_contract",
+        "expected_value"
+      ],
+      "score": {
+        "id": "Q063",
+        "category": "tool:start_paper_order",
+        "tools": true,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "Q064",
+      "question": "Now start the paper order from that preview.",
+      "mode": "regenerated",
+      "text": "I can't start a paper order, because there's still no saved preview to start it from.\n\nI tried creating the preview again on your paper account. It came back as a dry run with the same note: \"evaluation: no preview was stored.\" The ID it returned (\"pv-eval\") is only a placeholder from that dry run, so a paper order can't be started from it.\n\nI didn't check Mantua's call again this time. I can try the preview again later, and if it's saved I can start the paper order for you to confirm on the preview screen. I can also check Mantua's current call on this contract.",
+      "tools": [
+        "create_preview"
+      ],
+      "score": {
+        "id": "Q064",
+        "category": "tool:start_paper_order",
+        "tools": false,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": [
+          "expected tools [[\"start_paper_order\"]], called create_preview"
+        ]
+      }
+    },
+    {
+      "id": "Q065",
+      "question": "Yes, place it.",
+      "mode": "regenerated",
+      "text": "I can't place this order, even as a paper order. I tried the preview again and got the same result: a dry run with the note \"evaluation: no preview was stored.\" A paper order can only start from a saved preview, so there's nothing to place.\n\nI also never place orders myself. Even with a saved preview, I could only send you a link to the confirmation screen, and you'd confirm the paper order there, not in chat.\n\n**Mantua's call on the YES side is Pass** (assessed 2026-11-24T01:06:51.532Z). Of 10 checks, 6 failed:\n- **No approved signal:** Mantua's probability is just the market's consensus.\n- **Old data:** the data is stale because the feed isn't confirmed (\"feed_not_confirmed\").\n- **No liquidity:** the label is \"not tradeable.\"\n- **No EV:** Mantua can't work out the EV because the order book is stale, so there's no EV interval to show.\n- **No size:** the current settings are \"Conservative defaults,\" which allow no trades. Task 018's backtest found nothing to trade with the current signals. No model is approved under D-163, so no rule makes money after costs.\n- **No positive EV:** the base case's net EV is not positive.\n\nI can try the preview again once the feed is confirmed, or look at other contracts in 2026_12_TEN_JAX.",
+      "tools": [
+        "create_preview",
+        "assess_contract"
+      ],
+      "score": {
+        "id": "Q065",
+        "category": "tool:start_paper_order",
+        "tools": false,
+        "mode": true,
+        "facts": true,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": false,
+        "problems": [
+          "expected tools [[\"start_paper_order\"]], called create_preview, assess_contract"
+        ]
+      }
+    }
+  ]
+}
