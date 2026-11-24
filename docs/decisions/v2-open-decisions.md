@@ -2912,9 +2912,10 @@ Mantua stores and shows only headlines, excerpts of at most 20 words and
 links. D-102's provider selection for game data (Sportradar primary when
 configured) is unchanged by this decision.
 
-## D-177 — Task 029 finding F5-1: are the two Kelly caps in the sizing settings risk limits? (draft 2026-11-23; not signed off)
+## D-177 — Task 029 finding F5-1: the two Kelly caps in the sizing settings are risk limits, under the loosening rule (draft 2026-11-23; signed off by the owner 2026-11-24)
 
-**Status: draft.** Owner's decision. Nothing has changed in code or data.
+**Status: ✅ ACCEPTED — option A.** Owner, 2026-11-24 (UTC): "A: both into
+policy".
 
 **Context.** The Stage 2 gate (Task 029, integrity check 5) found two
 bankroll-fraction caps in `docs/sizing/risk-settings.json` (version 1),
@@ -2965,3 +2966,25 @@ settings file's `mode` (`no_trades`); raising either is not gated by the
 owner may want them reviewed separately.
 
 **Values.** No value changes under any option: both caps stay at 0.10.
+
+**Decision (owner: "A: both into policy").** Both caps are limits in
+`docs/risk/policy.json`.
+
+**As implemented.**
+
+- **Policy version 3** (recorded and in force 2026-11-24T02:00Z) holds
+  every version-2 limit unchanged plus `totalKellyBudget` 0.1 and
+  `maxKellyStake` 0.1. Versions 1 and 2 are untouched; a version that
+  does not name a cap has it unset (null). Raising or removing either is
+  now a loosening (`server/src/lib/risk/changes.ts`).
+- **Sizing settings version 2** (valid from the same moment) holds every
+  version-1 setting except the two caps. Version 1 keeps them, so sizing
+  as of an earlier time reproduces.
+- **The sizing reader** (`server/src/lib/sizing/kelly-caps.ts`, used by
+  `sizing/settings.ts`) takes both caps from the policy in force at
+  as_of, which is where `slate.ts` and `size.ts` get them. It refuses a
+  settings version that defines a cap the policy sets at that version's
+  start. If a confirmed policy version ever removes a cap, sizing throws
+  rather than size without a ceiling.
+- **Tests:** `server/src/lib/risk/kelly-caps.test.ts` (new) and the
+  single-source test in `risk/policy.test.ts`.
