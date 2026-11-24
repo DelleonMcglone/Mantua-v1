@@ -24,10 +24,12 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       PRIVY_APP_ID: not-used-by-calibration
       PRIVY_APP_SECRET: not-used-by-calibration
+      # the slate assessment reads a day of top-of-book rows (as paper-replay does)
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
