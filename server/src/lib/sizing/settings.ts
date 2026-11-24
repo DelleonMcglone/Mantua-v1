@@ -3,11 +3,15 @@
  * (`docs/sizing/risk-settings.json`). A version is never edited in place:
  * a change is a new version with a later valid-from, and sizing at as_of
  * uses the version in force then, so a slate sized mid-change is
- * reproducible. Nothing here is a default in code.
+ * reproducible. Nothing here is a default in code. The limits, and since
+ * D-177 the two Kelly caps, come from the risk policy in force at as_of.
  */
 
 import { readFileSync } from "node:fs";
 import { limitsAt, readPolicy, type Policy } from "../risk/policy.ts";
+import { kellyCaps, ownCapsOf, type KellyCapKey, type OwnCaps } from "./kelly-caps.ts";
+
+export { KELLY_CAP_KEYS } from "./kelly-caps.ts";
 
 export interface RiskSettings {
   /** `no_trades`: every size is zero (the backtest's verdict for the current signal set). */
@@ -52,6 +56,8 @@ export interface SettingsVersion {
   fromPolicy?: boolean;
   /** The risk policy version the limits were taken from. */
   policyVersion?: number;
+  /** The Kelly caps this version's own file entry holds (only versions from before the policy set them). */
+  ownCaps?: OwnCaps;
   version: number;
   validFrom: number;
   setBy: string;
@@ -61,14 +67,17 @@ export interface SettingsVersion {
 
 export const SETTINGS_URL = new URL("../../../../docs/sizing/risk-settings.json", import.meta.url);
 
-const pick = (l: ReturnType<typeof limitsAt>) =>
-  Object.fromEntries(LIMIT_KEYS.map((k) => [k, l[k]])) as Pick<RiskSettings, LimitKey>;
+/** The policy's limits and Kelly caps in force (D-177: a cap the policy does not set is the version's own). */
+const pick = (l: ReturnType<typeof limitsAt>, own: OwnCaps, version: number) => ({
+  ...(Object.fromEntries(LIMIT_KEYS.map((k) => [k, l[k]])) as Pick<RiskSettings, LimitKey>),
+  ...kellyCaps(l, own, version),
+});
 
 /**
  * @param url where the settings data is (injectable for tests)
  * @param policy the risk policy the limits come from
  * @returns every version, oldest first, each with the policy's limits at its start, and the paper capital
- * @throws when the settings file defines a limit: limits live only in the risk policy
+ * @throws when the settings file defines a limit, or a Kelly cap the policy sets at the version's start: limits live only in the risk policy
  */
 export function readSettings(
   url: URL = SETTINGS_URL,
@@ -81,7 +90,7 @@ export function readSettings(
     paper: { capitalUsd: number };
     versions: (Omit<SettingsVersion, "validFrom" | "settings"> & {
       validFrom: string;
-      settings: Omit<RiskSettings, LimitKey>;
+      settings: Omit<RiskSettings, LimitKey | KellyCapKey> & OwnCaps;
     })[];
   };
   const dup = doc.versions.flatMap((v) => LIMIT_KEYS.filter((k) => k in v.settings));
@@ -95,12 +104,14 @@ export function readSettings(
       .map((v) => {
         const validFrom = Date.parse(v.validFrom);
         const l = limitsAt(validFrom, policy);
+        const ownCaps = ownCapsOf(v.version, v.settings, l);
         return {
           ...v,
           validFrom,
           fromPolicy: true,
           policyVersion: l.policyVersion,
-          settings: { ...v.settings, ...pick(l) },
+          ownCaps,
+          settings: { ...v.settings, ...pick(l, ownCaps, v.version) },
         };
       })
       .sort((a, b) => a.validFrom - b.validFrom),
@@ -125,5 +136,9 @@ export function settingsAt(
       .at(0) ?? null;
   if (!v?.fromPolicy) return v;
   const l = limitsAt(asOf, policy ?? readPolicy());
-  return { ...v, policyVersion: l.policyVersion, settings: { ...v.settings, ...pick(l) } };
+  return {
+    ...v,
+    policyVersion: l.policyVersion,
+    settings: { ...v.settings, ...pick(l, v.ownCaps ?? {}, v.version) },
+  };
 }

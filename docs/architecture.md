@@ -2326,7 +2326,9 @@ prepared, and Stage 3 enforces risk limits again on its own.
   capacity and the contract's limits.
 - **Risk settings** (`settings.ts`): versioned data in
   `docs/sizing/risk-settings.json`. A change is a new version; sizing at
-  as_of uses the version in force then.
+  as_of uses the version in force then. The limits, and since D-177 the
+  total Kelly budget and `maxKellyStake`, come from the risk policy
+  (`docs/risk/policy.json`) in force at as_of (`kelly-caps.ts`).
 - **Portfolio** (`portfolio.ts`): the `PortfolioState` interface (capital,
   available capital, positions, exposure by filter, committed since a
   time). `paperPortfolio` implements it from paper capital and a list of

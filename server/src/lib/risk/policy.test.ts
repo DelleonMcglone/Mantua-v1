@@ -5,15 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { exposureSettingsAt, readExposureSettings } from "../exposure/settings.ts";
-import { readSettings, settingsAt, LIMIT_KEYS } from "../sizing/settings.ts";
+import { readSettings, settingsAt, KELLY_CAP_KEYS, LIMIT_KEYS } from "../sizing/settings.ts";
 import { looseningsOf } from "./changes.ts";
 import { policyAt, readPolicy, type Limits } from "./policy.ts";
 
 const HOUR = 3_600_000;
 const committed = readPolicy();
-const v2 = committed.versions.find((v) => v.version === 2);
-assert.ok(v2);
-const base: Limits = v2.limits;
+const latest = committed.versions.at(-1);
+assert.ok(latest);
+const base: Limits = latest.limits;
+const NEXT = latest.version + 1;
 /** A policy file with the committed versions and one more, read back. */
 function withVersion(extra: {
   limits: Partial<Limits>;
@@ -26,7 +27,7 @@ function withVersion(extra: {
     readFileSync(new URL("../../../../docs/risk/policy.json", import.meta.url), "utf8"),
   ) as { versions: object[] };
   doc.versions.push({
-    version: 3,
+    version: NEXT,
     setBy: "owner",
     ownerConfirmed: false,
     note: "",
@@ -42,11 +43,12 @@ void describe("the risk policy (Task 026)", () => {
   void it("loads its versions; each has an effective time; the one in force is used", () => {
     assert.deepEqual(
       committed.versions.map((v) => v.version),
-      [1, 2],
+      [1, 2, 3],
     );
     assert.deepEqual(committed.refused, []);
     assert.equal(policyAt(committed, Date.parse("2026-11-22T12:00:00Z")).version, 1);
     assert.equal(policyAt(committed, Date.parse("2026-11-24T00:00:00Z")).version, 2);
+    assert.equal(policyAt(committed, Date.parse("2026-11-25T00:00:00Z")).version, 3);
     assert.deepEqual(
       base.drawdownResponses.map((r) => [r.level, r.response]),
       [
@@ -76,6 +78,13 @@ void describe("the risk policy (Task 026)", () => {
       "utf8",
     );
     for (const k of LIMIT_KEYS) assert.ok(!sizing.includes(`"${k}"`), k);
+    // D-177: the Kelly caps too, from policy version 3 on (kelly-caps.test.ts has the rest)
+    const later = settingsAt(readSettings().versions, Date.parse("2026-11-25T00:00:00Z"));
+    assert.deepEqual(
+      KELLY_CAP_KEYS.map((k) => later?.settings[k]),
+      KELLY_CAP_KEYS.map((k) => base[k]),
+    );
+    assert.equal(later?.policyVersion, 3);
     for (const k of ["warnLevel", "weeklyRiskBudgetPct", "badWeekPercentile", "concentration"])
       assert.ok(!exposure.includes(`"${k}"`), k);
   });
@@ -85,7 +94,10 @@ void describe("the risk policy (Task 026)", () => {
       recordedAt: "2026-12-01T00:00:00Z",
       effectiveFrom: "2026-12-01T00:00:00Z",
     });
-    assert.deepEqual([p.refused, policyAt(p, Date.parse("2026-12-01T00:00:00Z")).version], [[], 3]);
+    assert.deepEqual(
+      [p.refused, policyAt(p, Date.parse("2026-12-01T00:00:00Z")).version],
+      [[], NEXT],
+    );
   });
   void it("a loosening version needs the owner's confirmation, a note and the delay; otherwise it is refused", () => {
     const at = { recordedAt: "2026-12-01T00:00:00Z" };
@@ -98,7 +110,7 @@ void describe("the risk policy (Task 026)", () => {
       unconfirmed.refused.at(0)?.why ?? "",
       /^loosens maxPctPerGame without the owner's confirmation and note$/,
     );
-    assert.equal(policyAt(unconfirmed, Date.parse("2026-12-05T00:00:00Z")).version, 2);
+    assert.equal(policyAt(unconfirmed, Date.parse("2026-12-05T00:00:00Z")).version, latest.version);
     const early = withVersion({
       ...at,
       limits: { maxPctPerGame: 0.05 },
@@ -115,8 +127,8 @@ void describe("the risk policy (Task 026)", () => {
       effectiveFrom: "2026-12-02T00:00:00Z",
     });
     assert.deepEqual(ok.refused, []);
-    assert.equal(policyAt(ok, Date.parse("2026-12-01T23:00:00Z")).version, 2);
-    assert.equal(policyAt(ok, Date.parse("2026-12-02T00:00:00Z") + HOUR).version, 3);
+    assert.equal(policyAt(ok, Date.parse("2026-12-01T23:00:00Z")).version, latest.version);
+    assert.equal(policyAt(ok, Date.parse("2026-12-02T00:00:00Z") + HOUR).version, NEXT);
   });
   void it("what counts as loosening, limit by limit", () => {
     const l = (o: Partial<Limits>) => looseningsOf(base, { ...base, ...o });
