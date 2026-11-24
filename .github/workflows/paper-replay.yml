@@ -35,6 +35,8 @@ jobs:
       PRIVY_APP_ID: not-used-by-paper-trading
       PRIVY_APP_SECRET: not-used-by-paper-trading
       DATABASE_QUERY_TIMEOUT_MS: "180000"
+      # gate 029 re-run (2026-11-24): run 45413180464 hit the default 2 GB heap
+      NODE_OPTIONS: "--max-old-space-size=5632"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
