@@ -78,7 +78,15 @@ export async function decisionView(db: DB, id: string, now: number) {
     ? (await getPositions(db, "paper", now)).positions
         .filter((p) => p.contractId === contractId)
         .map((p) =>
-          pick(p, ["accountId", "contractId", "quantity", "averageCost", "costBasis", "status"]),
+          pick(p, [
+            "accountId",
+            "contractId",
+            "quantity",
+            "averageCost",
+            "costBasis",
+            "lotMethod",
+            "status",
+          ]),
         )
     : [];
   return {

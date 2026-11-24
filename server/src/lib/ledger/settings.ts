@@ -40,3 +40,11 @@ export function portfolioSettingsAt(
 ): PortfolioSettings | null {
   return [...versions].filter((v) => v.validFrom <= t).at(-1) ?? versions.at(0) ?? null;
 }
+
+/**
+ * The lot method in force when figures are produced (Task 023): it applies
+ * to all history. FIFO when no version sets one.
+ * @param now unix ms
+ */
+export const lotMethodAt = (now: number): "fifo" | "average" =>
+  portfolioSettingsAt(readPortfolioSettings(), now)?.lotMethod ?? "fifo";

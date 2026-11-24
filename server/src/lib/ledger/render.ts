@@ -53,7 +53,7 @@ export function renderType(r: TypeReport): string[] {
       : []),
     ...(open.length
       ? [
-          `| ${label} position | Game | Quantity | Average cost | Cost basis | Status | Mid value | Exit value | Mark |`,
+          `| ${label} position | Game | Quantity | Average cost (${n(open[0]?.lotMethod)} lots) | Cost basis | Status | Mid value | Exit value | Mark |`,
           "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
           ...open.map(
             (p) =>
