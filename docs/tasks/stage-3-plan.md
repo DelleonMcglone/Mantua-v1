@@ -51,7 +51,9 @@ owner's, off by default, and no agent sets one.
   - one risk policy, `docs/risk/policy.json` (Task 026). Loosening a
     limit needs the owner's confirmation and a 24 h delay. Task 026 says
     "the Stage 3 execution layer will enforce limits again,
-    independently";
+    independently". Since D-177 (policy version 3), the two Kelly caps
+    (`totalKellyBudget`, `maxKellyStake`) are policy limits too, under the
+    same loosening rule;
   - the preview-id rule (Task 028): every order needs a confirmed, valid
     preview whose account, contract, side, type, size and limit it
     repeats exactly. The docs say Stage 3's live orders use the same rule;
