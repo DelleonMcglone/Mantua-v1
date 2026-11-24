@@ -101,6 +101,10 @@ export async function counts(db: DB) {
       "select status, count(*)::int as n from research_findings group by status",
     ),
     decisions: await one("select count(*)::int as n from decisions"),
+    // why the Task 027 replay plans orders or not: books per contract in its 7-day window, and tick sizes
+    replayInputs: await one(
+      "with b as (select contract_id, count(*)::int as n, count(*) filter (where quarantined_at is null)::int as clean from venue_book_snapshots where received_at >= now() - interval '7 days' group by contract_id) select count(*)::int as contracts, count(*) filter (where clean >= 5)::int as with_5_clean_books, max(clean) as most_books, (select count(*)::int from b join venue_contracts c on c.contract_id = b.contract_id where c.tick_size is not null) as with_tick, (select count(*)::int from venue_book_snapshots where received_at >= now() - interval '7 days' and quarantined_at is not null) as quarantined from b",
+    ),
     legacy: {
       paperPortfolios: await one("select count(*)::int as n from paper_portfolios"),
       paperPositions: await one("select count(*)::int as n from paper_positions"),
