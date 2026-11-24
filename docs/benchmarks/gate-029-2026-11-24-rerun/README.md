@@ -43,7 +43,7 @@ Source: [run 45414560381](replay/replay-report-45414560381.md). Window 2026-11-1
 - **Spec coverage.** Most of the 7-day window is before any spec's `valid_from`. The audit counts 918 replayable contracts, 0 with a spec at the window start and 860 with a spec ever (`counts.replaySpecs`), so 86 of 120 orders are skipped. A replay ending after week 13 (for example `to=2026-12-01T12:00:00Z`) would have a full window with specs.
 - **Cancellations.** 24 of 31 placed orders were cancelled. The report does not give a cancel reason, so whether these are stale-book cancels (`staleWaitMs` 60 s) or something else is **not verified**.
 
-**New finding R-1 (tooling, non-blocking for Thursday):** at the default 2 GB heap the replay runs out of memory now that it places orders (run 45413180464). The heap setting is only on this branch's `paper-replay.yml`. Until it reaches `main`, a dispatch from `main` fails the same way.
+**New finding R-1 (tooling, non-blocking for Thursday):** at the default 2 GB heap the replay runs out of memory now that it places orders (run 45413180464). The 5.5 GB heap setting in `paper-replay.yml` reached `main` with #297 (2026-11-24 21:06Z), so a dispatch from `main` now has it.
 
 ## 2. Integrity checks 3–5
 
