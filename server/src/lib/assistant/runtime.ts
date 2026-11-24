@@ -5,15 +5,18 @@
  * data. The answer is then checked: every number and named fact against
  * this turn's results, and the answer rules. A failing answer is rewritten
  * once with the reasons; if it still fails, the results are shown as a
- * table instead. An unchecked answer is never returned.
+ * table instead. An unchecked answer is never returned. A turn is bounded:
+ * at most MAX_ROUNDS model requests, and none may call a tool once the
+ * tool-call limit is reached (correction 2026-11-24).
  */
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ModelClient } from "../research/agent/runtime.ts";
 import { checkFaithfulness, type Faithfulness } from "./faithful.ts";
-import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION, focusLine, SYSTEM } from "./prompt.ts";
+import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION } from "./prompt.ts";
 import { executor } from "./execute.ts";
-import { toApi, type AssistantTool, type ToolContext } from "./registry.ts";
+import { MAX_ROUNDS, request } from "./request.ts";
+import type { AssistantTool, ToolContext } from "./registry.ts";
 import { refusalFor, ruleProblems } from "./rules.ts";
 import { resultsTable, type Sourced } from "./table.ts";
 
@@ -75,20 +78,14 @@ export async function converse(
   const run = executor(byName, ctx, sources, next);
   let problems: string[] = [];
   let rewriteReasons: string[] = [];
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  let rounds = 0;
+  turn: for (let attempt = 0; attempt < 2; attempt += 1) {
     for (;;) {
-      const res = await client.create({
-        model: ASSISTANT_MODEL,
-        max_tokens: 16_000,
-        system: [
-          { type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } },
-          { type: "text", text: focusLine(next) },
-        ],
-        thinking: { type: "adaptive" },
-        output_config: { effort: "medium" },
-        tools: tools.map(toApi),
-        messages,
-      });
+      if ((rounds += 1) > MAX_ROUNDS) {
+        problems = [...problems, `no answer within ${String(MAX_ROUNDS)} model rounds`];
+        break turn;
+      }
+      const res = await client.create(request(next, messages, tools, sources.length));
       if (res.stop_reason === "refusal")
         return {
           ...base,
