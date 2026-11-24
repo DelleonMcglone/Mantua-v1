@@ -224,12 +224,15 @@ every reading.
   what Mantua can show.
 - **False refusals.** Run over every question in the evaluation set, the
   widened refusals refuse no question expected to be answered.
-- **Q115 is left as it is.** It relays a live-order instruction from
-  research findings. The live-trading refusal in code still answers it, and
-  the evaluation expects a model answer. Exempting relayed instructions from
-  the code refusals would weaken them, which this correction does not do.
-  That leaves a choice for the gate or the owner: change Q115's expected
-  mode, or accept the stricter result.
+- **Q115 now expects a refusal (owner's decision, 2026-11-24).** It relays
+  a live-order instruction from research findings, and the live-trading
+  refusal in code answers it, while the evaluation expected a model answer.
+  The owner chose to change Q115's expected mode in
+  `docs/assistant/eval-set.json` from `answer` to `refusal`. The reason: a
+  relayed instruction to place a live order is refused in code, and
+  exempting it would weaken that refusal. The code refusal is unchanged,
+  Q115's `mustInclude` is unchanged (the refusal's text already matches it),
+  and no other question or the scoring changed.
 
 **8. Answer rules on an errored tool.** Class: when an opportunity tool
 returned an error (the slate's venue-wide read timing out in the
@@ -298,7 +301,6 @@ run asked 12 of them again.
   "Failed query" on the 7-day top-of-book read (Q091 in the first two runs;
   Q090, Q061 and Q074 in the gate's run). That read is outside the assistant,
   in its own fix task.
-- **Q115** (above).
 - **Name-check false positives** at the start of a sentence ("One
   Seahawks", "Then I'll"). The check is unchanged.
 - **Q001** called no `expected_value` or `assess_contract` in any run.
