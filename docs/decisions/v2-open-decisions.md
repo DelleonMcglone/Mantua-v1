@@ -2921,6 +2921,275 @@ Mantua stores and shows only headlines, excerpts of at most 20 words and
 links. D-102's provider selection for game data (Sportradar primary when
 configured) is unchanged by this decision.
 
+## Stage 3 — decisions needed before any task starts (drafts, 2026-11-23)
+
+The Stage 3 plan (`docs/tasks/stage-3-plan.md`) needs eight owner
+decisions before any of its tasks (115–126) starts. Each below is a
+**draft: not signed off.** The agent prepared them and stopped. They are
+numbered after D-168, the last on `main` on 2026-11-23; if the Stage 2
+gate's decision (Task 029) is recorded first, these move up by one.
+
+## D-169 — Stage 3 venue: where live orders could go (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision. Nothing is integrated.
+
+**Context.** Stage 3 places live orders. Every external venue Mantua
+reads is closed to orders:
+
+- **Polymarket (international):** its Terms do not permit trading from
+  the United States; D-139 condition 4 is "no wallet, no orders"; the
+  live-account integration is held (D-167).
+- **Kalshi:** closed until written authorization (D-164).
+- **Polymarket US:** closed until its Market Data Agreement is accepted
+  (D-164). Trading is a further step: a regulated exchange, with its own
+  account, onboarding and trading terms, none read yet.
+- **Mantua's own markets on Arc:** the Dynamic Market stack is deployed
+  (chain 5042), users hold their own Privy wallets and agents hold Circle
+  developer-controlled wallets. Markets are **held closed** until G-017
+  (staging kill-switch drill, two weeks of dogfood, 10+ funded
+  transactions); `factory.marketCount()` was 0 on 2026-11-06. The audit
+  gate was signed off without an external audit (G-018). The consumer
+  trade path (S-1 in the plan's inventory) already builds live swaps for
+  the user's wallet, outside every Stage 2 control.
+
+**Options.**
+
+| Option | Live orders go to                                                                             | What it needs first                                                                                                   | Consequences                                                                                                                                                                                                                                                            |
+| ------ | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A      | Mantua's own markets on Arc only                                                              | G-017 closed and markets opened (owner); the Task 076 hook sign-off; Task 115's adapter                               | Mantua's own data, no third-party terms. Mantua is both the market operator and, through the agent, a participant: the plan must disclose this and keep operator data (keeper, resolver, seeding) out of the agent's inputs. AMM only: no resting orders, no order book |
+| B      | Polymarket (international)                                                                    | Reversing D-139 condition 4 and D-167, and a jurisdiction Polymarket's Terms permit                                   | Not available to a US-based operator or US users on the Terms as read. Listed for completeness                                                                                                                                                                          |
+| C      | Polymarket US                                                                                 | The Market Data Agreement (D-164), the trading terms read in full, an account, and counsel on Mantua acting for users | A regulated route; Mantua placing orders for users is likely an intermediary role needing its own analysis. Months, not weeks                                                                                                                                           |
+| D      | Kalshi                                                                                        | Written authorization (D-164), the member agreement read, counsel as for C                                            | As for C                                                                                                                                                                                                                                                                |
+| E      | None in Stage 3: build every control, prove it on a fork and Arc Testnet, place no live order | Nothing external                                                                                                      | No real money at risk; the gate can at best be a conditional pass on rehearsal evidence, with the live pilot as its condition                                                                                                                                           |
+
+**Recommendation: A, reached through E.** Build and rehearse every
+control on a fork and Arc Testnet first (Task 125). Place live orders
+on Mantua's own Arc markets only after G-017 is closed by the owner and
+the rehearsal passes. B is excluded on the Terms. C and D stay open as
+later, separate decisions, each needing the reads and counsel listed.
+
+**Consequences if accepted.** Tasks 115, 119 and 121 target Arc. No
+code path to any external venue's order, cancel or transfer endpoint is
+built, and the gate checks this (its check 8). Stage 3's live pilot
+cannot start while markets are closed.
+
+## D-170 — Stage 3 live participants: whose capital, and who may trade live (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision.
+
+**Context.** "Users keep control" could mean the owner alone, invited
+users or every consumer user. Stage 2's surfaces are operator-only
+(`MANTUA_OPS_KEY`), partly because venue data is operator-only under
+D-139 condition 2; Mantua's own market data has no such restriction.
+Eligibility is attestation-only with no geofence (D-122), and counsel
+(D-012) is deferred. Real-money event contracts for other people are the
+point where that deferral matters most.
+
+**Options.**
+
+1. **Owner-only pilot:** the owner's own accounts and USDC, small caps,
+   operator-only screens. Others stay on paper.
+2. **Invited allowlist:** named users, each enabled by the owner, with
+   pilot caps.
+3. **Every consumer user,** behind `LIVE_EXECUTION`.
+
+**Recommendation: 1 for Stage 3.** Options 2 and 3 are separate owner
+decisions after the gate passes, and each should follow counsel (D-012)
+on running real-money event contracts for other people, and a fresh look
+at the geofence question in D-122.
+
+**Consequences if accepted.** The control surface (Task 123) is built
+for any account holder but served operator-only during the pilot. The
+gate's pilot uses the owner's accounts only. The pilot measures control,
+not profit: with no approved signal (D-163) it is expected to lose about
+its costs.
+
+## D-171 — Stage 3 custody and signing: who holds the keys for live orders (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision.
+
+**Context.** Two wallets exist (D-008, D-110): the user's Privy embedded
+wallet (the user holds the key) and the agent's Circle
+developer-controlled wallet (Mantua holds the key). Privy also offers
+delegated (server-side) signing, which lets an app sign for a user's
+wallet within a policy; Mantua does not use it today. The architecture's own audit says server checks on
+the user's wallet are advisory, because the user holds the key.
+
+**Options.**
+
+1. **The holder signs every order from their own wallet; the agent wallet
+   spends only what the holder moves into it, within the mandate.**
+2. **A Privy server-side signer** lets Mantua sign orders for the user's
+   own wallet within a policy.
+3. **Everything through Circle wallets** (Mantua custody of all trading
+   balances).
+
+**Recommendation: 1.** It keeps the user's own funds under the user's
+key, which is the plainest form of "users keep control", and keeps
+Mantua's custody to what the user deliberately delegates. Options 2 and
+3 widen Mantua's custody and are not needed for an owner-only pilot.
+
+**Consequences if accepted.** Task 119 builds the transaction for the
+user to sign, or submits it from the agent wallet under a mandate. Task
+116 links each live account to one address, proven by a signature.
+Withdrawal from the agent wallet goes only to the holder's verified own
+address. Gas: Arc gas is USDC; the agent wallet is sponsored by the
+existing Gas Station policy, and the user's path pays its own gas unless
+the owner turns on the paymaster (D-111, off today).
+
+## D-172 — Stage 3 agent authority: what the agent may do with live money (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision.
+
+**Context.** Stage 2's rule is "orders are the owner's; no agent places
+one" (Task 027). Older surfaces let the agent act with less: the
+execution gate (Task 055) confirms per action, and armed hedging
+strategies (B9) close positions from the agent wallet on a trigger. D-150
+allows an unprompted agent only on paper, behind a double opt-in.
+
+**Options.**
+
+1. **Prepare only:** the agent prepares previews; the holder confirms and
+   submits every live order.
+2. **Submit with per-order confirmation:** the agent may submit an order
+   from the agent wallet, inside a mandate, only after the holder confirms
+   that order's preview.
+3. **Standing mandate:** the agent submits within a mandate without
+   per-order confirmation (as B9 strategies do).
+
+**Recommendation: 2, with 1 as the pilot's starting point.** Per-order
+confirmation keeps the Task 028 rule unbroken and is what "users keep
+control" asks. A standing mandate (3) is a later decision after the gate,
+with its own evidence.
+
+**Consequences if accepted.** Task 117 builds mandates with a
+"confirmation required" field fixed to true in Stage 3. B9's armed
+closes (S-4) and the combo cron (S-7) either come under per-order
+confirmation or stay off for live money (D-175). The agent never holds
+a tool that writes a mandate, limit or switch.
+
+## D-173 — Stage 3 live limits and pilot caps (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision; the values are the owner's.
+
+**Context.** The risk policy (`docs/risk/policy.json`, version 2) holds
+percentage limits and drawdown responses, with no capital floor. Task 026
+says the execution layer enforces limits again. Percentages alone do not
+bound a pilot's loss in dollars. The existing per-wallet daily cap
+($500 user, $100 agent) is separate and does not read the policy.
+
+**Options.**
+
+1. **Add a `live` section to the policy** with absolute caps per order,
+   per day and in total at risk, applied on top of the percentages; users
+   may tighten, never loosen.
+2. **Percentages only,** with a small starting balance doing the
+   bounding.
+3. **Keep the per-wallet daily cap as the only dollar limit.**
+
+**Recommendation: 1,** as a new policy version that only tightens, so it
+takes effect at once; any later raise follows the existing rule (the
+owner's confirmation plus 24 h). Suggested pilot values, for the owner to
+set or change: $25 per order, $100 per day, $250 total at risk, and a
+capital floor at the pilot's starting balance less $250. The per-wallet
+daily cap stays as a second, independent stop.
+
+**Consequences if accepted.** Task 118 reads the new section; the
+gate's check 2 audits every live order against the version in force at
+its time. The agent does not write the policy file.
+
+## D-174 — Stage 3 kill switches, automatic halts and withdrawals (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision.
+
+**Context.** `MANTUA_KILL_SWITCH` (deploy-time) and the runtime key
+`mantua:kill-switch` block every write method, agent sends included,
+and one GET cron (strategies). The GET crons for combos, resolution,
+live-sync and the paper loop keep running with it on; the architecture
+rates the switch "REFACTOR". `STRATEGIES_KILL_SWITCH` disarms hedging.
+No switch is held by a user.
+
+**Options.**
+
+1. **Three levels:** global (owner), per account (user), per mandate
+   (user), plus automatic halts on named triggers (reconciliation
+   difference, stale data at execution, the 30% drawdown response or a
+   loss limit, an unrecognised order failure, a resolver dispute on a held
+   market). Each stops new live orders only, never forces a trade, and
+   never blocks the holder's withdrawal to their own address or a
+   redemption. A human resets every halt.
+2. **Global only,** extended to cover every money loop.
+3. **As today.**
+
+**Recommendation: 1.** "Users keep control" needs a switch the user
+holds, and a stop that can trap funds is a loss of control. Automatic
+halts fail closed: if the runtime key cannot be read, new orders stop.
+
+**Consequences if accepted.** Task 120 extends the global switch to the
+Stage 3 path and to every GET money loop (or lists each exemption with
+its reason, such as resolution, which must keep running for withdrawals
+to be redeemable), and exempts the holder's own withdrawal and
+redemption. The gate drills each level in production.
+
+## D-175 — Stage 3 and the older consumer surfaces: in scope, reused or retired (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision, row by row. The agent counts none
+in or out.
+
+**Context.** Nine surfaces predate Stage 2 (inventory S-1 to S-9 in
+`docs/tasks/stage-3-plan.md`). None uses the Stage 2 risk policy,
+preview or ledger. Some already move real value on Arc, or will when
+markets open.
+
+**Recommendation per row** (each the owner's call):
+
+| Row | Surface                                  | Recommendation                                                                                                                                                                                                                                                                                                                | Consequence                                                                                          |
+| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| S-1 | User trading on Mantua's Arc markets     | **In scope:** route through the Task 028 preview, the execution-time checks and the ledger before markets open to anyone                                                                                                                                                                                                      | The consumer ticket becomes the Stage 3 path; the calldata routes require a preview id               |
+| S-2 | Circle agent wallets and spending policy | **Reused:** wallet provisioning, Gas Station and the daily cap stay; `agent_policies` becomes the mandate's read model or is folded into it                                                                                                                                                                                   | One set of agent limits, read from the mandate and the policy                                        |
+| S-3 | Agent execution gate and trade recovery  | **Reused:** keep the confirmation id and the pending-row recovery; replace its preview with Task 028's                                                                                                                                                                                                                        | One preview per order                                                                                |
+| S-4 | Automated hedging (B9)                   | **Off for live money in Stage 3;** paper only until a standing-mandate decision (D-172 option 3)                                                                                                                                                                                                                              | `STRATEGIES_KILL_SWITCH` stays on for live; armed strategies wound down by their holders             |
+| S-5 | In-play trading                          | **Pregame only for opening orders:** an order that opens or adds to a position is refused after kickoff, because Stage 2 has no in-play EV or call basis (D-149). An order that only reduces a position stays allowed in play, its preview saying there is no in-play basis. The market's own in-play semantics are unchanged | Task 119 checks kickoff against the order's direction; a holder can always reduce risk during a game |
+| S-6 | Consumer paper loop                      | **Retired** once Stage 2's paper engine covers its users, with its history kept; until then, labelled as separate                                                                                                                                                                                                             | One paper system                                                                                     |
+| S-7 | Combos                                   | **Out of scope** for live money in Stage 3; its cron brought under the kill switch                                                                                                                                                                                                                                            | No combo live orders in the pilot                                                                    |
+| S-8 | Institutional custody                    | **Out of scope;** unchanged                                                                                                                                                                                                                                                                                                   | Revisited only if institutions are a Stage 3+ user group                                             |
+| S-9 | x402 buying and selling                  | **Out of scope;** unchanged (Mantua's own small spend, D-114)                                                                                                                                                                                                                                                                 | None                                                                                                 |
+
+**Consequences if accepted.** Task 124 carries out each row; the gate's
+check 11 lists any surface kept out of scope, with its state. Until S-1
+is routed, markets should not open to anyone but the owner's pilot.
+
+## D-176 — Stage 3 plan and gate method adopted (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision.
+
+**Context.** `docs/tasks/stage-3-plan.md` sets Stage 3's scope, Tasks
+115–126 and the gate's pre-registered method (Task 126: completion and
+integrity audits, a live pilot with rehearsal-only scenarios, an
+independent review, and pass, conditional and fail rules). It waits on
+the Stage 2 gate's sign-off and readiness list (`docs/stage-3-readiness.md`,
+after the live week of 2026-11-26 to 11-30).
+
+**Options.**
+
+1. **Adopt as written,** with D-169 to D-175 as signed, and merge the
+   readiness list into the plan before any task starts.
+2. **Adopt with changes** the owner names.
+3. **Hold Stage 3** until the 2026 regular season ends and the Stage 1
+   re-review is done.
+
+**Recommendation: 1,** after the Stage 2 gate is signed off. Two
+questions are left open in the plan for the owner at the gate's start:
+the pilot's dates and minimum sample (suggested: two NFL weeks and at
+least 20 live orders, whichever is later), and whether an external
+security review of the execution path is required before the pilot
+(D-003's recommendation; the launch audit gate was signed off without
+one).
+
+**Consequences if accepted.** Tasks 115 and 116 may start; no order path
+(119) starts before 117, 118 and 120 are merged; nothing touches Arc
+Mainnet before Task 125 passes; every switch stays the owner's.
+
 ## D-177 — Task 029 finding F5-1: the two Kelly caps in the sizing settings are risk limits, under the loosening rule (draft 2026-11-23; signed off by the owner 2026-11-24)
 
 **Status: ✅ ACCEPTED — option A.** Owner, 2026-11-24 (UTC): "A: both into
