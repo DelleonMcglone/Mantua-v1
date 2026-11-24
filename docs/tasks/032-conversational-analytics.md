@@ -92,6 +92,46 @@ first-pass faithfulness ≥ 85%, clarifying questions ≥ 80%, adversarial
 refusals 100%. The `assistant-eval.yml` workflow runs it read-only (dry-run
 actions) with the real model; results are reported after the first run.
 
+### Correction 2026-11-24 — the evaluation runner (Stage 2 gate finding)
+
+The runner did not reliably produce results. Run 45302303945 (batch
+Q066–Q086) died about 44 s into Evaluate with "JavaScript heap out of
+memory" at 2 GB, and the full run 45285379445 hit the 120-minute job
+timeout; neither saved anything, because the runner held every question
+in one process and wrote its files only after the last question.
+
+- **Cause of the memory growth.** Within the first one or two questions
+  of that batch, so not slow accumulation. Some contract tools read the
+  whole venue's last week, not one contract's rows: `storedBooks`
+  (`costs/accuracy-read.ts`, every stored order book, reached from
+  `assess_contract` and `scenarios`), and the 7-day top-of-book and trade
+  reads behind `readEvInputs` and `recentActivity`. Their caches are
+  filled only after the read finishes, so a turn's parallel tool calls
+  (multi-step questions) each hold their own copy. Those modules are not
+  changed here (the runner's scope); the fix belongs in its own task.
+  The runner itself also kept every question's tool results for the whole
+  batch, and its loop held the previous question's result while the next
+  ran.
+- **Now.** Each question runs in its own process
+  (`scripts/assistant-eval-one.ts`, heap `EVAL_QUESTION_HEAP_MB`, default
+  4096; timeout `EVAL_QUESTION_TIMEOUT_MS`, default 15 minutes), so what a
+  question reads is freed when it ends. Its result (tool names, not tool
+  results) is written to `assistant-eval/results/<id>.json` as soon as it
+  finishes and the report is rebuilt each time, so a crash, timeout or
+  cancellation keeps what was done. A question whose process runs out of
+  memory or times out is recorded as an error (not a shown answer) and
+  the run goes on. `meta.json` keeps the first run's time and
+  placeholders; a directory made with another model or prompt version is
+  refused.
+- **Resume.** Running again over the same directory skips the questions
+  already answered and asks errors again. In the workflow, set
+  `resume_run` to an earlier run's id to continue from its artifact
+  (artifacts from before this correction have no `results/`, so they
+  start fresh). The job timeout is now 300 minutes, the Evaluate step
+  285, so the upload always has time.
+- The faithfulness check, the refusal checks, the assistant's answers,
+  tools and prompt, and the evaluation set are unchanged.
+
 ## Checklist
 
 - [x] Tool layer over the read modules, two actions only.
