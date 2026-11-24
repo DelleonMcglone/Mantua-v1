@@ -40,6 +40,7 @@ test("a question's result keeps tool names, not tool results", async () => {
     "id",
     "mode",
     "question",
+    "rewriteReasons",
     "score",
     "text",
     "tools",

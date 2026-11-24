@@ -25,7 +25,8 @@ export interface Answer {
   mode: "model" | "regenerated" | "table" | "refusal" | "error";
   text: string;
   sources: (Sourced & { input: unknown })[];
-  checks: { faithfulness: Faithfulness | null; rules: string[] };
+  /** `rewriteReasons`: why the first answer was not shown (empty when it was) */
+  checks: { faithfulness: Faithfulness | null; rules: string[]; rewriteReasons?: string[] };
   focus: Focus;
   model: string;
   promptVersion: string;
@@ -73,6 +74,7 @@ export async function converse(
   ];
   const run = executor(byName, ctx, sources, next);
   let problems: string[] = [];
+  let rewriteReasons: string[] = [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     for (;;) {
       const res = await client.create({
@@ -117,9 +119,10 @@ export async function converse(
             mode: attempt === 0 ? "model" : "regenerated",
             text,
             sources,
-            checks: { faithfulness, rules: [] },
+            checks: { faithfulness, rules: [], rewriteReasons },
             focus: next,
           };
+        if (attempt === 0) rewriteReasons = problems;
         messages.push({
           role: "user",
           content: `[Mantua check] Your answer was not shown: ${problems.join("; ")}. Rewrite it using only values in this turn's tool results, and keep to the answer rules.`,
@@ -134,7 +137,7 @@ export async function converse(
     mode: "table",
     text: resultsTable(sources),
     sources,
-    checks: { faithfulness: null, rules: problems },
+    checks: { faithfulness: null, rules: problems, rewriteReasons },
     focus: next,
   };
 }

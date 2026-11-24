@@ -74,6 +74,7 @@ test("an unfaithful answer is rewritten once with the reasons; a second failure 
   assert.equal(a1.mode, "regenerated");
   const rewrite = JSON.stringify(c1.calls[2]?.messages);
   assert.match(rewrite, /not in any tool result: 70%/);
+  assert.deepEqual(a1.checks.rewriteReasons, ["not in any tool result: 70%"]);
   const c2 = scripted([call("assess_contract", { gameId: "2026_12_NYJ_MIA" }), bad, bad]);
   const a2 = await converse("call?", [], FOCUS, c2, [assess], ctx);
   assert.equal(a2.mode, "table");

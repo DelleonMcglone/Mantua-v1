@@ -46,6 +46,7 @@ export function executor(
         content: JSON.stringify({ error: refused }),
       };
     const resultId = `R${String(sources.length + 1)}`;
+    ctx.trace?.(`${resultId} ${t.name} ${JSON.stringify(parsed.data)}`);
     const data = await t
       .run(parsed.data, ctx)
       .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
