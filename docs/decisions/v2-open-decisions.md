@@ -2718,6 +2718,15 @@ schema `stage2-signal-eligibility/1`):
 **Owner sign-off (2026-11-21).** Conditional pass, accepting W-1 and
 W-2. The conditions C-1 to C-4 and the lapse on 2026-12-01 apply as written.
 
+**Conditions accepted (owner, 2026-11-24).** The owner accepted C-1, C-2
+and C-3 as met, on the read-only audit of 2026-11-24 (gate-audit run
+45305484580; `docs/benchmarks/gate-011-2026-11-21/prod/conditions-2026-11-24/conditions.json`).
+For C-1 the owner accepted the hourly cron-job.org dispatch (from
+2026-11-24) as meeting it, with the two week-12 kickoff − 1 h windows
+missed before it on record. The lapse on 2026-12-01 no longer applies.
+C-4 stays open and is read at each weekly report; the re-review after the
+2026 regular season is unchanged.
+
 ## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; signed off by the owner 2026-11-21)
 
 **Context.** Task 012 (Stage 2) reads live prices, book depth, liquidity
