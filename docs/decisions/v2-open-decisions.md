@@ -2911,3 +2911,57 @@ these three and refuses any other host. Because ESPN has no contract,
 Mantua stores and shows only headlines, excerpts of at most 20 words and
 links. D-102's provider selection for game data (Sportradar primary when
 configured) is unchanged by this decision.
+
+## D-177 — Task 029 finding F5-1: are the two Kelly caps in the sizing settings risk limits? (draft 2026-11-23; not signed off)
+
+**Status: draft.** Owner's decision. Nothing has changed in code or data.
+
+**Context.** The Stage 2 gate (Task 029, integrity check 5) found two
+bankroll-fraction caps in `docs/sizing/risk-settings.json` (version 1),
+outside `docs/risk/policy.json`:
+
+- `totalKellyBudget` (0.10): the most of capital all new stakes on one
+  slate may take together, applied in `server/src/lib/sizing/slate.ts`
+  beside the day, week and NFL-exposure room;
+- `maxKellyStake` (0.10): the full-Kelly stake is never taken above this
+  share of capital, applied in `server/src/lib/sizing/size.ts`; its stated
+  purpose is that Kelly is jumpy near 1¢ and 99¢.
+
+Task 026 made the policy the one source of limits and put every
+loosening under the owner's confirmation, a note and a 24-hour delay. It
+moved only the six position limits, so a raise of either cap today takes
+effect as soon as a new settings version is valid, with no confirmation
+or delay. `server/src/lib/risk/policy.test.ts` checks only the six moved
+keys, so it does not notice them.
+
+**What either cap can do today.** Neither binds at the current values.
+The per-position limit (2%) is below `kellyFraction × maxKellyStake`
+(0.25 × 0.10 = 2.5%), so every stake the Kelly ceiling would cut is cut
+further by the policy. The slate budget (10%) equals the daily limit
+(10%), and the daily room is never larger than that. A raise of either,
+on its own, therefore lets no stake past a policy limit. The gap is
+latent: it opens once the policy itself is loosened (through the 24-hour
+rule) and these caps become the binding ones.
+
+**Options.**
+
+| Option | What changes                                                                          | Consequences                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------ | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A      | Both move into the risk policy as limits, under the loosening rule                    | A policy version 3 with every version-2 limit unchanged plus the two caps at 0.10. Adding a limit only tightens, so it is in force at once. A sizing settings version 2, without the two, starts at the same time; version 1 keeps them for sizing as of earlier times, so past slates still reproduce. The sizing reader refuses them in any version the policy covers; the loosening rule and its tests cover them. One source of limits, no classification left to argue at the gate re-run |
+| B      | Both stay as sizing-method settings, documented as not limits                         | No code or data change. A test and the settings note say they are method, not limits, and that the policy's per-position and daily limits bound every stake whatever their values. A raise stays ungated; harmless now, but the gate's single-source check relies on that reasoning rather than on the rule                                                                                                                                                                                    |
+| C      | Only `totalKellyBudget` moves into the policy; `maxKellyStake` stays a method setting | `totalKellyBudget` is applied exactly like the day and week limits (a share of capital in the slate's limit list), so it reads as a limit; `maxKellyStake` is a guard on the Kelly formula near 1¢ and 99¢, below the per-position limit. Same mechanics as A for the one cap and as B for the other. Draws the line by purpose, which is one more rule to keep in mind                                                                                                                        |
+
+**Recommendation: A.** Both are shares of capital that cap what Mantua
+would stake, which is what the policy is for. A closes F5-1 without a
+classification argument, costs one policy version and one settings
+version with unchanged values, and makes any later raise wait 24 hours
+with the owner's confirmation and note. C is a reasonable alternative if
+the owner prefers to keep the Kelly formula's own guard with the method.
+
+**Related, outside this decision.** The gate also noted `kellyFraction`
+(0.25), the base the policy's drawdown `kellyMultiplier` scales, and the
+settings file's `mode` (`no_trades`); raising either is not gated by the
+24-hour rule. They are method settings under every option above; the
+owner may want them reviewed separately.
+
+**Values.** No value changes under any option: both caps stay at 0.10.
