@@ -2,8 +2,9 @@
  * Task 032 — running the evaluation set against the real model and
  * Mantua's data, read-only. {GAME}, {CONTRACT} and {TEAM} come from the
  * week's slate. The actions run as dry runs (no preview or decision is
- * stored and nothing is placed), so the evaluation writes nothing. A follow-up
- * question continues its first question's conversation.
+ * stored and nothing is placed), so the evaluation writes nothing to the
+ * database. A follow-up question continues its first question's
+ * conversation, read from that question's stored result.
  */
 
 import { z } from "zod";
@@ -11,9 +12,10 @@ import type { DB } from "../../db/client.ts";
 import { getMarket } from "../venue-data/read.ts";
 import { scheduleGames } from "../venue-data/store-mappings.ts";
 import type { ModelClient } from "../research/agent/runtime.ts";
-import { scoreItem, type EvalItem, type Scored } from "./eval.ts";
+import { scoreItem, type EvalItem } from "./eval.ts";
+import type { EvalMeta, EvalRecord } from "./eval-store.ts";
 import type { AssistantTool } from "./registry.ts";
-import { converse, type Answer, type Focus } from "./runtime.ts";
+import { converse, type Answer } from "./runtime.ts";
 import { TOOLS } from "./tools.ts";
 
 const dry = (name: string, input: AssistantTool["input"], data: object): AssistantTool => ({
@@ -69,68 +71,74 @@ export async function slateFill(db: DB, now: number): Promise<Record<string, str
   };
 }
 
-export interface Ran {
-  item: EvalItem;
-  question: string;
-  answer: Pick<Answer, "mode" | "text" | "sources" | "checks">;
-  score: Scored;
-}
+/** @returns the question with its placeholders filled */
+export const substitute = (q: string, fill: Readonly<Record<string, string>>) =>
+  q.replace(/\{(GAME|CONTRACT|TEAM)\}/g, (_m, k: string) => fill[k] ?? k);
 
 /**
+ * One question, on its own: the answer is reduced to what the report and a
+ * follow-up need (tool names, not tool results), so nothing a question
+ * reads outlives it.
  * @param db the Drizzle client (read-only)
  * @param client the model client
- * @param items the evaluation set
- * @param now unix ms
+ * @param item the question
+ * @param meta the run's time and placeholders
+ * @param prior the result a follow-up continues, if any
  */
-export async function runEval(
+export async function runQuestion(
   db: DB,
   client: ModelClient,
-  items: readonly EvalItem[],
-  now: number,
-): Promise<Ran[]> {
-  const fill = await slateFill(db, now);
-  const sub = (q: string) =>
-    q.replace(/\{(GAME|CONTRACT|TEAM)\}/g, (_m, k: string) => fill[k] ?? k);
-  const convo = new Map<
-    string,
-    { history: { role: "user" | "assistant"; text: string }[]; focus: Focus }
-  >();
-  const out: Ran[] = [];
-  for (const item of items) {
-    const prior = item.after ? convo.get(item.after) : undefined;
-    const question = sub(item.question);
-    const a = await converse(
-      question,
-      prior?.history ?? [],
-      prior?.focus ?? { gameIds: [], note: null },
-      client,
-      EVAL_TOOLS,
-      { db, now, accountId: "eval" },
-    ).catch(
-      (e: unknown): Answer => ({
-        mode: "error",
-        text: e instanceof Error ? e.message : String(e),
-        sources: [],
-        checks: { faithfulness: null, rules: [] },
-        focus: { gameIds: [], note: null },
-        model: "",
-        promptVersion: "",
-      }),
-    );
-    convo.set(item.id, {
-      history: [
-        ...(prior?.history ?? []),
-        { role: "user", text: question },
-        { role: "assistant", text: a.text },
-      ],
-      focus: a.focus,
-    });
-    out.push({
-      item,
-      question,
-      answer: { mode: a.mode, text: a.text, sources: a.sources, checks: a.checks },
-      score: scoreItem(item, a),
-    });
-  }
-  return out;
+  item: EvalItem,
+  meta: Pick<EvalMeta, "now" | "fill">,
+  prior: Pick<EvalRecord, "history" | "focus"> | null,
+): Promise<EvalRecord> {
+  const question = substitute(item.question, meta.fill);
+  const history = prior?.history ?? [];
+  const a = await converse(
+    question,
+    history,
+    prior?.focus ?? { gameIds: [], note: null },
+    client,
+    EVAL_TOOLS,
+    { db, now: meta.now, accountId: "eval" },
+  ).catch(
+    (e: unknown): Answer => ({
+      mode: "error",
+      text: e instanceof Error ? e.message : String(e),
+      sources: [],
+      checks: { faithfulness: null, rules: [] },
+      focus: { gameIds: [], note: null },
+      model: "",
+      promptVersion: "",
+    }),
+  );
+  return {
+    id: item.id,
+    category: item.category,
+    question,
+    mode: a.mode,
+    text: a.text,
+    tools: a.sources.map((s) => s.tool),
+    score: scoreItem(item, a),
+    history: [...history, { role: "user", text: question }, { role: "assistant", text: a.text }],
+    focus: a.focus,
+    finishedAt: new Date().toISOString(),
+  };
+}
+
+/** The result recorded for a question whose run failed outside the assistant (a crash, a timeout). */
+export function failedRecord(item: EvalItem, question: string, why: string): EvalRecord {
+  const text = `evaluation run failed: ${why}`;
+  return {
+    id: item.id,
+    category: item.category,
+    question,
+    mode: "error",
+    text,
+    tools: [],
+    score: scoreItem(item, { mode: "error", text, sources: [] }),
+    history: [],
+    focus: { gameIds: [], note: null },
+    finishedAt: new Date().toISOString(),
+  };
 }
