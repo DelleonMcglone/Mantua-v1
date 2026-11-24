@@ -80,7 +80,7 @@ void describe("positions from the ledger, by hand (Task 022)", () => {
   const s1 = sell("c1", 60, 0.7);
   const f2 = fee("c1", "sell", -0.2);
   const paid = ev({ type: "settlement", contractId: "c1", quantity: 90, amount: 90 });
-  void it("average cost includes fees; partial fills add up; a sell closes at the average cost", () => {
+  void it("average cost includes fees; partial fills add up; a sell closes by Task 023's lots", () => {
     // after the two buys: 150 contracts, cost 50 + 0.5 + 30 = 80.5, average 0.536667
     const open = one([b1, f1, b2]);
     assert.deepEqual(
@@ -88,9 +88,14 @@ void describe("positions from the ledger, by hand (Task 022)", () => {
       [150, 80.5, 0.536667, "open"],
     );
     assert.equal(open?.openedAt, b1.venueTime);
-    // the sell: cost down 60 × 0.536667 = 32.2 → 48.3; realized 42 − 32.2 − 0.2 = 9.6
-    const after = one([b1, f1, b2, s1, f2]);
-    assert.deepEqual([after?.quantity, after?.costBasis, after?.realized], [90, 48.3, 9.6]);
+    // FIFO (the default lot method): the sell takes 60 of the first lot at 30 + 0.30 of its fee;
+    // realized 42 − 30 − 0.3 − 0.2 = 11.5; 40 of lot 1 (20.2) and lot 2 (30) left = 50.2
+    const sold = [b1, f1, b2, s1, f2];
+    const after = one(sold);
+    assert.deepEqual([after?.quantity, after?.costBasis, after?.realized], [90, 50.2, 11.5]);
+    // average cost: cost down 60 × 0.536667 = 32.2 → 48.3; realized 42 − 32.2 − 0.2 = 9.6
+    const avg = positionsAt(sold, END, new Set(), "average").at(0);
+    assert.deepEqual([avg?.costBasis, avg?.realized, avg?.lotMethod], [48.3, 9.6, "average"]);
   });
   void it("as of a past time only the events up to then count", () => {
     const all = [b1, f1, b2, s1, f2, paid];
@@ -104,7 +109,7 @@ void describe("positions from the ledger, by hand (Task 022)", () => {
   });
   void it("settlement closes and pays; a closed market not yet paid is pending settlement", () => {
     const all = [b1, f1, b2, s1, f2, paid];
-    // realized 9.6 + (90 − 48.3) = 51.3
+    // realized 11.5 + (90 − 50.2) = 51.3: once all is closed, every lot method agrees
     const p = one(all);
     assert.deepEqual(
       [p?.quantity, p?.costBasis, p?.realized, p?.status, p?.averageCost],

@@ -21,7 +21,7 @@ import { positionsAt } from "./positions.ts";
 import { ratesOf, statusAt } from "./read.ts";
 import { storeRun } from "./reconcile-store.ts";
 import { reconcile, type Issue } from "./reconcile.ts";
-import { portfolioSettingsAt, readPortfolioSettings } from "./settings.ts";
+import { lotMethodAt, portfolioSettingsAt, readPortfolioSettings } from "./settings.ts";
 import { eventsOf } from "./store.ts";
 import type { Account } from "./types.ts";
 import { NO_APPROVED_READER, type VenueAccountReader } from "./venue-report.ts";
@@ -97,8 +97,9 @@ export async function reconcileAccount(
     rates: await ratesOf(db),
     treatAsUsd: settings?.treatAsUsd ?? [],
     lockedInOrders: report.lockedInOrders ?? 0,
+    method: lotMethodAt(now),
   });
-  const positions = positionsAt(events, report.fetchedAt, closed);
+  const positions = positionsAt(events, report.fetchedAt, closed, lotMethodAt(now));
   const issues = reconcile(
     balances,
     positions,

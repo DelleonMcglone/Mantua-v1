@@ -4,7 +4,8 @@
  *   cash                 the sum of every event's amount: what the venue holds
  *   locked in orders     collateral behind resting orders, as the venue
  *                        reports it (Mantua places none, so 0 unless told)
- *   locked in positions  the cost basis of open positions
+ *   locked in positions  the cost basis of open positions (Task 023's
+ *                        lots under the lot method in force)
  *   pending settlement   the cost basis of positions whose market has
  *                        closed and not yet paid
  *   available            cash − locked in orders, never below zero
@@ -15,6 +16,8 @@
  * its source and time. Paper and live are never added together. Pure.
  */
 
+import { micro, num, sum } from "../pnl/dec.ts";
+import type { LotMethod } from "../pnl/lots.ts";
 import { asOf } from "./events.ts";
 import { held, positionsAt } from "./positions.ts";
 import type { Account, AccountType, LedgerEvent } from "./types.ts";
@@ -49,19 +52,19 @@ export function usdRate(currency: string, t: number, o: RateOpts = {}): Rate | n
  * @param account the account
  * @param events its events
  * @param t the time to derive at (unix ms)
- * @param o closed markets (Task 013), the venue's locked order collateral, and the rates
+ * @param o closed markets (Task 013), the venue's locked order collateral, the rates, and the lot method (FIFO when not given)
  */
 export function balancesAt(
   account: Account,
   events: readonly LedgerEvent[],
   t: number,
-  o: RateOpts & { closed?: ReadonlySet<string>; lockedInOrders?: number } = {},
+  o: RateOpts & { closed?: ReadonlySet<string>; lockedInOrders?: number; method?: LotMethod } = {},
 ) {
   const mine = asOf(events, t).filter((e) => e.accountId === account.id);
   const cash = r6(mine.reduce((a, e) => a + e.amount, 0));
-  const positions = held(positionsAt(mine, t, o.closed));
+  const positions = held(positionsAt(mine, t, o.closed, o.method));
   const cost = (status: string) =>
-    r6(positions.filter((p) => p.status === status).reduce((a, p) => a + p.costBasis, 0));
+    num(sum(positions.filter((p) => p.status === status).map((p) => micro(p.costBasis))));
   const lockedInOrders = o.lockedInOrders ?? 0;
   const available = r6(Math.max(cash - lockedInOrders, 0));
   const rate = usdRate(account.currency, t, o);

@@ -2786,12 +2786,17 @@ address. Private keys and seed phrases are refused.
 Events apply in venue-time order, at or before as_of, so any past time
 can be reconstructed.
 
-- **Positions.** A buy adds quantity and cost. A fee on a buy adds cost.
-  A sell removes quantity at the average cost and realizes the
-  difference. A settlement or a void closes the position at what it
-  paid. Average cost includes fees.
+- **Positions.** A buy adds quantity; a sell, a settlement or a void
+  removes it. Cost basis, average cost and realized P&L are Task 023's
+  lots (`pnl/cost-basis.ts`, through `positionPnl`) under the lot method
+  in force. That is FIFO by default, with buy fees in the cost.
+  `positions.ts` does no cost arithmetic, and each position names its
+  `lotMethod`. Until 2026-11-23 it kept its own float average cost
+  (Stage 2 gate finding F3-2); see "One cost-basis definition" under
+  Task 023.
 - **Status.** Open; pending settlement (the market has closed and not
-  paid); settled; voided; closed (sold out before settlement).
+  paid); settled; voided; closed (sold out before settlement). A
+  position that is no longer held takes its status from its last close.
 - **Balances.** Cash is the sum of every amount. Locked in positions is
   the cost of open positions; pending settlement is the cost of those
   awaiting payout. Available is cash less collateral behind resting
@@ -2907,6 +2912,20 @@ account type, the lot method and the mark method.
 - **Account fees:** fees and refunds that belong to no contract.
 - **Flows:** deposits, withdrawals, transfers and manual adjustments.
   Money moved, not earned.
+
+### One cost-basis definition (`cost-basis.ts`)
+
+The lots are the only definition of a position's cost basis, average
+cost and realized P&L. Task 022's position view takes them from
+`positionCost`, which reads `positionPnl` with no mark. Its figures are
+the nearest numbers to the exact millionths. Balances (locked in
+positions, pending settlement), `PortfolioState` (cost, and capital for
+an unmarked holding), exposure (cost, void refund), the positions
+endpoint, the assistant's `portfolio` tool and `/ops/flow` therefore
+show the figures `get_pnl` reports for the same position. The ledger
+reads use the lot method in force now (`lotMethodAt`, in
+`ledger/settings.ts`), as `get_pnl` does. Stage 2 gate finding F3-2,
+2026-11-23; `ledger/cost-basis.test.ts`.
 
 ### Breakdown (`parts.ts`, `dollars.ts`)
 

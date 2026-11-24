@@ -33,6 +33,7 @@ export const portfolioTool: AssistantTool<Record<string, never>> = {
         "quantity",
         "averageCost",
         "costBasis",
+        "lotMethod",
         "status",
       ]),
       totals: plain(b.totals),

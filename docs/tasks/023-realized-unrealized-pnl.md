@@ -95,3 +95,20 @@ and recorded fixtures. Nothing here places an order or moves money.
 - [x] Tie-out on every result, with a failing case tested; alert.
 - [x] `get_pnl`, `get_position_pnl`, CSV exports labeled as records.
 - [x] `docs/architecture.md`; lint, typecheck and tests clean.
+
+## Correction (2026-11-23): the lots are the only cost-basis definition
+
+Stage 2 gate finding F3-2 (Task 029). Task 022's position view kept its
+own float average cost alongside these lots, so a position could show two
+realized P&L figures. Task 022's `realized`, `costBasis` and
+`averageCost` now come from `pnl/cost-basis.ts`. That file reads this
+task's lots through `positionPnl` under the lot method in force. Balances,
+`PortfolioState`, exposure, the assistant and `/ops/flow` therefore show
+the figures `get_pnl` reports.
+
+The tie-out is unchanged and still holds. Equity already carried unmarked
+and pending holdings at the lots' cost basis. Task 022's cost basis is
+now the same number, so an unmarked holding gives the same capital in
+`PortfolioState` as equity here. `lotMethodAt` moved to
+`ledger/settings.ts` so the ledger reads can use it.
+`pnl/inputs-read.ts` re-exports it.
