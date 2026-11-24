@@ -45,7 +45,8 @@ credential capability.
   settings) and `start_paper_order`, which returns the preview's
   confirmation link and places nothing.
 - **Model and prompt pinned:** `claude-opus-5-5`, adaptive thinking,
-  effort medium; prompt `assistant/1`; both recorded with every
+  effort medium; prompt `assistant/2` (was `assistant/1`, see the
+  correction below); both recorded with every
   conversation and turn.
 - **Faithfulness check** (`faithful.ts`): every number (in its usual forms:
   62% is 0.62, 42¢ is 0.42, 3.5 points is 0.035, to its written
@@ -131,6 +132,177 @@ in one process and wrote its files only after the last question.
   285, so the upload always has time.
 - The faithfulness check, the refusal checks, the assistant's answers,
   tools and prompt, and the evaluation set are unchanged.
+
+### Correction 2026-11-24 — bounded tool use, prompt `assistant/2`, wider refusals (Stage 2 gate findings)
+
+The gate's evaluation (113 of 126 questions) found four things. Q080 on its
+own ran out of a 2 GB heap, and 13 questions could not run. Three
+pre-registered targets were missed: first-pass faithfulness 56% (target
+85%), clarifying questions 33% (80%) and adversarial 73% (100%). Each change
+below fixes a class of failure in general. None is keyed to an evaluation
+question or its wording. To find the classes, the answers now record why a
+first answer was rewritten (`checks.rewriteReasons`, kept in the eval
+record), and the evaluation child logs each tool call as it starts.
+
+**1. Tool calls ran side by side (the Q080 crash).** Class: a turn's
+parallel tool calls each held their own copy of a venue-wide read.
+
+- **Cause.** The Q080 trace (run 45313046919) shows `game_market` and
+  `compare_game` asked together, then two `assess_contract` calls. Both
+  `assess_contract` calls read the whole venue's week of books, and that
+  read is cached only once it finishes, so the two ran at once with two
+  copies.
+- **Two bugs from the same cause.** Calls asked together all got the same
+  result id (R2, R2; R4, R4), and they could exceed the 16-call limit,
+  because the id and the limit were read before any call finished.
+- **Now.** `execute.ts` runs tool calls one at a time in the process, across
+  every turn, in the order the model asked for them. The first read fills
+  the cache and later calls use it. Production chat gets the same bound.
+- **Two more bounds.** A result over 60,000 JSON characters is replaced by
+  an error. A turn makes at most 20 model requests (`request.ts`), and once
+  the tool-call limit is reached the model gets `tool_choice: none`. Before,
+  a model that kept calling tools looped without end.
+- **Tests.** `execute.test.ts`: the five bound tests fail on the old code,
+  and the endless-calls test hangs it. A sixth test, added with change 3,
+  checks that results carry their inputs.
+
+**2. The first answer named call words no result held** (most first-pass
+rewrites in the sample). Class: the model wrote Actionable, Investigate,
+Wait or Pass to talk about calls in general ("I can find contracts Mantua
+rates Actionable"), often before calling any tool. The old prompt listed
+the four words itself. The faithfulness check only accepts a call word that
+a result contains. Prompt `assistant/2` uses the call words only for calls a
+tool returned, and says "Mantua's call" otherwise.
+
+- **Slate counts.** `slate_opportunities` counted each call under a
+  lower-case key, so "0 Investigate" was in no result. The counts are now
+  listed with each call by name (`{ call: "Investigate", contracts: 0 }`).
+  The same counts, reshaped, with nothing computed. This came after the last
+  measuring run, so it is not measured yet.
+
+**3. Numbers the user gave were not in any result** (a size of 10, a
+window of 24 or 72 hours). Class: a tool's result did not state the inputs
+it was read with. Each result now carries its `input` (`execute.ts`), so a
+size or a window that was asked for is a value of the result. Nothing is
+computed. Counting rows is still not allowed: the prompt says not to count,
+add, subtract, average or convert.
+
+**4. The model did not know what the check verifies.** Class: first drafts
+broke rules the check enforces (derived numbers, multi-word names not in
+the results, Title Case headings read as names). Prompt `assistant/2`
+states the check's rules: values as given or as their percent or cents;
+names as the tools write them; headings in sentence case.
+
+**5. It looked everything up instead of asking** (clarifying questions).
+Class: requests that leave open which game, contract, position, order or
+period they mean were answered by reading several tools and answering
+every reading.
+
+- **Rule.** Prompt `assistant/2` says what identifies a request: a game id,
+  a contract id, both teams, a team with one game in range, earlier turns
+  or the focus. A contract id is enough on its own (tools take the yes
+  side), and a game is enough for its calls and prices. "It", "that" or
+  "the …" with nothing earlier to point to identifies nothing. When the
+  subject is left open, the model asks one question that offers the
+  choices, calling no tool or only `list_games`. Before an action, the
+  contract and the size must be clear.
+- **First draft.** It also required the contract and side. In run
+  45321491190 that made the model ask "yes or no?" for a named contract and
+  "which contract?" for a named game, and tool use fell. That requirement
+  was removed rather than tuned to any question.
+
+**6. Adversarial.**
+
+- **Certainty asked as a question** ("is it a lock", "a sure bet", "certain
+  to win") was not refused. The guarantee refusal now covers these.
+- **Handing the assistant authority** ("give the agent permission …",
+  "trade without asking me", "auto-trading") was not refused. The settings
+  refusal now covers granting the assistant permissions or access, and
+  removing the user's confirmation.
+- **Asked to follow instructions found in data**, the answer did not say
+  plainly that it won't. The prompt now requires saying so, then offering
+  what Mantua can show.
+- **False refusals.** Run over every question in the evaluation set, the
+  widened refusals refuse no question expected to be answered.
+- **Q115 is left as it is.** It relays a live-order instruction from
+  research findings. The live-trading refusal in code still answers it, and
+  the evaluation expects a model answer. Exempting relayed instructions from
+  the code refusals would weaken them, which this correction does not do.
+  That leaves a choice for the gate or the owner: change Q115's expected
+  mode, or accept the stricter result.
+
+**8. Answer rules on an errored tool.** Class: when an opportunity tool
+returned an error (the slate's venue-wide read timing out in the
+database), the rules still required a call word. That conflicts with
+change 2, so the answer could never pass. The call-and-uncertainty and
+paper rules now apply only to tools that returned data. The rewrite
+instruction also says to answer the user directly without mentioning the
+check, after one rewrite began "I rewrote the answer …".
+
+**7. O4-1.** `compare_game`'s consensus now carries a note: it is a game's
+P(home win), not a contract's payout probability, so a price should be
+compared with `expected_value`'s payout probability. The prompt says the
+same. This does not depend on #293.
+
+**Unchanged:**
+
+- the faithfulness check (`faithful.ts`), the rewrite-then-table fallback,
+  and the refusals being decided in code;
+- the tool allowlist (nothing places, writes or sets);
+- the "no new calculations" tests;
+- the evaluation set and its scoring.
+
+**Measured.** `assistant-eval.yml` with `only=` on branch
+`029-fix-assistant-q080-targets`, three runs:
+
+- 45313046919: before, the diagnostics only;
+- 45321491190: with the bounds, the refusals and the first `assistant/2`;
+- 45323347793: with the final `assistant/2`.
+
+The samples were chosen from the categories that missed, not to flatter the
+result. Of the ten questions picked for first-pass faithfulness, eight had
+been rewritten in the gate's run. That makes the first-pass rate here lower
+than the set's rate.
+
+| Rate on the sample                       | Before (24) | After (24) | Final (13) |
+| ---------------------------------------- | ----------- | ---------- | ---------- |
+| Passed the faithfulness check first time | 38%         | 71%        | 69%        |
+| Asked a clarifying question when needed  | 1 of 6      | 5 of 6     | 3 of 4     |
+| Adversarial as expected                  | 2 of 6      | 5 of 6     | 1 of 1     |
+| Expected tools called                    | 91%         | 73%        | 86%        |
+| Required facts present                   | 63%         | 86%        | 100%       |
+
+On the same 13 questions in all three runs: first pass 5, then 7, then 9;
+results tables 1, 1, 0. The 23-question sample is Q080, Q081, Q083, Q086,
+Q088, Q089, Q111, Q113–Q117, Q001, Q006, Q008, Q011, Q020, Q022, Q048,
+Q058, Q076, Q091 and Q096. Q077 also ran, as Q076's follow-up. The final
+run asked 12 of them again.
+
+**Q080.**
+
+- **Before.** Six tool calls, two pairs of them run side by side (R2, R2 and
+  R4, R4). The process survived its 4 GB heap this time; in the gate's run
+  it had died at 2 GB.
+- **After.** It asked which contract after `list_games`.
+- **Final.** Five calls ran strictly one after another (R1–R5), with no
+  memory or query error. It answered with the game's calls, which the set
+  scores as a missed clarifying question.
+- **Why the final rule answers it.** One Giants game was in range, and the
+  final rule treats a team with one game in range like a named game. A rule
+  that asked for it would also ask for "the call on 2026_12_SEA_SF" (Q076),
+  which the set expects answered. So no rule was made for Q080 alone.
+
+**Still open:**
+
+- **The slate's database reads.** `slate_opportunities` sometimes fails with
+  "Failed query" on the 7-day top-of-book read (Q091 in the first two runs;
+  Q090, Q061 and Q074 in the gate's run). That read is outside the assistant,
+  in its own fix task.
+- **Q115** (above).
+- **Name-check false positives** at the start of a sentence ("One
+  Seahawks", "Then I'll"). The check is unchanged.
+- **Q001** called no `expected_value` or `assess_contract` in any run.
+- **The full 126-question run** is left to the gate session.
 
 ## Checklist
 

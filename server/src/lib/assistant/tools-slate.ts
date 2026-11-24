@@ -19,6 +19,8 @@ const gameId = z
   .string()
   .regex(/^\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}$/)
   .describe("Canonical game id, e.g. 2026_12_NYJ_MIA");
+const CALLS = ["Actionable", "Investigate", "Wait", "Pass"] as const;
+type Lower = "actionable" | "investigate" | "wait" | "pass";
 // prettier-ignore
 const CALL_FIELDS = ["contractId", "gameId", "call", "summary", "reasons", "toCheck", "wait", "actionable"];
 /** O4-1 (2026-11-24): the consensus is a game's P(home), not a contract's payout probability. */
@@ -90,12 +92,8 @@ export const slateOpportunities: AssistantTool<Record<string, never>> = {
     const s = await assessSlate(db, now);
     return {
       asOf: iso(now),
-      counts: {
-        actionable: s.actionable.length,
-        investigate: s.investigate.length,
-        wait: s.wait.length,
-        pass: s.pass.length,
-      },
+      // each call by its name, so "0 Investigate" is a value of the result (correction 2026-11-24)
+      counts: CALLS.map((call) => ({ call, contracts: s[call.toLowerCase() as Lower].length })),
       note: s.note,
       actionable: pickList(s.actionable, CALL_FIELDS),
       investigate: pickList(s.investigate, CALL_FIELDS),
