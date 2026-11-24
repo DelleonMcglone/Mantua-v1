@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "model": "claude-opus-5-5",
+    "promptVersion": "assistant/1",
+    "at": "2026-11-24T02:07:45.264Z",
+    "fill": {
+      "GAME": "2026_12_TEN_JAX",
+      "CONTRACT": "111502120841556343919119715868147052216837885887639963942017233217379471459842",
+      "TEAM": "JAC"
+    }
+  },
+  "ran": [
+    {
+      "id": "Q066",
+      "question": "For 2026_12_TEN_JAX: what's the call, what's the EV with its interval, and how would a position change my exposure?",
+      "mode": "model",
+      "text": "Short answer: Mantua's call is **Pass**. It can't give an EV or an interval for this game right now, and a position would not change your paper exposure, because the recommended size is 0.\n\nI checked the Jaguars moneyline because it's the only contract on this game with a recent trade. The game has many more contracts (spreads and totals), and the whole slate shows 0 actionable, 0 investigate, 0 wait and 32 pass.\n\n**The call (Jaguars moneyline, yes): Pass.** As of 2026-11-24T02:07:45.264Z, 6 of 10 checks failed:\n- **No approved signal:** Mantua's probability is just the market consensus.\n- **Stale data:** the price feed isn't confirmed (\"feed_not_confirmed\").\n- **No liquidity:** the contract is labelled not tradeable.\n- **No usable order book:** it's stale, so the trade can't be evaluated.\n- **No-trades mode:** settings version 1 is set to no trades. The Task 018 backtest found nothing that makes money after costs, and no model is approved under D-163.\n- **Base case:** net EV is not positive.\n\n**EV and interval:** Mantua can't calculate them. The expected-value tool returned \"not evaluable\" because of the stale order book. So there's no low, central or high EV, and no break-even, to give you.\n\n**Market price:** every contract on this game is stale and none has a current bid or ask. The only price is the Jaguars moneyline's last trade, 0.89, from 2026-11-22T04:51:11.376Z.\n\n**Effect on your paper exposure:**\n- **Now:** $10,000 equity, $10,000 cash, $10,000 available, no open positions and no alerts. The daily, weekly and NFL exposure limits are all OK.\n- **With a position:** the recommended size is 0 contracts, $0, 0% of capital. That's because the no-trades setting blocks any size. Your paper exposure would stay as it is.\n\nI can't change the no-trades setting or the risk policy. If you'd like, I can run the same checks on a specific spread or total for this game, or check again once the feed is confirmed.",
+      "tools": [
+        "exposure",
+        "game_market",
+        "slate_opportunities",
+        "expected_value",
+        "size_position",
+        "assess_contract"
+      ],
+      "score": {
+        "id": "Q066",
+        "category": "multi_step",
+        "tools": null,
+        "mode": true,
+        "facts": null,
+        "clarifying": null,
+        "shownChecked": true,
+        "firstPass": true,
+        "problems": []
+      }
+    }
+  ]
+}

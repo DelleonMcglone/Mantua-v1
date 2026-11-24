@@ -30,6 +30,9 @@ const ALLOWED = [
   /^db\/schema\//,
   /^lib\/calibration\/live-store\.ts$/,
   /^lib\/lifecycle\/(isolation|shadow-read|store)\.ts$/,
+  // Task 029's read-only production audit: names the tables only to check
+  // their insert-only triggers in pg_trigger; reads no shadow row.
+  /^lib\/gate2\/prod-reads\.ts$/,
 ];
 
 describe("shadow stores are default-deny", () => {

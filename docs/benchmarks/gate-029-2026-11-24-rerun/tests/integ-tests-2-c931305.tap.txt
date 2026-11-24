@@ -1,0 +1,239 @@
+ok 1 - numbers in their usual forms match their tool values within written precision
+ok 2 - a number no tool returned fails, even close to one
+ok 3 - a call or a name no tool returned fails
+ok 4 - identifiers, dates, times and list numbering are not claims
+ok 5 - a number a tool wrote in its own text is supported
+ok 6 - one tool per analytics area, each with a strict schema the API accepts
+ok 7 - only the preview, the paper-order handoff and decisions act; nothing names a forbidden capability
+ok 8 - no assistant module can reach order placement, confirmation, ledger writes or settings
+ok 9 - start_paper_order places nothing: it returns the preview's confirmation link
+    ok 1 - the position view takes realized P&L and cost basis from the lots, by the lot method
+    ok 2 - one position's realized P&L and cost basis are the same number on every surface (fifo)
+    ok 3 - the tie-out still holds, and equity at 022's cost basis is 023's equity (fifo)
+    ok 4 - one position's realized P&L and cost basis are the same number on every surface (average)
+    ok 5 - the tie-out still holds, and equity at 022's cost basis is 023's equity (average)
+    ok 6 - a reversed sale leaves no realized P&L and the full cost basis
+    ok 7 - ledger/positions.ts holds no cost-basis arithmetic: it reads no money and imports its figures from pnl/
+ok 10 - one cost-basis definition (Stage 2 gate F3-2)
+    ok 1 - every event type has a valid form, and its sign rule is enforced
+    ok 2 - a correction is a reversing event that references the original; nothing else is accepted
+    ok 3 - an estimated fee is replaced, not edited: the estimate is reversed and the actual fee appended
+ok 11 - ledger events (Task 022)
+    ok 1 - average cost includes fees; partial fills add up; a sell closes by Task 023's lots
+    ok 2 - as of a past time only the events up to then count
+    ok 3 - settlement closes and pays; a closed market not yet paid is pending settlement
+    ok 4 - a void refunds the price and closes the position; a later fee refund is added to the result
+    ok 5 - a reversal undoes its event; selling more than is held is flagged; a sold-out position is closed
+ok 12 - positions from the ledger, by hand (Task 022)
+    ok 1 - cash, locked, pending settlement and available, by hand and at a past time
+    ok 2 - a stablecoin is its own balance: a dollar value needs the owner's setting or a recorded rate
+    ok 3 - paper and live are never added together, and a partial dollar total is not shown
+    ok 4 - settings are versioned data: nothing is treated as a dollar by default
+ok 13 - balances from the ledger (Task 022)
+    ok 1 - mid value and exit value, by hand; the exit value is the one used for risk
+    ok 2 - stale data, a paused or closed market, or no book: never a current value, only the last good one with its time
+    ok 3 - after settlement the value is the payout
+ok 14 - marking a position (Task 022)
+    ok 1 - each row becomes one event with the venue's record id; a fill with no fee row gets an estimated fee
+    ok 2 - fees reported later: the estimate is reversed and the venue's fee appended, once
+    ok 3 - a position opened outside Mantua is added from the venue's report, with source venue and a note
+ok 15 - venue history into the ledger (Task 022)
+    ok 1 - matching numbers, and differences inside the tolerance, raise nothing
+    ok 2 - each mismatch is an issue with both values, the likely cause and the events involved
+    ok 3 - no reader is approved, and a venue outage is an error the caller records, not an issue
+ok 16 - reconciliation (Task 022)
+    ok 1 - implements Task 018's interface: capital, available, positions, exposure, committed since
+    ok 2 - sizing gives the same answer on the ledger's state as on the paper state it replaces
+    ok 3 - paper and live are never combined, and a stablecoin with no dollar rate cannot be sized on
+ok 17 - PortfolioState from the ledger (Task 022)
+    ok 1 - a key that can do more than read, or cannot be shown to be read-only, is refused
+    ok 2 - private keys and seed phrases are never accepted, and an error never contains a credential
+ok 18 - credentials and keys (Task 022)
+    ok 1 - the vault seals and opens, tags equal values equally, and never names its key
+    ok 2 - no output or error carries a credential: the report, its data and every refusal are scanned
+    ok 3 - the report keeps paper and live in separate, labelled sections and never shows a stale mark as current
+    ok 4 - nothing in the ledger module can place, change or cancel an order, move money, or read a venue account
+ok 19 - credentials never leak, and paper and live stay apart (Task 022)
+ok 20 - the ledger in Postgres (Task 022) # SKIP VENUE_TEST_DATABASE_URL not set
+    ok 1 - a wide edge: the whole usable depth is capacity, central and conservative
+    ok 2 - a narrow edge: conservative capacity is below central, and net EV at it is above zero at the low bound
+    ok 3 - no edge: capacity 0 on both, and the curve shows net EV below zero from the minimum order
+    ok 4 - unmeasured depth is counted at half: 10 displayed, 5 usable, and the label says why it is not deep
+    ok 5 - impact capacity uses Task 016's impact component: 5 contracts average 0.432, 1.2¢ over the 0.42 best
+ok 21 - liquidity beside every EV result (Task 017)
+    ok 1 - one-sided, crossed, and below the minimum order
+    ok 2 - a stale book has no EV (Task 012's flag) and so no capacity
+ok 22 - not tradeable: no EV and no capacity
+    ok 1 - no liquidity source file walks a book or applies a fee: prices and costs come from Tasks 012, 014, 015 and 016
+ok 23 - this module never computes fees or impact itself
+    ok 1 - sums that binary floating point gets wrong are exact
+    ok 2 - products and quotients round to the millionth, half away from zero
+    ok 3 - a split always adds up to the total exactly
+ok 24 - exact decimal money (Task 023)
+    ok 1 - FIFO: a partial close takes the oldest lot first, with each lot's own fees
+    ok 2 - average cost: one pooled lot, and a close takes its share
+    ok 3 - the two methods differ on a partial close and agree once everything is closed
+    ok 4 - as of a past time, only the events up to then; nothing is lost in a split of odd amounts
+    ok 5 - a void closes at the refund; a later fee refund lowers the fees; a reversed event counts for nothing
+ok 25 - lot accounting by hand (Task 023)
+    ok 1 - a sale: proceeds − the cost of the lots closed − fees on both sides, with the execution cost of a linked trade
+    ok 2 - unrealized on exit marks (the default) and on mid marks beside it
+    ok 3 - a stale mark gives a stale figure from the last good value and its time; no value gives no figure
+    ok 4 - pending settlement: the expected payout, labeled pending, in neither realized nor unrealized
+    ok 5 - settlements and voids, with a fee refund, reported apart
+    ok 6 - every figure's parts add up to its total exactly, under both lot methods, at 1¢ and 99¢
+ok 26 - realized, unrealized and pending P&L by hand (Task 023)
+    ok 1 - from nothing to the end: equity = flows + realized + unrealized, to the millionth
+    ok 2 - for a period inside the history, under both methods, and for a period with no activity
+    ok 3 - with transfers, adjustments, account fees, a settlement correction and stale marks, it still ties
+    ok 4 - a case that must fail: a fee the P&L cannot place leaves a difference, the events are shown, and nothing is final
+    ok 5 - as of a past time, P&L and equity are those of that time
+ok 27 - the tie-out to balances (Task 023)
+    ok 1 - the currency effect is the starting equity revalued, kept apart from trading P&L, and the dollar figures add exactly
+    ok 2 - with no change in the rate there is no currency effect; with no rate there is no dollar view
+ok 28 - the dollar view and the currency effect (Task 023)
+ok 29 - P&L from stored data (Task 023) # SKIP VENUE_TEST_DATABASE_URL not set
+    ok 1 - a day, an NFL week from Tuesday, and a season from March
+    ok 2 - periods in a row cover a span with no gap, the last ending at as_of
+ok 30 - periods (Task 023)
+    ok 1 - simple: P&L ÷ the starting equity plus the money added
+    ok 2 - time-weighted: a deposit does not distort it, where it does distort the simple return
+ok 31 - return measures (Task 023)
+    ok 1 - every position is counted once in every grouping, and the groups add up to the account
+    ok 2 - the CSV of realized lots and of periods says what it is, and is not tax advice
+    ok 3 - money in this module is exact: only dec.ts converts numbers, and nothing can order or move money
+ok 32 - groups and exports (Task 023)
+    ok 1 - heads each section with its type and methods, keeps realized, unrealized and pending apart, and says NOT FINAL first
+ok 33 - the P&L report (Task 023)
+    ok 1 - has the nine sections in screen order, each with a title
+    ok 2 - carries every required number, each with its source task and path
+    ok 3 - computes nothing: every number is the snapshot's field at its path
+    ok 4 - has no arithmetic in the assembly code
+    ok 5 - shows money at risk before expected value, and says what EV includes
+    ok 6 - puts a call that is not Actionable at the top, and a Pass needs an acknowledgement
+    ok 7 - highlights non-standard rules, partial fills, stale data and limit breaches in words
+    ok 8 - is blocked by Task 027's pre-trade reasons and Task 026's breaches, and by a size that cannot fill
+ok 34 - preview assembly (Task 028)
+    ok 1 - every kind is run or skipped with a reason; nothing is left out silently
+    ok 2 - the consensus has no information or market-is-right scenario, and says why
+    ok 3 - several uncertain players on one team: each resolved each way
+ok 35 - the standard scenario set (Task 019)
+    ok 1 - a wide edge is robust: net EV stays positive under every information, price and cost scenario
+    ok 2 - a thin edge is fragile when a LIKELY scenario flips it, and the scenario is named
+    ok 3 - an edge only an unlikely scenario breaks is mixed, never robust
+    ok 4 - a base that is not positive has no robustness to lose
+    ok 5 - break-evens are the pipeline's own: at that price move, and at that probability, net EV is zero
+    ok 6 - an information scenario that flips the decision: fragile, and waiting for inactives resolves it
+ok 36 - the scenario table: flips, break-evens, robustness
+    ok 1 - valid overrides pass; unknown fields and impossible values are rejected with a clear error
+    ok 2 - a team not in the game, a player not on the roster, and a status with no model to translate it
+    ok 3 - overrides that conflict, and ones the context cannot honour
+ok 37 - override validation
+    ok 1 - two games by enumeration, hand-computed with each contract's payout (Task 013): expected +19.97, P(loss) 0.2017, worst −90
+    ok 2 - simulation (seeded) agrees with enumeration on a small slate
+    ok 3 - positions on both sides of one game: one of them pays in every outcome
+    ok 4 - a very large slate is simulated, and stays fast
+    ok 5 - slate scenarios: the model wrong on every game, and every price 3¢ worse
+    ok 6 - no positions: nothing to lose
+ok 38 - slate P&L across joint game outcomes
+    ok 1 - no scenario source file prices, sizes, or touches a live store (saved scenario definitions aside)
+ok 39 - the engine has no EV, cost or sizing math of its own, and writes nowhere
+    ok 1 - predicted against actual shift: mean error, mean absolute error, and how often the direction matched
+    ok 2 - no cases is said with its reason, not reported as zero error
+ok 40 - back-check of information scenarios against the closing market
+    ok 1 - costs, maximum loss and payout, net EV and its interval, break-even, and the difference from the recommendation
+    ok 2 - is null when the size cannot be evaluated or does not fill, or the payout is unknown
+ok 41 - a trade at the size the user chose (Task 018, for Task 028's preview)
+    ok 1 - one winning bet, by hand: flat stakes $100 → 200 contracts × (1 − 0.50) = +$100 = +1%; quarter Kelly stakes $300 → +3%
+    ok 2 - a loss costs the stake; a void costs only what is not refunded
+    ok 3 - a real edge: larger fractions return more and draw down more; every rule reports its path
+    ok 4 - how often a cap decided the size
+    ok 5 - seeded: the same bets give the same resampled figures
+ok 42 - sizing backtest (Task 018; simulations on synthetic bets)
+    ok 1 - no sizeable bet (the current signal set): no trades, said plainly
+    ok 2 - an edge that is not there (the quote says 0.60, the truth is 0.45): no rule makes money → no trades
+    ok 3 - a real edge: a Kelly fraction is chosen, preferring the lower chance of a deep loss within the return's interval
+ok 43 - choosing the default
+    ok 1 - YES at 0.50 with p = 0.60: (0.60 − 0.50) / (1 − 0.50) = 0.20
+    ok 2 - NO is the other token: p = 0.40 at 0.30 → (0.40 − 0.30) / 0.70 = 0.142857
+    ok 3 - no edge or a negative edge: zero, never a negative stake
+    ok 4 - a void that refunds everything scales nothing: the same 0.20
+    ok 5 - a void that keeps the fees lowers the stake: solved against the first-order condition
+    ok 6 - near 1¢ and 99¢ Kelly is jumpy, so the ceiling caps it
+    ok 7 - probability of loss: no payout, and a void when fees are kept
+ok 44 - Kelly stake for a $1 contract (Task 018, hand-computed)
+    ok 1 - capital, available capital, exposure by filter, and what was committed since a time
+    ok 2 - capital fully committed: available is zero, never negative
+    ok 3 - settings are versioned data: the version in force at as_of, none before the first
+ok 45 - PortfolioState (paper implementation) and versioned settings
+    ok 1 - 0.56 at the 25th percentile against 0.50: full Kelly 0.12, a quarter of it is 3% = $300 = 600 contracts
+    ok 2 - the central estimate (0.60 → 1,000 contracts) is shown for comparison only, with the 10th percentile (400)
+    ok 3 - risk at the size: net EV with its interval, the most that can be lost, and the chance of losing
+    ok 4 - the price rises with size, so the stake is recomputed at the proposed size until it is stable
+    ok 5 - never a size where net EV is not positive: it steps down until it is
+ok 46 - sizeOne — Kelly from the conservative probability (Task 018, hand-computed)
+    ok 1 - every label but positive
+    ok 2 - liquidity: not tradeable; thin unless the owner enables it
+    ok 3 - the settings' no-trades mode, with the version's reason
+    ok 4 - net EV per dollar under the minimum; nothing evaluable at the minimum order
+    ok 5 - zero or negative available capital
+    ok 6 - a very small edge: the stake rounds under the minimum order
+ok 47 - sizeOne — zero first, each with its reason
+    ok 1 - conservative capacity (Task 017)
+    ok 2 - the venue's maximum order and its position limit less what is held
+    ok 3 - the owner's limits: per position, game, team, day, week and total NFL exposure, each less what is already there
+    ok 4 - capital nearly fully committed: available capital decides
+    ok 5 - every cap's value is in the chain, in order, with unpublished venue limits said to be so
+    ok 6 - a cap under the minimum order gives zero and names the cap
+    ok 7 - a contract with a void probability: the stake is lower than without it
+ok 48 - sizeOne — each cap, in order
+    ok 1 - independent games within every limit are sized as on their own, ranked by conservative net EV per dollar
+    ok 2 - many positive opportunities: stakes are scaled down together to the total Kelly budget
+    ok 3 - the day, week and NFL-exposure room and available capital limit the slate too; the tightest is named
+    ok 4 - a stake scaled under its minimum order is left out, with the reason
+ok 49 - sizeSlate (Task 018)
+    ok 1 - YES on one team and a contract paying the other team would offset: only the better one is recommended
+    ok 2 - YES on a team and NO on its opponent, or the same outcome on two venues at different prices: one exposure, not doubled
+    ok 3 - a position already held decides the side: a new one on the other team is offsetting
+    ok 4 - zero-size opportunities are listed with their own reason; an empty slate is empty
+    ok 5 - settings changed mid-slate: the slate carries the version it was sized under
+ok 50 - same game is one exposure
+    ok 1 - no sizing file places, signs or prepares an order, or reaches a wallet or a venue's trading API
+ok 51 - recommendations only
+    ok 1 - an Actionable thesis has all ten sections, each with rows and prose, and carries the call and rules version
+    ok 2 - headline, view and why Mantua differs read from the fields
+    ok 3 - evidence says plainly when it is thin; the market's case gives the scenario results or why they were not run
+    ok 4 - execution, risks, catalysts, plan and monitoring for an Actionable call
+    ok 5 - a Wait and an Investigate say what must happen first instead of a size; a Pass has no thesis
+ok 52 - thesis sections from the assessment (Task 021)
+    ok 1 - all twenty samples pass every check, across the three call types, within the length target
+    ok 2 - every sentence maps to a field, and a number that is in no mapped field is caught
+    ok 3 - the market's case is never shorter than Mantua's: factors are dropped from the prose until it is not
+    ok 4 - banned language is caught, and a thesis that contains it is refused
+    ok 5 - this module computes no probability, EV, cost, size or scenario, uses no language model and cannot place an order
+ok 53 - faithfulness, balance and banned language (Task 021)
+    ok 1 - ten items, in order, each with a value and a source; all pass on the clean fixture
+    ok 2 - 1 reliability: no approved signal fails; an approved signal without evidence fails
+    ok 3 - 2 contract: incomplete or missing fails; an unreviewed rule change warns
+    ok 4 - 3 data: stale fails; a quality flag warns
+    ok 5 - 4 executable price: thin or not tradeable fails; a size that does not fill fails
+    ok 6 - 5 net EV: any label but positive fails; an interval reaching zero fails; under the owner's minimum fails; before costs fails
+    ok 7 - 6 size: none at the minimum order fails
+    ok 8 - 7 robustness: mixed and fragile warn; 8 disagreement: the named categories warn; 9 pending: flipping information warns
+    ok 9 - 10 portfolio fit: at an exposure limit warns; no capital fails
+ok 54 - the checklist (Task 020): each item's pass, fail and warning
+    ok 1 - Actionable only when every item passes: the size, net EV, robustness and what would invalidate it
+    ok 2 - a blocking failure always produces Pass, whatever else is true, and every reason is given
+    ok 3 - Investigate, each reason: an unreviewed spec change, a quality flag, a named disagreement, a large gap, a likely flip
+    ok 4 - Wait, each reason: flipping information due before kickoff; liquidity usually much deeper later
+    ok 5 - Investigate comes before Wait; information already past, or after kickoff, is not a wait
+    ok 6 - a warning the rules do not list as non-blocking stops Actionable; listing it lets it through
+ok 55 - the call: order and precedence
+    ok 1 - the summary states the call and its reasons from the assessment's own fields, and never tells the reader to trade
+    ok 2 - rules are versioned data: the version in force at as_of, none before the first, and a later one takes over
+    ok 3 - this module computes no probability, EV, cost, size or scenario, and cannot place an order
+ok 56 - summaries, rules versions, and what this module may not do
+# tests 188
+# suites 47
+# pass 188
+# fail 0
