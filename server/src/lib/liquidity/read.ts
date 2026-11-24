@@ -24,9 +24,14 @@ export const LOOKBACK_MS = 7 * 86_400_000;
 const num = (v: string | null): number | null => (v === null ? null : Number(v));
 const levels = (rows: [string, string][]): BookLevel[] =>
   rows.map(([p, s]) => level(p, s)).filter((l): l is BookLevel => l !== null);
+/** Rows per contract, order kept. Appends in place: copying the list per row was quadratic. */
 const group = <T>(rows: readonly { c: string; v: T }[]): Map<string, T[]> => {
   const by = new Map<string, T[]>();
-  for (const r of rows) by.set(r.c, [...(by.get(r.c) ?? []), r.v]);
+  for (const r of rows) {
+    const list = by.get(r.c);
+    if (list) list.push(r.v);
+    else by.set(r.c, [r.v]);
+  }
   return by;
 };
 

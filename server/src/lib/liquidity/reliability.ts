@@ -26,8 +26,13 @@
  * vanished depth (measured on a recorded feed, 2026-11-22: a third of the
  * depth so flagged was back within the window, and "taken" events
  * outnumbered trades).
- * Capacity discounts depth by the fragile share (`capacity.ts`). Pure.
+ * Capacity discounts depth by the fragile share (`capacity.ts`). Tops and
+ * trades must be ascending by t: lookups are binary searches
+ * (`venue-data/by-time.ts`), so a week of the venue stays near-linear.
+ * Pure.
  */
+
+import { between, firstAtOrAfter, lastAtOrBefore } from "../venue-data/by-time.ts";
 
 export interface SizedTop {
   t: number;
@@ -56,13 +61,14 @@ const median = (xs: number[]): number | null => {
   return s.length % 2 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 };
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;
+/** A trade within TRADE_MATCH_MS of t, either side. */
 const tradedNear = (trades: readonly Trade[], t: number): boolean =>
-  trades.some((x) => x.t <= t + TRADE_MATCH_MS && x.t >= t - TRADE_MATCH_MS);
+  (trades[firstAtOrAfter(trades, t - TRADE_MATCH_MS)]?.t ?? Infinity) <= t + TRADE_MATCH_MS;
 const sizeAt = (x: SizedTop, price: number): number =>
   x.ask !== null && x.ask <= price + 1e-9 ? (x.askSize ?? 0) : 0;
 /** The state in force at time t: the last change at or before it. */
 const stateAt = (tops: readonly SizedTop[], t: number): SizedTop | undefined =>
-  tops.filter((x) => x.t <= t).at(-1);
+  lastAtOrBefore(tops, t);
 
 /**
  * @param tops one contract's top-of-book changes, ascending
@@ -113,7 +119,7 @@ export function resilience(
     if (best(end) >= level) {
       recovered += 1;
       // the start of the stretch at or above the level that lasts to the window's end
-      const window = tops.filter((x) => x.t > tr.t && x.t <= tr.t + RECOVERY_WINDOW_MS);
+      const window = between(tops, tr.t, tr.t + RECOVERY_WINDOW_MS);
       const lastBelow = window.filter((x) => best(x) < level).at(-1);
       const from = lastBelow ? window.find((x) => x.t > lastBelow.t) : window.at(0);
       times.push(from ? from.t - tr.t : 0);
@@ -149,7 +155,7 @@ export function quoteStability(
 ) {
   let appeared = 0;
   let fragile = 0;
-  const pulls: number[] = [];
+  const pulls: { t: number }[] = [];
   for (let i = 1; i < tops.length; i++) {
     const [a, b] = [tops.at(i - 1), tops.at(i)];
     if (!a || !b || b.ask === null || b.askSize === null) continue;
@@ -163,21 +169,19 @@ export function quoteStability(
       // judged at the end of the window: a quote cancelled and replaced in between is still there
       const end = stateAt(tops, b.t + SOON_MS);
       const gone = (end ? sizeAt(end, price) : 0) <= b.askSize - added / 2;
-      const bought = trades.some(
-        (x) =>
-          x.t > b.t - TRADE_MATCH_MS &&
-          x.t <= b.t + SOON_MS + TRADE_MATCH_MS &&
-          x.price >= price - 1e-9,
+      const bought = between(trades, b.t - TRADE_MATCH_MS, b.t + SOON_MS + TRADE_MATCH_MS).some(
+        (x) => x.price >= price - 1e-9,
       );
       if (gone && !bought) fragile += 1;
     } else if (
       !tradedNear(trades, b.t) &&
       (price > (a.ask ?? 0) + 1e-9 || (same && b.askSize < (a.askSize ?? 0)))
     )
-      pulls.push(b.t);
+      pulls.push({ t: b.t });
   }
-  const pulled = trades.filter((x) =>
-    pulls.some((p) => p < x.t - TRADE_MATCH_MS && p >= x.t - PULL_MS),
+  // pulls are ascending (tops are): the first one at or after x.t − PULL_MS decides
+  const pulled = trades.filter(
+    (x) => (pulls[firstAtOrAfter(pulls, x.t - PULL_MS)]?.t ?? Infinity) < x.t - TRADE_MATCH_MS,
   ).length;
   return {
     appearances: appeared,

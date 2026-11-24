@@ -12,7 +12,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { DB } from "../../db/client.ts";
 import { msg, scripted, text, toolUse } from "../research/agent-fake.ts";
-import { MAX_RESULT_CHARS, MAX_TOOL_CALLS } from "./execute.ts";
+import { errorText, MAX_RESULT_CHARS, MAX_TOOL_CALLS } from "./execute.ts";
 import type { AssistantTool } from "./registry.ts";
 import { MAX_ROUNDS } from "./request.ts";
 import { converse } from "./runtime.ts";
@@ -138,4 +138,11 @@ test("a result carries the input it was read with, so an answer may quote the si
   const a = await converse("fees for 12?", [], FOCUS, c, [costs], ctx);
   assert.deepEqual(a.sources[0]?.data, { input: { size: 12 }, feeUsd: 0.35 });
   assert.equal(a.mode, "model");
+});
+
+test("a tool error shows its cause: a failed query says why it failed, not only the query", () => {
+  const failed = new Error("Failed query: select 1", { cause: new Error("Query read timeout") });
+  assert.equal(errorText(failed), "Failed query: select 1\ncause: Query read timeout");
+  assert.equal(errorText(new Error("no cause")), "no cause");
+  assert.equal(errorText("plain"), "plain");
 });

@@ -42,7 +42,8 @@ export async function bookProbsAt(
   return rows.map((r) => Number(r.p)).filter((p) => p > 0 && p < 1);
 }
 
-const cache = new Map<string, TopRow[][]>();
+/** In-flight and settled reads: parallel tool calls at one as_of share one query. */
+const cache = new Map<string, Promise<TopRow[][]>>();
 
 /**
  * Every contract's stored top-of-book changes on the venue over the
@@ -51,11 +52,22 @@ const cache = new Map<string, TopRow[][]>();
  * @param venue the venue
  * @param asOf unix ms
  */
-export async function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
+export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
   // one read per venue and minute: a slate evaluates many contracts at one as_of
   const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
+  if (cache.size > 256) cache.clear();
+  const read = readTopSeries(db, venue, asOf);
+  cache.set(key, read);
+  // a failed read is not kept: the next call tries again
+  read.catch(() => {
+    if (cache.get(key) === read) cache.delete(key);
+  });
+  return read;
+}
+
+async function readTopSeries(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
   const rows = await db
     .select({
       c: venueTopOfBook.contractId,
@@ -83,10 +95,7 @@ export async function topSeriesAt(db: DB, venue: string, asOf: number): Promise<
     });
     by.set(r.c, list);
   }
-  const out = [...by.values()];
-  if (cache.size > 256) cache.clear();
-  cache.set(key, out);
-  return out;
+  return [...by.values()];
 }
 
 /**

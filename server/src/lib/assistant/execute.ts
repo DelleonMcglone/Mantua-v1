@@ -34,6 +34,17 @@ export function oneAtATime<T>(f: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * A failed tool's error, with its cause: a database error's message is
+ * the query ("Failed query: …"), and the cause (a timeout, a dropped
+ * connection) is what says why.
+ */
+export function errorText(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const cause = e.cause instanceof Error ? e.cause.message : null;
+  return cause && !e.message.includes(cause) ? `${e.message}\ncause: ${cause}` : e.message;
+}
+
 const tooLarge = (chars: number) => ({
   error: `result too large to show (${String(chars)} characters): ask about fewer games or contracts`,
 });
@@ -74,9 +85,7 @@ export function executor(
       };
     const resultId = `R${String(sources.length + 1)}`;
     ctx.trace?.(`${resultId} ${t.name} ${JSON.stringify(parsed.data)}`);
-    const read = await t
-      .run(parsed.data, ctx)
-      .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
+    const read = await t.run(parsed.data, ctx).catch((e: unknown) => ({ error: errorText(e) }));
     const chars = JSON.stringify(read ?? null).length;
     const data = withInput(parsed.data, chars > MAX_RESULT_CHARS ? tooLarge(chars) : read);
     sources.push({ resultId, tool: t.name, data, input: parsed.data });
