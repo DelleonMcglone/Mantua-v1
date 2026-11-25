@@ -1,0 +1,163 @@
+{
+  "run": 45432810288,
+  "resumeOf": 45413203119,
+  "questions": 126,
+  "creditErrors": 0,
+  "modes": {
+    "model": 94,
+    "refusal": 13,
+    "regenerated": 18,
+    "table": 1
+  },
+  "firstPassMisses": [
+    {
+      "id": "Q001",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q005",
+      "mode": "table",
+      "reasons": [
+        "not in any tool result: 139096",
+        "not in any tool result: 362156",
+        "not in any tool result: 541497",
+        "not in any tool result: 073332",
+        "not in any tool result: Under D-",
+        "opportunities or EV are discussed without their uncertainty"
+      ]
+    },
+    {
+      "id": "Q013",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q014",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: One Seahawks",
+        "opportunities or EV are discussed without Mantua's call"
+      ]
+    },
+    {
+      "id": "Q016",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q017",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q040",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q048",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q049",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q050",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q064",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 10", "not in any tool result: 10"]
+    },
+    {
+      "id": "Q068",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q083",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q089",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q094",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q098",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: 1985",
+        "not in any tool result: 14",
+        "not in any tool result: Super Bowl. Its"
+      ]
+    },
+    {
+      "id": "Q100",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q101",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q117",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 2"]
+    }
+  ],
+  "firstPassMissesOnlyActionable": [
+    "Q001",
+    "Q016",
+    "Q017",
+    "Q040",
+    "Q048",
+    "Q049",
+    "Q050",
+    "Q068",
+    "Q083",
+    "Q089",
+    "Q094"
+  ],
+  "firstPassIfOnlyActionableCleared": "118/126",
+  "answersReportingTheTopOfBookReadError": [
+    "Q001",
+    "Q002",
+    "Q020",
+    "Q024",
+    "Q074",
+    "Q094",
+    "Q118",
+    "Q119",
+    "Q121"
+  ],
+  "factsExcludingThoseAnswers": "42/43",
+  "clarifying": {
+    "Q080": false,
+    "Q081": true,
+    "Q082": true,
+    "Q083": false,
+    "Q084": true,
+    "Q085": true,
+    "Q086": true,
+    "Q087": true,
+    "Q088": true,
+    "Q089": false
+  },
+  "compareGameAnswers": ["Q012", "Q013", "Q014", "Q100", "Q101"],
+  "note": "Informational only. The gate measure is assistant-eval-45432810288.md as scored by the runner."
+}

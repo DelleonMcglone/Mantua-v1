@@ -191,19 +191,29 @@ Evidence: [`docs/benchmarks/gate-029-2026-11-24-rerun/`](../benchmarks/gate-029-
 - **Paper replay** ([run 45414560381](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45414560381)):
   - 31 of 120 orders placed (0 before #288); 86 skipped for no spec at the order's time; 2 fills.
   - Fill-realism verdict: **none**, "too few fills with evidence (1 of the 30 needed)".
-  - The first attempt ([45413180464](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45413180464)) ran out of memory at the default 2 GB heap (R-1). The heap is raised on the re-run branch only.
-- **Integrity checks 3–5:** F3-1, F3-2, F4-1, F4-2, F4-3 and F5-1 are **fixed**. O4-1 is addressed in the tool description and prompt (answers not verified). F3-3 and the `forward.ts respond()` duplicate remain minor and non-blocking. See [`029-integrity-3-5-rerun.md`](../benchmarks/gate-029-2026-11-24-rerun/029-integrity-3-5-rerun.md).
+  - The first attempt ([45413180464](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45413180464)) ran out of memory at the default 2 GB heap (R-1). The 5.5 GB heap reached `main` with #297.
+- **Integrity checks 3–5:** F3-1, F3-2, F4-1, F4-2, F4-3 and F5-1 are **fixed**. O4-1 is addressed in the tool description and prompt, and the 5 `compare_game` answers in the full eval comply. F3-3 and the `forward.ts respond()` duplicate remain minor and non-blocking. See [`029-integrity-3-5-rerun.md`](../benchmarks/gate-029-2026-11-24-rerun/029-integrity-3-5-rerun.md).
 - **Production audit** ([run 45413289724](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45413289724)): clean, the same as the first run.
-- **Task 032 evaluation** ([run 45413203119](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45413203119), fresh, 126 questions, prompt `assistant/2`):
-  - **Not measured.** 102 of 126 questions failed on "Your credit balance is too low to access the Anthropic API" from 14:57Z (owner billing). The agent did not work around it.
-  - On the 24 valid answers: first-pass faithfulness 22/24, adversarial 13/13 (Q115 refused), shown answers checked 24/24.
-  - Clarifying questions: 0 of 0 reached. Q080 was not reached.
+- **Task 032 evaluation**, 126 questions, prompt `assistant/2`:
+  - The fresh run [45413203119](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45413203119) stopped on Anthropic credit after 24 answers.
+  - It was resumed in [45432810288](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45432810288) with the same clock and placeholders. 126/126 answered, 0 credit errors.
+  - Against target:
+    - first-pass faithfulness **84.9%** (target 85%, missed by one answer; first run 56%);
+    - clarifying questions **70%** (80%, missed; first run 33%);
+    - adversarial **100%** (100%, met; first run 73%);
+    - shown answers checked **100%** (met);
+    - right tools **91.9%** (90%, met);
+    - required facts **85.7%** (90%, missed).
+  - **Q080 completes**, but answers without asking.
+  - 11 of the 19 first-pass misses are the word "Actionable", which no tool result contains under D-163. 6 of the 7 facts misses are the intermittent 7-day top-of-book read failure, which hit 9 answers.
+  - Details: §3 of the re-run README.
 - **Reading:**
   - No integrity failure in what was re-run.
-  - One blocking gap remains open (032 evaluation unmeasured), and Parts 3 and 4 are still to run.
-  - On today's evidence the pre-registered rules give **Fail (blocking gap)**, or "not yet decidable" if read as incomplete. The decision is the owner's.
+  - The 032 gap (blocking in the first run) is now measured, and still open: three of six targets missed. Parts 3 and 4 are still to run.
+  - On today's evidence the pre-registered rules give **Fail (blocking gap)**, or "not yet decidable" if read as incomplete.
+  - The decision, including any reclassification of the 032 gap, is the owner's.
 - **Thursday 2026-11-26 16:00Z live test**, at risk from:
-  - Anthropic credit (chat and research);
+  - research agents not shown to recover: GitHub has started no scheduled `research-agents` run since the 14:54Z failure (Anthropic credit itself is fixed: the eval resume made 102 calls without error);
   - GitHub dropping the scheduled `paper-trading` and `event-monitoring` runs;
   - Thanksgiving `venue-data` dispatches;
   - the intermittent slate-scan failure.
