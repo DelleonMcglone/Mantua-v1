@@ -47,7 +47,7 @@ void describe(
       assert.deepEqual(a.focus.gameIds, ["2026_12_NYJ_MIA"]);
       const rows = await db.select().from(schema.assistantTurns);
       assert.equal(rows[0]?.model, "claude-opus-5-5");
-      assert.equal(rows[0]?.promptVersion, "assistant/2");
+      assert.equal(rows[0]?.promptVersion, "assistant/3");
       assert.equal((rows[0]?.sources as { tool: string }[])[0]?.tool, "compare_game");
 
       const second = scripted([msg([text("Nothing new on that game.")], "end_turn")]);

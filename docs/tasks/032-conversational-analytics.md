@@ -45,8 +45,8 @@ credential capability.
   settings) and `start_paper_order`, which returns the preview's
   confirmation link and places nothing.
 - **Model and prompt pinned:** `claude-opus-5-5`, adaptive thinking,
-  effort medium; prompt `assistant/2` (was `assistant/1`, see the
-  correction below); both recorded with every
+  effort medium; prompt `assistant/3` (was `assistant/1`, then
+  `assistant/2`, see the corrections below); both recorded with every
   conversation and turn.
 - **Faithfulness check** (`faithful.ts`): every number (in its usual forms:
   62% is 0.62, 42¢ is 0.42, 3.5 points is 0.035, to its written
