@@ -11,6 +11,7 @@
  */
 
 import type { DB } from "../../db/client.ts";
+import { readOnce } from "../venue-data/read-once.ts";
 import type { Reliability } from "./label.ts";
 import { LOOKBACK_MS, sizedTops, tradesOf } from "./read.ts";
 import { bucketOf, type Bucket } from "../uncertainty/price.ts";
@@ -93,16 +94,7 @@ function measure(
  */
 export function venueReliability(db: DB, venue: string, asOf: number): Promise<VenueReliability> {
   const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  if (cache.size > 256) cache.clear();
-  const read = measureVenue(db, venue, asOf);
-  cache.set(key, read);
-  // a failed read is not kept: the next call tries again
-  read.catch(() => {
-    if (cache.get(key) === read) cache.delete(key);
-  });
-  return read;
+  return readOnce(cache, key, () => measureVenue(db, venue, asOf));
 }
 
 async function measureVenue(db: DB, venue: string, asOf: number): Promise<VenueReliability> {

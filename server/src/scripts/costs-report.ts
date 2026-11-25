@@ -13,8 +13,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "../db/client.ts";
-import { accuracyReport, accuracyRows } from "../lib/costs/accuracy.ts";
-import { storedBooks } from "../lib/costs/accuracy-read.ts";
+import { accuracyReport } from "../lib/costs/accuracy.ts";
+import { storedAccuracyRows } from "../lib/costs/accuracy-read.ts";
 import { hurdleSvg, hurdleTable, renderHurdle } from "../lib/costs/hurdle.ts";
 import { fileVersions, scheduleAt } from "../lib/costs/schedule.ts";
 import { feeVersionsAwaitingReview, versionsOf } from "../lib/costs/store.ts";
@@ -47,14 +47,15 @@ async function main(): Promise<void> {
     const measured =
       risk && risk.medium.pairs >= MIN_PRICE_PAIRS ? Math.max(risk.medium.mean, 0) : 0;
     const table = hurdleTable(versions, feeType, now, measured);
-    const books = (await orNull(() => storedBooks(db, venue, from, now))) ?? [];
-    const acc = accuracyReport(
-      accuracyRows(venue, books, FILL_HORIZON_MS, (b) =>
-        risk && risk[b].pairs >= MIN_PRICE_PAIRS
-          ? { expected: Math.max(risk[b].mean, 0), sd: risk[b].sd }
-          : null,
-      ),
-    );
+    const rows =
+      (await orNull(() =>
+        storedAccuracyRows(db, venue, from, now, FILL_HORIZON_MS, (b) =>
+          risk && risk[b].pairs >= MIN_PRICE_PAIRS
+            ? { expected: Math.max(risk[b].mean, 0), sd: risk[b].sd }
+            : null,
+        ),
+      )) ?? [];
+    const acc = accuracyReport(rows);
     json[venue] = { schedule: v, hurdle: table, accuracy: acc };
     md.push(
       `## ${venue}`,
