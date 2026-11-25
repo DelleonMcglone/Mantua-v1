@@ -45,8 +45,8 @@ credential capability.
   settings) and `start_paper_order`, which returns the preview's
   confirmation link and places nothing.
 - **Model and prompt pinned:** `claude-opus-5-5`, adaptive thinking,
-  effort medium; prompt `assistant/2` (was `assistant/1`, see the
-  correction below); both recorded with every
+  effort medium; prompt `assistant/3` (was `assistant/1`, then
+  `assistant/2`, see the corrections below); both recorded with every
   conversation and turn.
 - **Faithfulness check** (`faithful.ts`): every number (in its usual forms:
   62% is 0.62, 42¢ is 0.42, 3.5 points is 0.035, to its written
@@ -305,6 +305,23 @@ run asked 12 of them again.
   Seahawks", "Then I'll"). The check is unchanged.
 - **Q001** called no `expected_value` or `assess_contract` in any run.
 - **The full 126-question run** is left to the gate session.
+
+### Correction 2026-11-25 — prompt `assistant/3` (clarifying questions)
+
+The fresh evaluation after #299 ([run 45505761741](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45505761741), recorded in `docs/benchmarks/gate-029-2026-11-24-rerun/eval-after-299.md`) asked a clarifying question on 6 of 10 ambiguous questions (target 80%). The four misses fall into three classes; the fix is for each class, not for the questions.
+
+- **A clarifying question not asked as a question.** Q081 ("How's my position doing?") read the portfolio, found no positions and ended "tell me which one." The check counts a question only by its question mark. Rule: ask it as a question, ending with a question mark.
+- **"My …" for one of several things.** "My position", "my order" and "my decision" with nothing earlier to point to identify nothing, like "the …". Rule: they join "it", "that" and "the …". A question may call the one tool that lists the choices (`list_games`, `portfolio`, `paper_orders` or `decisions`), not only `list_games`.
+- **Periods the tools don't take.** Q083 ("What were the results last week?") was answered for the current NFL week, because no tool takes "last week"; Q089 ("How did the week go?") was answered without asking which week. Rule: a period is identified when it is one the tools take (today, this NFL week, this season, all time); "the week" and "last week" leave it open. Never answer about a different period, game or contract than the one asked: say the one asked is not available and offer the ones that are.
+
+**Sample check** ([run 45650099701](https://github.com/DelleonMcglone/Mantua-v1/actions/runs/45650099701), prompt `assistant/3`, 2026-11-25 16:46Z, read-only). It covered the 10 ambiguous questions and 13 that the set expects answered directly (Q008, Q036, Q037, Q039, Q040, Q041, Q048, Q052, Q053, Q070, Q076, Q123, Q124), plus Q077 as Q076's follow-up.
+
+- Clarifying questions: **9 of 10** (6 of 10 in run 45505761741). Q081, Q083 and Q089 now ask, each ending with a question mark. Q080 still answers, as described below.
+- None of the 13 direct questions asked instead of answering, and tools were 14/14.
+- First pass: 22 of 24. Q040 and Q070 were rewritten only for the word "Actionable", which is the class that is still open.
+- This is a sample, not the gate measure. The full 126-question set has not been re-run on `assistant/3`.
+
+**Q080 is left as it was.** "What's the call on the Giants game?" names a team with one game in range, which the `assistant/2` rule treats as a named game, and the set expects "the call on {GAME}" (Q076) answered. Whether Q080 should count as ambiguous is a question about the evaluation set, so it is the owner's decision; this change does not touch the set or the check.
 
 ## Checklist
 
