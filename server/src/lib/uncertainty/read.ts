@@ -9,6 +9,7 @@
 
 import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
+import { readOnce } from "../venue-data/read-once.ts";
 import { noVigProbabilities } from "../../db/schema/odds-snapshots.ts";
 import { venueTopOfBook } from "../../db/schema/venue-data-books.ts";
 import { priceRisk, type PriceRisk, type TopRow } from "./price.ts";
@@ -55,16 +56,7 @@ const cache = new Map<string, Promise<TopRow[][]>>();
 export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
   // one read per venue and minute: a slate evaluates many contracts at one as_of
   const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
-  const hit = cache.get(key);
-  if (hit !== undefined) return hit;
-  if (cache.size > 256) cache.clear();
-  const read = readTopSeries(db, venue, asOf);
-  cache.set(key, read);
-  // a failed read is not kept: the next call tries again
-  read.catch(() => {
-    if (cache.get(key) === read) cache.delete(key);
-  });
-  return read;
+  return readOnce(cache, key, () => readTopSeries(db, venue, asOf));
 }
 
 async function readTopSeries(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {

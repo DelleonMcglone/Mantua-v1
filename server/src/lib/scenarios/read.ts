@@ -12,8 +12,8 @@
  */
 
 import type { DB } from "../../db/client.ts";
-import { accuracyReport, accuracyRows } from "../costs/accuracy.ts";
-import { storedBooks } from "../costs/accuracy-read.ts";
+import { accuracyReport } from "../costs/accuracy.ts";
+import { storedAccuracyRows } from "../costs/accuracy-read.ts";
 import { costModelFromDb, versionsOf } from "../costs/store.ts";
 import type { CostModel } from "../ev/costs.ts";
 import { evaluate } from "../ev/evaluate.ts";
@@ -27,6 +27,7 @@ import { bucketOf } from "../uncertainty/price.ts";
 import { bookProbsAt } from "../uncertainty/read.ts";
 import type { ScenarioContext } from "./apply.ts";
 import { runScenario, type Scenario } from "./engine.ts";
+import { readOnce } from "../venue-data/read-once.ts";
 import { validateOverrides } from "./schema.ts";
 import { standardScenarios, type StandardExtras } from "./standard.ts";
 import { scenarioTable } from "./table.ts";
@@ -70,16 +71,20 @@ export async function scenarioContext(
   return { inputs, consensus, info: null, nextFeesAt: next?.validFrom ?? null };
 }
 
-const accuracyCache = new Map<string, ReturnType<typeof accuracyReport>>();
-/** Task 016's accuracy comparison for a venue over the last week, read once per venue and hour. */
-async function venueAccuracy(db: DB, venue: string, asOf: number) {
+type Accuracy = ReturnType<typeof accuracyReport>;
+/** In-flight and settled reads: parallel calls in one hour share one read. */
+const accuracyCache = new Map<string, Promise<Accuracy>>();
+/**
+ * Task 016's accuracy comparison for a venue over the last week, read once
+ * per venue and hour, a batch of contracts' books at a time.
+ */
+function venueAccuracy(db: DB, venue: string, asOf: number): Promise<Accuracy> {
   const key = `${venue}:${String(Math.floor(asOf / 3_600_000))}`;
-  const hit = accuracyCache.get(key);
-  if (hit) return hit;
-  const books = await storedBooks(db, venue, asOf - WEEK, asOf);
-  const out = accuracyReport(accuracyRows(venue, books, FILL_HORIZON_MS, () => null, [100]));
-  accuracyCache.set(key, out);
-  return out;
+  const read = () =>
+    storedAccuracyRows(db, venue, asOf - WEEK, asOf, FILL_HORIZON_MS, () => null, [100]).then(
+      accuracyReport,
+    );
+  return readOnce(accuracyCache, key, read, 64);
 }
 
 /** The measured extras of the standard set: the recent spread high and Task 016's cost error for this book. */
