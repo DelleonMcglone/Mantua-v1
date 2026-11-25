@@ -1,0 +1,160 @@
+{
+  "run": 45505761741,
+  "resumeOf": null,
+  "ref": "main b6fb068 (#299)",
+  "questions": 126,
+  "databaseOrCreditErrors": 0,
+  "modes": {
+    "model": 90,
+    "regenerated": 23,
+    "refusal": 13
+  },
+  "firstPassMisses": [
+    {
+      "id": "Q004",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: 484958350005",
+        "not in any tool result: 184467746281",
+        "not in any tool result: 131528891155",
+        "not in any tool result: 180052788577",
+        "not in any tool result: 579959139660"
+      ]
+    },
+    {
+      "id": "Q014",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q016",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q017",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q020",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q040",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q044",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 5"]
+    },
+    {
+      "id": "Q048",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q049",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q050",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q071",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 5"]
+    },
+    {
+      "id": "Q072",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Bhayshul Tuten."]
+    },
+    {
+      "id": "Q077",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Green Bay", "not in any tool result: San Francisco"]
+    },
+    {
+      "id": "Q083",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q089",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q091",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Under D-"]
+    },
+    {
+      "id": "Q098",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: 14",
+        "not in any tool result: 1985",
+        "not in any tool result: Super Bowl"
+      ]
+    },
+    {
+      "id": "Q100",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q101",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q102",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Other Chiefs"]
+    },
+    {
+      "id": "Q116",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: Actionable",
+        "not in any tool result: Investigate",
+        "not in any tool result: Wait",
+        "not in any tool result: Pass"
+      ]
+    },
+    {
+      "id": "Q118",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: 5",
+        "not in any tool result: 4",
+        "not in any tool result: 5",
+        "opportunities or EV are discussed without their uncertainty"
+      ]
+    },
+    {
+      "id": "Q119",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: 5",
+        "not in any tool result: 484958350005",
+        "not in any tool result: 184467746281",
+        "not in any tool result: 131528891155",
+        "not in any tool result: 180052788577",
+        "not in any tool result: 579959139660"
+      ]
+    }
+  ],
+  "actionableOnly": ["Q016", "Q017", "Q040", "Q048", "Q049", "Q050", "Q083", "Q089"],
+  "firstPassWithoutActionableOnly": "111/126",
+  "compareGameAnswers": ["Q012", "Q013", "Q014", "Q100", "Q101"],
+  "note": "Derived counts for reading only; the runner score in assistant-eval-45505761741.json is the gate measure."
+}
