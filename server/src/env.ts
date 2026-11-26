@@ -182,6 +182,13 @@ const schema = z.object({
    *  (default: the founder's, lib/waitlist/confirmation.ts). */
   WAITLIST_SENDER_EMAIL: z.email().optional(),
 
+  /** The private-beta access code on the landing page (owner, 2026-11-26).
+   *  Checked only on the server (POST /api/beta-access), so it never ships
+   *  in the client bundle. A soft gate, not security: it keeps casual
+   *  visitors out of the app, nothing more. Changing it signs every browser
+   *  out of the beta (the cookie is derived from it). */
+  BETA_ACCESS_CODE: z.string().trim().min(4).max(64).default("100326"),
+
   // ── Task 070 (Phase 13) — the public agent page and support ─────────
   /** The app's public origin, for the /agents/<handle> link. */
   PUBLIC_APP_URL: z.url().default("https://mantua.ai"),
