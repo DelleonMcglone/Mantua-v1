@@ -3322,3 +3322,76 @@ owner may want them reviewed separately.
   rather than size without a ceiling.
 - **Tests:** `server/src/lib/risk/kelly-caps.test.ts` (new) and the
   single-source test in `risk/policy.test.ts`.
+
+## D-178 — The NFL win probability Mantua shows is the market consensus; the estimator keeps being scored in the background (owner, 2026-11-26)
+
+**Status: ✅ ACCEPTED.** Owner, 2026-11-26: "Show the market consensus as
+Mantua's probability." It takes effect when the owner turns the slot's
+kill switch on (below). Until then the deployed estimator is still served.
+
+**Context.** The owner read the Cowboys–Eagles analysis as a user. Mantua
+showed Dallas at 70.7% against the market's 79.2%, and the card suggested
+paper trading the Eagles. The gap is the known bias, not a view: the
+estimator shades heavy favourites down (D-144, D-155).
+
+**Evidence on 2026-11-26** (`/api/calibration`, interim, small samples).
+
+- **Settled chat views.** 39 views: estimator Brier 0.191, reference 0.148.
+- **Shadow record.** 43 paired games. In the 75–100% favourite band (8
+  games, all won): sportsbook 83.6%, shadow Elo 81.7%, estimator 74.7%.
+- **Earlier work.** D-154 removed most of the bias (slope 1.60 to 1.09).
+  The 80+ band stayed about 15 points low. Three calibrators were rejected
+  (D-155). No model passes the Task 007 gate, so the consolidated
+  probability is already the market (D-160).
+
+**Options put to the owner.**
+
+1. Promote shadow Elo. The pre-registered criteria need 849 scored games
+   per decision time and a full season; it has 43. This would need a new
+   version of the criteria and the owner's typed promotion.
+2. Serve the market consensus. `docs/shadow-promotion-criteria.md` §5
+   names this as the owner's alternative.
+
+**Decision.** Option 2. Nothing is promoted and the criteria are
+unchanged. The estimator stays registered as the production model with
+the kill switch on, so `restore` (the owner, at a terminal) brings it
+back. A model reaches users again only through the lifecycle (D-162).
+
+**As implemented.**
+
+- **The mechanism is the existing kill switch** (D-162). Every user path
+  goes through `analyzeMarket`, which reads the slot: chat analysis,
+  slate, probability gaps, research dossier, market page and the paper
+  loop.
+- **The matchup brief** (`matchup-brief.ts`, `consensus`). It labels the
+  probability "the market consensus", reports no gap, drops the model
+  bias and calibration lines, and assesses Pass. A book-against-pool
+  difference is not treated as Mantua's gap. Either side can still be
+  paper traded by the user.
+- **The forecast ledger.** While the consensus is served, user views are
+  not recorded: no model forecast was formed, and a row would score the
+  market against itself under the model's name.
+- **The legacy checkpoint** (`legacy-checkpoint.ts`,
+  `evaluateEstimator`). It reads the estimator itself whatever the slot
+  serves, so the legacy side of the shadow Elo comparison (D-134) keeps
+  recording. The hourly lifecycle recorder is unaffected: the kill switch
+  changes serving, not model states.
+
+**Consequences the owner accepted or should know.**
+
+- No model gap means no "Paper trade" assessment, so the automatic paper
+  loop places nothing while this holds.
+- "Biggest probability gaps" and the slate show no Mantua gap. Venue
+  figures still compare the sportsbook line with Polymarket and Kalshi.
+- `production_slot_market_consensus` stays critical in `/api/ops/alerts`.
+  The pager probe does not read it, so nothing pages.
+- "Forecast calibration" reads "not applicable (market consensus)".
+
+**The owner's step, after this change is deployed.**
+
+```bash
+npm run lifecycle -w @mantua/server -- kill actor=<you> reason="D-178: serve the market consensus"
+```
+
+Run it only once the code above is live: before that, the ledger would
+record the market's number as the estimator's.

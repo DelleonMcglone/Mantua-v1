@@ -2009,6 +2009,10 @@ function teamOnSide(catalog: Catalog, e: EventRow, side: "home" | "away"): TeamR
 export interface AnalyzeDeps {
   /** The prediction markets' listings (cached in production). */
   venues?: (league: string) => Promise<VenueSet>;
+  /** Evaluation only (the scheduled legacy checkpoint): score the deployed
+   *  estimator itself, whatever the slot serves. Never set on a path whose
+   *  output a user or the chat model reads. */
+  evaluateEstimator?: boolean;
 }
 
 export async function analyzeMarket(
@@ -2020,7 +2024,11 @@ export async function analyzeMarket(
   deps: AnalyzeDeps = {},
 ): Promise<Record<string, unknown>> {
   const out = await analyzeMarketInner(dbx, raw, now, deps);
-  sink?.observe(out, raw);
+  // The ledger records the probabilities Mantua's model forms. When the slot
+  // serves the market consensus there is none: a row would score the market
+  // against itself under the model's name.
+  const served = (out as { production?: { source?: string } }).production?.source;
+  if (served !== "market consensus") sink?.observe(out, raw);
   return out;
 }
 
@@ -2140,7 +2148,9 @@ async function analyzeMarketInner(
   // it is the production model, otherwise the market consensus (kill switch,
   // demotion, no approved model). No shadow model's output reaches this path.
   const production = serve(
-    leagueSlugOf(catalog, event.leagueId) === "nfl" && dbx.productionSlot
+    leagueSlugOf(catalog, event.leagueId) === "nfl" &&
+      dbx.productionSlot &&
+      deps.evaluateEstimator !== true
       ? await dbx.productionSlot()
       : INITIAL_SERVING,
     estimated.probabilityBps,
@@ -2219,6 +2229,7 @@ async function analyzeMarketInner(
     venues: venueMatches,
     marketId: marketIdForBrief,
     league: leagueSlug,
+    consensus: production.source === "market consensus",
   });
   return {
     status: "ok",

@@ -111,7 +111,12 @@ export async function recordLegacyCheckpoints(
 ): Promise<LegacyCheckpointResult> {
   const targets = checkpointTargets(shadowRows);
   if (targets.length === 0) return { written: 0, failed: 0 };
-  const analyze = deps.analyze ?? ((args) => analyzeMarket(dbx, args, now));
+  // The checkpoint scores the deployed estimator against the shadow model,
+  // so it reads the estimator itself even while the slot serves the market
+  // consensus (D-178); otherwise the legacy side would become the market.
+  const analyze =
+    deps.analyze ??
+    ((args) => analyzeMarket(dbx, args, now, undefined, { evaluateEstimator: true }));
   const insert = deps.insert ?? insertForecast;
   const modelVersion = deps.modelVersion ?? forecastModelVersion();
   let written = 0;

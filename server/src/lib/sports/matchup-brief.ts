@@ -142,6 +142,10 @@ export interface BriefInput {
   /** Task 112 — the prediction markets' view of the game, when read. */
   venues?: VenueMatches | null;
   marketId?: string | null;
+  /** The slot serves the market consensus (D-178, kill switch, demotion):
+   *  `probabilityBps` is the market's, there is no Mantua model view, so no
+   *  model gap, no calibration and no thesis to test. */
+  consensus?: boolean;
   league?: string;
 }
 
@@ -198,8 +202,11 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const reference = i.poolBps ?? i.bookBps;
   const referenceSource: "pool" | "book" | null =
     i.poolBps !== null ? "pool" : i.bookBps !== null ? "book" : null;
+  const consensus = i.consensus === true;
+  // Under the market consensus there is no Mantua view to set against the
+  // reference: a book-against-pool difference is not Mantua's gap.
   const gapPoints =
-    reference === null ? null : Math.round((i.probabilityBps - reference) / 10) / 10;
+    consensus || reference === null ? null : Math.round((i.probabilityBps - reference) / 10) / 10;
   const allInjuries = [...i.teamFacts.injuries, ...i.opponentFacts.injuries];
   const qbs = allInjuries.filter((x) => (x.position ?? "").toUpperCase() === "QB");
   const poolStale = i.poolBps !== null && i.poolAgeSeconds !== null && i.poolAgeSeconds > STALE_S;
@@ -251,7 +258,7 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
       i.bookBps === null
         ? "unavailable — no sportsbook line in the feed"
         : `${pct(i.bookBps)} for ${i.team} (vig removed, proportional)`,
-    mantuaProbability: `${pct(i.probabilityBps)} for ${i.team}`,
+    mantuaProbability: `${pct(i.probabilityBps)} for ${i.team}${consensus ? " (the market consensus)" : ""}`,
     gapPoints,
     lineMovement:
       i.moveTodayPoints === null
@@ -273,13 +280,15 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
       : `The ${referenceSource === "pool" ? "Mantua pool" : "sportsbook"} makes ${favoured ?? i.team} the favourite${
           favoured === i.team ? ` at ${pct(reference)}` : ` (${i.team} ${pct(reference)})`
         }.`,
-    gapPoints === null
-      ? ""
-      : agree
-        ? `Mantua broadly agrees at ${pct(i.probabilityBps)}.`
-        : `Mantua puts ${i.team} at ${pct(i.probabilityBps)}, ${pts(gapPoints)} points ${
-            gapPoints > 0 ? "above" : "below"
-          } the reference — a disagreement to explain, not a mispricing to assume.`,
+    consensus
+      ? `Mantua shows the market consensus, ${pct(i.probabilityBps)} for ${i.team}. No Mantua model is active, so there is no model gap to explain.`
+      : gapPoints === null
+        ? ""
+        : agree
+          ? `Mantua broadly agrees at ${pct(i.probabilityBps)}.`
+          : `Mantua puts ${i.team} at ${pct(i.probabilityBps)}, ${pts(gapPoints)} points ${
+              gapPoints > 0 ? "above" : "below"
+            } the reference — a disagreement to explain, not a mispricing to assume.`,
     status === "live"
       ? "The game is in progress; the estimate reflects the live score and should only be compared with live prices."
       : status === "final"
@@ -356,8 +365,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     );
   }
   const calibrated = i.calibration !== null && i.calibration.settled >= MIN_SETTLED_FOR_EDGE;
-  const calibrationNote =
-    calibrated && i.calibration
+  const calibrationNote = consensus
+    ? "Mantua shows the market consensus for NFL win probability. No Mantua model is active, so there is no forecast calibration to report."
+    : calibrated && i.calibration
       ? `Model ${i.calibration.modelVersion}: ${String(i.calibration.settled)} settled views, Brier ${
           i.calibration.agentBrier === null ? "—" : i.calibration.agentBrier.toFixed(3)
         } vs reference ${i.calibration.referenceBrier === null ? "—" : i.calibration.referenceBrier.toFixed(3)}.`
@@ -375,7 +385,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
       ? ["A stale sportsbook line in the feed; the comparison is only as fresh as the last ingest."]
       : []),
     ...(poolStale ? ["The pool price is more than fifteen minutes old."] : []),
-    "Known model bias: the calibration read (D-144) shows favourites shaded down.",
+    ...(consensus
+      ? []
+      : ["Known model bias: the calibration read (D-144) shows favourites shaded down."]),
     ...i.riskFactors.slice(0, 3),
   ];
 
@@ -418,6 +430,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   } else if (status === "live") {
     assessment = "Monitor";
     reason = "In play: only a live, synchronized price is a fair comparison.";
+  } else if (consensus) {
+    assessment = "Pass";
+    reason = "Mantua shows the market consensus, so there is no model gap to test.";
   } else if (gapPoints === null) {
     assessment = "Monitor";
     reason = "No reference price yet; wait for a line or a pool.";
@@ -502,7 +517,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
           ? `Verify ${unresolved[0]?.toLowerCase() ?? "the model's inputs"} and re-run the analysis before any position.`
           : assessment === "Monitor"
             ? "Re-check closer to kickoff for line movement, inactives and quarterback confirmation."
-            : "No action; move to the next matchup.";
+            : consensus && status === "pregame"
+              ? "No model gap to act on. You can still paper trade either side (simulated, no USDC)."
+              : "No action; move to the next matchup.";
 
   // Task 112 — Research further is a workflow: the plan names the free
   // Mantua reads and the x402 keywords that would settle each question.
@@ -532,7 +549,11 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     whyDisagree: { drivers, hypotheses, calibrationNote },
     invalidators,
     confidence: {
-      forecastCalibration: calibrated ? "available evidence" : "insufficient evidence",
+      forecastCalibration: consensus
+        ? "not applicable (market consensus)"
+        : calibrated
+          ? "available evidence"
+          : "insufficient evidence",
       dataQuality,
       dataQualityReasons: reasons,
       marketComparison,
