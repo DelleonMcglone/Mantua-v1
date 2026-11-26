@@ -1,0 +1,86 @@
+# Kill switch for the NFL win-probability slot, in production (Task 010,
+# docs/runbook-shadow-mode.md; D-178).
+#
+# Appends one `kill` event to production's lifecycle log, so every serving
+# instance shows the market consensus within 60 seconds. It is the same
+# command as `npm run lifecycle -- kill`, run with the repo secret
+# DATABASE_URL, for when the owner's local .env is not the production
+# database. It can only turn the switch on. Restoring the production model
+# stays `restore`, typed by the owner at a terminal.
+#
+# Started by hand, by the repository owner only, with a typed confirmation.
+# The inputs reach the command through the environment, never through the
+# shell text.
+name: lifecycle-kill
+
+on:
+  workflow_dispatch:
+    inputs:
+      actor:
+        description: "Your name, recorded in the lifecycle log"
+        required: true
+        type: string
+      reason:
+        description: "Why (recorded in the lifecycle log)"
+        required: true
+        type: string
+      confirm:
+        description: "Type exactly: serve market consensus"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lifecycle-kill
+  cancel-in-progress: false
+
+jobs:
+  kill:
+    if: github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The script never calls Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-lifecycle
+      PRIVY_APP_SECRET: not-used-by-lifecycle
+      KILL_ACTOR: ${{ inputs.actor }}
+      KILL_REASON: ${{ inputs.reason }}
+      KILL_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Check the inputs and the database secret
+        run: |
+          if [ "$KILL_CONFIRM" != "serve market consensus" ]; then
+            echo "::error::Confirmation text does not match; nothing was changed."
+            exit 1
+          fi
+          if ! printf '%s' "$KILL_ACTOR" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9 ._-]{1,59}$'; then
+            echo "::error::actor must be a name of 2 to 60 letters, digits, spaces, dots, dashes or underscores."
+            exit 1
+          fi
+          case "$KILL_ACTOR" in
+            yourname|you|actor|owner) echo "::error::actor is a placeholder; give your name."; exit 1 ;;
+          esac
+          if ! printf '%s' "$KILL_REASON" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9 .,:;()/_-]{4,199}$'; then
+            echo "::error::reason must be 5 to 200 plain characters."
+            exit 1
+          fi
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; nothing was changed."
+            exit 1
+          fi
+          target=$(node -e 'const u=new URL(process.env.DATABASE_URL);console.log(u.hostname+u.pathname)')
+          echo "Writing to: $target"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Slot before
+        run: npm run lifecycle -w @mantua/server -- status
+      - name: Kill switch on (appends one event; refused if it is already on)
+        run: npm run lifecycle -w @mantua/server -- kill "actor=$KILL_ACTOR" "reason=$KILL_REASON"

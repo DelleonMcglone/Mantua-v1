@@ -127,6 +127,12 @@ npm run lifecycle -w @mantua/server -- kill actor=<you> reason="<why>"
 - **The alert.** `/api/ops/alerts` turns critical until production is
   restored.
 
+- **Against production, without the connection string.** If your local
+  `.env` is not the production database, the command above changes the
+  wrong log. Run the `lifecycle-kill` workflow from the Actions tab: it
+  runs the same command with the repo's `DATABASE_URL` secret. Only the
+  repository owner can start it, it asks for a typed confirmation, and it
+  can only turn the switch on.
 - **By decision, not only in an emergency.** Since D-178 (2026-11-26) the
   owner may keep the switch on as the standing choice: Mantua shows the
   market consensus until a model earns promotion. The estimator's scheduled
