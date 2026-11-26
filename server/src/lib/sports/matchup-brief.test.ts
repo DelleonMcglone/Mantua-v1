@@ -91,7 +91,17 @@ describe("matchupBrief", () => {
       outcomeIndex: 0,
       team: "Commanders",
     });
-    assert.match(b.decision.nextStep, /simulated, no USDC; no Mantua market is open/);
+    assert.equal(
+      b.decision.nextStep,
+      "Paper trade either side (simulated, no USDC). The gap points to Commanders: Mantua 49.9% against the reference's 33.6%. Rams is still the favourite to win. No Mantua market is open for a real trade.",
+    );
+    assert.deepEqual(
+      b.decision.paperSides.map((x) => [x.team, x.outcomeIndex, x.mantuaBps, x.referenceBps]),
+      [
+        ["Commanders", 0, 4990, 3360],
+        ["Rams", 1, 5010, 6640],
+      ],
+    );
     assert.equal(b.confidence.dataQuality, "complete");
   });
 
@@ -111,6 +121,16 @@ describe("matchupBrief", () => {
     assert.ok(b.decision.paperTrade);
     assert.equal(b.decision.paperTrade.outcomeIndex, 1, "the opponent's YES");
     assert.equal(b.decision.paperTrade.team, "Cardinals");
+    // Either side can be paper traded; the gap side is listed first.
+    assert.deepEqual(
+      b.decision.paperSides.map((x) => x.team),
+      ["Cardinals", "Seahawks"],
+    );
+    assert.match(
+      b.decision.nextStep,
+      /^Paper trade either side \(simulated, no USDC\)\. The gap points to Cardinals: Mantua 45\.0% against the reference's 34\.0%\./,
+    );
+    assert.match(b.decision.nextStep, /is still the favourite to win\./);
   });
 
   it("a material gap on low confidence or partial data is research, not a paper trade; a modest gap is monitor; agreement is pass; live is monitor; final is pass", () => {
@@ -118,6 +138,7 @@ describe("matchupBrief", () => {
     assert.equal(lowConf.decision.assessment, "Research further");
     assert.match(lowConf.decision.reason, /low-confidence estimate/);
     assert.equal(lowConf.decision.paperTrade, null);
+    assert.equal(lowConf.decision.paperSides.length, 2, "either side stays open to the user");
     const partial = matchupBrief(
       input({
         probabilityBps: 6800,
