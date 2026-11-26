@@ -58,6 +58,7 @@ import { agentMarketTrade, type AgentTradeResult } from "./sports/market-agent-t
 import { refuseDuplicateAgentTrade } from "./sports/agent-trade-guard.ts";
 import { clockPrompt } from "./agent/clock-prompt.ts";
 import { checkNarrative, type NarrativeViolation } from "./agent/narrative-check.ts";
+import { resolvePaperSide } from "./paper/paper-side.ts";
 import { CircleReceiptTimeoutError } from "./circle/execute.ts";
 import { recordAgentTradeFill } from "./circle/finalize-agent-trade.ts";
 import { readCanonicalPublicSlate } from "./sports/store.ts";
@@ -454,11 +455,20 @@ const RAW_TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        providerEventId: { type: "string", description: "Event id from the slate or get_game." },
+        team: {
+          type: "string",
+          description:
+            "The team to paper trade, by name (e.g. \"Bills\"). Use this when you do not already hold the numeric event id from a tool result: the team's live or next game is found and the side is that team's. Never guess an event id.",
+        },
+        providerEventId: {
+          type: "string",
+          description:
+            "Numeric event id copied from a tool result (slate, get_game, an analysis). Give this with outcomeIndex, or give team.",
+        },
         outcomeIndex: {
           type: "number",
           enum: [0, 1],
-          description: "0 = home team's YES market, 1 = away team's.",
+          description: "0 = home team's YES market, 1 = away team's. Not needed with team.",
         },
         direction: { type: "string", enum: ["buy", "sell"] },
         amount: {
@@ -475,7 +485,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
             "Your probability for this side in bps (e.g. 6500 = 65%), from your analysis.",
         },
       },
-      required: ["providerEventId", "outcomeIndex", "direction", "amount", "thesis"],
+      required: ["direction", "amount", "thesis"],
     },
   },
   {
@@ -1457,7 +1467,26 @@ async function executeTool(
     }
     case "mantua_paper_trade": {
       counters.inc("agent.funnel.paper_trade");
-      const args = parseSimulationArgs(input);
+      // "Paper trade the Bills": the team's name is enough to find the game.
+      const paperSide = await resolvePaperSide(input, (team) =>
+        getGame(sportsToolsDb, { team }, new Date()),
+      );
+      if (paperSide && !paperSide.ok) {
+        return {
+          placed: false,
+          reason: paperSide.reason,
+          next: "Nothing was recorded. Tell the user, or look the game up and try again.",
+        };
+      }
+      const args = parseSimulationArgs(
+        paperSide
+          ? {
+              ...input,
+              providerEventId: paperSide.providerEventId,
+              outcomeIndex: paperSide.outcomeIndex,
+            }
+          : input,
+      );
       const amount = Number(args.amountRaw) / 1e6;
       const thesis = typeof input["thesis"] === "string" ? input["thesis"].trim() : "";
       const probabilityBps =
