@@ -1,6 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { logger } from "./logger.ts";
-import { caveatLine, checkNarrative } from "./agent/narrative-check.ts";
+import { checkNarrative } from "./agent/narrative-check.ts";
 import { getAnthropic, type AgentChatEvent } from "./agent-chat.ts";
 import { isX402Available, searchServices, callPaidService } from "./x402-buyer.ts";
 import { readSchedule } from "./sports/schedule-read.ts";
@@ -36,7 +36,8 @@ Behaviour:
 - For schedule questions (when teams play, a team's remaining games, a week's games, past results): call get_nfl_schedule. It holds the whole NFL season. Never say the schedule is unavailable and never offer a paid service for schedules, scores or results — answer from get_nfl_schedule and get_sports_slate.
 - Escalate before declining: if Mantua's own tools genuinely can't answer (live social data, news, out-of-coverage sports, web search, anything beyond Mantua's sports and market data), search_paid_services on Circle's x402 marketplace; if a service fits, call_paid_service and use its response — you pay a small pre-capped USDC fee and MUST state the cost you paid. Never tell the user that Mantua's own data was free — mention cost only when you paid. If no service fits or paid tools report unavailable, say so plainly.
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
-- Plain text only — NO Markdown: no **bold**, no headings, no backticks, no "- "/"* " bullet lists. Write in sentences. Write full URLs (e.g. https://...) so the UI can link them.`;
+- Plain text only — NO Markdown: no **bold**, no headings, no backticks, no "- "/"* " bullet lists. Write in sentences. Write full URLs (e.g. https://...) so the UI can link them.
+- No dashes as punctuation: never write "—" or " – " between clauses. Use a comma, a period or parentheses instead.`;
 
 const BASE_TOOLS: Anthropic.Tool[] = [
   {
@@ -235,10 +236,11 @@ export async function* runResearchChat(params: {
   }
 
   // Goal 7 — the analyst's prose is checked against this turn's tool results.
+  // The result is for operators (log + the narrative_check event); it is not
+  // shown to the user (owner, 2026-11-26).
   const check = checkNarrative(assistantText, toolData, new Date());
   if (!check.ok) {
     logger.warn({ violations: check.violations }, "research narrative check failed");
-    yield { type: "text", delta: caveatLine(check) };
   }
   yield { type: "narrative_check", ...check };
 

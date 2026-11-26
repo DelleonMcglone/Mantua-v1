@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { allowedWeekdays, caveatLine, checkNarrative } from "./narrative-check.ts";
+import { allowedWeekdays, checkNarrative } from "./narrative-check.ts";
 
 // The reference turn: Green Bay analysis, 70 minutes before a Thursday kickoff.
 const NOW = new Date("2026-10-29T23:05:00Z");
@@ -102,14 +102,5 @@ void describe("checkNarrative (Goal 7)", () => {
     assert.deepEqual([...allowedWeekdays("Thu", "Thu")], ["Thu"]);
     assert.deepEqual([...allowedWeekdays("Thu", "Sun")], ["Thu", "Fri", "Sat", "Sun"]);
     assert.deepEqual([...allowedWeekdays("Sat", "Mon")], ["Sat", "Sun", "Mon"]);
-  });
-
-  void it("caveatLine names each unverified claim", () => {
-    const c = checkNarrative("Green Bay 47%; Carolina value; Friday updates.", [ANALYSIS], NOW);
-    const line = caveatLine(c);
-    assert.match(line, /3 claims could not be verified/);
-    assert.match(line, /47% \(not in this turn's data\)/);
-    assert.match(line, /"value" \(no qualified edge on this turn\)/);
-    assert.match(line, /Friday \(after kickoff\)/);
   });
 });

@@ -57,7 +57,7 @@ import { checkAgentPaperTrade } from "./paper/paper-core.ts";
 import { agentMarketTrade, type AgentTradeResult } from "./sports/market-agent-trade.ts";
 import { refuseDuplicateAgentTrade } from "./sports/agent-trade-guard.ts";
 import { clockPrompt } from "./agent/clock-prompt.ts";
-import { caveatLine, checkNarrative, type NarrativeViolation } from "./agent/narrative-check.ts";
+import { checkNarrative, type NarrativeViolation } from "./agent/narrative-check.ts";
 import { CircleReceiptTimeoutError } from "./circle/execute.ts";
 import { recordAgentTradeFill } from "./circle/finalize-agent-trade.ts";
 import { readCanonicalPublicSlate } from "./sports/store.ts";
@@ -226,7 +226,7 @@ Behaviour:
 - DO ask a brief clarifying question (in plain text, no tool) only when a REQUIRED parameter is genuinely missing or ambiguous (e.g. "send 10 USDC" with no recipient address).
 - After a tool runs, summarise what happened in one or two sentences. When a transaction succeeds, mention the token amounts; the UI shows the tx hash + explorer link, so you don't need to paste the raw hash.
 - Be concise and direct. No preamble like "Sure, I can help with that."
-- Plain text only — do NOT use Markdown: no **bold**, no headings, no backticks, and no "- " or "* " bullet lists. Write naturally in sentences. When you mention a link, write the full URL (e.g. https://explorer.arc.io) so the UI can make it clickable.
+- Plain text only — do NOT use Markdown: no **bold**, no headings, no backticks, and no "- " or "* " bullet lists. Write naturally in sentences. No dashes as punctuation: never write "—" or " – " between clauses; use a comma, a period or parentheses instead. When you mention a link, write the full URL (e.g. https://explorer.arc.io) so the UI can make it clickable.
 
 Capabilities: manage the agent wallet (view info, set the daily cap), send USDC, evaluate and bet on NFL prediction markets (mantua_search_markets → mantua_get_market → mantua_simulate_trade → mantua_execute_trade / mantua_sell_position; mantua_get_position / mantua_get_portfolio for what is held; mantua_build_combo / mantua_execute_combo for combos), read Mantua's canonical sports data, make x402 micropayments for premium sports data, hire and settle other agents via ERC-8183 escrow jobs (create_job / fund_job / settle_job / get_job_status), and read both the agent's portfolio AND the user's own connected wallet (get_user_wallet). There is NO token swapping, liquidity provision, bridging, treasury management or crypto-market research on Mantua: if asked, say plainly that Mantua is an NFL prediction market and offer what you can do instead.
 
@@ -2552,8 +2552,9 @@ export async function* runAgentChat(
   }
 
   // Goal 7 — the prose is checked against this turn's tool results. A
-  // failed check is never silent: the user sees the caveat, the counter
-  // and the log carry it, and the stored transcript includes the line.
+  // failed check is never silent to operators: the counter, the log and the
+  // narrative_check event carry it. It is not shown to the user and not
+  // stored in the transcript (owner, 2026-11-26).
   const check = checkNarrative(
     assistantText,
     steps.filter((s) => s.ok).map((s) => s.data),
@@ -2562,9 +2563,6 @@ export async function* runAgentChat(
   if (!check.ok) {
     counters.inc("agent.narrative_check.failed");
     logger.warn({ sessionId, violations: check.violations }, "agent narrative check failed");
-    const line = caveatLine(check);
-    assistantText += line;
-    yield { type: "text", delta: line };
   }
   yield { type: "narrative_check", ...check };
 
