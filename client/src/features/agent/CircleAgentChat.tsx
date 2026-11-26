@@ -43,7 +43,7 @@ import {
   analyzePrompt,
   isResearchAssessment,
   paidServicePrompt,
-  paperTradePrompt,
+  paperTradeChips,
   predictionMarketsPrompt,
   researchFurtherPrompt,
   type MatchupBrief,
@@ -689,17 +689,9 @@ function renderResult(step: ToolStep): ReactNode {
     case "mantua_research_further": {
       const dossier = step.data as ResearchDossier;
       if (dossier.status !== "ok") return null;
-      const pt = dossier.brief.decision.paperTrade;
       const prompts = [
         { label: "Re-run the analysis", text: analyzePrompt(dossier.matchup) },
-        ...(pt
-          ? [
-              {
-                label: `Paper trade ${pt.team} ($25)`,
-                text: paperTradePrompt(pt.team, dossier.matchup),
-              },
-            ]
-          : []),
+        ...paperTradeChips(dossier.brief.decision, dossier.matchup),
       ];
       return (
         <ResearchDossierCard
@@ -725,15 +717,12 @@ function renderResult(step: ToolStep): ReactNode {
         const matchup = `${raw.side === "home" ? raw.opponent : raw.team} @ ${
           raw.side === "home" ? raw.team : raw.opponent
         }`;
-        const pt = raw.brief.decision.paperTrade;
         const prompts = [
           // Task 112 — Research further is a workflow: the chip runs it.
           ...(isResearchAssessment(raw.brief.decision.assessment)
             ? [{ label: "Research this further", text: researchFurtherPrompt(matchup) }]
             : []),
-          ...(pt
-            ? [{ label: `Paper trade ${pt.team} ($25)`, text: paperTradePrompt(pt.team, matchup) }]
-            : []),
+          ...paperTradeChips(raw.brief.decision, matchup),
           {
             label: "What would change this read?",
             text: `What would change the read on ${matchup}?`,

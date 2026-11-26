@@ -82,12 +82,26 @@ export interface MatchupBrief {
     assessment: BriefAssessment;
     reason: string;
     nextStep: string;
-    /** The simulated next step, when the assessment is Paper trade. */
+    /** The simulated next step, when the assessment is Paper trade: the side
+     *  the gap points to. The automatic paper loop reads this one. */
     paperTrade: { providerEventId: string; outcomeIndex: 0 | 1; team: string } | null;
+    /** Both sides of a pregame game, the side the gap points to first. The
+     *  user chooses which to paper trade (owner, 2026-11-26); empty once the
+     *  game is live, final or postponed. */
+    paperSides: PaperSide[];
     realTradeAvailable: boolean;
     /** Task 112 — the free and paid reads that would settle the open questions. */
     researchPlan: ResearchStep[];
   };
+}
+
+export interface PaperSide {
+  providerEventId: string;
+  outcomeIndex: 0 | 1;
+  team: string;
+  mantuaBps: number;
+  /** The pool price, else the sportsbook line; null when neither exists. */
+  referenceBps: number | null;
 }
 
 export interface BriefSide {
@@ -438,13 +452,50 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     assessment === "Paper trade"
       ? { providerEventId: i.providerEventId, outcomeIndex: paperSide, team: paperTeam }
       : null;
+  const otherIndex: 0 | 1 = teamIndex === 0 ? 1 : 0;
+  const bothSides: PaperSide[] = [
+    {
+      providerEventId: i.providerEventId,
+      outcomeIndex: teamIndex,
+      team: i.team,
+      mantuaBps: i.probabilityBps,
+      referenceBps: reference,
+    },
+    {
+      providerEventId: i.providerEventId,
+      outcomeIndex: otherIndex,
+      team: i.opponent,
+      mantuaBps: 10_000 - i.probabilityBps,
+      referenceBps: reference === null ? null : 10_000 - reference,
+    },
+  ];
+  const paperSides: PaperSide[] =
+    status !== "pregame"
+      ? []
+      : gapPoints !== null && gapPoints < 0
+        ? [bothSides[1], bothSides[0]]
+        : bothSides;
+  // The gap side is the one Mantua rates above the reference. That is a
+  // statement about the price, not about who wins: say which team is the
+  // favourite when it is the other one.
+  const gapSide = paperSides.find((x) => x.team === paperTeam);
+  const favourite =
+    reference === null || reference === 5_000 ? null : reference > 5_000 ? i.team : i.opponent;
   const nextStep =
     assessment === "Paper trade"
-      ? `Paper trade ${paperTeam} to win — simulated, no USDC${
+      ? `Paper trade either side (simulated, no USDC). The gap points to ${paperTeam}${
+          gapSide && gapSide.referenceBps !== null
+            ? `: Mantua ${pct(gapSide.mantuaBps)} against the reference's ${pct(gapSide.referenceBps)}`
+            : ""
+        }.${
+          favourite !== null && favourite !== paperTeam
+            ? ` ${favourite} is still the favourite to win.`
+            : ""
+        } ${
           i.poolOpen
-            ? "; a real position needs your explicit confirmation on the ticket"
-            : "; no Mantua market is open for a real trade"
-        }.`
+            ? "A real position needs your explicit confirmation on the ticket."
+            : "No Mantua market is open for a real trade."
+        }`
       : assessment === "Audit forecast"
         ? `Audit the model's inputs — ${unresolved[0]?.toLowerCase() ?? "the drivers above"} first — before reading anything into the gap.`
         : assessment === "Research further"
@@ -492,6 +543,7 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
       reason,
       nextStep,
       paperTrade,
+      paperSides,
       realTradeAvailable: i.poolOpen && status === "pregame",
       researchPlan: plan,
     },

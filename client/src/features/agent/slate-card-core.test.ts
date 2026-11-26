@@ -5,6 +5,7 @@ import {
   assessmentTone,
   factorStateLabel,
   gapLabel,
+  paperTradeChips,
   paperTradePrompt,
   pctOf,
   priorityTone,
@@ -38,6 +39,28 @@ describe("slate card helpers (Task 110)", () => {
       paperTradePrompt("Commanders", "Rams @ Commanders"),
       /Do not execute any real trade/,
     );
+    // Either side can be paper traded; an older stored brief has one side.
+    assert.deepEqual(
+      paperTradeChips(
+        {
+          paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" },
+          paperSides: [
+            { outcomeIndex: 1, team: "Eagles" },
+            { outcomeIndex: 0, team: "Cowboys" },
+          ],
+        },
+        "Eagles @ Cowboys",
+      ).map((c) => c.label),
+      ["Paper trade Eagles ($25)", "Paper trade Cowboys ($25)"],
+    );
+    assert.deepEqual(
+      paperTradeChips(
+        { paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Eagles" } },
+        "Eagles @ Cowboys",
+      ).map((c) => c.text),
+      [paperTradePrompt("Eagles", "Eagles @ Cowboys")],
+    );
+    assert.deepEqual(paperTradeChips({ paperTrade: null, paperSides: [] }, "A @ B"), []);
     assert.equal(referenceLabel("book"), "Book");
     assert.equal(factorStateLabel("interpreted"), "model");
   });

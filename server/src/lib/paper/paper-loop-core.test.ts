@@ -32,6 +32,7 @@ const brief = (over: Partial<MatchupBrief["decision"]>, gap = 13.4): MatchupBrie
     reason: "",
     nextStep: "",
     paperTrade: { providerEventId: "401", outcomeIndex: 1, team: "Raiders" },
+    paperSides: [],
     realTradeAvailable: false,
     researchPlan: [],
     ...over,

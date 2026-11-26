@@ -246,6 +246,9 @@ export interface MatchupBrief {
     reason: string;
     nextStep: string;
     paperTrade: { providerEventId: string; outcomeIndex: 0 | 1; team: string } | null;
+    /** Both sides of a pregame game, the gap side first. Absent on briefs
+     *  stored before 2026-11-26. */
+    paperSides?: { outcomeIndex: 0 | 1; team: string }[];
     realTradeAvailable: boolean;
     /** Task 112 — the free and paid reads that would settle the open questions. */
     researchPlan: ResearchStep[];
@@ -293,6 +296,24 @@ export function analyzePrompt(matchup: string): string {
 
 export function paperTradePrompt(team: string, matchup: string, usd = 25): string {
   return `Paper trade $${String(usd)} on ${team} to win (${matchup}) and record your thesis. Do not execute any real trade.`;
+}
+
+/** One chip per side the user may paper trade: both sides when the brief
+ *  lists them, else the single side an older stored brief suggested. */
+export function paperTradeChips(
+  decision: Pick<MatchupBrief["decision"], "paperTrade" | "paperSides">,
+  matchup: string,
+): { label: string; text: string }[] {
+  const sides =
+    decision.paperSides && decision.paperSides.length > 0
+      ? decision.paperSides
+      : decision.paperTrade
+        ? [decision.paperTrade]
+        : [];
+  return sides.map((s) => ({
+    label: `Paper trade ${s.team} ($25)`,
+    text: paperTradePrompt(s.team, matchup),
+  }));
 }
 
 /** "$434k", "$3.1M", "$850", or "—". */
