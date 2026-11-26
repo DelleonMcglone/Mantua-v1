@@ -105,6 +105,47 @@ describe("matchupBrief", () => {
     assert.equal(b.confidence.dataQuality, "complete");
   });
 
+  it("on the market consensus there is no model gap: pass, no paper suggestion, either side still open", () => {
+    const b = matchupBrief(
+      input({ probabilityBps: 7820, bookBps: 7820, evidence: [], consensus: true }),
+    );
+    assert.equal(b.snapshot.gapPoints, null);
+    assert.equal(b.snapshot.mantuaProbability, "78.2% for Seahawks (the market consensus)");
+    assert.match(b.story, /Mantua shows the market consensus, 78\.2% for Seahawks\./);
+    assert.equal(b.decision.assessment, "Pass");
+    assert.equal(
+      b.decision.reason,
+      "Mantua shows the market consensus, so there is no model gap to test.",
+    );
+    assert.match(
+      b.decision.nextStep,
+      /^No model gap to act on\. You can still paper trade either side/,
+    );
+    assert.equal(b.decision.paperTrade, null);
+    assert.deepEqual(
+      b.decision.paperSides.map((x) => x.team),
+      ["Seahawks", "Cardinals"],
+    );
+    assert.equal(b.confidence.forecastCalibration, "not applicable (market consensus)");
+    assert.match(b.whyDisagree.calibrationNote, /no forecast calibration to report/);
+    assert.ok(!b.invalidators.some((x) => /Known model bias/.test(x)));
+    // A pool that differs from the book is not Mantua's gap either.
+    const withPool = matchupBrief(
+      input({
+        probabilityBps: 7820,
+        bookBps: 7820,
+        poolBps: 6000,
+        poolAgeSeconds: 60,
+        poolOpen: true,
+        evidence: [],
+        consensus: true,
+      }),
+    );
+    assert.equal(withPool.snapshot.gapPoints, null);
+    assert.equal(withPool.decision.assessment, "Pass");
+    assert.equal(withPool.decision.paperTrade, null);
+  });
+
   it("the fade side when Mantua is below the market", () => {
     const b = matchupBrief(
       input({

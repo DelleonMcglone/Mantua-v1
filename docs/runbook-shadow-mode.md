@@ -127,6 +127,12 @@ npm run lifecycle -w @mantua/server -- kill actor=<you> reason="<why>"
 - **The alert.** `/api/ops/alerts` turns critical until production is
   restored.
 
+- **By decision, not only in an emergency.** Since D-178 (2026-11-26) the
+  owner may keep the switch on as the standing choice: Mantua shows the
+  market consensus until a model earns promotion. The estimator's scheduled
+  checkpoints and the hourly recorder keep scoring it. User views are not
+  written to the forecast ledger while the switch is on.
+
 ### Restore production
 
 Run this yourself at a terminal (you type the exact statement):

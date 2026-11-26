@@ -1131,6 +1131,35 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     assert.notEqual(Number(analysis["probabilityBps"]), 0);
   });
 
+  void it("on the market consensus the brief has no model gap, the ledger gets no row, and the evaluation checkpoint still reads the estimator", async () => {
+    const killed = { ...db, productionSlot: () => Promise.resolve("market consensus" as const) };
+    const seen: unknown[] = [];
+    const sink = { observe: (out: unknown) => void seen.push(out) };
+    const res = asR(await analyzeMarket(killed, { team: "Falcons" }, NOW, sink));
+    assert.equal(seen.length, 0, "no model forecast was formed, so none is recorded");
+    const brief = asR(res["brief"]);
+    const decision = asR(brief["decision"]);
+    assert.equal(asR(brief["snapshot"])["gapPoints"], null);
+    assert.match(String(asR(brief["snapshot"])["mantuaProbability"]), /\(the market consensus\)$/);
+    assert.equal(decision["paperTrade"], null);
+    assert.notEqual(decision["assessment"], "Paper trade");
+    assert.equal(
+      asR(brief["confidence"])["forecastCalibration"],
+      "not applicable (market consensus)",
+    );
+    // While the estimator is production the same call is recorded.
+    await analyzeMarket(db, { team: "Falcons" }, NOW, sink);
+    assert.equal(seen.length, 1);
+    // The scheduled checkpoint scores the estimator whatever the slot serves.
+    const evaluated = asR(
+      await analyzeMarket(killed, { team: "Falcons" }, NOW, undefined, {
+        evaluateEstimator: true,
+      }),
+    );
+    assert.equal(asR(evaluated["production"])["source"], "model");
+    assert.ok(asArr(asR(evaluated["analysis"])["evidence"]).length > 0);
+  });
+
   void it("a shadow candidate registered as production is never served: market consensus instead", async () => {
     const shadow = {
       ...db,
