@@ -25,7 +25,7 @@ import {
   PrivacyPage,
   ProfilePage,
   TermsPage,
-  WaitlistPage,
+  LandingPage,
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
@@ -56,13 +56,8 @@ import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
 import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
 import { FLOW_PATH, isFlowPath } from "./features/flow/flow-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
-import {
-  WAITLIST_PATH,
-  isLoginPath,
-  isWaitlistPath,
-  waitlistGate,
-} from "./features/waitlist/waitlist-core.ts";
-import { WAITLIST_FRONT_DOOR } from "./features/waitlist/waitlist-flag.ts";
+import { betaGate, isLoginPath, isWaitlistPath } from "./features/landing/landing-core.ts";
+import { useBetaAccess } from "./features/landing/use-beta-access.ts";
 import { PublicPagePanel } from "./features/reputation/PublicPagePanel.tsx";
 import { SupportPanel } from "./features/support/SupportPanel.tsx";
 import { PanelLoading } from "./components/shell/PanelLoading.tsx";
@@ -78,8 +73,6 @@ import { Board } from "./features/markets/Board.tsx";
 type Route =
   | { kind: "legal"; doc: LegalDoc }
   | { kind: "docs" }
-  /** The pre-launch landing page at `/waitlist` (public, no login). */
-  | { kind: "waitlist" }
   | { kind: "home" }
   | {
       kind: "market";
@@ -154,7 +147,6 @@ function sanitizeRouteForStorage(route: Route): Route | null {
     route.kind === "legal" ||
     route.kind === "docs" ||
     route.kind === "agent-public" ||
-    route.kind === "waitlist" ||
     route.kind === "calibration" ||
     route.kind === "trade-preview"
   )
@@ -198,7 +190,8 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => {
     const handle = agentHandleFromPath(window.location.pathname);
     if (handle) return { kind: "agent-public", handle };
-    if (isWaitlistPath(window.location.pathname)) return { kind: "waitlist" };
+    // The old landing URL opens home (behind the private-beta gate).
+    if (isWaitlistPath(window.location.pathname)) return { kind: "home" };
     if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
     if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
     if (isEventsPath(window.location.pathname)) return { kind: "events" };
@@ -213,10 +206,10 @@ export default function App() {
       window.history.replaceState(null, "", clean);
     }
   }, []);
-  // Pre-launch front door: `/login` is the way past the waitlist. The
-  // request is remembered for the session so a redirect after the Privy
-  // round-trip does not bounce the user back to the landing page.
-  const [loginRequested] = useState(() => isLoginPath(window.location.pathname));
+  // Private-beta front door (owner, 2026-11-26): every in-app route shows
+  // the landing page until this browser has entered the access code.
+  const beta = useBetaAccess();
+  // `/login` opens the login modal — after the access code, when needed.
   const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
   // Any surface can request the login modal without prop-drilling —
@@ -266,23 +259,20 @@ export default function App() {
     const wanted =
       route.kind === "agent-public"
         ? agentPagePath(route.handle)
-        : route.kind === "waitlist"
-          ? WAITLIST_PATH
-          : route.kind === "calibration"
-            ? CALIBRATION_PATH
-            : route.kind === "trade-preview"
-              ? TRADE_PREVIEW_PATH
-              : route.kind === "events"
-                ? EVENTS_PATH
-                : route.kind === "assistant"
-                  ? ASSISTANT_PATH
-                  : route.kind === "flow"
-                    ? FLOW_PATH
-                    : "/";
+        : route.kind === "calibration"
+          ? CALIBRATION_PATH
+          : route.kind === "trade-preview"
+            ? TRADE_PREVIEW_PATH
+            : route.kind === "events"
+              ? EVENTS_PATH
+              : route.kind === "assistant"
+                ? ASSISTANT_PATH
+                : route.kind === "flow"
+                  ? FLOW_PATH
+                  : "/";
     if (
       window.location.pathname !== wanted &&
       (route.kind === "agent-public" ||
-        route.kind === "waitlist" ||
         route.kind === "calibration" ||
         route.kind === "trade-preview" ||
         route.kind === "events" ||
@@ -458,29 +448,24 @@ export default function App() {
     );
   }
 
-  // The waitlist landing page is public and standalone: the home header
-  // (no help / login / sign-up), the hero, the email field, the footer.
-  // With the front door on, it is also what a logged-out visitor gets for
-  // any in-app route — the route itself is kept, so logging in through
-  // `/login` lands them where they were headed.
-  if (
-    route.kind === "waitlist" ||
-    waitlistGate({
-      frontDoor: WAITLIST_FRONT_DOOR,
-      authenticated,
-      loginRequested,
-      routeKind: route.kind,
-    })
-  ) {
+  // The private-beta front door. Everything below — home, markets, the
+  // agent, the profile, the login modal — waits for the access code; the
+  // route itself is kept, so a deep link opens where it was headed once
+  // the code is in. The pages above (operator pages, an agent's public
+  // record, calibration) and docs / legal are never held.
+  const gate = betaGate({ access: beta.access, authenticated, routeKind: route.kind });
+  if (gate === "checking") {
+    return (
+      <main className="min-h-screen bg-bg text-text flex items-center justify-center">
+        <p className="text-sm text-text-dim">Loading…</p>
+      </main>
+    );
+  }
+  if (gate === "landing") {
     return (
       <Suspense fallback={null}>
-        <WaitlistPage
-          onLogoClick={() => {
-            setRoute({ kind: "waitlist" });
-          }}
-          onNavigate={(destination) => {
-            setRoute(navDestinationToRoute(destination));
-          }}
+        <LandingPage
+          onSubmitCode={beta.submit}
           onOpenDocs={() => {
             setRoute({ kind: "docs" });
           }}

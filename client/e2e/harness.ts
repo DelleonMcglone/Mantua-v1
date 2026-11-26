@@ -23,6 +23,9 @@ export interface MockOptions {
   termsAccepted?: boolean;
   /** The Chiefs game is in progress: live score, plays, in-game prices. */
   liveGame?: boolean;
+  /** This browser has NOT entered the private-beta access code (the
+   *  landing page's gate). Off by default: every other spec starts in. */
+  noBetaAccess?: boolean;
 }
 
 interface TradeBody {
@@ -51,6 +54,7 @@ export async function mockApi(
     json(route, { error: "e2e: not mocked", code: "NOT_MOCKED" }, 404),
   );
   await page.route("**/api/status", (route) => json(route, status(opts.paused)));
+  await page.route("**/api/beta-access", (route) => json(route, { granted: !opts.noBetaAccess }));
   await page.route("**/api/stream/live**", (route) => route.abort());
   await page.route("**/api/sports/slate**", (route) => json(route, slate(opts.liveGame)));
   await page.route("**/api/markets/discover**", (route) => json(route, discover()));
