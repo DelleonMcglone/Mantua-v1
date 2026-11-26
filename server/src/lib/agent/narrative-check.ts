@@ -3,8 +3,8 @@
  * the evidence. After a turn's prose is complete, this check reads every
  * figure and calendar claim in it against the tool results of that same
  * turn and reports what it could not match. Pure; the generators decide
- * what to do with the result (today: a visible caveat line, a counter and
- * a log line — never a silent pass).
+ * what to do with the result (today: a counter, a log line and the
+ * narrative_check stream event for operators; nothing shown to the user).
  *
  * Three kinds of violation:
  *   unsupported_figure — a percentage or bps figure no tool result on this
@@ -174,16 +174,4 @@ export function checkNarrative(
   }
 
   return { ok: violations.length === 0, figuresChecked, violations };
-}
-
-/** The one visible line appended to a turn that failed the check. */
-export function caveatLine(check: NarrativeCheck): string {
-  const items = check.violations.map((v) =>
-    v.kind === "unsupported_figure"
-      ? `${v.excerpt} (not in this turn's data)`
-      : v.kind === "edge_claim"
-        ? `"${v.excerpt}" (no qualified edge on this turn)`
-        : `${v.excerpt} (after kickoff)`,
-  );
-  return `\n\n_Checked against this turn's data: ${String(items.length)} claim${items.length === 1 ? "" : "s"} could not be verified — ${items.join("; ")}._`;
 }

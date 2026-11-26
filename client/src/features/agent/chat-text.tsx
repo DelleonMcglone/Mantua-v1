@@ -3,6 +3,7 @@ import { ARC_CHAIN_ID, getExplorerAddressUrl } from "@/lib/chains.ts";
 import { ExternalLink } from "lucide-react";
 import { shortAddr } from "./agent-gate.tsx";
 import { CopyButton } from "./agent-primitives.tsx";
+import { plainProse } from "./plain-prose.ts";
 
 /**
  * Shared chat-text primitives used by both the wallet agent
@@ -44,11 +45,13 @@ export function AddressInline({ addr }: { addr: string }) {
 
 /**
  * Render assistant text as plain prose with clickable links and copyable
- * addresses. The model is told to avoid Markdown, but we defensively unwrap any
+ * addresses. The text first goes through plainProse (no check note, no clause
+ * dashes). The model is told to avoid Markdown, but we defensively unwrap any
  * stray **bold** (showing the inner text, no asterisks), turn full URLs into
  * links, and turn 0x addresses into copy + explorer chips.
  */
-export function RichText({ text }: { text: string }) {
+export function RichText({ text: raw }: { text: string }) {
+  const text = plainProse(raw);
   const nodes: ReactNode[] = [];
   const re = /\*\*(.+?)\*\*|(https?:\/\/[^\s<>()]+)|(0x[a-fA-F0-9]{40})/g;
   let last = 0;
