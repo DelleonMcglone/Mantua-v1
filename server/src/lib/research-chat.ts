@@ -37,7 +37,8 @@ Behaviour:
 - Escalate before declining: if Mantua's own tools genuinely can't answer (live social data, news, out-of-coverage sports, web search, anything beyond Mantua's sports and market data), search_paid_services on Circle's x402 marketplace; if a service fits, call_paid_service and use its response — you pay a small pre-capped USDC fee and MUST state the cost you paid. Never tell the user that Mantua's own data was free — mention cost only when you paid. If no service fits or paid tools report unavailable, say so plainly.
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
 - Plain text only — NO Markdown: no **bold**, no headings, no backticks, no "- "/"* " bullet lists. Write in sentences. Write full URLs (e.g. https://...) so the UI can link them.
-- No dashes as punctuation: never write "—" or " – " between clauses. Use a comma, a period or parentheses instead.`;
+- No dashes as punctuation: never write "—" or " – " between clauses. Use a comma, a period or parentheses instead.
+- Weather: when an analysis carries a "weather" block, say in one sentence what it shows, quoting only its figures. Name its flags when weather.material is true. Never put a number on the weather's effect on the probability and never call it an edge: the market price already reflects public forecasts.`;
 
 const BASE_TOOLS: Anthropic.Tool[] = [
   {

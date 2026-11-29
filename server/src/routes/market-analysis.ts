@@ -6,6 +6,7 @@
  * is public, cached per side for a minute, and labelled by the client as an
  * agent estimate, never as a market price (T-021).
  */
+import { readProductionWeather } from "../lib/weather/game-weather.ts";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { db } from "../db/client.ts";
@@ -52,6 +53,7 @@ export function createMarketAnalysisRouter(overrides: Partial<MarketAnalysisDeps
               },
               { insert: coalescedInsert() },
             ),
+            { weather: readProductionWeather },
           ) as Promise<AnalysisResult>,
       ),
     ...overrides,

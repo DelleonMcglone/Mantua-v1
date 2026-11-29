@@ -29,6 +29,7 @@
  * are deliberately absent from agent-chat's MUTATING_TOOL_ACTIONS map).
  */
 
+import type { GameWeather, WeatherGame } from "../weather/game-weather.ts";
 import { serve } from "../lifecycle/serving.ts";
 import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.ts";
 import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
@@ -127,6 +128,10 @@ export interface EventRow {
   homeWinProbabilityBps?: number | null;
   /** Task 084 — preseason | regular | postseason | null (feed did not say). */
   seasonType?: string | null;
+  /** The feed's venue (weather reader); null or absent on older rows. */
+  venueName?: string | null;
+  venueIndoor?: boolean | null;
+  neutralSite?: boolean | null;
 }
 
 export interface MarketRow {
@@ -240,6 +245,9 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     awayScore: events.awayScore,
     homeWinProbabilityBps: events.homeWinProbabilityBps,
     seasonType: events.seasonType,
+    venueName: events.venueName,
+    venueIndoor: events.venueIndoor,
+    neutralSite: events.neutralSite,
   };
   const injuryCols = {
     id: injuries.id,
@@ -2013,6 +2021,9 @@ export interface AnalyzeDeps {
    *  estimator itself, whatever the slot serves. Never set on a path whose
    *  output a user or the chat model reads. */
   evaluateEstimator?: boolean;
+  /** The forecast for the game's hours (owner, 2026-11-29). Context for the
+   *  brief and the analyst, never an input to the probability. */
+  weather?: (game: WeatherGame, now: Date) => Promise<GameWeather | null>;
 }
 
 export async function analyzeMarket(
@@ -2192,6 +2203,24 @@ async function analyzeMarketInner(
       )
     : null;
   const leagueSlug = leagueSlugOf(catalog, event.leagueId) ?? "nfl";
+  // Started before the venue read so the two run side by side; a failed
+  // read is "not available", never a failed analysis.
+  const weatherRead: Promise<GameWeather | null> = deps.weather
+    ? deps
+        .weather(
+          {
+            league: leagueSlug,
+            homeTeamKey: event.homeTeamKey,
+            startsAt: event.startsAt,
+            status: event.status,
+            venueName: event.venueName ?? null,
+            venueIndoor: event.venueIndoor ?? null,
+            neutralSite: event.neutralSite ?? null,
+          },
+          now,
+        )
+        .catch(() => null)
+    : Promise.resolve(null);
   let venueMatches: VenueMatches | null = null;
   if (deps.venues) {
     try {
@@ -2204,7 +2233,9 @@ async function analyzeMarketInner(
       };
     }
   }
+  const weather = await weatherRead;
   const brief = matchupBrief({
+    weather: weather ? { text: weather.text, status: weather.status } : null,
     providerEventId: event.providerEventId,
     team: team.name,
     opponent: opponent.name,
@@ -2247,6 +2278,7 @@ async function analyzeMarketInner(
     timing,
     edge,
     brief,
+    ...(weather ? { weather } : {}),
     // Task 081 §3 — the four named probabilities, labelled, home perspective.
     // Calibrated stays null until an out-of-sample result enables it (Phase 2).
     probabilities: {
