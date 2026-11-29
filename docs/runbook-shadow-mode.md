@@ -147,6 +147,25 @@ Run this yourself at a terminal (you type the exact statement):
 npm run lifecycle -w @mantua/server -- restore actor=<you> reason="<why>"
 ```
 
+**The restore rule (D-179, owner 2026-11-29).** The command first checks
+the model it would put back, on that model's own scored record at both
+decision times, and refuses (writing nothing) unless all three hold:
+
+1. at least 30 scored games the market made an 80%+ favourite;
+2. no bias on those favourites: the interval of forecast − outcome
+   includes 0, so they are rated neither too low nor too high;
+3. log loss not worse than the sportsbook consensus at the same decision
+   time (difference at most +0.002).
+
+To see the evidence without changing anything:
+
+```bash
+npm run lifecycle -w @mantua/server -- restore-check
+```
+
+Like every lifecycle command, both read the database your `.env` points
+to. Changing the rule is an owner decision, recorded like D-179.
+
 ## Automatic demotion
 
 The weekly report checks the production model's last 200 scored games at
