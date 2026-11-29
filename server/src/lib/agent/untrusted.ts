@@ -52,6 +52,8 @@ export const EXTERNAL_DATA_TOOLS: ReadonlySet<string> = new Set([
   // text; the research dossier carries them and the marketplace listings.
   "mantua_prediction_market_prices",
   "mantua_research_further",
+  // Social posts are text written by anyone on X or Reddit.
+  "mantua_social_posts",
 ]);
 
 export const MAX_STRING_CHARS = 1_500;

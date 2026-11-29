@@ -293,6 +293,15 @@ const schema = z.object({
     .string()
     .regex(/^0x[a-fA-F0-9]{64}$/)
     .optional(),
+  /** Social posts in the analysis (owner, 2026-11-29). The X API bearer
+   *  token (pay per use; the owner buys the credits). Unset = X not read. */
+  X_API_BEARER_TOKEN: z.string().min(20).optional(),
+  /** Reddit Data API app credentials and the User-Agent Reddit asks for
+   *  (`web:<app id>:<version> (by /u/<username>)`). All three or none; needs
+   *  Reddit's approval for commercial use first. Unset = Reddit not read. */
+  REDDIT_CLIENT_ID: z.string().min(5).optional(),
+  REDDIT_CLIENT_SECRET: z.string().min(10).optional(),
+  REDDIT_USER_AGENT: z.string().min(10).optional(),
   /** Per-call hard ceiling in USDC. */
   X402_MAX_CALL_USD: z.coerce.number().positive().default(0.1),
   /** Daily x402 spend ceiling in USDC (summed from the audit log). */
