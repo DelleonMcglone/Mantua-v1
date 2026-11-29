@@ -19,7 +19,7 @@ import { expectedValue } from "./expected-value.ts";
 
 const r4 = (x: number): number => Math.round(x * 10_000) / 10_000;
 /** What a fill at the stored book is charged per contract: fees and other costs. The delay is a forecast, not a charge. */
-const charged = (c: Costs | null): number =>
+export const charged = (c: Costs | null): number =>
   c
     ? c.components
         .filter((x) => x.name === "fees" || x.name === "other")

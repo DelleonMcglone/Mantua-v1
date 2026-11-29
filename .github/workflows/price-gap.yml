@@ -1,0 +1,63 @@
+name: price-gap
+
+# The pre-registered price-gap test against production, read-only
+# (default_transaction_read_only on the connection, as gate-audit and
+# ev-backtest do). Plan: docs/benchmarks/price-gap-2026-11-29/pre-registration.md.
+# Uploads price-gap.json and price-gap.md (counts and aggregates) and
+# price-gap-detail.json (every side with its prices: operator-only, D-139
+# condition 2, never committed). Every run is interim unless a reading is
+# asked for by name, and the plan allows two readings in all.
+# Requires the repo secret DATABASE_URL (owner).
+on:
+  workflow_dispatch:
+    inputs:
+      reading:
+        description: "Leave empty for an interim run. 'first' or 'final' reads the verdict (once each, see the plan)."
+        required: false
+        default: ""
+  # A dispatch needs the file on the default branch; a change to the file
+  # also runs it, so the first result can come from the branch that adds it.
+  push:
+    paths:
+      - .github/workflows/price-gap.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRIVY_APP_ID: not-used-by-price-gap
+      PRIVY_APP_SECRET: not-used-by-price-gap
+      # expected_value reads a week of stored books in one query; the API's 15 s limit is for request handlers.
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          node -e 'const u=new URL(process.env.RAW_URL);console.log("Reading from: "+u.hostname+u.pathname)'
+      - name: Price-gap test (read-only)
+        env:
+          READING: ${{ inputs.reading }}
+        run: npm run edge:price-gap -w @mantua/server -- out=../price-gap ${READING:+reading=$READING}
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: price-gap-${{ github.run_id }}
+          path: price-gap
+          retention-days: 365
