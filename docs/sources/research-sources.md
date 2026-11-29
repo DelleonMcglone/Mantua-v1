@@ -19,6 +19,39 @@ Not approved: the X API, NFL.com and team sites, Sportradar Editorial,
 news aggregators. Adding a source is an owner decision and a new list
 version.
 
+## Social posts (owner decision 2026-11-29)
+
+The owner asked for X and Reddit to be searched up to two hours before
+each game, with the highest-rated posts quoted in the analysis and linked
+to the original. This reverses, for this one use, the 2026-11-23 decision
+not to approve the X API. The research agents still do not read either
+service: their list above stays at version 1, and posts are never a
+finding or an input to a probability.
+
+| Source                        | What is read                                                                         | Cost and access                                                                                                                                                            | Terms followed                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| X API v2, recent search       | Posts naming both teams, 25+ likes, no reposts or replies; one page of 10 per search | Pay per use: $0.005 per post returned and $0.010 per author, so at most about $0.15 a search. The owner buys credits and sets a spending limit in the X developer console. | Text unmodified; author name and handle shown and linked; the time and "View on X" link to the post; nothing stored; no model training on the content. |
+| Reddit Data API, r/nfl search | The week's top posts naming both teams (title, author, score, link)                  | **Needs Reddit's written approval for commercial use before any read**, then an app's client id and secret. Reddit publishes no price.                                     | Title unmodified; username cited; the post linked and marked as from Reddit; nothing stored, so a deleted post disappears with the next read.          |
+
+- **Window.** Scheduled NFL games only. Posts published in the 72 hours
+  up to two hours before kickoff; inside the last two hours the same
+  cutoff holds, and nothing is read once the game starts.
+- **"Highest rated".** Likes on X, score on Reddit; the top three per
+  source are kept.
+- **Cost control.** One search per source per game per 30 minutes
+  (cached in the process). X bills a post once per day however often it
+  is returned. The X console's spending limit is the hard cap.
+- **Safety.** Post text is written by anyone. It reaches the chat model
+  only through the untrusted-data boundary (`agent/untrusted.ts`), which
+  flags instruction-like text, and the card links only to `x.com` and
+  `www.reddit.com`.
+- **Off until connected.** Without `X_API_BEARER_TOKEN`, or the three
+  `REDDIT_*` settings, a source is "not connected"; with neither, the chat
+  is not offered the tool. Setting them is the owner's step.
+- **Not shown.** X's display rules also ask for the author's avatar and
+  X's logo; the card shows the name, handle and an "𝕏" mark but no avatar.
+  X's rules strongly prefer its own embed; that is the fallback if X asks.
+
 The local Sportradar trial key returned "Authentication Error" on
 2026-11-23, so the Sportradar fixtures are built to the documented
 payload shape rather than recorded; the owner's production key (or a

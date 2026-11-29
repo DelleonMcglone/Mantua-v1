@@ -38,6 +38,8 @@ import { AGENT_INPUT_EVENT, readAgentInput, sourceOf } from "@/features/voice/sp
 import { SlateCard } from "./SlateCard.tsx";
 import { MatchupBriefCard } from "./MatchupBriefCard.tsx";
 import { PredictionMarketCard } from "./PredictionMarketCard.tsx";
+import { SocialPostsCard } from "./SocialPostsCard.tsx";
+import type { SocialPostsResult } from "./social-posts-core.ts";
 import { ResearchDossierCard } from "./ResearchDossierCard.tsx";
 import {
   analyzePrompt,
@@ -159,6 +161,7 @@ const SUGGESTIONS: { label: string; message: string }[] = [
 const TOOL_VERB: Record<string, string> = {
   mantua_slate_intelligence: "Reading the slate",
   mantua_prediction_market_prices: "Reading Polymarket and Kalshi",
+  mantua_social_posts: "Reading X and Reddit",
   mantua_research_further: "Researching further",
   get_portfolio: "Reading portfolio",
   manage_wallet: "Checking wallet",
@@ -452,6 +455,7 @@ const CARD_TOOLS: ReadonlySet<string> = new Set([
   "mantua_analyze_market",
   "mantua_prediction_market_prices",
   "mantua_research_further",
+  "mantua_social_posts",
 ]);
 
 function StepCard({ step }: { step: ToolStep }) {
@@ -686,6 +690,8 @@ function renderResult(step: ToolStep): ReactNode {
       ];
       return <PredictionMarketCard result={result} chips={<ActionChips prompts={prompts} />} />;
     }
+    case "mantua_social_posts":
+      return <SocialPostsCard result={step.data as SocialPostsResult} />;
     case "mantua_research_further": {
       const dossier = step.data as ResearchDossier;
       if (dossier.status !== "ok") return null;
