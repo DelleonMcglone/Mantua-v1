@@ -3398,12 +3398,12 @@ record the market's number as the estimator's.
 
 ## D-179 — The estimator is restored only if it rates heavy favourites correctly and scores no worse than the sportsbook (owner, 2026-11-29)
 
-**Status: ✅ ACCEPTED (the rule). The three thresholds below are the
-agent's proposal and take effect with this change; the owner may change
-them by a recorded decision.** Owner, 2026-11-29: "ONLY restore the
-estimator if it balances the ratings, before it rated heavy favorites too
-low and scored worse than the sportsbook and that was making the model
-wrong for the probability."
+**Status: ✅ ACCEPTED, the rule and its three thresholds.** Owner,
+2026-11-29: "ONLY restore the estimator if it balances the ratings, before
+it rated heavy favorites too low and scored worse than the sportsbook and
+that was making the model wrong for the probability." The thresholds below
+were proposed by the agent; the owner signed them off the same day: "Yes,
+accept the restore rule numbers". Changing them is a new recorded decision.
 
 **Context.** Since D-178 the slot's kill switch is on and Mantua shows the
 market consensus. `restore` lifts the switch and puts the previous
