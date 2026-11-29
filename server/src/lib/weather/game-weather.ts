@@ -72,19 +72,22 @@ const NOTE =
 /**
  * @param periods hourly forecast periods
  * @param kickoffMs the game's start
- * @returns the forecast over the game's hours, or null when no period covers kickoff
+ * @param fromMs where the window opens: kickoff, or now once the game is under way
+ *   (the service's hourly forecast starts at the current hour)
+ * @returns the forecast over the game's remaining hours, or null when no period covers its start
  */
 export function gameForecast(
   periods: readonly HourlyPeriod[],
   kickoffMs: number,
+  fromMs: number = kickoffMs,
 ): WeatherForecast | null {
   const endMs = kickoffMs + GAME_HOURS * 3_600_000;
   const during = periods
-    .filter((p) => p.endMs > kickoffMs && p.startMs < endMs)
+    .filter((p) => p.endMs > fromMs && p.startMs < endMs)
     .sort((a, b) => a.startMs - b.startMs);
   if (during.length === 0) return null;
   const first = during[0];
-  if (first.startMs > kickoffMs) return null;
+  if (first.startMs > fromMs) return null;
   const windiest = during.reduce((a, b) => (b.windMph > a.windMph ? b : a));
   const chances = during.map((p) => p.precipitationPct).filter((v): v is number => v !== null);
   return {
@@ -111,7 +114,7 @@ export function weatherFlags(f: WeatherForecast): string[] {
   return flags;
 }
 
-function forecastText(f: WeatherForecast, flags: readonly string[]): string {
+function forecastText(f: WeatherForecast, flags: readonly string[], underWay: boolean): string {
   const wind =
     f.windMph === 0
       ? "calm"
@@ -120,7 +123,8 @@ function forecastText(f: WeatherForecast, flags: readonly string[]): string {
     f.precipitationPct === null ? "" : `, ${String(f.precipitationPct)}% chance of precipitation`;
   const words = f.summary === "" ? "" : `${f.summary}, `;
   const call = flags.length === 0 ? "Nothing unusual" : `Worth noting: ${flags.join(", ")}`;
-  return `${words}${String(f.temperatureF)}°F at kickoff, ${wind}${wet}. ${call}.`;
+  const when = underWay ? "now" : "at kickoff";
+  return `${words}${String(f.temperatureF)}°F ${when}, ${wind}${wet}. ${call}.`;
 }
 
 const none = (text: string, roof: Roof | null, venue: string | null): GameWeather => ({
@@ -184,7 +188,9 @@ export async function gameWeather(
   if (!stadium) return none("No stadium on file for the home team.", null, venue);
   if (stadium.roof === "fixed")
     return indoors("Indoors (fixed roof): weather is not a factor.", "fixed", venue);
-  const hoursOut = (game.startsAt.getTime() - now.getTime()) / 3_600_000;
+  const kickoffMs = game.startsAt.getTime();
+  const underWay = now.getTime() > kickoffMs;
+  const hoursOut = (kickoffMs - now.getTime()) / 3_600_000;
   if (hoursOut > HORIZON_HOURS)
     return none(
       "No forecast yet: the hourly forecast opens about six days before kickoff.",
@@ -194,7 +200,7 @@ export async function gameWeather(
   let forecast: WeatherForecast | null;
   try {
     const url = await deps.hourlyUrl(stadium.place.lat, stadium.place.lon);
-    forecast = gameForecast(await deps.hourly(url), game.startsAt.getTime());
+    forecast = gameForecast(await deps.hourly(url), kickoffMs, Math.max(kickoffMs, now.getTime()));
   } catch {
     return none(
       "The weather service did not answer; no forecast for this read.",
@@ -202,7 +208,14 @@ export async function gameWeather(
       venue,
     );
   }
-  if (!forecast) return none("The forecast does not cover this kickoff.", stadium.roof, venue);
+  if (!forecast)
+    return none(
+      underWay
+        ? "The forecast no longer covers this game's remaining time."
+        : "The forecast does not cover this kickoff.",
+      stadium.roof,
+      venue,
+    );
   const flags = weatherFlags(forecast);
   const lead =
     stadium.roof === "retractable"
@@ -212,7 +225,7 @@ export async function gameWeather(
     status: "forecast",
     roof: stadium.roof,
     venue,
-    text: `${lead}${forecastText(forecast, flags)}`,
+    text: `${lead}${forecastText(forecast, flags, underWay)}`,
     forecast,
     flags,
     // A roof that can close takes the weather out of the game.
