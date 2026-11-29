@@ -229,6 +229,32 @@ test("no forecast, said plainly: neutral site, too early, the service down, kick
   assert.equal(gap.text, "The forecast does not cover this kickoff.");
 });
 
+test("a game under way reads the hours that are left, from now", async () => {
+  const now = new Date(KICK + 1.5 * HOUR);
+  // The service's hourly forecast starts at the current hour: nothing covers kickoff.
+  const periods = [
+    hour(1, { temperatureF: 30, windMph: 22 }),
+    hour(2),
+    hour(3),
+    hour(4, { windMph: 60 }),
+  ];
+  const live = await read(game({ status: "in_progress" }), now, deps(periods));
+  assert.equal(live.status, "forecast");
+  assert.equal(live.forecast?.windMph, 22, "hours after the game are not read");
+  assert.match(live.text, /30°F now, /);
+  const over = await read(
+    game({ status: "in_progress" }),
+    new Date(KICK + 5 * HOUR),
+    deps(periods),
+  );
+  assert.equal(over.text, "The forecast no longer covers this game's remaining time.");
+  assert.deepEqual(
+    gameForecast(periods, KICK),
+    null,
+    "before kickoff the window still opens at kickoff",
+  );
+});
+
 test("nothing for a finished game or another league", async () => {
   assert.equal(await gameWeather(game({ status: "final" }), NOW, deps([hour(0)])), null);
   assert.equal(await gameWeather(game({ league: "nba" }), NOW, deps([hour(0)])), null);
