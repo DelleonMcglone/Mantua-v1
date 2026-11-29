@@ -138,6 +138,7 @@ export function MatchupBriefCard({
           {factor("Team strength", brief.keyFactors.teamStrength)}
           {factor("Injuries", brief.keyFactors.injuries)}
           {factor("Venue and schedule", brief.keyFactors.venueSchedule)}
+          {brief.keyFactors.weather ? factor("Weather", brief.keyFactors.weather) : null}
           {factor("Market movement", brief.keyFactors.marketMovement)}
         </ul>
       </details>

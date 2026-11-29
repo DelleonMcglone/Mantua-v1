@@ -1131,6 +1131,43 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     assert.notEqual(Number(analysis["probabilityBps"]), 0);
   });
 
+  void it("the weather read rides with the analysis and the brief, and a failed read fails nothing", async () => {
+    const seen: unknown[] = [];
+    const block = {
+      status: "forecast" as const,
+      roof: "outdoor" as const,
+      venue: null,
+      text: "Outdoors. Snow, 28°F at kickoff.",
+      forecast: null,
+      flags: ["snow likely"],
+      material: true,
+      source: "US National Weather Service",
+      note: "Context only.",
+    };
+    const res = asR(
+      await analyzeMarket(db, { team: "Falcons" }, NOW, undefined, {
+        weather: (game) => {
+          seen.push(game);
+          return Promise.resolve(block);
+        },
+      }),
+    );
+    assert.deepEqual(res["weather"], block);
+    assert.equal(asR(seen[0])["league"], "nfl");
+    assert.deepEqual(asR(asR(asR(res["brief"])["keyFactors"])["weather"]), {
+      text: block.text,
+      state: "confirmed",
+    });
+    const failed = asR(
+      await analyzeMarket(db, { team: "Falcons" }, NOW, undefined, {
+        weather: () => Promise.reject(new Error("down")),
+      }),
+    );
+    assert.equal(failed["status"], "ok");
+    assert.equal("weather" in failed, false);
+    assert.equal("weather" in asR(await analyzeMarket(db, { team: "Falcons" }, NOW)), false);
+  });
+
   void it("on the market consensus the brief has no model gap, the ledger gets no row, and the evaluation checkpoint still reads the estimator", async () => {
     const killed = { ...db, productionSlot: () => Promise.resolve("market consensus" as const) };
     const seen: unknown[] = [];

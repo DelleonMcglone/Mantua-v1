@@ -313,4 +313,22 @@ describe("prediction markets in the snapshot and the research plan (Task 112)", 
       "a plan exists even when nothing is flagged",
     );
   });
+
+  void it("the weather read is a key factor: confirmed when read, unverified when not", () => {
+    const read = matchupBrief(
+      input({ weather: { text: "Outdoors. Snow, 28°F at kickoff.", status: "forecast" } }),
+    );
+    assert.deepEqual(read.keyFactors.weather, {
+      text: "Outdoors. Snow, 28°F at kickoff.",
+      state: "confirmed",
+    });
+    const none = matchupBrief(
+      input({ weather: { text: "The weather service did not answer.", status: "not_available" } }),
+    );
+    assert.equal(none.keyFactors.weather.state, "unverified");
+    assert.deepEqual(matchupBrief(input({})).keyFactors.weather, {
+      text: "Weather was not read for this view.",
+      state: "unverified",
+    });
+  });
 });

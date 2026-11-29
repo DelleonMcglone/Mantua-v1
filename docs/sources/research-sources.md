@@ -19,6 +19,35 @@ Not approved: the X API, NFL.com and team sites, Sportradar Editorial,
 news aggregators. Adding a source is an owner decision and a new list
 version.
 
+## Game weather (owner decision 2026-11-29)
+
+The owner asked for the weather to be factored into every analysis. One
+source was added for it, read by its own reader
+(`server/src/lib/weather/`), not by the research agents, whose list above
+stays at version 1.
+
+| Source                                         | Tier     | Feeds read                                                        | Terms followed                                                                                                                                                                       |
+| ---------------------------------------------- | -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| US National Weather Service, `api.weather.gov` | official | `/points/{lat},{lon}` and the grid's hourly forecast it points to | Public-domain data, free for any purpose, no key. Every request names the client in its User-Agent, as the service asks. Mantua does not present it as its own or imply endorsement. |
+
+- **What is shown:** the forecast for the home stadium from kickoff to
+  three and a half hours later (temperature at kickoff, the strongest
+  sustained wind, the highest chance of precipitation), or that the
+  stadium has a fixed roof. A retractable roof shows the forecast with
+  the note that the home team decides on game day.
+- **What is not covered:** games outside the United States and other
+  neutral sites (the service answers only for US points), and kickoffs
+  more than about six days away (the hourly forecast's reach). The
+  analysis says so instead of guessing. Wind gusts are not in the hourly
+  forecast and are not shown.
+- **It is context, not a model input.** The probability Mantua shows is
+  the market consensus (D-178), which already reflects public forecasts.
+  The labels ("strong wind", "rain likely", "very cold") are fixed
+  thresholds. Whether weather adds anything beyond the closing line is a
+  separate, offline test.
+- **Where the venue comes from:** the ESPN scoreboard's `venue` and
+  `neutralSite` fields, kept on each event (migration 0058).
+
 The local Sportradar trial key returned "Authentication Error" on
 2026-11-23, so the Sportradar fixtures are built to the documented
 payload shape rather than recorded; the owner's production key (or a

@@ -300,6 +300,7 @@ export async function researchFurther(
   const readVenues = deps.readVenues ?? readProductionVenues;
   const analysis = await analyzeMarket(dbx, input, now, deps.sink, {
     venues: deps.venues ?? ((league) => readVenues(league)),
+    ...(deps.weather ? { weather: deps.weather } : {}),
   });
   if (analysis["status"] !== "ok") return analysis;
   const brief = analysis["brief"] as MatchupBrief;
