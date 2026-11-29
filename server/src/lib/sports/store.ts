@@ -174,6 +174,9 @@ export async function upsertEvents(
           awayScore: e.awayScore ?? null,
           homeWinProbabilityBps: e.homeWinProbabilityBps ?? null,
           seasonType: e.seasonType ?? null,
+          venueName: e.venue?.name ?? null,
+          venueIndoor: e.venue?.indoor ?? null,
+          neutralSite: e.venue?.neutralSite ?? null,
           lastPolledAt: new Date(),
         })
         .onConflictDoNothing();
@@ -208,6 +211,15 @@ export async function upsertEvents(
         // only carries it pre-game and in play.
         homeWinProbabilityBps: e.homeWinProbabilityBps ?? existing.homeWinProbabilityBps,
         seasonType: e.seasonType ?? existing.seasonType,
+        // A game can move (weather, a stadium problem): the feed's latest
+        // venue wins; a slate without one keeps what is stored.
+        ...(e.venue
+          ? {
+              venueName: e.venue.name ?? existing.venueName,
+              venueIndoor: e.venue.indoor ?? existing.venueIndoor,
+              neutralSite: e.venue.neutralSite,
+            }
+          : {}),
         startsAt: new Date(e.startsAt * 1000),
         // Backfill the relational links on rows ingested before teams
         // were persisted from the slate.

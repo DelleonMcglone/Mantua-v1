@@ -407,6 +407,13 @@
       "when": 1795850400000,
       "tag": "0057_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796169600000,
+      "tag": "0058_events_venue",
+      "breakpoints": true
     }
   ]
 }

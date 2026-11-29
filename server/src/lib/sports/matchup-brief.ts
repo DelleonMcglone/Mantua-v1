@@ -63,6 +63,9 @@ export interface MatchupBrief {
     teamStrength: BriefFactor;
     injuries: BriefFactor;
     venueSchedule: BriefFactor;
+    /** The forecast for the game's hours, or that the game is indoors.
+     *  Context only: it never moves the probability. */
+    weather: BriefFactor;
     marketMovement: BriefFactor;
   };
   whyDisagree: {
@@ -147,6 +150,8 @@ export interface BriefInput {
    *  model gap, no calibration and no thesis to test. */
   consensus?: boolean;
   league?: string;
+  /** The weather read for this game; null or absent when it was not read. */
+  weather?: { text: string; status: "forecast" | "indoors" | "not_available" } | null;
 }
 
 /** Latest price minus the oldest capture inside the window, in points
@@ -337,6 +342,12 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
           text: "Venue not weighted; rest and travel are not carried by the feed.",
           state: "unverified",
         },
+    weather: i.weather
+      ? {
+          text: i.weather.text,
+          state: i.weather.status === "not_available" ? "unverified" : "confirmed",
+        }
+      : { text: "Weather was not read for this view.", state: "unverified" },
     marketMovement: {
       text: snapshot.lineMovement,
       state: i.moveTodayPoints === null ? "unverified" : "confirmed",

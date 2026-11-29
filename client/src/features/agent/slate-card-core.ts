@@ -226,6 +226,8 @@ export interface MatchupBrief {
     teamStrength: BriefFactor;
     injuries: BriefFactor;
     venueSchedule: BriefFactor;
+    /** Absent on briefs stored before the weather read existed. */
+    weather?: BriefFactor;
     marketMovement: BriefFactor;
   };
   whyDisagree: {

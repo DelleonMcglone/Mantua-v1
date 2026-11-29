@@ -25,6 +25,7 @@ import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
 import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
 import { researchFurther } from "./sports/research-further.ts";
 import { readProductionVenues } from "./sports/venue-fetchers.ts";
+import { readProductionWeather } from "./weather/game-weather.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -42,6 +43,7 @@ const RUNNERS: Partial<Record<string, Run>> = {
   mantua_analyze_market: (i) =>
     analyzeMarket(dbx, i, new Date(), analystSink("mantua_analyze_market"), {
       venues: readProductionVenues,
+      weather: readProductionWeather,
     }),
   mantua_probability_gaps: (i) =>
     scanProbabilityGaps(dbx, i, new Date(), analystSink("mantua_probability_gaps")),
@@ -51,7 +53,10 @@ const RUNNERS: Partial<Record<string, Run>> = {
   mantua_prediction_market_prices: (i) => predictionMarketPrices(dbx, i, new Date()),
   // Task 112 — the logged-out analyst has no buyer wallet: free reads only.
   mantua_research_further: (i) =>
-    researchFurther(dbx, i, new Date(), { sink: analystSink("mantua_research_further") }),
+    researchFurther(dbx, i, new Date(), {
+      sink: analystSink("mantua_research_further"),
+      weather: readProductionWeather,
+    }),
 };
 
 function analystSink(toolName: string) {
