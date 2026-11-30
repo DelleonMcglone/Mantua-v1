@@ -228,6 +228,9 @@ export interface MatchupBrief {
     venueSchedule: BriefFactor;
     /** Absent on briefs stored before the weather read existed. */
     weather?: BriefFactor;
+    /** Absent on briefs stored before these reads existed (2026-11-29). */
+    headToHead?: BriefFactor;
+    marketReaction?: BriefFactor;
     marketMovement: BriefFactor;
   };
   whyDisagree: {

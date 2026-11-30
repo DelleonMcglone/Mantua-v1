@@ -1131,6 +1131,69 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     assert.notEqual(Number(analysis["probabilityBps"]), 0);
   });
 
+  void it("the quarterbacks, the history and the recorded line ride with the brief, and a failed read fails nothing", async () => {
+    const asked: string[] = [];
+    const withLine = {
+      ...db,
+      listLineObservations: () =>
+        Promise.resolve([
+          {
+            observedAt: new Date(NOW.getTime() - 3 * 86_400_000),
+            homeImpliedBps: 5500,
+            sportsbook: "DraftKings",
+            rawHomeOdds: "-125",
+            rawAwayOdds: "105",
+            spread: "-1.5",
+          },
+          {
+            observedAt: new Date(NOW.getTime() - 3_600_000),
+            homeImpliedBps: 5800,
+            sportsbook: "DraftKings",
+            rawHomeOdds: "-140",
+            rawAwayOdds: "118",
+            spread: "-2.5",
+          },
+        ]),
+    };
+    const res = asR(
+      await analyzeMarket(withLine, { team: "Falcons" }, NOW, undefined, {
+        depthChart: (code) => {
+          asked.push(code);
+          return Promise.resolve([`${code} Starter`, `${code} Backup`]);
+        },
+      }),
+    );
+    assert.equal(res["status"], "ok");
+    const factors = asR(asR(res["brief"])["keyFactors"]);
+    assert.equal(asked.length, 2);
+    assert.equal(asR(factors["quarterbacks"])["state"], "confirmed");
+    for (const code of asked) {
+      assert.match(
+        String(asR(factors["quarterbacks"])["text"]),
+        new RegExp(`${code} Starter starts`),
+      );
+    }
+    assert.equal(asR(factors["headToHead"])["state"], "confirmed");
+    assert.match(String(asR(factors["headToHead"])["text"]), /^Since 1999, playoffs included: /);
+    assert.equal(asR(factors["marketMovement"])["state"], "confirmed");
+    assert.match(String(asR(factors["marketMovement"])["text"]), /across 2 recorded lines/);
+    assert.equal(asR(factors["marketReaction"])["state"], "confirmed");
+
+    const failed = asR(
+      await analyzeMarket(
+        { ...db, listLineObservations: () => Promise.reject(new Error("down")) },
+        { team: "Falcons" },
+        NOW,
+        undefined,
+        { depthChart: () => Promise.reject(new Error("down")) },
+      ),
+    );
+    assert.equal(failed["status"], "ok");
+    const bare = asR(asR(failed["brief"])["keyFactors"]);
+    assert.equal(asR(bare["marketReaction"])["state"], "unverified");
+    assert.equal(asR(bare["headToHead"])["state"], "confirmed");
+  });
+
   void it("the weather read rides with the analysis and the brief, and a failed read fails nothing", async () => {
     const seen: unknown[] = [];
     const block = {

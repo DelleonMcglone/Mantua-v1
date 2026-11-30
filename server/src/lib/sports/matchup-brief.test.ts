@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { headToHeadHistory, lineHistory, quarterbackRead } from "./known-facts.ts";
 import { matchupBrief, type BriefInput } from "./matchup-brief.ts";
 
 const NOW = Date.parse("2026-11-08T15:00:00Z");
@@ -37,6 +38,85 @@ const input = (over: Partial<BriefInput>): BriefInput => ({
 });
 
 describe("matchupBrief", () => {
+  it("states the quarterbacks, the history and the line when they were read, and stops calling them unknown", () => {
+    const without = matchupBrief(input({}));
+    assert.equal(without.keyFactors.headToHead.state, "unverified");
+    assert.equal(without.keyFactors.marketReaction.state, "unverified");
+    assert.ok(without.confidence.unresolved.includes("Line movement since open"));
+    assert.ok(without.confidence.unresolved.includes("Starting quarterback confirmation"));
+
+    const injuries = [
+      {
+        status: "out",
+        player: "Riq Woolen",
+        position: "CB",
+        isStarter: null,
+        reportedAt: "2026-11-06T15:00:00Z",
+      },
+    ];
+    const b = matchupBrief(
+      input({
+        teamFacts: { record: { wins: 6, losses: 2, ties: 0 }, injuries },
+        quarterbackReads: {
+          team: quarterbackRead("Seahawks", ["Sam Darnold", "Drew Lock"], [], injuries),
+          opponent: quarterbackRead("Cardinals", ["Kyler Murray", "Jacoby Brissett"], [], []),
+        },
+        history: headToHeadHistory(
+          { code: "SEA", name: "Seahawks" },
+          { code: "ARI", name: "Cardinals" },
+          [],
+        ),
+        lineHistory: lineHistory(
+          [
+            {
+              observedAt: new Date("2026-11-03T15:00:00Z"),
+              homeImpliedBps: 7500,
+              sportsbook: "DraftKings",
+              rawHomeOdds: "-360",
+              rawAwayOdds: "285",
+              spread: "-7.5",
+            },
+            {
+              observedAt: new Date("2026-11-08T14:00:00Z"),
+              homeImpliedBps: 7820,
+              sportsbook: "DraftKings",
+              rawHomeOdds: "-360",
+              rawAwayOdds: "285",
+              spread: "-7.5",
+            },
+          ],
+          "home",
+          { home: "Seahawks", away: "Cardinals" },
+          [{ team: "Seahawks", home: true, injuries }],
+          NOW,
+        ),
+      }),
+    );
+    assert.equal(b.keyFactors.quarterbacks.state, "confirmed");
+    assert.match(
+      b.keyFactors.quarterbacks.text,
+      /Seahawks: Sam Darnold starts .* Backup: Drew Lock\./,
+    );
+    assert.match(b.keyFactors.quarterbacks.text, /Cardinals: Kyler Murray starts/);
+    assert.equal(b.keyFactors.headToHead.state, "confirmed");
+    assert.match(
+      b.keyFactors.headToHead.text,
+      /^Since 1999, playoffs included: Seahawks \d+, Cardinals \d+/,
+    );
+    assert.equal(b.keyFactors.marketMovement.state, "confirmed");
+    assert.match(
+      b.snapshot.lineMovement,
+      /Seahawks 75\.0% when first recorded Nov 3, 78\.2% now, \+3\.2 pts/,
+    );
+    assert.equal(b.snapshot.moneyline, "Seahawks -360, Cardinals +285 (DraftKings)");
+    assert.equal(b.snapshot.spread, "Seahawks -7.5 (DraftKings)");
+    assert.match(
+      b.keyFactors.marketReaction.text,
+      /Riq Woolen \(CB, Seahawks\) was listed out on Nov 6: the line has moved \+3\.2 pts for the Seahawks since\./,
+    );
+    assert.deepEqual(b.confidence.unresolved, []);
+  });
+
   it("marks unverified lines unavailable and compares the same team", () => {
     const b = matchupBrief(input({}));
     assert.match(b.snapshot.moneyline, /^unavailable/);

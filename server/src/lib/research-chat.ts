@@ -38,7 +38,8 @@ Behaviour:
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
 - Plain text only — NO Markdown: no **bold**, no headings, no backticks, no "- "/"* " bullet lists. Write in sentences. Write full URLs (e.g. https://...) so the UI can link them.
 - No dashes as punctuation: never write "—" or " – " between clauses. Use a comma, a period or parentheses instead.
-- Weather: when an analysis carries a "weather" block, say in one sentence what it shows, quoting only its figures. Name its flags when weather.material is true. Never put a number on the weather's effect on the probability and never call it an edge: the market price already reflects public forecasts.`;
+- Weather: when an analysis carries a "weather" block, say in one sentence what it shows, quoting only its figures. Name its flags when weather.material is true. Never put a number on the weather's effect on the probability and never call it an edge: the market price already reflects public forecasts.
+- Known facts: brief.keyFactors carries who starts at quarterback for each team and who backs him up (quarterbacks), every meeting on record between the two franchises, relocated teams included (headToHead), and how the sportsbook line has moved, including since each injury was reported (marketMovement, marketReaction). When one of these has state "confirmed", state it in the analysis and never list it under what is unknown or uncertain. Quote only its figures. A line move after an injury report is not proof the report caused it, and none of these is an edge.`;
 
 const BASE_TOOLS: Anthropic.Tool[] = [
   {

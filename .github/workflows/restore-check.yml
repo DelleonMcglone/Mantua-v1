@@ -1,0 +1,59 @@
+# The restore rule's evidence (D-179), read-only, on demand or when this file changes.
+#
+# Prints whether the model `restore` would put back passes the three
+# checks on its own scored live record, at both decision times: 30 or more
+# games the market made an 80%+ favourite, a favourite-band bias interval
+# that includes zero, and log loss within +0.002 of the consensus. It runs
+# with the session forced read-only (default_transaction_read_only=on on
+# the connection, as gate-audit does), so nothing can be written and the
+# slot cannot change. It never restores: that needs the owner at a
+# terminal (docs/runbook-shadow-mode.md).
+# Requires the repo secret DATABASE_URL (owner).
+name: restore-check
+
+on:
+  workflow_dispatch: {}
+  # A dispatch needs the file on the default branch; a change to the file
+  # also runs it, so the check can run from the branch that adds it.
+  push:
+    paths:
+      - .github/workflows/restore-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PRIVY_APP_ID: not-used-by-lifecycle
+      PRIVY_APP_SECRET: not-used-by-lifecycle
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          node -e 'const u=new URL(process.env.RAW_URL);console.log("Reading from: "+u.hostname+u.pathname)'
+      - name: Restore rule evidence (read-only, changes nothing)
+        run: |
+          mkdir -p restore-check
+          npm run lifecycle -w @mantua/server -- restore-check | tee restore-check/restore-check.txt
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: restore-check-${{ github.run_id }}
+          path: restore-check
+          retention-days: 365
