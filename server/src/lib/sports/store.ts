@@ -38,6 +38,7 @@ import type {
   ProviderTeam,
   SportsDataProvider,
 } from "./provider.ts";
+import type { VenueEvent } from "./provider-venue.ts";
 import { computeMarketId } from "../market-id.ts";
 import {
   planCanonicalMarkets,
@@ -125,7 +126,7 @@ export async function upsertEvents(
   db: DB,
   provider: string,
   league: LeagueSlug,
-  batch: readonly ProviderEvent[],
+  batch: readonly VenueEvent[],
 ): Promise<UpsertResult> {
   const leagueId = await ensureLeague(db, league);
   const result: UpsertResult = { inserted: 0, updated: 0, sideConflicts: [] };

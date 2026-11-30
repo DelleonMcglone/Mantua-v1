@@ -89,16 +89,6 @@ export interface ProviderEvent {
    * dynamic fee on; anything else (including absent) is fee-free.
    */
   seasonType?: SeasonType;
-  /** Where the game is played, as the feed says. The weather reader needs
-   *  it: a neutral-site game is not at the home team's stadium. */
-  venue?: ProviderVenue;
-}
-
-export interface ProviderVenue {
-  name: string | null;
-  /** The feed's own indoor flag; null when it did not say. */
-  indoor: boolean | null;
-  neutralSite: boolean;
 }
 
 /** A provider's answer, plus how much to trust its freshness. */
