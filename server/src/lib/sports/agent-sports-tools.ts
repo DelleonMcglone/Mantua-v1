@@ -35,7 +35,7 @@ import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.t
 import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
 import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
-import { and, desc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, or } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
   analyzeSide,
@@ -45,7 +45,15 @@ import {
 } from "../agent/sports-intelligence.ts";
 import { easternKickoffLabel, kickoffContext } from "./kickoff-context.ts";
 import { matchVenues, type VenueMatches, type VenueSet } from "./prediction-markets.ts";
-import { regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
+import {
+  headToHeadHistory,
+  lineHistory,
+  quarterbackRead,
+  teamCodeOfKey,
+  type LineObservation,
+  type RosterQuarterback,
+} from "./known-facts.ts";
+import { passingVolume, regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
 import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
 import { matchupBrief, priceMoveOverWindow } from "./matchup-brief.ts";
 import { env } from "../../env.ts";
@@ -56,6 +64,7 @@ import {
   injuries,
   leagues,
   marketFills,
+  marketObservations,
   marketPrices,
   markets,
   players,
@@ -225,6 +234,9 @@ export interface SportsToolsDb {
   listTeamRecordsForLeague(leagueId: string): Promise<TeamRecordRow[]>;
   /** The `players.season_stats` jsonb for one player (null when unset). */
   getPlayerSeasonStats(playerId: string): Promise<unknown>;
+  /** Every recorded sportsbook line for one game (Task 081's observations),
+   *  oldest first. Optional: fakes omit it and the brief says none is on record. */
+  listLineObservations?(providerEventId: string): Promise<LineObservation[]>;
 }
 
 /** Production implementation over the drizzle client. */
@@ -385,6 +397,21 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     async hasAnyEvents() {
       const rows = await db.select({ id: events.id }).from(events).limit(1);
       return rows.length > 0;
+    },
+    async listLineObservations(providerEventId) {
+      return db
+        .select({
+          observedAt: marketObservations.observedAt,
+          homeImpliedBps: marketObservations.homeImpliedBps,
+          sportsbook: marketObservations.sportsbook,
+          rawHomeOdds: marketObservations.rawHomeOdds,
+          rawAwayOdds: marketObservations.rawAwayOdds,
+          spread: marketObservations.spread,
+        })
+        .from(marketObservations)
+        .where(eq(marketObservations.providerEventId, providerEventId))
+        .orderBy(asc(marketObservations.observedAt))
+        .limit(500);
     },
     async listOpenInjuriesForTeam(teamId) {
       return db
@@ -1944,7 +1971,13 @@ function recordOf(rows: readonly TeamRecordRow[]): SideFacts["record"] {
   return row ? { wins: row.wins, losses: row.losses, ties: row.ties } : null;
 }
 
-async function sideFacts(dbx: SportsToolsDb, team: TeamRow, limit = 5): Promise<SideFacts> {
+async function sideFacts(
+  dbx: SportsToolsDb,
+  team: TeamRow,
+  limit = 5,
+  /** The players table, when the caller already read it. */
+  allPlayers?: readonly PlayerRow[],
+): Promise<SideFacts> {
   const [records, injuries, events] = await Promise.all([
     dbx.listTeamRecordsForTeam(team.id),
     dbx.listOpenInjuriesForTeam(team.id),
@@ -1954,7 +1987,7 @@ async function sideFacts(dbx: SportsToolsDb, team: TeamRow, limit = 5): Promise<
   const allFinals = regularSeasonFinals(events);
   const finals = allFinals.slice(0, limit);
   const starterQb = starterQuarterbackId(
-    (await dbx.listPlayers()).filter((p) => p.teamId === team.id),
+    (allPlayers ?? (await dbx.listPlayers())).filter((p) => p.teamId === team.id),
   );
   const recentForm = finals.map((e): "W" | "L" | "T" => {
     const side = sideOf(e, team) ?? "home";
@@ -2024,6 +2057,9 @@ export interface AnalyzeDeps {
   /** The forecast for the game's hours (owner, 2026-11-29). Context for the
    *  brief and the analyst, never an input to the probability. */
   weather?: (game: WeatherGame, now: Date) => Promise<GameWeather | null>;
+  /** A team's quarterbacks in depth-chart order, by canonical team code
+   *  (owner, 2026-11-29). Context for the brief, never an estimator input. */
+  depthChart?: (teamCode: string) => Promise<string[] | null>;
 }
 
 export async function analyzeMarket(
@@ -2098,14 +2134,16 @@ async function analyzeMarketInner(
   }
 
   // 2. Facts for both sides, head-to-head, market.
+  const allPlayers = await dbx.listPlayers();
   const [team, opponent, overview] = await Promise.all([
-    sideFacts(dbx, teamRow),
-    sideFacts(dbx, oppRow),
+    sideFacts(dbx, teamRow, 5, allPlayers),
+    sideFacts(dbx, oppRow, 5, allPlayers),
     getMarketOverview(dbx, { providerEventId: event.providerEventId }, now),
   ]);
-  const meetings = regularSeasonFinals(await dbx.listEventsForTeam(teamRow, 200))
-    .filter((e) => sideOf(e, oppRow) !== null)
-    .slice(0, 6);
+  const allMeetings = regularSeasonFinals(await dbx.listEventsForTeam(teamRow, 200)).filter(
+    (e) => sideOf(e, oppRow) !== null,
+  );
+  const meetings = allMeetings.slice(0, 6);
   let h2h: AnalysisFacts["headToHead"] = null;
   if (meetings.length > 0) {
     let tw = 0;
@@ -2221,6 +2259,20 @@ async function analyzeMarketInner(
         )
         .catch(() => null)
     : Promise.resolve(null);
+  // Known facts (owner, 2026-11-29): the quarterbacks, the franchises'
+  // history and the recorded line. Read beside the weather; a failed read
+  // is "not read", never a failed analysis. None of it reaches the estimator.
+  const isNfl = leagueSlug === "nfl";
+  const depthOf = (t: TeamRow): Promise<string[] | null> => {
+    const code = teamCodeOfKey(t.key);
+    return isNfl && deps.depthChart && code !== null
+      ? deps.depthChart(code).catch(() => null)
+      : Promise.resolve(null);
+  };
+  const depthReads = Promise.all([depthOf(teamRow), depthOf(oppRow)]);
+  const lineRead: Promise<LineObservation[]> = dbx.listLineObservations
+    ? dbx.listLineObservations(event.providerEventId).catch(() => [])
+    : Promise.resolve([]);
   let venueMatches: VenueMatches | null = null;
   if (deps.venues) {
     try {
@@ -2234,7 +2286,58 @@ async function analyzeMarketInner(
     }
   }
   const weather = await weatherRead;
+  const [teamDepth, oppDepth] = await depthReads;
+  const rosterQbs = (t: TeamRow): RosterQuarterback[] =>
+    allPlayers
+      .filter((p) => p.teamId === t.id && (p.position ?? "").toUpperCase() === "QB")
+      .map((p) => ({ name: clean(p.name), passingVolume: passingVolume(p.seasonStats) }));
+  const quarterbackReads = isNfl
+    ? {
+        team: quarterbackRead(
+          team.name,
+          teamDepth?.map(clean) ?? null,
+          rosterQbs(teamRow),
+          team.injuries,
+        ),
+        opponent: quarterbackRead(
+          opponent.name,
+          oppDepth?.map(clean) ?? null,
+          rosterQbs(oppRow),
+          opponent.injuries,
+        ),
+      }
+    : null;
+  const history = isNfl
+    ? headToHeadHistory(
+        { code: teamCodeOfKey(teamRow.key), name: team.name },
+        { code: teamCodeOfKey(oppRow.key), name: opponent.name },
+        allMeetings.map((e) => {
+          const s = sideOf(e, teamRow) ?? "home";
+          return {
+            startsAt: e.startsAt,
+            teamAtHome: s === "home",
+            teamScore: (s === "home" ? e.homeScore : e.awayScore) ?? 0,
+            opponentScore: (s === "home" ? e.awayScore : e.homeScore) ?? 0,
+          };
+        }),
+      )
+    : null;
+  const line = lineHistory(
+    await lineRead,
+    side,
+    side === "home"
+      ? { home: team.name, away: opponent.name }
+      : { home: opponent.name, away: team.name },
+    [
+      { team: team.name, home: side === "home", injuries: team.injuries },
+      { team: opponent.name, home: side !== "home", injuries: opponent.injuries },
+    ],
+    now.getTime(),
+  );
   const brief = matchupBrief({
+    quarterbackReads,
+    history,
+    lineHistory: line,
     weather: weather ? { text: weather.text, status: weather.status } : null,
     providerEventId: event.providerEventId,
     team: team.name,

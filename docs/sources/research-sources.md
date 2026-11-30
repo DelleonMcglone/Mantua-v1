@@ -86,6 +86,36 @@ The local Sportradar trial key returned "Authentication Error" on
 payload shape rather than recorded; the owner's production key (or a
 renewed trial) is needed before those feeds return data.
 
+## Quarterbacks, head-to-head and the line over time (owner, 2026-11-29)
+
+The owner read "quarterback status is not carried by the feed", "no
+recorded head-to-head history" and "no line-movement history" in an
+analysis and said these should always be known. No new source was added:
+all three come from sources already on the approved list, read by
+`server/src/lib/sports/known-facts.ts`.
+
+| Fact                 | Read from                                                                                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting quarterback | ESPN's team depth chart (`/apis/site/v2/sports/football/nfl/teams/{team}/depthcharts`), the same public feed as the scoreboard; the team's leading passer in the stored roster when the chart cannot be read.         |
+| Head-to-head         | nflverse `games.csv`, every game from 1999 through the 2025 season, compiled into `server/src/lib/sports/h2h-data.ts` by `server/src/scripts/build-h2h.ts`; this season's meetings from Mantua's own finished events. |
+| Line over time       | Mantua's own record of the sportsbook line (`market_observations`, kept since 2026-11-02): the first recorded line, the latest, and the line at the time each injury was reported.                                    |
+
+- **Relocated franchises keep one history.** The Raiders' record includes
+  their seasons in Oakland, the Chargers' theirs in San Diego and the
+  Rams' theirs in St. Louis, and the text says so.
+- **What "since the report" means.** For each injury reported while the
+  line was on record, the brief states how far the line has moved for
+  that player's team since. That is a description. A move after a report
+  is not proof the report caused it, and the brief says so.
+- **What it is not.** None of these is an input to the probability or a
+  claim of an edge. The estimator keeps its own inputs.
+- **Limits.** The head-to-head file starts in 1999. The line history
+  starts when Mantua first recorded a line for the game, which is not the
+  sportsbook's true opener. The depth chart is ESPN's and can lag a
+  late change.
+- **Refresh.** Re-run `build-h2h.ts` with the new season once a season,
+  playoffs included, is complete.
+
 ## What the agents need
 
 Facts that move NFL win probabilities and are not yet (or not reliably) in

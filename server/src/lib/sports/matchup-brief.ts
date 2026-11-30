@@ -11,6 +11,12 @@
  * user's confirmation, which this module cannot grant.
  */
 
+import {
+  pricedInText,
+  type HeadToHeadHistory,
+  type LineHistory,
+  type QuarterbackRead,
+} from "./known-facts.ts";
 import type { CalibrationStatus } from "./edge-qualification.ts";
 import { MIN_SETTLED_FOR_EDGE } from "./edge-qualification.ts";
 import { phaseOf, type GamePhase } from "./kickoff-context.ts";
@@ -67,6 +73,11 @@ export interface MatchupBrief {
      *  Context only: it never moves the probability. */
     weather: BriefFactor;
     marketMovement: BriefFactor;
+    /** Every meeting on record between the two franchises, relocations
+     *  included. Context only: the estimator keeps its own short window. */
+    headToHead: BriefFactor;
+    /** What the sportsbook line has done since each injury was reported. */
+    marketReaction: BriefFactor;
   };
   whyDisagree: {
     drivers: { factor: string; effectPoints: number; detail: string }[];
@@ -152,6 +163,12 @@ export interface BriefInput {
   league?: string;
   /** The weather read for this game; null or absent when it was not read. */
   weather?: { text: string; status: "forecast" | "indoors" | "not_available" } | null;
+  /** Who starts at quarterback for each side (known-facts.ts); absent when not read. */
+  quarterbackReads?: { team: QuarterbackRead; opponent: QuarterbackRead } | null;
+  /** The two franchises' meetings on record; absent when not read. */
+  history?: HeadToHeadHistory | null;
+  /** The recorded sportsbook line over time; null or absent when none is on record. */
+  lineHistory?: LineHistory | null;
 }
 
 /** Latest price minus the oldest capture inside the window, in points
@@ -214,6 +231,11 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     consensus || reference === null ? null : Math.round((i.probabilityBps - reference) / 10) / 10;
   const allInjuries = [...i.teamFacts.injuries, ...i.opponentFacts.injuries];
   const qbs = allInjuries.filter((x) => (x.position ?? "").toUpperCase() === "QB");
+  // With the depth chart read, the starter is in doubt only when he is on
+  // the report or could not be read; without it, any listed quarterback is.
+  const qbDoubt = i.quarterbackReads
+    ? i.quarterbackReads.team.doubt || i.quarterbackReads.opponent.doubt
+    : qbs.length > 0;
   const poolStale = i.poolBps !== null && i.poolAgeSeconds !== null && i.poolAgeSeconds > STALE_S;
 
   // Snapshot: only verified figures; everything else says unavailable.
@@ -225,9 +247,10 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const sideBps = (g: VenueGame): number => (i.side === "home" ? g.homeBps : g.awayBps);
   const venueGap = (g: VenueGame): number | null =>
     synchronized(g, status) === null ? null : Math.round((i.probabilityBps - sideBps(g)) / 10) / 10;
-  const moneyline =
+  const line = i.lineHistory ?? null;
+  const venueMoneyline =
     venueGames.length === 0
-      ? UNAVAILABLE_LINES
+      ? null
       : `${venueGames
           .map((g) => {
             const gap = venueGap(g);
@@ -240,6 +263,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
             }${gap === null ? "" : `, Mantua ${pts(gap)}`})`;
           })
           .join(" · ")} — prediction-market prices for the same team, not a sportsbook moneyline`;
+  const moneyline =
+    [line?.moneyline ?? null, venueMoneyline].filter((x): x is string => x !== null).join(" · ") ||
+    UNAVAILABLE_LINES;
   const venueGaps = {
     polymarket: i.venues?.polymarket ? venueGap(i.venues.polymarket) : null,
     kalshi: i.venues?.kalshi ? venueGap(i.venues.kalshi) : null,
@@ -257,7 +283,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const totalLines = venueGames.map(totalLine).filter((x): x is string => x !== null);
   const snapshot: MatchupBrief["snapshot"] = {
     moneyline,
-    spread: spreadLines.length > 0 ? spreadLines.join(" · ") : UNAVAILABLE_LINES,
+    spread:
+      [line?.spread ?? null, ...spreadLines].filter((x): x is string => x !== null).join(" · ") ||
+      UNAVAILABLE_LINES,
     total: totalLines.length > 0 ? totalLines.join(" · ") : UNAVAILABLE_LINES,
     bookProbability:
       i.bookBps === null
@@ -266,11 +294,17 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     mantuaProbability: `${pct(i.probabilityBps)} for ${i.team}${consensus ? " (the market consensus)" : ""}`,
     gapPoints,
     lineMovement:
-      i.moveTodayPoints === null
-        ? i.poolBps === null
-          ? "unavailable — no Mantua pool and no line history in the feed"
-          : "unavailable — no price history in the last 24 h"
-        : `${pts(i.moveTodayPoints)} pts over 24 h (Mantua pool)`,
+      line !== null
+        ? `${line.text}${
+            i.moveTodayPoints === null
+              ? ""
+              : ` Mantua pool: ${pts(i.moveTodayPoints)} pts over 24 h.`
+          }`
+        : i.moveTodayPoints === null
+          ? i.poolBps === null
+            ? "unavailable — no Mantua pool and no sportsbook line recorded yet"
+            : "unavailable — no price history in the last 24 h"
+          : `${pts(i.moveTodayPoints)} pts over 24 h (Mantua pool)`,
     mantuaPool: i.poolOpen ? "open" : "not open",
     venueGaps,
     venueComparison,
@@ -308,8 +342,15 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const oppRec = recordLine(i.opponent, i.opponentFacts);
   const venueItem = i.evidence.find((e) => e.factor === "venue");
   const keyFactors: MatchupBrief["keyFactors"] = {
-    quarterbacks:
-      qbs.length === 0
+    quarterbacks: i.quarterbackReads
+      ? {
+          text: `${i.quarterbackReads.team.text} ${i.quarterbackReads.opponent.text}`,
+          state:
+            i.quarterbackReads.team.starter !== null && i.quarterbackReads.opponent.starter !== null
+              ? "confirmed"
+              : "unverified",
+        }
+      : qbs.length === 0
         ? {
             text: "No quarterback on either open injury report; starter status is not otherwise carried by the feed.",
             state: "unverified",
@@ -350,7 +391,16 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
       : { text: "Weather was not read for this view.", state: "unverified" },
     marketMovement: {
       text: snapshot.lineMovement,
-      state: i.moveTodayPoints === null ? "unverified" : "confirmed",
+      state: line === null && i.moveTodayPoints === null ? "unverified" : "confirmed",
+    },
+    headToHead: i.history
+      ? { text: i.history.text, state: "confirmed" }
+      : { text: "Head-to-head history was not read for this view.", state: "unverified" },
+    marketReaction: {
+      text:
+        pricedInText(line) ??
+        "No sportsbook line has been recorded for this game yet, so there is no movement to set against the injury reports.",
+      state: line === null ? "unverified" : "confirmed",
     },
   };
 
@@ -427,8 +477,8 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
         ? "synchronized"
         : "reference only";
   const unresolved = [
-    ...(qbs.length > 0 ? ["Starting quarterback confirmation"] : []),
-    ...(injuryDriven ? ["Whether the book has priced the listed absences"] : []),
+    ...(qbDoubt ? ["Starting quarterback confirmation"] : []),
+    ...(injuryDriven && line === null ? ["Whether the book has priced the listed absences"] : []),
     ...(snapshot.lineMovement.startsWith("unavailable") ? ["Line movement since open"] : []),
   ];
 

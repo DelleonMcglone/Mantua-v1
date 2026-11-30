@@ -26,6 +26,7 @@ import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
 import { researchFurther } from "./sports/research-further.ts";
 import { readProductionVenues } from "./sports/venue-fetchers.ts";
 import { readProductionWeather } from "./weather/game-weather.ts";
+import { readProductionDepthChart } from "./sports/espn-depth.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -44,6 +45,7 @@ const RUNNERS: Partial<Record<string, Run>> = {
     analyzeMarket(dbx, i, new Date(), analystSink("mantua_analyze_market"), {
       venues: readProductionVenues,
       weather: readProductionWeather,
+      depthChart: readProductionDepthChart,
     }),
   mantua_probability_gaps: (i) =>
     scanProbabilityGaps(dbx, i, new Date(), analystSink("mantua_probability_gaps")),
@@ -56,6 +58,7 @@ const RUNNERS: Partial<Record<string, Run>> = {
     researchFurther(dbx, i, new Date(), {
       sink: analystSink("mantua_research_further"),
       weather: readProductionWeather,
+      depthChart: readProductionDepthChart,
     }),
 };
 

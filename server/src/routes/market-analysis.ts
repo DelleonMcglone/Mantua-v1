@@ -7,6 +7,7 @@
  * agent estimate, never as a market price (T-021).
  */
 import { readProductionWeather } from "../lib/weather/game-weather.ts";
+import { readProductionDepthChart } from "../lib/sports/espn-depth.ts";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { db } from "../db/client.ts";
@@ -53,7 +54,7 @@ export function createMarketAnalysisRouter(overrides: Partial<MarketAnalysisDeps
               },
               { insert: coalescedInsert() },
             ),
-            { weather: readProductionWeather },
+            { weather: readProductionWeather, depthChart: readProductionDepthChart },
           ) as Promise<AnalysisResult>,
       ),
     ...overrides,
