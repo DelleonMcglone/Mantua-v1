@@ -110,6 +110,16 @@ jobs:
             npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
             after=$next
           done
+      # Only when the lifecycle log names a model this job computes as the
+      # slot's production model (today v_adjustments, after the owner's
+      # promotion): its current forecast for each upcoming game, read by the
+      # serving path. Otherwise it exits in seconds. A failure here never
+      # stops the scoring below; the serving path then falls back to the
+      # market consensus once a stored forecast is 36 hours old.
+      - name: Refresh the production model's served forecasts
+        if: success() || failure()
+        continue-on-error: true
+        run: npm run serving:refresh -w @mantua/server -- data=../.nflverse-cache
       - name: Record outcomes and score
         run: npm run calibration:score-live -w @mantua/server -- data=../.nflverse-cache out=../live-calibration
       - name: Upload the live scorecards

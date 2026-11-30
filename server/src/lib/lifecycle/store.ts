@@ -16,11 +16,13 @@ import {
 } from "../../db/schema/lifecycle.ts";
 import { command, type CommandInput } from "./commands.ts";
 import { replay, servingOf } from "./events.ts";
+import { STORE_SERVED } from "./serving-forecast.ts";
 import { PRODUCTION_ESTIMATOR, type Serving } from "./slot-read.ts";
 import type { EventKind, LifecycleEvent } from "./types.ts";
 
-/** Models the serving path can run (lib/lifecycle/serving.ts). */
-export const SERVABLE: ReadonlySet<string> = new Set([PRODUCTION_ESTIMATOR]);
+/** Models the serving path can run (lib/lifecycle/serving.ts): the estimator,
+ *  and the models served from their stored current forecast. */
+export const SERVABLE: ReadonlySet<string> = new Set([PRODUCTION_ESTIMATOR, ...STORE_SERVED]);
 
 export const toEvent = (r: LifecycleRow): LifecycleEvent => ({
   slot: r.slot,

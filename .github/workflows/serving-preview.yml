@@ -1,0 +1,70 @@
+# What the quarterback-aware model would be served as, read-only.
+#
+# Builds `v_adjustments` with the same frozen code the hourly recorder
+# uses and prints its current forecast for each game of the next eight
+# days, beside the forecasts already recorded for the same games in the
+# live store. It runs with the session forced read-only
+# (default_transaction_read_only=on on the connection, as gate-audit
+# does): nothing is written, nothing is served, the slot cannot change.
+# The real refresh is the `serving:refresh` step of calibration-live, and
+# it writes only when the lifecycle log names this model as the slot's
+# production model.
+# Requires the repo secret DATABASE_URL (owner).
+name: serving-preview
+
+on:
+  workflow_dispatch: {}
+  # A dispatch needs the file on the default branch; a change to the file
+  # also runs it, so the preview can run from the branch that adds it.
+  push:
+    paths:
+      - .github/workflows/serving-preview.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: serving-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PRIVY_APP_ID: not-used-by-calibration
+      PRIVY_APP_SECRET: not-used-by-calibration
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Restore the nflverse cache (read, never saved from here)
+        uses: actions/cache/restore@v4
+        with:
+          path: .nflverse-cache
+          key: nflverse-preview-${{ github.run_id }}
+          restore-keys: nflverse-
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          node -e 'const u=new URL(process.env.RAW_URL);console.log("Reading from: "+u.hostname+u.pathname)'
+      - name: Preview the served forecasts (read-only, writes nothing)
+        run: |
+          mkdir -p serving-preview
+          npm run serving:refresh -w @mantua/server -- dry=1 model=v_adjustments data=../.nflverse-cache | tee serving-preview/serving-preview.txt
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serving-preview-${{ github.run_id }}
+          path: serving-preview
+          retention-days: 90
