@@ -56,6 +56,7 @@
     "ev:slate": "tsx --env-file-if-exists=.env src/scripts/ev-slate.ts",
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
+    "benchmark:favourite-source": "tsx src/scripts/favourite-source.ts",
     "adjust:run": "tsx --env-file-if-exists=.env src/scripts/adjust-run.ts",
     "models:run": "tsx --env-file-if-exists=.env src/scripts/models-run.ts",
     "estimator:calibration": "tsx src/scripts/estimator-calibration.ts",

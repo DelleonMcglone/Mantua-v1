@@ -164,7 +164,37 @@ npm run lifecycle -w @mantua/server -- restore-check
 ```
 
 Like every lifecycle command, both read the database your `.env` points
-to. Changing the rule is an owner decision, recorded like D-179.
+to. Changing the rule is an owner decision, recorded like D-179. The
+`restore-check` workflow runs the same command against production with
+the connection forced read-only.
+
+Beside each bias the check prints two reference figures that are not
+part of the rule:
+
+- **the sportsbook on the same games.** When it is as negative as the
+  model's, the favourites won more often than anyone priced, and the
+  bias says little about the model.
+- **model minus sportsbook on those favourites.** How far below the
+  sportsbook the model rates them. It needs no outcomes, so it settles
+  long before the bias does.
+
+It then prints the same evidence for every shadow model, for comparison
+only. A restore never serves a shadow model.
+
+**Why a model sits below the sportsbook on these games.** The band is
+chosen by the sportsbook's price, so it holds the games where that
+week's information (who starts at quarterback, who is out) pushed the
+price to an extreme. A model without that information rates them lower,
+even when it is honest about its own strong picks. On 4,809 games with a
+closing moneyline from 2008 to 2025 a results-only rating was 8 points
+low on the sportsbook's 80%+ favourites (513 games) and unbiased on its
+own (324 games), and a rating built from each team's earlier closing
+lines was no closer. Stretching the forecasts removes the gap only by
+making the model overconfident on its own strong picks. To reproduce:
+
+```bash
+npm run benchmark:favourite-source -w @mantua/server -- <path to nflverse games.csv>
+```
 
 ## Automatic demotion
 

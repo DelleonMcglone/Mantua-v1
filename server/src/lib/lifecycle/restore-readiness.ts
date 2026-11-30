@@ -18,7 +18,7 @@
 import type { MeanCi } from "../calibration/bootstrap.ts";
 import { alignLive } from "./aligned.ts";
 import { NOT_WORSE } from "./criteria.ts";
-import { favouriteBias, pairedLoss, type Opts } from "./shadow-stats.ts";
+import { favouriteBias, favouriteGap, pairedLoss, type Opts } from "./shadow-stats.ts";
 import { DECISIONS, type ShadowInput } from "./shadow-types.ts";
 import type { ModelRef } from "./types.ts";
 
@@ -40,6 +40,13 @@ export interface RestoreEvidence {
   favouriteBias: MeanCi | null;
   /** Model − market log loss, paired; positive = the model scored worse. */
   vsMarket: MeanCi | null;
+  /** Reference, not a check: the sportsbook's own forecast − outcome on the
+   *  same favourites. When it is as negative as the model's, the favourites
+   *  simply won more than anyone priced. */
+  marketBias: MeanCi | null;
+  /** Reference, not a check: model − sportsbook forecast for those
+   *  favourites; negative = the model rates them lower than the sportsbook. */
+  belowMarket: MeanCi | null;
   checks: RestoreCheck[];
 }
 
@@ -74,12 +81,20 @@ export function restoreReadiness(i: RestoreInput, model: ModelRef): RestoreReadi
     ).length;
     const bias = favouriteBias(rows, "cand", i.opts);
     const vsMarket = pairedLoss(rows, "cand", "market", i.opts);
+    const marketBias = favouriteBias(
+      rows.map((r) => ({ ...r, cand: r.market })),
+      "cand",
+      i.opts,
+    );
+    const belowMarket = favouriteGap(rows, "cand", i.opts);
     return {
       decision: d.label,
       games: rows.length,
       favourites,
       favouriteBias: bias,
       vsMarket,
+      marketBias,
+      belowMarket,
       checks: [
         {
           name: `at least ${String(MIN_FAVOURITE_GAMES)} scored games the market made an 80%+ favourite`,
@@ -109,16 +124,22 @@ const ci = (m: MeanCi | null, digits: number): string =>
 
 /**
  * @param r a readiness result
+ * @param comparison true for a shadow model shown beside the one a restore
+ *   would put back: the same evidence, but a restore never serves it
  * @returns the evidence as plain lines for the terminal
  */
-export function readinessText(r: RestoreReadiness): string {
+export function readinessText(r: RestoreReadiness, comparison = false): string {
   const lines = [
-    `Restore check for ${r.model.model}@${r.model.version} (D-179): ${r.ready ? "READY" : "NOT READY"}`,
+    comparison
+      ? `For comparison only, shadow model ${r.model.model}@${r.model.version} (a restore does not serve it): ${r.ready ? "would pass" : "would not pass"}`
+      : `Restore check for ${r.model.model}@${r.model.version} (D-179): ${r.ready ? "READY" : "NOT READY"}`,
   ];
   for (const e of r.byDecision) {
     lines.push(
       `  ${e.decision}: ${String(e.games)} scored games, ${String(e.favourites)} heavy favourites`,
       `    favourite bias (forecast − outcome): ${ci(e.favouriteBias, 3)}`,
+      `      the sportsbook on the same games, for reference: ${ci(e.marketBias, 3)}`,
+      `      model minus sportsbook on those favourites, for reference: ${ci(e.belowMarket, 3)}`,
       `    log loss against the sportsbook (model − market): ${ci(e.vsMarket, 4)}`,
       ...e.checks.map((c) => `    ${c.pass ? "pass" : "FAIL"}  ${c.name}`),
     );

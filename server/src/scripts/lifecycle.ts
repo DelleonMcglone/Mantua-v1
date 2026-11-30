@@ -99,6 +99,20 @@ async function restoreCheck(): Promise<void> {
     SERVABLE,
   );
   await restoreAllowed(e);
+  // The shadow models on the same three checks, for comparison only: a
+  // restore never serves them, and a model reaches production by `promote`.
+  const data = await loadShadowData(db, SLOT);
+  const input = { ...data, opts: { seed: 20261120, resamples: 2000 } };
+  for (const m of replay(data.events).models.filter((x) => x.state === "shadow")) {
+    const r = restoreReadiness(input, { model: m.model, version: m.version });
+    if (r.byDecision.every((d) => d.games === 0)) {
+      console.log(
+        `For comparison only, shadow model ${m.model}@${m.version}: no scored live record yet.`,
+      );
+      continue;
+    }
+    console.log(readinessText(r, true));
+  }
 }
 
 async function main(): Promise<void> {
