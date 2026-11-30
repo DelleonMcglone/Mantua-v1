@@ -59,6 +59,15 @@ export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow
   return readOnce(cache, key, () => readTopSeries(db, venue, asOf));
 }
 
+/**
+ * Drop the cached series. A batch job that evaluates many as_of times in
+ * one process calls it between them: each key holds a week of the venue's
+ * top-of-book changes, and many of them exhaust the heap.
+ */
+export function forgetTopSeries(): void {
+  cache.clear();
+}
+
 async function readTopSeries(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
   const rows = await db
     .select({

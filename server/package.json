@@ -52,6 +52,7 @@
     "venue-data:cross-venue": "tsx --env-file-if-exists=.env src/scripts/venue-data-cross-venue.ts",
     "costs:report": "tsx --env-file-if-exists=.env src/scripts/costs-report.ts",
     "ev:backtest": "tsx --env-file-if-exists=.env src/scripts/ev-backtest.ts",
+    "edge:price-gap": "tsx --env-file-if-exists=.env src/scripts/price-gap.ts",
     "ev:slate": "tsx --env-file-if-exists=.env src/scripts/ev-slate.ts",
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",

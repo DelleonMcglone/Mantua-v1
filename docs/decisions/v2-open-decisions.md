@@ -3445,3 +3445,44 @@ tested), enforced in `server/src/scripts/lifecycle.ts`. A new command,
   a new decision changing this rule.
 - The rule keeps a biased model out. It does not make any model better
   than the market: no model tested so far is (D-160, Task 007).
+
+## D-180 — The price-gap test is stopped at its interim result, with no verdict (owner, 2026-11-29)
+
+**Context.** On 2026-11-29 the owner asked for a reproducible edge. Every
+forecast tested so far ties or loses to the closing line (D-153, D-155,
+D-156, D-160, Task 007), so the untested place was price: Polymarket
+quoting a game away from the sportsbook consensus by more than it costs
+to trade. A test of that was pre-registered
+(`docs/benchmarks/price-gap-2026-11-29/pre-registration.md`, committed
+alone before any code for it existed) and run once, read-only, on
+production (workflow `price-gap`, run 46326763277).
+
+**The result.** Interim, no verdict. Of 22 settled games, 2 could be
+evaluated at kickoff − 24 h and 3 at kickoff − 1 h, and none produced a
+trade at the primary threshold (net edge of 1 cent per contract after
+every cost). The plan needs 100 trades at each decision time before
+anything is read. In the five evaluated pairs the gap before fees was
+between −0.2 and +1.4 cents against a taker fee of 1.0 to 1.25 cents.
+The full result is `docs/benchmarks/price-gap-2026-11-29/result.md`.
+
+**Decision (owner, 2026-11-29: "Stop the test").** The test stops here.
+
+- No more data is collected for plan `price-gap-2026-11-29` and no
+  reading is taken. Its status is "stopped, no verdict".
+- The `price-gap` workflow runs only when dispatched by hand. Nothing
+  schedules it and a merge does not start it.
+- The code and the plan stay in the repository as the record. Neither is
+  edited.
+
+**Consequences.**
+
+- This is not evidence that no price edge exists. Five game-and-time
+  pairs cannot show that, and the result says so. It is also not evidence
+  that one does.
+- Asking the question again is a new pre-registration with a new plan
+  id, counting only games that kick off after its own commit.
+- Two operational facts the run found stand on their own and are not
+  acted on by this decision: the scheduled Sunday feed run starts hours
+  late, and the consensus is often more than 90 minutes old at the
+  decision times.
+- D-163 is unchanged: there is no approved signal.
