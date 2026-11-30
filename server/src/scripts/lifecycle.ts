@@ -6,13 +6,18 @@
  *   npm run lifecycle -w @mantua/server -- promote model=<m> version=<v> actor=<who> reason="<why>" evidence=<report id>
  *   npm run lifecycle -w @mantua/server -- rollback|kill actor=<who> reason="<why>"
  *   npm run lifecycle -w @mantua/server -- restore actor=<who> reason="<why>"
+ *   npm run lifecycle -w @mantua/server -- restore-check
  *
  * Every command appends one event to the lifecycle log (refused, and
  * nothing written, if the transition is invalid). `promote` and `restore`
  * need the owner at an interactive terminal typing the exact approval
  * statement: an agent can prepare the evidence but cannot approve. `kill`
  * falls back to market consensus at once (the serving path rereads within
- * 60 seconds) and the ops alerts turn critical. Slot: nfl-win-probability.
+ * 60 seconds) and the ops alerts turn critical. `restore` is refused unless
+ * the model it would put back passes the D-179 check on its scored record
+ * (heavy favourites not biased, log loss not worse than the sportsbook);
+ * `restore-check` prints that evidence and changes nothing.
+ * Slot: nfl-win-probability.
  */
 
 import { createInterface } from "node:readline/promises";
@@ -23,12 +28,14 @@ import {
   restoreStatement,
 } from "../lib/lifecycle/approval.ts";
 import { command, type CommandInput } from "../lib/lifecycle/commands.ts";
-import { replay, servingOf } from "../lib/lifecycle/events.ts";
+import { replay, servingOf, type LifecycleEvent } from "../lib/lifecycle/events.ts";
+import { readinessText, restoreReadiness } from "../lib/lifecycle/restore-readiness.ts";
 import { SLOT } from "../lib/lifecycle/slot-read.ts";
 import { appendEvent, readEvents, SERVABLE } from "../lib/lifecycle/store.ts";
 import type { EventKind } from "../lib/lifecycle/types.ts";
 import { errorText } from "../lib/error-text.ts";
 import { arg } from "./odds-shared.ts";
+import { loadShadowData } from "./shadow-data.ts";
 
 const KINDS: readonly EventKind[] = [
   "register",
@@ -63,11 +70,43 @@ async function status(): Promise<void> {
   );
 }
 
+/**
+ * D-179 — the evidence for the model a restore would put back, printed.
+ * @param restore the restore event about to be appended
+ * @returns true when the restore may go ahead (also when it would put no model back)
+ */
+async function restoreAllowed(restore: LifecycleEvent): Promise<boolean> {
+  const data = await loadShadowData(db, SLOT);
+  const after = servingOf(replay([...data.events, restore]), SLOT);
+  if (typeof after !== "object") {
+    console.log(
+      "A restore would put no model back: the slot would still serve the market consensus.",
+    );
+    return true;
+  }
+  const r = restoreReadiness({ ...data, opts: { seed: 20261120, resamples: 2000 } }, after);
+  console.log(readinessText(r));
+  return r.ready;
+}
+
+/** `restore-check`: the D-179 evidence as it stands, nothing written. */
+async function restoreCheck(): Promise<void> {
+  const events = await readEvents(db, SLOT);
+  const pending = { slot: SLOT, kind: "restore" as const, actor: "restore-check", reason: "check" };
+  const e = command(
+    events,
+    { ...pending, approval: { by: "pending", statement: "pending" } },
+    SERVABLE,
+  );
+  await restoreAllowed(e);
+}
+
 async function main(): Promise<void> {
   const kind = process.argv[2] ?? "status";
   if (kind === "status") return status();
+  if (kind === "restore-check") return restoreCheck();
   if (!KINDS.includes(kind as EventKind))
-    throw new Error(`unknown command ${kind}; one of status, ${KINDS.join(", ")}`);
+    throw new Error(`unknown command ${kind}; one of status, restore-check, ${KINDS.join(", ")}`);
   const i: CommandInput = {
     slot: SLOT,
     kind: kind as EventKind,
@@ -78,13 +117,18 @@ async function main(): Promise<void> {
     const v = arg(k, "");
     if (v) i[k] = v;
   }
-  if (kind === "promote" || kind === "restore")
+  if (kind === "promote" || kind === "restore") {
     // validate the transition before asking anyone to approve it
-    command(
+    const pending = command(
       await readEvents(db, SLOT),
       { ...i, approval: { by: i.actor || "pending", statement: "pending" } },
       SERVABLE,
     );
+    if (kind === "restore" && !(await restoreAllowed(pending)))
+      throw new Error(
+        "restore refused (D-179): the model it would put back does not pass the checks above. Nothing was written; the slot keeps serving the market consensus.",
+      );
+  }
   if (kind === "promote")
     i.approval = {
       by: i.actor,

@@ -3395,3 +3395,53 @@ npm run lifecycle -w @mantua/server -- kill actor=<you> reason="D-178: serve the
 
 Run it only once the code above is live: before that, the ledger would
 record the market's number as the estimator's.
+
+## D-179 — The estimator is restored only if it rates heavy favourites correctly and scores no worse than the sportsbook (owner, 2026-11-29)
+
+**Status: ✅ ACCEPTED, the rule and its three thresholds.** Owner,
+2026-11-29: "ONLY restore the estimator if it balances the ratings, before
+it rated heavy favorites too low and scored worse than the sportsbook and
+that was making the model wrong for the probability." The thresholds below
+were proposed by the agent; the owner signed them off the same day: "Yes,
+accept the restore rule numbers". Changing them is a new recorded decision.
+
+**Context.** Since D-178 the slot's kill switch is on and Mantua shows the
+market consensus. `restore` lifts the switch and puts the previous
+production model, the estimator, back. Until now it needed only the
+owner's typed approval. The estimator's known faults are the two the owner
+names: on the market's 80%+ favourites it gave 0.68 where 0.92 won
+(D-155; on the live record's 8 games in the 75–100% band it averaged 74.7% against the sportsbook's 83.6%, and all 8 won), and
+its Brier score on the public report was 0.191 against the sportsbook's
+0.148.
+
+**Decision.** `restore` is refused, and nothing is written, unless the
+model it would put back passes all three checks on its own scored record,
+at both decision times (kickoff − 24 h and kickoff − 1 h):
+
+1. **Enough heavy favourites to judge:** at least 30 scored games the
+   market made an 80%+ favourite (either side). About one game in five is
+   one, so this is roughly 150 scored games.
+2. **Balanced on them:** the bootstrap interval of forecast − outcome on
+   those games includes 0. This is the definition of the favourite bias
+   the promotion criteria already use.
+3. **Not worse than the sportsbook:** mean log loss minus the consensus's
+   at the same decision time is at most +0.002, the promotion criteria's
+   "not worse" tolerance.
+
+The owner's typed approval is still required after the check passes. The
+check applies to whatever model a restore would put back, not only to the
+estimator. A changed estimator is a new version: it starts its own shadow
+record and comes to production by promotion, under the existing criteria.
+
+**Implementation.** `server/src/lib/lifecycle/restore-readiness.ts` (pure,
+tested), enforced in `server/src/scripts/lifecycle.ts`. A new command,
+`restore-check`, prints the evidence and writes nothing.
+
+**Consequences.**
+
+- With the record as it stands the estimator cannot be restored: it has
+  too few heavy-favourite games and the ones it has show the bias.
+- There is no override flag. If production must come back sooner, that is
+  a new decision changing this rule.
+- The rule keeps a biased model out. It does not make any model better
+  than the market: no model tested so far is (D-160, Task 007).
