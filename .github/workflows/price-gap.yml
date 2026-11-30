@@ -1,5 +1,10 @@
 name: price-gap
 
+# STOPPED by the owner on 2026-11-29 (D-180): the test ended at its
+# interim result with no verdict. This workflow is kept as the record of
+# how the result was produced. It runs only when dispatched by hand;
+# nothing schedules it and a merge does not start it.
+#
 # The pre-registered price-gap test against production, read-only
 # (default_transaction_read_only on the connection, as gate-audit and
 # ev-backtest do). Plan: docs/benchmarks/price-gap-2026-11-29/pre-registration.md.
@@ -15,11 +20,6 @@ on:
         description: "Leave empty for an interim run. 'first' or 'final' reads the verdict (once each, see the plan)."
         required: false
         default: ""
-  # A dispatch needs the file on the default branch; a change to the file
-  # also runs it, so the first result can come from the branch that adds it.
-  push:
-    paths:
-      - .github/workflows/price-gap.yml
 
 permissions:
   contents: read

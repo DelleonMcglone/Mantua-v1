@@ -10,6 +10,15 @@ generated files are beside this one, unedited: `price-gap.md` and
 prices is the run's artifact (`price-gap-detail.json`, kept 90 days,
 operator-only under D-139 condition 2) and is not committed.
 
+## Status: stopped by the owner (D-180, 2026-11-29)
+
+The owner read this result and chose to stop the test. It ends at the
+interim result below, **with no verdict**. Stopping is not a finding:
+five evaluated game-and-time pairs say nothing about whether a price
+edge exists. No more data is collected for this plan, no reading will be
+taken, and the workflow no longer runs on its own. A later test of the
+same question is a new pre-registration with a new plan id.
+
 ## The one line
 
 **Interim, no verdict.** The plan needs 100 trades at each decision time
@@ -109,25 +118,18 @@ the fee.
 
 ## For the owner
 
-Nothing here is a verdict, so there is no verdict to sign. Three
-decisions are open:
+Three decisions were put to the owner with this result: keep collecting
+or stop; make the feed and the consensus land on both decision instants;
+and whether profit alone is the right bar. **The owner chose to stop
+(D-180),** which settles the first and leaves the other two without a
+purpose for this plan.
 
-1. **Keep collecting or stop.** Keeping it means the feed must be on at
-   kickoff − 24 h and kickoff − 1 h for every game. Short dispatched runs
-   around those instants from cron-job.org would do it, for about four
-   more hours of Actions time a week (twelve instants of twenty
-   minutes). Creating those jobs is an owner step.
-2. **A fresh consensus at both decision times.** Someone has to find out
-   why the consensus is stale so often and make the odds fetch land
-   within 90 minutes of both instants, or most covered games stay out
-   whatever the feed does. That is a separate task and may cost Odds API
-   credits.
-3. **Whether profit alone is the right bar.** If a verdict within this
-   season matters, that needs a new pre-registration (a new plan id,
-   counting only games after its commit), for example one that reads the
-   closing-line measure as the criterion. This plan cannot be changed to
-   do it.
+Two things the run found are true whether or not this test continues,
+and are recorded here so they are not lost:
 
-Until the owner decides, the test costs nothing: the workflow is
-dispatch-only on `main`, every run without `reading=` is interim, and no
-schedule runs it.
+- The scheduled Sunday 16:30 UTC feed run started more than five hours
+  late, or not at all, on both Sundays, so the feed was fresh at kickoff
+  − 1 h for 4 of 22 games.
+- The consensus was more than 90 minutes old for 16 of 22 games at
+  kickoff − 24 h and 9 of 22 at kickoff − 1 h. The cause was not
+  investigated.
