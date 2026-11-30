@@ -13,6 +13,7 @@ import { createSlotReader, INITIAL_SERVING, PRODUCTION_ESTIMATOR } from "./slot-
 import { serve } from "./serving.ts";
 
 const EST = { model: PRODUCTION_ESTIMATOR, version: "task-003+82bd451eb7f9" };
+const QB = { model: "v_adjustments", version: "task-004+0f45c5191a20" };
 
 describe("serve", () => {
   it("serves the estimator while it is the production model", () => {
@@ -29,11 +30,54 @@ describe("serve", () => {
     assert.match(s.statement, /market consensus/);
   });
 
-  it("never serves a model without a serving implementation (a shadow candidate)", () => {
-    const s = serve({ model: "v_adjustments", version: "x" }, 6200, 5800);
+  it("never serves a model without a serving implementation", () => {
+    const s = serve({ model: "margin-rating", version: "x" }, 6200, 5800);
     assert.equal(s.source, "market consensus");
     assert.equal(s.bps, 5800);
     assert.match(s.statement, /no serving implementation/);
+  });
+
+  it("serves a store-served production model from its stored forecast, for either side", () => {
+    const stored = {
+      homeBps: 7100,
+      decision: "report" as const,
+      computedAt: "2026-11-29T12:00:00.000Z",
+    };
+    const home = serve(QB, 6200, 5800, stored, "home");
+    assert.equal(home.source, "model");
+    assert.equal(home.bps, 7100);
+    assert.equal(home.model, "v_adjustments");
+    assert.equal(home.version, QB.version);
+    assert.equal(serve(QB, 6200, 5800, stored, "away").bps, 2900);
+  });
+
+  it("falls back to the market consensus, saying why, when that model has no current forecast", () => {
+    const none = serve(QB, 6200, 5800, {
+      homeBps: null,
+      reason: "it has no forecast for this game yet",
+    });
+    assert.equal(none.source, "market consensus");
+    assert.equal(none.bps, 5800);
+    assert.equal(none.model, null);
+    assert.match(
+      none.statement,
+      /production model \(v_adjustments\) is not shown for this game because it has no forecast for this game yet: this is the market consensus\./,
+    );
+    const unread = serve(QB, 6200, 5800);
+    assert.equal(unread.source, "market consensus");
+    assert.match(unread.statement, /its forecast could not be read/);
+    assert.equal(serve(QB, 6200, null).bps, null, "never the estimator's number");
+  });
+
+  it("a stored forecast is ignored unless the slot names a store-served model", () => {
+    const stored = {
+      homeBps: 7100,
+      decision: "report" as const,
+      computedAt: "2026-11-29T12:00:00.000Z",
+    };
+    assert.equal(serve(EST, 6200, 5800, stored).bps, 6200);
+    assert.equal(serve("market consensus", 6200, 5800, stored).bps, 5800);
+    assert.equal(serve({ model: "margin-rating", version: "x" }, 6200, 5800, stored).bps, 5800);
   });
 
   it("with no market price on market consensus, serves no probability rather than the model's", () => {

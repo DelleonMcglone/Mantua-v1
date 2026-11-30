@@ -86,8 +86,8 @@ full season. Do not act on interim numbers.
 1. **The report says so.** The weekly report must say "promotion
    recommended". Its run id is the evidence.
 2. **A serving implementation.** The model needs one in
-   `server/src/lib/lifecycle/serving.ts` (today only the deployed
-   estimator has one). Building one is a code change, reviewed, and it
+   `server/src/lib/lifecycle/serving.ts` (today the deployed estimator
+   and `v_adjustments` have one). Building one is a code change, reviewed, and it
    must leave the frozen version unchanged.
 3. **Run it yourself, at a terminal.** The command validates the
    transition, then asks you to type the exact statement. It refuses to
@@ -100,6 +100,49 @@ npm run lifecycle -w @mantua/server -- promote model=<name> version=<version> ac
 
 4. **The old model stays in shadow.** The previous production model
    moves to shadow, keeping its record, so it can be restored.
+
+### A model the request cannot compute (`v_adjustments`)
+
+The estimator runs inside a request. The quarterback-aware model does
+not: it is a walk-forward fit over ten seasons of play-by-play. So it is
+served from a stored forecast instead (built 2026-11-30 at the owner's
+request, `lib/lifecycle/serving-forecast.ts`):
+
+- The hourly `calibration-live` workflow ends with `serving:refresh`. It
+  does nothing unless the lifecycle log names a store-served model as the
+  slot's production model. Then it builds the model with the same frozen
+  code that records its scored forecasts and writes its current forecast
+  for each game of the next eight days to `model_serving_forecasts`
+  (migration 0059), at least every 12 hours and again inside each game's
+  final day and final hour.
+- The serving path shows that number before kickoff. It falls back to the
+  market consensus, saying why, when there is no stored forecast for the
+  game, the forecast is more than 36 hours old, the game has moved, or
+  the game has kicked off (the model has no in-play version).
+- The stored forecast is a cache of what the model says now. The scored
+  record stays in `live_model_forecasts`, written once per decision time.
+- The refresh refuses to write when the checked-out code is not the
+  registered version, and `frozen-versions.test.ts` fails CI if a change
+  would move that version.
+- No per-factor breakdown is shown for this model, no action is
+  suggested from its gap, and its gap is never called a qualified edge:
+  its track record is in the live store, not the forecast ledger.
+
+To see what it would serve without changing anything, run the
+`serving-preview` workflow: it prints the model's forecast for each
+upcoming game beside the forecasts already recorded for it.
+
+What still stands between this model and users, none of it changed by the
+build:
+
+1. **Promotion** is the owner's typed approval (above). The pre-registered
+   criteria (`docs/shadow-promotion-criteria.md`) say no promotion before
+   849 scored games at each decision time and one complete season.
+   Promoting earlier needs a new version of that file, with the reason,
+   approved in the decision log.
+2. **The kill switch** (D-178) is on. Promotion does not lift it.
+3. **Restore** lifts it, and is refused until the production model passes
+   the D-179 check on its own scored record.
 
 ## Roll back
 

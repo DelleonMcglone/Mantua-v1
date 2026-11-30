@@ -32,6 +32,8 @@
 import type { GameWeather, WeatherGame } from "../weather/game-weather.ts";
 import { serve } from "../lifecycle/serving.ts";
 import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.ts";
+import { currentForecast, STORE_SERVED, type ServingRow } from "../lifecycle/serving-forecast.ts";
+import type { ModelRef } from "../lifecycle/types.ts";
 import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
 import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
@@ -234,6 +236,10 @@ export interface SportsToolsDb {
   listTeamRecordsForLeague(leagueId: string): Promise<TeamRecordRow[]>;
   /** The `players.season_stats` jsonb for one player (null when unset). */
   getPlayerSeasonStats(playerId: string): Promise<unknown>;
+  /** The stored current forecast of a store-served production model for one
+   *  game (lifecycle/serving-forecast.ts). Optional: fakes omit it and the
+   *  market consensus is served, saying why. */
+  servingForecast?(ref: ModelRef, providerEventId: string): Promise<ServingRow | null>;
   /** Every recorded sportsbook line for one game (Task 081's observations),
    *  oldest first. Optional: fakes omit it and the brief says none is on record. */
   listLineObservations?(providerEventId: string): Promise<LineObservation[]>;
@@ -299,6 +305,10 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     updatedAt: teamRecords.updatedAt,
   };
   return {
+    async servingForecast(ref, providerEventId) {
+      const { readServingForecast } = await import("../lifecycle/serving-store.ts");
+      return readServingForecast(db, ref, providerEventId);
+    },
     async productionSlot() {
       const { productionSlotReader } = await import("../lifecycle/slot-db.ts");
       return productionSlotReader(db)();
@@ -2074,8 +2084,13 @@ export async function analyzeMarket(
   // The ledger records the probabilities Mantua's model forms. When the slot
   // serves the market consensus there is none: a row would score the market
   // against itself under the model's name.
-  const served = (out as { production?: { source?: string } }).production?.source;
-  if (served !== "market consensus") sink?.observe(out, raw);
+  // A store-served model's forecasts are recorded and scored in the live
+  // store by the batch job; a ledger row would file them under the
+  // estimator's version.
+  const served = (out as { production?: { source?: string; model?: string | null } }).production;
+  const ledgerModel =
+    served?.source !== "market consensus" && !(served?.model && STORE_SERVED.has(served.model));
+  if (ledgerModel) sink?.observe(out, raw);
   return out;
 }
 
@@ -2196,14 +2211,30 @@ async function analyzeMarketInner(
   // Task 010 — the slot decides what is served: the deployed estimator while
   // it is the production model, otherwise the market consensus (kill switch,
   // demotion, no approved model). No shadow model's output reaches this path.
-  const production = serve(
+  const slot =
     leagueSlugOf(catalog, event.leagueId) === "nfl" &&
-      dbx.productionSlot &&
-      deps.evaluateEstimator !== true
+    dbx.productionSlot &&
+    deps.evaluateEstimator !== true
       ? await dbx.productionSlot()
-      : INITIAL_SERVING,
+      : INITIAL_SERVING;
+  // A production model computed by the batch job is served from its stored
+  // current forecast for this game; read only when the log names it.
+  const stored =
+    typeof slot === "object" && STORE_SERVED.has(slot.model)
+      ? currentForecast(
+          dbx.servingForecast
+            ? await dbx.servingForecast(slot, event.providerEventId).catch(() => null)
+            : null,
+          { status: event.status, kickoffMs: event.startsAt.getTime() },
+          now.getTime(),
+        )
+      : null;
+  const production = serve(
+    slot,
     estimated.probabilityBps,
     bookBps ?? (price ? price.impliedProbabilityBps : null),
+    stored,
+    side,
   );
   if (production.bps === null)
     return {
@@ -2215,7 +2246,14 @@ async function analyzeMarketInner(
   // (Goal 4) ride with every analysis so the narrative has no room to
   // invent a calendar or call a gap "value".
   const timing = kickoffContext(event.startsAt, now, event.status);
-  const calibration = dbx.calibrationStatus ? await dbx.calibrationStatus() : null;
+  // The ledger's track record is the estimator's. A store-served model is
+  // scored in the live store instead, so here it has none: the edge gate
+  // then reports its gap as uncalibrated, never as value.
+  const storeServed =
+    production.source === "model" &&
+    production.model !== null &&
+    STORE_SERVED.has(production.model);
+  const calibration = !storeServed && dbx.calibrationStatus ? await dbx.calibrationStatus() : null;
   const edge =
     production.source === "market consensus"
       ? NO_ESTIMATE_EDGE(production)
