@@ -20,6 +20,7 @@ import type { CostModel } from "../ev/costs.ts";
 import { bookAt } from "../ev/ev-read-parts.ts";
 import { expectedValue } from "../ev/expected-value.ts";
 import { getClosingConsensus, getConsensus } from "../odds/read.ts";
+import { forgetTopSeries } from "../uncertainty/read.ts";
 import { makeBook, topOfBook } from "../venue-data/book.ts";
 import type { MappedOutcome } from "../venue-data/mapping.ts";
 import type { BookLevel, VenueId } from "../venue-data/model.ts";
@@ -166,6 +167,8 @@ export async function readPriceGap(db: DB, costs: CostModel, now: number): Promi
       const cons = await getConsensus(db, gameId, new Date(asOf));
       const sides: Side[] = [];
       for (const r of settled) sides.push(await sideAt(db, r, asOf, costs));
+      // each as_of caches a week of the venue's top-of-book changes: keep one at a time
+      forgetTopSeries();
       out.push({
         gameId,
         kickoffMs: first.kickoffMs,
