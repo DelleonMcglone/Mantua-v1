@@ -92,6 +92,22 @@ void describe("restore readiness (D-179)", () => {
     );
   });
 
+  void it("shows the sportsbook on the same favourites and how far below it the model sits, as reference only", () => {
+    const r = restoreReadiness(record(400, 0.68), MODEL);
+    const e = r.byDecision[0];
+    // 17 of 20 favourites win: the sportsbook's 85% is unbiased, the model's 68% is 17 points under it.
+    assert.ok(e.marketBias && Math.abs(e.marketBias.mean) < 1e-9);
+    assert.ok(e.belowMarket && Math.abs(e.belowMarket.mean + 0.17) < 1e-9);
+    assert.equal(e.checks.length, 3, "the reference lines add no check");
+    const text = readinessText(r);
+    assert.match(text, /the sportsbook on the same games, for reference: \+0\.000/);
+    assert.match(text, /model minus sportsbook on those favourites, for reference: -0\.170/);
+    assert.match(
+      readinessText(r, true),
+      /^For comparison only, shadow model est@1 \(a restore does not serve it\): would not pass/,
+    );
+  });
+
   void it("a model with no record is not ready", () => {
     const r = restoreReadiness(record(400, 0.85), { model: "est", version: "2" });
     assert.equal(r.ready, false);

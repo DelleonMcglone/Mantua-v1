@@ -67,6 +67,26 @@ export function favouriteBias(
   return bootstrapMeanCi(d, o);
 }
 
+/**
+ * Mean model − market forecast for the favourite on games the market made
+ * an 80%+ favourite: how far below (negative) or above the sportsbook the
+ * model rates them. Needs no outcome, so it is far less noisy than the bias.
+ */
+export function favouriteGap(
+  rows: readonly AlignedRow[],
+  k: "cand" | "prod",
+  o: Opts,
+): MeanCi | null {
+  const d = rows.flatMap((r) => {
+    const f = r[k];
+    if (r.market === null || f === null) return [];
+    if (r.market >= 0.8) return [f - r.market];
+    if (r.market <= 0.2) return [r.market - f];
+    return [];
+  });
+  return bootstrapMeanCi(d, o);
+}
+
 /** Calibration slope (with its interval) and ECE of a model over its last `n` scored games. */
 export function recentCalibration(rows: readonly AlignedRow[], k: "cand" | "prod", n: number) {
   const pairs = rows
