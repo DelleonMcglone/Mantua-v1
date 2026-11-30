@@ -27,12 +27,8 @@ import {
 import { LIVE_TTL_MS, PREGAME_TTL_MS, ResilientJson } from "./resilience.ts";
 import { impliedHomeWinProbabilityBps, rawMoneylines } from "./espn-odds.ts";
 import { parseInjuries, parseStandings } from "./espn-reference.ts";
-import type {
-  ProviderFeed,
-  ProviderInjuryReport,
-  ProviderTeamStanding,
-  ProviderVenue,
-} from "./provider.ts";
+import type { ProviderFeed, ProviderInjuryReport, ProviderTeamStanding } from "./provider.ts";
+import type { ProviderVenue, VenueEvent } from "./provider-venue.ts";
 
 /** Injuries and standings move on the scale of hours, not seconds. */
 const REFERENCE_TTL_MS = 10 * 60_000;
@@ -158,7 +154,7 @@ export function parseHomeWinProbabilityBps(
 }
 
 /** Normalize one ESPN `events[]` entry (B3-004). */
-export function parseEvent(raw: unknown, league: LeagueSlug): ProviderEvent {
+export function parseEvent(raw: unknown, league: LeagueSlug): VenueEvent {
   const event = asRecord(raw);
   if (!event) throw new ProviderShapeError("event is not an object");
 
