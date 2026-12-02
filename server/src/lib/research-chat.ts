@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { logger } from "./logger.ts";
+import { checkNarrative } from "./agent/narrative-check.ts";
 import { getAnthropic, type AgentChatEvent } from "./agent-chat.ts";
 import { isX402Available, searchServices, callPaidService } from "./x402-buyer.ts";
 import { readSchedule } from "./sports/schedule-read.ts";
@@ -8,6 +9,7 @@ import { readCanonicalPublicSlate } from "./sports/store.ts";
 import { withLiveOdds } from "./sports/live-odds.ts";
 import type { LeagueSlug } from "./sports/provider.ts";
 import { analystSportsTools, runAnalystSportsTool } from "./analyst-sports-tools.ts";
+import { clockPrompt } from "./agent/clock-prompt.ts";
 
 /**
  * Conversational, READ-ONLY research analyst.
@@ -34,7 +36,10 @@ Behaviour:
 - For schedule questions (when teams play, a team's remaining games, a week's games, past results): call get_nfl_schedule. It holds the whole NFL season. Never say the schedule is unavailable and never offer a paid service for schedules, scores or results — answer from get_nfl_schedule and get_sports_slate.
 - Escalate before declining: if Mantua's own tools genuinely can't answer (live social data, news, out-of-coverage sports, web search, anything beyond Mantua's sports and market data), search_paid_services on Circle's x402 marketplace; if a service fits, call_paid_service and use its response — you pay a small pre-capped USDC fee and MUST state the cost you paid. Never tell the user that Mantua's own data was free — mention cost only when you paid. If no service fits or paid tools report unavailable, say so plainly.
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
-- Plain text only — NO Markdown: no **bold**, no headings, no backticks, no "- "/"* " bullet lists. Write in sentences. Write full URLs (e.g. https://...) so the UI can link them.`;
+- Plain text only — NO Markdown: no **bold**, no headings, no backticks, no "- "/"* " bullet lists. Write in sentences. Write full URLs (e.g. https://...) so the UI can link them.
+- No dashes as punctuation: never write "—" or " – " between clauses. Use a comma, a period or parentheses instead.
+- Weather: when an analysis carries a "weather" block, say in one sentence what it shows, quoting only its figures. Name its flags when weather.material is true. Never put a number on the weather's effect on the probability and never call it an edge: the market price already reflects public forecasts.
+- Known facts: brief.keyFactors carries who starts at quarterback for each team and who backs him up (quarterbacks), every meeting on record between the two franchises, relocated teams included (headToHead), and how the sportsbook line has moved, including since each injury was reported (marketMovement, marketReaction). When one of these has state "confirmed", state it in the analysis and never list it under what is unknown or uncertain. Quote only its figures. A line move after an injury report is not proof the report caused it, and none of these is an edge.`;
 
 const BASE_TOOLS: Anthropic.Tool[] = [
   {
@@ -176,17 +181,23 @@ export async function* runResearchChat(params: {
     { role: "user", content: params.message },
   ];
 
+  let assistantText = "";
+  const toolData: unknown[] = [];
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const stream = client.messages.stream({
       model: MODEL,
       max_tokens: 2048,
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      system: [
+        { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+        { type: "text", text: clockPrompt(new Date()) },
+      ],
       tools: TOOLS,
       messages,
     });
 
     for await (const ev of stream) {
       if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
+        assistantText += ev.delta.text;
         yield { type: "text", delta: ev.delta.text };
       }
     }
@@ -204,6 +215,7 @@ export async function* runResearchChat(params: {
       yield { type: "tool_start", id: tu.id, tool: tu.name, args };
       try {
         const data = await executeTool(tu.name, args);
+        toolData.push(data);
         yield { type: "tool_result", id: tu.id, tool: tu.name, ok: true, data };
         toolResults.push({
           type: "tool_result",
@@ -224,6 +236,15 @@ export async function* runResearchChat(params: {
     }
     messages.push({ role: "user", content: toolResults });
   }
+
+  // Goal 7 — the analyst's prose is checked against this turn's tool results.
+  // The result is for operators (log + the narrative_check event); it is not
+  // shown to the user (owner, 2026-11-26).
+  const check = checkNarrative(assistantText, toolData, new Date());
+  if (!check.ok) {
+    logger.warn({ violations: check.violations }, "research narrative check failed");
+  }
+  yield { type: "narrative_check", ...check };
 
   yield { type: "done" };
 }

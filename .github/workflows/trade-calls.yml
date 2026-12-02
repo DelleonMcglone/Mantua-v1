@@ -1,0 +1,86 @@
+name: trade-calls
+
+# Task 020 — the trade quality calls (Actionable, Investigate, Wait, Pass)
+# for the week's slate, and their track record.
+#
+# Read-only by default: a dispatch assesses the slate and uploads the
+# report over a read-only connection (default_transaction_read_only, as
+# gate-audit does) and writes nothing.
+#
+# Recording is the owner's switch. Only when the repo variable
+# TRADE_CALLS_RECORDING is 1 does a run record: it re-assesses waits whose
+# trigger has come (or records their expiry at kickoff) and inserts each
+# new or changed call into the insert-only `trade_calls` table (migration
+# 0046: the database refuses UPDATE and DELETE). That insert is the only
+# write. The hourly schedule exists for recording; without the switch a
+# scheduled run exits at its first step. GitHub may delay scheduled runs;
+# a dispatch (by hand or from cron-job.org) runs the same job.
+#
+# No order is placed or prepared by anything here.
+on:
+  schedule:
+    - cron: "20 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trade-calls
+  cancel-in-progress: false
+
+jobs:
+  calls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RECORDING: ${{ vars.TRADE_CALLS_RECORDING }}
+      PRIVY_APP_ID: not-used-by-trade-calls
+      PRIVY_APP_SECRET: not-used-by-trade-calls
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$RECORDING" = "1" ]; then
+            echo "record=1" >> "$GITHUB_OUTPUT"; echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "::notice::TRADE_CALLS_RECORDING is not 1: nothing is recorded, and a scheduled run does nothing."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "record=0" >> "$GITHUB_OUTPUT"; echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Connection (read-only unless recording)
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+          RECORD: ${{ steps.gate.outputs.record }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$RECORD" = "1" ]; then
+            echo "DATABASE_URL=$RAW_URL" >> "$GITHUB_ENV"
+          else
+            ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+            echo "::add-mask::$ro"
+            echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        name: Trade quality calls
+        run: npm run trade:calls -w @mantua/server -- out=../trade-calls record=${{ steps.gate.outputs.record }}
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: trade-calls-${{ github.run_id }}
+          path: trade-calls
+          retention-days: 365

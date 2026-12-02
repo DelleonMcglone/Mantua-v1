@@ -1,0 +1,36 @@
+{
+  "_comment": "Constructed to the documented nfl-daily-transactions shape (players[].transactions[]); ids from nflverse weekly rosters. Not a live payload.",
+  "league": {
+    "id": "3c6d318a-6164-4290-9bbc-bf9bb21cc4b8",
+    "name": "National Football League",
+    "alias": "NFL"
+  },
+  "start_time": "2026-11-22T04:00:00+00:00",
+  "end_time": "2026-11-23T03:59:59+00:00",
+  "players": [
+    {
+      "id": "e06a9c07-453a-4bb0-a7e9-2c3a64166dad",
+      "name": "Lamar Jackson",
+      "position": "QB",
+      "jersey": "8",
+      "transactions": [
+        {
+          "id": "9b1f7f1e-0000-4000-8000-000000000001",
+          "desc": "The Baltimore Ravens placed QB Lamar Jackson on injured reserve.",
+          "effective_date": "2026-11-22",
+          "last_modified": "2026-11-22T21:04:00Z",
+          "transaction_type": "Injured Reserve",
+          "transaction_code": "IR",
+          "status_before": "ACT",
+          "status_after": "IR",
+          "from_team": {
+            "id": "ebd87119-b331-4469-9ea6-d51fe3ce2f1c",
+            "name": "Ravens",
+            "market": "Baltimore",
+            "alias": "BAL"
+          }
+        }
+      ]
+    }
+  ]
+}

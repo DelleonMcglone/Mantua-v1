@@ -1,0 +1,71 @@
+name: paper-replay
+
+# Task 027 — historical replay and the optimism check. The seeded orders
+# in docs/paper/replay-config.json run through the same pre-trade checks
+# and the same paper engine as live paper, against the order books
+# recorded in the lookback before `to`, using only what was stored at
+# each moment. The replay has its own paper account (labelled replay) in
+# a shadow ledger, inside one transaction that is always rolled back:
+# nothing is kept, and live paper is never read or changed. The
+# connection is read-only by default; only that transaction is
+# read-write. The report (SIMULATED) compares each replayed fill with what
+# the book and trades showed shortly after, by order type, venue, size and
+# liquidity label. A verdict of "optimistic" is a proposal for a more
+# conservative settings version, never a change.
+on:
+  workflow_dispatch:
+    inputs:
+      to:
+        description: "End of the period, ISO time (now when empty)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-replay
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PRIVY_APP_ID: not-used-by-paper-trading
+      PRIVY_APP_SECRET: not-used-by-paper-trading
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+      # gate 029 re-run (2026-11-24): run 45413180464 hit the default 2 GB heap
+      NODE_OPTIONS: "--max-old-space-size=5632"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Replay
+        env:
+          TO: ${{ inputs.to }}
+        run: |
+          if [ -n "$TO" ]; then
+            npm run paper:replay -w @mantua/server -- out=../paper-replay "to=$TO"
+          else
+            npm run paper:replay -w @mantua/server -- out=../paper-replay
+          fi
+      - if: always()
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-replay-${{ github.run_id }}
+          path: paper-replay
+          retention-days: 365

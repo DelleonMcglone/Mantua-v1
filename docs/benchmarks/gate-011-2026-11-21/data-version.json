@@ -1,0 +1,113 @@
+{
+  "schema": "gate-data-version/1",
+  "read": "2026-11-21, gh api repos/nflverse/nflverse-data/releases/tags/pbp (public)",
+  "assets": [
+    {
+      "name": "play_by_play_2001.csv.gz",
+      "updated_at": "2026-11-17T19:24:12Z",
+      "size": 13885987
+    },
+    {
+      "name": "play_by_play_2002.csv.gz",
+      "updated_at": "2026-11-17T19:24:57Z",
+      "size": 14624572
+    },
+    {
+      "name": "play_by_play_2003.csv.gz",
+      "updated_at": "2026-11-17T19:25:47Z",
+      "size": 14476873
+    },
+    {
+      "name": "play_by_play_2004.csv.gz",
+      "updated_at": "2026-11-17T19:26:34Z",
+      "size": 14445705
+    },
+    {
+      "name": "play_by_play_2005.csv.gz",
+      "updated_at": "2026-11-17T19:27:22Z",
+      "size": 14391788
+    },
+    {
+      "name": "play_by_play_2006.csv.gz",
+      "updated_at": "2026-11-17T19:28:35Z",
+      "size": 17962953
+    },
+    {
+      "name": "play_by_play_2007.csv.gz",
+      "updated_at": "2026-11-17T19:29:52Z",
+      "size": 18113813
+    },
+    {
+      "name": "play_by_play_2008.csv.gz",
+      "updated_at": "2026-11-17T19:31:06Z",
+      "size": 17974416
+    },
+    {
+      "name": "play_by_play_2009.csv.gz",
+      "updated_at": "2026-11-17T19:32:24Z",
+      "size": 18341252
+    },
+    {
+      "name": "play_by_play_2015.csv.gz",
+      "updated_at": "2026-11-17T19:41:23Z",
+      "size": 19123346
+    },
+    {
+      "name": "play_by_play_2016.csv.gz",
+      "updated_at": "2026-11-17T19:42:45Z",
+      "size": 18718996
+    },
+    {
+      "name": "play_by_play_2017.csv.gz",
+      "updated_at": "2026-11-17T19:44:05Z",
+      "size": 18449860
+    },
+    {
+      "name": "play_by_play_2018.csv.gz",
+      "updated_at": "2026-11-17T19:45:14Z",
+      "size": 18406938
+    },
+    {
+      "name": "play_by_play_2019.csv.gz",
+      "updated_at": "2026-11-17T19:46:54Z",
+      "size": 18471747
+    },
+    {
+      "name": "play_by_play_2020.csv.gz",
+      "updated_at": "2026-11-17T19:48:14Z",
+      "size": 18638492
+    },
+    {
+      "name": "play_by_play_2021.csv.gz",
+      "updated_at": "2026-11-17T19:49:45Z",
+      "size": 19537756
+    },
+    {
+      "name": "play_by_play_2022.csv.gz",
+      "updated_at": "2026-11-17T19:51:08Z",
+      "size": 19589505
+    },
+    {
+      "name": "play_by_play_2023.csv.gz",
+      "updated_at": "2026-11-17T19:52:36Z",
+      "size": 19668734
+    },
+    {
+      "name": "play_by_play_2024.csv.gz",
+      "updated_at": "2026-11-17T19:54:12Z",
+      "size": 19570836
+    },
+    {
+      "name": "play_by_play_2025.csv.gz",
+      "updated_at": "2026-11-17T19:55:38Z",
+      "size": 19580656
+    }
+  ],
+  "runs": {
+    "calibration-2026-11-17-3efd2cc7": "created 2026-11-17T02:55:30Z, before the re-release",
+    "vault-007-2026-11-19": "created 2026-11-19T02:39:14Z; its data cache no longer exists and no input snapshot id was recorded (Task 010 added them later), so its download time cannot be shown",
+    "vault-007-reproduction-2026-11-21": "cache downloaded 2026-11-20, after the re-release"
+  },
+  "corroboration": "A scratch rerun of the Task 006 scorecards on post-re-release data (2026-11-21, not committed) matched calibration-2026-11-17-3efd2cc7 exactly for every model except efficiency. The frozen code hashes are unchanged (static-audit.json frozenHashes).",
+  "conclusion": "The re-release is the probable cause of efficiency's differences, consistent with these timestamps; it is not proven, because the vault run's input files were not retained."
+}

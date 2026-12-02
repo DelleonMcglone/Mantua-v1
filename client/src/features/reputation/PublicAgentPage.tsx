@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/shell/SiteHeader.tsx";
 import { Banner } from "@/components/ui/banner.tsx";
 import { api, ApiError } from "@/lib/api.ts";
-import { DigestFooter, MetricTiles, PublicVoice, RiskBlock } from "./PublicAgentSections.tsx";
+import { ForecastRecord } from "./ForecastRecord.tsx";
+import { DigestFooter, MetricTiles, RiskBlock } from "./PublicAgentSections.tsx";
 import { MarketRecord, ModeBreakdown } from "./PublicAgentTables.tsx";
 import { type PublicAgent } from "./reputation-core.ts";
 
@@ -81,10 +82,10 @@ export function PublicAgentPage({ handle, onBack, onLaunch }: Props) {
               {agent.bio && <p className="mt-1 text-[13px] leading-relaxed">{agent.bio}</p>}
             </header>
             <MetricTiles agent={agent} />
+            <ForecastRecord agent={agent} />
             <ModeBreakdown agent={agent} />
             <RiskBlock agent={agent} />
             <MarketRecord agent={agent} />
-            <PublicVoice agent={agent} />
             <DigestFooter agent={agent} />
           </>
         )}

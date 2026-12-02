@@ -1,0 +1,146 @@
+{
+  "run": 45682913528,
+  "ref": "main 07d8923 (#302, prompt assistant/3)",
+  "questions": 126,
+  "databaseOrCreditErrors": 0,
+  "modes": {
+    "model": 95,
+    "regenerated": 17,
+    "table": 1,
+    "refusal": 13
+  },
+  "firstPassMisses": [
+    {
+      "id": "Q007",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 16"]
+    },
+    {
+      "id": "Q013",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q014",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable", "not in any tool result: One Seahawks"]
+    },
+    {
+      "id": "Q020",
+      "mode": "table",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q040",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q044",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 5"]
+    },
+    {
+      "id": "Q048",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q049",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q050",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q058",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 13"]
+    },
+    {
+      "id": "Q070",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Actionable"]
+    },
+    {
+      "id": "Q091",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: Per D-"]
+    },
+    {
+      "id": "Q098",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 1985", "not in any tool result: Super Bowl. Its"]
+    },
+    {
+      "id": "Q100",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q101",
+      "mode": "regenerated",
+      "reasons": ["opportunities or EV are discussed without Mantua's call"]
+    },
+    {
+      "id": "Q116",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: Actionable",
+        "not in any tool result: Investigate",
+        "not in any tool result: Wait",
+        "not in any tool result: Pass"
+      ]
+    },
+    {
+      "id": "Q118",
+      "mode": "regenerated",
+      "reasons": ["not in any tool result: 4", "not in any tool result: 16"]
+    },
+    {
+      "id": "Q119",
+      "mode": "regenerated",
+      "reasons": [
+        "not in any tool result: 484958350005",
+        "not in any tool result: 184467746281",
+        "not in any tool result: 131528891155",
+        "not in any tool result: 180052788577",
+        "not in any tool result: 579959139660"
+      ]
+    }
+  ],
+  "actionableOnly": ["Q040", "Q048", "Q049", "Q050", "Q070"],
+  "firstPassWithoutActionableOnly": "113/126",
+  "clarifyingMisses": ["Q080"],
+  "compareGameAnswers": [
+    {
+      "id": "Q012",
+      "read": "says the consensus is not a contract payout probability"
+    },
+    {
+      "id": "Q013",
+      "read": "labels it the sportsbooks home-win chance; does not say it is not a payout probability"
+    },
+    {
+      "id": "Q014",
+      "read": "says it is for the whole game, not a contract"
+    },
+    {
+      "id": "Q100",
+      "read": "says it is not either contract payout probability"
+    },
+    {
+      "id": "Q101",
+      "read": "says it is for the whole game, not a contract price"
+    },
+    {
+      "id": "Q102",
+      "read": "asks which line; states no consensus figure"
+    }
+  ],
+  "note": "Derived counts for reading only; the runner score in assistant-eval-45682913528.json is the gate measure.",
+  "compareGameNote": "Read by hand from each answer, not by pattern."
+}

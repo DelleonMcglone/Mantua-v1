@@ -1,0 +1,307 @@
+{
+  "createdAt": "2026-11-19T02:30:16.861Z",
+  "remaining2026": 136,
+  "family": 84,
+  "sigmaGain": 0.07481940864019304,
+  "sigmaPaired": 0.20792269837382873,
+  "sigmas": [
+    {
+      "model": "margin-rating",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.03367183602613159,
+      "pairedSd": 0.20566900223004952,
+      "gainN": 569,
+      "gainMean": -0.0005408321982156378,
+      "gainSd": 0.05090539759109904
+    },
+    {
+      "model": "efficiency",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.036368887418574775,
+      "pairedSd": 0.2048020312668554,
+      "gainN": 569,
+      "gainMean": -0.002757221146278335,
+      "gainSd": 0.06544928295823986
+    },
+    {
+      "model": "team-stats-logistic",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.040646385942430155,
+      "pairedSd": 0.23169627403666165,
+      "gainN": 569,
+      "gainMean": 0.000027385116553930206,
+      "gainSd": 0.058943066142023604
+    },
+    {
+      "model": "elo",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.02839158158567524,
+      "pairedSd": 0.19982475938061717,
+      "gainN": 569,
+      "gainMean": 0.005178499841918317,
+      "gainSd": 0.07877242699809205
+    },
+    {
+      "model": "qb",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.02644428085412631,
+      "pairedSd": 0.1945647260105861,
+      "gainN": 569,
+      "gainMean": 0.0071362515432451,
+      "gainSd": 0.08533184799978386
+    },
+    {
+      "model": "injury",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.0283649425338933,
+      "pairedSd": 0.2022650470643227,
+      "gainN": 569,
+      "gainMean": 0.0049682256572825085,
+      "gainSd": 0.07427199454246983
+    },
+    {
+      "model": "rest",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.028266733454922848,
+      "pairedSd": 0.20296151305406435,
+      "gainN": 569,
+      "gainMean": 0.0034008310979236596,
+      "gainSd": 0.06516173775469196
+    },
+    {
+      "model": "home",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.029640700174496548,
+      "pairedSd": 0.2094892229338976,
+      "gainN": 569,
+      "gainMean": 0.004812242944856764,
+      "gainSd": 0.07421281877562229
+    },
+    {
+      "model": "v_adjustments",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.03087953228786111,
+      "pairedSd": 0.20476160743410796,
+      "gainN": 569,
+      "gainMean": 0.0056979429123392746,
+      "gainSd": 0.08485267636117977
+    },
+    {
+      "model": "v_current",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.044276376207375207,
+      "pairedSd": 0.26271147181634263,
+      "gainN": 569,
+      "gainMean": 0.011727295132475219,
+      "gainSd": 0.0885592535130463
+    },
+    {
+      "model": "v_fix_structural",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.03939361417515716,
+      "pairedSd": 0.2404743904606134,
+      "gainN": 569,
+      "gainMean": 0.017201356674201595,
+      "gainSd": 0.12588819824451897
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.04087417991309692,
+      "pairedSd": 0.24619912426864426,
+      "gainN": 569,
+      "gainMean": 0.01720135667420158,
+      "gainSd": 0.1258881982445189
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.045999741943900184,
+      "pairedSd": 0.25397852314679226,
+      "gainN": 569,
+      "gainMean": 0.017051764240020535,
+      "gainSd": 0.13940817362680005
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "mode": "kickoff − 24 h",
+      "n": 1420,
+      "pairedMean": 0.06451295550228885,
+      "pairedSd": 0.5532629843553879,
+      "gainN": 569,
+      "gainMean": 0.0033406306752518894,
+      "gainSd": 0.05378049381358619
+    },
+    {
+      "model": "margin-rating",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.033126875868571395,
+      "pairedSd": 0.20635617381375987,
+      "gainN": 569,
+      "gainMean": -0.00040733993134082396,
+      "gainSd": 0.045871060665536506
+    },
+    {
+      "model": "efficiency",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.036243412667054435,
+      "pairedSd": 0.2042715221534604,
+      "gainN": 569,
+      "gainMean": -0.0027292918778211083,
+      "gainSd": 0.06583071953444254
+    },
+    {
+      "model": "team-stats-logistic",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.040646385942430155,
+      "pairedSd": 0.23169627403666165,
+      "gainN": 569,
+      "gainMean": 0.000027385116553930206,
+      "gainSd": 0.058943066142023604
+    },
+    {
+      "model": "elo",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.02839158158567524,
+      "pairedSd": 0.19982475938061717,
+      "gainN": 569,
+      "gainMean": 0.005178499841918317,
+      "gainSd": 0.07877242699809205
+    },
+    {
+      "model": "qb",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.02168202129386449,
+      "pairedSd": 0.18054750869835978,
+      "gainN": 569,
+      "gainMean": 0.007097278976544667,
+      "gainSd": 0.07568023459039212
+    },
+    {
+      "model": "injury",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.02754157656575381,
+      "pairedSd": 0.20356309321796667,
+      "gainN": 569,
+      "gainMean": 0.0054124235907476274,
+      "gainSd": 0.07183614333003573
+    },
+    {
+      "model": "rest",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.028266733454922848,
+      "pairedSd": 0.20296151305406435,
+      "gainN": 569,
+      "gainMean": 0.0034008310979236596,
+      "gainSd": 0.06516173775469196
+    },
+    {
+      "model": "home",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.029640700174496548,
+      "pairedSd": 0.2094892229338976,
+      "gainN": 569,
+      "gainMean": 0.004812242944856764,
+      "gainSd": 0.07421281877562229
+    },
+    {
+      "model": "v_adjustments",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.026251362483518472,
+      "pairedSd": 0.19302335908634444,
+      "gainN": 569,
+      "gainMean": 0.005826698388440288,
+      "gainSd": 0.07536682273791627
+    },
+    {
+      "model": "v_current",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.044276376207375207,
+      "pairedSd": 0.26271147181634263,
+      "gainN": 569,
+      "gainMean": 0.011727295132475219,
+      "gainSd": 0.0885592535130463
+    },
+    {
+      "model": "v_fix_structural",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.03939361417515716,
+      "pairedSd": 0.2404743904606134,
+      "gainN": 569,
+      "gainMean": 0.017201356674201595,
+      "gainSd": 0.12588819824451897
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.04087417991309692,
+      "pairedSd": 0.24619912426864426,
+      "gainN": 569,
+      "gainMean": 0.01720135667420158,
+      "gainSd": 0.1258881982445189
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.045999741943900184,
+      "pairedSd": 0.25397852314679226,
+      "gainN": 569,
+      "gainMean": 0.017051764240020535,
+      "gainSd": 0.13940817362680005
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "mode": "kickoff − 1 h",
+      "n": 1420,
+      "pairedMean": 0.06451295550228885,
+      "pairedSd": 0.5532629843553879,
+      "gainN": 569,
+      "gainMean": 0.0033406306752518894,
+      "gainSd": 0.05378049381358619
+    }
+  ],
+  "counts": [
+    {
+      "label": "vault, regular season with a closing line (approx.)",
+      "n": 889
+    },
+    {
+      "label": "prospective, rest of 2026 incl. playoffs",
+      "n": 136
+    },
+    {
+      "label": "one full season",
+      "n": 285
+    },
+    {
+      "label": "three full seasons",
+      "n": 855
+    }
+  ]
+}

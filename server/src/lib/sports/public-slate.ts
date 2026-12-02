@@ -14,6 +14,8 @@
  * trusting every downstream consumer to remember.
  */
 
+import { anyInPlay, freshMsFor } from "./feed-freshness.ts";
+import { easternKickoffLabel } from "./kickoff-context.ts";
 import type { ProviderEvent, ProviderSlate, ProviderTeam } from "./provider.ts";
 import type { CanonicalSlate } from "./store.ts";
 
@@ -29,6 +31,9 @@ export interface PublicTeam {
 export interface PublicEvent {
   providerEventId: string;
   startsAt: number;
+  /** Task 111 — "Sun 2026-11-08 16:05 EST": the kickoff on the NFL's clock,
+   *  so no consumer converts `startsAt` itself. */
+  kickoffEastern?: string;
   status: string;
   home: PublicTeam;
   away: PublicTeam;
@@ -97,6 +102,7 @@ function publicEvent(event: ProviderEvent): PublicEvent {
   return {
     providerEventId: sanitizeProviderString(event.providerEventId),
     startsAt: event.startsAt,
+    kickoffEastern: easternKickoffLabel(new Date(event.startsAt * 1000)),
     status: event.status,
     home: publicTeam(event.home),
     away: publicTeam(event.away),
@@ -137,7 +143,7 @@ export function toPublicSlate(slate: ProviderSlate): PublicSlate {
  * there is still real warning room between "labeled delayed" and "buys
  * actually halted".
  */
-export const CANONICAL_FRESH_MS = 10 * 60_000;
+export { CANONICAL_FRESH_MS } from "./feed-freshness.ts";
 
 /**
  * The canonical `events` rows as a public slate.
@@ -161,7 +167,9 @@ export function canonicalToPublicSlate(
   opts?: { now?: number; freshMs?: number },
 ): PublicSlate {
   const now = opts?.now ?? Date.now();
-  const freshMs = opts?.freshMs ?? CANONICAL_FRESH_MS;
+  // Quiet-hour rule (feed-freshness.ts): an hour-old feed with no game in
+  // play is the tick's own cadence, not a delay.
+  const freshMs = opts?.freshMs ?? freshMsFor(anyInPlay(canonical.events, now));
   const delayed =
     opts === undefined || canonical.dataAsOf === null || now - canonical.dataAsOf > freshMs;
   return {
@@ -189,6 +197,7 @@ export function canonicalToPublicSlate(
       return {
         providerEventId: sanitizeProviderString(row.providerEventId),
         startsAt: Math.floor(row.startsAt.getTime() / 1000),
+        kickoffEastern: easternKickoffLabel(row.startsAt),
         status: sanitizeProviderString(row.status),
         home: {
           key: sanitizeProviderString(row.homeTeamKey ?? ""),

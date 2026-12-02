@@ -1,0 +1,1642 @@
+{
+  "runId": "2026-11-16-47fbca49",
+  "createdAt": "2026-11-16T03:43:07.681Z",
+  "task": "002-market-consensus-benchmark",
+  "seasons": {
+    "train": [2020, 2021, 2022, 2023, 2024],
+    "test": [2025]
+  },
+  "decision": {
+    "kind": "closing"
+  },
+  "data": {
+    "consensusRows": 18581,
+    "latestAsOf": "2026-02-08T23:20:37.000Z",
+    "fetches": 694,
+    "provider": "the-odds-api"
+  },
+  "evaluations": [
+    {
+      "model": {
+        "source": "legacy-estimator",
+        "version": "legacy@16d19998e1ef9504"
+      },
+      "market": {
+        "source": "market-consensus:closing",
+        "version": "task-001:median:proportional"
+      },
+      "config": {
+        "decision": {
+          "kind": "closing"
+        },
+        "split": {
+          "trainSeasons": [2020, 2021, 2022, 2023, 2024],
+          "testSeasons": [2025]
+        }
+      },
+      "n": 284,
+      "dropped": {
+        "ties": 1,
+        "noOutcome": 0,
+        "missingModel": 0,
+        "missingMarket": 0,
+        "duplicates": 0,
+        "trainingSeason": 1408
+      },
+      "overall": {
+        "model": {
+          "brier": 0.22233043725352117,
+          "logLoss": 0.634926564726615,
+          "accuracy": 0.6373239436619719
+        },
+        "market": {
+          "brier": 0.2111138138058013,
+          "logLoss": 0.6076673723217654,
+          "accuracy": 0.6584507042253521
+        },
+        "brierSkill": -0.05313069403425108,
+        "logLossDiff": 0.02725919240484964
+      },
+      "significance": {
+        "brier": {
+          "mean": 0.011216623447719724,
+          "ci95": {
+            "mean": 0.011216623447719724,
+            "lo": -0.0019423677329875732,
+            "hi": 0.027438422216234732
+          },
+          "dm": {
+            "statistic": 1.5776497818017434,
+            "pValue": 0.11464607980505859,
+            "n": 284
+          }
+        },
+        "logLoss": {
+          "mean": 0.027259192404850394,
+          "ci95": {
+            "mean": 0.027259192404850394,
+            "lo": -0.002898875552795675,
+            "hi": 0.06301313763119724
+          },
+          "dm": {
+            "statistic": 1.72128221592174,
+            "pValue": 0.0851995392624294,
+            "n": 284
+          }
+        },
+        "verdict": "indistinguishable from market",
+        "seed": 20261116,
+        "resamples": 2000
+      },
+      "calibration": {
+        "model": {
+          "table": [
+            {
+              "fromP": 0,
+              "toP": 0.1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            },
+            {
+              "fromP": 0.1,
+              "toP": 0.2,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            },
+            {
+              "fromP": 0.2,
+              "toP": 0.3,
+              "n": 8,
+              "meanP": 0.26295,
+              "hitRate": 0.125
+            },
+            {
+              "fromP": 0.3,
+              "toP": 0.4,
+              "n": 33,
+              "meanP": 0.3628848484848486,
+              "hitRate": 0.2727272727272727
+            },
+            {
+              "fromP": 0.4,
+              "toP": 0.5,
+              "n": 61,
+              "meanP": 0.4430114754098361,
+              "hitRate": 0.4262295081967213
+            },
+            {
+              "fromP": 0.5,
+              "toP": 0.6,
+              "n": 105,
+              "meanP": 0.5375314285714284,
+              "hitRate": 0.580952380952381
+            },
+            {
+              "fromP": 0.6,
+              "toP": 0.7,
+              "n": 53,
+              "meanP": 0.6384188679245284,
+              "hitRate": 0.6415094339622641
+            },
+            {
+              "fromP": 0.7,
+              "toP": 0.8,
+              "n": 22,
+              "meanP": 0.7355272727272727,
+              "hitRate": 0.8636363636363636
+            },
+            {
+              "fromP": 0.8,
+              "toP": 0.9,
+              "n": 2,
+              "meanP": 0.82955,
+              "hitRate": 1
+            },
+            {
+              "fromP": 0.9,
+              "toP": 1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            }
+          ],
+          "ece": 0.045721126760563446,
+          "fit": {
+            "slope": 1.6014606092096593,
+            "intercept": -0.009711816281568444,
+            "iterations": 5
+          },
+          "sharpness": {
+            "histogram": [0, 0, 8, 33, 61, 105, 53, 22, 2, 0],
+            "meanDistanceFromHalf": 0.09512394366197181
+          }
+        },
+        "market": {
+          "table": [
+            {
+              "fromP": 0,
+              "toP": 0.1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            },
+            {
+              "fromP": 0.1,
+              "toP": 0.2,
+              "n": 8,
+              "meanP": 0.1682595,
+              "hitRate": 0.125
+            },
+            {
+              "fromP": 0.2,
+              "toP": 0.3,
+              "n": 27,
+              "meanP": 0.248659074074074,
+              "hitRate": 0.2222222222222222
+            },
+            {
+              "fromP": 0.3,
+              "toP": 0.4,
+              "n": 38,
+              "meanP": 0.3509668842105264,
+              "hitRate": 0.3684210526315789
+            },
+            {
+              "fromP": 0.4,
+              "toP": 0.5,
+              "n": 44,
+              "meanP": 0.4441823318181817,
+              "hitRate": 0.45454545454545453
+            },
+            {
+              "fromP": 0.5,
+              "toP": 0.6,
+              "n": 45,
+              "meanP": 0.5502772088888888,
+              "hitRate": 0.5333333333333333
+            },
+            {
+              "fromP": 0.6,
+              "toP": 0.7,
+              "n": 51,
+              "meanP": 0.6430533921568626,
+              "hitRate": 0.5882352941176471
+            },
+            {
+              "fromP": 0.7,
+              "toP": 0.8,
+              "n": 42,
+              "meanP": 0.7482451238095237,
+              "hitRate": 0.7142857142857143
+            },
+            {
+              "fromP": 0.8,
+              "toP": 0.9,
+              "n": 29,
+              "meanP": 0.8571813103448275,
+              "hitRate": 0.9310344827586207
+            },
+            {
+              "fromP": 0.9,
+              "toP": 1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            }
+          ],
+          "ece": 0.03276528661971826,
+          "fit": {
+            "slope": 1.0187926230390043,
+            "intercept": -0.04953244757741712,
+            "iterations": 4
+          },
+          "sharpness": {
+            "histogram": [0, 8, 27, 38, 44, 45, 51, 42, 29, 0],
+            "meanDistanceFromHalf": 0.16866942042253513
+          }
+        }
+      },
+      "segments": {
+        "favourite": [
+          {
+            "name": "50–60",
+            "n": 89,
+            "small": false,
+            "modelBrier": 0.23922854202247196,
+            "marketBrier": 0.2486874294763608,
+            "diff": -0.009458887453888842,
+            "modelLogLoss": 0.6715056254096251,
+            "marketLogLoss": 0.690566767333928,
+            "meanMarketFavProb": 0.5530163123595504,
+            "meanModelFavProb": 0.5092179775280902,
+            "favouriteWinRate": 0.5393258426966292
+          },
+          {
+            "name": "60–70",
+            "n": 89,
+            "small": false,
+            "modelBrier": 0.25264067146067404,
+            "marketBrier": 0.24072283691214272,
+            "diff": 0.01191783454853132,
+            "modelLogLoss": 0.6993506990560344,
+            "marketLogLoss": 0.6749189485788516,
+            "meanMarketFavProb": 0.6456065325842697,
+            "meanModelFavProb": 0.5504764044943822,
+            "favouriteWinRate": 0.6067415730337079
+          },
+          {
+            "name": "70–80",
+            "n": 69,
+            "small": false,
+            "modelBrier": 0.21155039173913048,
+            "marketBrier": 0.19733283141844818,
+            "diff": 0.014217560320682304,
+            "modelLogLoss": 0.6121193802695818,
+            "marketLogLoss": 0.5861959170512253,
+            "meanMarketFavProb": 0.7494565246376811,
+            "meanModelFavProb": 0.6127144927536231,
+            "favouriteWinRate": 0.7391304347826086
+          },
+          {
+            "name": "80+",
+            "n": 37,
+            "small": false,
+            "modelBrier": 0.1288785716216216,
+            "marketBrier": 0.07521200119994215,
+            "diff": 0.053666570421679466,
+            "modelLogLoss": 0.43450525044092064,
+            "marketLogLoss": 0.28653477693539114,
+            "meanMarketFavProb": 0.8516805945945943,
+            "meanModelFavProb": 0.6804297297297299,
+            "favouriteWinRate": 0.918918918918919
+          }
+        ],
+        "weekRange": [
+          {
+            "name": "early (wk 1–6)",
+            "n": 92,
+            "small": false,
+            "modelBrier": 0.24594831032608705,
+            "marketBrier": 0.21705573854820387,
+            "diff": 0.02889257177788318,
+            "modelLogLoss": 0.684942427101886,
+            "marketLogLoss": 0.6227586438903635,
+            "meanMarketFavProb": 0.649746031521739,
+            "meanModelFavProb": 0.5453597826086954,
+            "favouriteWinRate": 0.6630434782608695
+          },
+          {
+            "name": "mid (wk 7–12)",
+            "n": 85,
+            "small": false,
+            "modelBrier": 0.21040472305882352,
+            "marketBrier": 0.19243322377309507,
+            "diff": 0.017971499285728443,
+            "modelLogLoss": 0.6109364267112105,
+            "marketLogLoss": 0.5689717859371087,
+            "meanMarketFavProb": 0.6716960705882355,
+            "meanModelFavProb": 0.5757670588235295,
+            "favouriteWinRate": 0.7058823529411765
+          },
+          {
+            "name": "late (wk 13+)",
+            "n": 94,
+            "small": false,
+            "modelBrier": 0.21107052648936173,
+            "marketBrier": 0.226115135048601,
+            "diff": -0.01504460855923928,
+            "modelLogLoss": 0.6095126011702554,
+            "marketLogLoss": 0.6356683717309883,
+            "meanMarketFavProb": 0.6898544755319147,
+            "meanModelFavProb": 0.5925138297872341,
+            "favouriteWinRate": 0.5957446808510638
+          },
+          {
+            "name": "playoffs",
+            "n": 13,
+            "small": true,
+            "modelBrier": 0.21458220615384616,
+            "marketBrier": 0.1827344968562523,
+            "diff": 0.03184770929759387,
+            "modelLogLoss": 0.6215892545021906,
+            "marketLogLoss": 0.5514084426231352,
+            "meanMarketFavProb": 0.6296149076923077,
+            "meanModelFavProb": 0.5351076923076923,
+            "favouriteWinRate": 0.7692307692307693
+          }
+        ],
+        "favouriteSide": [
+          {
+            "name": "home favourite",
+            "n": 165,
+            "small": false,
+            "modelBrier": 0.21897428363636356,
+            "marketBrier": 0.20633019082057097,
+            "diff": 0.012644092815792596,
+            "modelLogLoss": 0.6274073373185275,
+            "marketLogLoss": 0.5955911056743568,
+            "meanMarketFavProb": 0.6838954581818187,
+            "meanModelFavProb": 0.5814921212121209,
+            "favouriteWinRate": 0.6727272727272727
+          },
+          {
+            "name": "away favourite",
+            "n": 117,
+            "small": false,
+            "modelBrier": 0.22618019461538447,
+            "marketBrier": 0.21719522765344765,
+            "diff": 0.008984966961936819,
+            "modelLogLoss": 0.6437141699701225,
+            "marketLogLoss": 0.6232368114700216,
+            "meanMarketFavProb": 0.6500800410256413,
+            "meanModelFavProb": 0.55361452991453,
+            "favouriteWinRate": 0.6495726495726496
+          },
+          {
+            "name": "pick",
+            "n": 2,
+            "small": true,
+            "modelBrier": 0.274002305,
+            "marketBrier": 0.25,
+            "diff": 0.024002305,
+            "modelLogLoss": 0.7411879191487877,
+            "marketLogLoss": 0.6931471805599453,
+            "meanMarketFavProb": 0.5,
+            "meanModelFavProb": 0.52345,
+            "favouriteWinRate": 0
+          }
+        ],
+        "season": [
+          {
+            "name": "2025",
+            "n": 284,
+            "small": false,
+            "modelBrier": 0.22233043725352117,
+            "marketBrier": 0.2111138138058013,
+            "diff": 0.01121662344771987,
+            "modelLogLoss": 0.634926564726615,
+            "marketLogLoss": 0.6076673723217654,
+            "meanMarketFavProb": 0.6686694204225346,
+            "meanModelFavProb": 0.5695985915492959,
+            "favouriteWinRate": 0.6584507042253521
+          }
+        ],
+        "disagreement": {
+          "n": 28,
+          "threshold": 0.23061120000000002,
+          "games": [
+            {
+              "gameId": "2025_04_CIN_DEN",
+              "season": 2025,
+              "week": 4,
+              "seasonType": "REG",
+              "kickoffMs": 1759191300000,
+              "neutral": false,
+              "decisionMs": 1759191300000,
+              "pModel": 0.4462,
+              "pMarket": 0.7889182,
+              "y": 1,
+              "modelAsOf": 1759191300000,
+              "marketAsOf": 1759190739000
+            },
+            {
+              "gameId": "2025_02_CLE_BAL",
+              "season": 2025,
+              "week": 2,
+              "seasonType": "REG",
+              "kickoffMs": 1757869200000,
+              "neutral": false,
+              "decisionMs": 1757869200000,
+              "pModel": 0.525,
+              "pMarket": 0.8630137,
+              "y": 1,
+              "modelAsOf": 1757869200000,
+              "marketAsOf": 1757868638000
+            },
+            {
+              "gameId": "2025_15_LAC_KC",
+              "season": 2025,
+              "week": 15,
+              "seasonType": "REG",
+              "kickoffMs": 1765735200000,
+              "neutral": false,
+              "decisionMs": 1765735200000,
+              "pModel": 0.3786,
+              "pMarket": 0.7049299,
+              "y": 0,
+              "modelAsOf": 1765735200000,
+              "marketAsOf": 1765734637000
+            },
+            {
+              "gameId": "2025_18_LAC_DEN",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767561900000,
+              "neutral": false,
+              "decisionMs": 1767561900000,
+              "pModel": 0.5667,
+              "pMarket": 0.8875502,
+              "y": 1,
+              "modelAsOf": 1767561900000,
+              "marketAsOf": 1767561337000
+            },
+            {
+              "gameId": "2025_09_BAL_MIA",
+              "season": 2025,
+              "week": 9,
+              "seasonType": "REG",
+              "kickoffMs": 1761869700000,
+              "neutral": false,
+              "decisionMs": 1761869700000,
+              "pModel": 0.5375,
+              "pMarket": 0.2206007,
+              "y": 0,
+              "modelAsOf": 1761869700000,
+              "marketAsOf": 1761869139000
+            },
+            {
+              "gameId": "2025_11_KC_DEN",
+              "season": 2025,
+              "week": 11,
+              "seasonType": "REG",
+              "kickoffMs": 1763328300000,
+              "neutral": false,
+              "decisionMs": 1763328300000,
+              "pModel": 0.6436,
+              "pMarket": 0.3422026,
+              "y": 1,
+              "modelAsOf": 1763328300000,
+              "marketAsOf": 1763327737000
+            },
+            {
+              "gameId": "2025_08_BUF_CAR",
+              "season": 2025,
+              "week": 8,
+              "seasonType": "REG",
+              "kickoffMs": 1761498000000,
+              "neutral": false,
+              "decisionMs": 1761498000000,
+              "pModel": 0.531,
+              "pMarket": 0.2351648,
+              "y": 0,
+              "modelAsOf": 1761498000000,
+              "marketAsOf": 1761497438000
+            },
+            {
+              "gameId": "2025_06_CIN_GB",
+              "season": 2025,
+              "week": 6,
+              "seasonType": "REG",
+              "kickoffMs": 1760300700000,
+              "neutral": false,
+              "decisionMs": 1760300700000,
+              "pModel": 0.5919,
+              "pMarket": 0.8808956,
+              "y": 1,
+              "modelAsOf": 1760300700000,
+              "marketAsOf": 1760300139000
+            },
+            {
+              "gameId": "2025_18_GB_MIN",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767549600000,
+              "neutral": false,
+              "decisionMs": 1767549600000,
+              "pModel": 0.5438,
+              "pMarket": 0.8281006,
+              "y": 1,
+              "modelAsOf": 1767549600000,
+              "marketAsOf": 1767549037000
+            },
+            {
+              "gameId": "2025_16_CIN_MIA",
+              "season": 2025,
+              "week": 16,
+              "seasonType": "REG",
+              "kickoffMs": 1766340000000,
+              "neutral": false,
+              "decisionMs": 1766340000000,
+              "pModel": 0.6455,
+              "pMarket": 0.3654694,
+              "y": 0,
+              "modelAsOf": 1766340000000,
+              "marketAsOf": 1766339437000
+            },
+            {
+              "gameId": "2025_17_DET_MIN",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766698200000,
+              "neutral": false,
+              "decisionMs": 1766698200000,
+              "pModel": 0.5283,
+              "pMarket": 0.2499613,
+              "y": 1,
+              "modelAsOf": 1766698200000,
+              "marketAsOf": 1766697637000
+            },
+            {
+              "gameId": "2025_16_PIT_DET",
+              "season": 2025,
+              "week": 16,
+              "seasonType": "REG",
+              "kickoffMs": 1766352300000,
+              "neutral": false,
+              "decisionMs": 1766352300000,
+              "pModel": 0.5,
+              "pMarket": 0.7706422,
+              "y": 0,
+              "modelAsOf": 1766352300000,
+              "marketAsOf": 1766351737000
+            },
+            {
+              "gameId": "2025_05_DET_CIN",
+              "season": 2025,
+              "week": 5,
+              "seasonType": "REG",
+              "kickoffMs": 1759695900000,
+              "neutral": false,
+              "decisionMs": 1759695900000,
+              "pModel": 0.4547,
+              "pMarket": 0.1853035,
+              "y": 0,
+              "modelAsOf": 1759695900000,
+              "marketAsOf": 1759695339000
+            },
+            {
+              "gameId": "2025_14_CHI_GB",
+              "season": 2025,
+              "week": 14,
+              "seasonType": "REG",
+              "kickoffMs": 1765142700000,
+              "neutral": false,
+              "decisionMs": 1765142700000,
+              "pModel": 0.4625,
+              "pMarket": 0.7303941,
+              "y": 1,
+              "modelAsOf": 1765142700000,
+              "marketAsOf": 1765142137000
+            },
+            {
+              "gameId": "2025_01_TEN_DEN",
+              "season": 2025,
+              "week": 1,
+              "seasonType": "REG",
+              "kickoffMs": 1757275500000,
+              "neutral": false,
+              "decisionMs": 1757275500000,
+              "pModel": 0.525,
+              "pMarket": 0.7919656,
+              "y": 1,
+              "modelAsOf": 1757275500000,
+              "marketAsOf": 1757274938000
+            },
+            {
+              "gameId": "2025_05_SF_LA",
+              "season": 2025,
+              "week": 5,
+              "seasonType": "REG",
+              "kickoffMs": 1759450500000,
+              "neutral": false,
+              "decisionMs": 1759450500000,
+              "pModel": 0.525,
+              "pMarket": 0.7858376,
+              "y": 0,
+              "modelAsOf": 1759450500000,
+              "marketAsOf": 1759449939000
+            },
+            {
+              "gameId": "2025_01_DAL_PHI",
+              "season": 2025,
+              "week": 1,
+              "seasonType": "REG",
+              "kickoffMs": 1757031600000,
+              "neutral": false,
+              "decisionMs": 1757031600000,
+              "pModel": 0.525,
+              "pMarket": 0.7799511,
+              "y": 1,
+              "modelAsOf": 1757031600000,
+              "marketAsOf": 1757031039000
+            },
+            {
+              "gameId": "2025_09_CAR_GB",
+              "season": 2025,
+              "week": 9,
+              "seasonType": "REG",
+              "kickoffMs": 1762106400000,
+              "neutral": false,
+              "decisionMs": 1762106400000,
+              "pModel": 0.6042,
+              "pMarket": 0.8589127,
+              "y": 0,
+              "modelAsOf": 1762106400000,
+              "marketAsOf": 1762105839000
+            },
+            {
+              "gameId": "2025_07_LV_KC",
+              "season": 2025,
+              "week": 7,
+              "seasonType": "REG",
+              "kickoffMs": 1760893200000,
+              "neutral": false,
+              "decisionMs": 1760893200000,
+              "pModel": 0.6107,
+              "pMarket": 0.8630137,
+              "y": 1,
+              "modelAsOf": 1760893200000,
+              "marketAsOf": 1760892638000
+            },
+            {
+              "gameId": "2025_03_KC_NYG",
+              "season": 2025,
+              "week": 3,
+              "seasonType": "REG",
+              "kickoffMs": 1758500400000,
+              "neutral": false,
+              "decisionMs": 1758500400000,
+              "pModel": 0.525,
+              "pMarket": 0.2734761,
+              "y": 0,
+              "modelAsOf": 1758500400000,
+              "marketAsOf": 1758499838000
+            },
+            {
+              "gameId": "2025_12_IND_KC",
+              "season": 2025,
+              "week": 12,
+              "seasonType": "REG",
+              "kickoffMs": 1763920800000,
+              "neutral": false,
+              "decisionMs": 1763920800000,
+              "pModel": 0.4167,
+              "pMarket": 0.6627857,
+              "y": 1,
+              "modelAsOf": 1763920800000,
+              "marketAsOf": 1763920237000
+            },
+            {
+              "gameId": "2025_04_TEN_HOU",
+              "season": 2025,
+              "week": 4,
+              "seasonType": "REG",
+              "kickoffMs": 1759078800000,
+              "neutral": false,
+              "decisionMs": 1759078800000,
+              "pModel": 0.525,
+              "pMarket": 0.7663551,
+              "y": 1,
+              "modelAsOf": 1759078800000,
+              "marketAsOf": 1759078238000
+            },
+            {
+              "gameId": "2025_18_BAL_PIT",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767576000000,
+              "neutral": false,
+              "decisionMs": 1767576000000,
+              "pModel": 0.5708,
+              "pMarket": 0.3317583,
+              "y": 1,
+              "modelAsOf": 1767576000000,
+              "marketAsOf": 1767575437000
+            },
+            {
+              "gameId": "2025_17_TB_MIA",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766944800000,
+              "neutral": false,
+              "decisionMs": 1766944800000,
+              "pModel": 0.5533,
+              "pMarket": 0.3158618,
+              "y": 1,
+              "modelAsOf": 1766944800000,
+              "marketAsOf": 1766944237000
+            },
+            {
+              "gameId": "2025_19_LA_CAR",
+              "season": 2025,
+              "week": 19,
+              "seasonType": "POST",
+              "kickoffMs": 1768080600000,
+              "neutral": false,
+              "decisionMs": 1768080600000,
+              "pModel": 0.42,
+              "pMarket": 0.1832329,
+              "y": 0,
+              "modelAsOf": 1768080600000,
+              "marketAsOf": 1768080337000
+            },
+            {
+              "gameId": "2025_17_DAL_WAS",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766685600000,
+              "neutral": false,
+              "decisionMs": 1766685600000,
+              "pModel": 0.4457,
+              "pMarket": 0.2132565,
+              "y": 0,
+              "modelAsOf": 1766685600000,
+              "marketAsOf": 1766685037000
+            },
+            {
+              "gameId": "2025_16_NE_BAL",
+              "season": 2025,
+              "week": 16,
+              "seasonType": "REG",
+              "kickoffMs": 1766366400000,
+              "neutral": false,
+              "decisionMs": 1766366400000,
+              "pModel": 0.4091,
+              "pMarket": 0.6401355,
+              "y": 0,
+              "modelAsOf": 1766366400000,
+              "marketAsOf": 1766365837000
+            },
+            {
+              "gameId": "2025_10_BAL_MIN",
+              "season": 2025,
+              "week": 10,
+              "seasonType": "REG",
+              "kickoffMs": 1762711200000,
+              "neutral": false,
+              "decisionMs": 1762711200000,
+              "pModel": 0.5563,
+              "pMarket": 0.3256888,
+              "y": 0,
+              "modelAsOf": 1762711200000,
+              "marketAsOf": 1762710637000
+            }
+          ],
+          "modelBrier": 0.2371928060714286,
+          "marketBrier": 0.20602330558815848,
+          "modelSideWon": 17,
+          "marketSideWon": 19
+        }
+      }
+    },
+    {
+      "model": {
+        "source": "elo-walk-forward",
+        "version": "elo@k20-h55-c0.667"
+      },
+      "market": {
+        "source": "market-consensus:closing",
+        "version": "task-001:median:proportional"
+      },
+      "config": {
+        "decision": {
+          "kind": "closing"
+        },
+        "split": {
+          "trainSeasons": [2020, 2021, 2022, 2023, 2024],
+          "testSeasons": [2025]
+        }
+      },
+      "n": 284,
+      "dropped": {
+        "ties": 1,
+        "noOutcome": 0,
+        "missingModel": 0,
+        "missingMarket": 0,
+        "duplicates": 0,
+        "trainingSeason": 1408
+      },
+      "overall": {
+        "model": {
+          "brier": 0.2253864942609984,
+          "logLoss": 0.642269729782942,
+          "accuracy": 0.6514084507042254
+        },
+        "market": {
+          "brier": 0.2111138138058013,
+          "logLoss": 0.6076673723217654,
+          "accuracy": 0.6584507042253521
+        },
+        "brierSkill": -0.06760656821976707,
+        "logLossDiff": 0.03460235746117657
+      },
+      "significance": {
+        "brier": {
+          "mean": 0.014272680455197102,
+          "ci95": {
+            "mean": 0.014272680455197102,
+            "lo": 0.003706650422312013,
+            "hi": 0.025508430806487303
+          },
+          "dm": {
+            "statistic": 2.7149795617391725,
+            "pValue": 0.006628087767521329,
+            "n": 284
+          }
+        },
+        "logLoss": {
+          "mean": 0.0346023574611765,
+          "ci95": {
+            "mean": 0.0346023574611765,
+            "lo": 0.010517043884182816,
+            "hi": 0.059326254010640574
+          },
+          "dm": {
+            "statistic": 2.882383748225814,
+            "pValue": 0.003946919033653407,
+            "n": 284
+          }
+        },
+        "verdict": "worse than market",
+        "seed": 20261116,
+        "resamples": 2000
+      },
+      "calibration": {
+        "model": {
+          "table": [
+            {
+              "fromP": 0,
+              "toP": 0.1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            },
+            {
+              "fromP": 0.1,
+              "toP": 0.2,
+              "n": 5,
+              "meanP": 0.15982598702940695,
+              "hitRate": 0.4
+            },
+            {
+              "fromP": 0.2,
+              "toP": 0.3,
+              "n": 27,
+              "meanP": 0.25598080437809934,
+              "hitRate": 0.3333333333333333
+            },
+            {
+              "fromP": 0.3,
+              "toP": 0.4,
+              "n": 19,
+              "meanP": 0.36087276447303057,
+              "hitRate": 0.3157894736842105
+            },
+            {
+              "fromP": 0.4,
+              "toP": 0.5,
+              "n": 54,
+              "meanP": 0.4526301134137774,
+              "hitRate": 0.35185185185185186
+            },
+            {
+              "fromP": 0.5,
+              "toP": 0.6,
+              "n": 48,
+              "meanP": 0.546316764002177,
+              "hitRate": 0.5416666666666666
+            },
+            {
+              "fromP": 0.6,
+              "toP": 0.7,
+              "n": 55,
+              "meanP": 0.64260107647231,
+              "hitRate": 0.6
+            },
+            {
+              "fromP": 0.7,
+              "toP": 0.8,
+              "n": 44,
+              "meanP": 0.7431276855545097,
+              "hitRate": 0.7045454545454546
+            },
+            {
+              "fromP": 0.8,
+              "toP": 0.9,
+              "n": 29,
+              "meanP": 0.8452932657661065,
+              "hitRate": 0.7931034482758621
+            },
+            {
+              "fromP": 0.9,
+              "toP": 1,
+              "n": 3,
+              "meanP": 0.911560906268921,
+              "hitRate": 1
+            }
+          ],
+          "ece": 0.055037679672063876,
+          "fit": {
+            "slope": 0.8248064840721671,
+            "intercept": -0.09406980471366294,
+            "iterations": 5
+          },
+          "sharpness": {
+            "histogram": [0, 5, 27, 19, 54, 48, 55, 44, 29, 3],
+            "meanDistanceFromHalf": 0.16022129987963582
+          }
+        },
+        "market": {
+          "table": [
+            {
+              "fromP": 0,
+              "toP": 0.1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            },
+            {
+              "fromP": 0.1,
+              "toP": 0.2,
+              "n": 8,
+              "meanP": 0.1682595,
+              "hitRate": 0.125
+            },
+            {
+              "fromP": 0.2,
+              "toP": 0.3,
+              "n": 27,
+              "meanP": 0.248659074074074,
+              "hitRate": 0.2222222222222222
+            },
+            {
+              "fromP": 0.3,
+              "toP": 0.4,
+              "n": 38,
+              "meanP": 0.3509668842105264,
+              "hitRate": 0.3684210526315789
+            },
+            {
+              "fromP": 0.4,
+              "toP": 0.5,
+              "n": 44,
+              "meanP": 0.4441823318181817,
+              "hitRate": 0.45454545454545453
+            },
+            {
+              "fromP": 0.5,
+              "toP": 0.6,
+              "n": 45,
+              "meanP": 0.5502772088888888,
+              "hitRate": 0.5333333333333333
+            },
+            {
+              "fromP": 0.6,
+              "toP": 0.7,
+              "n": 51,
+              "meanP": 0.6430533921568626,
+              "hitRate": 0.5882352941176471
+            },
+            {
+              "fromP": 0.7,
+              "toP": 0.8,
+              "n": 42,
+              "meanP": 0.7482451238095237,
+              "hitRate": 0.7142857142857143
+            },
+            {
+              "fromP": 0.8,
+              "toP": 0.9,
+              "n": 29,
+              "meanP": 0.8571813103448275,
+              "hitRate": 0.9310344827586207
+            },
+            {
+              "fromP": 0.9,
+              "toP": 1,
+              "n": 0,
+              "meanP": null,
+              "hitRate": null
+            }
+          ],
+          "ece": 0.03276528661971826,
+          "fit": {
+            "slope": 1.0187926230390043,
+            "intercept": -0.04953244757741712,
+            "iterations": 4
+          },
+          "sharpness": {
+            "histogram": [0, 8, 27, 38, 44, 45, 51, 42, 29, 0],
+            "meanDistanceFromHalf": 0.16866942042253513
+          }
+        }
+      },
+      "segments": {
+        "favourite": [
+          {
+            "name": "50–60",
+            "n": 89,
+            "small": false,
+            "modelBrier": 0.25230090931938765,
+            "marketBrier": 0.2486874294763608,
+            "diff": 0.0036134798430268456,
+            "modelLogLoss": 0.6988780780875703,
+            "marketLogLoss": 0.690566767333928,
+            "meanMarketFavProb": 0.5530163123595504,
+            "meanModelFavProb": 0.5390320130874686,
+            "favouriteWinRate": 0.5393258426966292
+          },
+          {
+            "name": "60–70",
+            "n": 89,
+            "small": false,
+            "modelBrier": 0.2635750555469803,
+            "marketBrier": 0.24072283691214272,
+            "diff": 0.02285221863483758,
+            "modelLogLoss": 0.7297684631536441,
+            "marketLogLoss": 0.6749189485788516,
+            "meanMarketFavProb": 0.6456065325842697,
+            "meanModelFavProb": 0.6277752565766248,
+            "favouriteWinRate": 0.6067415730337079
+          },
+          {
+            "name": "70–80",
+            "n": 69,
+            "small": false,
+            "modelBrier": 0.21066407496292044,
+            "marketBrier": 0.19733283141844818,
+            "diff": 0.013331243544472265,
+            "modelLogLoss": 0.6174184904096582,
+            "marketLogLoss": 0.5861959170512253,
+            "meanMarketFavProb": 0.7494565246376811,
+            "meanModelFavProb": 0.7203500528387643,
+            "favouriteWinRate": 0.7391304347826086
+          },
+          {
+            "name": "80+",
+            "n": 37,
+            "small": false,
+            "modelBrier": 0.0962427655290629,
+            "marketBrier": 0.07521200119994215,
+            "diff": 0.021030764329120752,
+            "modelLogLoss": 0.3419779797194867,
+            "marketLogLoss": 0.28653477693539114,
+            "meanMarketFavProb": 0.8516805945945943,
+            "meanModelFavProb": 0.8033901222710454,
+            "favouriteWinRate": 0.918918918918919
+          }
+        ],
+        "weekRange": [
+          {
+            "name": "early (wk 1–6)",
+            "n": 92,
+            "small": false,
+            "modelBrier": 0.23551387764436574,
+            "marketBrier": 0.21705573854820387,
+            "diff": 0.01845813909616187,
+            "modelLogLoss": 0.6662624596586685,
+            "marketLogLoss": 0.6227586438903635,
+            "meanMarketFavProb": 0.649746031521739,
+            "meanModelFavProb": 0.6359818360156788,
+            "favouriteWinRate": 0.6630434782608695
+          },
+          {
+            "name": "mid (wk 7–12)",
+            "n": 85,
+            "small": false,
+            "modelBrier": 0.2015543229969386,
+            "marketBrier": 0.19243322377309507,
+            "diff": 0.00912109922384352,
+            "modelLogLoss": 0.5892585922310374,
+            "marketLogLoss": 0.5689717859371087,
+            "meanMarketFavProb": 0.6716960705882355,
+            "meanModelFavProb": 0.6424680145238817,
+            "favouriteWinRate": 0.7058823529411765
+          },
+          {
+            "name": "late (wk 13+)",
+            "n": 94,
+            "small": false,
+            "modelBrier": 0.23998690733284075,
+            "marketBrier": 0.226115135048601,
+            "diff": 0.013871772284239747,
+            "modelLogLoss": 0.673019179654186,
+            "marketLogLoss": 0.6356683717309883,
+            "meanMarketFavProb": 0.6898544755319147,
+            "meanModelFavProb": 0.6661206867171332,
+            "favouriteWinRate": 0.5957446808510638
+          },
+          {
+            "name": "playoffs",
+            "n": 13,
+            "small": true,
+            "modelBrier": 0.2039692986780849,
+            "marketBrier": 0.1827344968562523,
+            "diff": 0.0212348018218326,
+            "modelLogLoss": 0.5967441340481817,
+            "marketLogLoss": 0.5514084426231352,
+            "meanMarketFavProb": 0.6296149076923077,
+            "meanModelFavProb": 0.5799984977403706,
+            "favouriteWinRate": 0.7692307692307693
+          }
+        ],
+        "favouriteSide": [
+          {
+            "name": "home favourite",
+            "n": 165,
+            "small": false,
+            "modelBrier": 0.21519993883302532,
+            "marketBrier": 0.20633019082057097,
+            "diff": 0.008869748012454354,
+            "modelLogLoss": 0.6185994814629043,
+            "marketLogLoss": 0.5955911056743568,
+            "meanMarketFavProb": 0.6838954581818187,
+            "meanModelFavProb": 0.6816021904103177,
+            "favouriteWinRate": 0.6727272727272727
+          },
+          {
+            "name": "away favourite",
+            "n": 117,
+            "small": false,
+            "modelBrier": 0.23985931820988232,
+            "marketBrier": 0.21719522765344765,
+            "diff": 0.022664090556434674,
+            "modelLogLoss": 0.6758426949111261,
+            "marketLogLoss": 0.6232368114700216,
+            "meanMarketFavProb": 0.6500800410256413,
+            "meanModelFavProb": 0.5972399376017808,
+            "favouriteWinRate": 0.6495726495726496
+          },
+          {
+            "name": "pick",
+            "n": 2,
+            "small": true,
+            "modelBrier": 0.2191171160590878,
+            "marketBrier": 0.25,
+            "diff": -0.03088288394091221,
+            "modelLogLoss": 0.6310467561872416,
+            "marketLogLoss": 0.6931471805599453,
+            "meanMarketFavProb": 0.5,
+            "meanModelFavProb": 0.4670005264484983,
+            "favouriteWinRate": 0
+          }
+        ],
+        "season": [
+          {
+            "name": "2025",
+            "n": 284,
+            "small": false,
+            "modelBrier": 0.2253864942609984,
+            "marketBrier": 0.2111138138058013,
+            "diff": 0.014272680455197112,
+            "modelLogLoss": 0.642269729782942,
+            "marketLogLoss": 0.6076673723217654,
+            "meanMarketFavProb": 0.6686694204225346,
+            "meanModelFavProb": 0.6453360393310136,
+            "favouriteWinRate": 0.6584507042253521
+          }
+        ],
+        "disagreement": {
+          "n": 28,
+          "threshold": 0.15244094669564173,
+          "games": [
+            {
+              "gameId": "2025_17_DAL_WAS",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766685600000,
+              "neutral": false,
+              "decisionMs": 1766685600000,
+              "pModel": 0.5445739214830652,
+              "pMarket": 0.2132565,
+              "y": 0,
+              "modelAsOf": 1766685600000,
+              "marketAsOf": 1766685037000
+            },
+            {
+              "gameId": "2025_17_DEN_KC",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766711700000,
+              "neutral": false,
+              "decisionMs": 1766711700000,
+              "pModel": 0.4477786773150225,
+              "pMarket": 0.127907,
+              "y": 0,
+              "modelAsOf": 1766711700000,
+              "marketAsOf": 1766711137000
+            },
+            {
+              "gameId": "2025_18_GB_MIN",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767549600000,
+              "neutral": false,
+              "decisionMs": 1767549600000,
+              "pModel": 0.5269430537012317,
+              "pMarket": 0.8281006,
+              "y": 1,
+              "modelAsOf": 1767549600000,
+              "marketAsOf": 1767549037000
+            },
+            {
+              "gameId": "2025_06_LA_BAL",
+              "season": 2025,
+              "week": 6,
+              "seasonType": "REG",
+              "kickoffMs": 1760288400000,
+              "neutral": false,
+              "decisionMs": 1760288400000,
+              "pModel": 0.5604168649929054,
+              "pMarket": 0.2602869,
+              "y": 0,
+              "modelAsOf": 1760288400000,
+              "marketAsOf": 1760287839000
+            },
+            {
+              "gameId": "2025_21_NE_DEN",
+              "season": 2025,
+              "week": 21,
+              "seasonType": "POST",
+              "kickoffMs": 1769371200000,
+              "neutral": false,
+              "decisionMs": 1769371200000,
+              "pModel": 0.6362723035004034,
+              "pMarket": 0.3497053,
+              "y": 0,
+              "modelAsOf": 1769371200000,
+              "marketAsOf": 1769370637000
+            },
+            {
+              "gameId": "2025_16_CIN_MIA",
+              "season": 2025,
+              "week": 16,
+              "seasonType": "REG",
+              "kickoffMs": 1766340000000,
+              "neutral": false,
+              "decisionMs": 1766340000000,
+              "pModel": 0.6516404714612295,
+              "pMarket": 0.3654694,
+              "y": 0,
+              "modelAsOf": 1766340000000,
+              "marketAsOf": 1766339437000
+            },
+            {
+              "gameId": "2025_05_HOU_BAL",
+              "season": 2025,
+              "week": 5,
+              "seasonType": "REG",
+              "kickoffMs": 1759683600000,
+              "neutral": false,
+              "decisionMs": 1759683600000,
+              "pModel": 0.7042802870677738,
+              "pMarket": 0.4361993,
+              "y": 0,
+              "modelAsOf": 1759683600000,
+              "marketAsOf": 1759683038000
+            },
+            {
+              "gameId": "2025_18_WAS_PHI",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767561900000,
+              "neutral": false,
+              "decisionMs": 1767561900000,
+              "pModel": 0.8647739977758144,
+              "pMarket": 0.6120892,
+              "y": 0,
+              "modelAsOf": 1767561900000,
+              "marketAsOf": 1767561337000
+            },
+            {
+              "gameId": "2025_01_ARI_NO",
+              "season": 2025,
+              "week": 1,
+              "seasonType": "REG",
+              "kickoffMs": 1757264400000,
+              "neutral": false,
+              "decisionMs": 1757264400000,
+              "pModel": 0.52726223456841,
+              "pMarket": 0.2966212,
+              "y": 0,
+              "modelAsOf": 1757264400000,
+              "marketAsOf": 1757263838000
+            },
+            {
+              "gameId": "2025_16_KC_TEN",
+              "season": 2025,
+              "week": 16,
+              "seasonType": "REG",
+              "kickoffMs": 1766340000000,
+              "neutral": false,
+              "decisionMs": 1766340000000,
+              "pModel": 0.16921882305341604,
+              "pMarket": 0.3903438,
+              "y": 1,
+              "modelAsOf": 1766340000000,
+              "marketAsOf": 1766339437000
+            },
+            {
+              "gameId": "2025_17_DET_MIN",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766698200000,
+              "neutral": false,
+              "decisionMs": 1766698200000,
+              "pModel": 0.46552052342143174,
+              "pMarket": 0.2499613,
+              "y": 1,
+              "modelAsOf": 1766698200000,
+              "marketAsOf": 1766697637000
+            },
+            {
+              "gameId": "2025_18_LAC_DEN",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767561900000,
+              "neutral": false,
+              "decisionMs": 1767561900000,
+              "pModel": 0.6735525322950995,
+              "pMarket": 0.8875502,
+              "y": 1,
+              "modelAsOf": 1767561900000,
+              "marketAsOf": 1767561337000
+            },
+            {
+              "gameId": "2025_09_BAL_MIA",
+              "season": 2025,
+              "week": 9,
+              "seasonType": "REG",
+              "kickoffMs": 1761869700000,
+              "neutral": false,
+              "decisionMs": 1761869700000,
+              "pModel": 0.4303862345530727,
+              "pMarket": 0.2206007,
+              "y": 0,
+              "modelAsOf": 1761869700000,
+              "marketAsOf": 1761869139000
+            },
+            {
+              "gameId": "2025_10_BAL_MIN",
+              "season": 2025,
+              "week": 10,
+              "seasonType": "REG",
+              "kickoffMs": 1762711200000,
+              "neutral": false,
+              "decisionMs": 1762711200000,
+              "pModel": 0.5324192622766769,
+              "pMarket": 0.3256888,
+              "y": 0,
+              "modelAsOf": 1762711200000,
+              "marketAsOf": 1762710637000
+            },
+            {
+              "gameId": "2025_09_CHI_CIN",
+              "season": 2025,
+              "week": 9,
+              "seasonType": "REG",
+              "kickoffMs": 1762106400000,
+              "neutral": false,
+              "decisionMs": 1762106400000,
+              "pModel": 0.6199704695852043,
+              "pMarket": 0.4134172,
+              "y": 0,
+              "modelAsOf": 1762106400000,
+              "marketAsOf": 1762105839000
+            },
+            {
+              "gameId": "2025_11_KC_DEN",
+              "season": 2025,
+              "week": 11,
+              "seasonType": "REG",
+              "kickoffMs": 1763328300000,
+              "neutral": false,
+              "decisionMs": 1763328300000,
+              "pModel": 0.5451225504380288,
+              "pMarket": 0.3422026,
+              "y": 1,
+              "modelAsOf": 1763328300000,
+              "marketAsOf": 1763327737000
+            },
+            {
+              "gameId": "2025_04_CIN_DEN",
+              "season": 2025,
+              "week": 4,
+              "seasonType": "REG",
+              "kickoffMs": 1759191300000,
+              "neutral": false,
+              "decisionMs": 1759191300000,
+              "pModel": 0.5893926961571085,
+              "pMarket": 0.7889182,
+              "y": 1,
+              "modelAsOf": 1759191300000,
+              "marketAsOf": 1759190739000
+            },
+            {
+              "gameId": "2025_12_NE_CIN",
+              "season": 2025,
+              "week": 12,
+              "seasonType": "REG",
+              "kickoffMs": 1763920800000,
+              "neutral": false,
+              "decisionMs": 1763920800000,
+              "pModel": 0.44434251305779027,
+              "pMarket": 0.2451976,
+              "y": 0,
+              "modelAsOf": 1763920800000,
+              "marketAsOf": 1763920237000
+            },
+            {
+              "gameId": "2025_17_TB_MIA",
+              "season": 2025,
+              "week": 17,
+              "seasonType": "REG",
+              "kickoffMs": 1766944800000,
+              "neutral": false,
+              "decisionMs": 1766944800000,
+              "pModel": 0.5103135373877293,
+              "pMarket": 0.3158618,
+              "y": 1,
+              "modelAsOf": 1766944800000,
+              "marketAsOf": 1766944237000
+            },
+            {
+              "gameId": "2025_10_JAX_HOU",
+              "season": 2025,
+              "week": 10,
+              "seasonType": "REG",
+              "kickoffMs": 1762711200000,
+              "neutral": false,
+              "decisionMs": 1762711200000,
+              "pModel": 0.6895656753014457,
+              "pMarket": 0.510096,
+              "y": 1,
+              "modelAsOf": 1762711200000,
+              "marketAsOf": 1762710637000
+            },
+            {
+              "gameId": "2025_01_SF_SEA",
+              "season": 2025,
+              "week": 1,
+              "seasonType": "REG",
+              "kickoffMs": 1757275500000,
+              "neutral": false,
+              "decisionMs": 1757275500000,
+              "pModel": 0.6333654261281174,
+              "pMarket": 0.4544643,
+              "y": 0,
+              "modelAsOf": 1757275500000,
+              "marketAsOf": 1757274938000
+            },
+            {
+              "gameId": "2025_05_DET_CIN",
+              "season": 2025,
+              "week": 5,
+              "seasonType": "REG",
+              "kickoffMs": 1759695900000,
+              "neutral": false,
+              "decisionMs": 1759695900000,
+              "pModel": 0.36343577326881044,
+              "pMarket": 0.1853035,
+              "y": 0,
+              "modelAsOf": 1759695900000,
+              "marketAsOf": 1759695339000
+            },
+            {
+              "gameId": "2025_04_WAS_ATL",
+              "season": 2025,
+              "week": 4,
+              "seasonType": "REG",
+              "kickoffMs": 1759078800000,
+              "neutral": false,
+              "decisionMs": 1759078800000,
+              "pModel": 0.39147084823564604,
+              "pMarket": 0.5694202,
+              "y": 1,
+              "modelAsOf": 1759078800000,
+              "marketAsOf": 1759078238000
+            },
+            {
+              "gameId": "2025_03_LV_WAS",
+              "season": 2025,
+              "week": 3,
+              "seasonType": "REG",
+              "kickoffMs": 1758474000000,
+              "neutral": false,
+              "decisionMs": 1758474000000,
+              "pModel": 0.7525203016653361,
+              "pMarket": 0.5808984,
+              "y": 1,
+              "modelAsOf": 1758474000000,
+              "marketAsOf": 1758473438000
+            },
+            {
+              "gameId": "2025_18_BAL_PIT",
+              "season": 2025,
+              "week": 18,
+              "seasonType": "REG",
+              "kickoffMs": 1767576000000,
+              "neutral": false,
+              "decisionMs": 1767576000000,
+              "pModel": 0.5020054946906252,
+              "pMarket": 0.3317583,
+              "y": 1,
+              "modelAsOf": 1767576000000,
+              "marketAsOf": 1767575437000
+            },
+            {
+              "gameId": "2025_02_NE_MIA",
+              "season": 2025,
+              "week": 2,
+              "seasonType": "REG",
+              "kickoffMs": 1757869200000,
+              "neutral": false,
+              "decisionMs": 1757869200000,
+              "pModel": 0.7102898689659269,
+              "pMarket": 0.5474604,
+              "y": 0,
+              "modelAsOf": 1757869200000,
+              "marketAsOf": 1757868638000
+            },
+            {
+              "gameId": "2025_02_ATL_MIN",
+              "season": 2025,
+              "week": 2,
+              "seasonType": "REG",
+              "kickoffMs": 1757895600000,
+              "neutral": false,
+              "decisionMs": 1757895600000,
+              "pModel": 0.7579152613809416,
+              "pMarket": 0.6043887,
+              "y": 0,
+              "modelAsOf": 1757895600000,
+              "marketAsOf": 1757895039000
+            },
+            {
+              "gameId": "2025_07_PIT_CIN",
+              "season": 2025,
+              "week": 7,
+              "seasonType": "REG",
+              "kickoffMs": 1760660100000,
+              "neutral": false,
+              "decisionMs": 1760660100000,
+              "pModel": 0.47062274669564175,
+              "pMarket": 0.3181818,
+              "y": 1,
+              "modelAsOf": 1760660100000,
+              "marketAsOf": 1760659540000
+            }
+          ],
+          "modelBrier": 0.3143869910556197,
+          "marketBrier": 0.20586461119944643,
+          "modelSideWon": 12,
+          "marketSideWon": 19
+        }
+      }
+    }
+  ]
+}

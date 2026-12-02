@@ -914,7 +914,7 @@ The agent finds the information, makes a decision, executes the trade, actively 
 - [ ] Dynamic Market Hook live on Arc Mainnet with security analysis
 - [ ] Market pages carry the full depth/research layer including AI analysis
 - [ ] Voice trading live via ElevenLabs Scribe v2 Realtime (confirmation-gated)
-- [ ] Agent social posting + reputation ledger + AI support live
+- [ ] Reputation ledger + AI support live (social posting removed, D-151)
 - [ ] Mobile experience benchmarked best-in-class (taps-to-trade, speed)
 
 ### Autonomous-execution gate (post user testing)

@@ -17,14 +17,18 @@
  * deployment" — that is an expected state, not a failure. Once a hook
  * is deployed, set its env var (and the server env) and re-run.
  *
- * Run:  tsx contracts/script/verify-hooks.ts [--write]
+ * Run:  tsx contracts/script/verify-hooks.ts [--write] [--out=<path>]
  *
  * --write appends/overwrites docs/security/hook-deployments.md with
- * a markdown report. Without --write, output goes to stdout only.
+ * a markdown report. --out=<path> writes the same report to <path>
+ * (Task 105: dated run records under docs/security/verification-runs/,
+ * written from a GitHub runner). Without either, output goes to stdout
+ * only.
  */
 
 import { keccak256, type Hex } from "viem";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 interface HookConfig {
   name: string;
@@ -57,7 +61,10 @@ const HOOKS: HookConfig[] = [
   {
     name: "DynamicMarketHook",
     repo: "DelleonMcglone/Mantua-v1",
-    pinnedCommit: "49fbc602569010c34c53505dd9eb427887f67ee9",
+    // Task 091 (2026-11-04): the main commit carrying the Task 076 hook
+    // source deployed 2026-10-10 (#151). The previous pin, 49fbc60, was a
+    // 2026-09-22 docs commit that predated that change.
+    pinnedCommit: "3fcfe93bb88d2f55f16ddb4f2cf7da09834860a9",
     addressEnvVar: "DYNAMIC_MARKET_HOOK_ADDRESS",
     address: envAddress("DYNAMIC_MARKET_HOOK_ADDRESS"),
     chainId: ARC_CHAIN_ID,
@@ -240,6 +247,12 @@ async function main(): Promise<void> {
   if (process.argv.includes("--write")) {
     writeFileSync("docs/security/hook-deployments.md", md);
     console.log("Wrote docs/security/hook-deployments.md");
+  }
+  const out = process.argv.find((a) => a.startsWith("--out="))?.slice("--out=".length);
+  if (out) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, md);
+    console.log(`Wrote ${out}`);
   }
 
   // Only a *configured* hook that is missing bytecode or has wrong

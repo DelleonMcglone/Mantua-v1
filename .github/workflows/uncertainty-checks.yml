@@ -1,0 +1,58 @@
+name: uncertainty-checks
+
+# Task 015 — the uncertainty checks against production, read-only
+# (default_transaction_read_only on the connection, as gate-audit does).
+# Dispatch-only. Fits the width factor on the training season(s), checks the
+# test season(s); never the vault. Uploads uncertainty-checks.json and .md.
+on:
+  workflow_dispatch:
+    inputs:
+      train:
+        description: Training season(s), comma-separated
+        default: "2025"
+        required: true
+      test:
+        description: Test season(s), comma-separated
+        default: "2026"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRIVY_APP_ID: not-used-by-uncertainty
+      PRIVY_APP_SECRET: not-used-by-uncertainty
+      # A batch report reads a week of stored books in one query; the API's 15 s limit is for request handlers.
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Uncertainty checks (read-only)
+        env:
+          TRAIN: ${{ inputs.train }}
+          TEST: ${{ inputs.test }}
+        run: npm run uncertainty:checks -w @mantua/server -- "train=$TRAIN" "test=$TEST" out=../uncertainty-checks
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uncertainty-checks-${{ github.run_id }}
+          path: uncertainty-checks
+          retention-days: 365

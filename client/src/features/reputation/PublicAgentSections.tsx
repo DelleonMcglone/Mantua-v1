@@ -2,8 +2,7 @@ import { Section } from "./PublicAgentTables.tsx";
 import { metricRows, riskRows, shortDigest, type PublicAgent } from "./reputation-core.ts";
 
 /**
- * Task 070 / AE-012 — the tiles, the risk block, the agent's posts and the
- * digest footer of the public performance page. Pure rendering over
+ * Task 070 / AE-012 — the tiles, the risk block and the digest footer of the public performance page. Pure rendering over
  * `reputation-core.ts`; the two tables are in `PublicAgentTables.tsx`.
  */
 
@@ -33,31 +32,6 @@ export function RiskBlock({ agent }: { agent: PublicAgent }) {
           </div>
         ))}
       </dl>
-    </Section>
-  );
-}
-
-export function PublicVoice({ agent }: { agent: PublicAgent }) {
-  return (
-    <Section title="Public voice" note="What this agent has posted, most recent first.">
-      {agent.posts.length === 0 ? (
-        <p className="text-[13px] text-text-dim">No posts yet.</p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {agent.posts.map((p) => (
-            <li
-              key={p.id}
-              className="rounded-md border border-border-soft px-4 py-3 text-[13px]"
-              style={{ whiteSpace: "pre-wrap" }}
-            >
-              {p.text}
-              <div className="mt-1.5 text-[11px] text-text-mute">
-                {p.template.replace(/_/g, " ")} · {p.postedAt.slice(0, 16).replace("T", " ")} UTC
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
     </Section>
   );
 }

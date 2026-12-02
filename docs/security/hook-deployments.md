@@ -8,8 +8,12 @@ Last run: 2026-10-10T20:57:37.200Z
 
 ## Pinned source commits
 
-- `DynamicMarketHook` — [DelleonMcglone/Mantua-v1@49fbc60](https://github.com/DelleonMcglone/Mantua-v1/commit/49fbc602569010c34c53505dd9eb427887f67ee9)
+- `DynamicMarketHook` — [DelleonMcglone/Mantua-v1@3fcfe93](https://github.com/DelleonMcglone/Mantua-v1/commit/3fcfe93bb88d2f55f16ddb4f2cf7da09834860a9)
 
 ## Notes
 
 Mantua targets Arc Mainnet (5042) only. Hooks marked pending have no Arc deployment yet — deploying them, then re-running this verification with the address env vars set, is a launch-gating step.
+
+Re-pinned 2026-11-04 (Task 091): the previous pin `49fbc60` was a 2026-09-22 docs-only commit that predated the Task 076 fee-model change whose bytecode is deployed at `0x5E9a…28c0` (2026-10-10, #151). `3fcfe93` is the `main` commit carrying that source; no hook-source commit follows it. The bytecode row above is from the 2026-10-10 run. The Task 076 security sign-off for the new address was closed on 2026-11-07 (`docs/security/sign-off.md` addendum E; review pass `dynamic-market-fee-review.md` §13).
+
+Re-verified 2026-11-05 (Task 105, `verification-runs/2026-11-05-42029123155.md`, run from a GitHub runner against the public RPC): bytecode present at `0x5E9a…28c0`, 7781 B, hash `0x5ca87865b1bb2c5d…` — identical to the 2026-10-10 row — and the four permission bits match. This confirms the deployed bytecode is unchanged since the attestation; it does not by itself prove it is a build of `3fcfe93` (that is Task 076's `forge verify`).

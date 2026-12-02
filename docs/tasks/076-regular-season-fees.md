@@ -123,4 +123,10 @@ regular season as free.
       bytecode match).
 - [ ] `quoteFee` probe on the first market created on the new hook: a
       regular-season pool must quote `1000 ≤ breakdown.rate ≤ 7000`.
-- [ ] Security pass and sign-off for the new hook address.
+      _2026-11-06: not yet possible — `factory.marketCount()` is 0 on Arc
+      (no `MARKET_SIGNER_PRIVATE_KEY` in production, so nothing has been
+      signed); re-run once the first market exists._
+- [x] Security pass and sign-off for the new hook address. _2026-11-07,
+      Task 109: review pass `docs/security/dynamic-market-fee-review.md`
+      §13 (no new finding); owner's acceptance recorded in
+      `docs/security/sign-off.md` addendum E._

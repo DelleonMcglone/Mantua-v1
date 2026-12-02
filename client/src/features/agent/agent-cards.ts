@@ -195,3 +195,161 @@ export function dailyBriefCard(b: DailyBriefResult): {
   ];
   return { rows, markets };
 }
+
+// ─── Task 109 (D-145) — paper trading cards ──────────────────────────────────
+
+export interface PaperTradeResult {
+  placed: boolean;
+  reason?: string;
+  fill?: {
+    direction: "buy" | "sell";
+    outcomeLabel: string;
+    matchup: string;
+    usdc: number;
+    contracts: number;
+    fillPriceBps: number;
+    referencePriceBps: number;
+    feeUsdc: number;
+    fillSource: "pool" | "reference";
+    priceImpactBps: number | null;
+    payoutIfWinUsdc: number | null;
+    thesis: string;
+    probabilityBps: number | null;
+  };
+  portfolio?: {
+    startingUsdc: number;
+    cashUsdc: number;
+    equityUsdc: number;
+    openPositions: number;
+    paperBudgetRemainingTodayUsd: number;
+  } | null;
+}
+
+const cents = (bps: number): string => `${(bps / 100).toFixed(1)}¢`;
+
+/** The paper fill card: always titled as simulated, the price source named. */
+export function paperTradeCard(r: PaperTradeResult): {
+  title: string;
+  rows: CardRow[];
+  thesis: string | null;
+  refused: string | null;
+} {
+  if (!r.placed || !r.fill) {
+    return {
+      title: "Paper trade not recorded",
+      rows: [],
+      thesis: null,
+      refused: r.reason ?? "Not tradable.",
+    };
+  }
+  const f = r.fill;
+  const title =
+    f.direction === "buy"
+      ? `Paper buy · ${money(f.usdc)} of ${f.outcomeLabel}`
+      : `Paper sell · ${f.contracts.toFixed(2)} ${f.outcomeLabel}`;
+  const rows: CardRow[] = [
+    { label: "Game", value: f.matchup },
+    {
+      label: f.direction === "buy" ? "Contracts" : "Received",
+      value: f.direction === "buy" ? f.contracts.toFixed(2) : money(f.usdc),
+    },
+    {
+      label: "Fill price",
+      value: `${cents(f.fillPriceBps)} · ${f.fillSource === "pool" ? "pool quote" : "reference line"}`,
+    },
+    { label: "Fee (simulated)", value: money(f.feeUsdc) },
+  ];
+  if (f.priceImpactBps !== null) {
+    rows.push({ label: "Price impact", value: `${(f.priceImpactBps / 100).toFixed(2)}%` });
+  }
+  if (f.payoutIfWinUsdc !== null) {
+    rows.push({ label: "Pays if it wins", value: money(f.payoutIfWinUsdc) });
+  }
+  if (f.probabilityBps !== null) {
+    rows.push({ label: "Agent's probability", value: pct(f.probabilityBps) });
+  }
+  if (r.portfolio) {
+    rows.push({
+      label: "Paper portfolio",
+      value: `${money(r.portfolio.cashUsdc)} cash · ${money(r.portfolio.equityUsdc)} equity · ${String(r.portfolio.openPositions)} open`,
+    });
+    rows.push({
+      label: "Paper budget left today",
+      value: money(r.portfolio.paperBudgetRemainingTodayUsd),
+    });
+  }
+  return { title, rows, thesis: f.thesis, refused: null };
+}
+
+export interface PaperPortfolioResult {
+  portfolio: {
+    startingUsdc: number;
+    cashUsdc: number;
+    snapshotSource: string;
+  } | null;
+  analytics?: {
+    equityUsdc: number;
+    realizedPnlUsdc: number;
+    unrealizedPnlUsdc: number;
+    totalPnlUsdc: number;
+    returnPct: number;
+    openPositions: number;
+    wins: number;
+    losses: number;
+    voided: number;
+    winRate: number | null;
+    maxDrawdownUsdc: number;
+  };
+  positions?: {
+    outcomeLabel: string;
+    status: string;
+    contracts: number;
+    costUsdc: number;
+    unrealizedPnlUsdc: number | null;
+    realizedPnlUsdc: number;
+    won: boolean | null;
+  }[];
+}
+
+const signed = (n: number): string => `${n >= 0 ? "+" : "−"}$${Math.abs(n).toFixed(2)}`;
+
+export function paperPortfolioCard(r: PaperPortfolioResult): {
+  title: string;
+  rows: CardRow[];
+  positions: CardRow[];
+  empty: boolean;
+} {
+  if (!r.portfolio || !r.analytics) {
+    return { title: "Paper portfolio", rows: [], positions: [], empty: true };
+  }
+  const a = r.analytics;
+  const rows: CardRow[] = [
+    {
+      label: "Virtual capital",
+      value: `${money(r.portfolio.startingUsdc)} start · ${money(r.portfolio.cashUsdc)} cash`,
+    },
+    {
+      label: "Equity",
+      value: `${money(a.equityUsdc)} (${a.returnPct >= 0 ? "+" : ""}${a.returnPct.toFixed(1)}%)`,
+    },
+    {
+      label: "Simulated P&L",
+      value: `${signed(a.realizedPnlUsdc)} realized · ${signed(a.unrealizedPnlUsdc)} open`,
+    },
+    {
+      label: "Record",
+      value:
+        a.winRate === null
+          ? `${String(a.openPositions)} open · nothing settled yet`
+          : `${String(a.wins)}-${String(a.losses)}${a.voided ? ` (${String(a.voided)} void)` : ""} · ${a.winRate.toFixed(0)}% · drawdown ${money(a.maxDrawdownUsdc)}`,
+    },
+  ];
+  const positions: CardRow[] = (r.positions ?? []).slice(0, 8).map((p) => ({
+    label: p.outcomeLabel,
+    value:
+      p.status === "open"
+        ? `${p.contracts.toFixed(2)} contracts · ${p.unrealizedPnlUsdc === null ? "unmarked" : signed(p.unrealizedPnlUsdc)}`
+        : `${p.status}${p.won === null ? "" : p.won ? " · won" : " · lost"} · ${signed(p.realizedPnlUsdc)}`,
+  }));
+  return { title: "Paper portfolio (simulated)", rows, positions, empty: false };
+}

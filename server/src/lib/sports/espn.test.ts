@@ -279,6 +279,23 @@ void describe("season type (D-105)", () => {
     assert.equal(post.seasonType, "postseason");
     assert.equal("seasonType" in parseEvent(espnEvent(), "nfl"), false);
   });
+
+  void it("keeps the venue the feed names, and leaves it out when the feed has none", () => {
+    const base = espnEvent();
+    const at = (extra: Record<string, unknown>) =>
+      parseEvent({ ...base, competitions: [{ ...base.competitions[0], ...extra }] }, "nfl").venue;
+    assert.deepEqual(
+      at({ neutralSite: true, venue: { fullName: " Tottenham Hotspur Stadium ", indoor: false } }),
+      { name: "Tottenham Hotspur Stadium", indoor: false, neutralSite: true },
+    );
+    assert.deepEqual(at({ venue: { fullName: "Ford Field", indoor: true } }), {
+      name: "Ford Field",
+      indoor: true,
+      neutralSite: false,
+    });
+    assert.deepEqual(at({ neutralSite: false }), { name: null, indoor: null, neutralSite: false });
+    assert.equal("venue" in parseEvent(base, "nfl"), false);
+  });
 });
 
 void describe("ESPN date windows (R-012 backfill)", () => {

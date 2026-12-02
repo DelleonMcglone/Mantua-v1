@@ -1,0 +1,81 @@
+name: event-monitoring
+
+# Task 031 — the event monitor: news (Task 030 findings), official status
+# (the injury report and Mantua's injury feed) and market (Task 012)
+# events since the last run are detected, merged, routed (calls
+# re-assessed, waits fired, previews invalidated, theses checked,
+# positions flagged, information-timing flags set) and alerted, all in the
+# insert-only event log (migration 0055). Events never change a model
+# input and never place or cancel an order.
+#
+# The owner's switch: only when the repo variable EVENT_MONITORING is 1
+# does anything run. Calls and theses are recorded only under the owner's
+# existing switches (TRADE_CALLS_RECORDING, THESIS_RECORDING). Phone push
+# needs the VAPID secrets; without them alerts are in-app only.
+#
+# Every ten minutes; GitHub may delay scheduled runs, and the monitor
+# reports itself behind (and alerts the operator) when no run has
+# finished for 30 minutes.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: event-monitoring
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SWITCH: ${{ vars.EVENT_MONITORING }}
+      PRIVY_APP_ID: not-used-by-events
+      PRIVY_APP_SECRET: not-used-by-events
+      DATABASE_QUERY_TIMEOUT_MS: "120000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$SWITCH" = "1" ]; then echo "run=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::EVENT_MONITORING is not 1: the event monitor does not run."; echo "run=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Push keys, when the owner has set them
+        env:
+          P: ${{ secrets.VAPID_PUBLIC_KEY }}
+          K: ${{ secrets.VAPID_PRIVATE_KEY }}
+          S: ${{ secrets.VAPID_SUBJECT }}
+        run: |
+          if [ -n "$P" ] && [ -n "$K" ] && [ -n "$S" ]; then
+            { echo "VAPID_PUBLIC_KEY=$P"; echo "VAPID_PRIVATE_KEY=$K"; echo "VAPID_SUBJECT=$S"; } >> "$GITHUB_ENV"
+          else
+            echo "::notice::VAPID secrets are not set: alerts are in-app only."
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        name: Monitor run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          TRADE_CALLS_RECORDING: ${{ vars.TRADE_CALLS_RECORDING }}
+          THESIS_RECORDING: ${{ vars.THESIS_RECORDING }}
+        run: npm run events:run -w @mantua/server -- out=../events-run
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: events-run-${{ github.run_id }}
+          path: events-run
+          retention-days: 30

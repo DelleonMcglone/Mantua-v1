@@ -1,0 +1,144 @@
+/**
+ * Task 032 — tools for the slate and its games: the games in the coming
+ * days (Task 001 schedule), one game's contracts and prices (Task 012),
+ * the whole slate's calls (Task 020) and a game's model-against-market
+ * comparison (Task 009's stored slate, with its date, and the live Task
+ * 001 consensus, labelled as a game's P(home)). Read-only.
+ */
+
+import { readFileSync } from "node:fs";
+import { z } from "zod";
+import { getConsensus } from "../odds/read.ts";
+import { assessSlate } from "../trade-quality/assess-read.ts";
+import { getMarket } from "../venue-data/read.ts";
+import { scheduleGames } from "../venue-data/store-mappings.ts";
+import type { AssistantTool } from "./registry.ts";
+import { iso, pick, pickList } from "./tools-util.ts";
+
+const gameId = z
+  .string()
+  .regex(/^\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}$/)
+  .describe("Canonical game id, e.g. 2026_12_NYJ_MIA");
+const CALLS = ["Actionable", "Investigate", "Wait", "Pass"] as const;
+type Lower = "actionable" | "investigate" | "wait" | "pass";
+// prettier-ignore
+const CALL_FIELDS = ["contractId", "gameId", "call", "summary", "reasons", "toCheck", "wait", "actionable"];
+/** O4-1 (2026-11-24): the consensus is a game's P(home), not a contract's payout probability. */
+const CONSENSUS_NOTE =
+  "Sportsbook consensus P(home win) for the game, not a contract's payout probability: compare a contract's price with expected_value's payout probability.";
+const SLATE_009 = new URL(
+  "../../../../docs/benchmarks/slate-009-2026-w11/slate.json",
+  import.meta.url,
+);
+
+export const listGames: AssistantTool<{ days: number }> = {
+  name: "list_games",
+  description:
+    "The NFL games from five hours ago (in play) to `days` ahead: game id, home and away team, kickoff.",
+  kind: "read",
+  external: false,
+  input: z.object({ days: z.number().int().min(1).max(14).default(7) }).strict(),
+  run: async ({ days }, { db, now }) => {
+    const games = await scheduleGames(db, {
+      from: now - 5 * 3_600_000,
+      to: now + days * 86_400_000,
+    });
+    return {
+      asOf: iso(now),
+      games: games.map((g) => ({
+        gameId: g.gameId,
+        home: g.homeTeamKey,
+        away: g.awayTeamKey,
+        kickoff: iso(g.kickoffMs),
+      })),
+    };
+  },
+};
+
+export const gameMarket: AssistantTool<{ gameId: string }> = {
+  name: "game_market",
+  description:
+    "A game's prediction-market contracts with their best bid and ask, last trade, status and staleness.",
+  kind: "read",
+  external: true,
+  input: z.object({ gameId }).strict(),
+  run: async ({ gameId: id }, { db, now }) => {
+    const m = await getMarket(db, id, now);
+    return {
+      gameId: id,
+      asOf: iso(now),
+      contracts: m.contracts.map((c) => ({
+        contractId: c.contract.contractId,
+        outcome: c.contract.outcomeLabel,
+        kind: c.contract.marketKind,
+        mapped: pick(c.mapping, ["status", "outcome"]),
+        top: pick(c.top, ["bestBid", "bestAsk", "mid", "spread"]),
+        lastTrade: c.lastTrade ? { price: c.lastTrade.price, at: iso(c.lastTrade.venueTs) } : null,
+        stale: c.stale,
+        staleReasons: c.staleReasons,
+      })),
+    };
+  },
+};
+
+export const slateOpportunities: AssistantTool<Record<string, never>> = {
+  name: "slate_opportunities",
+  description:
+    "Every contract on this week's slate with Mantua's call (Actionable, Investigate, Wait, Pass), its reasons and, when actionable, size and net EV with its interval. Slow: call once per turn.",
+  kind: "read",
+  external: false,
+  input: z.object({}).strict(),
+  run: async (_i, { db, now }) => {
+    const s = await assessSlate(db, now);
+    return {
+      asOf: iso(now),
+      // each call by its name, so "0 Investigate" is a value of the result (correction 2026-11-24)
+      counts: CALLS.map((call) => ({ call, contracts: s[call.toLowerCase() as Lower].length })),
+      note: s.note,
+      actionable: pickList(s.actionable, CALL_FIELDS),
+      investigate: pickList(s.investigate, CALL_FIELDS),
+      wait: pickList(s.wait, CALL_FIELDS),
+      pass: pickList(s.pass, ["contractId", "gameId", "call", "reasons"], 5),
+    };
+  },
+};
+
+export const compareGame: AssistantTool<{ gameId: string }> = {
+  name: "compare_game",
+  description:
+    "Task 009's comparison of Mantua's models with the market for a game (stored explanation, with its date), and the latest market consensus.",
+  kind: "read",
+  external: false,
+  input: z.object({ gameId }).strict(),
+  run: async ({ gameId: id }, { db, now }) => {
+    const doc = JSON.parse(readFileSync(SLATE_009, "utf8")) as {
+      asOf: string;
+      week: number;
+      lines: { gameId: string }[];
+    };
+    const line = doc.lines.find((l) => l.gameId === id) ?? null;
+    const c = await getConsensus(db, id, new Date(now));
+    return {
+      gameId: id,
+      explanation: line
+        ? {
+            asOf: doc.asOf,
+            week: doc.week,
+            ...pick(line, ["market", "synthesisGap", "evidence", "largest", "above", "below"]),
+          }
+        : {
+            note: `Task 009 has no stored explanation for this game (stored: week ${String(doc.week)}, as of ${doc.asOf})`,
+          },
+      consensus: c
+        ? {
+            homeProb: Number(c.homeProb),
+            asOf: iso(c.asOf.getTime()),
+            bookCount: c.bookCount,
+            note: CONSENSUS_NOTE,
+          }
+        : null,
+    };
+  },
+};
+
+export const SLATE_TOOLS = [listGames, gameMarket, slateOpportunities, compareGame] as const;

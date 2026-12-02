@@ -8,6 +8,8 @@ import { ipRateLimiter } from "./middleware/rate-limit.ts";
 import { agentChatRouter } from "./routes/agent-chat.ts";
 import { cspReportRouter } from "./routes/csp-report.ts";
 import { waitlistExportRouter, waitlistRouter } from "./routes/waitlist.ts";
+import { betaAccessRouter } from "./routes/beta-access.ts";
+import { calibrationRouter } from "./routes/calibration.ts";
 import { agentPortfolioRouter } from "./routes/agent-portfolio.ts";
 import { cronSportsSyncRouter } from "./routes/cron-sports-sync.ts";
 import { sportsSlateRouter } from "./routes/sports-slate.ts";
@@ -30,6 +32,7 @@ import { cronStrategiesRouter } from "./routes/cron-strategies.ts";
 import { combosRouter } from "./routes/combos.ts";
 import { combosTradeRouter } from "./routes/combos-trade.ts";
 import { cronCombosRouter } from "./routes/cron-combos.ts";
+import { cronPaperLoopRouter } from "./routes/cron-paper-loop.ts";
 import { opsInstitutionsRouter } from "./routes/ops-institutions.ts";
 import { opsInstitutionsManageRouter } from "./routes/ops-institutions-manage.ts";
 import { institutionRouter } from "./routes/institution.ts";
@@ -60,19 +63,28 @@ import { agentWalletsRouter } from "./routes/agent-wallets.ts";
 import { agentPolicyRouter } from "./routes/agent-policy.ts";
 import { agentPerformanceRouter } from "./routes/agent-performance.ts";
 import { analyzeChatRouter } from "./routes/analyze-chat.ts";
-// Task 070 (Phase 13) — social posting, the public ledger, AI support.
-import { agentSocialRouter } from "./routes/agent-social.ts";
+// Task 070 (Phase 13) — the public ledger and its profile, AI support.
+import { agentProfileRouter } from "./routes/agent-profile.ts";
 import { agentsPublicRouter } from "./routes/agents-public.ts";
-import { cronSocialPostsRouter } from "./routes/cron-social-posts.ts";
 import { supportChatRouter } from "./routes/support-chat.ts";
 import { healthRouter } from "./routes/health.ts";
 import { marketMetricsRouter } from "./routes/market-metrics.ts";
 import { rpcProxyRouter } from "./routes/rpc-proxy.ts";
 import { portfolioRouter } from "./routes/portfolio.ts";
+import { paperRouter } from "./routes/paper.ts";
 import { platformStatusRouter } from "./routes/platform-status.ts";
 import { liveStreamRouter } from "./routes/live-stream.ts";
 import { cronLiveSyncRouter } from "./routes/cron-live-sync.ts";
 import { opsMetricsRouter } from "./routes/ops-metrics.ts";
+import { opsPortfolioRouter } from "./routes/ops-portfolio.ts";
+import { opsPreviewRouter } from "./routes/ops-preview.ts";
+import { eventsRouter } from "./routes/events.ts";
+import { assistantRouter } from "./routes/assistant.ts";
+import { decisionLinksRouter } from "./routes/decisions-links.ts";
+import { decisionsRouter } from "./routes/decisions.ts";
+import { opsVenueBenchmarkRouter } from "./routes/ops-venue-benchmark.ts";
+import { createOpsVenueDataRouter } from "./routes/ops-venue-data.ts";
+import { createOpsContractSpecRouter } from "./routes/ops-contract-spec.ts";
 import { latencyMiddleware } from "./lib/metrics.ts";
 
 /**
@@ -104,6 +116,7 @@ app.use(rpcProxyRouter);
 // 038 / S-010 — Mantua's own per-market metrics snapshot (authless read).
 app.use(marketMetricsRouter);
 app.use(portfolioRouter);
+app.use(paperRouter);
 app.use(agentWalletsRouter);
 app.use(agentPolicyRouter);
 app.use(agentPerformanceRouter);
@@ -131,6 +144,8 @@ app.use(legalRouter);
 app.use(cspReportRouter);
 app.use(waitlistRouter);
 app.use(waitlistExportRouter);
+app.use(betaAccessRouter);
+app.use(calibrationRouter);
 app.use(marketRedeemRouter);
 app.use(activityRouter);
 app.use(portfolioEconomicsRouter);
@@ -141,6 +156,7 @@ app.use(cronResolutionRouter);
 app.use(combosRouter);
 app.use(combosTradeRouter);
 app.use(cronCombosRouter);
+app.use(cronPaperLoopRouter);
 // Task 074 (Phase 18) — the institutional tier.
 app.use(opsInstitutionsRouter);
 app.use(opsInstitutionsManageRouter);
@@ -155,6 +171,17 @@ app.use(institutionReportsRouter);
 app.use(resolutionOpsRouter);
 // Phase 7 / R-010 — operator metrics + alerts (cron-secret guarded).
 app.use(opsMetricsRouter);
+app.use(opsPortfolioRouter);
+app.use(opsPreviewRouter);
+app.use(eventsRouter);
+app.use(assistantRouter);
+// Task 033 — the connected flow: decisions, watchlist and links back
+app.use(decisionLinksRouter);
+app.use(decisionsRouter);
+// Task 101 (D-141) — the venue benchmark, operator-key guarded, read-only.
+app.use(opsVenueBenchmarkRouter);
+app.use(createOpsVenueDataRouter());
+app.use(createOpsContractSpecRouter());
 app.use(x402ServiceRouter);
 // Phase 17 — unpaid OpenAPI documents and services index (no paywall).
 app.use(x402OpenApiRouter);
@@ -171,7 +198,6 @@ app.use(x402DiscoveryRouter);
 app.use(x402IntelligenceRouter);
 app.use(agentChatRouter);
 app.use(analyzeChatRouter);
-app.use(agentSocialRouter);
+app.use(agentProfileRouter);
 app.use(agentsPublicRouter);
-app.use(cronSocialPostsRouter);
 app.use(supportChatRouter);

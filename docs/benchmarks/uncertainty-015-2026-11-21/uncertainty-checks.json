@@ -1,0 +1,391 @@
+{
+  "generatedAt": "2026-11-21T23:32:13.584Z",
+  "train": [2025],
+  "test": [2026],
+  "scale": 1.58,
+  "splits": [
+    {
+      "split": "train",
+      "decision": "kickoff − 24 h",
+      "tailRatio": 0.4415,
+      "coverage": [
+        {
+          "level": "50",
+          "n": 285,
+          "observed": 0.1228,
+          "observedCi": {
+            "lo": 0.0896,
+            "hi": 0.166
+          },
+          "expectedWithAllowance": 0.0581
+        },
+        {
+          "level": "80",
+          "n": 285,
+          "observed": 0.1965,
+          "observedCi": {
+            "lo": 0.1545,
+            "hi": 0.2465
+          },
+          "expectedWithAllowance": 0.1099
+        },
+        {
+          "level": "95",
+          "n": 285,
+          "observed": 0.2947,
+          "observedCi": {
+            "lo": 0.2448,
+            "hi": 0.3501
+          },
+          "expectedWithAllowance": 0.167
+        }
+      ],
+      "coverageScaled": [
+        {
+          "level": "50",
+          "n": 285,
+          "observed": 0.1614,
+          "observedCi": {
+            "lo": 0.1232,
+            "hi": 0.2086
+          },
+          "expectedWithAllowance": 0.0903
+        },
+        {
+          "level": "80",
+          "n": 285,
+          "observed": 0.2982,
+          "observedCi": {
+            "lo": 0.2481,
+            "hi": 0.3538
+          },
+          "expectedWithAllowance": 0.1701
+        },
+        {
+          "level": "95",
+          "n": 285,
+          "observed": 0.386,
+          "observedCi": {
+            "lo": 0.3313,
+            "hi": 0.4436
+          },
+          "expectedWithAllowance": 0.2562
+        }
+      ],
+      "width": {
+        "n": 284,
+        "widestMinusNarrowest": -0.2058,
+        "widestMinusNarrowestCi": {
+          "lo": -0.4241,
+          "hi": 0.0291
+        },
+        "byTertile": [
+          {
+            "tertile": "narrowest",
+            "n": 95,
+            "meanWidth80LogOdds": 0.0163,
+            "error": {
+              "mean": 0.9946,
+              "lo": 0.8739,
+              "hi": 1.132
+            }
+          },
+          {
+            "tertile": "middle",
+            "n": 95,
+            "meanWidth80LogOdds": 0.0224,
+            "error": {
+              "mean": 1.162,
+              "lo": 0.961,
+              "hi": 1.3872
+            }
+          },
+          {
+            "tertile": "widest",
+            "n": 94,
+            "meanWidth80LogOdds": 0.0359,
+            "error": {
+              "mean": 0.7888,
+              "lo": 0.627,
+              "hi": 0.9905
+            }
+          }
+        ]
+      }
+    },
+    {
+      "split": "train",
+      "decision": "kickoff − 90 min",
+      "tailRatio": 0.4259,
+      "coverage": [
+        {
+          "level": "50",
+          "n": 285,
+          "observed": 0.4,
+          "observedCi": {
+            "lo": 0.3448,
+            "hi": 0.4578
+          },
+          "expectedWithAllowance": 0.2929
+        },
+        {
+          "level": "80",
+          "n": 285,
+          "observed": 0.6035,
+          "observedCi": {
+            "lo": 0.5457,
+            "hi": 0.6586
+          },
+          "expectedWithAllowance": 0.5233
+        },
+        {
+          "level": "95",
+          "n": 285,
+          "observed": 0.7368,
+          "observedCi": {
+            "lo": 0.6828,
+            "hi": 0.7846
+          },
+          "expectedWithAllowance": 0.7208
+        }
+      ],
+      "coverageScaled": [
+        {
+          "level": "50",
+          "n": 285,
+          "observed": 0.5368,
+          "observedCi": {
+            "lo": 0.4788,
+            "hi": 0.5939
+          },
+          "expectedWithAllowance": 0.3743
+        },
+        {
+          "level": "80",
+          "n": 285,
+          "observed": 0.7474,
+          "observedCi": {
+            "lo": 0.6939,
+            "hi": 0.7943
+          },
+          "expectedWithAllowance": 0.6446
+        },
+        {
+          "level": "95",
+          "n": 285,
+          "observed": 0.8702,
+          "observedCi": {
+            "lo": 0.8262,
+            "hi": 0.9043
+          },
+          "expectedWithAllowance": 0.8403
+        }
+      ],
+      "width": {
+        "n": 284,
+        "widestMinusNarrowest": 0.0098,
+        "widestMinusNarrowestCi": {
+          "lo": -0.2311,
+          "hi": 0.2553
+        },
+        "byTertile": [
+          {
+            "tertile": "narrowest",
+            "n": 95,
+            "meanWidth80LogOdds": 0.0371,
+            "error": {
+              "mean": 0.9776,
+              "lo": 0.8537,
+              "hi": 1.1129
+            }
+          },
+          {
+            "tertile": "middle",
+            "n": 95,
+            "meanWidth80LogOdds": 0.0508,
+            "error": {
+              "mean": 0.9919,
+              "lo": 0.8079,
+              "hi": 1.2176
+            }
+          },
+          {
+            "tertile": "widest",
+            "n": 94,
+            "meanWidth80LogOdds": 0.0817,
+            "error": {
+              "mean": 0.9875,
+              "lo": 0.7921,
+              "hi": 1.1914
+            }
+          }
+        ]
+      }
+    },
+    {
+      "split": "test",
+      "decision": "kickoff − 24 h",
+      "tailRatio": null,
+      "coverage": [
+        {
+          "level": "50",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "80",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "95",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        }
+      ],
+      "coverageScaled": [
+        {
+          "level": "50",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "80",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "95",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        }
+      ],
+      "width": {
+        "n": 0,
+        "widestMinusNarrowest": null,
+        "widestMinusNarrowestCi": null,
+        "byTertile": [
+          {
+            "tertile": "narrowest",
+            "n": 0,
+            "meanWidth80LogOdds": null,
+            "error": null
+          },
+          {
+            "tertile": "middle",
+            "n": 0,
+            "meanWidth80LogOdds": null,
+            "error": null
+          },
+          {
+            "tertile": "widest",
+            "n": 0,
+            "meanWidth80LogOdds": null,
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "split": "test",
+      "decision": "kickoff − 90 min",
+      "tailRatio": null,
+      "coverage": [
+        {
+          "level": "50",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "80",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "95",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        }
+      ],
+      "coverageScaled": [
+        {
+          "level": "50",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "80",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        },
+        {
+          "level": "95",
+          "n": 0,
+          "observed": null,
+          "observedCi": null,
+          "expectedWithAllowance": null
+        }
+      ],
+      "width": {
+        "n": 0,
+        "widestMinusNarrowest": null,
+        "widestMinusNarrowestCi": null,
+        "byTertile": [
+          {
+            "tertile": "narrowest",
+            "n": 0,
+            "meanWidth80LogOdds": null,
+            "error": null
+          },
+          {
+            "tertile": "middle",
+            "n": 0,
+            "meanWidth80LogOdds": null,
+            "error": null
+          },
+          {
+            "tertile": "widest",
+            "n": 0,
+            "meanWidth80LogOdds": null,
+            "error": null
+          }
+        ]
+      }
+    }
+  ],
+  "ev": {
+    "n": 0,
+    "z": null,
+    "inside95": null,
+    "note": "this database has no contract settlement or venue tables"
+  },
+  "labels": {
+    "asOf": 1795303933576,
+    "evaluated": 0,
+    "labelsChanged": 0,
+    "verdictMoves": [],
+    "rows": []
+  }
+}

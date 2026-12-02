@@ -1,0 +1,90 @@
+name: risk-report
+
+# Task 026 — the portfolio reports: daily (10:00 UTC), weekly after each
+# NFL week (Tuesday 12:30 UTC), and season on dispatch. Equity and P&L,
+# open positions with marks, exposure, risk status and drawdown, and the
+# weekly and season sections (attribution, forward drawdown risk, the
+# drawdown history, the risk policy's changes). A report is INCOMPLETE,
+# with the reason, when Task 023's tie-out or Task 022's reconciliation
+# fails.
+#
+# Read-only by default: paper accounts over a read-only connection.
+# Recording is the owner's switch: only when the repo variable
+# RISK_RECORDING is 1 does a run read live accounts (each read audited) and
+# store each account type's risk status (migration 0051, insert-only), from
+# which a new drawdown level or a response turning on or off is alerted.
+#
+# The risk policy gates recommendations only. No order is placed,
+# cancelled or closed.
+on:
+  schedule:
+    - cron: "0 10 * * *"
+    - cron: "30 12 * * 2"
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "daily, weekly or season"
+        required: false
+        default: daily
+
+permissions:
+  contents: read
+
+concurrency:
+  group: risk-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RECORDING: ${{ vars.RISK_RECORDING }}
+      PRIVY_APP_ID: not-used-by-portfolio
+      PRIVY_APP_SECRET: not-used-by-portfolio
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$RECORDING" = "1" ]; then
+            echo "record=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::RISK_RECORDING is not 1: live accounts are not read and nothing is recorded; paper accounts are reported."
+            echo "record=0" >> "$GITHUB_OUTPUT"
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Connection (read-only unless recording)
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+          RECORD: ${{ steps.gate.outputs.record }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$RECORD" = "1" ]; then
+            echo "DATABASE_URL=$RAW_URL" >> "$GITHUB_ENV"
+          else
+            ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+            echo "::add-mask::$ro"
+            echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        name: Portfolio report
+        run: npm run risk:report -w @mantua/server -- out=../risk-report kind=${{ inputs.kind || (github.event.schedule == '30 12 * * 2' && 'weekly') || 'daily' }} record=${{ steps.gate.outputs.record }}
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: risk-report-${{ github.run_id }}
+          path: risk-report
+          retention-days: 365

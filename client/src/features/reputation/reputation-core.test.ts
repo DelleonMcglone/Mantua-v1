@@ -18,7 +18,6 @@ const agent: PublicAgent = {
   displayName: "Sideline Sage",
   bio: "",
   walletAddress: "0xabc",
-  platform: "x",
   ledger: {
     digest: "0123456789abcdef".repeat(4),
     trades: [],
@@ -87,9 +86,26 @@ const agent: PublicAgent = {
       avgStakeUsd: 7,
     },
   },
+  forecasts: {
+    version: "2026-11-06.1",
+    sample: {
+      records: 0,
+      views: 0,
+      scoreable: 0,
+      pending: 0,
+      afterKickoff: 0,
+      voided: 0,
+      firstAt: null,
+      latestAt: null,
+    },
+    quality: { n: 0, brier: null, logLoss: null, calibrationErrorBps: null, bins: [] },
+    reference: { n: 0, brier: null, logLoss: null, pairedBrierDiff: null, minDetectableDiff: null },
+    outcomes: { won: 0, lost: 0, pending: 0, voided: 0 },
+    provenance: { modelVersions: [], sources: [], actions: [] },
+    limitations: [],
+  },
   marksAvailable: true,
   computedAt: "2026-09-18T15:00:00.000Z",
-  posts: [],
 };
 
 void describe("reputation-core", () => {

@@ -1,0 +1,87 @@
+name: attribution-report
+
+# Task 025 — the performance attribution report: weekly on Tuesday after
+# each NFL week (week boundaries are Tuesday 08:00 UTC), and per season on
+# dispatch. Realized P&L split into expected edge, timing, luck,
+# execution, fees and settlement, the benchmarks, skill against luck, the
+# report cards and the findings proposed for the owner.
+#
+# Read-only always: it writes nothing but the artifact. A dispatch reports
+# paper accounts over a read-only connection (default_transaction_read_only).
+# Live accounts are read only when the owner sets the repo variable
+# ATTRIBUTION_LIVE to 1, because every read of live account data is
+# written to the audit log, which needs a writable connection.
+#
+# A finding is a proposal. Nothing here changes a model, a rule, a setting
+# or an approval, and no order is placed.
+on:
+  schedule:
+    - cron: "0 12 * * 2"
+  workflow_dispatch:
+    inputs:
+      period:
+        description: "nfl_week (the week ending now) or season"
+        required: false
+        default: nfl_week
+
+permissions:
+  contents: read
+
+concurrency:
+  group: attribution-report
+  cancel-in-progress: false
+
+jobs:
+  attribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RECORDING: ${{ vars.ATTRIBUTION_LIVE }}
+      PRIVY_APP_ID: not-used-by-attribution
+      PRIVY_APP_SECRET: not-used-by-attribution
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - name: The owner's switch
+        id: gate
+        run: |
+          if [ "$RECORDING" = "1" ]; then
+            echo "record=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::ATTRIBUTION_LIVE is not 1: live accounts are not read; paper accounts are reported."
+            echo "record=0" >> "$GITHUB_OUTPUT"
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.gate.outputs.run == 'true'
+        name: Install
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Connection (read-only unless live accounts are read)
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+          RECORD: ${{ steps.gate.outputs.record }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$RECORD" = "1" ]; then
+            echo "DATABASE_URL=$RAW_URL" >> "$GITHUB_ENV"
+          else
+            ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+            echo "::add-mask::$ro"
+            echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        name: Attribution report
+        run: npm run attribution:report -w @mantua/server -- out=../attribution-report period=${{ inputs.period || 'nfl_week' }} live=${{ steps.gate.outputs.record }}
+      - if: always() && steps.gate.outputs.run == 'true'
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: attribution-report-${{ github.run_id }}
+          path: attribution-report
+          retention-days: 365

@@ -75,6 +75,14 @@ export interface ProviderEvent {
    * the opening pool price (B1-009); absent means fall back to 5000.
    */
   homeWinProbabilityBps?: number;
+  /** Task 081 — the raw prices behind `homeWinProbabilityBps`, kept so the
+   *  market observation ledger can store what the book actually posted. */
+  rawOdds?: {
+    provider: string | null;
+    homeMoneyline: string | null;
+    awayMoneyline: string | null;
+    spread: number | null;
+  };
   /**
    * Where the game sits in the league calendar, if the provider says. Drives
    * the D-105 season switch: a postseason game registers its pool with the

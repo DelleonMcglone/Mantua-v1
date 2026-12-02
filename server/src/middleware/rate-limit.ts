@@ -118,6 +118,22 @@ export const writeRateLimiter: RequestHandler = rateLimit(
 );
 
 /**
+ * The landing page's private-beta access code (routes/beta-access.ts):
+ * 10 tries / 15 minutes per IP, so the six-digit code cannot be walked
+ * from one address in any useful time.
+ */
+export const accessCodeRateLimiter: RequestHandler = rateLimit(
+  withSharedStore("mantua:rl:access:", FIFTEEN_MIN_MS, {
+    windowMs: FIFTEEN_MIN_MS,
+    limit: 10,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skip: skipLimiter,
+    message: { error: "Too many tries — wait a few minutes.", code: "RATE_LIMITED" },
+  }),
+);
+
+/**
  * Per-wallet rate limiter. Until Phase 2 wires Privy auth, the wallet is
  * unknown at this layer — so this falls back to per-IP. After Phase 2,
  * `req.walletAddress` will be populated and the limiter will key on that.

@@ -218,6 +218,209 @@
       "when": 1791140000000,
       "tag": "0030_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1792600000000,
+      "tag": "0031_social_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1792600100000,
+      "tag": "0032_social_posts_user",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1792900000000,
+      "tag": "0033_forecasts",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793750000000,
+      "tag": "0034_market_observations",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1793800000000,
+      "tag": "0035_events_season_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793900000000,
+      "tag": "0036_venue_observations",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794000000000,
+      "tag": "0037_paper_trading",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0038_remove_social_posting",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794200000000,
+      "tag": "0039_historical_odds_feed",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794300000000,
+      "tag": "0040_live_calibration",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794400000000,
+      "tag": "0041_model_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794500000000,
+      "tag": "0042_venue_market_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794600000000,
+      "tag": "0043_contract_specifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794700000000,
+      "tag": "0044_fee_schedule_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794800000000,
+      "tag": "0045_saved_scenarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794900000000,
+      "tag": "0046_trade_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1794986400000,
+      "tag": "0047_theses",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1795072800000,
+      "tag": "0048_portfolio_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795159200000,
+      "tag": "0049_pnl_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795245600000,
+      "tag": "0050_exposure_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1795332000000,
+      "tag": "0051_risk_status_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795418400000,
+      "tag": "0052_paper_trading",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795504800000,
+      "tag": "0053_trade_previews",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795591200000,
+      "tag": "0054_research_findings",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795677600000,
+      "tag": "0055_event_monitoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795764000000,
+      "tag": "0056_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795850400000,
+      "tag": "0057_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796169600000,
+      "tag": "0058_events_venue",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796256000000,
+      "tag": "0059_model_serving_forecasts",
+      "breakpoints": true
     }
   ]
 }

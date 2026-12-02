@@ -21,6 +21,15 @@ on:
     paths:
       - "contracts/**"
       - ".github/workflows/contracts.yml"
+  # Task 109 — on demand, also run the Dynamic Market Hook unit, fuzz and
+  # invariant suites (no fork needed) so a security sign-off can cite a
+  # recorded run of the suite against the source that is deployed.
+  workflow_dispatch:
+    inputs:
+      hook_suite:
+        description: "Run the Dynamic Market Hook suites (test/hooks/dynamic-market) after the gating fork test"
+        type: boolean
+        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -61,6 +70,13 @@ jobs:
       # behind that a blind re-run of `forge install` would trip over,
       # so retries clear them first.
       #
+      # openzeppelin-contracts is pinned to the same tag as the upgradeable
+      # library (v5.7.0, pragma ^0.8.24). Unpinned, it tracks master, whose
+      # Strings/Bytes/Math moved to `pragma solidity ^0.8.31` after the
+      # 2026-10-10 run; v4-periphery's PositionManager is `=0.8.26`, so no
+      # compiler satisfies both and `forge build` fails with "Found
+      # incompatible versions" (first seen on #187, 2026-11-04).
+      #
       # permit2 is installed explicitly: `permit2/=lib/permit2/` in
       # remappings.txt is imported parent-root-relative by v4-periphery
       # sources and the deploy scripts, but a --no-git clone of
@@ -75,7 +91,7 @@ jobs:
               rm -rf lib/forge-std lib/openzeppelin-contracts lib/openzeppelin-contracts-upgradeable lib/base-contracts lib/permit2 lib/v4-core lib/v4-periphery lib/solmate
             fi
             if forge install foundry-rs/forge-std --no-git && \
-               forge install OpenZeppelin/openzeppelin-contracts --no-git && \
+               forge install OpenZeppelin/openzeppelin-contracts@v5.7.0 --no-git && \
                forge install Uniswap/permit2 --no-git && \
                forge install Uniswap/v4-core --no-git && \
                forge install Uniswap/v4-periphery --no-git && \
@@ -108,6 +124,12 @@ jobs:
       - name: Build contracts
         run: forge build --sizes
 
+      # Task 109: the hook's own suites — unit, fuzz, the stateful invariant
+      # campaign and the 100 000-call sweep. Local PoolManager, no RPC.
+      - name: Run Dynamic Market Hook suites (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch' && inputs.hook_suite
+        run: forge test --match-path "test/hooks/dynamic-market/*" -vv
+
       # The market lifecycle fork E2E is the gating test. It runs against
       # current Arc Mainnet state and exercises the whole market flow
       # (bootstrap → trade → resolve → redeem) on the Dynamic Market stack.
@@ -131,4 +153,3 @@ jobs:
             sleep 15
           done
           exit 1
-

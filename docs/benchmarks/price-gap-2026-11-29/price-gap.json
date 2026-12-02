@@ -1,0 +1,274 @@
+{
+  "planId": "price-gap-2026-11-29",
+  "plan": {
+    "path": "docs/benchmarks/price-gap-2026-11-29/pre-registration.md",
+    "sha256": "18294659156240e78ff408a38470f7370b5a131d5faf68f1def6dcd6ce39f761"
+  },
+  "generatedAt": "2026-11-30T00:09:21.614Z",
+  "config": {
+    "decisions": ["kickoff − 24 h", "kickoff − 1 h"],
+    "sizeContracts": 10,
+    "primaryThreshold": 0.01,
+    "secondaryThresholds": [0, 0.02],
+    "maxConsensusAgeMinutes": 90,
+    "firstReadingTrades": 100,
+    "finalReadingTrades": 300,
+    "seed": 20261129,
+    "resamples": 2000
+  },
+  "kickedOff": 25,
+  "notSettledYet": 3,
+  "coverage": [
+    {
+      "decision": "kickoff − 24 h",
+      "settled": 22,
+      "storedBook": 16,
+      "freshBook": 6,
+      "consensus": 22,
+      "consensusWithinLimit": 6,
+      "eligible": 2,
+      "fillable": 2,
+      "notEvaluable": {
+        "no order book at as_of": 12,
+        "no contract spec in force at as_of": 8,
+        "stale order book: feed_not_confirmed": 20
+      },
+      "bestNetEdge": {
+        "games": 2,
+        "min": -0.0135,
+        "median": -0.0088,
+        "max": -0.004
+      }
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "settled": 22,
+      "storedBook": 22,
+      "freshBook": 4,
+      "consensus": 22,
+      "consensusWithinLimit": 13,
+      "eligible": 3,
+      "fillable": 3,
+      "notEvaluable": {
+        "stale order book: feed_not_confirmed": 36
+      },
+      "bestNetEdge": {
+        "games": 3,
+        "min": -0.0118,
+        "median": -0.0007,
+        "max": 0.0014
+      }
+    }
+  ],
+  "eligibleAtBoth": 0,
+  "results": [
+    {
+      "decision": "kickoff − 24 h",
+      "primary": {
+        "threshold": 0.01,
+        "trades": 0,
+        "perDollar": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "closingLineValue": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "venueClose": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "pooledPerDollar": null,
+        "paidShare": null,
+        "meanNetEdge": null,
+        "capacityContracts": 0,
+        "stakedUsd": 0,
+        "perDollarBookCurrent": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "topMovedTrades": 0
+      },
+      "secondary": [
+        {
+          "threshold": 0,
+          "trades": 0,
+          "perDollar": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "closingLineValue": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "venueClose": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "pooledPerDollar": null,
+          "paidShare": null,
+          "meanNetEdge": null,
+          "capacityContracts": 0,
+          "stakedUsd": 0,
+          "perDollarBookCurrent": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "topMovedTrades": 0
+        },
+        {
+          "threshold": 0.02,
+          "trades": 0,
+          "perDollar": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "closingLineValue": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "venueClose": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "pooledPerDollar": null,
+          "paidShare": null,
+          "meanNetEdge": null,
+          "capacityContracts": 0,
+          "stakedUsd": 0,
+          "perDollarBookCurrent": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "topMovedTrades": 0
+        }
+      ]
+    },
+    {
+      "decision": "kickoff − 1 h",
+      "primary": {
+        "threshold": 0.01,
+        "trades": 0,
+        "perDollar": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "closingLineValue": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "venueClose": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "pooledPerDollar": null,
+        "paidShare": null,
+        "meanNetEdge": null,
+        "capacityContracts": 0,
+        "stakedUsd": 0,
+        "perDollarBookCurrent": {
+          "n": 0,
+          "mean": null,
+          "ci95": null
+        },
+        "topMovedTrades": 0
+      },
+      "secondary": [
+        {
+          "threshold": 0,
+          "trades": 1,
+          "perDollar": {
+            "n": 1,
+            "mean": 0.9512,
+            "ci95": {
+              "lo": 0.9512,
+              "hi": 0.9512
+            }
+          },
+          "closingLineValue": {
+            "n": 1,
+            "mean": 0.0033,
+            "ci95": {
+              "lo": 0.0033,
+              "hi": 0.0033
+            }
+          },
+          "venueClose": {
+            "n": 1,
+            "mean": 0.005,
+            "ci95": {
+              "lo": 0.005,
+              "hi": 0.005
+            }
+          },
+          "pooledPerDollar": 0.9512,
+          "paidShare": 1,
+          "meanNetEdge": 0.0014,
+          "capacityContracts": 132846,
+          "stakedUsd": 5.125,
+          "perDollarBookCurrent": {
+            "n": 1,
+            "mean": 0.9512,
+            "ci95": {
+              "lo": 0.9512,
+              "hi": 0.9512
+            }
+          },
+          "topMovedTrades": 0
+        },
+        {
+          "threshold": 0.02,
+          "trades": 0,
+          "perDollar": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "closingLineValue": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "venueClose": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "pooledPerDollar": null,
+          "paidShare": null,
+          "meanNetEdge": null,
+          "capacityContracts": 0,
+          "stakedUsd": 0,
+          "perDollarBookCurrent": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "topMovedTrades": 0
+        }
+      ]
+    }
+  ],
+  "reading": null,
+  "verdict": {
+    "status": "interim, no verdict",
+    "fewestTrades": 0,
+    "note": "fewer than 100 trades at a decision time: nothing is concluded, in either direction"
+  }
+}

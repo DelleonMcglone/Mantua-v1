@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DB } from "../../db/client.ts";
-import { supportTickets, type NewSupportTicket } from "../../db/schema/social.ts";
+import { supportTickets, type NewSupportTicket } from "../../db/schema/support.ts";
 import { logger } from "../logger.ts";
 
 /**

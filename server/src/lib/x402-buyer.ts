@@ -64,6 +64,14 @@ export interface X402Service {
   price: string;
   chains: string[];
   url: string;
+  /** Task 111 — whether the buyer wallet can settle on any rail this service
+   *  accepts. False means "do not call it": the payment cannot go through. */
+  payable: boolean;
+}
+
+/** The buyer pays on Arc; a service that settles only elsewhere (Base, say) is unpayable. */
+export function isPayableOn(chains: readonly string[]): boolean {
+  return chains.some((c) => (BUYER_NETWORKS as readonly string[]).includes(c));
 }
 
 export interface X402CallResult {
@@ -165,15 +173,17 @@ function toService(r: Record<string, unknown>): X402Service {
   const price = priceUsdFromAccept(pickAccept(accepts));
   const meta = (r["metadata"] ?? {}) as Record<string, unknown>;
   const name = r["serviceName"] ?? meta["serviceName"] ?? r["name"];
+  const chains = (accepts ?? [])
+    .map((a) => a.network ?? "")
+    .filter(Boolean)
+    .filter((v, i, arr) => arr.indexOf(v) === i);
   return {
     name: typeof name === "string" && name ? name : "unknown",
     description: typeof r["description"] === "string" ? r["description"] : "",
     price: price !== null ? `$${String(price)}` : "?",
-    chains: (accepts ?? [])
-      .map((a) => a.network ?? "")
-      .filter(Boolean)
-      .filter((v, i, arr) => arr.indexOf(v) === i),
+    chains,
     url: typeof r["resource"] === "string" ? r["resource"] : "",
+    payable: isPayableOn(chains),
   };
 }
 
@@ -212,7 +222,24 @@ export async function searchServices(keyword: unknown): Promise<X402Service[]> {
     cursor = res.pagination?.cursor;
     if (!cursor || items.length === 0) break;
   }
-  return matches;
+  return sortPayableFirst(matches);
+}
+
+/** Payable services first; the order within each group is the registry's. */
+export function sortPayableFirst(services: readonly X402Service[]): X402Service[] {
+  return [...services.filter((s) => s.payable), ...services.filter((s) => !s.payable)];
+}
+
+/** The one-line verdict the search result carries so the model does not
+ *  attempt a payment it cannot make (Task 111). */
+export function payabilityNote(services: readonly X402Service[]): string | null {
+  if (services.length === 0) return null;
+  const unpayable = services.filter((s) => !s.payable).length;
+  if (unpayable === 0) return null;
+  if (unpayable === services.length) {
+    return "None of these services settles on the Arc rail the buyer wallet pays on, so none can be called — say the data is unavailable from the marketplace rather than attempting a payment.";
+  }
+  return `${String(unpayable)} of ${String(services.length)} services settle only on rails the buyer wallet cannot pay (payable: false) — call only those marked payable: true.`;
 }
 
 // ---- price pre-flight (bare request → 402) ----

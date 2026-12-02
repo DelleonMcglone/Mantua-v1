@@ -29,16 +29,44 @@
  * are deliberately absent from agent-chat's MUTATING_TOOL_ACTIONS map).
  */
 
+import type { GameWeather, WeatherGame } from "../weather/game-weather.ts";
+import { serve } from "../lifecycle/serving.ts";
+import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.ts";
+import { currentForecast, STORE_SERVED, type ServingRow } from "../lifecycle/serving-forecast.ts";
+import type { ModelRef } from "../lifecycle/types.ts";
+import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
+import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
-import { and, desc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, or } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
-import { analyzeSide, type AnalysisFacts, type SideFacts } from "../agent/sports-intelligence.ts";
+import {
+  analyzeSide,
+  EDGE_THRESHOLD_BPS,
+  type AnalysisFacts,
+  type SideFacts,
+} from "../agent/sports-intelligence.ts";
+import { easternKickoffLabel, kickoffContext } from "./kickoff-context.ts";
+import { matchVenues, type VenueMatches, type VenueSet } from "./prediction-markets.ts";
+import {
+  headToHeadHistory,
+  lineHistory,
+  quarterbackRead,
+  teamCodeOfKey,
+  type LineObservation,
+  type RosterQuarterback,
+} from "./known-facts.ts";
+import { passingVolume, regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
+import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
+import { matchupBrief, priceMoveOverWindow } from "./matchup-brief.ts";
+import { env } from "../../env.ts";
+import { qualifyEdge, type CalibrationStatus } from "./edge-qualification.ts";
 import {
   events,
   gamePlays,
   injuries,
   leagues,
   marketFills,
+  marketObservations,
   marketPrices,
   markets,
   players,
@@ -49,6 +77,10 @@ import { playerSeasonStats, teamSeasonStats, type StatMap } from "./history.ts";
 import { sanitizeProviderString } from "./public-slate.ts";
 
 // ─── Row shapes (the columns this suite reads) ──────────────────────────────
+
+/** Task 082 — the calibrated display weight, or null when the flag is unset. */
+const calibratedWeight: number | null =
+  env.CALIBRATED_FORECAST_WEIGHT === undefined ? null : Number(env.CALIBRATED_FORECAST_WEIGHT);
 
 export interface LeagueRow {
   id: string;
@@ -73,6 +105,8 @@ export interface PlayerRow {
   position: string | null;
   jerseyNumber: number | null;
   status: string;
+  /** Task 084 — the provider's per-season stat map, for starter detection. */
+  seasonStats?: unknown;
 }
 
 export interface OpenInjuryRow {
@@ -103,6 +137,12 @@ export interface EventRow {
   awayScore: number | null;
   /** The sportsbook-implied home win probability the feed carried, bps. */
   homeWinProbabilityBps?: number | null;
+  /** Task 084 — preseason | regular | postseason | null (feed did not say). */
+  seasonType?: string | null;
+  /** The feed's venue (weather reader); null or absent on older rows. */
+  venueName?: string | null;
+  venueIndoor?: boolean | null;
+  neutralSite?: boolean | null;
 }
 
 export interface MarketRow {
@@ -168,6 +208,11 @@ export interface TeamRecordRow {
  * live in the tool functions so they are covered by unit tests.
  */
 export interface SportsToolsDb {
+  /** Goal 4 — the deployed model version's scored track record on the
+   *  ledger, for the edge gate. Optional: fakes and the reconstruction omit it. */
+  calibrationStatus?(): Promise<CalibrationStatus | null>;
+  /** Task 010 — what the NFL win-probability slot serves (production model or market consensus). Optional: fakes omit it and get the committed initial state. */
+  productionSlot?(): Promise<Serving>;
   listLeagues(): Promise<LeagueRow[]>;
   listTeams(): Promise<TeamRow[]>;
   listPlayers(): Promise<PlayerRow[]>;
@@ -191,6 +236,13 @@ export interface SportsToolsDb {
   listTeamRecordsForLeague(leagueId: string): Promise<TeamRecordRow[]>;
   /** The `players.season_stats` jsonb for one player (null when unset). */
   getPlayerSeasonStats(playerId: string): Promise<unknown>;
+  /** The stored current forecast of a store-served production model for one
+   *  game (lifecycle/serving-forecast.ts). Optional: fakes omit it and the
+   *  market consensus is served, saying why. */
+  servingForecast?(ref: ModelRef, providerEventId: string): Promise<ServingRow | null>;
+  /** Every recorded sportsbook line for one game (Task 081's observations),
+   *  oldest first. Optional: fakes omit it and the brief says none is on record. */
+  listLineObservations?(providerEventId: string): Promise<LineObservation[]>;
 }
 
 /** Production implementation over the drizzle client. */
@@ -210,6 +262,10 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     homeScore: events.homeScore,
     awayScore: events.awayScore,
     homeWinProbabilityBps: events.homeWinProbabilityBps,
+    seasonType: events.seasonType,
+    venueName: events.venueName,
+    venueIndoor: events.venueIndoor,
+    neutralSite: events.neutralSite,
   };
   const injuryCols = {
     id: injuries.id,
@@ -249,6 +305,41 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     updatedAt: teamRecords.updatedAt,
   };
   return {
+    async servingForecast(ref, providerEventId) {
+      const { readServingForecast } = await import("../lifecycle/serving-store.ts");
+      return readServingForecast(db, ref, providerEventId);
+    },
+    async productionSlot() {
+      const { productionSlotReader } = await import("../lifecycle/slot-db.ts");
+      return productionSlotReader(db)();
+    },
+    async calibrationStatus() {
+      // Loaded late: agent-chat owns the model version and imports this module.
+      const [
+        { forecastModelVersion },
+        { readScoredRecords },
+        { scoreRecords },
+        { EVALUATION_SOURCES },
+      ] = await Promise.all([
+        import("../agent-chat.ts"),
+        import("../forecast/calibration-read.ts"),
+        import("../forecast/scoring.ts"),
+        import("../forecast/team-strength/shadow-report.ts"),
+      ]);
+      const modelVersion = forecastModelVersion();
+      // Task 103 — the scheduled checkpoint rows are evaluation rows; they
+      // never count toward the edge qualifier's calibration gate.
+      const records = (await readScoredRecords(db)).filter(
+        (r) => r.modelVersion === modelVersion && !EVALUATION_SOURCES.has(r.source),
+      );
+      const m = scoreRecords(records);
+      return {
+        modelVersion,
+        settled: m.agent.n,
+        agentBrier: m.agent.brier,
+        referenceBrier: m.reference.brier,
+      };
+    },
     async listLeagues() {
       return db.select({ id: leagues.id, slug: leagues.slug, name: leagues.name }).from(leagues);
     },
@@ -275,6 +366,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
           position: players.position,
           jerseyNumber: players.jerseyNumber,
           status: players.status,
+          seasonStats: players.seasonStats,
         })
         .from(players)
         .limit(5000);
@@ -315,6 +407,21 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     async hasAnyEvents() {
       const rows = await db.select({ id: events.id }).from(events).limit(1);
       return rows.length > 0;
+    },
+    async listLineObservations(providerEventId) {
+      return db
+        .select({
+          observedAt: marketObservations.observedAt,
+          homeImpliedBps: marketObservations.homeImpliedBps,
+          sportsbook: marketObservations.sportsbook,
+          rawHomeOdds: marketObservations.rawHomeOdds,
+          rawAwayOdds: marketObservations.rawAwayOdds,
+          spread: marketObservations.spread,
+        })
+        .from(marketObservations)
+        .where(eq(marketObservations.providerEventId, providerEventId))
+        .orderBy(asc(marketObservations.observedAt))
+        .limit(500);
     },
     async listOpenInjuriesForTeam(teamId) {
       return db
@@ -705,6 +812,8 @@ type PublicGame = {
   providerEventId: string;
   league: string | null;
   startsAt: string;
+  /** Task 111 — the kickoff on the NFL's Eastern clock; quote this, never convert startsAt. */
+  kickoffEastern: string;
   status: string;
   homeTeam: string;
   awayTeam: string;
@@ -718,6 +827,7 @@ function publicGame(catalog: Catalog, e: EventRow): PublicGame {
     providerEventId: clean(e.providerEventId),
     league: leagueSlugOf(catalog, e.leagueId),
     startsAt: e.startsAt.toISOString(),
+    kickoffEastern: easternKickoffLabel(e.startsAt),
     status: e.status,
     homeTeam: clean(e.homeTeam),
     awayTeam: clean(e.awayTeam),
@@ -1871,27 +1981,63 @@ function recordOf(rows: readonly TeamRecordRow[]): SideFacts["record"] {
   return row ? { wins: row.wins, losses: row.losses, ties: row.ties } : null;
 }
 
-async function sideFacts(dbx: SportsToolsDb, team: TeamRow, limit = 5): Promise<SideFacts> {
+async function sideFacts(
+  dbx: SportsToolsDb,
+  team: TeamRow,
+  limit = 5,
+  /** The players table, when the caller already read it. */
+  allPlayers?: readonly PlayerRow[],
+): Promise<SideFacts> {
   const [records, injuries, events] = await Promise.all([
     dbx.listTeamRecordsForTeam(team.id),
     dbx.listOpenInjuriesForTeam(team.id),
     dbx.listEventsForTeam(team, 200),
   ]);
-  const finals = events.filter(isFinal).slice(0, limit);
+  // Task 084 — preseason finals never feed record, form, margin or h2h.
+  const allFinals = regularSeasonFinals(events);
+  const finals = allFinals.slice(0, limit);
+  const starterQb = starterQuarterbackId(
+    (allPlayers ?? (await dbx.listPlayers())).filter((p) => p.teamId === team.id),
+  );
   const recentForm = finals.map((e): "W" | "L" | "T" => {
     const side = sideOf(e, team) ?? "home";
     const us = (side === "home" ? e.homeScore : e.awayScore) ?? 0;
     const them = (side === "home" ? e.awayScore : e.homeScore) ?? 0;
     return us > them ? "W" : us < them ? "L" : "T";
   });
+  // Task 079 slice 3 — season points for and against, from every final on file.
+  const margin = allFinals.reduce(
+    (m, e) => {
+      const side = sideOf(e, team) ?? "home";
+      m.pointsFor += (side === "home" ? e.homeScore : e.awayScore) ?? 0;
+      m.pointsAgainst += (side === "home" ? e.awayScore : e.homeScore) ?? 0;
+      m.games += 1;
+      return m;
+    },
+    { pointsFor: 0, pointsAgainst: 0, games: 0 },
+  );
   return {
     name: clean(team.name),
     record: recordOf(records),
     recentForm,
+    margin: margin.games > 0 ? margin : null,
     injuries: injuries.map((i) => ({
       status: clean(i.status),
       player: i.playerName === null ? null : clean(i.playerName),
       position: i.position === null ? null : clean(i.position),
+      // Goal 3 — when it was reported and how many finals the team has
+      // played since: the estimator treats a long-standing absence as
+      // already in the record rather than penalising it again.
+      reportedAt: i.reportedAt.toISOString(),
+      gamesSince: allFinals.filter((e) => e.startsAt.getTime() > i.reportedAt.getTime()).length,
+      // Task 084 — a quarterback gets the quarterback weight only when he is
+      // the starter; null when the roster carries no stats to decide.
+      isStarter:
+        (i.position ?? "").toUpperCase() !== "QB"
+          ? null
+          : starterQb === null
+            ? null
+            : i.playerId === starterQb,
     })),
   };
 }
@@ -1910,10 +2056,49 @@ function teamOnSide(catalog: Catalog, e: EventRow, side: "home" | "away"): TeamR
  * discrepancy, risks, a suggested action and the exact
  * `mantua_simulate_trade` arguments for it. Never trades.
  */
+/** Task 112 — optional external readers; absent in tests and in the gaps scan. */
+export interface AnalyzeDeps {
+  /** The prediction markets' listings (cached in production). */
+  venues?: (league: string) => Promise<VenueSet>;
+  /** Evaluation only (the scheduled legacy checkpoint): score the deployed
+   *  estimator itself, whatever the slot serves. Never set on a path whose
+   *  output a user or the chat model reads. */
+  evaluateEstimator?: boolean;
+  /** The forecast for the game's hours (owner, 2026-11-29). Context for the
+   *  brief and the analyst, never an input to the probability. */
+  weather?: (game: WeatherGame, now: Date) => Promise<GameWeather | null>;
+  /** A team's quarterbacks in depth-chart order, by canonical team code
+   *  (owner, 2026-11-29). Context for the brief, never an estimator input. */
+  depthChart?: (teamCode: string) => Promise<string[] | null>;
+}
+
 export async function analyzeMarket(
   dbx: SportsToolsDb,
   raw: unknown,
   now: Date = new Date(),
+  /** The forecast ledger: every successful analysis is a forecast. */
+  sink?: ForecastSink,
+  deps: AnalyzeDeps = {},
+): Promise<Record<string, unknown>> {
+  const out = await analyzeMarketInner(dbx, raw, now, deps);
+  // The ledger records the probabilities Mantua's model forms. When the slot
+  // serves the market consensus there is none: a row would score the market
+  // against itself under the model's name.
+  // A store-served model's forecasts are recorded and scored in the live
+  // store by the batch job; a ledger row would file them under the
+  // estimator's version.
+  const served = (out as { production?: { source?: string; model?: string | null } }).production;
+  const ledgerModel =
+    served?.source !== "market consensus" && !(served?.model && STORE_SERVED.has(served.model));
+  if (ledgerModel) sink?.observe(out, raw);
+  return out;
+}
+
+async function analyzeMarketInner(
+  dbx: SportsToolsDb,
+  raw: unknown,
+  now: Date,
+  deps: AnalyzeDeps = {},
 ): Promise<Record<string, unknown>> {
   const input = parseInput(analyzeMarketInput, raw, "mantua_analyze_market");
   const catalog = await loadCatalog(dbx);
@@ -1964,15 +2149,16 @@ export async function analyzeMarket(
   }
 
   // 2. Facts for both sides, head-to-head, market.
+  const allPlayers = await dbx.listPlayers();
   const [team, opponent, overview] = await Promise.all([
-    sideFacts(dbx, teamRow),
-    sideFacts(dbx, oppRow),
+    sideFacts(dbx, teamRow, 5, allPlayers),
+    sideFacts(dbx, oppRow, 5, allPlayers),
     getMarketOverview(dbx, { providerEventId: event.providerEventId }, now),
   ]);
-  const meetings = (await dbx.listEventsForTeam(teamRow, 200))
-    .filter(isFinal)
-    .filter((e) => sideOf(e, oppRow) !== null)
-    .slice(0, 6);
+  const allMeetings = regularSeasonFinals(await dbx.listEventsForTeam(teamRow, 200)).filter(
+    (e) => sideOf(e, oppRow) !== null,
+  );
+  const meetings = allMeetings.slice(0, 6);
   let h2h: AnalysisFacts["headToHead"] = null;
   if (meetings.length > 0) {
     let tw = 0;
@@ -2003,7 +2189,7 @@ export async function analyzeMarket(
         : { teamScore: event.awayScore, opponentScore: event.homeScore }
       : null;
 
-  const analysis = analyzeSide({
+  const estimated = analyzeSide({
     league: leagueSlugOf(catalog, event.leagueId),
     side,
     team,
@@ -2022,20 +2208,268 @@ export async function analyzeMarket(
   // reference to compare against while no pool price exists.
   const homeBook = event.homeWinProbabilityBps ?? null;
   const bookBps = homeBook === null ? null : side === "home" ? homeBook : 10_000 - homeBook;
+  // Task 010 — the slot decides what is served: the deployed estimator while
+  // it is the production model, otherwise the market consensus (kill switch,
+  // demotion, no approved model). No shadow model's output reaches this path.
+  const slot =
+    leagueSlugOf(catalog, event.leagueId) === "nfl" &&
+    dbx.productionSlot &&
+    deps.evaluateEstimator !== true
+      ? await dbx.productionSlot()
+      : INITIAL_SERVING;
+  // A production model computed by the batch job is served from its stored
+  // current forecast for this game; read only when the log names it.
+  const stored =
+    typeof slot === "object" && STORE_SERVED.has(slot.model)
+      ? currentForecast(
+          dbx.servingForecast
+            ? await dbx.servingForecast(slot, event.providerEventId).catch(() => null)
+            : null,
+          { status: event.status, kickoffMs: event.startsAt.getTime() },
+          now.getTime(),
+        )
+      : null;
+  const production = serve(
+    slot,
+    estimated.probabilityBps,
+    bookBps ?? (price ? price.impliedProbabilityBps : null),
+    stored,
+    side,
+  );
+  if (production.bps === null)
+    return {
+      status: "unavailable",
+      reason: `${production.statement} No market price is available for this game.`,
+    };
+  const analysis = servedAnalysis(estimated, production);
+  // Reliability brief (2026-10-30): the clock (Goal 1) and the edge gate
+  // (Goal 4) ride with every analysis so the narrative has no room to
+  // invent a calendar or call a gap "value".
+  const timing = kickoffContext(event.startsAt, now, event.status);
+  // The ledger's track record is the estimator's. A store-served model is
+  // scored in the live store instead, so here it has none: the edge gate
+  // then reports its gap as uncalibrated, never as value.
+  const storeServed =
+    production.source === "model" &&
+    production.model !== null &&
+    STORE_SERVED.has(production.model);
+  const calibration = !storeServed && dbx.calibrationStatus ? await dbx.calibrationStatus() : null;
+  const edge =
+    production.source === "market consensus"
+      ? NO_ESTIMATE_EDGE(production)
+      : qualifyEdge({
+          probabilityBps: analysis.probabilityBps,
+          poolBps: price ? price.impliedProbabilityBps : null,
+          poolAgeSeconds: price ? price.ageSeconds : null,
+          liquidityUsdc: liquidity,
+          bookBps,
+          calibration,
+          thresholdBps: EDGE_THRESHOLD_BPS,
+        });
+  // Task 110 — the structured matchup brief (spec §3), derived from the
+  // same inputs: nothing new is modelled, unverified figures say so.
+  const marketIdForBrief = market ? (market["marketId"] as string) : null;
+  const moveTodayPoints = marketIdForBrief
+    ? priceMoveOverWindow(
+        (await dbx.listMarketPrices(marketIdForBrief, 50)).map((p) => ({
+          impliedProbability: p.impliedProbability,
+          capturedAt: p.capturedAt,
+        })),
+        now,
+      )
+    : null;
+  const leagueSlug = leagueSlugOf(catalog, event.leagueId) ?? "nfl";
+  // Started before the venue read so the two run side by side; a failed
+  // read is "not available", never a failed analysis.
+  const weatherRead: Promise<GameWeather | null> = deps.weather
+    ? deps
+        .weather(
+          {
+            league: leagueSlug,
+            homeTeamKey: event.homeTeamKey,
+            startsAt: event.startsAt,
+            status: event.status,
+            venueName: event.venueName ?? null,
+            venueIndoor: event.venueIndoor ?? null,
+            neutralSite: event.neutralSite ?? null,
+          },
+          now,
+        )
+        .catch(() => null)
+    : Promise.resolve(null);
+  // Known facts (owner, 2026-11-29): the quarterbacks, the franchises'
+  // history and the recorded line. Read beside the weather; a failed read
+  // is "not read", never a failed analysis. None of it reaches the estimator.
+  const isNfl = leagueSlug === "nfl";
+  const depthOf = (t: TeamRow): Promise<string[] | null> => {
+    const code = teamCodeOfKey(t.key);
+    return isNfl && deps.depthChart && code !== null
+      ? deps.depthChart(code).catch(() => null)
+      : Promise.resolve(null);
+  };
+  const depthReads = Promise.all([depthOf(teamRow), depthOf(oppRow)]);
+  const lineRead: Promise<LineObservation[]> = dbx.listLineObservations
+    ? dbx.listLineObservations(event.providerEventId).catch(() => [])
+    : Promise.resolve([]);
+  let venueMatches: VenueMatches | null = null;
+  if (deps.venues) {
+    try {
+      venueMatches = matchVenues(event, await deps.venues(leagueSlug));
+    } catch (err) {
+      venueMatches = {
+        polymarket: null,
+        kalshi: null,
+        notes: { polymarket: String(err), kalshi: String(err) },
+      };
+    }
+  }
+  const weather = await weatherRead;
+  const [teamDepth, oppDepth] = await depthReads;
+  const rosterQbs = (t: TeamRow): RosterQuarterback[] =>
+    allPlayers
+      .filter((p) => p.teamId === t.id && (p.position ?? "").toUpperCase() === "QB")
+      .map((p) => ({ name: clean(p.name), passingVolume: passingVolume(p.seasonStats) }));
+  const quarterbackReads = isNfl
+    ? {
+        team: quarterbackRead(
+          team.name,
+          teamDepth?.map(clean) ?? null,
+          rosterQbs(teamRow),
+          team.injuries,
+        ),
+        opponent: quarterbackRead(
+          opponent.name,
+          oppDepth?.map(clean) ?? null,
+          rosterQbs(oppRow),
+          opponent.injuries,
+        ),
+      }
+    : null;
+  const history = isNfl
+    ? headToHeadHistory(
+        { code: teamCodeOfKey(teamRow.key), name: team.name },
+        { code: teamCodeOfKey(oppRow.key), name: opponent.name },
+        allMeetings.map((e) => {
+          const s = sideOf(e, teamRow) ?? "home";
+          return {
+            startsAt: e.startsAt,
+            teamAtHome: s === "home",
+            teamScore: (s === "home" ? e.homeScore : e.awayScore) ?? 0,
+            opponentScore: (s === "home" ? e.awayScore : e.homeScore) ?? 0,
+          };
+        }),
+      )
+    : null;
+  const line = lineHistory(
+    await lineRead,
+    side,
+    side === "home"
+      ? { home: team.name, away: opponent.name }
+      : { home: opponent.name, away: team.name },
+    [
+      { team: team.name, home: side === "home", injuries: team.injuries },
+      { team: opponent.name, home: side !== "home", injuries: opponent.injuries },
+    ],
+    now.getTime(),
+  );
+  const brief = matchupBrief({
+    quarterbackReads,
+    history,
+    lineHistory: line,
+    weather: weather ? { text: weather.text, status: weather.status } : null,
+    providerEventId: event.providerEventId,
+    team: team.name,
+    opponent: opponent.name,
+    side,
+    gameStatus: event.status,
+    startsAt: event.startsAt,
+    nowMs: now.getTime(),
+    kickoffEastern: timing.kickoffEastern,
+    probabilityBps: analysis.probabilityBps,
+    confidence: analysis.confidence,
+    bookBps,
+    poolBps: price ? price.impliedProbabilityBps : null,
+    poolAgeSeconds: price ? price.ageSeconds : null,
+    poolOpen: market !== null && market["state"] === "OPEN",
+    liquidityUsdc: liquidity,
+    moveTodayPoints,
+    evidence: analysis.evidence,
+    riskFactors: analysis.riskFactors,
+    teamFacts: team,
+    opponentFacts: opponent,
+    calibration,
+    venues: venueMatches,
+    marketId: marketIdForBrief,
+    league: leagueSlug,
+    consensus: production.source === "market consensus",
+  });
   return {
     status: "ok",
     skill: "sports_intelligence",
+    production: {
+      source: production.source,
+      model: production.model,
+      version: production.version,
+      statement: production.statement,
+    },
     game: publicGame(catalog, event),
     side,
     team: team.name,
     opponent: opponent.name,
+    timing,
+    edge,
+    brief,
+    ...(weather ? { weather } : {}),
+    // Task 081 §3 — the four named probabilities, labelled, home perspective.
+    // Calibrated stays null until an out-of-sample result enables it (Phase 2).
+    probabilities: {
+      independentHomeBps:
+        side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
+      marketHomeBps: homeBook,
+      // Task 082 — off unless CALIBRATED_FORECAST_WEIGHT is set; display only.
+      calibratedHomeBps:
+        calibratedWeight === null
+          ? null
+          : blendBps(
+              side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
+              homeBook,
+              calibratedWeight,
+            ),
+      calibrationVersion: calibratedWeight === null ? null : calibrationVersion(calibratedWeight),
+      // Task 087 (D-134) — with the flag on, Elo runs in shadow mode: its
+      // rows live in the forecast ledger (source shadow_elo, 24 h and 1 h
+      // checkpoints) and are read only by /api/calibration.shadow. They
+      // never appear in the request path and are never the trade-fair number.
+      teamStrengthCandidateHomeBps: null,
+      teamStrengthStatus:
+        env.TEAM_STRENGTH_MODEL_ENABLED === "1"
+          ? "shadow mode (Task 087): Elo rows are written to the forecast ledger at the 24 h and 1 h checkpoints and read only by /api/calibration.shadow; not in this response"
+          : "off (TEAM_STRENGTH_MODEL_ENABLED unset): offline evaluation only",
+      tradeFairHomeBps:
+        side === "home" ? analysis.probabilityBps : 10_000 - analysis.probabilityBps,
+      tradeFairSource: "independent",
+      labels: {
+        independent: "Mantua's own estimator, no sportsbook input",
+        market: "sportsbook line from the feed, vig removed (reference, not executable)",
+        calibrated:
+          calibratedWeight === null
+            ? "not enabled (CALIBRATED_FORECAST_WEIGHT unset) — Phase 2 of the calibration brief"
+            : `log-odds shrinkage toward the market, w = ${String(calibratedWeight)}; display only, never traded`,
+        tradeFair: "the probability trading decisions use: independent, by decision",
+      },
+    },
     bookLine:
       bookBps === null
         ? null
         : {
             impliedProbabilityBps: bookBps,
             gapPoints: Math.round((analysis.probabilityBps - bookBps) / 10) / 10,
-            source: "sportsbook closing line, vig removed (not a Mantua market price)",
+            vigRemoved: true,
+            method:
+              "both moneylines → implied probabilities, normalized to sum to 1 (proportional de-vig); spread → normal CDF (σ 13.5) when no moneyline",
+            source:
+              "sportsbook line from the feed, vig removed — a reference, NOT a Mantua market price; no trade executes at it",
+            capturedAt: null,
           },
     market: market
       ? {

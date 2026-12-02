@@ -1,0 +1,15 @@
+{
+  "note": "The owner's attribution settings (Task 025). Never edit a version in place: add a new version with a later validFrom. `executionTolerance` is the largest amount per contract by which a fill may cost more than Task 016 predicted and still count as executed close to the prediction in the process grade. `minTradesForFinding` is the fewest trades a group needs before a finding is proposed about it. `power` and `alpha` set the sample-size estimate. Findings are proposals for the owner's approval; nothing here changes a model, a rule, a setting or an approval.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-11-23T00:00:00Z",
+      "setBy": "default (Task 025)",
+      "reason": "Initial settings from the Task 025 brief.",
+      "executionTolerance": 0.01,
+      "minTradesForFinding": 20,
+      "alpha": 0.05,
+      "power": 0.8
+    }
+  ]
+}

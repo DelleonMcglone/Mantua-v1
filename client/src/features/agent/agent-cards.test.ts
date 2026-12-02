@@ -1,6 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { analysisCard, dailyBriefCard, simulationCard } from "./agent-cards.ts";
+import {
+  analysisCard,
+  dailyBriefCard,
+  paperPortfolioCard,
+  paperTradeCard,
+  simulationCard,
+} from "./agent-cards.ts";
 
 void describe("simulationCard", () => {
   const base = {
@@ -84,5 +90,101 @@ void describe("analysisCard / dailyBriefCard", () => {
     assert.equal(c.rows[0]?.value, "$120.50 USDC · $90.00 of $100.00 cap left today");
     assert.equal(c.rows[2]?.value, "+$3.50 realized · 50% win rate (1-1)");
     assert.deepEqual(c.markets[0], { label: "LIVE", value: "NO @ ATL · home 66.0%" });
+  });
+});
+
+describe("paperTradeCard (Task 109)", () => {
+  it("names the price source, the fee and the payout, and carries the thesis", () => {
+    const c = paperTradeCard({
+      placed: true,
+      fill: {
+        direction: "buy",
+        outcomeLabel: "Browns to win",
+        matchup: "Steelers at Browns",
+        usdc: 25,
+        contracts: 40.21,
+        fillPriceBps: 6217,
+        referencePriceBps: 6200,
+        feeUsdc: 0.0665,
+        fillSource: "reference",
+        priceImpactBps: null,
+        payoutIfWinUsdc: 40.21,
+        thesis: "Home form and a healthy line.",
+        probabilityBps: 6800,
+      },
+      portfolio: {
+        startingUsdc: 250,
+        cashUsdc: 225,
+        equityUsdc: 250,
+        openPositions: 1,
+        paperBudgetRemainingTodayUsd: 75,
+      },
+    });
+    assert.equal(c.title, "Paper buy · $25.00 of Browns to win");
+    assert.equal(c.refused, null);
+    assert.equal(c.thesis, "Home form and a healthy line.");
+    const byLabel = Object.fromEntries(c.rows.map((r) => [r.label, r.value]));
+    assert.equal(byLabel["Fill price"], "62.2¢ · reference line");
+    assert.equal(byLabel["Pays if it wins"], "$40.21");
+    assert.equal(byLabel["Agent's probability"], "68.0%");
+    assert.equal(byLabel["Paper budget left today"], "$75.00");
+    assert.equal(byLabel["Price impact"], undefined, "no impact on a reference fill");
+  });
+  it("a refusal renders as not recorded with the reason", () => {
+    const c = paperTradeCard({ placed: false, reason: "Daily paper budget reached." });
+    assert.equal(c.title, "Paper trade not recorded");
+    assert.equal(c.refused, "Daily paper budget reached.");
+    assert.equal(c.rows.length, 0);
+  });
+});
+
+describe("paperPortfolioCard (Task 109)", () => {
+  it("summarises capital, equity, simulated P&L and the record", () => {
+    const c = paperPortfolioCard({
+      portfolio: { startingUsdc: 250, cashUsdc: 204, snapshotSource: "wallet" },
+      analytics: {
+        equityUsdc: 238,
+        realizedPnlUsdc: -15,
+        unrealizedPnlUsdc: 3,
+        totalPnlUsdc: -12,
+        returnPct: -4.8,
+        openPositions: 2,
+        wins: 1,
+        losses: 1,
+        voided: 1,
+        winRate: 50,
+        maxDrawdownUsdc: 30,
+      },
+      positions: [
+        {
+          outcomeLabel: "Browns to win",
+          status: "open",
+          contracts: 40,
+          costUsdc: 25,
+          unrealizedPnlUsdc: 3,
+          realizedPnlUsdc: 0,
+          won: null,
+        },
+        {
+          outcomeLabel: "Jets to win",
+          status: "settled",
+          contracts: 0,
+          costUsdc: 0,
+          unrealizedPnlUsdc: null,
+          realizedPnlUsdc: -25,
+          won: false,
+        },
+      ],
+    });
+    assert.equal(c.empty, false);
+    assert.match(c.title, /simulated/);
+    const byLabel = Object.fromEntries(c.rows.map((r) => [r.label, r.value]));
+    assert.equal(byLabel["Equity"], "$238.00 (-4.8%)");
+    assert.equal(byLabel["Simulated P&L"], "−$15.00 realized · +$3.00 open");
+    assert.equal(byLabel["Record"], "1-1 (1 void) · 50% · drawdown $30.00");
+    assert.equal(c.positions[1]?.value, "settled · lost · −$25.00");
+  });
+  it("no portfolio is an empty card", () => {
+    assert.equal(paperPortfolioCard({ portfolio: null }).empty, true);
   });
 });

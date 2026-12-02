@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
+import { recordMarketObservations } from "../lib/sports/market-observations.ts";
 import {
   activeBreakerState,
   providerChainFor,
@@ -9,6 +10,8 @@ import {
 import { refreshSeasonSchedule } from "../lib/sports/season-schedule.ts";
 import { feedFreshnessSnapshot, refreshNextSlate } from "../lib/sports/ingest.ts";
 import { refreshSlateWithFallback } from "../lib/sports/slate-fallback.ts";
+import { backfillMissedFinals } from "../lib/sports/missed-finals.ts";
+import { markUnfilledProposals } from "../lib/forecast/proposal-followup.ts";
 import {
   listRebandCandidates,
   listReclaimCandidates,
@@ -124,6 +127,19 @@ cronSportsSyncRouter.get(
         const nextEventsPersisted: unknown = next
           ? await upsertEvents(db, refresh.provider, league, next.events)
           : null;
+        // Task 081 — the daily pass records the opening observation for every
+        // scheduled game it sees (this week and next). Never on delayed data.
+        const marketObservations: unknown = refresh.delayed
+          ? null
+          : await recordMarketObservations(
+              db,
+              [...refresh.events, ...(next ? next.events : [])],
+              new Date(),
+              refresh.provider,
+            ).catch((err: unknown) => {
+              logger.warn({ league, err }, "sports-sync: market observations failed");
+              return { error: err instanceof Error ? err.message : String(err) };
+            });
         const planEvents = next ? [...refresh.events, ...next.plannable] : refresh.events;
         for (const chainId of chains) {
           // Market ids are chain-distinct (market-id.ts), so each chain
@@ -187,12 +203,25 @@ cronSportsSyncRouter.get(
           }
         }
 
+        // Finals the feed missed while it was dark (missed-finals.ts): the
+        // last seven days re-read through ESPN's dated scoreboard, so a
+        // row stuck before its final cannot halt buys for a week.
+        let missedFinals: unknown = null;
+        try {
+          missedFinals = await backfillMissedFinals(db, league, nowSeconds);
+        } catch (err) {
+          logger.warn({ league, err }, "sports-sync: missed-finals pass failed");
+          missedFinals = { error: err instanceof Error ? err.message : String(err) };
+        }
+
         results[league] = {
           season,
+          missedFinals,
           provider: refresh.provider,
           skippedProviders: skipped,
           events: eventsPersisted,
           nextWeekEvents: nextEventsPersisted,
+          marketObservations,
           reference,
           playByPlay,
           chains: perChain,
@@ -235,6 +264,15 @@ cronSportsSyncRouter.get(
       }
     }
 
+    // The forecast ledger (task 077): proposals that lapsed with no decision.
+    let unfilledProposals: unknown;
+    try {
+      unfilledProposals = await markUnfilledProposals(db);
+    } catch (err) {
+      logger.warn({ err }, "sports-sync: unfilled-proposal sweep failed");
+      unfilledProposals = { error: err instanceof Error ? err.message : String(err) };
+    }
+
     res.status(failures === LEAGUES.length ? 502 : 200).json({
       ok: failures < LEAGUES.length,
       breakers: activeBreakerState(),
@@ -243,6 +281,7 @@ cronSportsSyncRouter.get(
       rebanded,
       settlement,
       priceSnapshots,
+      unfilledProposals,
       leagues: results,
     });
   },

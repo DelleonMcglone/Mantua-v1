@@ -1,0 +1,118 @@
+/**
+ * Task 023 — P&L over time from stored data: one row per account and
+ * period (day, NFL week or season) with realized, the change in
+ * unrealized, the total and the running total; the equity curve; and the
+ * two return measures over the whole span. Each period is the difference
+ * between the account's state at its two ends, and each is tied out.
+ * Read-only.
+ */
+
+import type { DB } from "../../db/client.ts";
+import { ledgerAt } from "../ledger/read.ts";
+import type { AccountType } from "../ledger/types.ts";
+import { accountPnl, type AccountPnl } from "./account-pnl.ts";
+import type { PeriodRow } from "./csv.ts";
+import { micro, num, ZERO } from "./dec.ts";
+import { accountInputs, lotMethodAt } from "./inputs-read.ts";
+import { effective } from "./lots.ts";
+import { periodsBetween, type PeriodKind } from "./periods.ts";
+import { simpleReturn, timeWeightedReturn } from "./returns.ts";
+import { periodPnl } from "./tie-out.ts";
+
+const FLOW = ["deposit", "withdrawal", "transfer", "adjustment"];
+
+/**
+ * @param db the Drizzle client
+ * @param type paper or live
+ * @param kind day, NFL week or season
+ * @param asOf unix ms
+ * @param now when this is produced (the lot method in force now applies to all history)
+ */
+export async function pnlSeries(
+  db: DB,
+  type: AccountType,
+  kind: PeriodKind,
+  asOf: number,
+  now: number = Date.now(),
+) {
+  const method = lotMethodAt(now);
+  const l = await ledgerAt(db, type, asOf);
+  const all = [...l.events.values()].flat().filter((e) => e.venueTime <= asOf);
+  const first = Math.min(...all.map((e) => e.venueTime));
+  if (all.length === 0)
+    return {
+      accountType: type,
+      lotMethod: method,
+      markMethod: "exit" as const,
+      rows: [],
+      curve: [],
+      returns: [],
+    };
+  const periods = periodsBetween(kind, first, asOf);
+  const states = new Map<number, AccountPnl[]>();
+  const at = async (t: number): Promise<AccountPnl[]> => {
+    const known = states.get(t);
+    if (known) return known;
+    const s = (await accountInputs(db, type, t, method)).inputs.map(accountPnl);
+    states.set(t, s);
+    return s;
+  };
+  const rows: PeriodRow[] = [];
+  const curve: { t: number; accountId: string; equity: number }[] = [];
+  const returns = [];
+  for (const a of l.accounts) {
+    let cumulative = ZERO;
+    for (const p of periods) {
+      const before = (await at(p.start)).find((x) => x.accountId === a.id) ?? null;
+      const after = (await at(p.end)).find((x) => x.accountId === a.id);
+      if (!after) continue;
+      const x = periodPnl(before, after);
+      cumulative += x.total;
+      rows.push({
+        accountType: type,
+        account: a.id,
+        currency: a.currency,
+        period: p.label,
+        from: p.start,
+        to: p.end,
+        lotMethod: method,
+        markMethod: "exit",
+        realized: x.realized.all.total,
+        unrealizedChange: x.unrealizedChange.total,
+        total: x.total,
+        cumulative,
+        endEquity: x.endEquity,
+        tiesOut: x.tieOut.ok,
+        final: x.final,
+      });
+      curve.push({ t: p.end, accountId: a.id, equity: num(x.endEquity) });
+    }
+    // the whole span: equity just before each flow, for the time-weighted return
+    const flows = [];
+    for (const e of effective(l.events.get(a.id) ?? [], asOf).filter((e) =>
+      FLOW.includes(e.type),
+    )) {
+      const before = (await at(e.venueTime - 1)).find((x) => x.accountId === a.id);
+      flows.push({ equityBefore: before?.equity ?? ZERO, amount: micro(e.amount) });
+    }
+    const end = (await at(asOf)).find((x) => x.accountId === a.id);
+    if (!end) continue;
+    const whole = periodPnl(null, end);
+    returns.push({
+      accountId: a.id,
+      totalPnl: num(whole.total),
+      /** Total P&L ÷ the money put in. */
+      simple: simpleReturn(whole.total, ZERO, whole.flows.net),
+      /** Not distorted by deposits and withdrawals. */
+      timeWeighted: timeWeightedReturn(ZERO, flows, end.equity),
+    });
+  }
+  return {
+    accountType: type,
+    lotMethod: method,
+    markMethod: "exit" as const,
+    rows,
+    curve,
+    returns,
+  };
+}

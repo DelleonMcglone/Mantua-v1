@@ -422,3 +422,35 @@ void describe("x402 buyer — balance pre-flight on the settlement rail", () => 
     assert.equal(dbStub.inserted.length, 1, "the call proceeds and is audited");
   });
 });
+
+// ---- Task 111: payability is decided from the listing, before any call -------
+
+void describe("x402 buyer — unpayable rails are marked in the search result", async () => {
+  const { isPayableOn, payabilityNote, sortPayableFirst } = await import("./x402-buyer.ts");
+  const svc = (name: string, chains: string[]) => ({
+    name,
+    description: "",
+    price: "$0.01",
+    chains,
+    url: `https://${name}.example/x`,
+    payable: isPayableOn(chains),
+  });
+  void it("Arc is payable; a Base-only service is not", () => {
+    assert.equal(isPayableOn(["eip155:5042"]), true);
+    assert.equal(isPayableOn(["eip155:8453"]), false);
+    assert.equal(isPayableOn(["eip155:8453", "eip155:5042"]), true);
+    assert.equal(isPayableOn([]), false);
+  });
+  void it("payable services sort first and the note tells the model not to attempt the rest", () => {
+    const base = svc("blockrun-polymarket", ["eip155:8453"]);
+    const arc = svc("arc-odds", ["eip155:5042"]);
+    assert.deepEqual(
+      sortPayableFirst([base, arc]).map((s) => s.name),
+      ["arc-odds", "blockrun-polymarket"],
+    );
+    assert.match(payabilityNote([base, arc]) ?? "", /1 of 2 services settle only on rails/);
+    assert.match(payabilityNote([base]) ?? "", /^None of these services settles on the Arc rail/);
+    assert.equal(payabilityNote([arc]), null);
+    assert.equal(payabilityNote([]), null);
+  });
+});

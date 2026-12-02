@@ -1,0 +1,51 @@
+import { API_BASE } from "@/lib/api.ts";
+import type { Confirm, Preview } from "./preview-core.ts";
+
+/**
+ * Task 028 — the trade preview API from the screen. These are operator
+ * endpoints: the owner types the operator key into the screen, it is kept
+ * in memory for the page's life only (never stored), and it is sent as
+ * the bearer token. Paper accounts only; there is no live option.
+ */
+
+export interface CreateBody {
+  contractId: string;
+  accountId: string;
+  kind: "market" | "limit";
+  limitPrice: number | null;
+  size: number | null;
+}
+export interface ConfirmResult {
+  status: "refused" | "invalid" | "blocked" | "placed" | "rejected";
+  reasons: string[];
+  orderId?: string;
+}
+
+async function call<T>(key: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  // a refused, invalid or blocked confirmation is an answer, not an error
+  if (!res.ok && !(path.endsWith("/confirm") && "status" in data))
+    throw new Error(data.error ?? `HTTP ${String(res.status)}`);
+  return data;
+}
+
+export const previewApi = {
+  /** A stored preview, e.g. one the assistant created (Task 032) */
+  get: (key: string, id: string) =>
+    call<{ preview: Preview }>(key, `/api/ops/preview/${encodeURIComponent(id)}`),
+  /** `create_preview` */
+  create: (key: string, b: CreateBody) => call<Preview>(key, "/api/ops/preview", b),
+  /** `refresh_preview`, with any edits */
+  refresh: (key: string, id: string, edits: { size?: number; limitPrice?: number | null }) =>
+    call<Preview>(key, `/api/ops/preview/${encodeURIComponent(id)}/refresh`, edits),
+  /** `confirm_paper_order` */
+  confirm: (key: string, id: string, c: Confirm & { acknowledgePass?: boolean }) =>
+    call<ConfirmResult>(key, `/api/ops/preview/${encodeURIComponent(id)}/confirm`, c),
+  abandon: (key: string, id: string) =>
+    call<{ abandoned: string }>(key, `/api/ops/preview/${encodeURIComponent(id)}/abandon`, {}),
+};

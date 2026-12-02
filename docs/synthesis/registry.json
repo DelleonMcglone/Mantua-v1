@@ -1,0 +1,173 @@
+{
+  "schema": "synthesis-registry/1",
+  "versions": [
+    {
+      "id": "syn-d7f22b1bb39d",
+      "decision": "kickoff − 24 h",
+      "gate": {
+        "reportId": "vault-007-2026-11-19",
+        "decision": "kickoff − 24 h",
+        "eligible": [],
+        "excluded": [
+          {
+            "model": "efficiency",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "elo",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "home",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "injury",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "margin-rating",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "qb",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "rest",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "team-stats-logistic",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_adjustments",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_current",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural_beta",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural_isotonic",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural_platt",
+            "reason": "007 verdict at kickoff − 24 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          }
+        ]
+      },
+      "training": {
+        "seasons": [2021, 2022, 2023, 2024, 2025],
+        "rows": 1424,
+        "market": "fitted on the nflverse closing line; applied live to the Odds API consensus at the decision time"
+      },
+      "seed": 20261119,
+      "method": "market only",
+      "lambda": null,
+      "weights": {
+        "a": 0,
+        "b": 1,
+        "w": {}
+      },
+      "samples": [],
+      "resamples": 0
+    },
+    {
+      "id": "syn-d59e79ed6c19",
+      "decision": "kickoff − 1 h",
+      "gate": {
+        "reportId": "vault-007-2026-11-19",
+        "decision": "kickoff − 1 h",
+        "eligible": [],
+        "excluded": [
+          {
+            "model": "efficiency",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "elo",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "home",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "injury",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "margin-rating",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "qb",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "rest",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "team-stats-logistic",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_adjustments",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_current",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural_beta",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural_isotonic",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          },
+          {
+            "model": "v_fix_structural_platt",
+            "reason": "007 verdict at kickoff − 1 h: \"market is more reliable\" (vault-007-2026-11-19)"
+          }
+        ]
+      },
+      "training": {
+        "seasons": [2021, 2022, 2023, 2024, 2025],
+        "rows": 1424,
+        "market": "fitted on the nflverse closing line; applied live to the Odds API consensus at the decision time"
+      },
+      "seed": 20261119,
+      "method": "market only",
+      "lambda": null,
+      "weights": {
+        "a": 0,
+        "b": 1,
+        "w": {}
+      },
+      "samples": [],
+      "resamples": 0
+    }
+  ],
+  "production": {
+    "kickoff − 24 h": "syn-d7f22b1bb39d",
+    "kickoff − 1 h": "syn-d59e79ed6c19"
+  }
+}

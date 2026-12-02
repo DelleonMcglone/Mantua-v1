@@ -25,9 +25,10 @@ import {
   type SeasonType,
 } from "./provider.ts";
 import { LIVE_TTL_MS, PREGAME_TTL_MS, ResilientJson } from "./resilience.ts";
-import { impliedHomeWinProbabilityBps } from "./espn-odds.ts";
+import { impliedHomeWinProbabilityBps, rawMoneylines } from "./espn-odds.ts";
 import { parseInjuries, parseStandings } from "./espn-reference.ts";
 import type { ProviderFeed, ProviderInjuryReport, ProviderTeamStanding } from "./provider.ts";
+import type { ProviderVenue, VenueEvent } from "./provider-venue.ts";
 
 /** Injuries and standings move on the scale of hours, not seconds. */
 const REFERENCE_TTL_MS = 10 * 60_000;
@@ -153,7 +154,7 @@ export function parseHomeWinProbabilityBps(
 }
 
 /** Normalize one ESPN `events[]` entry (B3-004). */
-export function parseEvent(raw: unknown, league: LeagueSlug): ProviderEvent {
+export function parseEvent(raw: unknown, league: LeagueSlug): VenueEvent {
   const event = asRecord(raw);
   if (!event) throw new ProviderShapeError("event is not an object");
 
@@ -192,7 +193,9 @@ export function parseEvent(raw: unknown, league: LeagueSlug): ProviderEvent {
   const homeScore = asNumber(homeRaw["score"]);
   const awayScore = asNumber(awayRaw["score"]);
   const probBps = parseHomeWinProbabilityBps(competition);
+  const rawOdds = probBps === undefined ? undefined : rawMoneylines(competition);
   const seasonType = mapEspnSeasonType(asRecord(event["season"])?.["type"]);
+  const venue = parseVenue(competition);
 
   return {
     providerEventId,
@@ -204,7 +207,27 @@ export function parseEvent(raw: unknown, league: LeagueSlug): ProviderEvent {
     ...(homeScore !== undefined ? { homeScore } : {}),
     ...(awayScore !== undefined ? { awayScore } : {}),
     ...(probBps !== undefined ? { homeWinProbabilityBps: probBps } : {}),
+    ...(rawOdds ? { rawOdds } : {}),
     ...(seasonType !== null ? { seasonType } : {}),
+    ...(venue ? { venue } : {}),
+  };
+}
+
+/**
+ * The venue of a scoreboard competition: its name, ESPN's indoor flag and
+ * whether the game is at a neutral site (international and relocated games).
+ * @param competition one `competitions[]` entry
+ * @returns the venue, or undefined when the feed carried neither a venue nor the flag
+ */
+export function parseVenue(competition: Record<string, unknown>): ProviderVenue | undefined {
+  const v = asRecord(competition["venue"]);
+  const neutral = competition["neutralSite"];
+  if (!v && typeof neutral !== "boolean") return undefined;
+  const name = typeof v?.["fullName"] === "string" ? v["fullName"].trim() : "";
+  return {
+    name: name === "" ? null : name.slice(0, 120),
+    indoor: typeof v?.["indoor"] === "boolean" ? v["indoor"] : null,
+    neutralSite: neutral === true,
   };
 }
 

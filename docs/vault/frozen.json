@@ -1,0 +1,163 @@
+{
+  "families": {
+    "task-004-005": {
+      "entry": "lib/models/model-series.ts",
+      "hash": "0f45c5191a20732f584d24544135ca1001c74491524ac2336c6a3f0aa8bf80ec",
+      "files": [
+        "lib/adjust/adj-eval.ts",
+        "lib/adjust/adj-models.ts",
+        "lib/adjust/context.ts",
+        "lib/adjust/csv.ts",
+        "lib/adjust/elo-stream.ts",
+        "lib/adjust/elo-tune.ts",
+        "lib/adjust/features.ts",
+        "lib/adjust/geo.ts",
+        "lib/adjust/injuries.ts",
+        "lib/adjust/injury-load.ts",
+        "lib/adjust/play-probs.ts",
+        "lib/adjust/qb-adjust.ts",
+        "lib/adjust/qb-value.ts",
+        "lib/adjust/rest-travel.ts",
+        "lib/adjust/ridge.ts",
+        "lib/adjust/schedule-extras.ts",
+        "lib/adjust/snaps.ts",
+        "lib/adjust/teams.ts",
+        "lib/adjust/walk-forward.ts",
+        "lib/agent/sports-intelligence.ts",
+        "lib/benchmark/bias.ts",
+        "lib/benchmark/elo-forecaster.ts",
+        "lib/benchmark/forecaster.ts",
+        "lib/benchmark/harness.ts",
+        "lib/benchmark/model-adapters.ts",
+        "lib/benchmark/oos.ts",
+        "lib/benchmark/segments.ts",
+        "lib/calibration/bootstrap.ts",
+        "lib/calibration/logistic.ts",
+        "lib/calibration/random.ts",
+        "lib/calibration/reliability.ts",
+        "lib/calibration/scores.ts",
+        "lib/forecast/elo.ts",
+        "lib/forecast/model-version.ts",
+        "lib/forecast/nflverse.ts",
+        "lib/forecast/reconstruct.ts",
+        "lib/forecast/team-strength/pbp.ts",
+        "lib/forecast/team-strength/snapshot.ts",
+        "lib/models/efficiency-indep.ts",
+        "lib/models/fit-select.ts",
+        "lib/models/indep-rows.ts",
+        "lib/models/info-test.ts",
+        "lib/models/margin-rating.ts",
+        "lib/models/model-eval.ts",
+        "lib/models/model-series.ts",
+        "lib/models/specialists.ts",
+        "lib/models/team-stats.ts",
+        "lib/odds/schedule.ts",
+        "lib/odds/team-map.ts",
+        "lib/sports/espn-odds.ts",
+        "lib/sports/provider.ts",
+        "lib/sports/team-alias.ts",
+        "lib/vault/seasons.ts"
+      ]
+    },
+    "task-003": {
+      "entry": "lib/benchmark/version-forecaster.ts",
+      "hash": "82bd451eb7f92e22a69cc411ff3d4d4a0f07658a525bf4a94aa049c22d90e345",
+      "files": [
+        "lib/adjust/ridge.ts",
+        "lib/agent/sports-intelligence.ts",
+        "lib/benchmark/calibrators.ts",
+        "lib/benchmark/elo-forecaster.ts",
+        "lib/benchmark/forecaster.ts",
+        "lib/benchmark/harness.ts",
+        "lib/benchmark/model-adapters.ts",
+        "lib/benchmark/oos.ts",
+        "lib/benchmark/version-forecaster.ts",
+        "lib/benchmark/versions.ts",
+        "lib/calibration/logistic.ts",
+        "lib/calibration/scores.ts",
+        "lib/forecast/elo.ts",
+        "lib/forecast/model-version.ts",
+        "lib/forecast/nflverse.ts",
+        "lib/forecast/reconstruct.ts",
+        "lib/odds/schedule.ts",
+        "lib/odds/team-map.ts",
+        "lib/sports/espn-odds.ts",
+        "lib/sports/provider.ts",
+        "lib/sports/team-alias.ts",
+        "lib/vault/seasons.ts"
+      ]
+    }
+  },
+  "candidates": [
+    {
+      "name": "margin-rating",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "efficiency",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "team-stats-logistic",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "elo",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "qb",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "injury",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "rest",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "home",
+      "family": "task-004-005",
+      "version": "1.0.0+0f45c5191a20"
+    },
+    {
+      "name": "v_adjustments",
+      "family": "task-004-005",
+      "version": "task-004+0f45c5191a20"
+    },
+    {
+      "name": "v_current",
+      "family": "task-003",
+      "version": "task-003+82bd451eb7f9"
+    },
+    {
+      "name": "v_fix_structural",
+      "family": "task-003",
+      "version": "task-003+82bd451eb7f9"
+    },
+    {
+      "name": "v_fix_structural_platt",
+      "family": "task-003",
+      "version": "task-003+82bd451eb7f9"
+    },
+    {
+      "name": "v_fix_structural_beta",
+      "family": "task-003",
+      "version": "task-003+82bd451eb7f9"
+    },
+    {
+      "name": "v_fix_structural_isotonic",
+      "family": "task-003",
+      "version": "task-003+82bd451eb7f9"
+    }
+  ]
+}

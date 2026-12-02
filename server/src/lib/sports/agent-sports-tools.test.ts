@@ -1107,3 +1107,244 @@ void describe("task 059 — mantua_analyze_market (sports_intelligence)", () => 
     await assert.rejects(analyzeMarket(db, {}, NOW), /team, providerEventId or marketId/);
   });
 });
+
+void describe("task 010 — the analysis serves what the NFL win-probability slot serves", () => {
+  void it("while the estimator is production the analysis is the estimator's, and says so", async () => {
+    const res = asR(await analyzeMarket(db, { team: "Falcons" }, NOW));
+    const production = asR(res["production"]);
+    assert.equal(production["source"], "model");
+    assert.equal(production["model"], "v_fix_structural");
+    assert.ok(asArr(asR(res["analysis"])["evidence"]).length > 0);
+  });
+
+  void it("on the kill switch the market consensus is served, stated, with none of the estimator's output", async () => {
+    const killed = { ...db, productionSlot: () => Promise.resolve("market consensus" as const) };
+    const res = asR(await analyzeMarket(killed, { team: "Falcons" }, NOW));
+    assert.equal(res["status"], "ok");
+    const production = asR(res["production"]);
+    assert.equal(production["source"], "market consensus");
+    assert.match(String(production["statement"]), /market consensus/);
+    const analysis = asR(res["analysis"]);
+    assert.deepEqual(asArr(analysis["evidence"]), []);
+    assert.equal(asR(analysis["suggestedAction"])["kind"], "hold");
+    assert.equal(asR(res["edge"])["status"], "none", "no Mantua estimate, so no edge");
+    assert.notEqual(Number(analysis["probabilityBps"]), 0);
+  });
+
+  void it("the quarterbacks, the history and the recorded line ride with the brief, and a failed read fails nothing", async () => {
+    const asked: string[] = [];
+    const withLine = {
+      ...db,
+      listLineObservations: () =>
+        Promise.resolve([
+          {
+            observedAt: new Date(NOW.getTime() - 3 * 86_400_000),
+            homeImpliedBps: 5500,
+            sportsbook: "DraftKings",
+            rawHomeOdds: "-125",
+            rawAwayOdds: "105",
+            spread: "-1.5",
+          },
+          {
+            observedAt: new Date(NOW.getTime() - 3_600_000),
+            homeImpliedBps: 5800,
+            sportsbook: "DraftKings",
+            rawHomeOdds: "-140",
+            rawAwayOdds: "118",
+            spread: "-2.5",
+          },
+        ]),
+    };
+    const res = asR(
+      await analyzeMarket(withLine, { team: "Falcons" }, NOW, undefined, {
+        depthChart: (code) => {
+          asked.push(code);
+          return Promise.resolve([`${code} Starter`, `${code} Backup`]);
+        },
+      }),
+    );
+    assert.equal(res["status"], "ok");
+    const factors = asR(asR(res["brief"])["keyFactors"]);
+    assert.equal(asked.length, 2);
+    assert.equal(asR(factors["quarterbacks"])["state"], "confirmed");
+    for (const code of asked) {
+      assert.match(
+        String(asR(factors["quarterbacks"])["text"]),
+        new RegExp(`${code} Starter starts`),
+      );
+    }
+    assert.equal(asR(factors["headToHead"])["state"], "confirmed");
+    assert.match(String(asR(factors["headToHead"])["text"]), /^Since 1999, playoffs included: /);
+    assert.equal(asR(factors["marketMovement"])["state"], "confirmed");
+    assert.match(String(asR(factors["marketMovement"])["text"]), /across 2 recorded lines/);
+    assert.equal(asR(factors["marketReaction"])["state"], "confirmed");
+
+    const failed = asR(
+      await analyzeMarket(
+        { ...db, listLineObservations: () => Promise.reject(new Error("down")) },
+        { team: "Falcons" },
+        NOW,
+        undefined,
+        { depthChart: () => Promise.reject(new Error("down")) },
+      ),
+    );
+    assert.equal(failed["status"], "ok");
+    const bare = asR(asR(failed["brief"])["keyFactors"]);
+    assert.equal(asR(bare["marketReaction"])["state"], "unverified");
+    assert.equal(asR(bare["headToHead"])["state"], "confirmed");
+  });
+
+  void it("the weather read rides with the analysis and the brief, and a failed read fails nothing", async () => {
+    const seen: unknown[] = [];
+    const block = {
+      status: "forecast" as const,
+      roof: "outdoor" as const,
+      venue: null,
+      text: "Outdoors. Snow, 28°F at kickoff.",
+      forecast: null,
+      flags: ["snow likely"],
+      material: true,
+      source: "US National Weather Service",
+      note: "Context only.",
+    };
+    const res = asR(
+      await analyzeMarket(db, { team: "Falcons" }, NOW, undefined, {
+        weather: (game) => {
+          seen.push(game);
+          return Promise.resolve(block);
+        },
+      }),
+    );
+    assert.deepEqual(res["weather"], block);
+    assert.equal(asR(seen[0])["league"], "nfl");
+    assert.deepEqual(asR(asR(asR(res["brief"])["keyFactors"])["weather"]), {
+      text: block.text,
+      state: "confirmed",
+    });
+    const failed = asR(
+      await analyzeMarket(db, { team: "Falcons" }, NOW, undefined, {
+        weather: () => Promise.reject(new Error("down")),
+      }),
+    );
+    assert.equal(failed["status"], "ok");
+    assert.equal("weather" in failed, false);
+    assert.equal("weather" in asR(await analyzeMarket(db, { team: "Falcons" }, NOW)), false);
+  });
+
+  void it("a store-served production model is shown from its stored forecast before kickoff, and the market consensus otherwise", async () => {
+    const ref = { model: "v_adjustments", version: "task-004+0f45c5191a20" };
+    const asked: string[] = [];
+    const stored = (id: string) => ({
+      model: ref.model,
+      modelVersion: ref.version,
+      gameId: "2026_02_ATL_NO",
+      providerEventId: id,
+      decision: "report" as const,
+      pHomeWin: 0.71,
+      kickoffMs: days(7).getTime(),
+      computedMs: NOW.getTime() - 3_600_000,
+    });
+    const promoted = {
+      ...db,
+      productionSlot: () => Promise.resolve(ref),
+      servingForecast: (_: unknown, id: string) => {
+        asked.push(id);
+        return Promise.resolve(id === "pe-e-sched" ? stored(id) : null);
+      },
+    };
+    const seen: unknown[] = [];
+    const sink = { observe: (out: unknown) => void seen.push(out) };
+    const home = asR(
+      await analyzeMarket(promoted, { providerEventId: "pe-e-sched", outcomeIndex: 0 }, NOW, sink),
+    );
+    assert.equal(home["status"], "ok");
+    assert.deepEqual(
+      [asR(home["production"])["source"], asR(home["production"])["model"]],
+      ["model", "v_adjustments"],
+    );
+    assert.equal(asR(home["production"])["version"], ref.version);
+    const analysis = asR(home["analysis"]);
+    assert.equal(analysis["probabilityBps"], 7100);
+    assert.deepEqual(asArr(analysis["evidence"]), [], "none of the estimator's arithmetic");
+    assert.equal(asR(analysis["suggestedAction"])["kind"], "hold");
+    assert.notEqual(asR(home["edge"])["status"], "qualified");
+    assert.equal(
+      seen.length,
+      0,
+      "scored in the live store, not filed under the estimator's version",
+    );
+    const away = asR(
+      await analyzeMarket(promoted, { providerEventId: "pe-e-sched", outcomeIndex: 1 }, NOW),
+    );
+    assert.equal(asR(away["analysis"])["probabilityBps"], 2900);
+
+    // A game in progress: the model forecasts only before kickoff.
+    const live = asR(await analyzeMarket(promoted, { team: "Falcons" }, NOW));
+    if (live["status"] === "ok") {
+      assert.equal(asR(live["production"])["source"], "market consensus");
+      assert.match(String(asR(live["production"])["statement"]), /only before kickoff/);
+    } else {
+      assert.match(String(live["reason"]), /only before kickoff/);
+    }
+
+    // A failed read never shows the estimator's number in the model's place.
+    const down = asR(
+      await analyzeMarket(
+        { ...promoted, servingForecast: () => Promise.reject(new Error("down")) },
+        { providerEventId: "pe-e-sched", outcomeIndex: 0 },
+        NOW,
+      ),
+    );
+    if (down["status"] === "ok")
+      assert.equal(asR(down["production"])["source"], "market consensus");
+    else assert.match(String(down["reason"]), /no forecast for this game yet/);
+
+    // While the estimator is production the stored forecasts are never read.
+    asked.length = 0;
+    await analyzeMarket(
+      { ...db, servingForecast: promoted.servingForecast },
+      { providerEventId: "pe-e-sched", outcomeIndex: 0 },
+      NOW,
+    );
+    assert.deepEqual(asked, []);
+  });
+
+  void it("on the market consensus the brief has no model gap, the ledger gets no row, and the evaluation checkpoint still reads the estimator", async () => {
+    const killed = { ...db, productionSlot: () => Promise.resolve("market consensus" as const) };
+    const seen: unknown[] = [];
+    const sink = { observe: (out: unknown) => void seen.push(out) };
+    const res = asR(await analyzeMarket(killed, { team: "Falcons" }, NOW, sink));
+    assert.equal(seen.length, 0, "no model forecast was formed, so none is recorded");
+    const brief = asR(res["brief"]);
+    const decision = asR(brief["decision"]);
+    assert.equal(asR(brief["snapshot"])["gapPoints"], null);
+    assert.match(String(asR(brief["snapshot"])["mantuaProbability"]), /\(the market consensus\)$/);
+    assert.equal(decision["paperTrade"], null);
+    assert.notEqual(decision["assessment"], "Paper trade");
+    assert.equal(
+      asR(brief["confidence"])["forecastCalibration"],
+      "not applicable (market consensus)",
+    );
+    // While the estimator is production the same call is recorded.
+    await analyzeMarket(db, { team: "Falcons" }, NOW, sink);
+    assert.equal(seen.length, 1);
+    // The scheduled checkpoint scores the estimator whatever the slot serves.
+    const evaluated = asR(
+      await analyzeMarket(killed, { team: "Falcons" }, NOW, undefined, {
+        evaluateEstimator: true,
+      }),
+    );
+    assert.equal(asR(evaluated["production"])["source"], "model");
+    assert.ok(asArr(asR(evaluated["analysis"])["evidence"]).length > 0);
+  });
+
+  void it("a model with no serving implementation registered as production is never served: market consensus instead", async () => {
+    const shadow = {
+      ...db,
+      productionSlot: () => Promise.resolve({ model: "margin-rating", version: "x" }),
+    };
+    const res = asR(await analyzeMarket(shadow, { team: "Falcons" }, NOW));
+    assert.equal(asR(res["production"])["source"], "market consensus");
+    assert.match(String(asR(res["production"])["statement"]), /no serving implementation/);
+  });
+});

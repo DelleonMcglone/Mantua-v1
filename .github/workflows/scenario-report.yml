@@ -1,0 +1,47 @@
+name: scenario-report
+
+# Task 019 — the scenario report against production, read-only
+# (default_transaction_read_only on the connection, as gate-audit does).
+# Dispatch-only. Uploads each slate contract's scenario table (robustness,
+# flips, break-evens) and the slate's P&L across joint outcomes. Every
+# result is hypothetical; nothing is written and no order is placed.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRIVY_APP_ID: not-used-by-scenarios
+      PRIVY_APP_SECRET: not-used-by-scenarios
+      # A batch report reads a week of stored books in one query; the API's 15 s limit is for request handlers.
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Scenario report (read-only)
+        run: npm run scenario:report -w @mantua/server -- out=../scenario-report
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenario-report-${{ github.run_id }}
+          path: scenario-report
+          retention-days: 365

@@ -1,0 +1,131 @@
+# Live forecast recording for calibration (Task 006).
+#
+# Hourly: capture the market (Task 007), then record every registered
+# model's home-win probability, under its frozen version, for games
+# whose decision time has come (kickoff − 24 h and kickoff − 1 h), always
+# before kickoff, then record outcomes for games that went final and
+# write the live scorecards. The recorder exits after one small download
+# when no game is inside a decision window, so most runs take seconds.
+#
+# On time: each run then sleeps until every decision time of its next
+# `wait_minutes` (default 40) and captures the market and records as each
+# window opens, so a kickoff − 1 h forecast lands about two minutes after
+# kickoff − 1 h instead of whenever the trigger fires. The windows
+# themselves (live.ts) are unchanged.
+#
+# Trigger: GitHub's own `schedule:` is throttled on this repo (3 runs on
+# 2026-11-20 against 24 configured; docs/runbook-live-recorder.md), so the
+# primary trigger is cron-job.org calling this workflow's dispatch API at
+# :55 every hour, the way it already hits live-sync every 5 minutes. With
+# a 40-minute wait that covers decision times from :55 to :35, which holds
+# every NFL kickoff minute (:00 to :30); a decision at :35–:55 is recorded
+# by the next run's first pass, at most 20 minutes late and still at
+# least 40 minutes before kickoff. The `schedule:` below stays only as a
+# fallback; a duplicate run records nothing twice (the store ignores it).
+# The database refuses any forecast at or after kickoff, stamps the time
+# itself, and refuses UPDATE and DELETE (migration 0040).
+#
+# Requires the repo Actions secret DATABASE_URL (the production database,
+# with migration 0040 applied), set by the owner. Until it is set, the
+# first step fails with a clear message. The live scorecards are uploaded
+# as a run artifact, never committed and never pooled with a backtest.
+name: calibration-live
+
+on:
+  schedule:
+    - cron: "55 * * * *"
+  workflow_dispatch:
+    inputs:
+      wait_minutes:
+        description: "Minutes ahead to wait for decision times and record each as it opens (0 = no wait)"
+        required: false
+        default: "40"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calibration-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Owner-set; without it the market is not captured and the prospective
+      # market tests stay empty (about 720 credits a month when set).
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      # The scripts never call Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-calibration
+      PRIVY_APP_SECRET: not-used-by-calibration
+    steps:
+      - name: Require the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; live calibration cannot record."
+            exit 1
+          fi
+          # Which database this run writes to: host and database name only,
+          # never the user or password. Production is the Vercel-connected
+          # Neon store (endpoint ep-old-bread-…), not the standalone project.
+          target=$(node -e 'const u=new URL(process.env.DATABASE_URL);console.log(u.hostname+u.pathname)')
+          echo "Recording into: $target"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Restore the nflverse cache (past seasons; the current one is re-fetched)
+        uses: actions/cache@v4
+        with:
+          path: .nflverse-cache
+          key: nflverse-${{ github.run_id }}
+          restore-keys: nflverse-
+      - name: Capture the market (Odds API consensus, 1 credit per call; Task 007)
+        if: env.ODDS_API_KEY != ''
+        run: npm run odds:incremental -w @mantua/server
+      - name: Record forecasts that are due
+        run: |
+          # Every window open by now is handled by this pass; the wait below starts after it.
+          echo "PASS_AT=$(node -p 'new Date().toISOString()')" >> "$GITHUB_ENV"
+          npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
+      - name: Record each decision time of the next minutes as it opens
+        env:
+          WAIT_MINUTES: ${{ inputs.wait_minutes || '40' }}
+        run: |
+          horizon=$(node -p "new Date(Date.parse('$PASS_AT') + Number('$WAIT_MINUTES') * 60000).toISOString()")
+          after=$PASS_AT
+          while true; do
+            next=$(npm run -s calibration:next-decision -w @mantua/server -- data=../.nflverse-cache after="$after" until="$horizon")
+            if [ -z "$next" ]; then echo "No further decision time up to $horizon"; break; fi
+            # 30 s past the decision time, so the recorder's clock is inside the window
+            wait=$(node -p "Math.max(0, Math.ceil((Date.parse('$next') - Date.now()) / 1000) + 30)")
+            echo "Next decision time $next: sleeping ${wait}s"
+            sleep "$wait"
+            if [ -n "$ODDS_API_KEY" ]; then npm run odds:incremental -w @mantua/server; fi
+            npm run calibration:record-live -w @mantua/server -- data=../.nflverse-cache
+            after=$next
+          done
+      # Only when the lifecycle log names a model this job computes as the
+      # slot's production model (today v_adjustments, after the owner's
+      # promotion): its current forecast for each upcoming game, read by the
+      # serving path. Otherwise it exits in seconds. A failure here never
+      # stops the scoring below; the serving path then falls back to the
+      # market consensus once a stored forecast is 36 hours old.
+      - name: Refresh the production model's served forecasts
+        if: success() || failure()
+        continue-on-error: true
+        run: npm run serving:refresh -w @mantua/server -- data=../.nflverse-cache
+      - name: Record outcomes and score
+        run: npm run calibration:score-live -w @mantua/server -- data=../.nflverse-cache out=../live-calibration
+      - name: Upload the live scorecards
+        if: hashFiles('live-calibration/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-calibration-${{ github.run_id }}
+          path: live-calibration
+          retention-days: 90

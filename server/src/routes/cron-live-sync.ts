@@ -1,10 +1,19 @@
 import { Router, type Request, type Response } from "express";
+import { isolate } from "../lib/lifecycle/isolate.ts";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
+import { recordMarketObservations } from "../lib/sports/market-observations.ts";
+import { recordShadowForecastRows } from "../lib/forecast/team-strength/shadow-elo.ts";
+import { recordLegacyCheckpoints } from "../lib/forecast/legacy-checkpoint.ts";
+import { makeSportsToolsDb } from "../lib/sports/agent-sports-tools.ts";
+import { recordPolymarketObservations } from "../lib/venues/polymarket-observations.ts";
+import { env } from "../env.ts";
 import { activeBreakerState, liveProviderChainFor } from "../lib/sports/active-provider.ts";
 import { feedFreshnessSnapshot } from "../lib/sports/ingest.ts";
 import { refreshSlateWithFallback } from "../lib/sports/slate-fallback.ts";
 import { refreshPlayByPlay, upsertEvents } from "../lib/sports/store.ts";
+import { captureClosingLines, closingCandidates } from "../lib/forecast/closing-line.ts";
+import { settleDuePaperPositions } from "../lib/paper/paper-store.ts";
 import { snapshotMarketPoolPrices } from "../lib/sports/market-metrics.ts";
 import { runRegistryKeeper } from "../lib/sports/registry-keeper.ts";
 import type { LeagueSlug } from "../lib/sports/provider.ts";
@@ -17,7 +26,11 @@ import { pushDeps } from "../lib/push/push-store.ts";
 import { eventStatuses } from "../lib/push/live-alerts-db.ts";
 import { runGameEventAlerts, runPositionAlerts } from "../lib/push/live-alerts-run.ts";
 import { parseDates } from "./sports-slate.ts";
+import { espnFallback } from "../lib/sports/active-provider.ts";
+import { liveTickGate } from "../lib/sports/live-tick-gate.ts";
 
+/** Task 010 — the longest a live tick waits on shadow Elo. */
+const SHADOW_TIMEOUT_MS = 15_000;
 export const cronLiveSyncRouter = Router();
 
 const LEAGUES: readonly LeagueSlug[] = ["nfl"];
@@ -53,6 +66,23 @@ cronLiveSyncRouter.get(
       res.status(400).json({ error: dates.error, code: "BAD_DATES" });
       return;
     }
+    // Database-quota guard (2026-10-19): outside a game window only the
+    // hourly tick goes on to Postgres. The slate read here is ESPN's,
+    // keyless and database-free; if it fails the tick runs as before.
+    if (dates === null) {
+      let gate = { run: true, reason: "gate_unavailable" as string };
+      try {
+        const slate = await espnFallback().getSlate("nfl");
+        gate = liveTickGate(Date.now(), slate.events);
+      } catch (err) {
+        logger.warn({ err }, "live-sync: gate read failed; running the tick");
+      }
+      if (!gate.run) {
+        res.json({ ok: true, skipped: gate.reason });
+        return;
+      }
+      res.setHeader("x-live-tick", gate.reason);
+    }
     const results: Record<string, unknown> = {};
     let failures = 0;
     const nowSeconds = Math.floor(Date.now() / 1000);
@@ -83,6 +113,68 @@ cronLiveSyncRouter.get(
           refresh.events.map((e) => e.providerEventId),
         ).catch(() => []);
         const persisted: unknown = await upsertEvents(db, refresh.provider, league, refresh.events);
+        // Task 081 — every sportsbook quote is an observation with its own
+        // timestamp (open / t24 / t1 / tick). Never on delayed data.
+        let marketObservations: unknown = null;
+        // Task 087 (D-134) — Elo in shadow mode: an append-only ledger row per
+        // game at the 24 h and 1 h checkpoints, never on delayed data, only
+        // while the flag is set. Reads nothing the legacy path reads.
+        let shadowForecasts: unknown = null;
+        // Task 103 (D-142) — the legacy estimator's view for exactly the
+        // (game, checkpoint) rows the shadow recorder wrote this tick, so
+        // the pairing compares equal-information views. Never throws.
+        let legacyCheckpoints: unknown = null;
+        if (!refresh.delayed && env.TEAM_STRENGTH_MODEL_ENABLED === "1" && league === "nfl") {
+          const now = new Date();
+          // Task 010 — a shadow model can fail or hang; isolate() turns either
+          // into a status within SHADOW_TIMEOUT_MS, so the production work
+          // below this tick never waits longer or sees the failure.
+          const shadowRun = await isolate(
+            "shadow-elo",
+            () => recordShadowForecastRows(db, refresh.events, now),
+            SHADOW_TIMEOUT_MS,
+          );
+          if (shadowRun.status !== "ok")
+            logger.warn(
+              { league, status: shadowRun.status, error: shadowRun.error },
+              "live-sync: shadow forecasts failed",
+            );
+          const shadowRows = shadowRun.value ?? { error: shadowRun.error ?? shadowRun.status };
+          shadowForecasts = Array.isArray(shadowRows) ? shadowRows.length : shadowRows;
+          if (Array.isArray(shadowRows) && shadowRows.length > 0) {
+            legacyCheckpoints = await recordLegacyCheckpoints(
+              db,
+              makeSportsToolsDb(db),
+              shadowRows,
+              now,
+            );
+          }
+        }
+        if (!refresh.delayed) {
+          marketObservations = await recordMarketObservations(
+            db,
+            refresh.events,
+            new Date(),
+            refresh.provider,
+          ).catch((err: unknown) => {
+            logger.warn({ league, err }, "live-sync: market observations failed");
+            return { error: err instanceof Error ? err.message : String(err) };
+          });
+        }
+        // Task 100 (D-139, D-140) — the Polymarket evaluation ledger: one
+        // venue quote per NFL game at the 24 h and 1 h checkpoints, into its
+        // own table, only while the flag is set, never on delayed data.
+        let venueObservations: unknown = null;
+        if (!refresh.delayed && env.POLYMARKET_OBSERVATIONS_ENABLED === "1" && league === "nfl") {
+          venueObservations = await recordPolymarketObservations(
+            db,
+            refresh.events,
+            new Date(),
+          ).catch((err: unknown) => {
+            logger.warn({ league, err }, "live-sync: venue observations failed");
+            return { error: err instanceof Error ? err.message : String(err) };
+          });
+        }
         const gameAlerts = await runGameEventAlerts(db, push, league, before, refresh.events).catch(
           (err: unknown) => {
             logger.warn({ league, err }, "live-sync: game-event push failed");
@@ -97,7 +189,34 @@ cronLiveSyncRouter.get(
           playByPlay = { error: err instanceof Error ? err.message : String(err) };
         }
         feedDelayed = feedDelayed || refresh.delayed;
+        // The forecast ledger (task 077): the closing reference at the last
+        // pre-kickoff tick, once per market. Never on delayed data.
+        let closingLines: unknown = null;
+        if (!refresh.delayed) {
+          try {
+            closingLines = await captureClosingLines(
+              db,
+              closingCandidates(
+                refresh.events.map((e) => ({
+                  providerEventId: e.providerEventId,
+                  startsAt: e.startsAt,
+                  status: e.status,
+                  homeWinProbabilityBps: e.homeWinProbabilityBps ?? null,
+                })),
+                Date.now(),
+              ),
+            );
+          } catch (err) {
+            logger.warn({ league, err }, "live-sync: closing-line capture failed");
+            closingLines = { error: err instanceof Error ? err.message : String(err) };
+          }
+        }
         results[league] = {
+          closingLines,
+          marketObservations,
+          shadowForecasts,
+          legacyCheckpoints,
+          venueObservations,
           provider: refresh.provider,
           skippedProviders: skipped,
           ...(dates ? { backfillWindow: dates } : {}),
@@ -112,6 +231,13 @@ cronLiveSyncRouter.get(
         results[league] = { error: err instanceof Error ? err.message : String(err) };
       }
     }
+
+    // Task 109 (D-145) — paper positions on games this tick saw go final
+    // settle from the canonical score. Virtual cash only; never throws.
+    const paperSettlement: unknown = await settleDuePaperPositions(db).catch((err: unknown) => {
+      logger.warn({ err }, "live-sync: paper settlement failed");
+      return { error: err instanceof Error ? err.message : String(err) };
+    });
 
     // K-01 — the registry keeper: every registered pool gets its model
     // probability / confidence / event state kept fresh inside §22's
@@ -171,6 +297,7 @@ cronLiveSyncRouter.get(
       breakers: activeBreakerState(),
       feeds: feedFreshnessSnapshot(),
       keeper,
+      paperSettlement,
       priceSnapshot,
       positionAlerts,
       alerts,

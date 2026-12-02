@@ -1,0 +1,60 @@
+name: events-replay
+
+# Task 031 — the event monitor replayed over past weeks, read-only: the
+# official injury report (nflverse, at its filing or report time) and the
+# recorded Task 001 consensus as the market stream, scored for recall on
+# quarterbacks ruled out, the false alert rate and latency. The database
+# connection is read-only (default_transaction_read_only) and nothing is
+# written; the report is uploaded as an artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season"
+        required: false
+        default: "2025"
+      from:
+        description: "First day (YYYY-MM-DD)"
+        required: false
+        default: "2025-11-01"
+      to:
+        description: "Last day (YYYY-MM-DD)"
+        required: false
+        default: "2025-12-29"
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PRIVY_APP_ID: not-used-by-events
+      PRIVY_APP_SECRET: not-used-by-events
+      DATABASE_QUERY_TIMEOUT_MS: "120000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Replay
+        run: npm run events:replay -w @mantua/server -- out=../events-replay market=db season=${{ inputs.season }} from=${{ inputs.from }} to=${{ inputs.to }}
+      - if: always()
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: events-replay-${{ github.run_id }}
+          path: events-replay
+          retention-days: 365

@@ -1,0 +1,47 @@
+{
+  "_comment": "Constructed to the documented nfl-weekly-injuries shape (teams[].players[].injuries[]); ids from nflverse weekly rosters. Not a live payload.",
+  "season": { "year": 2026, "type": "REG" },
+  "week": { "sequence": 12 },
+  "teams": [
+    {
+      "id": "de760528-1dc0-416a-a978-b510d20692ff",
+      "alias": "ARI",
+      "players": [
+        {
+          "id": "a67c28ce-9e03-46f1-9fb6-b5ef70eb20db",
+          "name": "Carson Beck",
+          "position": "QB",
+          "jersey": "15",
+          "injuries": [
+            {
+              "status": "Questionable",
+              "status_date": "2026-11-21",
+              "primary": "Back",
+              "practice": { "status": "Did Not Participate" }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7d4fcc64-9cb5-4d1b-8e75-8a906d1e1576",
+      "alias": "CHI",
+      "players": [
+        {
+          "id": "49d4b627-3f19-49a8-ae33-f539e0fb1f88",
+          "name": "Caleb Williams",
+          "position": "QB",
+          "jersey": "18",
+          "injuries": [
+            {
+              "status": "Questionable",
+              "status_date": "2026-11-24",
+              "primary": "Ankle",
+              "practice": { "status": "Limited Participation" }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

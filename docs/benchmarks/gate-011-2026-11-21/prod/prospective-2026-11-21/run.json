@@ -1,0 +1,651 @@
+{
+  "schema": "prospective-run/1",
+  "asOf": "2026-11-21T00:22:25.069Z",
+  "consensus": "task-001:median:proportional",
+  "lines": [
+    {
+      "model": "margin-rating",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "efficiency",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "team-stats-logistic",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "elo",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "qb",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "injury",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "rest",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "home",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_adjustments",
+      "version": "task-004+0f45c5191a20",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_current",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "report",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "margin-rating",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "efficiency",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "team-stats-logistic",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "elo",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "qb",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "injury",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "rest",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "home",
+      "version": "1.0.0+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_adjustments",
+      "version": "task-004+0f45c5191a20",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_current",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "version": "task-003+82bd451eb7f9",
+      "decision": "inactives",
+      "frozen": true,
+      "scored": 1,
+      "withDecisionMarket": 0,
+      "excluded": {
+        "pending": 0,
+        "tie": 0,
+        "rescheduled": 0,
+        "afterKickoff": 0
+      },
+      "pairedVsDecision": null,
+      "pairedVsClose": null,
+      "encompassing": null,
+      "clv": null,
+      "status": {
+        "outcome": "interim (0 of 1385)",
+        "marketMoreReliable": "interim (0 of 849)",
+        "clv": "interim (0 of 300)"
+      }
+    }
+  ]
+}

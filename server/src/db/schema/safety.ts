@@ -104,6 +104,12 @@ export type AuditAction =
   | "agent_instruction_parse"
   | "agent_bridge"
   | "agent_market_trade"
+  // Task 109 (D-145) — paper trading: the user's simulated fills and
+  // portfolio resets, and the agent's simulated fills under the policy's
+  // paper limits. No money moves; the rows are the audit trail.
+  | "paper_trade"
+  | "paper_portfolio_reset"
+  | "agent_paper_trade"
   | "agent_gateway"
   | "agent_x402"
   // Phase 17 (MP-004) — the SELLER-side mirror: one row per settled x402
@@ -124,9 +130,8 @@ export type AuditAction =
   | "fiat_withdraw"
   | "fiat_transfer"
   | "fee_admin_update"
-  // Task 070 (Phase 13) — social posting and support escalation
-  | "social_profile_update"
-  | "social_post"
+  // Task 070 (Phase 13) — the public agent profile and support escalation
+  | "agent_profile_update"
   | "support_escalation"
   // Task 074 (Phase 18) — the institutional tier
   | "institution_update"

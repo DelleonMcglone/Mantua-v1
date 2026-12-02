@@ -34,9 +34,9 @@ interface HeaderProps {
   onQuickAction?: ((id: HomePromptId) => void) | undefined;
   /** The league page currently open, highlighted in the league bar. */
   activeSport?: SportId | null | undefined;
-  /** The landing page: the same bar without help or the theme toggle
-   *  (the page is always dark); login and sign-up stay — that is how a
-   *  visitor gets in (owner, 2026-10-21). */
+  /** The private-beta landing page: the logo alone — no nav, help,
+   *  login, sign-up or theme toggle (the page is always dark). Nothing
+   *  behind the access code is linked from there. */
   minimal?: boolean;
   /** Extra classes on the `<header>` (the landing page makes it float
    *  over its background). */
@@ -73,17 +73,19 @@ export function Header({
       {/* Task 071: fits a 360 px phone logged out — tighter gaps, the wordmark
           from `sm`, the auth buttons compact below `md`. */}
       <div className="flex items-center gap-2 px-3 py-3 md:gap-4 md:px-8 md:py-4 lg:gap-6">
-        <Button
-          variant="icon"
-          size="icon"
-          aria-label="Menu"
-          className="md:hidden"
-          onClick={() => {
-            setNavOpen(true);
-          }}
-        >
-          <Menu className="h-[18px] w-[18px]" />
-        </Button>
+        {!minimal && (
+          <Button
+            variant="icon"
+            size="icon"
+            aria-label="Menu"
+            className="md:hidden"
+            onClick={() => {
+              setNavOpen(true);
+            }}
+          >
+            <Menu className="h-[18px] w-[18px]" />
+          </Button>
+        )}
         <button
           type="button"
           onClick={onLogoClick}
@@ -114,33 +116,39 @@ export function Header({
               <Icon className="h-[18px] w-[18px]" />
             </Button>
           )}
-          <HeaderAccount
-            walletAddress={walletAddress}
-            onLogin={onLogin}
-            onSignup={onSignup}
-            onDisconnect={onDisconnect}
-            walletSetup={walletSetup}
-            onOpenProfile={onOpenProfile}
-            onOpenAgent={onOpenAgent}
-          />
+          {!minimal && (
+            <HeaderAccount
+              walletAddress={walletAddress}
+              onLogin={onLogin}
+              onSignup={onSignup}
+              onDisconnect={onDisconnect}
+              walletSetup={walletSetup}
+              onOpenProfile={onOpenProfile}
+              onOpenAgent={onOpenAgent}
+            />
+          )}
         </div>
       </div>
       {/* The league sub-header: every league with its logo, NFL live, the
           rest coming soon. Below `md` the leagues live in the hamburger
           sheet and the league page's chips instead (B-014). */}
-      <LeagueBar
-        onNavigate={onNavigate}
-        active={activeSport}
-        className="hidden border-t border-border-soft px-3 py-1.5 md:block md:px-8"
-      />
+      {!minimal && (
+        <LeagueBar
+          onNavigate={onNavigate}
+          active={activeSport}
+          className="hidden border-t border-border-soft px-3 py-1.5 md:block md:px-8"
+        />
+      )}
       {/* Below `md` the nav lives behind the hamburger, per the mobile
           design guidance — no more double-rendered strip. */}
-      <MobileNavSheet
-        open={navOpen}
-        onOpenChange={setNavOpen}
-        onNavigate={onNavigate}
-        onQuickAction={onQuickAction}
-      />
+      {!minimal && (
+        <MobileNavSheet
+          open={navOpen}
+          onOpenChange={setNavOpen}
+          onNavigate={onNavigate}
+          onQuickAction={onQuickAction}
+        />
+      )}
     </header>
   );
 }

@@ -3,7 +3,47 @@ import { rpcProviderIssues } from "./lib/rpc-config.ts";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  /** Task 082 — the calibrated DISPLAY probability (log-odds shrinkage toward
+   *  the market, weight w in [0, 1]). Unset = disabled: `calibratedHomeBps`
+   *  stays null. Never feeds trading; trade-fair stays the independent number. */
+  CALIBRATED_FORECAST_WEIGHT: z
+    .string()
+    .regex(/^(0(\.\d+)?|1(\.0+)?)$/)
+    .optional(),
+  /** Task 085 — the team-strength candidate models. Unset/"0" = off (the
+   *  default): nothing is computed in the request path. "1" is reserved for
+   *  shadow mode once the candidate's inputs are ingested; it never changes
+   *  the independent probability, pricing or trading. */
+  TEAM_STRENGTH_MODEL_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
+   *  concept. "1": the live tick reads the venue's public game-winner quote
+   *  at the 24 h and 1 h checkpoints into `venue_observations`, internal
+   *  only. Unset/"0" = off (the default) and the clean stop: no venue
+   *  request is made. Never prices, never trades, never served. */
+  POLYMARKET_OBSERVATIONS_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Task 012 (D-164) — the live venue feed (`npm run venue-data:run`).
+   *  "1": read Polymarket's public NFL game contracts, books and stream into
+   *  the venue-data tables, operator-only. Unset/"0" = off (the default) and
+   *  the clean stop: the runner makes no venue request. Never trades. */
+  VENUE_DATA_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
   PORT: z.coerce.number().int().positive().default(3001),
+  /** Task 001 (D-152) — The Odds API key for the historical odds feed.
+   *  Optional: unset, the odds commands refuse to run and nothing else
+   *  changes. Never logged, never in an error. */
+  ODDS_API_KEY: z.string().min(1).optional(),
+  /** Provider regions, comma-separated. `us_ex` (exchanges) is never allowed (D-139). */
+  ODDS_API_REGIONS: z
+    .string()
+    .regex(/^[a-z0-9_]+(,[a-z0-9_]+)*$/)
+    .refine((v) => !v.split(",").includes("us_ex"), "us_ex is not allowed")
+    .default("us,eu"),
+  /** Market keys, comma-separated. */
+  ODDS_API_MARKETS: z
+    .string()
+    .regex(/^[a-z0-9_]+(,[a-z0-9_]+)*$/)
+    .default("h2h,spreads,totals"),
+  /** The backfill stops when the provider reports this many credits left. */
+  ODDS_API_CREDIT_FLOOR: z.coerce.number().int().min(0).default(1000),
   DATABASE_URL: z.url(),
 
   PRIVY_APP_ID: z.string().min(1),
@@ -142,23 +182,15 @@ const schema = z.object({
    *  (default: the founder's, lib/waitlist/confirmation.ts). */
   WAITLIST_SENDER_EMAIL: z.email().optional(),
 
-  // ── Task 070 (Phase 13) — social posting and support ────────────────
-  /** X (Twitter) API v2 credentials for the deployment's posting account
-   *  (D-107): the developer app's consumer key/secret and the account's
-   *  access token/secret, signed per OAuth 1.0a on the server. With all
-   *  four set, approved posts are sent; with any missing, every post is
-   *  recorded as a dry run and nothing leaves the server. Never a login
-   *  password: the API cannot be driven by one. */
-  X_API_KEY: z.string().min(1).optional(),
-  X_API_SECRET: z.string().min(1).optional(),
-  X_ACCESS_TOKEN: z.string().min(1).optional(),
-  X_ACCESS_TOKEN_SECRET: z.string().min(1).optional(),
-  /** The posting account's handle without the @, for the post footer. */
-  X_ACCOUNT_HANDLE: z
-    .string()
-    .regex(/^[A-Za-z0-9_]{1,15}$/)
-    .optional(),
-  /** The app's public origin, for the performance-page link in posts. */
+  /** The private-beta access code on the landing page (owner, 2026-11-26).
+   *  Checked only on the server (POST /api/beta-access), so it never ships
+   *  in the client bundle. A soft gate, not security: it keeps casual
+   *  visitors out of the app, nothing more. Changing it signs every browser
+   *  out of the beta (the cookie is derived from it). */
+  BETA_ACCESS_CODE: z.string().trim().min(4).max(64).default("100326"),
+
+  // ── Task 070 (Phase 13) — the public agent page and support ─────────
+  /** The app's public origin, for the /agents/<handle> link. */
   PUBLIC_APP_URL: z.url().default("https://mantua.ai"),
   /** Task 072 (Phase 16, CB-010) — platform combo limits, applied to every
    *  user on top of their own policy block. Legs per ticket (≤ 8), the
@@ -261,6 +293,15 @@ const schema = z.object({
     .string()
     .regex(/^0x[a-fA-F0-9]{64}$/)
     .optional(),
+  /** Social posts in the analysis (owner, 2026-11-29). The X API bearer
+   *  token (pay per use; the owner buys the credits). Unset = X not read. */
+  X_API_BEARER_TOKEN: z.string().min(20).optional(),
+  /** Reddit Data API app credentials and the User-Agent Reddit asks for
+   *  (`web:<app id>:<version> (by /u/<username>)`). All three or none; needs
+   *  Reddit's approval for commercial use first. Unset = Reddit not read. */
+  REDDIT_CLIENT_ID: z.string().min(5).optional(),
+  REDDIT_CLIENT_SECRET: z.string().min(10).optional(),
+  REDDIT_USER_AGENT: z.string().min(10).optional(),
   /** Per-call hard ceiling in USDC. */
   X402_MAX_CALL_USD: z.coerce.number().positive().default(0.1),
   /** Daily x402 spend ceiling in USDC (summed from the audit log). */

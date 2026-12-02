@@ -1,0 +1,150 @@
+{
+  "venue": "polymarket",
+  "currency": "USDC",
+  "note": "Polymarket international CLOB (D-164). Reviewed versions only; each number cites its source. A version is in force from validFrom until the next version's validFrom. Before the first version no schedule is recorded, so costs are not available there.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-07-10T00:00:00Z",
+      "retrievedAt": "2026-11-22T00:50:00Z",
+      "summary": "Sports taker rate 0.05; makers pay nothing; sports maker rebate 15% of collected taker fees.",
+      "sources": [
+        {
+          "url": "https://docs.polymarket.com/changelog",
+          "says": "Jul 10, 2026: the sports taker fee rate increases from 0.03 to 0.05 at midnight UTC; the sports maker rebate decreases from 25% to 15% of collected taker fees."
+        },
+        {
+          "url": "https://help.polymarket.com/en/articles/13364478-trading-fees",
+          "says": "Dated July 10, 2026: fee = C × feeRate × p × (1 − p); Sports taker fee rate 0.05, maker rebate 15%; makers are never charged fees; fees are rounded to 5 decimal places, the smallest fee charged is 0.00001 USDC."
+        }
+      ],
+      "feeTypes": {
+        "sports_fees_v3": {
+          "formula": "shares_x_rate_x_p_x_1_minus_p",
+          "takerRate": 0.05,
+          "exponent": 1,
+          "takerOnly": true,
+          "makerRate": 0,
+          "roundDecimals": 5,
+          "minFeeUsd": 0.00001
+        }
+      },
+      "makerRebate": {
+        "kind": "share_of_taker_fees",
+        "rate": 0.15,
+        "note": "Paid by the venue to makers at its discretion; not counted as a negative cost."
+      },
+      "other": [
+        {
+          "name": "settlement or redemption fee",
+          "scope": "per_trade",
+          "usd": 0,
+          "basis": "not_stated",
+          "source": "https://help.polymarket.com/en/articles/13364478-trading-fees",
+          "note": "The fee pages state no settlement or redemption fee."
+        },
+        {
+          "name": "deposit and withdrawal",
+          "scope": "per_account",
+          "usd": null,
+          "basis": "stated",
+          "source": "https://help.polymarket.com/en/articles/13364478-trading-fees",
+          "note": "No Polymarket fees to deposit or withdraw USDC; intermediaries such as Coinbase or MoonPay may charge their own, which are not known here."
+        }
+      ],
+      "assumptions": [
+        "Fees on sells use the same formula as buys: the pages give one formula and do not distinguish sides.",
+        "Rounding is half away from zero at 5 decimals, per fill: the pages say only 'rounded to 5 decimal places'.",
+        "A fee is not refunded when a market voids or resolves 50-50: the pages do not say."
+      ]
+    },
+    {
+      "version": 2,
+      "validFrom": "2026-11-20T23:59:00Z",
+      "retrievedAt": "2026-11-22T00:50:00Z",
+      "summary": "Sports taker rate 0.05 (unchanged); maker rebates move to account tiers of 0–15%; gas is paid by the venue's relayer for deposit wallets.",
+      "sources": [
+        {
+          "url": "https://docs.polymarket.com/changelog",
+          "says": "Nov 20, 2026, DeFi fee and rebate changes, effective November 20, 2026 at 23:59 UTC: category coefficients are 0.01 or 0.05; Geopolitics remains fee-free; standard maker tier rates are 0%, 3%, 7%, 10% or 15% of the taker fee."
+        },
+        {
+          "url": "https://docs.polymarket.com/trading/fees",
+          "says": "fee = C × feeRate × p × (1 − p), C shares traded, p share price; taker fees are calculated in USDC; Sports, including NFL and college football: 0.05; makers are never charged fees; fees are rounded to 5 decimal places, the smallest fee charged is 0.00001 USDC, anything smaller rounds to zero; no Polymarket fees to deposit or withdraw USDC. Example at 100 shares: $1.25 at 0.50, $0.45 at 0.10."
+        },
+        {
+          "url": "https://docs.polymarket.com/market-data/market-details",
+          "says": "Each market publishes feesEnabled and feeSchedule { rate, exponent, takerOnly, rebateRate }; takerOnly true means makers pay no fee; the exponent is applied to the price component of the fee curve."
+        },
+        {
+          "url": "https://docs.polymarket.com/programs/maker-rebates",
+          "says": "Maker rebate tiers by 30-day maker weighted volume: none under $200,000 (0%), then 3%, 7%, 10%, 15%; paid daily in pUSD."
+        },
+        {
+          "url": "https://docs.polymarket.com/trading/gasless",
+          "says": "Deposit wallets (default for accounts deployed on or after May 4, 2026) approve, transfer and manage positions through the Polymarket Relayer without paying gas."
+        },
+        {
+          "url": "https://gamma-api.polymarket.com/markets",
+          "says": "Read 2026-11-22 on a live sports market: feeType sports_fees_v3, feesEnabled true, feeSchedule { exponent: 1, rate: 0.05, takerOnly: true, rebateRate: 0.15 }."
+        }
+      ],
+      "feeTypes": {
+        "sports_fees_v3": {
+          "formula": "shares_x_rate_x_p_x_1_minus_p",
+          "takerRate": 0.05,
+          "exponent": 1,
+          "takerOnly": true,
+          "makerRate": 0,
+          "roundDecimals": 5,
+          "minFeeUsd": 0.00001
+        }
+      },
+      "makerRebate": {
+        "kind": "account_tier",
+        "rate": 0,
+        "note": "0% below $200,000 of 30-day maker volume. Mantua has no trading account (D-164), so no rebate is assumed."
+      },
+      "other": [
+        {
+          "name": "settlement or redemption fee",
+          "scope": "per_trade",
+          "usd": 0,
+          "basis": "not_stated",
+          "source": "https://docs.polymarket.com/trading/fees",
+          "note": "The fee page states no settlement or redemption fee."
+        },
+        {
+          "name": "network (gas) fee",
+          "scope": "per_trade",
+          "usd": 0,
+          "basis": "stated",
+          "source": "https://docs.polymarket.com/trading/gasless",
+          "note": "The venue's relayer pays for deposit-wallet operations. An externally owned account pays POL gas for transfers and redemptions; that case is not estimated."
+        },
+        {
+          "name": "deposit and withdrawal",
+          "scope": "per_account",
+          "usd": null,
+          "basis": "stated",
+          "source": "https://docs.polymarket.com/trading/fees",
+          "note": "No Polymarket fees to deposit or withdraw USDC; intermediaries such as Coinbase or MoonPay may charge their own, which are not known here."
+        },
+        {
+          "name": "collateral conversion (USDC, USDC.e, pUSD)",
+          "scope": "per_account",
+          "usd": null,
+          "basis": "not_stated",
+          "source": "https://docs.polymarket.com/trading/gasless",
+          "note": "No conversion or bridging fee is described; none is assumed and none is ruled out."
+        }
+      ],
+      "assumptions": [
+        "The formula holds for exponent 1 only: how any other exponent enters the formula is not documented, so other values are refused.",
+        "Fees on sells use the same formula as buys: the pages give one formula and do not distinguish sides.",
+        "Rounding is half away from zero at 5 decimals, per fill: the pages say only 'rounded to 5 decimal places'.",
+        "A fee is not refunded when a market voids or resolves 50-50: the pages do not say."
+      ]
+    }
+  ]
+}

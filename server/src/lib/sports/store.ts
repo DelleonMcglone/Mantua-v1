@@ -38,6 +38,7 @@ import type {
   ProviderTeam,
   SportsDataProvider,
 } from "./provider.ts";
+import type { VenueEvent } from "./provider-venue.ts";
 import { computeMarketId } from "../market-id.ts";
 import {
   planCanonicalMarkets,
@@ -125,7 +126,7 @@ export async function upsertEvents(
   db: DB,
   provider: string,
   league: LeagueSlug,
-  batch: readonly ProviderEvent[],
+  batch: readonly VenueEvent[],
 ): Promise<UpsertResult> {
   const leagueId = await ensureLeague(db, league);
   const result: UpsertResult = { inserted: 0, updated: 0, sideConflicts: [] };
@@ -173,6 +174,10 @@ export async function upsertEvents(
           homeScore: e.homeScore ?? null,
           awayScore: e.awayScore ?? null,
           homeWinProbabilityBps: e.homeWinProbabilityBps ?? null,
+          seasonType: e.seasonType ?? null,
+          venueName: e.venue?.name ?? null,
+          venueIndoor: e.venue?.indoor ?? null,
+          neutralSite: e.venue?.neutralSite ?? null,
           lastPolledAt: new Date(),
         })
         .onConflictDoNothing();
@@ -206,6 +211,16 @@ export async function upsertEvents(
         // Keep the last probability the feed published; ESPN's scoreboard
         // only carries it pre-game and in play.
         homeWinProbabilityBps: e.homeWinProbabilityBps ?? existing.homeWinProbabilityBps,
+        seasonType: e.seasonType ?? existing.seasonType,
+        // A game can move (weather, a stadium problem): the feed's latest
+        // venue wins; a slate without one keeps what is stored.
+        ...(e.venue
+          ? {
+              venueName: e.venue.name ?? existing.venueName,
+              venueIndoor: e.venue.indoor ?? existing.venueIndoor,
+              neutralSite: e.venue.neutralSite,
+            }
+          : {}),
         startsAt: new Date(e.startsAt * 1000),
         // Backfill the relational links on rows ingested before teams
         // were persisted from the slate.
@@ -418,7 +433,15 @@ export async function listOpenInjuries(
   db: DB,
   provider: string,
   league: LeagueSlug,
-): Promise<{ id: string; providerPlayerId: string; status: string; description: string | null }[]> {
+): Promise<
+  {
+    id: string;
+    providerPlayerId: string;
+    status: string;
+    description: string | null;
+    reportedAt: Date;
+  }[]
+> {
   const leagueId = await ensureLeague(db, league);
   return db
     .select({
@@ -426,6 +449,7 @@ export async function listOpenInjuries(
       providerPlayerId: players.providerPlayerId,
       status: injuries.status,
       description: injuries.description,
+      reportedAt: injuries.reportedAt,
     })
     .from(injuries)
     .innerJoin(players, eq(injuries.playerId, players.id))
@@ -493,6 +517,7 @@ export async function applyInjuryPlan(
       status: report.status,
       description: report.description ?? null,
       provider,
+      ...(report.carriedReportedAt ? { reportedAt: report.carriedReportedAt } : {}),
       providerUpdatedAt:
         report.providerUpdatedAt !== undefined ? new Date(report.providerUpdatedAt * 1000) : null,
     });

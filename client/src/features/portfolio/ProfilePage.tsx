@@ -1,9 +1,10 @@
-import { Bot, LogOut, Megaphone } from "lucide-react";
+import { Bot, Globe, LogOut } from "lucide-react";
 import { StrategiesSection } from "./StrategiesSection.tsx";
 import { MarketPositionsSection } from "./MarketPositionsSection.tsx";
 import { ComboPositionsSection } from "@/features/combos/ComboPositionsSection.tsx";
 import { InstitutionSection } from "@/features/institution/InstitutionSection.tsx";
 import { SettledPositionsSection } from "./EconomicsSections.tsx";
+import { PaperPortfolioSection } from "./PaperPortfolioSection.tsx";
 import { ProfileWalletSection } from "./ProfileWalletSection.tsx";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
 import { NotificationSettings } from "@/features/notifications/NotificationSettings.tsx";
@@ -15,7 +16,7 @@ interface Props {
   walletAddress?: string | undefined;
   onOpenAgent: () => void;
   /** Task 070 — the agent's public page and posting settings. */
-  onOpenSocial: () => void;
+  onOpenPublicPage: () => void;
   onLogout: () => void;
   onClose?: () => void;
 }
@@ -34,7 +35,7 @@ interface Props {
 export function ProfilePage({
   walletAddress,
   onOpenAgent,
-  onOpenSocial,
+  onOpenPublicPage,
   onLogout,
   onClose,
 }: Props) {
@@ -61,6 +62,9 @@ export function ProfilePage({
         />
         <SettledPositionsSection econ={economics} />
 
+        {/* Task 109 (D-145) — simulated, kept apart from the real positions above. */}
+        <PaperPortfolioSection />
+
         <StrategiesSection />
 
         <section className="mt-3 rounded-md border border-border-soft px-4 py-3.5">
@@ -77,14 +81,14 @@ export function ProfilePage({
 
         <section className="mt-3 rounded-md border border-border-soft px-4 py-3.5">
           <h3 className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-text-mute">
-            <Megaphone className="h-3.5 w-3.5" /> Agent voice &amp; public page
+            <Globe className="h-3.5 w-3.5" /> Public page
           </h3>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-dim">
             Claim a public handle for your agent&apos;s track record — derived from its
-            chain-verified trades, never edited — and choose what it may post.
+            chain-verified trades, never edited.
           </p>
-          <Button variant="ghost" size="sm" className="mt-2.5" onClick={onOpenSocial}>
-            Manage voice &amp; page
+          <Button variant="ghost" size="sm" className="mt-2.5" onClick={onOpenPublicPage}>
+            Manage public page
           </Button>
         </section>
 

@@ -38,6 +38,9 @@ export const ACTIVITY_KINDS = [
   "agent_research",
   "agent_simulation",
   "agent_recommendation",
+  // Historical only (D-151): posts the agent made to a user's X account
+  // before the social agent was removed; nothing writes this kind now.
+  "agent_post",
   "resolution",
   // Task 072 (Phase 16) — combo tickets
   "combo_open",
@@ -76,6 +79,7 @@ export function categoryOf(kind: ActivityKind): ActivityCategory {
     case "agent_research":
     case "agent_simulation":
     case "agent_recommendation":
+    case "agent_post":
       return "agent";
     case "redeem":
     case "settlement":
@@ -175,6 +179,8 @@ export function summarizeActivity(input: ActivityInput): string {
       return `Agent simulated ${asset || "a trade"}${value ? ` (${value})` : ""}`;
     case "agent_recommendation":
       return `Agent recommended${asset ? ` ${asset}` : ""}`;
+    case "agent_post":
+      return `Agent posted to X${asset ? ` — ${asset}` : ""}`;
     case "combo_open":
       return `${who}placed a combo${asset ? ` — ${asset}` : ""}${value ? ` for ${value}` : ""}`;
     case "combo_close":

@@ -1,0 +1,147 @@
+{
+  "asOf": "2026-11-23T23:52:26.383Z",
+  "triggers": {
+    "triggers": [
+      {
+        "table": "assistant_turns",
+        "trigger": "assistant_turns_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "decision_steps",
+        "trigger": "decision_steps_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "decisions",
+        "trigger": "decisions_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "ledger_events",
+        "trigger": "ledger_events_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_forecasts",
+        "trigger": "live_model_forecasts_immutable",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_forecasts",
+        "trigger": "live_model_forecasts_no_truncate",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_forecasts",
+        "trigger": "live_model_forecasts_stamp",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_outcomes",
+        "trigger": "live_model_outcomes_immutable",
+        "enabled": "O"
+      },
+      {
+        "table": "live_model_outcomes",
+        "trigger": "live_model_outcomes_no_truncate",
+        "enabled": "O"
+      },
+      {
+        "table": "paper_sim_fills",
+        "trigger": "paper_sim_fills_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "paper_sim_orders",
+        "trigger": "paper_sim_orders_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "research_findings",
+        "trigger": "research_findings_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "theses",
+        "trigger": "theses_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "thesis_events",
+        "trigger": "thesis_events_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "trade_calls",
+        "trigger": "trade_calls_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "trade_preview_decisions",
+        "trigger": "trade_preview_decisions_no_change",
+        "enabled": "O"
+      },
+      {
+        "table": "trade_previews",
+        "trigger": "trade_previews_no_change",
+        "enabled": "O"
+      }
+    ],
+    "without": []
+  },
+  "preview": {
+    "orders": 0,
+    "previews": 0,
+    "violations": []
+  },
+  "tieOuts": [],
+  "signals": {
+    "error": "Failed query: select \"contract_id\", \"received_at\", \"best_bid\", \"best_ask\", \"ask_size\" from \"venue_top_of_book\" where (\"venue_top_of_book\".\"venue\" = $1 and \"venue_top_of_book\".\"received_at\" >= $2 and \"venue_top_of_book\".\"received_at\" <= $3 and \"venue_top_of_book\".\"quarantined_at\" is null) order by \"venue_top_of_book\".\"contract_id\" asc, \"venue_top_of_book\".\"received_at\" asc\nparams: polymarket,2026-11-22T23:52:26.383Z,2026-11-23T23:52:26.383Z\n  caused by: Query read timeout"
+  },
+  "paperRealism": {
+    "settingsVersion": 1,
+    "optimism": {
+      "all": {
+        "group": "all",
+        "fills": 0,
+        "withEvidence": 0,
+        "meanAdvantagePerContract": null,
+        "restingUnsupported": 0
+      },
+      "verdict": "too few fills with evidence (0 of the 30 needed)",
+      "rows": []
+    },
+    "accounts": 0
+  },
+  "counts": {
+    "accounts": [],
+    "ledgerEvents": [],
+    "paperOrdersByMode": [],
+    "reconciliation": [],
+    "findingsByStatus": [
+      {
+        "status": "active",
+        "n": 45
+      }
+    ],
+    "decisions": [
+      {
+        "n": 0
+      }
+    ],
+    "legacy": {
+      "paperPortfolios": [
+        {
+          "n": 0
+        }
+      ],
+      "paperPositions": [
+        {
+          "n": 0
+        }
+      ],
+      "paperFills": []
+    }
+  }
+}

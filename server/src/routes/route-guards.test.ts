@@ -43,6 +43,12 @@ const ALLOWLIST: { file: string; path: string; reason: string }[] = [
       "pre-launch email sign-up; anonymous by design; per-IP write limiter; one validated email per row, nothing else stored",
   },
   {
+    file: "beta-access.ts",
+    path: "/api/beta-access",
+    reason:
+      "the landing page's private-beta code; anonymous by design (it runs before login); per-IP access-code limiter; sets a cookie, stores nothing",
+  },
+  {
     file: "circle-webhook.ts",
     path: "/api/circle/webhook",
     reason: "signature verified inside the handler against Circle's public key",

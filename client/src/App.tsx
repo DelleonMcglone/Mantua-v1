@@ -12,6 +12,11 @@ import {
   AnalyzePanel,
   AssetDetailPanel,
   AssetsCard,
+  CalibrationPage,
+  TradePreviewPage,
+  EventsPage,
+  AssistantPage,
+  FlowPage,
   DocsPage,
   HistoryPage,
   MarketIntegrityPage,
@@ -20,7 +25,7 @@ import {
   PrivacyPage,
   ProfilePage,
   TermsPage,
-  WaitlistPage,
+  LandingPage,
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
@@ -45,17 +50,21 @@ import { HomePromptRow, type HomePromptId } from "./components/shell/HomeMenu.ts
 import { InputBar } from "./components/shell/InputBar.tsx";
 // Task 070 (Phase 13) — the public performance page, the agent's voice, support.
 import { PublicAgentPage } from "./features/reputation/PublicAgentPage.tsx";
+import { CALIBRATION_PATH, isCalibrationPath } from "./features/calibration/calibration-core.ts";
+import { TRADE_PREVIEW_PATH, isTradePreviewPath } from "./features/trade-preview/preview-core.ts";
+import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
+import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
+import { FLOW_PATH, isFlowPath } from "./features/flow/flow-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
 import {
-  WAITLIST_PATH,
+  betaGate,
   isLoginPath,
   isWaitlistPath,
-  markFrontDoorDone,
-  readFrontDoorDone,
-  waitlistGate,
-} from "./features/waitlist/waitlist-core.ts";
-import { WAITLIST_FRONT_DOOR } from "./features/waitlist/waitlist-flag.ts";
-import { SocialPanel } from "./features/social/SocialPanel.tsx";
+  markBeenIn,
+  readBeenIn,
+} from "./features/landing/landing-core.ts";
+import { useBetaAccess } from "./features/landing/use-beta-access.ts";
+import { PublicPagePanel } from "./features/reputation/PublicPagePanel.tsx";
 import { SupportPanel } from "./features/support/SupportPanel.tsx";
 import { PanelLoading } from "./components/shell/PanelLoading.tsx";
 import { SPORTS } from "./features/markets/sports.ts";
@@ -70,8 +79,6 @@ import { Board } from "./features/markets/Board.tsx";
 type Route =
   | { kind: "legal"; doc: LegalDoc }
   | { kind: "docs" }
-  /** The pre-launch landing page at `/waitlist` (public, no login). */
-  | { kind: "waitlist" }
   | { kind: "home" }
   | {
       kind: "market";
@@ -101,12 +108,22 @@ type Route =
     }
   /** Task 070 — the public performance page at `/agents/<handle>` (no login). */
   | { kind: "agent-public"; handle: string }
-  /** Task 070 — the agent's voice: handle, posting policy, approval queue. */
-  | { kind: "social" }
+  /** Task 070 / D-151 — the agent's public page settings: handle, name, bio, visibility. */
+  | { kind: "public-page" }
   /** Task 070 — help & support, signed in or not. */
   | { kind: "support" }
   /** Task 072 — the Combo Builder (legs picked from league pages). */
-  | { kind: "combos" };
+  | { kind: "combos" }
+  /** Task 077 — the public forecast-calibration page at `/calibration` (no login). */
+  | { kind: "calibration" }
+  /** Task 028 — the operator's trade preview at `/ops/preview` (operator key, paper only). */
+  | { kind: "trade-preview" }
+  /** Task 031 — the operator's events and alerts at `/ops/events` (operator key, read-only). */
+  | { kind: "events" }
+  /** Task 032 — the analytics assistant at `/ops/assistant` (operator key, paper only). */
+  | { kind: "assistant" }
+  /** Task 033 — the connected flow at `/ops/flow` (operator key, paper only). */
+  | { kind: "flow" };
 
 // ─── Route persistence ────────────────────────────────────────────────────────
 // The route lives only in React state, so a refresh used to bounce back to
@@ -122,7 +139,7 @@ const RESTORABLE_KINDS: readonly Route["kind"][] = [
   "asset",
   "analyze",
   "agent",
-  "social",
+  "public-page",
   "support",
   "combos",
 ];
@@ -136,7 +153,8 @@ function sanitizeRouteForStorage(route: Route): Route | null {
     route.kind === "legal" ||
     route.kind === "docs" ||
     route.kind === "agent-public" ||
-    route.kind === "waitlist"
+    route.kind === "calibration" ||
+    route.kind === "trade-preview"
   )
     return null;
   if (route.kind === "agent") return { kind: "agent" };
@@ -178,7 +196,13 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => {
     const handle = agentHandleFromPath(window.location.pathname);
     if (handle) return { kind: "agent-public", handle };
-    if (isWaitlistPath(window.location.pathname)) return { kind: "waitlist" };
+    // The old landing URL opens home (behind the private-beta gate).
+    if (isWaitlistPath(window.location.pathname)) return { kind: "home" };
+    if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
+    if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
+    if (isEventsPath(window.location.pathname)) return { kind: "events" };
+    if (isAssistantPath(window.location.pathname)) return { kind: "assistant" };
+    if (isFlowPath(window.location.pathname)) return { kind: "flow" };
     return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
   });
   const isMobile = useIsMobile();
@@ -188,17 +212,18 @@ export default function App() {
       window.history.replaceState(null, "", clean);
     }
   }, []);
-  // The front door: a logged-out visitor's first stop is the landing
-  // page, where they log in (owner, 2026-10-21). Once they have been in
-  // — a login, or a logout from the home page — the session remembers,
-  // so signing out leaves them on the home page with its own Log in.
-  // `/login` still skips straight to the app with the modal up.
-  const [loginPathAtStart] = useState(() => isLoginPath(window.location.pathname));
-  const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
+  // Private-beta front door (owner, 2026-11-26): every in-app route shows
+  // the landing page until this browser has entered the access code.
+  const beta = useBetaAccess();
+  // PR #159 (owner, 2026-12-01): once this browser has been signed in this
+  // session, signing out keeps it on the home page (its header has Log in)
+  // instead of returning it to the access-code landing page.
   useEffect(() => {
-    if (authenticated) markFrontDoorDone();
+    if (authenticated) markBeenIn();
   }, [authenticated]);
-  const frontDoorDone = loginPathAtStart || authenticated || readFrontDoorDone();
+  const beenIn = readBeenIn();
+  // `/login` opens the login modal — after the access code, when needed.
+  const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
   // Any surface can request the login modal without prop-drilling —
   // league-page and dock gate buttons dispatch this event.
@@ -247,15 +272,32 @@ export default function App() {
     const wanted =
       route.kind === "agent-public"
         ? agentPagePath(route.handle)
-        : route.kind === "waitlist"
-          ? WAITLIST_PATH
-          : "/";
+        : route.kind === "calibration"
+          ? CALIBRATION_PATH
+          : route.kind === "trade-preview"
+            ? TRADE_PREVIEW_PATH
+            : route.kind === "events"
+              ? EVENTS_PATH
+              : route.kind === "assistant"
+                ? ASSISTANT_PATH
+                : route.kind === "flow"
+                  ? FLOW_PATH
+                  : "/";
     if (
       window.location.pathname !== wanted &&
       (route.kind === "agent-public" ||
-        route.kind === "waitlist" ||
+        route.kind === "calibration" ||
+        route.kind === "trade-preview" ||
+        route.kind === "events" ||
+        route.kind === "assistant" ||
+        route.kind === "flow" ||
         agentHandleFromPath(window.location.pathname) ||
         isWaitlistPath(window.location.pathname) ||
+        isCalibrationPath(window.location.pathname) ||
+        isTradePreviewPath(window.location.pathname) ||
+        isEventsPath(window.location.pathname) ||
+        isAssistantPath(window.location.pathname) ||
+        isFlowPath(window.location.pathname) ||
         isLoginPath(window.location.pathname))
     ) {
       window.history.replaceState(null, "", wanted);
@@ -354,41 +396,89 @@ export default function App() {
     );
   }
 
-  // The waitlist landing page is public and standalone: the home header
-  // (Log in / Sign up, no help), the hero, the demo, the footer. With the
-  // front door on, it is what a logged-out visitor gets for any in-app
-  // route until they have been in — the route itself is kept, so a login
-  // lands them where they were headed.
-  if (
-    route.kind === "waitlist" ||
-    waitlistGate({
-      frontDoor: WAITLIST_FRONT_DOOR,
-      authenticated,
-      loginRequested: frontDoorDone,
-      routeKind: route.kind,
-    })
-  ) {
+  // Task 033 — the connected flow: its own page, behind the operator key.
+  if (route.kind === "flow") {
     return (
-      <Suspense fallback={null}>
-        <LoginModal
-          open={showLogin}
-          onClose={() => {
-            setShowLogin(false);
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <FlowPage
+          onBack={() => {
+            setRoute({ kind: "home" });
           }}
         />
-        <WaitlistPage
-          onLogin={() => {
-            setShowLogin(true);
+      </Suspense>
+    );
+  }
+
+  // Task 032 — the analytics assistant: its own page, behind the operator key.
+  if (route.kind === "assistant") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <AssistantPage
+          onBack={() => {
+            setRoute({ kind: "home" });
           }}
-          onSignup={() => {
-            setShowLogin(true);
+        />
+      </Suspense>
+    );
+  }
+
+  // Task 031 — the operator's events and alerts: its own page, behind the operator key.
+  if (route.kind === "events") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <EventsPage
+          onBack={() => {
+            setRoute({ kind: "home" });
           }}
-          onLogoClick={() => {
-            setRoute({ kind: "waitlist" });
+        />
+      </Suspense>
+    );
+  }
+
+  // Task 028 — the operator's trade preview: its own page, behind the operator key.
+  if (route.kind === "trade-preview") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <TradePreviewPage
+          onBack={() => {
+            setRoute({ kind: "home" });
           }}
-          onNavigate={(destination) => {
-            setRoute(navDestinationToRoute(destination));
+        />
+      </Suspense>
+    );
+  }
+
+  // Task 077 — the forecast calibration record is a public page, like docs.
+  if (route.kind === "calibration") {
+    return (
+      <Suspense fallback={<p className="p-4 text-sm text-text-dim">Loading…</p>}>
+        <CalibrationPage
+          onBack={() => {
+            setRoute({ kind: "home" });
           }}
+        />
+      </Suspense>
+    );
+  }
+
+  // The private-beta front door. Everything below — home, markets, the
+  // agent, the profile, the login modal — waits for the access code; the
+  // route itself is kept, so a deep link opens where it was headed once
+  // the code is in. The pages above (operator pages, an agent's public
+  // record, calibration) and docs / legal are never held.
+  const gate = betaGate({ access: beta.access, authenticated, routeKind: route.kind, beenIn });
+  if (gate === "checking") {
+    return (
+      <main className="min-h-screen bg-bg text-text flex items-center justify-center">
+        <p className="text-sm text-text-dim">Loading…</p>
+      </main>
+    );
+  }
+  if (gate === "landing") {
+    return (
+      <Suspense fallback={null}>
+        <LandingPage
+          onSubmitCode={beta.submit}
           onOpenDocs={() => {
             setRoute({ kind: "docs" });
           }}
@@ -437,9 +527,8 @@ export default function App() {
     setShowLogin(true);
   };
   const handleDisconnect = () => {
-    // Signing out keeps the user on the home page (its header has Log in),
-    // not back at the landing page.
-    markFrontDoorDone();
+    // Signing out keeps the user on the home page, not the landing page.
+    markBeenIn();
     void logout();
   };
 
@@ -612,7 +701,7 @@ function RouteContent({ route, setRoute }: { route: Route; setRoute: (r: Route) 
     // agent below.
     case "home":
       return null;
-    // analyze / market / discover / history / agent / social / support /
+    // analyze / market / discover / history / agent / public-page / support /
     // combos render as full-screen pages (see fullPage); these cases exist
     // only because the element tree is still constructed in split mode for
     // every route kind.
@@ -620,7 +709,7 @@ function RouteContent({ route, setRoute }: { route: Route; setRoute: (r: Route) 
     case "market":
     case "discover":
     case "history":
-    case "social":
+    case "public-page":
     case "support":
     case "combos":
       return null;
@@ -731,10 +820,10 @@ function fullPage(
           </ErrorBoundary>
         </PanelPage>
       );
-    case "social":
+    case "public-page":
       return (
         <PanelPage>
-          <SocialPanel
+          <PublicPagePanel
             onClose={home}
             onOpenPublicPage={(handle) => {
               setRoute({ kind: "agent-public", handle });
@@ -830,8 +919,8 @@ function MobileProfileRoute({ setRoute }: { setRoute: (r: Route) => void }) {
       onOpenAgent={() => {
         setRoute({ kind: "agent" });
       }}
-      onOpenSocial={() => {
-        setRoute({ kind: "social" });
+      onOpenPublicPage={() => {
+        setRoute({ kind: "public-page" });
       }}
       onSelectAsset={(symbol) => {
         setRoute({ kind: "asset", symbol });
@@ -877,8 +966,8 @@ function ProfileRoute({ setRoute }: { setRoute: (r: Route) => void }) {
       onOpenAgent={() => {
         setRoute({ kind: "agent" });
       }}
-      onOpenSocial={() => {
-        setRoute({ kind: "social" });
+      onOpenPublicPage={() => {
+        setRoute({ kind: "public-page" });
       }}
       onLogout={() => {
         void logout();

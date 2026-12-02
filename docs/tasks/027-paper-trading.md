@@ -1,0 +1,142 @@
+# Task 027 — Paper trading with simulated position tracking (P1, Stage 2)
+
+Owner brief, 2026-11-23. Branch `027-paper-trading`.
+
+## Description
+
+A paper trading engine for testing a thesis without real capital. Paper
+accounts are Task 022 paper accounts with a starting capital the owner
+chooses. Orders go through the same pre-trade checks live execution will
+use, are filled conservatively against stored order books (Task 012),
+and every fill, fee and settlement is written to the Task 022 ledger as
+a paper event, so Tasks 023–026 work for paper accounts unchanged. Live
+paper fills against books as they are stored; historical replay runs the
+same engine against recorded books, without look-ahead, in its own
+accounts. The optimism check measures how realistic the fills are, and
+the paper-vs-live comparison is ready for when live fills exist.
+
+No real trading: there is no code path to any venue's trading endpoints,
+proven by a test. Orders are the owner's; no agent places one.
+
+Separate from the earlier pool-based paper portfolio of Task 109
+(`server/src/lib/paper/`, migration 0037's `paper_*` tables). This
+engine's tables are `paper_sim_*` (migration 0052).
+
+## Success criteria
+
+- Paper accounts and the full order lifecycle work, with the same
+  pre-trade checks live will use.
+- Fills are simulated conservatively for market, crossing limit and
+  resting limit orders, with own impact, fees and stale-data handling,
+  proven by hand-computed tests.
+- Paper events flow into the Task 022 ledger, and Tasks 023–026 work for
+  paper accounts unchanged.
+- Live paper and historical replay both work, replay without look-ahead.
+- The optimism check runs, and the paper-vs-live comparison is ready.
+- No code path to real trading exists, proven by a test.
+
+## Failure conditions
+
+- Filling resting orders when the price only touched the limit.
+- Several paper orders filling at the same price without own impact.
+- Filling against stale data.
+- Skipping the risk policy or spec checks for paper orders.
+- Mixing paper and live, or live paper and replay.
+- Any path to real order placement.
+- Making simulation settings more generous without the owner's approval.
+
+## Decisions taken in the build
+
+- **Cancellations are in the order log, not the ledger.** The ledger
+  holds money and position events; a cancellation moves neither. Every
+  order state change, cancellations included, is stored with its time
+  and reason in `paper_sim_order_events`, linked to the order the
+  ledger's fill events name. Adding a non-cash event type to the ledger
+  would have changed what Tasks 023–026 read.
+- **Risk checks are per account type.** `risk_status` and
+  `check_exposure` add up all live paper accounts, as Task 026 does for
+  live, so one strategy's drawdown stop applies to every live paper
+  account. That errs towards rejecting.
+- **Replays keep nothing.** A replay runs in a transaction that is always
+  rolled back, behind temporary tables, so it can never mix with live
+  paper. Its results are the report.
+- **Paper money is USD.** Paper accounts are in dollars, so no exchange
+  rate is needed.
+
+## Edge cases
+
+- **An order larger than the book:** fills what is there; the rest is
+  cancelled (market, IOC) or rests (GTC, GTD).
+- **A market pausing with orders resting:** they stay, unfilled, until it
+  reopens. A close expires them.
+- **An order placed just before trading closes:** if the market closes
+  before the order reaches the book (placement + latency), it expires
+  unfilled.
+- **A contract that settles or voids with open orders:** the orders are
+  cancelled; held positions get what the venue paid (a void refund
+  would be the fill cost or the mid, per the spec). Polymarket settles a
+  tie or cancellation by paying each side, so it arrives as a settlement.
+- **Prices at 1¢ or 99¢:** accepted on the tick; the fee follows
+  p × (1 − p).
+- **Several paper accounts on one contract:** own impact applies across
+  all accounts of the same mode.
+- **Gaps in recorded data:** a stale or missing book makes an order wait
+  up to 60 s, then cancels it; a gap between engine runs is filled from
+  what was stored.
+
+## Correction (2026-11-23): the replay reads each order's spec at its own time
+
+The Stage 2 gate (Task 029, production audit run 45302908877) found the
+week-12 replay planned no orders. The planner read each contract's tick
+size from the spec in force at the **start** of the 7-day window. None of
+the 854 contracts with enough recorded books had a spec at that moment:
+796 got one later in the week, and 58 never did. Every tick lookup was
+empty, so every order was skipped without being counted.
+
+- Each order now reads the spec (its tick size) as of the order's own
+  decision time, with Task 013's as-of reader, as placement already did.
+  A contract whose spec arrives mid-week is replayed from then on.
+- An order that cannot be planned is counted under its reason:
+  `no_spec`, `tick_unknown`, `no_book`, `one_sided_book`,
+  `limit_below_tick`, or `no_contracts`. The report shows requested,
+  planned and skipped by reason, and they add up.
+- The replay is still one rolled-back transaction: it writes nothing
+  durable and places no order.
+
+The gate re-runs the production replay after this merges.
+
+## What is not built
+
+- **Live execution and its fills:** the paper-vs-live comparison reports
+  "no live fills yet" until Stage 3 records them.
+- **Sells in the replay set:** replay orders are buys (a sell needs a
+  holding).
+- **Venue voids with refunds:** handled by the settlement code, but
+  Polymarket has no such path, so the stored settlement is always a
+  payout.
+
+## Owner's switches
+
+- Repo variable `PAPER_TRADING` = `1`: the engine fills orders every 15
+  minutes and the `paper-admin` workflow works. Needs the secret
+  `PORTFOLIO_DATA_KEY`. Off, nothing is filled or written.
+- The starting capital, strategy labels and every paper order.
+- Any more generous simulation settings version.
+
+## Checklist
+
+- [x] Paper accounts with the owner's starting capital, side by side,
+      reset with the old one archived and its history kept.
+- [x] Orders, the lifecycle and the pre-trade checks, including risk
+      policy and exposure rejections.
+- [x] Fill simulation: latency, book walking, crossing limits, resting
+      rules (trade through, at-limit share, price past, never on a touch),
+      own impact, fees, stale data.
+- [x] Versioned simulation settings; generous changes refused without the
+      owner.
+- [x] Ledger events, settlement, predicted vs simulated costs; Tasks
+      023–026 read paper accounts unchanged.
+- [x] Live paper and historical replay without look-ahead, kept apart.
+- [x] Optimism check and the paper-vs-live comparison.
+- [x] A test proving no path to real trading.
+- [x] `docs/architecture.md`; lint, typecheck and tests clean.

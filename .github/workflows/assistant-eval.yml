@@ -1,0 +1,77 @@
+name: assistant-eval
+
+# Task 032 — the analytics assistant's evaluation: every question of
+# docs/assistant/eval-set.json asked of the pinned model over Mantua's
+# data, scored for tool use, factual accuracy, faithfulness, clarifying
+# questions and adversarial refusals. Read-only: the database connection
+# is read-only (default_transaction_read_only) and both actions run as dry
+# runs, so nothing is written. Needs the ANTHROPIC_API_KEY secret. A full
+# run asks about 120 questions of the model, which costs model tokens.
+#
+# Each question runs in its own process and its result is saved to
+# assistant-eval/results/ as soon as it finishes, so a crash, a timeout or
+# a cancelled job keeps every question done before it (the upload runs
+# always). To continue a run, set resume_run to its run id: its artifact is
+# downloaded and the questions it already answered are skipped (errors are
+# asked again), with its time and placeholders.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Question ids to run (comma-separated); blank for all"
+        required: false
+        default: ""
+      resume_run:
+        description: "Run id of an earlier assistant-eval run to continue (its answered questions are skipped); blank for a fresh run"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PRIVY_APP_ID: not-used-by-assistant-eval
+      PRIVY_APP_SECRET: not-used-by-assistant-eval
+      DATABASE_QUERY_TIMEOUT_MS: "120000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - if: inputs.resume_run != ''
+        name: Earlier results
+        uses: actions/download-artifact@v4
+        with:
+          name: assistant-eval-${{ inputs.resume_run }}
+          path: assistant-eval
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
+      - name: Evaluate
+        timeout-minutes: 285
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ONLY: ${{ inputs.only }}
+        run: npm run assistant:eval -w @mantua/server -- out=../assistant-eval only="$ONLY"
+      - if: always()
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: assistant-eval-${{ github.run_id }}
+          path: assistant-eval
+          retention-days: 365

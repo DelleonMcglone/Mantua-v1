@@ -836,16 +836,20 @@ Progressively deeper information per market — users never leave the
 market page to understand what they're trading. Ledger and evidence:
 `docs/tasks/068-market-depth.md`.
 
-| ID    | Task                                                                                                                  | Status |
-| ----- | --------------------------------------------------------------------------------------------------------------------- | ------ |
-| D-001 | Market page deep data: price/implied probability, history, volume, liquidity/depth, movement, open interest, activity | ✅     |
-| D-002 | Live game panel: score, clock, situation from the sports data layer                                                   | ✅     |
-| D-003 | AI research section per market (`sports_intelligence`), labelled as an agent estimate                                 | ✅     |
-| D-004 | Layered disclosure: simple surface, sections closed by default, fees and execution in the deeper view                 | ✅     |
-| D-005 | Price chart annotations: kickoff, period starts, freeze, resolution, injury reports                                   | ✅     |
-| D-006 | Depth ladder for the pro layer (an AMM has no order book; the cost to move the price is shown instead)                | ✅     |
-| D-007 | Historical market browser: resolved markets with outcomes, settlement, and price paths                                | ✅     |
-| D-008 | E2E: every listed data point reachable from a market page without leaving it (`client/e2e/market.spec.ts`)            | ✅     |
+| ID    | Task                                                                                                                                                                                                    | Status |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| D-001 | Market page deep data: price/implied probability, history, volume, liquidity/depth, movement, open interest, activity                                                                                   | ✅     |
+| D-002 | Live game panel: score, clock, situation from the sports data layer                                                                                                                                     | ✅     |
+| D-003 | AI research section per market (`sports_intelligence`), labelled as an agent estimate                                                                                                                   | ✅     |
+| D-004 | Layered disclosure: simple surface, sections closed by default, fees and execution in the deeper view                                                                                                   | ✅     |
+| D-005 | Price chart annotations: kickoff, period starts, freeze, resolution, injury reports                                                                                                                     | ✅     |
+| D-006 | Depth ladder for the pro layer (an AMM has no order book; the cost to move the price is shown instead)                                                                                                  | ✅     |
+| D-007 | Historical market browser: resolved markets with outcomes, settlement, and price paths                                                                                                                  | ✅     |
+| D-008 | E2E: every listed data point reachable from a market page without leaving it (`client/e2e/market.spec.ts`)                                                                                              | ✅     |
+| D-009 | Structured sports intelligence responses in the agent chat (task 110, D-146): slate card and matchup brief                                                                                              | ✅     |
+| D-010 | Slate follow-through (task 111, D-147): kickoff filter and Polymarket on the slate tool, Eastern kickoffs on every row, one assessment vocabulary, unpayable x402 rails marked, free Polymarket read    | ✅     |
+| D-011 | Research further as a workflow (task 112, D-148): research plan + `mantua_research_further` dossier (free reads, payable x402 sources); Kalshi beside Polymarket; venue spreads and totals in the brief | ✅     |
+| D-012 | Like with like (task 113, D-149): in-play venue prices compared with Mantua's in-play estimate and each other, never across states; merge-when-green as the `automerge` workflow                        | ✅     |
 
 ---
 
@@ -879,6 +883,13 @@ the server refuses to mint a confirmation from a spoken turn, so saying
 
 ## 📣 PHASE 13: Agent Extended — Social Posting, Reputation + AI Support (task 070) — 🟡 P1
 
+> **Social posting removed 2026-11-13 (D-151).** AE-001 … AE-004 and AE-006
+> were delivered and later taken out: the agent no longer posts anywhere,
+> the deployment's X account and the per-user X connection are gone, and
+> the `social_posts` / `social_connections` tables were dropped (migration
+> 0038). The reputation rows (AE-005, AE-011 … AE-014) and the support
+> rows (AE-007 … AE-010) stand.
+
 One rule carries the phase: **the ledger is derived, not declared.** The
 public performance page reads chain-verified fills, market resolutions
 and the audit trail on every request; nothing about an agent's record is
@@ -892,12 +903,12 @@ read-only agent with no path to a money-moving tool.
 
 | ID     | Task                                                                                                     | Status |
 | ------ | -------------------------------------------------------------------------------------------------------- | ------ |
-| AE-001 | Agent connected to the deployment's X account (D-107); handle claimed per agent; dry run without keys    | ✅     |
-| AE-002 | Automatic market-update posts from the fifteen-minute tick over live prices, pools and kickoffs          | ✅     |
-| AE-003 | Explain-the-move posts: thin pool, scoring, one-sided flow, or a repricing the score does not explain    | ✅     |
-| AE-004 | Price as a signal: a repricing the scoreboard cannot explain read as news not yet public, graded         | ✅     |
-| AE-005 | Per-agent public voice, track record and reputation at `/agents/<handle>`                                | ✅     |
-| AE-006 | Posting policy + cadence: approved templates, caps, spacing, quiet hours, approval queue; wording lint   | ✅     |
+| AE-001 | Agent connected to the deployment's X account (D-107); handle claimed per agent — **removed, D-151**     | ❌     |
+| AE-002 | Automatic market-update posts from the fifteen-minute tick — **removed, D-151**                          | ❌     |
+| AE-003 | Explain-the-move posts — **removed, D-151**                                                              | ❌     |
+| AE-004 | Price as a signal posts — **removed, D-151**                                                             | ❌     |
+| AE-005 | Per-agent public track record and reputation at `/agents/<handle>`                                       | ✅     |
+| AE-006 | Posting policy + cadence, approval queue, wording lint — **removed, D-151**                              | ❌     |
 | AE-007 | Support agent across channels: SSE for the web, one JSON reply for everything else                       | ✅     |
 | AE-008 | Deposits, withdrawals, positions and transactions explained from the caller's own account context        | ✅     |
 | AE-009 | Deterministic troubleshooting flows keyed on platform status and account state                           | ✅     |
@@ -907,8 +918,8 @@ read-only agent with no path to a money-moving tool.
 | AE-013 | Every entry labelled simulated / user-confirmed / autonomous; totals broken down by mode                 | ✅     |
 | AE-014 | No cherry-picking: derived ledger, database trigger on fills, no outcome filter, digest over all entries | ✅     |
 
-Owner-gated: the X app credentials (four env values) and the account
-handle; per-agent OAuth is the recorded next step (D-107).
+No owner-gated items remain: the X credentials and the per-agent OAuth
+connection were removed with the social agent (D-151).
 
 ---
 
@@ -1044,15 +1055,41 @@ phase numbering and row IDs. Phases 0–12 above reconcile to it (its
 Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 `launch-gate.md`). The phases not yet started:
 
-| Phase                                                       | Tier  | Rows            | Status                                                                                                     |
-| ----------------------------------------------------------- | ----- | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| 13 — Agent Extended: social posting, reputation, AI support | 🟡 P1 | AE-001 … AE-014 | ✅                                                                                                         |
-| 14 — Base Builder Code                                      | 🟡 P1 | BC-001 … BC-003 | ⬜                                                                                                         |
-| 15 — Mobile Experience (last)                               | 🟡 P1 | MX-001 … MX-009 | 🟡 (task 071; owner sets VAPID keys, device benchmark)                                                     |
-| 16 — Prediction Market Combos                               | 🟢 P2 | CB-001 … CB-010 | ✅ (task 072; operator seeds combo pools)                                                                  |
-| 17 — Circle Agent Marketplace + Agent-Native Services       | 🟢 P2 | MP-001 … MP-011 | 🟡 (task 073; foundation #61 + services #62 + docs/ledger #63 + OpenAPI #66 landed; go-live counsel-gated) |
-| 18 — Institutional Custody                                  | 🟢 P2 | IC-001 … IC-003 | ✅ (task 074; operator sets `MANTUA_OPS_KEY`)                                                              |
-| 19 — Home Page Restructure                                  | 🔴 P0 | HP-001 … HP-009 | ✅ (task 075)                                                                                              |
+| Phase                                                         | Tier  | Rows            | Status                                                                                                     |
+| ------------------------------------------------------------- | ----- | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| 13 — Agent Extended: reputation, AI support (posting removed) | 🟡 P1 | AE-001 … AE-014 | ✅ (AE-001 … 004, 006 removed by D-151)                                                                    |
+| 14 — Base Builder Code                                        | 🟡 P1 | BC-001 … BC-003 | ⬜                                                                                                         |
+| 15 — Mobile Experience (last)                                 | 🟡 P1 | MX-001 … MX-009 | 🟡 (task 071; owner sets VAPID keys, device benchmark)                                                     |
+| 16 — Prediction Market Combos                                 | 🟢 P2 | CB-001 … CB-010 | ✅ (task 072; operator seeds combo pools)                                                                  |
+| 17 — Circle Agent Marketplace + Agent-Native Services         | 🟢 P2 | MP-001 … MP-011 | 🟡 (task 073; foundation #61 + services #62 + docs/ledger #63 + OpenAPI #66 landed; go-live counsel-gated) |
+| 18 — Institutional Custody                                    | 🟢 P2 | IC-001 … IC-003 | ✅ (task 074; operator sets `MANTUA_OPS_KEY`)                                                              |
+| 19 — Home Page Restructure                                    | 🔴 P0 | HP-001 … HP-009 | ✅ (task 075)                                                                                              |
+| 20 — Paper Trading & Agent Simulation (owner, 2026-11-07)     | ✅ P1 | PT-001 … PT-010 | ✅ (tasks 109 and 114, D-145, D-150)                                                                       |
+
+---
+
+## 🧪 PHASE 20: Paper Trading & Agent Simulation (task 109, D-145) — 🟡 P1
+
+> Owner, 2026-11-07: "Add paper trading to the roadmap now, design it around
+> the existing Mantua research and execution experience, and implement. It
+> should become a major part of the product, not an isolated practice
+> feature." Research a market → paper trade (simulated, no USDC) → real
+> trade (existing authorisation) → track simulated and actual results apart.
+> Placed after the P0 forecast-integrity work; NFL only, YES/NO sides, no
+> automatic real execution. Spec: `docs/tasks/109-paper-trading.md`.
+
+| ID     | Task                                                                                                                                                                                                                                                                                | Status |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| PT-001 | Paper portfolio tables (`paper_portfolios`, `paper_positions`, `paper_fills`, migration 0037): one active portfolio per user, average-cost positions, every fill with its price source; nothing shared with the real-money tables                                                   | ✅     |
+| PT-002 | Starting capital = snapshot of the wallet's USDC at creation (floor $100, labelled), never re-synced; deliberate audited reset keeps history                                                                                                                                        | ✅     |
+| PT-003 | Fill pricing: the real quoter and hook fee when a Mantua market exists (`pool`), the reference line with the ceiling fee and no impact otherwise (`reference`); the market's own open/close window                                                                                  | ✅     |
+| PT-004 | `/api/paper/portfolio` (read, create/reset), `/api/paper/quote`, `/api/paper/trade`; typed refusals; audited `paper_trade` / `paper_portfolio_reset`                                                                                                                                | ✅     |
+| PT-005 | Trade ticket: Real trade \| Paper trade toggle (real default, three-tap budget intact), paper review lines naming the price source, "Paper trade recorded" card, "Trade for real" → fresh real quote and the existing Confirm (never a silent conversion)                           | ✅     |
+| PT-006 | Settlement from the canonical final (win 1 / loss 0 / void 0.50) on the live-sync tick and on read                                                                                                                                                                                  | ✅     |
+| PT-007 | Profile: "Paper portfolio · simulated" section apart from real positions — capital, cash, equity, simulated realised/unrealised P&L, return, win rate, drawdown, open positions with Close (paper), settled results, disclaimer, two-step reset                                     | ✅     |
+| PT-008 | Agent policy `paper` block (on/off, per-trade, daily budget) written only through `PATCH /api/agent/policy`                                                                                                                                                                         | ✅     |
+| PT-009 | Agent tools `mantua_paper_trade` (thesis required, probability recorded, code-enforced limits, audited, never a money tool) and `mantua_get_paper_portfolio`; chat cards labelled simulated; prompt rules (research first, always say paper, never mix numbers, never auto-convert) | ✅     |
+| PT-010 | Scheduled, unprompted agent paper loop under a user-set virtual budget — shipped in task 114 (D-150): hourly tick, double opt-in (`paper.autoLoop` + an active paper portfolio), Paper-trade briefs only, one per game, thesis on every fill                                        | ✅     |
 
 ---
 
@@ -1099,30 +1136,31 @@ Launch Gate rows are L-001 … L-018; the repository's ledger maps them in
 
 ## 📊 Task Count Summary
 
-| Phase                                              | Tasks   |
-| -------------------------------------------------- | ------- |
-| Phase 0: Project Bootstrap                         | 8       |
-| Phase D: Design System & UI Shell                  | 8       |
-| Phase 1: Mainnet Safety                            | 8       |
-| Phase 2: Skill, MCP & Wallet Provider Integration  | 16      |
-| Phase 3: Swap (Core)                               | 8       |
-| Phase 4: Liquidity                                 | 10      |
-| Phase 5: Hook Integration + AI Security Analysis   | 26      |
-| Phase F: LP & Mantua Fee                           | 10      |
-| Phase 6: Agent                                     | 13      |
-| Phase 7: DefiLlama Analytics                       | 6       |
-| Phase 8: Portfolio                                 | 7       |
-| Phase N: Natural Language Command Bar              | 11      |
-| Phase 9: E2E & Launch                              | 13      |
-| Phase 10: Launch Gate (ledger G-001 … G-018)       | 18      |
-| Phase 11: Market Depth & Research Layer            | 8       |
-| Phase 12: Voice (ElevenLabs Scribe v2 Realtime)    | 11      |
-| Phase 13: Agent Extended (social, ledger, support) | 14      |
-| Phase 15: Mobile Experience                        | 9       |
-| Phase 16: Prediction Market Combos                 | 10      |
-| Phase 18: Institutional Custody                    | 3       |
-| Phase 19: Home Page Restructure                    | 9       |
-| **Grand Total**                                    | **226** |
+| Phase                                             | Tasks   |
+| ------------------------------------------------- | ------- |
+| Phase 0: Project Bootstrap                        | 8       |
+| Phase D: Design System & UI Shell                 | 8       |
+| Phase 1: Mainnet Safety                           | 8       |
+| Phase 2: Skill, MCP & Wallet Provider Integration | 16      |
+| Phase 3: Swap (Core)                              | 8       |
+| Phase 4: Liquidity                                | 10      |
+| Phase 5: Hook Integration + AI Security Analysis  | 26      |
+| Phase F: LP & Mantua Fee                          | 10      |
+| Phase 6: Agent                                    | 13      |
+| Phase 7: DefiLlama Analytics                      | 6       |
+| Phase 8: Portfolio                                | 7       |
+| Phase N: Natural Language Command Bar             | 11      |
+| Phase 9: E2E & Launch                             | 13      |
+| Phase 10: Launch Gate (ledger G-001 … G-018)      | 18      |
+| Phase 11: Market Depth & Research Layer           | 12      |
+| Phase 12: Voice (ElevenLabs Scribe v2 Realtime)   | 11      |
+| Phase 13: Agent Extended (ledger, support)        | 14      |
+| Phase 15: Mobile Experience                       | 9       |
+| Phase 16: Prediction Market Combos                | 10      |
+| Phase 18: Institutional Custody                   | 3       |
+| Phase 19: Home Page Restructure                   | 9       |
+| Phase 20: Paper Trading & Agent Simulation        | 10      |
+| **Grand Total**                                   | **240** |
 
 ### Future phases
 
