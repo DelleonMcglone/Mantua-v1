@@ -842,6 +842,120 @@ void describe("get_play_by_play (S-019)", () => {
     assert.equal(limited["count"], 1);
   });
 
+  void it("reads one quarter start to finish, with the score by quarter and the drives", async () => {
+    const play = (
+      sequence: number,
+      period: number,
+      clock: string,
+      playType: string,
+      teamKey: string,
+      score: [number, number],
+      detail: Record<string, unknown>,
+      scoringPlay = false,
+    ): GamePlayRow & { eventId: string } => ({
+      eventId: "e-live",
+      sequence,
+      period,
+      clock,
+      playType,
+      description: `${playType} at ${clock}`,
+      teamKey,
+      scoringPlay,
+      homeScore: score[0],
+      awayScore: score[1],
+      detail,
+    });
+    const down = (driveId: string, n: number, at: string, yards: number) => ({
+      driveId,
+      down: n,
+      distance: 10,
+      fieldPosition: at,
+      yards,
+    });
+    const withPlays = makeFakeDb({
+      ...fixtures(),
+      plays: [
+        play(100, 1, "15:00", "Kickoff", "nfl:ATL", [0, 0], { driveId: "d1", yards: 25 }),
+        play(200, 1, "14:55", "Rush", "nfl:NO", [0, 0], down("d1", 1, "NO 25", 6)),
+        play(300, 1, "14:20", "Punt", "nfl:NO", [0, 0], down("d1", 4, "NO 31", 0)),
+        play(400, 1, "14:10", "Pass Reception", "nfl:ATL", [0, 0], down("d2", 1, "ATL 30", 40)),
+        play(500, 1, "13:30", "Timeout", "nfl:ATL", [0, 0], { driveId: "d2" }),
+        play(
+          600,
+          1,
+          "13:30",
+          "Passing Touchdown",
+          "nfl:ATL",
+          [7, 0],
+          down("d2", 1, "NO 30", 30),
+          true,
+        ),
+        play(700, 1, "0:00", "End Period", "nfl:ATL", [7, 0], { driveId: "d3" }),
+        play(800, 2, "15:00", "Rush", "nfl:NO", [7, 0], down("d3", 2, "NO 40", 3)),
+        play(
+          900,
+          2,
+          "9:00",
+          "Field Goal Good",
+          "nfl:NO",
+          [7, 3],
+          down("d3", 4, "ATL 20", 38),
+          true,
+        ),
+      ],
+    });
+
+    const q1 = asR(await getPlayByPlay(withPlays, { team: "Falcons", period: 1 }));
+    assert.equal(q1["status"], "ok");
+    assert.equal(q1["order"], "oldest first");
+    assert.equal(q1["playsInPeriod"], 7);
+    const plays = asArr(q1["plays"]);
+    assert.deepEqual(
+      plays.map((p) => p["sequence"]),
+      [100, 200, 300, 400, 500, 600, 700],
+    );
+    assert.deepEqual(
+      [plays.at(1)?.["down"], plays.at(1)?.["fieldPosition"], plays.at(1)?.["yards"]],
+      [1, "NO 25", 6],
+    );
+    // A kickoff has no down: the field is absent, not zero.
+    assert.equal("down" in (plays.at(0) ?? {}), false);
+
+    // The score by quarter covers the whole game, whichever quarter was asked.
+    const quarters = asArr(q1["quarters"]);
+    assert.deepEqual(quarters.at(0)?.["pointsInPeriod"], { home: 7, away: 0 });
+    assert.deepEqual(quarters.at(1)?.["pointsInPeriod"], { home: 0, away: 3 });
+    assert.deepEqual(quarters.at(1)?.["scoreAtEnd"], { home: 7, away: 3 });
+    assert.equal(quarters.at(0)?.["inProgress"], false);
+    assert.equal(quarters.at(1)?.["inProgress"], true);
+    // Timeouts and the end of the period are not plays.
+    assert.equal(quarters.at(0)?.["plays"], 5);
+
+    // Drives: the offense is whoever snaps on a down, not the kicking team.
+    const drives = asArr(q1["drives"]);
+    assert.equal(drives.length, 2);
+    assert.equal(drives.at(0)?.["team"], "nfl:NO");
+    assert.equal(drives.at(0)?.["startFieldPosition"], "NO 25");
+    // One snap from scrimmage: the punt is not counted, as on a drive chart.
+    assert.equal(drives.at(0)?.["plays"], 1);
+    assert.equal(asR(drives.at(0)?.["lastPlay"])["playType"], "Punt");
+    assert.equal(drives.at(0)?.["scored"], false);
+    assert.equal(drives.at(1)?.["team"], "nfl:ATL");
+    assert.equal(drives.at(1)?.["scored"], true);
+
+    // A quarter not played yet is unavailable, with the quarters so far.
+    const q4 = asR(await getPlayByPlay(withPlays, { team: "Falcons", period: 4 }));
+    assert.equal(q4["status"], "unavailable");
+    assert.equal(asArr(q4["quarters"]).length, 2);
+
+    // Without a period: latest first, the whole game's drives.
+    const whole = asR(await getPlayByPlay(withPlays, { team: "Falcons", limit: 2 }));
+    assert.equal(whole["order"], "newest first");
+    assert.equal(whole["count"], 2);
+    assert.equal(whole["playsStored"], 9);
+    assert.equal(asArr(whole["drives"]).length, 3);
+  });
+
   void it("resolves by providerEventId and distinguishes unknown game from playless game", async () => {
     const res = asR(await getPlayByPlay(db, { providerEventId: "pe-e-f1" }));
     assert.equal(res["status"], "unavailable"); // known game, no plays stored

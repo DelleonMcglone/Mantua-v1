@@ -27,7 +27,13 @@ import {
 import { LIVE_TTL_MS, PREGAME_TTL_MS, ResilientJson } from "./resilience.ts";
 import { impliedHomeWinProbabilityBps, rawMoneylines } from "./espn-odds.ts";
 import { parseInjuries, parseStandings } from "./espn-reference.ts";
-import type { ProviderFeed, ProviderInjuryReport, ProviderTeamStanding } from "./provider.ts";
+import { parseEspnPlays } from "./espn-plays.ts";
+import type {
+  ProviderFeed,
+  ProviderInjuryReport,
+  ProviderPlay,
+  ProviderTeamStanding,
+} from "./provider.ts";
 import type { ProviderVenue, VenueEvent } from "./provider-venue.ts";
 
 /** Injuries and standings move on the scale of hours, not seconds. */
@@ -360,6 +366,29 @@ export class EspnProvider implements SportsDataProvider {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Play-by-play for one game, from the summary endpoint (free, keyless; one
+   * call per game). Shares nothing with `getEvent`'s cache entry on purpose:
+   * the ingest pass wants the log as of this tick, not a score read's copy.
+   */
+  async getPlayByPlay(
+    league: LeagueSlug,
+    providerEventId: string,
+  ): Promise<ProviderFeed<ProviderPlay>> {
+    const res = await this.http.get<unknown>(
+      `espn:pbp:${league}:${providerEventId}`,
+      `/apis/site/v2/sports/${LEAGUE_PATH[league]}/summary?event=${encodeURIComponent(providerEventId)}`,
+      LIVE_TTL_MS,
+    );
+    return {
+      provider: this.name,
+      league,
+      items: parseEspnPlays(res.value, league),
+      delayed: res.delayed,
+      fetchedAt: res.fetchedAt,
+    };
   }
 
   /** League-wide injury report (free; one call). */

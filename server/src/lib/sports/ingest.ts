@@ -489,6 +489,36 @@ export function selectPbpTargets(
   return [...live, ...justFinished].slice(0, maxGames);
 }
 
+/**
+ * How many games one tick may fetch play-by-play for, by provider.
+ *
+ * The cap of 2 exists for the metered provider: a Sportradar trial key has
+ * 1,000 calls per rolling 30 days. ESPN's summary endpoint is keyless and
+ * unmetered, and on a Sunday the two-game cap would leave every other live
+ * game with no plays at all (the oldest kickoffs always win the sort), so
+ * ESPN covers a full slate window.
+ */
+export function pbpGamesPerTick(providerName: string): number {
+  return providerName === "espn" ? 16 : 2;
+}
+
+/**
+ * The id `providerName` knows a stored event by, or null when that provider
+ * has never described it. The row's owner uses its own `providerEventId`;
+ * any other provider's id is the one its slate left in `providerIds`
+ * (R-012). Without this the live tick, which reads ESPN, could never fetch
+ * plays for a game the daily Sportradar sync created.
+ */
+export function providerEventIdFor(
+  row: { provider: string; providerEventId: string; providerIds: unknown },
+  providerName: string,
+): string | null {
+  if (row.provider === providerName) return row.providerEventId;
+  if (typeof row.providerIds !== "object" || row.providerIds === null) return null;
+  const id = (row.providerIds as Record<string, unknown>)[providerName];
+  return typeof id === "string" && id !== "" ? id : null;
+}
+
 /** A `game_plays` row as planned — store.ts turns these into inserts. */
 export interface PlannedGamePlayRow {
   eventId: string;
