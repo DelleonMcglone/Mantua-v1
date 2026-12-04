@@ -10,6 +10,7 @@ import {
   getHeadToHead,
   getStandings,
   getPlayByPlay,
+  publicTeamTotals,
   getMarketPrice,
   getMarketHistory,
   getMarketVolume,
@@ -954,6 +955,39 @@ void describe("get_play_by_play (S-019)", () => {
     assert.equal(whole["count"], 2);
     assert.equal(whole["playsStored"], 9);
     assert.equal(asArr(whole["drives"]).length, 3);
+  });
+
+  void it("gives each team's totals for the game so far, and null when none is stored", () => {
+    const event = fixtures().events.find((e) => e.id === "e-live");
+    assert.ok(event);
+    assert.equal(publicTeamTotals(event), null);
+    assert.equal(publicTeamTotals({ ...event, teamTotals: { home: {}, away: {} } }), null);
+    assert.equal(publicTeamTotals({ ...event, teamTotals: "nonsense" }), null);
+
+    const totals = publicTeamTotals({
+      ...event,
+      teamTotals: {
+        provider: "espn",
+        fetchedAt: Date.UTC(2026, 11, 4, 1, 58),
+        home: { firstDowns: "5", possessionTime: "7:59", thirdDownEff: "2-4", unlisted: "x" },
+        away: { firstDowns: "5", possessionTime: "7:01", totalYards: 92 },
+      },
+    });
+    assert.ok(totals);
+    assert.equal(totals["asOf"], "2026-12-04T01:58:00.000Z");
+    assert.match(String(totals["covers"]), /whole game/);
+    assert.deepEqual(totals["home"], {
+      team: event.homeTeam,
+      firstDowns: "5",
+      timeOfPossession: "7:59",
+      thirdDowns: "2-4",
+    });
+    // A value that is not text is left out, never coerced.
+    assert.deepEqual(totals["away"], {
+      team: event.awayTeam,
+      firstDowns: "5",
+      timeOfPossession: "7:01",
+    });
   });
 
   void it("resolves by providerEventId and distinguishes unknown game from playless game", async () => {

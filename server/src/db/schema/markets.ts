@@ -241,6 +241,15 @@ export const events = pgTable(
     venueName: varchar("venue_name", { length: 120 }),
     venueIndoor: boolean("venue_indoor"),
     neutralSite: boolean("neutral_site"),
+    /** The feed's box score for both teams while the game is live or just
+     *  finished (migration 0060), replaced on each play-by-play tick. Game
+     *  totals to date, not per quarter. Null until a tick has read the game. */
+    teamTotals: jsonb("team_totals").$type<{
+      provider: string;
+      fetchedAt: number;
+      home: Record<string, string>;
+      away: Record<string, string>;
+    }>(),
     /** Every provider that has described this game, name → its event id
      *  (R-012). `(provider, providerEventId)` above stays the canonical
      *  identity; this is how a second provider's slate refreshes the same

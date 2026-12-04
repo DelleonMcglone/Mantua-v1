@@ -649,7 +649,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_live_game_state",
     description:
-      "Live state of an in-progress game from the canonical database: score, status, and — when play-by-play ingestion has reached the game — period, clock, and possession derived from the latest stored play. Fields the play log cannot support are null with a fieldsNotStored reason — never invented. Identify the game by team name or providerEventId. Read-only.",
+      "Live state of an in-progress game from the canonical database: score, status, and — when play-by-play ingestion has reached the game — period, clock, and possession derived from the latest stored play. Also `teamTotals`: each team's box score for the game so far (first downs, time of possession, yards, third downs, turnovers), null until ingested. Fields the play log cannot support are null with a fieldsNotStored reason — never invented. Identify the game by team name or providerEventId. Read-only.",
     input_schema: {
       type: "object",
       properties: {
@@ -743,7 +743,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_play_by_play",
     description:
-      "Play-by-play for a game from the ingested game_plays log: every play (period, clock, type, description, team, running score, and down, distance, field position and yards when the feed has them), plus `quarters` (score at the end of each quarter and the points scored in it) and `drives` (each possession: team, where and when it started, the play that ended it). Pass `period` to read one quarter from its first play to its last (use this for 'how did the first quarter go'); without it the latest plays come first. Ingestion covers live and just-finished games and runs every few minutes, so the newest plays can be a few minutes behind and a game with no stored plays returns a structured unavailable — relay that instead of inventing plays. Team totals such as first downs and time of possession are not stored. Read-only.",
+      "Play-by-play for a game from the ingested game_plays log: every play (period, clock, type, description, team, running score, and down, distance, field position and yards when the feed has them), plus `quarters` (score at the end of each quarter and the points scored in it) and `drives` (each possession: team, where and when it started, the play that ended it). Pass `period` to read one quarter from its first play to its last (use this for 'how did the first quarter go'); without it the latest plays come first. Ingestion covers live and just-finished games and runs every few minutes, so the newest plays can be a few minutes behind and a game with no stored plays returns a structured unavailable — relay that instead of inventing plays. `teamTotals` is each team's box score (first downs, time of possession, total, passing and rushing yards, third downs, turnovers, penalties): it covers the whole game up to its asOf time, never one quarter, so when asked about a single quarter after a later one has started say the totals include later play, and take quarter-specific numbers from the plays; null means none is stored yet. Read-only.",
     input_schema: {
       type: "object",
       properties: {

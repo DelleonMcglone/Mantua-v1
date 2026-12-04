@@ -143,6 +143,9 @@ export interface EventRow {
   venueName?: string | null;
   venueIndoor?: boolean | null;
   neutralSite?: boolean | null;
+  /** The feed's box score for both teams (migration 0060); null or absent
+   *  until a live tick has read the game. Read as unknown, never trusted. */
+  teamTotals?: unknown;
 }
 
 export interface MarketRow {
@@ -267,6 +270,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     seasonType: events.seasonType,
     venueName: events.venueName,
     venueIndoor: events.venueIndoor,
+    teamTotals: events.teamTotals,
     neutralSite: events.neutralSite,
   };
   const injuryCols = {
@@ -849,6 +853,66 @@ function publicGame(catalog: Catalog, e: EventRow): PublicGame {
   };
 }
 
+/** Box-score lines the agent is given, by the feed's stat name. */
+const TEAM_TOTAL_FIELDS: readonly (readonly [string, string])[] = [
+  ["firstDowns", "firstDowns"],
+  ["firstDownsPassing", "firstDownsPassing"],
+  ["firstDownsRushing", "firstDownsRushing"],
+  ["firstDownsPenalty", "firstDownsPenalty"],
+  ["possessionTime", "timeOfPossession"],
+  ["totalYards", "totalYards"],
+  ["totalOffensivePlays", "offensivePlays"],
+  ["yardsPerPlay", "yardsPerPlay"],
+  ["netPassingYards", "netPassingYards"],
+  ["completionAttempts", "completionsAttempts"],
+  ["rushingYards", "rushingYards"],
+  ["rushingAttempts", "rushingAttempts"],
+  ["thirdDownEff", "thirdDowns"],
+  ["fourthDownEff", "fourthDowns"],
+  ["redZoneAttempts", "redZone"],
+  ["sacksYardsLost", "sacksYardsLost"],
+  ["totalPenaltiesYards", "penaltiesYards"],
+  ["turnovers", "turnovers"],
+  ["totalDrives", "drives"],
+];
+
+/**
+ * Both teams' totals for the game so far, as the feed displays them
+ * ("7:01", "1-3"), or null when none is stored. They cover the whole game to
+ * the moment they were read, never one quarter.
+ * @param e the event row
+ */
+export function publicTeamTotals(e: EventRow): Record<string, unknown> | null {
+  const stored =
+    typeof e.teamTotals === "object" && e.teamTotals !== null
+      ? (e.teamTotals as Record<string, unknown>)
+      : null;
+  if (!stored) return null;
+  const side = (raw: unknown, team: string): Record<string, string> | null => {
+    if (typeof raw !== "object" || raw === null) return null;
+    const lines = raw as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [from, to] of TEAM_TOTAL_FIELDS) {
+      const value = lines[from];
+      if (typeof value === "string" && value.trim() !== "") out[to] = clean(value);
+    }
+    return Object.keys(out).length === 0 ? null : { team: clean(team), ...out };
+  };
+  const home = side(stored["home"], e.homeTeam);
+  const away = side(stored["away"], e.awayTeam);
+  if (!home && !away) return null;
+  const fetchedAt = stored["fetchedAt"];
+  return {
+    covers: "the whole game up to asOf, not a single quarter",
+    asOf:
+      typeof fetchedAt === "number" && Number.isFinite(fetchedAt)
+        ? new Date(fetchedAt).toISOString()
+        : null,
+    home,
+    away,
+  };
+}
+
 function sideOf(e: EventRow, team: TeamRow): "home" | "away" | null {
   if (e.homeTeamId === team.id || (e.homeTeamKey !== null && e.homeTeamKey === team.key))
     return "home";
@@ -1107,6 +1171,7 @@ export async function getLiveGameState(
     ...(latestPlay
       ? { liveStateSource: "derived from the latest ingested play (game_plays)" }
       : {}),
+    teamTotals: publicTeamTotals(event),
     ...(Object.keys(fieldsNotStored).length > 0 ? { fieldsNotStored } : {}),
   };
 }
@@ -1862,6 +1927,7 @@ export async function getPlayByPlay(
       count: shown.length,
       playsInPeriod: inPeriod.length,
       quarters,
+      teamTotals: publicTeamTotals(event),
       drives: driveSummaries(inPeriod),
       plays: shown.map(publicPlay),
     };
@@ -1875,6 +1941,7 @@ export async function getPlayByPlay(
     count: shown.length,
     playsStored: all.length,
     quarters,
+    teamTotals: publicTeamTotals(event),
     drives: driveSummaries(chronological),
     plays: shown.map(publicPlay),
   };
