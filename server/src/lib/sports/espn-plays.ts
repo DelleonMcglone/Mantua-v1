@@ -160,3 +160,45 @@ export function parseEspnPlays(payload: unknown, league: LeagueSlug): ProviderPl
   }
   return out;
 }
+
+/** Both teams' box-score lines: ESPN stat name → display value. */
+export interface EspnTeamTotals {
+  home: Record<string, string>;
+  away: Record<string, string>;
+}
+
+/** A box score has a few dozen short lines per team; anything past these
+ *  bounds is not a box score and is not stored. */
+const TOTALS_MAX_STATS = 60;
+const TOTALS_MAX_LENGTH = 32;
+
+/**
+ * The summary's team box score (`boxscore.teams[]`, each `{homeAway,
+ * statistics: [{name, displayValue}]}`): first downs, total yards, time of
+ * possession and the rest, as ESPN displays them. Game totals to date.
+ * @param payload the `/summary?event=` response
+ * @returns both sides' lines, or null when the payload has no line for
+ *   either team (before kickoff the block is absent or empty)
+ */
+export function parseEspnTeamTotals(payload: unknown): EspnTeamTotals | null {
+  const teams = asRecord(asRecord(payload)?.["boxscore"])?.["teams"];
+  if (!Array.isArray(teams)) return null;
+  const out: EspnTeamTotals = { home: {}, away: {} };
+  for (const teamRaw of teams) {
+    const team = asRecord(teamRaw);
+    const side = team?.["homeAway"];
+    if (side !== "home" && side !== "away") continue;
+    const statistics = team?.["statistics"];
+    if (!Array.isArray(statistics)) continue;
+    for (const statRaw of statistics.slice(0, TOTALS_MAX_STATS)) {
+      const stat = asRecord(statRaw);
+      const name = asText(stat?.["name"]);
+      const value = asText(stat?.["displayValue"]);
+      if (!name || !value) continue;
+      if (name.length > TOTALS_MAX_LENGTH || value.length > TOTALS_MAX_LENGTH) continue;
+      out[side][name] = value;
+    }
+  }
+  if (Object.keys(out.home).length === 0 && Object.keys(out.away).length === 0) return null;
+  return out;
+}

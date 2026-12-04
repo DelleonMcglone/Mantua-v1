@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseEspnPlays } from "./espn-plays.ts";
+import { parseEspnPlays, parseEspnTeamTotals } from "./espn-plays.ts";
 import { planGamePlayRows } from "./ingest.ts";
 import { ProviderShapeError } from "./provider.ts";
 
@@ -178,5 +178,68 @@ void describe("parseEspnPlays", () => {
     assert.deepEqual(parseEspnPlays(summary(undefined), "nfl"), []);
     assert.throws(() => parseEspnPlays({ events: [] }, "nfl"), ProviderShapeError);
     assert.throws(() => parseEspnPlays(null, "nfl"), ProviderShapeError);
+  });
+});
+
+void describe("parseEspnTeamTotals", () => {
+  const line = (name: string, displayValue: unknown) => ({ name, displayValue, label: name });
+
+  void it("reads both teams' lines by home and away, as displayed", () => {
+    const totals = parseEspnTeamTotals({
+      boxscore: {
+        teams: [
+          {
+            homeAway: "away",
+            team: { id: "12", abbreviation: "KC" },
+            statistics: [
+              line("firstDowns", "5"),
+              line("thirdDownEff", "1-3"),
+              line("possessionTime", " 7:01"),
+            ],
+          },
+          {
+            homeAway: "home",
+            team: { id: "14", abbreviation: "LAR" },
+            statistics: [line("firstDowns", "5"), line("possessionTime", " 7:59")],
+          },
+        ],
+      },
+    });
+    assert.deepEqual(totals, {
+      away: { firstDowns: "5", thirdDownEff: "1-3", possessionTime: "7:01" },
+      home: { firstDowns: "5", possessionTime: "7:59" },
+    });
+  });
+
+  void it("drops lines that are not short text and sides it cannot place", () => {
+    const totals = parseEspnTeamTotals({
+      boxscore: {
+        teams: [
+          {
+            homeAway: "home",
+            statistics: [
+              line("firstDowns", 5),
+              line("totalYards", ""),
+              line("x".repeat(40), "1"),
+              line("turnovers", "y".repeat(40)),
+              "not a line",
+              line("rushingYards", "29"),
+            ],
+          },
+          { homeAway: "neutral", statistics: [line("firstDowns", "9")] },
+        ],
+      },
+    });
+    assert.deepEqual(totals, { home: { rushingYards: "29" }, away: {} });
+  });
+
+  void it("is null before a game has a box score", () => {
+    assert.equal(parseEspnTeamTotals({ header: {} }), null);
+    assert.equal(parseEspnTeamTotals({ boxscore: { teams: [] } }), null);
+    assert.equal(
+      parseEspnTeamTotals({ boxscore: { teams: [{ homeAway: "home", statistics: [] }] } }),
+      null,
+    );
+    assert.equal(parseEspnTeamTotals(null), null);
   });
 });

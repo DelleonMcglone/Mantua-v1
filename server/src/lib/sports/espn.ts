@@ -27,7 +27,7 @@ import {
 import { LIVE_TTL_MS, PREGAME_TTL_MS, ResilientJson } from "./resilience.ts";
 import { impliedHomeWinProbabilityBps, rawMoneylines } from "./espn-odds.ts";
 import { parseInjuries, parseStandings } from "./espn-reference.ts";
-import { parseEspnPlays } from "./espn-plays.ts";
+import { type EspnTeamTotals, parseEspnPlays, parseEspnTeamTotals } from "./espn-plays.ts";
 import type {
   ProviderFeed,
   ProviderInjuryReport,
@@ -386,6 +386,27 @@ export class EspnProvider implements SportsDataProvider {
       provider: this.name,
       league,
       items: parseEspnPlays(res.value, league),
+      delayed: res.delayed,
+      fetchedAt: res.fetchedAt,
+    };
+  }
+
+  /**
+   * Both teams' box-score totals for one game, from the same summary
+   * `getPlayByPlay` reads: same cache entry, so a tick that asks for both
+   * makes one request. Null before the game has a box score.
+   */
+  async getTeamTotals(
+    league: LeagueSlug,
+    providerEventId: string,
+  ): Promise<{ totals: EspnTeamTotals | null; delayed: boolean; fetchedAt: number }> {
+    const res = await this.http.get<unknown>(
+      `espn:pbp:${league}:${providerEventId}`,
+      `/apis/site/v2/sports/${LEAGUE_PATH[league]}/summary?event=${encodeURIComponent(providerEventId)}`,
+      LIVE_TTL_MS,
+    );
+    return {
+      totals: parseEspnTeamTotals(res.value),
       delayed: res.delayed,
       fetchedAt: res.fetchedAt,
     };

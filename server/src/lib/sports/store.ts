@@ -580,7 +580,29 @@ export interface PlayByPlayRefreshResult {
   /** Games actually fetched (post-cap, post-failure). */
   gamesPolled: number;
   playsInserted: number;
+  /** Games whose team totals (box score) were replaced this tick; 0 when
+   *  the provider has no totals reader. */
+  teamTotalsWritten: number;
   delayed: boolean;
+}
+
+/** A provider that can also read a game's team totals (ESPN). Feature-tested
+ *  here rather than declared on `SportsDataProvider`: that interface is in
+ *  the frozen models' import closure. */
+interface TeamTotalsReader {
+  getTeamTotals(
+    league: LeagueSlug,
+    providerEventId: string,
+  ): Promise<{
+    totals: { home: Record<string, string>; away: Record<string, string> } | null;
+    delayed: boolean;
+    fetchedAt: number;
+  }>;
+}
+
+function teamTotalsReader(provider: SportsDataProvider): TeamTotalsReader | null {
+  const candidate = provider as Partial<TeamTotalsReader>;
+  return typeof candidate.getTeamTotals === "function" ? (candidate as TeamTotalsReader) : null;
 }
 
 /**
@@ -604,6 +626,9 @@ export interface PlayByPlayRefreshResult {
  * row another provider owns that carries this provider's id (R-012). The
  * live tick reads ESPN while the daily sync creates the rows from
  * Sportradar, so matching on the owner alone found no live game at all.
+ *
+ * A provider that also reads team totals (ESPN's box score: first downs,
+ * yards, time of possession) has them stored on the event in the same pass.
  *
  * Returns null when the provider offers no pbp capability.
  */
@@ -664,9 +689,11 @@ export async function refreshPlayByPlay(
     gamesConsidered: rows.length,
     gamesPolled: 0,
     playsInserted: 0,
+    teamTotalsWritten: 0,
     delayed: false,
   };
 
+  const totalsReader = teamTotalsReader(provider);
   for (const target of targets) {
     const eventId = idByProviderEventId.get(target.providerEventId);
     if (eventId === undefined) continue;
@@ -683,6 +710,25 @@ export async function refreshPlayByPlay(
         result.playsInserted += inserted.length;
       }
       result.gamesPolled += 1;
+      // The box score is a snapshot, replaced in place: a delayed (stale)
+      // one must not overwrite a fresher one, unlike the append-only plays.
+      if (totalsReader) {
+        const box = await totalsReader.getTeamTotals(league, target.providerEventId);
+        if (box.totals && !box.delayed) {
+          await db
+            .update(events)
+            .set({
+              teamTotals: {
+                provider: provider.name,
+                fetchedAt: box.fetchedAt,
+                home: box.totals.home,
+                away: box.totals.away,
+              },
+            })
+            .where(eq(events.id, eventId));
+          result.teamTotalsWritten += 1;
+        }
+      }
     } catch (err) {
       // One game's pbp failing must not stop the rotation or the tick.
       logger.warn(
