@@ -63,8 +63,12 @@ export interface PublicSlate {
 
 const MAX_STRING = 80;
 
-/** Strip control chars and angle brackets; collapse whitespace; cap length. */
-export function sanitizeProviderString(input: string): string {
+/**
+ * Strip control chars and angle brackets; collapse whitespace; cap length at
+ * `max`. For the one long field a provider sends, a play description; names
+ * and labels go through `sanitizeProviderString`.
+ */
+export function sanitizeProviderText(input: string, max: number): string {
   let out = "";
   for (const ch of input) {
     const code = ch.codePointAt(0) ?? 0;
@@ -77,7 +81,13 @@ export function sanitizeProviderString(input: string): string {
     if (ch === "<" || ch === ">") continue;
     out += ch;
   }
-  return out.replaceAll(/\s+/g, " ").trim().slice(0, MAX_STRING);
+  return out.replaceAll(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** `sanitizeProviderText` at the cap for names and labels. One argument on
+ *  purpose: callers pass it straight to `map`. */
+export function sanitizeProviderString(input: string): string {
+  return sanitizeProviderText(input, MAX_STRING);
 }
 
 /** Only https URLs pass; anything else (javascript:, data:, http:) drops. */

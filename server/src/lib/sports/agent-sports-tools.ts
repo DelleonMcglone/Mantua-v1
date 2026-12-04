@@ -37,7 +37,7 @@ import type { ModelRef } from "../lifecycle/types.ts";
 import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
 import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
-import { and, asc, desc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, or } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
   analyzeSide,
@@ -74,7 +74,7 @@ import {
   teams,
 } from "../../db/schema/index.ts";
 import { playerSeasonStats, teamSeasonStats, type StatMap } from "./history.ts";
-import { sanitizeProviderString } from "./public-slate.ts";
+import { sanitizeProviderString, sanitizeProviderText } from "./public-slate.ts";
 
 // ─── Row shapes (the columns this suite reads) ──────────────────────────────
 
@@ -230,7 +230,9 @@ export interface SportsToolsDb {
   listMarketPrices(marketId: string, limit: number): Promise<MarketPriceRow[]>;
   listMarketFillsSince(marketId: string, since: Date): Promise<MarketFillRow[]>;
   // ── task 041: the 038 tables, now ingested ──
-  /** Ingested plays for one game, newest first (desc sequence). */
+  /** Ingested plays for one game, newest first (desc sequence), from ONE
+   *  provider's log: two providers number the same plays differently, so
+   *  mixing them would list every play twice. */
   listPlaysForEvent(eventId: string, limit: number): Promise<GamePlayRow[]>;
   listTeamRecordsForTeam(teamId: string): Promise<TeamRecordRow[]>;
   listTeamRecordsForLeague(leagueId: string): Promise<TeamRecordRow[]>;
@@ -480,6 +482,17 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
         .orderBy(desc(marketFills.createdAt));
     },
     async listPlaysForEvent(eventId, limit) {
+      // The live tick (ESPN on a trial key) and the daily sync (Sportradar)
+      // can both log the same game; serve the fuller of the two logs.
+      const fullest = await db
+        .select({ provider: gamePlays.provider, plays: count() })
+        .from(gamePlays)
+        .where(eq(gamePlays.eventId, eventId))
+        .groupBy(gamePlays.provider)
+        .orderBy(desc(count()), asc(gamePlays.provider))
+        .limit(1);
+      const provider = fullest.at(0)?.provider;
+      if (provider === undefined) return [];
       return db
         .select({
           sequence: gamePlays.sequence,
@@ -494,7 +507,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
           detail: gamePlays.detail,
         })
         .from(gamePlays)
-        .where(eq(gamePlays.eventId, eventId))
+        .where(and(eq(gamePlays.eventId, eventId), eq(gamePlays.provider, provider)))
         .orderBy(desc(gamePlays.sequence))
         .limit(limit);
     },
@@ -1630,8 +1643,142 @@ const playByPlayInput = z
     league: leagueQuery,
     providerEventId: providerEventIdSchema.optional(),
     limit: z.number().int().min(1).max(100).optional(),
+    /** One quarter (5 and up are overtime). Plays then come oldest first. */
+    period: z.number().int().min(1).max(9).optional(),
   })
   .strict();
+
+/** No game has this many plays; one read covers the whole log. */
+const WHOLE_GAME_PLAYS = 600;
+
+/** Entries in a play log that are not football plays. */
+const NON_PLAY =
+  /^(official timeout|timeout|end period|end of half|end of game|two-minute warning|coin toss)$/i;
+
+/** A play description runs past the 80-character cap on names: an
+ *  interception or a penalty is told at the end of the sentence. */
+const PLAY_TEXT_MAX = 300;
+const cleanPlayText = (text: string): string => sanitizeProviderText(text, PLAY_TEXT_MAX);
+
+const PUNT = /punt/i;
+
+function detailOf(play: GamePlayRow): Record<string, unknown> {
+  return typeof play.detail === "object" && play.detail !== null
+    ? (play.detail as Record<string, unknown>)
+    : {};
+}
+
+function publicPlay(p: GamePlayRow): Record<string, unknown> {
+  const d = detailOf(p);
+  return {
+    sequence: p.sequence,
+    period: p.period,
+    clock: p.clock === null ? null : clean(p.clock),
+    playType: p.playType === null ? null : clean(p.playType),
+    description: p.description === null ? null : cleanPlayText(p.description),
+    team: p.teamKey === null ? null : clean(p.teamKey),
+    scoringPlay: p.scoringPlay,
+    homeScore: p.homeScore,
+    awayScore: p.awayScore,
+    // Present only when the feed that logged the play carries them.
+    ...(typeof d["down"] === "number" ? { down: d["down"] } : {}),
+    ...(typeof d["distance"] === "number" ? { distance: d["distance"] } : {}),
+    ...(typeof d["fieldPosition"] === "string" ? { fieldPosition: clean(d["fieldPosition"]) } : {}),
+    ...(typeof d["yards"] === "number" ? { yards: d["yards"] } : {}),
+    ...(d["penalty"] === true ? { penalty: true } : {}),
+    ...(d["turnover"] === true ? { turnover: true } : {}),
+  };
+}
+
+/**
+ * The score by quarter, from the running score on the stored plays. A
+ * quarter's points are its closing score less the previous quarter's; a
+ * quarter with no scored play on record reports null, never zero.
+ * @param chronological every stored play of the game, oldest first
+ * @param live whether the game is still being played
+ */
+export function quarterSummaries(
+  chronological: readonly GamePlayRow[],
+  live: boolean,
+): Record<string, unknown>[] {
+  const periods = [
+    ...new Set(chronological.flatMap((p) => (p.period === null ? [] : [p.period]))),
+  ].sort((a, b) => a - b);
+  const latest = periods.at(-1);
+  const out: Record<string, unknown>[] = [];
+  let before: { home: number; away: number } | null = { home: 0, away: 0 };
+  for (const period of periods) {
+    const plays = chronological.filter((p) => p.period === period);
+    const scored = plays.findLast((p) => p.homeScore !== null && p.awayScore !== null);
+    const end =
+      scored && scored.homeScore !== null && scored.awayScore !== null
+        ? { home: scored.homeScore, away: scored.awayScore }
+        : null;
+    out.push({
+      period,
+      plays: plays.filter((p) => !NON_PLAY.test(p.playType ?? "")).length,
+      scoreAtEnd: end,
+      pointsInPeriod:
+        end && before ? { home: end.home - before.home, away: end.away - before.away } : null,
+      inProgress: live && period === latest,
+    });
+    before = end;
+  }
+  return out;
+}
+
+/**
+ * Possessions, from the drive id the feed puts on each play (ESPN's). Each
+ * says who had the ball, where and when it started, and the play that ended
+ * it. Empty when the stored log carries no drive ids (Sportradar's rows).
+ * Yardage is on the plays; a drive total is not derived, because penalties
+ * and returns make the sum disagree with the official figure.
+ * @param chronological the plays to group, oldest first
+ */
+export function driveSummaries(chronological: readonly GamePlayRow[]): Record<string, unknown>[] {
+  const byDrive = new Map<string, GamePlayRow[]>();
+  for (const p of chronological) {
+    const id = detailOf(p)["driveId"];
+    if (typeof id !== "string") continue;
+    const list = byDrive.get(id);
+    if (list) list.push(p);
+    else byDrive.set(id, [p]);
+  }
+  const out: Record<string, unknown>[] = [];
+  for (const plays of byDrive.values()) {
+    const real = plays.filter((p) => !NON_PLAY.test(p.playType ?? ""));
+    const first = real.at(0);
+    const last = real.at(-1);
+    if (!first || !last) continue;
+    // The offense is whoever snaps on a down; a drive's opening kickoff
+    // belongs to the kicking team.
+    const scrimmage = real.find((p) => typeof detailOf(p)["down"] === "number");
+    const opener = scrimmage ?? first;
+    const position = detailOf(opener)["fieldPosition"];
+    out.push({
+      team: opener.teamKey === null ? null : clean(opener.teamKey),
+      startPeriod: first.period,
+      startClock: first.clock === null ? null : clean(first.clock),
+      startFieldPosition: typeof position === "string" ? clean(position) : null,
+      // Snaps from scrimmage, the way a drive chart counts them: no punts,
+      // no plays wiped out by a penalty.
+      plays: real.filter((p) => {
+        const d = detailOf(p);
+        return (
+          typeof d["down"] === "number" && d["penalty"] !== true && !PUNT.test(p.playType ?? "")
+        );
+      }).length,
+      lastPlay: {
+        period: last.period,
+        clock: last.clock === null ? null : clean(last.clock),
+        playType: last.playType === null ? null : clean(last.playType),
+        description: last.description === null ? null : cleanPlayText(last.description),
+      },
+      scored: real.some((p) => p.scoringPlay),
+    });
+  }
+  return out;
+}
 
 export async function getPlayByPlay(
   dbx: SportsToolsDb,
@@ -1682,9 +1829,8 @@ export async function getPlayByPlay(
   // Task 041: the plays come from the ingested `game_plays` log. Empty is a
   // structured unavailable — the pbp pass only covers live and just-finished
   // games, so a scheduled or long-past game honestly has no stored plays.
-  const limit = input.limit ?? 40;
-  const plays = await dbx.listPlaysForEvent(event.id, limit);
-  if (plays.length === 0) {
+  const all = await dbx.listPlaysForEvent(event.id, WHOLE_GAME_PLAYS);
+  if (all.length === 0) {
     return {
       status: "unavailable",
       reason: `${NOT_YET_INGESTED} — no plays stored for this game (play-by-play ingestion covers live and just-finished games)`,
@@ -1692,22 +1838,45 @@ export async function getPlayByPlay(
       game: publicGame(catalog, event),
     };
   }
+  const chronological = [...all].reverse();
+  const quarters = quarterSummaries(chronological, event.status === "in_progress");
+
+  // One quarter reads start to finish; the whole game reads latest first.
+  if (input.period !== undefined) {
+    const inPeriod = chronological.filter((p) => p.period === input.period);
+    if (inPeriod.length === 0) {
+      return {
+        status: "unavailable",
+        reason: `No plays stored for period ${String(input.period)} of this game — it has not been played yet, or its plays are not ingested.`,
+        plays: null,
+        game: publicGame(catalog, event),
+        quarters,
+      };
+    }
+    const shown = inPeriod.slice(0, input.limit ?? 100);
+    return {
+      status: "ok",
+      game: publicGame(catalog, event),
+      period: input.period,
+      order: "oldest first",
+      count: shown.length,
+      playsInPeriod: inPeriod.length,
+      quarters,
+      drives: driveSummaries(inPeriod),
+      plays: shown.map(publicPlay),
+    };
+  }
+
+  const shown = all.slice(0, input.limit ?? 40);
   return {
     status: "ok",
     game: publicGame(catalog, event),
     order: "newest first",
-    count: plays.length,
-    plays: plays.map((p) => ({
-      sequence: p.sequence,
-      period: p.period,
-      clock: p.clock === null ? null : clean(p.clock),
-      playType: p.playType === null ? null : clean(p.playType),
-      description: p.description === null ? null : clean(p.description),
-      team: p.teamKey === null ? null : clean(p.teamKey),
-      scoringPlay: p.scoringPlay,
-      homeScore: p.homeScore,
-      awayScore: p.awayScore,
-    })),
+    count: shown.length,
+    playsStored: all.length,
+    quarters,
+    drives: driveSummaries(chronological),
+    plays: shown.map(publicPlay),
   };
 }
 

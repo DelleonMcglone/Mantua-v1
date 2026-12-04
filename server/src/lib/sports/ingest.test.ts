@@ -345,8 +345,10 @@ void describe("feed freshness registry (S-003)", () => {
 
 import {
   PBP_FINAL_GRACE_SECONDS,
+  pbpGamesPerTick,
   planGamePlayRows,
   planTeamRecordRows,
+  providerEventIdFor,
   selectPbpTargets,
   type PbpCandidateRow,
 } from "./ingest.ts";
@@ -410,6 +412,28 @@ void describe("selectPbpTargets (041 quota rule)", () => {
       ["live-early", "live-late"],
     );
     assert.deepEqual(selectPbpTargets([candidate()], NOW, 0), []);
+  });
+});
+
+void describe("play-by-play targets across providers (R-012)", () => {
+  const row = { provider: "sportradar", providerEventId: "sr-1", providerIds: {} as unknown };
+
+  void it("uses the owner's id for the owner and the recorded id for anyone else", () => {
+    const seen = { ...row, providerIds: { sportradar: "sr-1", espn: "401873096" } };
+    assert.equal(providerEventIdFor(seen, "sportradar"), "sr-1");
+    assert.equal(providerEventIdFor(seen, "espn"), "401873096");
+  });
+
+  void it("is null for a provider that has never described the game", () => {
+    assert.equal(providerEventIdFor(row, "espn"), null);
+    assert.equal(providerEventIdFor({ ...row, providerIds: null }, "espn"), null);
+    assert.equal(providerEventIdFor({ ...row, providerIds: { espn: "" } }, "espn"), null);
+    assert.equal(providerEventIdFor({ ...row, providerIds: { espn: 7 } }, "espn"), null);
+  });
+
+  void it("keeps the metered provider at two games a tick and lets ESPN cover a slate", () => {
+    assert.equal(pbpGamesPerTick("sportradar"), 2);
+    assert.ok(pbpGamesPerTick("espn") >= 14);
   });
 });
 

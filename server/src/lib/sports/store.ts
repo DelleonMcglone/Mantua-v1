@@ -48,6 +48,8 @@ import {
   recordFeedPoll,
   selectPbpTargets,
   PBP_FINAL_GRACE_SECONDS,
+  pbpGamesPerTick,
+  providerEventIdFor,
   type CanonicalPlanResult,
   type InjuryTransitionPlan,
   type TeamRecordPlan,
@@ -598,13 +600,18 @@ export interface PlayByPlayRefreshResult {
  * would wrongly "heal" players. The flag is recorded per-feed for health
  * reporting.
  *
- * Returns null when the provider offers no pbp capability (ESPN).
+ * A game is fetched by the id THIS provider knows it by: its own row, or a
+ * row another provider owns that carries this provider's id (R-012). The
+ * live tick reads ESPN while the daily sync creates the rows from
+ * Sportradar, so matching on the owner alone found no live game at all.
+ *
+ * Returns null when the provider offers no pbp capability.
  */
 export async function refreshPlayByPlay(
   db: DB,
   provider: SportsDataProvider,
   league: LeagueSlug,
-  maxGames = 2,
+  maxGames: number = pbpGamesPerTick(provider.name),
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<PlayByPlayRefreshResult | null> {
   const getPlayByPlay = provider.getPlayByPlay?.bind(provider);
@@ -612,10 +619,12 @@ export async function refreshPlayByPlay(
 
   const leagueId = await ensureLeague(db, league);
   const graceStart = new Date((nowSeconds - PBP_FINAL_GRACE_SECONDS) * 1000);
-  const rows = await db
+  const stored = await db
     .select({
       id: events.id,
+      provider: events.provider,
       providerEventId: events.providerEventId,
+      providerIds: events.providerIds,
       status: events.status,
       startsAt: events.startsAt,
     })
@@ -623,13 +632,20 @@ export async function refreshPlayByPlay(
     .where(
       and(
         eq(events.leagueId, leagueId),
-        eq(events.provider, provider.name),
+        or(
+          eq(events.provider, provider.name),
+          sql`${events.providerIds} ->> ${provider.name} is not null`,
+        ),
         or(
           eq(events.status, "in_progress"),
           and(eq(events.status, "final"), sql`${events.startsAt} >= ${graceStart}`),
         ),
       ),
     );
+  const rows = stored.flatMap((r) => {
+    const providerEventId = providerEventIdFor(r, provider.name);
+    return providerEventId === null ? [] : [{ ...r, providerEventId }];
+  });
 
   const targets = selectPbpTargets(
     rows.map((r) => ({
