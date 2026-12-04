@@ -14,6 +14,8 @@ import {
   analyzeMarket,
   getGame,
   getHeadToHead,
+  getLiveGameState,
+  getPlayByPlay,
   getPlayerInjuryStatus,
   getRecentGames,
   getStandings,
@@ -39,6 +41,12 @@ const RUNNERS: Partial<Record<string, Run>> = {
   get_recent_games: (i) => getRecentGames(dbx, i),
   get_head_to_head: (i) => getHeadToHead(dbx, i),
   get_standings: (i) => getStandings(dbx, i),
+  // Owner report 2026-12-03: "analyze the first quarter" on Ask Mantua got
+  // the score and nothing else, because the analyst never had the two reads
+  // that hold a game in progress: its plays, drives, score by quarter and
+  // team totals.
+  get_live_game_state: (i) => getLiveGameState(dbx, i),
+  get_play_by_play: (i) => getPlayByPlay(dbx, i),
   // Task 079 (F-1) — the analyst's views are forecasts too, recorded under
   // their own source, one row per side per model version per hour.
   mantua_analyze_market: (i) =>
