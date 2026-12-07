@@ -1,4 +1,5 @@
 import { GameRow } from "./GameRow.tsx";
+import { useMantuaScores } from "./use-mantua-scores.ts";
 import type { Slate, SlateEvent } from "./use-slate.ts";
 
 interface Selection {
@@ -26,6 +27,7 @@ export function GamesList({
   onPick: (event: SlateEvent, outcomeIndex: 0 | 1) => void;
   onOpen: (event: SlateEvent) => void;
 }) {
+  const scores = useMantuaScores();
   const groups = new Map<string, SlateEvent[]>();
   for (const event of events) {
     const day = new Date(event.startsAt * 1000).toLocaleDateString(undefined, {
@@ -77,6 +79,7 @@ export function GamesList({
                 key={event.providerEventId}
                 event={event}
                 league={slate?.league ?? ""}
+                scoreHomeBps={scores.get(event.providerEventId)}
                 selected={selected?.event.providerEventId === event.providerEventId}
                 selectedOutcome={
                   selected?.event.providerEventId === event.providerEventId

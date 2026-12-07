@@ -108,6 +108,8 @@ export interface SlateResult {
     polymarketNote?: string | null;
     kalshiMatched?: number | null;
     kalshiNote?: string | null;
+    /** "edge" when Mantua's column is the score model's; absent on stored cards. */
+    gapName?: "edge" | "gap";
   };
   bottomLine: string;
   overview: SlateRow[];
@@ -204,6 +206,8 @@ export interface MatchupBrief {
     bookProbability: string;
     mantuaProbability: string;
     gapPoints: number | null;
+    /** "edge" when the probability is the Mantua score model's; absent on stored briefs. */
+    gapName?: "edge" | "gap";
     lineMovement: string;
     mantuaPool: "open" | "not open";
     venueGaps: { polymarket: number | null; kalshi: number | null };

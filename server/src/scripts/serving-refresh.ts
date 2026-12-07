@@ -1,13 +1,16 @@
 /**
  * Refreshes the stored current forecast of the slot's production model,
  * when that model is one the batch job computes (lifecycle/serving-forecast.ts:
- * today `v_adjustments`). Runs after the hourly recorder.
+ * today `v_adjustments`), or of the Mantua score model while the owner's
+ * switch is on (`MANTUA_SCORE=1`, lifecycle/score-model.ts). Runs after the
+ * hourly recorder.
  *
  *   npm run serving:refresh -w @mantua/server -- [data=<nflverse cache dir>] [season=<year>] [force=1]
  *   npm run serving:refresh -w @mantua/server -- dry=1 model=v_adjustments [data=…]     (preview, writes nothing)
  *
  * Does nothing, in seconds, unless the lifecycle log names a store-served
- * model as the slot's production model, an unplayed game kicks off within
+ * model as the slot's production model (or the score switch is on and the
+ * log has the score model in shadow or production), an unplayed game kicks off within
  * eight days and a stored forecast is missing or out of date
  * (`refreshReason`). The model is built by the same frozen code that
  * records its scored forecasts, and the write is refused when that code's
@@ -24,6 +27,7 @@ import { liveModelForecasts } from "../db/schema/live-calibration.ts";
 import type { LiveDecision } from "../lib/calibration/live.ts";
 import { errorText } from "../lib/error-text.ts";
 import { replay } from "../lib/lifecycle/events.ts";
+import { scoreModelOf } from "../lib/lifecycle/score-model.ts";
 import {
   modeAt,
   planServing,
@@ -69,20 +73,29 @@ async function main(): Promise<void> {
     throw new Error(
       "model= is only allowed with dry=1: only the slot's production model is written",
     );
-  const production = replay(await readEvents(db, SLOT)).slots.get(SLOT)?.production ?? null;
-  const name =
-    preview || (production && STORE_SERVED.has(production.model) ? production.model : "");
+  const log = replay(await readEvents(db, SLOT));
+  const production = log.slots.get(SLOT)?.production ?? null;
+  // The model this run writes for, with the version the log registers it
+  // under: the slot's production model when the job computes it, else the
+  // Mantua score model while the owner's switch is on.
+  const registered =
+    production && STORE_SERVED.has(production.model)
+      ? production
+      : process.env["MANTUA_SCORE"] === "1"
+        ? scoreModelOf(log)
+        : null;
+  const name = preview || (registered?.model ?? "");
   if (!name) {
     console.log(
-      `nothing to do: the slot's production model (${production?.model ?? "none"}) is not computed by this job`,
+      `nothing to do: the slot's production model (${production?.model ?? "none"}) is not computed by this job and the Mantua score is off or not registered`,
     );
     return;
   }
   if (!STORE_SERVED.has(name)) throw new Error(`${name} is not a store-served model`);
   const ref = { model: name, version: versionOf(name) };
-  if (!preview && production && production.version !== ref.version)
+  if (!preview && registered && registered.version !== ref.version)
     throw new Error(
-      `refusing to write: this code builds ${name}@${ref.version}, the registered production version is ${production.version}`,
+      `refusing to write: this code builds ${name}@${ref.version}, the registered version is ${registered.version}`,
     );
 
   const nowMs = Date.now();

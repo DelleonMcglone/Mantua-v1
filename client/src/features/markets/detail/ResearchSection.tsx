@@ -58,7 +58,13 @@ export function ResearchSection({ event }: { event: SlateEvent }) {
               {v.confidence} confidence
             </span>
           </div>
+          {v.edge && (
+            <p data-testid="research-edge" className="text-[13px] text-text">
+              Edge <span className="font-mono font-semibold">{v.edge}</span>
+            </p>
+          )}
           {v.versusMarket && <p className="text-[12px] text-text-dim">{v.versusMarket}</p>}
+          {v.edgeNote && <p className="text-[11px] text-text-mute">{v.edgeNote}</p>}
           <p data-testid="research-action" className="text-[12.5px] text-text">
             {v.action} <span className="text-text-dim">{v.rationale}</span>
           </p>

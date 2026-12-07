@@ -21,6 +21,11 @@ export interface ResearchView {
   confidence: "low" | "medium" | "high";
   /** "Model 6 pts above the 52¢ market price" or null when unpriced. */
   versusMarket: string | null;
+  /** Beta iteration 5 — "+3.3 pts" when the Mantua score is on and there is
+   *  a price to compare with; null otherwise. */
+  edge: string | null;
+  /** What the edge is, said under it; null when there is none. */
+  edgeNote: string | null;
   evidence: EvidenceLine[];
   risks: string[];
   action: string;
@@ -37,6 +42,11 @@ export function evidenceLine(e: EvidenceItem): EvidenceLine {
 }
 
 export function actionSentence(read: AnalysisRead): string {
+  // The score's edge is shown as a number; it is not a trade signal either way.
+  if (read.score?.status === "ok")
+    return read.score.edgePoints === null
+      ? "No market price yet to compare Mantua's score against."
+      : "The edge is Mantua's model against the price: a difference to weigh, not a trade signal.";
   switch (read.analysis.suggestedAction.kind) {
     case "consider_buy_yes":
       return `The model sees value in ${read.team} at this price.`;
@@ -53,21 +63,35 @@ export function researchView(read: AnalysisRead | null): ResearchView | null {
   if (!read || read.status !== "ok") return null;
   const a = read.analysis;
   const market = read.market?.impliedProbabilityBps ?? null;
-  const versusMarket =
-    a.discrepancyBps === null || market === null
+  const score = read.score?.status === "ok" ? read.score : null;
+  const pct = (bps: number): string => `${(bps / 100).toFixed(1)}%`;
+  const edge =
+    score === null || score.edgePoints === null
       ? null
-      : Math.abs(a.discrepancyBps) < 50
-        ? `Model in line with the ${String(Math.round(market / 100))}¢ market price`
-        : `Model ${pts(a.discrepancyBps)} ${a.discrepancyBps > 0 ? "above" : "below"} the ${String(Math.round(market / 100))}¢ market price`;
+      : `${score.edgePoints === 0 ? "" : score.edgePoints > 0 ? "+" : "−"}${Math.abs(score.edgePoints).toFixed(1)} pts`;
+  const versusMarket =
+    score !== null
+      ? score.marketBps === null
+        ? null
+        : `Mantua ${pct(score.probabilityBps)} against the market's ${pct(score.marketBps)}${
+            score.marketSource ? ` (${score.marketSource})` : ""
+          }`
+      : a.discrepancyBps === null || market === null
+        ? null
+        : Math.abs(a.discrepancyBps) < 50
+          ? `Model in line with the ${String(Math.round(market / 100))}¢ market price`
+          : `Model ${pts(a.discrepancyBps)} ${a.discrepancyBps > 0 ? "above" : "below"} the ${String(Math.round(market / 100))}¢ market price`;
   return {
     team: read.team,
     probability: `${String(Math.round(a.probabilityBps / 100))}%`,
     confidence: a.confidence,
     versusMarket,
+    edge,
+    edgeNote: score === null ? null : score.note,
     evidence: a.evidence.map(evidenceLine),
     risks: a.riskFactors,
     action: actionSentence(read),
-    rationale: a.suggestedAction.rationale,
+    rationale: score === null ? a.suggestedAction.rationale : "",
     disclaimers: a.disclaimers,
   };
 }

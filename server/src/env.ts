@@ -15,6 +15,14 @@ const schema = z.object({
    *  shadow mode once the candidate's inputs are ingested; it never changes
    *  the independent probability, pricing or trading. */
   TEAM_STRENGTH_MODEL_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Beta iteration 5 (owner, 2026-12-07) — the Mantua score. "1": NFL
+   *  analyses and GET /api/markets/scores show the quarterback-aware model's
+   *  stored forecast as Mantua's probability and its gap to the market price
+   *  as the edge (lib/lifecycle/score-model.ts). Unset/"0" = off: the
+   *  production slot's answer is shown, as before. Display only: it never
+   *  promotes a model, lifts the kill switch or approves a trading signal.
+   *  The hourly job needs the same switch as a repository variable. */
+  MANTUA_SCORE: z.union([z.literal("0"), z.literal("1")]).optional(),
   /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
    *  concept. "1": the live tick reads the venue's public game-winner quote
    *  at the 24 h and 1 h checkpoints into `venue_observations`, internal

@@ -34,6 +34,9 @@ export type DataQuality = "complete" | "partial" | "unverified";
 
 /** The slice of an analyzeMarket result the slate reads (home side). */
 export interface SlateAnalysis {
+  /** Beta iteration 5 — Mantua's probability is the score model's, so the
+   *  gap to the reference is the edge. Absent on older shapes. */
+  scored?: boolean;
   mantuaHomeBps: number;
   bookHomeBps: number | null;
   poolHomeBps: number | null;
@@ -136,6 +139,9 @@ export interface SlateIntelligence {
     /** Why a venue is missing when it was requested (fetch failed). */
     polymarketNote: string | null;
     kalshiNote: string | null;
+    /** Beta iteration 5 — "edge" when the pregame rows carry the Mantua
+     *  score model's probability (the gap column is then the edge). */
+    gapName: "edge" | "gap";
   };
   bottomLine: string;
   overview: SlateRow[];
@@ -222,6 +228,7 @@ export function slateAnalysisFrom(a: Record<string, unknown> | null): SlateAnaly
     | undefined;
   const injuries = [...(inputs?.team.injuries ?? []), ...(inputs?.opponent.injuries ?? [])];
   return {
+    scored: (a["score"] as { status?: string } | undefined)?.status === "ok",
     mantuaHomeBps: flip(analysis.probabilityBps) as number,
     bookHomeBps: flip(book?.impliedProbabilityBps ?? null),
     poolHomeBps: flip(market?.impliedProbabilityBps ?? null),
@@ -666,10 +673,13 @@ export function buildSlateIntelligence(
     "Which injuries could materially change these forecasts?",
     "Which matchups are worth testing with paper trading?",
   ];
+  const scored = pregame.some((r) => byId.get(r.providerEventId)?.analysis?.scored === true);
   const notes = [
     ...(polyRequested || kalshiRequested ? PREDICTION_MARKET_NOTES : []),
     "Sportsbook probabilities are vig-removed (proportional normalization) and are a reference, not an executable Mantua price.",
-    "Gap = Mantua − reference for the favourite, in percentage points. A gap is a research priority, not expected value.",
+    scored
+      ? "Edge = Mantua's model − reference for the favourite, in percentage points, calculated the same way for every game. It is a difference between a model and a price, not expected value."
+      : "Gap = Mantua − reference for the favourite, in percentage points. A gap is a research priority, not expected value.",
     "Research priority weighs the gap by the estimate's confidence and data completeness; live and completed games are listed apart and never ranked against pregame lines.",
     "Paper trading is a simulated workflow; a real trade needs an open Mantua market and your explicit confirmation.",
   ];
@@ -687,6 +697,7 @@ export function buildSlateIntelligence(
         postponed: postponed.length,
       },
       mantuaMarketsOpen: marketsOpen,
+      gapName: scored ? "edge" : "gap",
       kickoffFilter: kickoffFilterLabel(opts.kickoffAfter ?? null, opts.kickoffBefore ?? null),
       polymarketMatched: polyMatched,
       kalshiMatched,

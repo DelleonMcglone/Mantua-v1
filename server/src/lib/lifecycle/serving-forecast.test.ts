@@ -209,7 +209,7 @@ void describe("what a store-served model shows", () => {
     source: "model" as const,
     model: "v_adjustments",
     version: "task-004+0f45c5191a20",
-    statement: "Mantua's production model (v_adjustments) for NFL win probability.",
+    statement: "Mantua's model (v_adjustments) for NFL win probability.",
   };
 
   void it("its number, none of the estimator's arithmetic, and no suggestion to act", () => {

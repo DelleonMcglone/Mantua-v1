@@ -30,6 +30,7 @@
  */
 
 import type { GameWeather, WeatherGame } from "../weather/game-weather.ts";
+import { EDGE_NOTE, mantuaScore, scoreServing } from "../lifecycle/score-model.ts";
 import { serve } from "../lifecycle/serving.ts";
 import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.ts";
 import { currentForecast, STORE_SERVED, type ServingRow } from "../lifecycle/serving-forecast.ts";
@@ -216,6 +217,10 @@ export interface SportsToolsDb {
   calibrationStatus?(): Promise<CalibrationStatus | null>;
   /** Task 010 — what the NFL win-probability slot serves (production model or market consensus). Optional: fakes omit it and get the committed initial state. */
   productionSlot?(): Promise<Serving>;
+  /** Beta iteration 5 — the Mantua score model's registered version, or null
+   *  while the owner's switch is off (lifecycle/score-model.ts). Optional:
+   *  fakes omit it and the slot's own answer is shown. */
+  scoreModel?(): Promise<ModelRef | null>;
   listLeagues(): Promise<LeagueRow[]>;
   listTeams(): Promise<TeamRow[]>;
   listPlayers(): Promise<PlayerRow[]>;
@@ -318,6 +323,11 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     async productionSlot() {
       const { productionSlotReader } = await import("../lifecycle/slot-db.ts");
       return productionSlotReader(db)();
+    },
+    async scoreModel() {
+      if (env.MANTUA_SCORE !== "1") return null;
+      const { readScoreModel } = await import("../lifecycle/slot-db.ts");
+      return readScoreModel(db);
     },
     async calibrationStatus() {
       // Loaded late: agent-chat owns the model version and imports this module.
@@ -2447,12 +2457,16 @@ async function analyzeMarketInner(
   // Task 010 — the slot decides what is served: the deployed estimator while
   // it is the production model, otherwise the market consensus (kill switch,
   // demotion, no approved model). No shadow model's output reaches this path.
-  const slot =
-    leagueSlugOf(catalog, event.leagueId) === "nfl" &&
-    dbx.productionSlot &&
-    deps.evaluateEstimator !== true
-      ? await dbx.productionSlot()
-      : INITIAL_SERVING;
+  const nflServed =
+    leagueSlugOf(catalog, event.leagueId) === "nfl" && deps.evaluateEstimator !== true;
+  // Beta iteration 5 — with the owner's switch on, the analysis shows the
+  // Mantua score model whatever the slot serves (score-model.ts). The slot
+  // itself is untouched: this is what is displayed, not a promotion.
+  const scoreRef = nflServed && dbx.scoreModel ? await dbx.scoreModel().catch(() => null) : null;
+  const slot = scoreServing(
+    nflServed && dbx.productionSlot ? await dbx.productionSlot() : INITIAL_SERVING,
+    scoreRef,
+  );
   // A production model computed by the batch job is served from its stored
   // current forecast for this game; read only when the log names it.
   const stored =
@@ -2638,7 +2652,31 @@ async function analyzeMarketInner(
     marketId: marketIdForBrief,
     league: leagueSlug,
     consensus: production.source === "market consensus",
+    storeServed,
   });
+  // Beta iteration 5 — the single score: Mantua's probability, the market
+  // price for the same team (the pool price when a Mantua market has one,
+  // else the sportsbook line) and the difference, shown as the edge.
+  const scoreReference = price ? price.impliedProbabilityBps : bookBps;
+  const score =
+    scoreRef === null
+      ? null
+      : storeServed
+        ? {
+            status: "ok" as const,
+            model: production.model,
+            version: production.version,
+            team: team.name,
+            ...mantuaScore(analysis.probabilityBps, scoreReference),
+            marketSource:
+              scoreReference === null
+                ? null
+                : price
+                  ? "Mantua market price"
+                  : "sportsbook line, vig removed",
+            note: EDGE_NOTE,
+          }
+        : { status: "unavailable" as const, reason: production.statement };
   return {
     status: "ok",
     skill: "sports_intelligence",
@@ -2654,6 +2692,7 @@ async function analyzeMarketInner(
     opponent: opponent.name,
     timing,
     edge,
+    ...(score ? { score } : {}),
     brief,
     ...(weather ? { weather } : {}),
     // Task 081 §3 — the four named probabilities, labelled, home perspective.

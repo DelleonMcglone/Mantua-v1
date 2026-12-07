@@ -56,6 +56,9 @@ export interface MatchupBrief {
     bookProbability: string;
     mantuaProbability: string;
     gapPoints: number | null;
+    /** Beta iteration 5 — "edge" when the probability is the Mantua score
+     *  model's (the gap is then shown as the edge), else "gap". */
+    gapName: "edge" | "gap";
     lineMovement: string;
     mantuaPool: "open" | "not open";
     /** Task 113 — Mantua − venue for the same team, like with like: pregame
@@ -160,6 +163,10 @@ export interface BriefInput {
    *  `probabilityBps` is the market's, there is no Mantua model view, so no
    *  model gap, no calibration and no thesis to test. */
   consensus?: boolean;
+  /** `probabilityBps` is a stored model's forecast (the Mantua score model,
+   *  or a store-served production model), not the in-request estimator's:
+   *  the estimator's known biases and omissions do not describe it. */
+  storeServed?: boolean;
   league?: string;
   /** The weather read for this game; null or absent when it was not read. */
   weather?: { text: string; status: "forecast" | "indoors" | "not_available" } | null;
@@ -293,6 +300,7 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
         : `${pct(i.bookBps)} for ${i.team} (vig removed, proportional)`,
     mantuaProbability: `${pct(i.probabilityBps)} for ${i.team}${consensus ? " (the market consensus)" : ""}`,
     gapPoints,
+    gapName: i.storeServed === true && !consensus ? "edge" : "gap",
     lineMovement:
       line !== null
         ? `${line.text}${
@@ -417,7 +425,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const hypotheses: string[] = [];
   if (gapPoints !== null && Math.abs(gapPoints) >= 10) {
     hypotheses.push(
-      "The sportsbook prices quarterback quality, scheme and market flow that the estimator does not model; a large gap can be the model's omission rather than the market's error.",
+      i.storeServed === true
+        ? "Mantua's model sees results, home field and the starting quarterbacks. The sportsbook also prices other injuries, scheme, weather and market flow; a large edge can be the model's omission rather than the market's error."
+        : "The sportsbook prices quarterback quality, scheme and market flow that the estimator does not model; a large gap can be the model's omission rather than the market's error.",
     );
   }
   if (injuryDriven) {
@@ -428,11 +438,13 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const calibrated = i.calibration !== null && i.calibration.settled >= MIN_SETTLED_FOR_EDGE;
   const calibrationNote = consensus
     ? "Mantua shows the market consensus for NFL win probability. No Mantua model is active, so there is no forecast calibration to report."
-    : calibrated && i.calibration
-      ? `Model ${i.calibration.modelVersion}: ${String(i.calibration.settled)} settled views, Brier ${
-          i.calibration.agentBrier === null ? "—" : i.calibration.agentBrier.toFixed(3)
-        } vs reference ${i.calibration.referenceBrier === null ? "—" : i.calibration.referenceBrier.toFixed(3)}.`
-      : `Calibration evidence is thin (${String(i.calibration?.settled ?? 0)} settled views, ${String(MIN_SETTLED_FOR_EDGE)} needed); the public report has shown the model shading favourites down and underdogs up, so a gap against a heavy favourite deserves extra doubt.`;
+    : i.storeServed === true
+      ? "Mantua's model is scored against the sportsbook line on every game in the public calibration record. On past seasons it has not beaten the closing line, so read the edge as a difference to explain, not as value."
+      : calibrated && i.calibration
+        ? `Model ${i.calibration.modelVersion}: ${String(i.calibration.settled)} settled views, Brier ${
+            i.calibration.agentBrier === null ? "—" : i.calibration.agentBrier.toFixed(3)
+          } vs reference ${i.calibration.referenceBrier === null ? "—" : i.calibration.referenceBrier.toFixed(3)}.`
+        : `Calibration evidence is thin (${String(i.calibration?.settled ?? 0)} settled views, ${String(MIN_SETTLED_FOR_EDGE)} needed); the public report has shown the model shading favourites down and underdogs up, so a gap against a heavy favourite deserves extra doubt.`;
 
   // What would invalidate the read.
   const invalidators = [
@@ -448,7 +460,11 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     ...(poolStale ? ["The pool price is more than fifteen minutes old."] : []),
     ...(consensus
       ? []
-      : ["Known model bias: the calibration read (D-144) shows favourites shaded down."]),
+      : i.storeServed === true
+        ? [
+            "News Mantua's model does not carry (injuries beyond the quarterback, weather, rest): the price already reflects it.",
+          ]
+        : ["Known model bias: the calibration read (D-144) shows favourites shaded down."]),
     ...i.riskFactors.slice(0, 3),
   ];
 
@@ -500,7 +516,9 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   } else if (Math.abs(gapPoints) >= 20) {
     assessment = "Audit forecast";
     reason =
-      "A gap this wide against the market is most often a model input to audit, not an edge.";
+      i.storeServed === true
+        ? "An edge this wide against the market is most often a model input to audit, not a mispricing."
+        : "A gap this wide against the market is most often a model input to audit, not an edge.";
   } else if (Math.abs(gapPoints) >= 8 && i.confidence !== "low" && dataQuality === "complete") {
     assessment = "Paper trade";
     reason =
