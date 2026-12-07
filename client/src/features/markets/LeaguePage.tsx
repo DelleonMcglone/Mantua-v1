@@ -32,6 +32,8 @@ interface Props {
   onViewPositions: () => void;
   /** Phase 11 — the historical market browser for this league. */
   onBrowseHistory: () => void;
+  /** Beta iteration 1 — the same game on Mantua, Polymarket and Kalshi; no query opens the empty search. */
+  onCompare: (query?: string) => void;
   /** The game in view, for the dock's contextual quick actions (T-016). */
   onFocusGame?: ((game: { away: string; home: string } | null) => void) | undefined;
   /** Deep-links: preselect this game / this team's side, open the ticket
@@ -62,6 +64,7 @@ export function LeaguePage({
   initialDirection,
   initialAmount,
   onBrowseHistory,
+  onCompare,
 }: Props) {
   const active = getSport(sport);
   const inSheet = useTicketInSheet();
@@ -144,6 +147,9 @@ export function LeaguePage({
         week={week}
         onBack={onBack}
         onSelectSport={onSelectSport}
+        onCompare={() => {
+          onCompare();
+        }}
         order={order}
         onToggleOrder={() => {
           const next: GameOrder = order === "earliest" ? "latest" : "earliest";
@@ -174,6 +180,7 @@ export function LeaguePage({
               }}
               onAgent={onAgent}
               onBrowseHistory={onBrowseHistory}
+              onCompare={onCompare}
             />
           )}
           {!detailEvent && (

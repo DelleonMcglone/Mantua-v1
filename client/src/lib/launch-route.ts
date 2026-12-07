@@ -21,9 +21,11 @@ export type LaunchTarget =
   | { kind: "profile" }
   | { kind: "agent" }
   | { kind: "discover" }
+  /** The market aggregator, optionally with a search to run. */
+  | { kind: "compare"; query?: string }
   | { kind: "home" };
 
-const LAUNCH_KEYS = ["open", "league", "event", "side", "source"] as const;
+const LAUNCH_KEYS = ["open", "league", "event", "side", "source", "q"] as const;
 
 export function parseLaunchParams(search: string): LaunchTarget | null {
   const params = new URLSearchParams(search);
@@ -40,6 +42,10 @@ export function parseLaunchParams(search: string): LaunchTarget | null {
         ...(eventId && /^[\w:-]{1,64}$/.test(eventId) ? { eventId } : {}),
         ...(side === "0" || side === "1" ? { side: side === "0" ? 0 : 1 } : {}),
       };
+    }
+    case "compare": {
+      const query = params.get("q")?.trim().slice(0, 80);
+      return { kind: "compare", ...(query ? { query } : {}) };
     }
     case "profile":
     case "agent":

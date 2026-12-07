@@ -73,6 +73,14 @@ void describe("fee schedule versions and as_of lookup", () => {
     assert.equal(paramsFor(v, null).ok, false);
   });
   void it("a venue without a schedule file has no versions", () => {
-    assert.deepEqual(fileVersions("kalshi"), []);
+    assert.deepEqual(fileVersions("no-such-venue"), []);
+  });
+  void it("Kalshi's stored schedule reads like Polymarket's (taker 7%, maker 1.75%)", () => {
+    const v = scheduleAt(fileVersions("kalshi"), Date.parse("2026-12-07T00:00:00Z"));
+    assert.ok(v);
+    const fp = paramsFor(v, "quadratic_with_maker_fees");
+    assert.equal(fp.ok, true);
+    assert.equal(fp.params.takerRate, 0.07);
+    assert.equal(fp.params.makerRate, 0.0175);
   });
 });

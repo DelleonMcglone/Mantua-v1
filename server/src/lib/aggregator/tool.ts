@@ -1,0 +1,61 @@
+/**
+ * Market aggregator — `mantua_compare_platforms`, the chat form of the
+ * comparison page: "where can I trade Bears–Jaguars" returns the same rows
+ * the page shows (Mantua, Polymarket, Kalshi: price, fees, cost for a
+ * stake, spread, liquidity), and on request a summary of each platform's
+ * price history with the path of the CSV.
+ */
+import {
+  aggregateHistory,
+  aggregateMarkets,
+  clampStake,
+  type AggregatorDeps,
+} from "./aggregate.ts";
+import { seriesSummary } from "./series.ts";
+
+export interface ComparePlatformsInput {
+  query?: unknown;
+  stakeUsd?: unknown;
+  includeHistory?: unknown;
+}
+
+export const COMPARE_PLATFORMS_TOOL_NAME = "mantua_compare_platforms";
+
+export async function comparePlatforms(
+  deps: AggregatorDeps,
+  input: ComparePlatformsInput,
+  now: Date = new Date(),
+): Promise<Record<string, unknown>> {
+  const query = typeof input.query === "string" ? input.query.trim().slice(0, 80) : "";
+  if (query.length < 2) {
+    return { status: "bad_input", note: "Pass `query`: a team, a matchup or a game." };
+  }
+  const result = await aggregateMarkets(deps, { query, stakeUsd: clampStake(input.stakeUsd) }, now);
+  if (result.status !== "ok") return { ...result };
+  const comparePath = `/?open=compare&q=${encodeURIComponent(query)}`;
+  const first = result.results.at(0);
+  let history: Record<string, unknown> | undefined;
+  if (input.includeHistory === true && first) {
+    const h = await aggregateHistory(
+      deps,
+      { providerEventId: first.providerEventId, side: first.side },
+      now,
+    );
+    history =
+      h.status === "ok"
+        ? {
+            game: h.matchup,
+            team: h.team,
+            series: h.series.map(seriesSummary),
+            csvPath: `${first.historyPath}&format=csv`,
+            notes: h.notes,
+          }
+        : { status: h.status, note: h.note };
+  }
+  return {
+    ...result,
+    comparePath,
+    ...(history ? { history } : {}),
+    next: "Answer with one row per platform for the SAME team, in this order: Mantua, Polymarket, Kalshi. For each: price, the fee rule in a few words, the all-in cost for the stake (cost.totalUsd and cost.effectivePrice) and the spread and liquidity where returned. A platform with status no_market is 'no market found'; unavailable, or any null field, is 'unavailable': never fill one in. If a fee carries a caveat, say it in one clause. These are places to trade and what each costs, not a recommendation and not an edge; Mantua places no orders on other platforms. Point to the comparison page (comparePath) for the side-by-side table, the chart and the CSV.",
+  };
+}

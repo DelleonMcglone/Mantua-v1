@@ -125,6 +125,8 @@ import {
   type SimulationDeps,
   type TradeSimulation,
 } from "./agent/trade-simulation.ts";
+import { productionAggregatorDeps } from "./aggregator/production.ts";
+import { comparePlatforms } from "./aggregator/tool.ts";
 import { quoteMarketTrade } from "./sports/market-trade-build.ts";
 import { getDailyCap, getDailySpend } from "./spending-cap.ts";
 import { sharedKvClient } from "./shared-cache.ts";
@@ -883,6 +885,30 @@ const RAW_TOOLS: Anthropic.Tool[] = [
         team: { type: "string", description: "Either team's name or nickname." },
       },
       required: ["team"],
+    },
+  },
+  {
+    name: "mantua_compare_platforms",
+    description:
+      "Where a game can be traded and what each place costs. One search (a team, a matchup such as 'Bears Jaguars', or two abbreviations) returns the SAME team's market on Mantua, Polymarket and Kalshi, each with its current price, bid and ask spread where the platform has a book, the fee rule that applies there (from the stored, sourced fee schedules), the all-in cost of a stake (default $100), liquidity or volume, last update and a link. A platform with no market says 'no market found'; one that could not be read says 'unavailable'. With includeHistory, also a summary of each platform's price history for that team and the path of a CSV to backtest on. Use for 'where can I trade …', 'compare … across platforms', 'what are the fees on Kalshi vs Polymarket for …'. Read-only: Mantua places no orders on other platforms, and a price elsewhere is a reference, not an edge.",
+    input_schema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "A team, matchup or game. The team named first is the side every row is priced for.",
+        },
+        stakeUsd: {
+          type: "number",
+          description: "Stake to cost out on each platform (default 100).",
+        },
+        includeHistory: {
+          type: "boolean",
+          description: "Add each platform's price-history summary and the CSV path.",
+        },
+      },
+      required: ["query"],
     },
   },
   {
@@ -1768,6 +1794,8 @@ async function executeTool(
       );
     case "mantua_prediction_market_prices":
       return await predictionMarketPrices(sportsToolsDb, input, new Date());
+    case "mantua_compare_platforms":
+      return await comparePlatforms(productionAggregatorDeps(), input, new Date());
     case "mantua_social_posts":
       return await socialPostsTool(
         (team) => getGame(sportsToolsDb, { team }, new Date()),

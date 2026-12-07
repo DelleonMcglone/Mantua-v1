@@ -1,0 +1,75 @@
+{
+  "venue": "kalshi",
+  "currency": "USD",
+  "note": "Kalshi exchange, read-only comparison (the market aggregator). The fee type and multiplier of the NFL game series were read directly from Kalshi's public API. The rates in the fee table come from Kalshi's fee schedule PDF, which refused direct automated reads on 2026-12-07 (HTTP 429); its formulas were read through a web search extract of that PDF and are marked as such below. Open the PDF and confirm the two rates before relying on this beyond a comparison. Rounding here is UP, which differs from Polymarket: the aggregator's fee code applies the `rounding` field; Task 016's `fillFee` does not, so do not pass this schedule to `estimate_costs` without teaching it that field.",
+  "versions": [
+    {
+      "version": 1,
+      "validFrom": "2026-01-01T08:00:00Z",
+      "retrievedAt": "2026-12-07T20:30:00Z",
+      "verification": "partial: fee type and multiplier read directly from the API; the 0.07 and 0.0175 rates read from a search extract of the official PDF, not from the PDF itself",
+      "summary": "NFL game series KXNFLGAME: fee type quadratic_with_maker_fees, multiplier 1. Taker fee = 0.07 x contracts x price x (1 - price), rounded up to the next cent. Maker fee on resting orders = 0.0175 x contracts x price x (1 - price), rounded up.",
+      "sources": [
+        {
+          "url": "https://api.elections.kalshi.com/trade-api/v2/series/KXNFLGAME",
+          "says": "Read 2026-12-07: fee_type quadratic_with_maker_fees, fee_multiplier 1."
+        },
+        {
+          "url": "https://api.elections.kalshi.com/trade-api/v2/series/fee_changes?series_ticker=KXNFLGAME&show_historical=true",
+          "says": "Read 2026-12-07: one fee change for KXNFLGAME, fee_type quadratic_with_maker_fees, fee_multiplier 1, scheduled_ts 2026-01-01T08:00:00Z. This is the validFrom used here."
+        },
+        {
+          "url": "https://docs.kalshi.com/api-reference/market/get-series",
+          "says": "fee_type quadratic is described by the General Trading Fees Table of the fee schedule PDF; quadratic_with_maker_fees is the same with maker fees described in the Maker Fees section; fee_multiplier is a floating point multiplier applied to the fee calculations."
+        },
+        {
+          "url": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+          "says": "Via a web search extract on 2026-12-07 (the PDF itself returned HTTP 429 to direct reads): general trading fees = round up(0.07 x C x P x (1-P)); maker fees = round up(0.0175 x C x P x (1-P)); C contracts, P price in dollars. Which markets carry maker fees is listed at https://kalshi.com/fee-schedule."
+        },
+        {
+          "url": "https://docs.kalshi.com/getting_started/fee_rounding",
+          "says": "Trade fee is the fee from the fee model rounded up; a fee accumulator applies across all fills of an order so the total converges to what a single equivalent fill would cost; balances of non-direct members are aligned to $0.01."
+        },
+        {
+          "url": "https://help.kalshi.com/trading/fees",
+          "says": "Dated April 19, 2026: Kalshi charges a transaction fee on the expected earnings on the contract; maker fees are charged on resting orders only when a trade executes; cancelling a resting order costs nothing; the math is in the fee schedule PDF."
+        }
+      ],
+      "feeTypes": {
+        "quadratic_with_maker_fees": {
+          "formula": "shares_x_rate_x_p_x_1_minus_p",
+          "takerRate": 0.07,
+          "exponent": 1,
+          "takerOnly": false,
+          "makerRate": 0.0175,
+          "roundDecimals": 2,
+          "minFeeUsd": 0,
+          "rounding": "up"
+        }
+      },
+      "other": [
+        {
+          "name": "settlement fee",
+          "scope": "per_trade",
+          "usd": null,
+          "basis": "not_read",
+          "source": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+          "note": "Not read: the fee schedule PDF could not be opened on 2026-12-07 and the help page does not say."
+        },
+        {
+          "name": "deposit and withdrawal",
+          "scope": "per_account",
+          "usd": null,
+          "basis": "not_read",
+          "source": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+          "note": "Not read: amounts by funding method are in the fee schedule PDF, which could not be opened on 2026-12-07."
+        }
+      ],
+      "assumptions": [
+        "The fee is rounded up to the next cent once per order (Kalshi's rounding page: the accumulator makes the total equal one equivalent fill).",
+        "Fees on sells use the same formula as buys: the pages read give one formula and do not distinguish sides.",
+        "The series multiplier (1) scales the table rate; an event-level fee override, if Kalshi sets one for a game, is not read here."
+      ]
+    }
+  ]
+}

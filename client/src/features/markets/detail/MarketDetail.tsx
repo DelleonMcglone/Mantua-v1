@@ -23,6 +23,8 @@ interface Props {
   onAgent: (message: string) => void;
   /** Phase 11 — the full historical browser, from the Past markets section. */
   onBrowseHistory: () => void;
+  /** Beta iteration 1 — this game on Mantua, Polymarket and Kalshi. */
+  onCompare: (query: string) => void;
 }
 
 /**
@@ -31,7 +33,15 @@ interface Props {
  * and execution, research, past markets — each section closed until
  * opened (D-004), and the "More" tabs below. Nothing here leaves the page.
  */
-export function MarketDetail({ event, slate, league, onBack, onAgent, onBrowseHistory }: Props) {
+export function MarketDetail({
+  event,
+  slate,
+  league,
+  onBack,
+  onAgent,
+  onBrowseHistory,
+  onCompare,
+}: Props) {
   const { user } = usePrivy();
   const [detail, setDetail] = useState<DetailResponse | null>(null);
   const [failed, setFailed] = useState(false);
@@ -69,6 +79,22 @@ export function MarketDetail({ event, slate, league, onBack, onAgent, onBrowseHi
       </div>
 
       <MarketSummary event={event} slate={slate} detail={detail} />
+      <button
+        type="button"
+        data-testid="market-compare"
+        onClick={() => {
+          // The team named first is the side the comparison prices: the favourite.
+          const homeFirst = (event.homeWinProbabilityBps ?? 5000) >= 5000;
+          onCompare(
+            homeFirst
+              ? `${event.home.name} ${event.away.name}`
+              : `${event.away.name} ${event.home.name}`,
+          );
+        }}
+        className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline cursor-pointer"
+      >
+        Compare this game on Polymarket and Kalshi →
+      </button>
       <div className="mt-4">
         <LiveGamePanel league={league} event={event} game={depth.read?.game ?? null} />
       </div>

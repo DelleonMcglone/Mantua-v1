@@ -41,6 +41,10 @@ const MANTUA_SOURCES: Record<string, string> = {
 /** Task 111 — free external reads, labelled by their provider. */
 const EXTERNAL_SOURCES: Record<string, SourcePill> = {
   mantua_prediction_market_prices: { provider: "Polymarket · Kalshi", category: "prices" },
+  mantua_compare_platforms: {
+    provider: "Mantua · Polymarket · Kalshi",
+    category: "prices and fees",
+  },
   mantua_social_posts: { provider: "X · Reddit", category: "posts" },
 };
 
