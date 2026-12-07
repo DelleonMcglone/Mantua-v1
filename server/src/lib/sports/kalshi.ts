@@ -173,13 +173,23 @@ export function buildKalshiGames(markets: readonly Json[]): VenueGame[] {
       awayBps: away.bps,
       homeBidBps: home.bidBps,
       homeAskBps: home.askBps,
+      // Kalshi lists one market per team, each with its own book: the away
+      // side is priced and quoted from its own market, never as 1 − home
+      // (the two differ by the spread, and a tie pays neither).
+      awayBidBps: away.bidBps,
+      awayAskBps: away.askBps,
+      bookSide: "both",
       liquidityUsd: null,
       volumeUsd: Math.round(((home.volume ?? 0) + (away.volume ?? 0)) * 100) / 100 || null,
+      // `updated_time` is when Kalshi last changed the market's record, not
+      // when its price was read: callers must not show it as a price's age.
       updatedAt:
         [home.updatedAt, away.updatedAt]
           .filter((x): x is string => x !== null)
           .sort()
           .at(-1) ?? null,
+      // Kalshi publishes no in-play flag; `venueIsLive` decides from the
+      // game's phase on Mantua's schedule.
       live: false,
       acceptingOrders: true,
       spread,

@@ -23,11 +23,11 @@ import {
   type AggregatorDeps,
 } from "../lib/aggregator/aggregate.ts";
 import { productionAggregatorDeps } from "../lib/aggregator/production.ts";
-import { normaliseQuery } from "../lib/aggregator/search.ts";
 import { seriesToCsv } from "../lib/aggregator/series.ts";
-import type { AggregateResult, HistoryResult } from "../lib/aggregator/types.ts";
+import type { HistoryResult } from "../lib/aggregator/types.ts";
 import { logger } from "../lib/logger.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
+import { aggregateRateLimiter } from "../middleware/rate-limit.ts";
 
 const side = z.enum(["home", "away"]).optional();
 const league = z.enum(AGGREGATOR_LEAGUES).default("nfl");
@@ -46,7 +46,6 @@ const historySchema = z.object({
   format: z.enum(["json", "csv"]).default("json"),
 });
 
-const SEARCH_TTL_MS = 30_000;
 const HISTORY_TTL_MS = 5 * 60_000;
 
 export function createMarketAggregateRouter(
@@ -59,6 +58,12 @@ export function createMarketAggregateRouter(
     useCache ? sharedCache.getOrCompute(key, ttl, compute) : compute();
   const router = Router();
 
+  // The search is not cached here by its text: any spelling would be a new
+  // key. `aggregateMarkets` caches what a caller cannot multiply (the
+  // schedule, a game and side, Mantua's quote per whole-dollar stake)
+  // through `deps.memo`, and the limiter bounds what is left.
+  router.use(["/api/markets/aggregate", "/api/markets/aggregate/history"], aggregateRateLimiter);
+
   router.get("/api/markets/aggregate", async (req: Request, res: Response) => {
     const parsed = searchSchema.safeParse(req.query);
     if (!parsed.success) {
@@ -67,15 +72,12 @@ export function createMarketAggregateRouter(
     }
     const { q, stake, side: s, league: l } = parsed.data;
     try {
-      const key = `aggregate:${l}:${normaliseQuery(q)}:${String(stake)}:${s ?? "auto"}:${q}`;
-      const body = await cache<AggregateResult>(key, SEARCH_TTL_MS, () =>
-        aggregateMarkets(deps(), {
-          query: q,
-          stakeUsd: stake,
-          league: l,
-          ...(s ? { side: s } : {}),
-        }),
-      );
+      const body = await aggregateMarkets(deps(), {
+        query: q,
+        stakeUsd: stake,
+        league: l,
+        ...(s ? { side: s } : {}),
+      });
       res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
       res.json(body);
     } catch (err) {

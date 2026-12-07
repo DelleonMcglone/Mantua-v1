@@ -45,10 +45,23 @@ export interface VenueGame {
   awayBps: number;
   homeBidBps: number | null;
   homeAskBps: number | null;
+  /** The away side's bid and ask where the reader has them. Absent: the
+   *  away book is the home book turned around (1 − price). */
+  awayBidBps?: number | null;
+  awayAskBps?: number | null;
+  /** Which side's book the venue quoted itself. Kalshi lists a market per
+   *  team (`both`); Polymarket quotes one book, on the away outcome, and
+   *  the home figures above are that book turned around (`away`). Absent
+   *  means `home`. */
+  bookSide?: "home" | "away" | "both";
   liquidityUsd: number | null;
   volumeUsd: number | null;
+  /** The venue's own "last updated" stamp. On Kalshi this is when the
+   *  market's RECORD last changed, not when its price was read: never show
+   *  it as the age of a price. `VenueSet.readAtMs` is when prices were read. */
   updatedAt: string | null;
-  /** The venue says the game is in play (Polymarket only; Kalshi never). */
+  /** The venue says the game is in play (Polymarket only; Kalshi publishes
+   *  no flag: use `venueIsLive` with the game's phase). */
   live: boolean;
   acceptingOrders: boolean;
   spread: VenueSpread | null;
@@ -167,6 +180,8 @@ export interface VenueSet {
   polymarket: VenueGame[] | null;
   kalshi: VenueGame[] | null;
   notes: Partial<Record<Venue, string>>;
+  /** When this read of the venues began, unix ms: the age of every price in it. */
+  readAtMs?: number;
 }
 
 export interface VenueMatches {
@@ -198,6 +213,7 @@ export async function readVenues(
   league = "nfl",
 ): Promise<VenueSet> {
   const set: VenueSet = { polymarket: null, kalshi: null, notes: {} };
+  set.readAtMs = Date.now();
   await Promise.all(
     venues.map(async (v) => {
       const f = fetchers[v];

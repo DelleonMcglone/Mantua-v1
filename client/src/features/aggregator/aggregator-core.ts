@@ -13,6 +13,10 @@ export interface FeeSummary {
   rule: string;
   sources: string[];
   scheduleVersion: number | null;
+  /** False: the rates in `rule` were not read first-hand from the platform's fee document. */
+  ratesConfirmed: boolean;
+  /** The document the rates came from, when the schedule names one. */
+  rateSource: string | null;
   caveat: string | null;
 }
 
@@ -51,7 +55,11 @@ export interface PlatformMarketOk {
   spreadBps: number | null;
   liquidityUsd: number | null;
   volume: PlatformVolume | null;
-  updatedAt: string | null;
+  /** What `url` opens: this market, or the platform's list of games. */
+  urlKind: "market" | "listing";
+  /** When the price was read from the platform or captured from Mantua's pool. */
+  priceAsOf: string | null;
+  priceAsOfBasis: "read" | "capture";
   live: boolean;
   fee: FeeSummary;
   cost: StakeCost;
@@ -183,6 +191,50 @@ export function costLabel(
     total: usd(c.totalUsd),
     perContract: priceCents(c.effectivePrice),
   };
+}
+
+/**
+ * The line under a platform's name: when its price was read (Polymarket,
+ * Kalshi) or captured (Mantua's pool). Never a platform's own "record
+ * updated" stamp, which on Kalshi can be days older than a live price.
+ */
+export function priceTimeLabel(
+  p: Pick<PlatformMarketOk, "priceAsOf" | "priceAsOfBasis">,
+  nowMs: number,
+): string {
+  const what = p.priceAsOfBasis === "capture" ? "price captured" : "price read";
+  return p.priceAsOf === null
+    ? `${what}: time ${UNAVAILABLE}`
+    : `${what} ${ago(p.priceAsOf, nowMs)}`;
+}
+
+/**
+ * The documents to link under a fee. When the schedule names the document
+ * its rates came from, that one, shown with its path (a bare host would
+ * hide which document); otherwise the first two web sources by host.
+ */
+export function feeSourceLinks(fee: FeeSummary): { href: string; text: string }[] {
+  const label = (s: string, withPath: boolean): string => {
+    try {
+      const u = new URL(s);
+      const host = u.hostname.replace(/^www\./, "");
+      return withPath ? `${host}${u.pathname.replace(/\/$/, "")}` : host;
+    } catch {
+      return s;
+    }
+  };
+  if (fee.rateSource?.startsWith("https://")) {
+    return [{ href: fee.rateSource, text: label(fee.rateSource, true) }];
+  }
+  return fee.sources
+    .filter((s) => s.startsWith("https://"))
+    .slice(0, 2)
+    .map((s) => ({ href: s, text: label(s, false) }));
+}
+
+/** The link to a platform's market, named for what it opens. */
+export function marketLinkLabel(p: Pick<PlatformMarketOk, "label" | "urlKind">): string {
+  return p.urlKind === "listing" ? `${p.label}'s NFL games` : `Open on ${p.label}`;
 }
 
 /** "2 min ago", "3 h ago", "5 d ago"; null in → "unavailable". */

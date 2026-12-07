@@ -14,6 +14,7 @@ import { comparePlatforms } from "./tool.ts";
 import type { PlatformMarket } from "./types.ts";
 
 const NOW = new Date("2026-12-07T18:00:00Z");
+const READ_AT = Date.parse("2026-12-07T17:59:30Z");
 
 const EVENT: EventRow = {
   id: "ev-1",
@@ -80,6 +81,10 @@ const POLY: VenueGame = {
   awayBps: 3950,
   homeBidBps: 6000,
   homeAskBps: 6100,
+  // Polymarket quotes its one book on the away outcome.
+  awayBidBps: 3900,
+  awayAskBps: 4000,
+  bookSide: "away",
   liquidityUsd: 45_000,
   volumeUsd: 120_000,
   updatedAt: "2026-12-07T17:59:00Z",
@@ -102,9 +107,14 @@ const KALSHI: VenueGame = {
   awayBps: 3850,
   homeBidBps: 6100,
   homeAskBps: 6200,
+  // Kalshi's away market has its own book; it is not 1 − the home book.
+  awayBidBps: 3700,
+  awayAskBps: 4000,
+  bookSide: "both",
   liquidityUsd: null,
   volumeUsd: 80_000,
-  updatedAt: "2026-12-07T17:58:00Z",
+  // Kalshi's record stamp: a week before the price was read.
+  updatedAt: "2026-11-30T17:58:00Z",
   live: false,
   acceptingOrders: true,
   spread: null,
@@ -112,7 +122,13 @@ const KALSHI: VenueGame = {
 };
 
 function deps(over: Partial<AggregatorDeps> = {}, venues?: Partial<VenueSet>): AggregatorDeps {
-  const set: VenueSet = { polymarket: [POLY], kalshi: [KALSHI], notes: {}, ...venues };
+  const set: VenueSet = {
+    polymarket: [POLY],
+    kalshi: [KALSHI],
+    notes: {},
+    readAtMs: READ_AT,
+    ...venues,
+  };
   return {
     dbx: {
       listLeagues: () => Promise.resolve([{ id: "lg-nfl", slug: "nfl", name: "NFL" }] as never),
@@ -202,7 +218,26 @@ void describe("one search, every platform", () => {
     assert.deepEqual(k.volume, { value: 80_000, unit: "contracts", window: "all time" });
     assert.deepEqual(m.volume, { value: 61, unit: "usd", window: "24h" });
     assert.equal(m.liquidityUsd, 7810.25, "2 × L × √p of the latest depth capture");
-    assert.equal(m.updatedAt, "2026-12-07T17:55:00.000Z");
+    // Each price's time is when it was captured (Mantua) or read (the others).
+    assert.deepEqual([m.priceAsOf, m.priceAsOfBasis], ["2026-12-07T17:55:00.000Z", "capture"]);
+    assert.deepEqual([p.priceAsOf, p.priceAsOfBasis], ["2026-12-07T17:59:30.000Z", "read"]);
+    assert.deepEqual(
+      [k.priceAsOf, k.priceAsOfBasis],
+      ["2026-12-07T17:59:30.000Z", "read"],
+      "not Kalshi's record stamp from a week earlier",
+    );
+    assert.equal(k.urlKind, "listing");
+    assert.ok(k.notes.some((n) => n.includes("list of NFL games")));
+    assert.equal(p.urlKind, "market");
+    // The home side on Polymarket is its away book turned around; say so there.
+    assert.ok(p.notes.some((n) => n.includes("turned around") && n.includes("Jaguars")));
+    // Kalshi's rates were not read first-hand: the row says so in data and in words.
+    assert.equal(k.fee.ratesConfirmed, false);
+    assert.match(k.fee.rule, /^Not confirmed/);
+    assert.equal(k.fee.rateSource, "https://kalshi.com/docs/kalshi-fee-schedule.pdf");
+    assert.equal(p.fee.ratesConfirmed, true);
+    assert.equal(m.fee.ratesConfirmed, true);
+    assert.equal(k.live, false);
     assert.equal(m.url, "https://mantua.ai/?open=market&league=nfl&event=401&side=0");
     assert.equal(p.url, POLY.url);
     assert.equal(g.historyPath, "/api/markets/aggregate/history?providerEventId=401&side=home");
@@ -218,10 +253,154 @@ void describe("one search, every platform", () => {
     assert.equal(m.marketId, "0xm1");
     assert.equal(p.priceBps, 3950);
     assert.equal(k.priceBps, 3850);
-    // The away book is the home book turned around.
+    // Polymarket quotes the away outcome itself: its own book, no note.
     assert.deepEqual([p.bidBps, p.askBps], [3900, 4000]);
-    assert.ok(p.notes.some((n) => n.includes("turned around")));
+    assert.ok(!p.notes.some((n) => n.includes("turned around")));
     assert.equal(r.stakeUsd, 50);
+  });
+
+  void it("Kalshi's away side is priced, quoted and costed from the away market's own book", async () => {
+    const r = await aggregateMarkets(deps(), { query: "Jaguars at Bears", stakeUsd: 100 }, NOW);
+    assert.equal(r.status, "ok");
+    const k = ok(r.results[0].platforms[2]);
+    // The home book turned around would be 3800 / 3900; the away market's own is 3700 / 4000.
+    assert.deepEqual([k.bidBps, k.askBps, k.spreadBps], [3700, 4000, 300]);
+    assert.equal(k.priceBps, 3850);
+    assert.ok(
+      k.bidBps !== null && k.askBps !== null && k.bidBps <= 3850 && 3850 <= k.askBps,
+      "the price sits inside the bid and ask shown",
+    );
+    // Cost at the away market's own 40¢ ask: 250 contracts.
+    assert.deepEqual(k.cost.available && [k.cost.contracts, k.cost.priceUsed, k.cost.priceBasis], [
+      250,
+      0.4,
+      "ask",
+    ]);
+    assert.ok(k.notes.some((n) => n.includes("this team's own market")));
+    assert.ok(!k.notes.some((n) => n.includes("turned around")));
+  });
+
+  void it("a game in play is marked in play on Kalshi, which publishes no flag", async () => {
+    const live: EventRow = {
+      ...EVENT,
+      status: "in_progress",
+      startsAt: new Date(NOW.getTime() - 3_600_000),
+    };
+    const base = deps();
+    const r = await aggregateMarkets(
+      deps(
+        { dbx: { ...base.dbx, listEventsForLeague: () => Promise.resolve([live]) } },
+        {
+          polymarket: [{ ...POLY, gameStartUtc: live.startsAt.toISOString(), live: true }],
+          kalshi: [{ ...KALSHI, gameDateEastern: "2026-12-07", live: false }],
+        },
+      ),
+      { query: "bears" },
+      NOW,
+    );
+    assert.equal(r.status, "ok");
+    const g = r.results[0];
+    assert.equal(g.phase, "live");
+    const [m, p, k] = g.platforms.map(ok);
+    assert.equal(m.live, true);
+    assert.equal(p.live, true);
+    assert.equal(k.live, true, "Kalshi's reader never sets the flag; the game's phase does");
+    assert.ok(k.notes.some((n) => n.includes("no in-play flag")));
+    assert.ok(p.notes.some((n) => n === "Polymarket marks this game as in play."));
+  });
+
+  void it("an old Mantua price is labelled with its age beside the live quote", async () => {
+    const later = new Date("2026-12-07T21:00:00Z");
+    const r = await aggregateMarkets(deps(), { query: "bears" }, later);
+    assert.equal(r.status, "ok");
+    const m = ok(r.results[0].platforms[0]);
+    assert.equal(m.priceBps, 6100);
+    assert.match(m.priceBasis, /last capture, 3 h ago; it may have moved since/);
+    assert.ok(m.notes.some((n) => n.includes("3 h old") && n.includes("live quote")));
+    assert.equal(m.cost.available, true);
+  });
+
+  void it("Mantua's market is found on a second schedule row for the same game", async () => {
+    const twin: EventRow = { ...EVENT, id: "ev-2", providerEventId: "sr:999" };
+    const base = deps();
+    const r = await aggregateMarkets(
+      deps({
+        dbx: {
+          ...base.dbx,
+          // The row listed first has no market; its twin has.
+          listEventsForLeague: () => Promise.resolve([twin, EVENT]),
+          listMarketsForEvent: (id) => Promise.resolve(id === "ev-1" ? MARKETS : []),
+        },
+      }),
+      { query: "bears" },
+      NOW,
+    );
+    assert.equal(r.status, "ok");
+    assert.equal(r.results.length, 1);
+    const m = ok(r.results[0].platforms[0]);
+    assert.equal(m.marketId, "0xm0");
+    assert.match(m.url, /event=401&side=0$/);
+  });
+
+  void it("a new spelling or a new stake repeats no database read; a quote is read once per stake", async () => {
+    const calls = { leagues: 0, events: 0, markets: 0, venues: 0, quotes: 0 };
+    const store = new Map<string, string>();
+    const base = deps();
+    const d = deps({
+      dbx: {
+        ...base.dbx,
+        listLeagues: () => {
+          calls.leagues += 1;
+          return base.dbx.listLeagues();
+        },
+        listEventsForLeague: (id, n) => {
+          calls.events += 1;
+          return base.dbx.listEventsForLeague(id, n);
+        },
+        listMarketsForEvent: (id) => {
+          calls.markets += 1;
+          return base.dbx.listMarketsForEvent(id);
+        },
+      },
+      readVenues: (l) => {
+        calls.venues += 1;
+        return base.readVenues(l);
+      },
+      mantuaQuote: (a) => {
+        calls.quotes += 1;
+        return base.mantuaQuote(a);
+      },
+      // Through JSON, as the shared cache's second tier stores it.
+      memo: async <T>(key: string, _ttl: number, compute: () => Promise<T>): Promise<T> => {
+        const hit = store.get(key);
+        if (hit !== undefined) return JSON.parse(hit) as T;
+        const v = await compute();
+        store.set(key, JSON.stringify(v));
+        return v;
+      },
+    });
+    const first = await aggregateMarkets(d, { query: "bears", stakeUsd: 100 }, NOW);
+    assert.deepEqual(calls, { leagues: 1, events: 1, markets: 1, venues: 1, quotes: 1 });
+    for (const query of ["Bears!!", "chicago bears", "where can I trade the BEARS", "bears x1"]) {
+      const again = await aggregateMarkets(d, { query, stakeUsd: 100 }, NOW);
+      assert.deepEqual(
+        again.status === "ok" && again.results,
+        first.status === "ok" && first.results,
+      );
+    }
+    assert.deepEqual(calls, { leagues: 1, events: 1, markets: 1, venues: 1, quotes: 1 });
+    const seven = await aggregateMarkets(d, { query: "bears", stakeUsd: 7 }, NOW);
+    assert.deepEqual(calls, { leagues: 1, events: 1, markets: 1, venues: 1, quotes: 2 });
+    assert.equal(seven.status === "ok" && seven.stakeUsd, 7);
+    const k = ok(seven.status === "ok" ? seven.results[0].platforms[2] : undefined);
+    // $7 at Kalshi's 62¢ ask: 11 contracts, worked for this stake outside the cache.
+    assert.equal(k.cost.available && k.cost.contracts, 11);
+    // No key holds the search text.
+    assert.ok([...store.keys()].every((key) => !/bears/i.test(key)));
+    // The other side is its own row.
+    await aggregateMarkets(d, { query: "jaguars bears", stakeUsd: 7 }, NOW);
+    assert.equal(calls.markets, 2);
+    assert.equal(calls.events, 1);
   });
 
   void it("a platform with no market says so; it is never left out", async () => {
@@ -289,10 +468,18 @@ void describe("one search, every platform", () => {
   });
 
   void it("a one-sided book gives a one-sided away book", () => {
-    assert.deepEqual(sideBook({ ...POLY, homeBidBps: null }, "away"), {
-      bidBps: 3900,
-      askBps: null,
-    });
+    // A reader that gives no away book: the home book turned around.
+    const noAway: VenueGame = { ...POLY, homeBidBps: null };
+    delete noAway.awayBidBps;
+    delete noAway.awayAskBps;
+    delete noAway.bookSide;
+    assert.deepEqual(sideBook(noAway, "away"), { bidBps: 3900, askBps: null, own: false });
+    // Kalshi: each side is its own market.
+    assert.deepEqual(sideBook(KALSHI, "away"), { bidBps: 3700, askBps: 4000, own: true });
+    assert.deepEqual(sideBook(KALSHI, "home"), { bidBps: 6100, askBps: 6200, own: true });
+    // Polymarket: the away outcome is quoted; home is that book turned around.
+    assert.deepEqual(sideBook(POLY, "away"), { bidBps: 3900, askBps: 4000, own: true });
+    assert.deepEqual(sideBook(POLY, "home"), { bidBps: 6000, askBps: 6100, own: false });
   });
 });
 

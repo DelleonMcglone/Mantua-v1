@@ -87,6 +87,13 @@ after(() => {
 });
 
 void describe("GET /api/markets/aggregate", () => {
+  void it("the cost is worked per request: an odd stake on the same search", async () => {
+    const res = await fetch(`${origin}/api/markets/aggregate?q=bears&stake=7`);
+    const body = (await res.json()) as { stakeUsd: number };
+    assert.equal(body.stakeUsd, 7);
+    assert.equal(stakes.at(-1), 7_000_000n);
+  });
+
   void it("one search answers with every platform, the stake passed through", async () => {
     const res = await fetch(`${origin}/api/markets/aggregate?q=bears&stake=250`);
     assert.equal(res.status, 200);
@@ -174,5 +181,21 @@ void describe("GET /api/markets/aggregate/history", () => {
       (await fetch(`${origin}/api/markets/aggregate/history?providerEventId=a%20b`)).status,
       400,
     );
+  });
+});
+
+// Last: it spends the minute's allowance for this address.
+void describe("the aggregator's limiter", () => {
+  void it("answers 429 once a caller passes 60 reads in a minute", async () => {
+    let limited: Response | null = null;
+    for (let i = 0; i < 61 && !limited; i++) {
+      const res = await fetch(`${origin}/api/markets/aggregate?q=bears&stake=${String(i + 1)}`);
+      if (res.status === 429) limited = res;
+      else await res.arrayBuffer();
+    }
+    assert.ok(limited, "a 429 within 61 requests");
+    assert.equal(((await limited.json()) as { code: string }).code, "RATE_LIMITED");
+    const history = await fetch(`${origin}/api/markets/aggregate/history?providerEventId=401`);
+    assert.equal(history.status, 429, "the history read shares the allowance");
   });
 });

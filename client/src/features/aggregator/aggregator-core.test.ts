@@ -7,7 +7,10 @@ import {
   cents,
   chartGeometry,
   costLabel,
+  feeSourceLinks,
   flippedQuery,
+  marketLinkLabel,
+  priceTimeLabel,
   parseStake,
   priceCents,
   usd,
@@ -31,9 +34,18 @@ const market = (over: Partial<PlatformMarketOk>): PlatformMarketOk => ({
   spreadBps: 100,
   liquidityUsd: null,
   volume: { value: 80_000, unit: "contracts", window: "all time" },
-  updatedAt: "2026-12-07T17:58:00Z",
+  urlKind: "listing",
+  priceAsOf: "2026-12-07T17:58:00Z",
+  priceAsOfBasis: "read",
   live: false,
-  fee: { rule: "r", sources: [], scheduleVersion: 1, caveat: null },
+  fee: {
+    rule: "r",
+    sources: [],
+    scheduleVersion: 1,
+    ratesConfirmed: true,
+    rateSource: null,
+    caveat: null,
+  },
   cost: { available: false, reason: "x" },
   notes: [],
   ...over,
@@ -116,6 +128,51 @@ void describe("labels never invent a number", () => {
     assert.equal(ago("2026-12-07T15:00:00Z", now), "3 h ago");
     assert.equal(ago("2026-12-01T18:00:00Z", now), "6 d ago");
     assert.equal(ago(null, now), "unavailable");
+  });
+
+  void it("the time under a platform is when its price was read or captured", () => {
+    const now = Date.parse("2026-12-07T18:00:00Z");
+    assert.equal(priceTimeLabel(market({}), now), "price read 2 min ago");
+    assert.equal(
+      priceTimeLabel(market({ priceAsOfBasis: "capture", priceAsOf: "2026-12-07T15:00:00Z" }), now),
+      "price captured 3 h ago",
+    );
+    assert.equal(priceTimeLabel(market({ priceAsOf: null }), now), "price read: time unavailable");
+  });
+
+  void it("the fee's source is the document its rates came from, shown with its path", () => {
+    const kalshi = {
+      rule: "r",
+      sources: [
+        "https://api.elections.kalshi.com/trade-api/v2/series/KXNFLGAME",
+        "https://docs.kalshi.com/api-reference/market/get-series",
+        "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+      ],
+      scheduleVersion: 1,
+      ratesConfirmed: false,
+      rateSource: "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+      caveat: "c",
+    };
+    assert.deepEqual(feeSourceLinks(kalshi), [
+      {
+        href: "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+        text: "kalshi.com/docs/kalshi-fee-schedule.pdf",
+      },
+    ]);
+    // No document named: the first two web sources, by host.
+    assert.deepEqual(
+      feeSourceLinks({ ...kalshi, rateSource: null }).map((s) => s.text),
+      ["api.elections.kalshi.com", "docs.kalshi.com"],
+    );
+    assert.deepEqual(feeSourceLinks({ ...kalshi, rateSource: null, sources: ["the pool"] }), []);
+  });
+
+  void it("a link to a list of games is not called a link to the market", () => {
+    assert.equal(marketLinkLabel(market({})), "Kalshi's NFL games");
+    assert.equal(
+      marketLinkLabel(market({ label: "Polymarket", urlKind: "market" })),
+      "Open on Polymarket",
+    );
   });
 });
 
