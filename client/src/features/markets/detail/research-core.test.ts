@@ -95,7 +95,14 @@ test("with the Mantua score on, the view shows the edge and what it is compared 
 
   const below = researchView({
     ...scored,
-    score: { ...scored.score, status: "ok", edgePoints: -5.8 } as AnalysisRead["score"],
+    score: {
+      status: "ok",
+      probabilityBps: 5500,
+      marketBps: 6080,
+      edgePoints: -5.8,
+      marketSource: null,
+      note: "n",
+    },
   });
   assert.ok(below);
   assert.equal(below.edge, "−5.8 pts");
