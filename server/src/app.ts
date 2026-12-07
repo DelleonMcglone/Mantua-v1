@@ -21,6 +21,7 @@ import { marketDetailRouter } from "./routes/market-detail.ts";
 import { marketAnalysisRouter } from "./routes/market-analysis.ts";
 import { marketDepthRouter } from "./routes/market-depth.ts";
 import { marketHistoryRouter } from "./routes/market-history.ts";
+import { marketAggregateRouter } from "./routes/market-aggregate.ts";
 import { voiceTokenRouter } from "./routes/voice-token.ts";
 import { pushRouter } from "./routes/push.ts";
 import { marketDiscoverRouter } from "./routes/market-discover.ts";
@@ -135,6 +136,8 @@ app.use(marketDiscoverRouter);
 app.use(marketDepthRouter);
 app.use(marketAnalysisRouter);
 app.use(marketHistoryRouter);
+// Beta iteration 1 — one search, the same market on every platform.
+app.use(marketAggregateRouter);
 // Task 069 (V-001) — the single-use token the browser transcribes with.
 app.use(voiceTokenRouter);
 // Task 071 (MX-004) — Web Push subscriptions.

@@ -9,6 +9,8 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { db } from "../db/client.ts";
 import { forecastModelVersion, toolDefinitions } from "./agent-chat.ts";
+import { productionAggregatorDeps } from "./aggregator/production.ts";
+import { comparePlatforms } from "./aggregator/tool.ts";
 import { coalescedInsert, makeForecastSink } from "./forecast/forecast-sink.ts";
 import {
   analyzeMarket,
@@ -61,6 +63,8 @@ const RUNNERS: Partial<Record<string, Run>> = {
     scanSlateIntelligence(dbx, i, new Date(), analystSink("mantua_slate_intelligence")),
   // Task 111 / 112 — no forecast is made here, so no sink.
   mantua_prediction_market_prices: (i) => predictionMarketPrices(dbx, i, new Date()),
+  // Beta iteration 1 — the same game on Mantua, Polymarket and Kalshi with fees.
+  mantua_compare_platforms: (i) => comparePlatforms(productionAggregatorDeps(), i, new Date()),
   // Task 112 — the logged-out analyst has no buyer wallet: free reads only.
   mantua_research_further: (i) =>
     researchFurther(dbx, i, new Date(), {

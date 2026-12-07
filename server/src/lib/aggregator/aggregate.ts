@@ -1,0 +1,528 @@
+/**
+ * Market aggregator (beta iteration 1, 2026-12) — one search, every place
+ * to trade it. A tester who trades NFL on Kalshi asked for a single search
+ * that shows the same market on each platform with its price and fees, side
+ * by side, plus price history to backtest on.
+ *
+ * The game is found on Mantua's schedule (`search.ts`); Polymarket and
+ * Kalshi are read with the existing free readers and matched to that game
+ * by the existing team-and-kickoff matcher (`prediction-markets.ts`);
+ * Mantua's own market comes from the canonical tables and the pool's own
+ * quote. Fees come from the stored schedules (`venue-fees.ts`). Every
+ * platform gets a row: a market, "no market found", or "unavailable" with
+ * the reason. Read-only: nothing here can place an order.
+ */
+import type { EventRow, SportsToolsDb } from "../sports/agent-sports-tools.ts";
+import { easternKickoffLabel, phaseOf } from "../sports/kickoff-context.ts";
+import { poolLiquidityUsdc } from "../sports/market-discover.ts";
+import {
+  matchVenues,
+  VENUE_LABEL,
+  type Venue,
+  type VenueGame,
+  type VenueSet,
+} from "../sports/prediction-markets.ts";
+import { defaultSide, searchEvents } from "./search.ts";
+import {
+  normaliseKalshiCandles,
+  normaliseMantuaPrices,
+  normalisePolymarketHistory,
+} from "./series.ts";
+import {
+  AGGREGATOR_NOTES,
+  PLATFORM_LABEL,
+  type AggregateResult,
+  type GameComparison,
+  type HistoryResult,
+  type PlatformMarket,
+  type PlatformSeries,
+  type Side,
+  type SideReason,
+  type StakeCost,
+} from "./types.ts";
+import {
+  MANTUA_FEE_SUMMARY,
+  mantuaStakeCost,
+  orderBookStakeCost,
+  venueFeeRule,
+  type MantuaQuote,
+} from "./venue-fees.ts";
+
+export type AggregatorDb = Pick<
+  SportsToolsDb,
+  | "listLeagues"
+  | "listEventsForLeague"
+  | "getEventByProviderEventId"
+  | "listMarketsForEvent"
+  | "listMarketPrices"
+  | "listMarketFillsSince"
+>;
+
+export interface AggregatorDeps {
+  dbx: AggregatorDb;
+  /** Polymarket and Kalshi listings; a failed venue is null with a note. */
+  readVenues: (league: string) => Promise<VenueSet>;
+  /** Mantua's pool quote for buying the side with the stake; throws when it cannot quote. */
+  mantuaQuote: (a: {
+    providerEventId: string;
+    outcomeIndex: 0 | 1;
+    amountRaw: bigint;
+  }) => Promise<MantuaQuote>;
+  /** Raw history bodies; each throws on failure. */
+  polymarketHistory: (slug: string, side: Side) => Promise<unknown>;
+  kalshiCandles: (eventTicker: string, teamAbbr: string, nowMs: number) => Promise<unknown>;
+  /** Where Mantua's own market opens, for links outside the app. */
+  appUrl: string;
+}
+
+/** The only league both outside readers cover today. */
+export const AGGREGATOR_LEAGUES = ["nfl"] as const;
+export const DEFAULT_STAKE_USD = 100;
+export const MIN_STAKE_USD = 1;
+export const MAX_STAKE_USD = 10_000;
+const EVENT_READ_LIMIT = 500;
+const MANTUA_HISTORY_LIMIT = 500;
+
+export function clampStake(v: unknown): number {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  if (!Number.isFinite(n)) return DEFAULT_STAKE_USD;
+  return Math.min(MAX_STAKE_USD, Math.max(MIN_STAKE_USD, Math.round(n)));
+}
+
+const outcomeIndexOf = (side: Side): 0 | 1 => (side === "home" ? 0 : 1);
+const teamOf = (e: Pick<EventRow, "homeTeam" | "awayTeam">, side: Side): string =>
+  side === "home" ? e.homeTeam : e.awayTeam;
+
+export function historyPath(providerEventId: string, side: Side): string {
+  return `/api/markets/aggregate/history?providerEventId=${encodeURIComponent(providerEventId)}&side=${side}`;
+}
+
+// ── the outside platforms ───────────────────────────────────────────────────
+
+/** A venue game's bid and ask for one side; the away side is the complement of the home book. */
+export function sideBook(
+  g: VenueGame,
+  side: Side,
+): { bidBps: number | null; askBps: number | null } {
+  if (side === "home") return { bidBps: g.homeBidBps, askBps: g.homeAskBps };
+  return {
+    bidBps: g.homeAskBps === null ? null : 10_000 - g.homeAskBps,
+    askBps: g.homeBidBps === null ? null : 10_000 - g.homeBidBps,
+  };
+}
+
+/** One outside platform's row for the game and side. Pure. */
+export function venueMarket(
+  venue: Venue,
+  game: VenueGame | null,
+  readNote: string | undefined,
+  listed: boolean,
+  side: Side,
+  stakeUsd: number,
+  nowMs: number,
+): PlatformMarket {
+  const label = VENUE_LABEL[venue];
+  if (!listed) {
+    return {
+      platform: venue,
+      label,
+      status: "unavailable",
+      note: `${label} could not be read just now${readNote ? ` (${readNote})` : ""}. Its price is unavailable, not estimated.`,
+    };
+  }
+  if (!game) {
+    return {
+      platform: venue,
+      label,
+      status: "no_market",
+      note: `No market found on ${label} for this game.`,
+    };
+  }
+  const priceBps = side === "home" ? game.homeBps : game.awayBps;
+  const { bidBps, askBps } = sideBook(game, side);
+  const rule = venueFeeRule(venue, nowMs);
+  const notes: string[] = [];
+  if (side === "away" && (bidBps !== null || askBps !== null)) {
+    notes.push("Bid and ask for this team are the other side's book turned around (1 − price).");
+  }
+  if (game.live) notes.push(`${label} marks this game as in play.`);
+  if (!game.acceptingOrders) notes.push(`${label} is not accepting orders on this market.`);
+  if (venue === "kalshi") {
+    notes.push("Kalshi publishes volume in contracts and no dollar liquidity figure.");
+  }
+  return {
+    platform: venue,
+    label,
+    status: "ok",
+    marketTitle: game.title,
+    marketId: game.id,
+    url: game.url,
+    priceBps,
+    priceBasis:
+      venue === "polymarket"
+        ? "Polymarket's quoted price (book mid)"
+        : "mid of Kalshi's yes bid and ask, or its last trade when the book is wide",
+    bidBps,
+    askBps,
+    spreadBps: bidBps !== null && askBps !== null ? Math.abs(askBps - bidBps) : null,
+    liquidityUsd: game.liquidityUsd,
+    volume:
+      game.volumeUsd === null
+        ? null
+        : {
+            value: game.volumeUsd,
+            unit: venue === "kalshi" ? "contracts" : "usd",
+            window: "all time",
+          },
+    updatedAt: game.updatedAt,
+    live: game.live,
+    fee: rule.available
+      ? rule.summary
+      : {
+          rule: `Fee unavailable: ${rule.reason}.`,
+          sources: [],
+          scheduleVersion: null,
+          caveat: null,
+        },
+    cost: rule.available
+      ? orderBookStakeCost({
+          venue,
+          stakeUsd,
+          price: (askBps ?? priceBps) / 10_000,
+          priceBasis: askBps !== null ? "ask" : "quoted price",
+          params: rule.params,
+        })
+      : { available: false, reason: `no fee schedule to work the cost with (${rule.reason})` },
+    notes,
+  };
+}
+
+// ── Mantua ──────────────────────────────────────────────────────────────────
+
+const QUOTE_TIMEOUT_MS = 8_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("timed out"));
+    }, ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      },
+    );
+  });
+}
+
+/** Mantua's own market for the game and side, from the canonical tables and the pool. */
+export async function mantuaMarket(
+  deps: Pick<AggregatorDeps, "dbx" | "mantuaQuote" | "appUrl">,
+  event: EventRow,
+  league: string,
+  side: Side,
+  stakeUsd: number,
+  now: Date,
+): Promise<PlatformMarket> {
+  const label = PLATFORM_LABEL.mantua;
+  const outcomeIndex = outcomeIndexOf(side);
+  const market = (await deps.dbx.listMarketsForEvent(event.id)).find(
+    (m) => m.marketType === "moneyline" && m.outcomeIndex === outcomeIndex,
+  );
+  if (!market) {
+    return {
+      platform: "mantua",
+      label,
+      status: "no_market",
+      note: "No market found on Mantua for this game yet.",
+    };
+  }
+  const since = new Date(now.getTime() - 24 * 3_600_000);
+  const [captures, fills] = await Promise.all([
+    deps.dbx.listMarketPrices(market.marketId, 25),
+    deps.dbx.listMarketFillsSince(market.marketId, since),
+  ]);
+  const latest = captures.at(0);
+  const p = latest ? Number(latest.impliedProbability) : NaN;
+  const priceBps = Number.isFinite(p) ? Math.round(Math.min(1, Math.max(0, p)) * 10_000) : null;
+  const withDepth = captures.find((c) => c.liquidityRaw !== null);
+  const liquidity =
+    market.poolId === null || !withDepth || priceBps === null
+      ? null
+      : poolLiquidityUsdc(withDepth.liquidityRaw, priceBps);
+  let volume = 0;
+  for (const f of fills) volume += Number(f.usdcRaw) / 1e6;
+
+  const notes: string[] = ["Mantua trades against a pool, so there is no bid and ask to quote."];
+  let cost: StakeCost;
+  if (market.poolId === null) {
+    cost = { available: false, reason: "Mantua's pool for this market is not open yet" };
+  } else {
+    try {
+      const quote = await withTimeout(
+        deps.mantuaQuote({
+          providerEventId: event.providerEventId,
+          outcomeIndex,
+          amountRaw: BigInt(stakeUsd) * 1_000_000n,
+        }),
+        QUOTE_TIMEOUT_MS,
+      );
+      cost = mantuaStakeCost(stakeUsd, quote);
+    } catch (err) {
+      const name = err instanceof Error ? err.name : "";
+      cost = {
+        available: false,
+        reason:
+          name === "MarketClosedError"
+            ? "this market is closed to trading on Mantua"
+            : "Mantua's pool could not quote this stake just now",
+      };
+    }
+  }
+  const base = deps.appUrl.replace(/\/+$/, "");
+  return {
+    platform: "mantua",
+    label,
+    status: "ok",
+    marketTitle: `${teamOf(event, side)} to win`,
+    marketId: market.marketId,
+    url: `${base}/?open=market&league=${encodeURIComponent(league)}&event=${encodeURIComponent(event.providerEventId)}&side=${String(outcomeIndex)}`,
+    priceBps,
+    priceBasis:
+      priceBps === null ? "no pool price captured yet" : "Mantua's pool price at the last capture",
+    bidBps: null,
+    askBps: null,
+    spreadBps: null,
+    liquidityUsd: liquidity !== null && liquidity > 0 ? Math.round(liquidity * 100) / 100 : null,
+    volume: { value: Math.round(volume * 100) / 100, unit: "usd", window: "24h" },
+    updatedAt: latest ? latest.capturedAt.toISOString() : null,
+    live: event.status === "in_progress",
+    fee: MANTUA_FEE_SUMMARY,
+    cost,
+    notes,
+  };
+}
+
+// ── the search ──────────────────────────────────────────────────────────────
+
+async function comparisonFor(
+  deps: AggregatorDeps,
+  event: EventRow,
+  league: string,
+  side: Side,
+  sideReason: SideReason,
+  stakeUsd: number,
+  venues: VenueSet,
+  now: Date,
+): Promise<GameComparison> {
+  const matched = matchVenues(event, venues);
+  const mantua = await mantuaMarket(deps, event, league, side, stakeUsd, now).catch(
+    (): PlatformMarket => ({
+      platform: "mantua",
+      label: PLATFORM_LABEL.mantua,
+      status: "unavailable",
+      note: "Mantua's market could not be read just now. Its price is unavailable, not estimated.",
+    }),
+  );
+  const outside = (["polymarket", "kalshi"] as const).map((v) =>
+    venueMarket(v, matched[v], venues.notes[v], venues[v] !== null, side, stakeUsd, now.getTime()),
+  );
+  const hours = (event.startsAt.getTime() - now.getTime()) / 3_600_000;
+  return {
+    providerEventId: event.providerEventId,
+    matchup: `${event.awayTeam} @ ${event.homeTeam}`,
+    kickoffUtc: event.startsAt.toISOString(),
+    kickoffEastern: easternKickoffLabel(event.startsAt),
+    phase: phaseOf(event.status, hours),
+    team: teamOf(event, side),
+    opponent: teamOf(event, side === "home" ? "away" : "home"),
+    side,
+    sideReason,
+    platforms: [mantua, ...outside],
+    historyPath: historyPath(event.providerEventId, side),
+  };
+}
+
+export interface AggregateInput {
+  query: string;
+  league?: string;
+  stakeUsd?: number;
+  /** Override the side the search implies. */
+  side?: Side;
+}
+
+/** One search → the same team's market on Mantua, Polymarket and Kalshi. */
+export async function aggregateMarkets(
+  deps: AggregatorDeps,
+  input: AggregateInput,
+  now: Date = new Date(),
+): Promise<AggregateResult> {
+  const slug = input.league ?? "nfl";
+  const query = input.query.trim();
+  const league = (AGGREGATOR_LEAGUES as readonly string[]).includes(slug)
+    ? (await deps.dbx.listLeagues()).find((l) => l.slug === slug)
+    : undefined;
+  if (!league) {
+    return {
+      status: "no_match",
+      query,
+      league: slug,
+      note: "The comparison covers NFL games today; other leagues are not read from Polymarket or Kalshi yet.",
+    };
+  }
+  const stakeUsd = clampStake(input.stakeUsd);
+  const events = await deps.dbx.listEventsForLeague(league.id, EVENT_READ_LIMIT);
+  const hits = searchEvents(events, query, now.getTime(), input.side);
+  if (hits.length === 0) {
+    return {
+      status: "no_match",
+      query,
+      league: slug,
+      note: "No upcoming or live NFL game matches that search. Try a team name (Bears), a matchup (Bears Jaguars) or two abbreviations (CHI JAX).",
+    };
+  }
+  const venues = await deps.readVenues(slug);
+  const results = await Promise.all(
+    hits.map((h) =>
+      comparisonFor(deps, h.event, slug, h.side, h.sideReason, stakeUsd, venues, now),
+    ),
+  );
+  return {
+    status: "ok",
+    query,
+    league: slug,
+    stakeUsd,
+    checkedAt: now.toISOString(),
+    results,
+    notes: [...AGGREGATOR_NOTES],
+  };
+}
+
+// ── history ─────────────────────────────────────────────────────────────────
+
+const failed = (platform: PlatformSeries["platform"], what: string): PlatformSeries => ({
+  platform,
+  label: PLATFORM_LABEL[platform],
+  status: "unavailable",
+  note: `${PLATFORM_LABEL[platform]} ${what}. Its history is unavailable, not estimated.`,
+});
+
+const empty = (platform: PlatformSeries["platform"]): PlatformSeries => ({
+  platform,
+  label: PLATFORM_LABEL[platform],
+  status: "unavailable",
+  note: `${PLATFORM_LABEL[platform]} returned no price points for this market yet.`,
+});
+
+const none = (platform: PlatformSeries["platform"]): PlatformSeries => ({
+  platform,
+  label: PLATFORM_LABEL[platform],
+  status: "no_market",
+  note: `No market found on ${PLATFORM_LABEL[platform]} for this game.`,
+});
+
+async function mantuaSeries(
+  dbx: AggregatorDb,
+  event: EventRow,
+  side: Side,
+): Promise<PlatformSeries> {
+  const market = (await dbx.listMarketsForEvent(event.id)).find(
+    (m) => m.marketType === "moneyline" && m.outcomeIndex === outcomeIndexOf(side),
+  );
+  if (!market) return none("mantua");
+  const points = normaliseMantuaPrices(
+    await dbx.listMarketPrices(market.marketId, MANTUA_HISTORY_LIMIT),
+  );
+  if (points.length === 0) return empty("mantua");
+  return {
+    platform: "mantua",
+    label: PLATFORM_LABEL.mantua,
+    status: "ok",
+    basis: "pool price at each stored capture (trades and periodic snapshots)",
+    source: "Mantua's recorded market prices",
+    points,
+  };
+}
+
+async function venueSeries(
+  deps: AggregatorDeps,
+  venue: Venue,
+  game: VenueGame | null,
+  listed: boolean,
+  side: Side,
+  nowMs: number,
+): Promise<PlatformSeries> {
+  if (!listed) return failed(venue, "could not be read just now");
+  if (!game) return none(venue);
+  try {
+    const points =
+      venue === "polymarket"
+        ? normalisePolymarketHistory(await deps.polymarketHistory(game.id, side))
+        : normaliseKalshiCandles(
+            await deps.kalshiCandles(
+              game.id,
+              side === "home" ? game.homeLabel : game.awayLabel,
+              nowMs,
+            ),
+          );
+    if (points.length === 0) return empty(venue);
+    return {
+      platform: venue,
+      label: VENUE_LABEL[venue],
+      status: "ok",
+      basis:
+        venue === "polymarket"
+          ? "Polymarket's hourly price of this team's outcome"
+          : "last trade in each hour, or the book mid in an hour with no trade",
+      source:
+        venue === "polymarket"
+          ? "Polymarket public price history"
+          : "Kalshi public candlesticks (last 30 days)",
+      points,
+    };
+  } catch {
+    return failed(venue, "did not return its price history");
+  }
+}
+
+/** The price history of one game's side on every platform, in one shape. */
+export async function aggregateHistory(
+  deps: AggregatorDeps,
+  input: { providerEventId: string; side?: Side; league?: string },
+  now: Date = new Date(),
+): Promise<HistoryResult> {
+  const event = await deps.dbx.getEventByProviderEventId(input.providerEventId);
+  if (!event) return { status: "not_found", note: "No game with this id on Mantua's schedule." };
+  const side = input.side ?? defaultSide(event).side;
+  const venues = await deps.readVenues(input.league ?? "nfl");
+  const matched = matchVenues(event, venues);
+  const series = await Promise.all([
+    mantuaSeries(deps.dbx, event, side).catch(() => failed("mantua", "could not be read just now")),
+    venueSeries(
+      deps,
+      "polymarket",
+      matched.polymarket,
+      venues.polymarket !== null,
+      side,
+      now.getTime(),
+    ),
+    venueSeries(deps, "kalshi", matched.kalshi, venues.kalshi !== null, side, now.getTime()),
+  ]);
+  return {
+    status: "ok",
+    providerEventId: event.providerEventId,
+    matchup: `${event.awayTeam} @ ${event.homeTeam}`,
+    team: teamOf(event, side),
+    side,
+    checkedAt: now.toISOString(),
+    series,
+    notes: [
+      "Each series holds only the points its platform returned, for the same team to win; nothing is filled in between them.",
+      "Polymarket and Kalshi list a game for as long as it is open; once a game has settled its market is no longer matched here.",
+    ],
+  };
+}

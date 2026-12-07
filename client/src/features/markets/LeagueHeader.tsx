@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Scale } from "lucide-react";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { Freshness } from "./Freshness.tsx";
 import type { GameOrder } from "./game-order.ts";
@@ -21,6 +21,7 @@ export function LeagueHeader({
   onBack,
   onSelectWeek,
   onSelectSport,
+  onCompare,
   order,
   onToggleOrder,
 }: {
@@ -31,6 +32,7 @@ export function LeagueHeader({
   onBack: () => void;
   onSelectWeek: (option: WeekOption) => void;
   onSelectSport: (id: SportId) => void;
+  onCompare: () => void;
   order: GameOrder;
   onToggleOrder: () => void;
 }) {
@@ -53,6 +55,15 @@ export function LeagueHeader({
             </h1>
             <p className="mt-1 hidden text-[13px] text-text-dim md:block">{sport.blurb}</p>
             {slate && <Freshness source={slate} className="mt-1" />}
+            <button
+              type="button"
+              data-testid="league-compare"
+              onClick={onCompare}
+              className="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline cursor-pointer"
+            >
+              <Scale className="h-3.5 w-3.5" aria-hidden />
+              Compare prices and fees on Polymarket and Kalshi
+            </button>
           </div>
         </div>
         <WeekSelector

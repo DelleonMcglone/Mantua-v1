@@ -40,6 +40,7 @@ import { Footer } from "./components/shell/Footer.tsx";
 import { type NavDestination } from "./components/shell/MarketNav.tsx";
 import type { LegalDoc } from "./components/legal/LegalPage.tsx";
 import { LeaguePage } from "./features/markets/LeaguePage.tsx";
+import { ComparePage } from "./features/aggregator/ComparePage.tsx";
 import { DiscoverPage } from "./features/markets/discover/DiscoverPage.tsx";
 import type { DiscoverFilters } from "./features/markets/discovery.ts";
 import { isSportId, type SportId } from "./features/markets/sports.ts";
@@ -91,6 +92,8 @@ type Route =
   /** Task 050 — cross-league market discovery with filters (T-001/T-018). */
   | { kind: "discover"; filters?: DiscoverFilters }
   | { kind: "history"; league?: SportId }
+  /** Beta iteration 1 — one search, the same market on Mantua, Polymarket and Kalshi. */
+  | { kind: "compare"; query?: string }
   | { kind: "profile" }
   | { kind: "asset"; symbol: TokenSymbol }
   | { kind: "analyze"; question?: string }
@@ -130,6 +133,7 @@ const RESTORABLE_KINDS: readonly Route["kind"][] = [
   "discover",
   "profile",
   "history",
+  "compare",
   "asset",
   "analyze",
   "agent",
@@ -694,6 +698,7 @@ function RouteContent({ route, setRoute }: { route: Route; setRoute: (r: Route) 
     case "market":
     case "discover":
     case "history":
+    case "compare":
     case "public-page":
     case "support":
     case "combos":
@@ -759,6 +764,25 @@ function fullPage(
           }}
           onBrowseHistory={() => {
             setRoute({ kind: "history", league: route.sport });
+          }}
+          onCompare={(query) => {
+            setRoute({ kind: "compare", ...(query ? { query } : {}) });
+          }}
+        />
+      );
+    case "compare":
+      return (
+        <ComparePage
+          key={route.query ?? ""}
+          initialQuery={route.query}
+          onBack={home}
+          onOpenGame={(eventId, side) => {
+            setRoute({
+              kind: "market",
+              sport: DEFAULT_SPORT,
+              selectEventId: eventId,
+              selectSide: side,
+            });
           }}
         />
       );
@@ -935,6 +959,8 @@ function launchRoute(search: string): Route | null {
       };
     case "discover":
       return { kind: "discover", filters: { status: "open" } };
+    case "compare":
+      return { kind: "compare", ...(target.query ? { query: target.query } : {}) };
     case "profile":
     case "agent":
     case "home":

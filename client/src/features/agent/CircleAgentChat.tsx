@@ -161,6 +161,7 @@ const SUGGESTIONS: { label: string; message: string }[] = [
 const TOOL_VERB: Record<string, string> = {
   mantua_slate_intelligence: "Reading the slate",
   mantua_prediction_market_prices: "Reading Polymarket and Kalshi",
+  mantua_compare_platforms: "Comparing Mantua, Polymarket and Kalshi",
   mantua_social_posts: "Reading X and Reddit",
   mantua_research_further: "Researching further",
   get_portfolio: "Reading portfolio",
