@@ -5,9 +5,8 @@
  * and re-run"). Now it is a call: run the analysis, take its research plan,
  * execute every free Mantua read the plan names (injury reports, team
  * stats, recent form, head-to-head, standings, pool history, Polymarket
- * and Kalshi), and list the payable x402 services for what the free data
- * cannot settle. Paid calls stay with the model, so the cost is stated and
- * audited; nothing here pays, forecasts or trades.
+ * and Kalshi), and say which questions that data cannot settle. Nothing
+ * here pays, forecasts or trades.
  */
 import {
   analyzeMarket,
@@ -23,19 +22,8 @@ import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import type { MatchupBrief } from "./matchup-brief.ts";
 import { predictionMarketPrices } from "./prediction-market-tool.ts";
 import type { PredictionMarketRow } from "./prediction-markets.ts";
-import { freeReads, paidKeywords, type FreeSource, type ResearchStep } from "./research-plan.ts";
+import { freeReads, type FreeSource, type ResearchStep } from "./research-plan.ts";
 import { readProductionVenues, type VenueReader } from "./venue-fetchers.ts";
-
-export interface PaidOption {
-  name: string;
-  description: string;
-  price: string;
-  url: string;
-  chains: string[];
-  payable: boolean;
-  /** The plan's keyword that found it. */
-  keyword: string;
-}
 
 export interface Finding {
   source: "Mantua" | "Polymarket" | "Kalshi" | "Mantua pool";
@@ -50,12 +38,10 @@ export interface Finding {
 export interface ResearchedQuestion {
   question: string;
   why: string;
-  /** answered: every free read returned; partial: the free data cannot
-   *  settle it (news, line history) and a paid source is listed; open: a
-   *  free read failed. */
+  /** answered: every read returned; partial: Mantua's data cannot settle
+   *  it (news, line history); open: a read failed. */
   status: "answered" | "partial" | "open";
   findings: Finding[];
-  paidOptions: PaidOption[];
 }
 
 export interface ResearchDossier {
@@ -69,29 +55,13 @@ export interface ResearchDossier {
   questions: ResearchedQuestion[];
   /** The brief the plan came from, so the card can show the decision. */
   brief: MatchupBrief;
-  paidServicesAvailable: boolean;
   notes: string[];
   next: string;
-}
-
-export interface X402Lookup {
-  available: () => Promise<boolean>;
-  search: (keyword: string) => Promise<
-    {
-      name: string;
-      description: string;
-      price: string;
-      url: string;
-      chains: string[];
-      payable: boolean;
-    }[]
-  >;
 }
 
 export interface ResearchDeps extends AnalyzeDeps {
   sink?: ForecastSink;
   readVenues?: VenueReader;
-  x402?: X402Lookup;
 }
 
 type R = Record<string, unknown>;
@@ -318,38 +288,17 @@ export async function researchFurther(
     results.set(`${f.tool}:${JSON.stringify(f.args)}`, await runFree(dbx, f, now, readVenues));
   }
 
-  // Payable services for the questions the free data cannot settle.
-  const paidAvailable = deps.x402 ? await deps.x402.available() : false;
-  const paidByKeyword = new Map<string, PaidOption[]>();
-  if (deps.x402 && paidAvailable) {
-    for (const k of paidKeywords(plan)) {
-      try {
-        const services = await deps.x402.search(k.keyword);
-        paidByKeyword.set(
-          k.keyword,
-          services
-            .filter((s) => s.payable)
-            .slice(0, 3)
-            .map((s) => ({ ...s, keyword: k.keyword })),
-        );
-      } catch {
-        paidByKeyword.set(k.keyword, []);
-      }
-    }
-  }
-
   const questions: ResearchedQuestion[] = plan.map((step) => {
     const findings = step.free
       .map((f) => results.get(`${f.tool}:${JSON.stringify(f.args)}`))
       .filter((x): x is Finding => x !== undefined);
-    const paidOptions = step.paid.flatMap((p) => paidByKeyword.get(p.keyword) ?? []);
     const failed = findings.some((f) => !f.ok);
     const status: ResearchedQuestion["status"] = failed
       ? "open"
       : step.paid.length > 0
         ? "partial"
         : "answered";
-    return { question: step.question, why: step.why, status, findings, paidOptions };
+    return { question: step.question, why: step.why, status, findings };
   });
 
   const dossier: ResearchDossier = {
@@ -362,15 +311,12 @@ export async function researchFurther(
     gapPoints: brief.snapshot.gapPoints,
     questions,
     brief,
-    paidServicesAvailable: paidAvailable,
     notes: [
-      "Free findings come from Mantua's canonical tables and the public Polymarket and Kalshi APIs; nothing was paid for.",
-      "A partial question is one the free data cannot settle (breaking news, line history): the payable x402 services listed can, and each call's cost is stated before it is made.",
+      "Findings come from Mantua's canonical tables and the public Polymarket and Kalshi APIs.",
+      "A partial question is one this data cannot settle (breaking news, line history): say what stays unknown.",
       "Nothing here is a forecast change or a trade; the gap stays a research priority until the inputs are confirmed.",
     ],
-    next: paidAvailable
-      ? "The UI renders this as the research dossier. In prose: what each free read showed, which questions stay partial or open, and — for those — name the payable service and its price and offer to call it (call_paid_service, stating the cost). Re-run mantua_analyze_market only after an input actually changed. Never move from research to a real trade without the confirmation protocol."
-      : "The UI renders this as the research dossier. In prose: what each free read showed and which questions stay open. Paid services are unavailable in this environment, so say what a payable source would add rather than promising it.",
+    next: "The UI renders this as the research dossier. In prose: what each read showed and which questions stay partial or open. Re-run mantua_analyze_market only after an input actually changed. Never move from research to a real trade without the confirmation protocol.",
   };
   return dossier as unknown as Record<string, unknown>;
 }

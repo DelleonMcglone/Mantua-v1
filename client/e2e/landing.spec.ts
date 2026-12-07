@@ -3,8 +3,8 @@ import { mockApi } from "./harness.ts";
 
 /**
  * The private-beta front door (owner, 2026-11-26): the brand hero and copy,
- * a "Private Beta" label and an access code — no waitlist, no video, no
- * login. The code is checked by `/api/beta-access` (mocked here as the
+ * a "Private Beta" label, an access code and the demo video under it — no
+ * waitlist, no login. The code is checked by `/api/beta-access` (mocked here as the
  * server answers it); a correct entry is remembered, so a reload goes
  * straight to the app, and from there login is the usual one.
  */
@@ -34,7 +34,7 @@ async function mockAccessServer(page: Page) {
   return { tries };
 }
 
-test("the landing page shows the beta copy and the access code, with no waitlist, video or login", async ({
+test("the landing page shows the beta copy and the access code, with no waitlist or login", async ({
   page,
 }) => {
   await mockApi(page, { noBetaAccess: true });
@@ -58,12 +58,43 @@ test("the landing page shows the beta copy and the access code, with no waitlist
   await expect(page.getByRole("button", { name: "Enter" })).toBeDisabled();
 
   await expect(page.getByText(/waitlist/i)).toHaveCount(0);
-  await expect(page.locator("iframe, video")).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
   const header = page.locator("header");
   await expect(
     header.getByRole("button", { name: /log in|sign up|help|toggle theme|menu/i }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Terms of Use" })).toBeVisible();
+});
+
+test("the demo video sits directly under the access code, shows its poster and does not autoplay", async ({
+  page,
+}) => {
+  await mockApi(page, { noBetaAccess: true });
+  await page.goto("/");
+
+  const video = page.getByTestId("demo-video").locator("video");
+  await expect(video).toBeVisible();
+  await expect(video).toHaveAttribute("src", "/media/mantua-demo.mp4");
+  await expect(video).toHaveAttribute("poster", "/media/mantua-demo-poster.jpg");
+  await expect(video).toHaveAttribute("preload", "metadata");
+  await expect(video).toHaveAttribute("controls", "");
+  await expect(video).not.toHaveAttribute("autoplay");
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+
+  // Directly under the form: nothing but the form sits between them.
+  const form = await page.getByTestId("access-form").boundingBox();
+  const box = await video.boundingBox();
+  expect(form && box && box.y >= form.y + form.height).toBe(true);
+  expect(form && box && box.y - (form.y + form.height) < 80).toBe(true);
+
+  // Fits a phone with no sideways scroll.
+  await page.setViewportSize({ width: 375, height: 812 });
+  const fits = await page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+  expect(fits).toBe(true);
+  const narrow = await video.boundingBox();
+  expect(narrow && narrow.width <= 375).toBe(true);
 });
 
 test("a wrong code shows a short error and keeps the visitor out", async ({ page }) => {

@@ -1,25 +1,14 @@
 import { Check } from "lucide-react";
 import { Spinner } from "./agent-primitives.tsx";
-import { costLabel, pillFor } from "./source-pills.ts";
+import { pillFor } from "./source-pills.ts";
 
 /**
  * One data read as an inline pill: provider · category, a spinner while it
- * runs, then a tick — and, only for a paid x402 call, the USDC charged.
- * Mantua's own reads show no cost: what was paid is the news, not what
- * was free (owner, 2026-10-18).
+ * runs, then a tick.
  */
-export function SourcePill({
-  tool,
-  status,
-  data,
-}: {
-  tool: string;
-  status: "running" | "ok" | "error";
-  data: unknown;
-}) {
-  const pill = pillFor(tool, data);
+export function SourcePill({ tool, status }: { tool: string; status: "running" | "ok" | "error" }) {
+  const pill = pillFor(tool);
   if (!pill) return null;
-  const cost = status === "ok" ? costLabel(tool, data) : null;
   return (
     <span
       data-testid="source-pill"
@@ -36,7 +25,6 @@ export function SourcePill({
       )}
       <span className="font-medium text-text">{pill.provider}</span>
       <span className="text-text-dim">{pill.category}</span>
-      {cost && <span className="font-mono text-[11px] text-text-dim">{cost}</span>}
     </span>
   );
 }

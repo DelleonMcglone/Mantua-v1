@@ -71,7 +71,7 @@ export const DOCS_GROUPS: DocsGroup[] = [
             <P>
               Three parts do the work. The <B>Dynamic Market Hook</B> puts pricing, fees and circuit
               breakers inside the market&apos;s own pool. <B>Agents</B> turn intent into action,
-              buying the sports intelligence they need per call in USDC and executing on the result.
+              researching the matchup from Mantua&apos;s sports data and executing on the result.
               The <B>interface</B> ties them together with a board of today&apos;s games, a
               portfolio, an analyst, and a chatbot that routes plain-language instructions to the
               right surface. Every command, including placing bets, can be run from the chatbot.
@@ -209,14 +209,6 @@ export const DOCS_GROUPS: DocsGroup[] = [
               An agent turns an instruction into a position. Give it a goal in plain language and it
               researches, decides, and executes, including while you are away, always within the
               daily cap and the policy you set for it.
-            </P>
-
-            <H>Buying intelligence</H>
-            <P>
-              When an agent hits a question it can&apos;t answer from Mantua&apos;s own sports data,
-              it searches the x402 marketplace and pays per call in USDC. No API keys to provision,
-              no accounts to create, no subscriptions to prefund. Every purchase is capped and
-              written to an audit log.
             </P>
 
             <H>Acting on it</H>

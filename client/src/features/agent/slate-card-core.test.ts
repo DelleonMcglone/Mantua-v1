@@ -71,7 +71,6 @@ describe("prediction-market and research helpers (Task 111 / 112)", async () => 
     hasKalshi,
     hasPolymarket,
     isResearchAssessment,
-    paidServicePrompt,
     predictionMarketsPrompt,
     researchFurtherPrompt,
     usdShort,
@@ -116,26 +115,12 @@ describe("prediction-market and research helpers (Task 111 / 112)", async () => 
       null,
     );
   });
-  it("Research further and Audit forecast get the research chip; its prompts name the cost and forbid real trades", () => {
+  it("Research further and Audit forecast get the research chip; its prompt forbids real trades", () => {
     assert.equal(isResearchAssessment("Research further"), true);
     assert.equal(isResearchAssessment("Audit forecast"), true);
     assert.equal(isResearchAssessment("Paper trade"), false);
     assert.equal(isResearchAssessment(null), false);
     assert.match(researchFurtherPrompt("Cardinals @ Seahawks"), /No real trades\.$/);
     assert.match(researchFurtherPrompt("Cardinals @ Seahawks"), /Polymarket and Kalshi/);
-    const p = paidServicePrompt(
-      {
-        name: "injury-news",
-        description: "",
-        price: "$0.02",
-        url: "https://svc.example/x",
-        chains: ["eip155:5042"],
-        payable: true,
-        keyword: "NFL injury news",
-      },
-      "Who starts at quarterback?",
-    );
-    assert.match(p, /injury-news \(https:\/\/svc\.example\/x, \$0\.02 per call\)/);
-    assert.match(p, /State the cost you paid/);
   });
 });

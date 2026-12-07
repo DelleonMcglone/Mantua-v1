@@ -14,6 +14,7 @@ import { PortfolioCard } from "./PortfolioCard.tsx";
 import { ProfileWalletSection } from "./ProfileWalletSection.tsx";
 import { StrategiesSection } from "./StrategiesSection.tsx";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
+import { peekPortfolioTab } from "./portfolio-tab-request.ts";
 
 interface Props {
   walletAddress?: string | undefined;
@@ -61,7 +62,8 @@ export function MobileProfile({
         </button>
         <h1 className="text-[20px] font-bold tracking-tight">Profile</h1>
       </div>
-      <Tabs defaultValue="positions">
+      {/* A link to a portfolio-card tab (the paper portfolio) opens Portfolio. */}
+      <Tabs defaultValue={peekPortfolioTab() ? "portfolio" : "positions"}>
         <TabsList className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-full border border-border-soft bg-bg-elev p-1">
           {TABS.map((t) => (
             <TabsTrigger

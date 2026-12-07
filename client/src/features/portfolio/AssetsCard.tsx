@@ -18,11 +18,20 @@ import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
 import { usd as fmtUsd } from "@/lib/format.ts";
 import { ClaimWinnings } from "@/features/markets/ClaimWinnings.tsx";
 import { MarketPositionsSection } from "./MarketPositionsSection.tsx";
+import { PaperPortfolioSection } from "./PaperPortfolioSection.tsx";
+import {
+  onPortfolioTabRequest,
+  takePortfolioTab,
+  type PortfolioTab,
+} from "./portfolio-tab-request.ts";
 import { AssetIcon, type AssetSymbol } from "./asset-icons.tsx";
 import { toDisplayAssets, usePortfolio, type DisplayAsset } from "./use-portfolio.ts";
 
 /**
- * Assets card: a tabbed Assets / Positions / Agent / Activity surface.
+ * Assets card: a tabbed Assets / Positions / Agent / Paper Portfolio /
+ * Activity surface. Paper trading has its own tab (beta session
+ * 2026-12-06): simulated positions and P&L appear only there, and the
+ * other tabs show only live holdings.
  * Assets sub-view: the holdings total and the USDC balance row. USDC is the
  * account's cash, so there is no separate Cash tab, and with one asset there
  * is nothing to search or sort. Positions sub-view: the market
@@ -35,7 +44,8 @@ interface AssetsCardProps {
 
 export function AssetsCard({ onSelectAsset }: AssetsCardProps = {}) {
   const chainId = ARC_CHAIN_ID;
-  const [tab, setTab] = useState<"assets" | "positions" | "agent" | "activity">("assets");
+  const [tab, setTab] = useState<PortfolioTab>(() => takePortfolioTab() ?? "assets");
+  useEffect(() => onPortfolioTabRequest(setTab), []);
   const portfolio = usePortfolio();
   const agent = useAgentPortfolio();
   // Phase 9 — the settled history and both wallets' market positions feed
@@ -86,6 +96,7 @@ export function AssetsCard({ onSelectAsset }: AssetsCardProps = {}) {
     { k: "assets" as const, label: "Assets", count: assets.length },
     { k: "positions" as const, label: "Positions", count: userMarkets.rows?.length ?? 0 },
     { k: "agent" as const, label: "Agent", count: agentAssets.length },
+    { k: "paper" as const, label: "Paper Portfolio", count: null },
     // Phase 9 / PF-019 — the unified timeline; count is shown inside the tab.
     { k: "activity" as const, label: "Activity", count: null },
   ];
@@ -99,12 +110,13 @@ export function AssetsCard({ onSelectAsset }: AssetsCardProps = {}) {
       className="bg-panel-solid border border-border-soft rounded-md p-0"
     >
       <div className="px-3.5 pt-2.5 border-b border-border-soft">
-        <TabsList className="flex gap-0.5">
+        <TabsList className="flex gap-0.5 overflow-x-auto">
           {tabs.map((t) => (
             <TabsTrigger
               key={t.k}
               value={t.k}
-              className="group -mb-px px-3.5 py-2 bg-transparent border-none cursor-pointer text-[13px] font-medium inline-flex items-center gap-1.5 border-b-2 text-text-dim border-transparent data-[state=active]:text-text data-[state=active]:border-accent"
+              data-testid={`portfolio-tab-${t.k}`}
+              className="group -mb-px shrink-0 whitespace-nowrap px-3.5 py-2 bg-transparent border-none cursor-pointer text-[13px] font-medium inline-flex items-center gap-1.5 border-b-2 text-text-dim border-transparent data-[state=active]:text-text data-[state=active]:border-accent"
             >
               {t.label}
               {t.count !== null && (
@@ -222,6 +234,12 @@ export function AssetsCard({ onSelectAsset }: AssetsCardProps = {}) {
 
       <TabsContent value="agent">
         <AgentTabBody agent={agent} agentAssets={agentAssets} />
+      </TabsContent>
+
+      <TabsContent value="paper">
+        <div className="max-h-[480px] overflow-auto px-3.5 pb-3.5">
+          <PaperPortfolioSection />
+        </div>
       </TabsContent>
 
       <TabsContent value="activity">

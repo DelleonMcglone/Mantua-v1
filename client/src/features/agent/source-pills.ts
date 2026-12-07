@@ -1,8 +1,7 @@
 /**
  * Source pills — the inline "provider · category" chips a research turn
  * shows for each data read (the Coinbase for Agents pattern, owner
- * 2026-10-03). Pure: which tools are sources, what each pill says, and the
- * cost line for a paid call.
+ * 2026-10-03). Pure: which tools are sources and what each pill says.
  */
 export interface SourcePill {
   provider: string;
@@ -39,7 +38,6 @@ const MANTUA_SOURCES: Record<string, string> = {
   protocol_lookup: "protocol data",
 };
 
-const PAID_SOURCES = new Set(["call_paid_service", "search_paid_services"]);
 /** Task 111 — free external reads, labelled by their provider. */
 const EXTERNAL_SOURCES: Record<string, SourcePill> = {
   mantua_prediction_market_prices: { provider: "Polymarket · Kalshi", category: "prices" },
@@ -47,30 +45,13 @@ const EXTERNAL_SOURCES: Record<string, SourcePill> = {
 };
 
 export function isSourceTool(tool: string): boolean {
-  return tool in MANTUA_SOURCES || PAID_SOURCES.has(tool) || tool in EXTERNAL_SOURCES;
+  return tool in MANTUA_SOURCES || tool in EXTERNAL_SOURCES;
 }
 
 /** The pill for a step; null when the tool is not a data source. */
-export function pillFor(tool: string, data: unknown): SourcePill | null {
+export function pillFor(tool: string): SourcePill | null {
   if (tool in MANTUA_SOURCES)
     return { provider: "Mantua", category: MANTUA_SOURCES[tool] ?? "data" };
   if (tool in EXTERNAL_SOURCES) return EXTERNAL_SOURCES[tool];
-  if (tool === "search_paid_services") return { provider: "x402", category: "marketplace search" };
-  if (tool === "call_paid_service") {
-    const d = (data ?? {}) as { provider?: unknown; service?: unknown };
-    const provider = typeof d.provider === "string" ? d.provider : "Paid service";
-    return { provider, category: "paid data" };
-  }
   return null;
-}
-
-/** "0.01 USDC" for a paid call that charged; nothing for Mantua's own
- *  data or a paid call that cost nothing (owner, 2026-10-18: say what was
- *  paid, never that something was free); null while unknown. */
-export function costLabel(tool: string, data: unknown): string | null {
-  if (tool !== "call_paid_service") return null;
-  const d = (data ?? {}) as { usdCost?: unknown; available?: unknown };
-  if (d.available === false) return "unavailable";
-  if (typeof d.usdCost !== "number" || d.usdCost === 0) return null;
-  return `${d.usdCost.toFixed(2)} USDC`;
 }

@@ -44,7 +44,6 @@ import { ResearchDossierCard } from "./ResearchDossierCard.tsx";
 import {
   analyzePrompt,
   isResearchAssessment,
-  paidServicePrompt,
   paperTradeChips,
   predictionMarketsPrompt,
   researchFurtherPrompt,
@@ -462,7 +461,7 @@ function StepCard({ step }: { step: ToolStep }) {
   // Data reads are source pills (provider · category · cost), not cards —
   // except the structured responses, which render as cards (Task 110).
   if (isSourceTool(step.tool) && !CARD_TOOLS.has(step.tool)) {
-    return <SourcePill tool={step.tool} status={step.status} data={step.data} />;
+    return <SourcePill tool={step.tool} status={step.status} />;
   }
   if (step.status === "running") {
     return (
@@ -699,22 +698,7 @@ function renderResult(step: ToolStep): ReactNode {
         { label: "Re-run the analysis", text: analyzePrompt(dossier.matchup) },
         ...paperTradeChips(dossier.brief.decision, dossier.matchup),
       ];
-      return (
-        <ResearchDossierCard
-          dossier={dossier}
-          chips={<ActionChips prompts={prompts} />}
-          payChip={(option, question) => (
-            <ActionChips
-              prompts={[
-                {
-                  label: `Check ${option.name} (${option.price})`,
-                  text: paidServicePrompt(option, question),
-                },
-              ]}
-            />
-          )}
-        />
-      );
+      return <ResearchDossierCard dossier={dossier} chips={<ActionChips prompts={prompts} />} />;
     }
     case "mantua_analyze_market": {
       const raw = step.data as { status?: string; brief?: MatchupBrief } & AnalysisResult;

@@ -4,7 +4,6 @@ import { MarketPositionsSection } from "./MarketPositionsSection.tsx";
 import { ComboPositionsSection } from "@/features/combos/ComboPositionsSection.tsx";
 import { InstitutionSection } from "@/features/institution/InstitutionSection.tsx";
 import { SettledPositionsSection } from "./EconomicsSections.tsx";
-import { PaperPortfolioSection } from "./PaperPortfolioSection.tsx";
 import { ProfileWalletSection } from "./ProfileWalletSection.tsx";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
 import { NotificationSettings } from "@/features/notifications/NotificationSettings.tsx";
@@ -26,7 +25,8 @@ interface Props {
  * portfolio lives here rather than as standalone nav: while this route is
  * open, the left column shows the full portfolio (balances + assets), and
  * this panel holds the account itself — wallet, market positions, combos,
- * the agent wallet, and (task 071) notifications.
+ * the agent wallet, and (task 071) notifications. Paper trading is not
+ * here: it has its own tab in the portfolio card (beta session 2026-12-06).
  *
  * Market positions (B6-009) render an honest empty state until the Dynamic
  * Market Hook deploys — there is nothing to show before markets exist, and
@@ -61,9 +61,6 @@ export function ProfilePage({
           }}
         />
         <SettledPositionsSection econ={economics} />
-
-        {/* Task 109 (D-145) — simulated, kept apart from the real positions above. */}
-        <PaperPortfolioSection />
 
         <StrategiesSection />
 

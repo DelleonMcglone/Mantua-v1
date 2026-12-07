@@ -3,7 +3,7 @@ import { launchApp, mockApi, signIn } from "./harness.ts";
 
 /**
  * A research turn in the agent (owner, 2026-10-03, mirroring Coinbase for
- * Agents): the status line, one source pill per data read with its cost,
+ * Agents): the status line, one source pill per data read,
  * findings between them, and the Summary card with ratings and the budget.
  * The agent stream is scripted; nothing reaches a model.
  */
@@ -11,8 +11,7 @@ const frames = [
   { type: "session", sessionId: "s1" },
   {
     type: "text",
-    delta:
-      "Researching the Browns game with Mantua's schedule, injury and market data, plus one paid data call. ",
+    delta: "Researching the Browns game with Mantua's schedule, injury, team and market data. ",
   },
   { type: "tool_start", id: "t1", tool: "get_player_injury_status", args: {} },
   {
@@ -23,13 +22,13 @@ const frames = [
     data: { injuries: [] },
   },
   { type: "text", delta: "No Browns starters are listed as out. " },
-  { type: "tool_start", id: "t2", tool: "call_paid_service", args: {} },
+  { type: "tool_start", id: "t2", tool: "get_team_stats", args: {} },
   {
     type: "tool_result",
     id: "t2",
-    tool: "call_paid_service",
+    tool: "get_team_stats",
     ok: true,
-    data: { available: true, provider: "Exa", service: "https://api.exa.ai/search", usdCost: 0.01 },
+    data: { record: "7-3" },
   },
   { type: "tool_start", id: "t3", tool: "mantua_compare_markets", args: {} },
   {
@@ -68,7 +67,7 @@ const frames = [
   { type: "done" },
 ];
 
-test("a research turn shows source pills with costs and the Summary card", async ({ page }) => {
+test("a research turn shows source pills and the Summary card", async ({ page }) => {
   await mockApi(page, { termsAccepted: true });
   await page.route("**/api/agent/portfolio**", (route) =>
     route.fulfill({
@@ -100,8 +99,9 @@ test("a research turn shows source pills with costs and the Summary card", async
   await expect(pills.nth(0)).toContainText("Mantua");
   await expect(pills.nth(0)).toContainText("injuries");
   await expect(pills.nth(0)).not.toContainText("free");
-  await expect(pills.nth(1)).toContainText("Exa");
-  await expect(pills.nth(1)).toContainText("0.01 USDC");
+  await expect(pills.nth(1)).toContainText("Mantua");
+  await expect(pills.nth(1)).toContainText("team stats");
+  await expect(page.getByText(/x402|paid/i)).toHaveCount(0);
 
   const card = page.getByTestId("summary-card");
   await expect(card).toContainText("Summary · $100.00 to put to work");

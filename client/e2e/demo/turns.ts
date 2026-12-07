@@ -100,15 +100,10 @@ export const TURN_2 = {
     ...words(
       "New England lists two starting offensive linemen as questionable; Las Vegas is at full strength. ",
     ),
-    start("b3", "call_paid_service", 300),
-    result("b3", "call_paid_service", {
-      available: true,
-      provider: "Exa",
-      service: "https://api.exa.ai/search",
-      usdCost: 0.01,
-    }),
+    start("b3", "get_recent_games", 300),
+    result("b3", "get_recent_games", { games: 5 }),
     ...words(
-      "Beat reporters this week point the same way: the Raiders' defense is top five in pressure rate, and the Patriots have the league's slowest-starting offense. ",
+      "Recent games point the same way: the Raiders' defense is top five in pressure rate, and the Patriots have the league's slowest-starting offense. ",
     ),
     start("b4", "mantua_analyze_market", 400),
     result("b4", "mantua_analyze_market", { status: "ok" }),

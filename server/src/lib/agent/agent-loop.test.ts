@@ -239,3 +239,32 @@ void describe("A-017 — the agent loop with the execution gate", () => {
     assert.equal(await store.pendingPreview("sess_1"), null);
   });
 });
+
+void describe("beta session 2026-12-06 — working notes stay out of the chat", () => {
+  void it("drops the model's working between tool calls and keeps the finding and the tool status", async () => {
+    const model = scriptedModel([
+      {
+        reply: () => ({
+          text: "Both candidates are the same franchise (Jacksonville), just two keys. Let me pull the matchup directly.",
+          tool: {
+            name: "mantua_execute_trade",
+            input: { providerEventId: "401", outcomeIndex: 0, amount: "10" },
+          },
+        }),
+      },
+      { reply: () => ({ text: "The Bears are favoured at 60.8%. Reply confirm to place it." }) },
+    ]);
+    const deps = baseDeps({ client: model.client });
+    const events = await collect(
+      runAgentChat({ privyUserId: "did:privy:u1", message: "research Jaguars at Bears" }, deps),
+    );
+    const text = events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+    assert.equal(text, "The Bears are favoured at 60.8%. Reply confirm to place it.");
+    // The tool call still shows as a status line.
+    assert.ok(events.some((e) => e.type === "tool_start"));
+    assert.ok(events.some(isToolResult));
+    // The stored transcript carries the same text the user saw.
+    const assistant = deps.persisted[1] as { content: string };
+    assert.equal(assistant.content, text);
+  });
+});
