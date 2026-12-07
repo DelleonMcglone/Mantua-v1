@@ -212,9 +212,7 @@ export function SlateCard({
                 >
                   <span className="uppercase tracking-wider">Research plan · </span>
                   {t.researchPlan.map((s) => s.question).join(" · ")}
-                  {
-                    " — free Mantua, Polymarket and Kalshi reads first; payable x402 sources for the rest."
-                  }
+                  {" — checked against Mantua, Polymarket and Kalshi data."}
                 </div>
               )}
               <div className="mt-2 flex flex-wrap gap-2">

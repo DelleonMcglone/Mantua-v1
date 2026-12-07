@@ -10,21 +10,16 @@ import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
  */
 const frames = [
   { type: "session", sessionId: "s1" },
-  { type: "text", delta: "Researching with Mantua's data — free. " },
+  { type: "text", delta: "Researching with Mantua's data. " },
   { type: "tool_start", id: "t1", tool: "get_player_injury_status", args: {} },
   { type: "tool_result", id: "t1", tool: "get_player_injury_status", ok: true, data: {} },
-  { type: "tool_start", id: "t2", tool: "call_paid_service", args: {} },
+  { type: "tool_start", id: "t2", tool: "get_team_stats", args: {} },
   {
     type: "tool_result",
     id: "t2",
-    tool: "call_paid_service",
+    tool: "get_team_stats",
     ok: true,
-    data: {
-      available: true,
-      provider: "Dripstack",
-      service: "https://dripstack.io/x",
-      usdCost: 0.02,
-    },
+    data: {},
   },
   { type: "tool_start", id: "t3", tool: "mantua_compare_markets", args: {} },
   {

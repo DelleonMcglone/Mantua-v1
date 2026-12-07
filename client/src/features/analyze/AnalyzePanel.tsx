@@ -294,9 +294,7 @@ function TurnView({ turn }: { turn: Turn }) {
       {turn.parts.map((part, i) => {
         if (part.kind === "step") {
           const step = turn.steps.find((st) => st.id === part.id);
-          return step ? (
-            <SourcePill key={part.id} tool={step.tool} status={step.status} data={step.data} />
-          ) : null;
+          return step ? <SourcePill key={part.id} tool={step.tool} status={step.status} /> : null;
         }
         const last = i === turn.parts.length - 1;
         return (

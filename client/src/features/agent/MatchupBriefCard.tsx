@@ -85,21 +85,13 @@ export function MatchupBriefCard({
         )}
         {isResearchAssessment(d.assessment) && d.researchPlan.length > 0 && (
           <div className="mt-2 text-[12px]" data-testid="brief-research-plan">
-            <div className="text-[11px] uppercase tracking-wider text-text-mute">
-              Research plan · free first, payable x402 for the rest
-            </div>
+            <div className="text-[11px] uppercase tracking-wider text-text-mute">Research plan</div>
             <ul className="mt-1 flex flex-col gap-1 text-text-dim">
               {d.researchPlan.map((s) => (
                 <li key={s.question}>
                   <span className="font-medium text-text">{s.question}</span>
-                  <span className="text-text-mute"> · free: </span>
+                  <span className="text-text-mute"> · </span>
                   {s.free.map((f) => f.label).join(", ")}
-                  {s.paid.length > 0 && (
-                    <>
-                      <span className="text-text-mute"> · paid: </span>
-                      {s.paid.map((p) => p.label).join(", ")}
-                    </>
-                  )}
                 </li>
               ))}
             </ul>

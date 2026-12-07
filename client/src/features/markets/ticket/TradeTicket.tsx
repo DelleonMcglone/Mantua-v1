@@ -1,3 +1,4 @@
+import { requestPortfolioTab } from "@/features/portfolio/portfolio-tab-request.ts";
 import { useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { usdcRawToDollars } from "@/features/portfolio/live-balance-core.ts";
@@ -66,7 +67,10 @@ export function TradeTicket({
             event={event}
             outcomeIndex={outcomeIndex}
             onPick={onPick}
-            onViewPaperPortfolio={onViewPositions}
+            onViewPaperPortfolio={() => {
+              requestPortfolioTab("paper");
+              onViewPositions();
+            }}
             onTradeForReal={(direction, amount) => {
               setHandoff((h) => ({ direction, amount, n: (h?.n ?? 0) + 1 }));
               setMode("real");

@@ -3,7 +3,6 @@ import { Tag } from "./SlateCard.tsx";
 import {
   assessmentTone,
   gapLabel,
-  type PaidOption,
   type ResearchDossier,
   type ResearchedQuestion,
 } from "./slate-card-core.ts";
@@ -12,10 +11,8 @@ import {
  * Task 112 — the research dossier: "Research further" made into something
  * the reader can see done. One block per open question with what each
  * free read showed (Mantua's tables, Polymarket, Kalshi), whether the
- * question is answered, partial or still open, and the payable x402
- * services that could settle the rest — each with its price, offered as a
- * chip the chat turns into a paid call the model states the cost of.
- * Nothing here is a forecast change or a trade.
+ * question is answered, partial or still open. Nothing here is a
+ * forecast change or a trade.
  */
 function statusTone(s: ResearchedQuestion["status"]) {
   return s === "answered" ? "up" : s === "partial" ? "warn" : "down";
@@ -28,12 +25,9 @@ function sourceTone(source: string) {
 export function ResearchDossierCard({
   dossier,
   chips,
-  payChip,
 }: {
   dossier: ResearchDossier;
   chips: ReactNode;
-  /** Renders the "pay to check" chip for one payable service. */
-  payChip: (option: PaidOption, question: string) => ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-3" data-testid="research-dossier-card">
@@ -48,11 +42,8 @@ export function ResearchDossierCard({
       </div>
       <div className="text-[11px] text-text-mute">
         {String(dossier.questions.length)} open question
-        {dossier.questions.length === 1 ? "" : "s"} · free reads from Mantua&apos;s tables,
-        Polymarket and Kalshi · nothing paid
-        {dossier.paidServicesAvailable
-          ? " · payable x402 services listed where free data cannot settle it"
-          : " · paid services unavailable in this environment"}
+        {dossier.questions.length === 1 ? "" : "s"} · reads from Mantua&apos;s tables, Polymarket
+        and Kalshi
       </div>
 
       {dossier.questions.map((q) => (
@@ -78,29 +69,6 @@ export function ResearchDossierCard({
                 </li>
               ))}
             </ul>
-          )}
-          {q.paidOptions.length > 0 && (
-            <div className="mt-2">
-              <div className="text-[10.5px] uppercase tracking-wider text-text-mute">
-                Payable sources (x402, Arc)
-              </div>
-              <ul className="mt-1 flex flex-col gap-1">
-                {q.paidOptions.map((o) => (
-                  <li key={o.url} className="flex flex-wrap items-center gap-2 text-text-dim">
-                    <span className="font-medium text-text">{o.name}</span>
-                    <span className="font-mono text-[11px] text-text-mute">{o.price} per call</span>
-                    {payChip(o, q.question)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {q.status !== "answered" && q.paidOptions.length === 0 && (
-            <div className="mt-1.5 text-[10.5px] text-text-mute">
-              {dossier.paidServicesAvailable
-                ? "No payable marketplace service matched this question."
-                : "A payable marketplace service would be the next source; none is reachable here."}
-            </div>
           )}
         </div>
       ))}

@@ -27,12 +27,8 @@ import { materialDrift, type TradeSimulation } from "./trade-simulation.ts";
  */
 
 /**
- * Tools that move the USER's money. Everything else passes untouched —
- * including `call_paid_service`: x402 data purchases are the agent's own
- * operating spend from its buyer wallet, bounded in code by
- * X402_MAX_CALL_USD per call and X402_DAILY_CAP_USD per day, and the
- * agent has direct marketplace access by design (owner directive, D-114):
- * a "confirm" round trip per $0.01 stats lookup would defeat the point.
+ * Tools that move the USER's money. Everything else (the reads) passes
+ * untouched.
  */
 export const MONEY_TOOLS: ReadonlySet<string> = new Set([
   "mantua_execute_trade",

@@ -169,21 +169,11 @@ export interface Finding {
   ok: boolean;
   data: unknown;
 }
-export interface PaidOption {
-  name: string;
-  description: string;
-  price: string;
-  url: string;
-  chains: string[];
-  payable: boolean;
-  keyword: string;
-}
 export interface ResearchedQuestion {
   question: string;
   why: string;
   status: "answered" | "partial" | "open";
   findings: Finding[];
-  paidOptions: PaidOption[];
 }
 export interface ResearchDossier {
   status?: string;
@@ -195,7 +185,6 @@ export interface ResearchDossier {
   gapPoints: number | null;
   questions: ResearchedQuestion[];
   brief: MatchupBrief;
-  paidServicesAvailable: boolean;
   notes: string[];
 }
 
@@ -364,11 +353,7 @@ export function isResearchAssessment(a: SlateAssessment | BriefAssessment | null
 }
 
 export function researchFurtherPrompt(matchup: string): string {
-  return `Research ${matchup} further: run Mantua's free checks and the Polymarket and Kalshi prices, say which questions stay open, and name any payable x402 service with its price before calling it. No real trades.`;
-}
-
-export function paidServicePrompt(option: PaidOption, question: string): string {
-  return `Call the paid service ${option.name} (${option.url}, ${option.price} per call) to answer: ${question}. State the cost you paid and what it showed.`;
+  return `Research ${matchup} further: run Mantua's checks and the Polymarket and Kalshi prices, and say which questions stay open. No real trades.`;
 }
 
 export function referenceLabel(source: "book" | "pool" | null): string {

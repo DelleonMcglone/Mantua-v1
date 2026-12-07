@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
  *
  * Style: no module mocks (the repo's seam-free approach) — the drizzle `db`
  * facade's `insert` entry point is stubbed with a fake that records the rows
- * `logAudit` writes, exactly like the x402-buyer audit tests.
+ * `logAudit` writes.
  */
 
 process.env.NODE_ENV = "test";
@@ -82,13 +82,7 @@ void describe("agent-chat audit — action mapping", () => {
   });
 
   void it("maps read-only tools and sub-actions to null", () => {
-    for (const tool of [
-      "get_portfolio",
-      "get_user_wallet",
-      "get_sports_slate",
-      "get_job_status",
-      "search_paid_services",
-    ]) {
+    for (const tool of ["get_portfolio", "get_user_wallet", "get_sports_slate", "get_job_status"]) {
       assert.equal(auditActionForToolCall(tool, {}), null, tool);
     }
     assert.equal(auditActionForToolCall("manage_wallet", { action: "info" }), null);

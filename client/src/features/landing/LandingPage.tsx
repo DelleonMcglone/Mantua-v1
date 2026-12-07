@@ -11,7 +11,8 @@ interface Props {
 
 /**
  * The private-beta front door (owner, 2026-11-26): the logo-only header,
- * the brand hero and copy, the access code, and the home footer — all over
+ * the brand hero and copy, the access code, the demo video under it, and
+ * the home footer — all over
  * the night-sky art. Every in-app route shows this until the code is
  * entered (landing-core.ts `betaGate`); login stays inside the app. The
  * art is always dark, so the page's text is fixed light regardless of
@@ -69,6 +70,28 @@ export function LandingPage({ onSubmitCode, onOpenDocs, onOpenLegal }: Props) {
             <div className="mt-4">
               <AccessCodeForm onSubmit={onSubmitCode} />
             </div>
+          </section>
+
+          {/* The product walkthrough, directly under the access code (beta
+              session 2026-12-06). It has sound, so it never autoplays: the
+              poster shows until the visitor presses play, and only the
+              metadata loads with the page so the form is not slowed. */}
+          <section
+            className="mx-auto mt-8 w-full max-w-[960px]"
+            aria-label="Product demo"
+            data-testid="demo-video"
+          >
+            <video
+              src="/media/mantua-demo.mp4"
+              poster="/media/mantua-demo-poster.jpg"
+              controls
+              playsInline
+              preload="metadata"
+              width={1920}
+              height={1080}
+              aria-label="Mantua product demo: your sports agent and matchup research"
+              className="block h-auto w-full rounded-xl border border-white/10 bg-black"
+            />
           </section>
         </main>
         <div className="border-white/10 text-white/80 [&_footer]:border-white/10">

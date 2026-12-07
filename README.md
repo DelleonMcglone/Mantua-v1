@@ -24,7 +24,7 @@ What the MVP is:
   1:1.
 - **Research and analysis** on every game: the live market price against the sportsbook line,
   a transparent win-probability estimate with every evidence weight shown, market depth and
-  history, injuries, form and head-to-head — free, with optional pay-per-call x402 sources.
+  history, injuries, form and head-to-head.
 - **Paper trading**: a simulated portfolio funded with a one-time snapshot of your wallet's
   USDC, priced from the same market as a real trade, settled from the final score. Nothing is
   spent, signed or moved; simulated and real results are never combined; a paper trade never
@@ -94,8 +94,6 @@ What the MVP is:
   hedge and combo limits, paper limits. The agent reads them and cannot change them.
 - Baskets (several approved buys in one preview), daily briefings, position sizing, exits
   armed on take-profit and stop levels.
-- x402 marketplace access: paid per call in USDC for premium data, pre-capped and audited;
-  Mantua also sells its own market-intelligence services to other agents.
 
 **Track record and voice**
 
@@ -199,19 +197,15 @@ lists gate ingestion, the slate, the live stream and the agent.
 
 ## The autonomous loop
 
-Autonomous agents turn intent into action: **they buy the intelligence they need, then deploy
-capital with it.**
+Autonomous agents turn intent into action: **they research the game, then deploy capital
+with what they found.**
 
-1. The agent hits a question it can't answer, so it **searches Circle's x402 marketplace**.
-2. **Pays per call in USDC**: capped, audited, no API keys, no accounts.
-3. **Combines paid intelligence with live sports and on-chain signals**: game state, market
-   depth, price movement, settlement history.
-4. **Executes through the Dynamic Market Hook and a Circle Developer-Controlled Wallet**: takes
+1. **Researches from Mantua's own data and the public Polymarket and Kalshi prices**: game
+   state, injuries, form, market depth, price movement, settlement history.
+2. **Executes through the Dynamic Market Hook and a Circle Developer-Controlled Wallet**: takes
    a position and sizes it under its cap.
-5. **Manages the position**: hedging strategies fire on price and game-state ticks under a
+3. **Manages the position**: hedging strategies fire on price and game-state ticks under a
    policy cap, and auto-disarm when a market freezes.
-
-Programmable money buying programmable intelligence, then acting on it in one autonomous loop.
 
 **Programmable Sports Agents**
 
@@ -265,8 +259,7 @@ server-custodied Circle wallet on Arc Mainnet, gas-sponsored by Circle Gas Stati
 by a daily USD spending cap. Reads run as the conversation goes; anything that moves money is
 previewed in the chat and executed only after you reply "confirm". The server mints a
 single-use confirmation id from your own message and re-simulates a market trade right before
-it runs (`AGENT_MODE`). x402 paid data is the agent's own pre-capped spend and needs no
-confirmation.
+it runs (`AGENT_MODE`).
 
 - **Wallet**: auto-provisioned; view/manage, set the daily cap, and fund it by transferring
   USDC from your own wallet.
@@ -289,22 +282,6 @@ confirmation.
 - **Support desk.** A read-only support agent, signed in or not: how markets work, your own
   deposits, withdrawals, positions and transactions, deterministic troubleshooting, and a
   ticket to a person when it cannot resolve the problem.
-- **x402 agent marketplace (buyer).** Access to Circle's full paid-services catalog
-  ([agents.circle.com/services](https://agents.circle.com/services)): web search, news,
-  weather, sports, prediction markets, social lookups, papers, SMS/communication APIs, paid
-  per-call in USDC (pre-capped, daily-capped, audited); the agent searches the marketplace
-  before declining a request. HTTP-native x402 v2 buyer works in prod, no CLI
-  ([setup](docs/x402-setup.md)).
-- **x402 agent marketplace (seller).** Mantua also sells: six machine-readable services for
-  external agents (market discovery, market intelligence, market trading quote and calldata,
-  portfolio exposure, hedging plans, and an allowlisted sports-intelligence pilot) at
-  `/api/x402/v1/*`, priced from one catalog
-  ([`server/src/lib/x402/catalog.ts`](server/src/lib/x402/catalog.ts)) and dark by default
-  behind `X402_SELLER_ADDRESS` / `X402_SELLER_SERVICES`, plus the legacy `GET
-/api/x402/analyst-brief` ($0.01) as the first-generation surface. Listing on Circle's
-  Marketplace and flipping the seller env on are human steps gated on counsel sign-off; see
-  [`docs/marketplace/offerings.md`](docs/marketplace/offerings.md) and
-  [`docs/marketplace/become-a-seller.md`](docs/marketplace/become-a-seller.md).
 
 ## Institutional custody
 
@@ -354,13 +331,6 @@ Fireblocks, Copper, and others): recorded, never integrated. Full spec:
   signing key is never touched by the agent path.
 - **Gas Station**: every agent transaction is sponsored by Circle Gas Station. Arc's gas token
   is USDC, so no wallet on the platform ever holds ETH.
-- **x402 agent marketplace** (`@x402/fetch` plus `@x402/extensions` Bazaar discovery): the full
-  paid-services catalog at [agents.circle.com/services](https://agents.circle.com/services),
-  paid per-call in USDC via EIP-3009 authorizations from the agent's buyer EOA. Mantua is also
-  a **seller**: six machine-readable services (market discovery, market intelligence, market
-  trading quote/calldata, portfolio exposure, hedging plans, sports intelligence) through a
-  dual-rail paywall (Gateway nanopayments plus vanilla exact), plus the legacy `GET
-/api/x402/analyst-brief` ($0.01); dark by default, go-live counsel-gated.
 - **USDC**: Circle's stablecoin, native on Arc Mainnet (it is the chain's gas token), the
   collateral behind every market and the unit every balance and payout is quoted in.
 
@@ -450,7 +420,7 @@ client/      Vite + React + TypeScript SPA (port 5173): the home board, docs, le
 server/      Express + TypeScript API (port 3001): market calldata builders, quotes, agent,
              portfolio, market id + probability utils, the derived performance ledger
              (lib/agent), the support agent (lib/support),
-             custody (lib/custody), the x402 seller catalog (lib/x402), Drizzle schema
+             custody (lib/custody), Drizzle schema
 contracts/   Foundry contracts: market primitives (MarketFactory, Market, OutcomeToken,
              Resolver, pool bootstrap), the Dynamic Market Hook (8 modules), the Arc fork
              E2E, and the deploy scripts (contracts/script/)
@@ -487,9 +457,6 @@ docs/        Architecture, specs, decision memos, task lists, legal drafts
 | [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                                 | The performance ledger, AI support (social posting removed, D-151)                           |
 | [`docs/tasks/071-mobile-experience.md`](docs/tasks/071-mobile-experience.md)                           | The phone: sheet ticket, live glance, push, PWA, budgets                                     |
 | [`docs/tasks/072-prediction-market-combos.md`](docs/tasks/072-prediction-market-combos.md)             | Combos as conjunction markets                                                                |
-| [`docs/tasks/073-phase-17-agent-marketplace.md`](docs/tasks/073-phase-17-agent-marketplace.md)         | The x402 seller catalog, dual-rail paywall, marketplace packaging                            |
-| [`docs/marketplace/offerings.md`](docs/marketplace/offerings.md)                                       | The six x402 seller services: endpoint, price, auth, OpenAPI spec URL                        |
-| [`docs/marketplace/become-a-seller.md`](docs/marketplace/become-a-seller.md)                           | Circle Marketplace seller runbook: prerequisites, intake form, go-live                       |
 | [`docs/tasks/074-institutional-custody.md`](docs/tasks/074-institutional-custody.md)                   | Segregated wallet sets, dual control, statements, reconciliation                             |
 | [`docs/tasks/075-home-page-restructure.md`](docs/tasks/075-home-page-restructure.md)                   | Why there is no landing page, and where its content went                                     |
 | [`docs/tasks/001-historical-odds-consensus-feed.md`](docs/tasks/001-historical-odds-consensus-feed.md) | The historical odds and sportsbook consensus feed: provider, schema, as_of rules, commands   |
@@ -561,16 +528,6 @@ factory, priced at the product of its legs' fair probabilities, and settled YES 
 leg wins. `POST /api/combos/prepare`, `/quote`, and `/calldata` create, price, and execute it
 in a single transaction; `combo-rules.ts` and the user's `combo` policy block gate what can
 be combined.
-
-**x402 seller.** Six machine-readable services under `/api/x402/v1/*` (market discovery,
-market intelligence, market trading quote/calldata, portfolio exposure, hedging plans, sports
-intelligence), priced from one catalog and served through a dual-rail paywall (Circle Gateway
-nanopayments plus vanilla x402 `exact`, both in one 402 response). Each service publishes its
-own unpaid OpenAPI 3.1 document at `GET /api/x402/openapi/:serviceId.json` (index:
-`/api/x402/openapi.json`), kept honest by a catalog-to-spec parity test. Dark by default
-behind `X402_SELLER_ADDRESS` / `X402_SELLER_SERVICES`; listing on Circle's Marketplace and
-flipping the env on are human steps gated on counsel sign-off; see
-[`docs/marketplace/become-a-seller.md`](docs/marketplace/become-a-seller.md).
 
 **Institutional custody.** An institution is a segregated Circle wallet set: members' agent
 wallets are created inside it, institution-wide caps sit on top of the per-wallet cap,
@@ -644,10 +601,6 @@ forge test    # market primitives, the Dynamic Market Hook suite, invariants, th
 > forge-std, solmate, OpenZeppelin, v4-core, or v4-periphery and the Solidity will not compile
 > until they are installed into `contracts/lib/` (the exact commands are in
 > [`contracts/README.md`](contracts/README.md)).
-
-Optional: the agent can pay per-call for premium data via the x402
-marketplace (off by default; set `X402_ENABLED=1` and fund the buyer wallet);
-see [`docs/x402-setup.md`](docs/x402-setup.md).
 
 ## Deploying the on-chain stack
 

@@ -126,13 +126,8 @@ void describe("agent mode policy", () => {
 });
 
 void describe("isMoneyCall", () => {
-  void it("classifies the user's money tools; x402 paid data and reads pass", () => {
+  void it("classifies the user's money tools; reads pass", () => {
     for (const t of MONEY_TOOLS) assert.equal(isMoneyCall(t, {}), true, t);
-    assert.equal(
-      isMoneyCall("call_paid_service", { url: "https://x" }),
-      false,
-      "D-114: agent's own pre-capped spend",
-    );
     assert.equal(isMoneyCall("get_sports_slate", {}), false);
     assert.equal(isMoneyCall("mantua_simulate_trade", {}), false);
   });
@@ -284,8 +279,8 @@ void describe("authorizeExecution — user_testing (Always Ask)", () => {
     );
     assert.equal(
       await authorizeExecution(store, ctx, {
-        tool: "call_paid_service",
-        args: { url: "https://x" },
+        tool: "mantua_simulate_trade",
+        args: {},
       }),
       null,
     );
