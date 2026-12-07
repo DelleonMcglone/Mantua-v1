@@ -9,7 +9,7 @@
  *
  * A soft gate, not security: it only decides whether the client shows the
  * landing page or the app. No other route reads the cookie — API auth
- * (Privy, the operator key, the cron secret, x402) is unchanged.
+ * (Privy, the operator key, the cron secret) is unchanged.
  *
  * The cookie's value is a hash of the code, so changing the code signs
  * every browser out of the beta, and the code itself is never stored.

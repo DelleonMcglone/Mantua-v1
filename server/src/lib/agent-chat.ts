@@ -1110,8 +1110,7 @@ function deferBackground(work: Promise<unknown>): void {
  * an incident reconstruction would miss every chat-driven action. Action
  * names reuse the route/loop equivalents so one query covers both surfaces.
  * Tools whose LIBRARY layer already audits every call (commerce →
- * agent_commerce in `agent-commerce.ts`)
- * `x402-buyer.ts`) still get a chat-level row: the
+ * agent_commerce in `agent-commerce.ts`) still get a chat-level row: the
  * chat row records the tool boundary (args + outcome as the model saw them),
  * which the lib row does not.
  */

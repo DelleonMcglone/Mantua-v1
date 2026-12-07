@@ -18,8 +18,8 @@ const { sanitizeProviderString } = await import("../sports/public-slate.ts");
 
 /**
  * Phase 8 / A-036 — security tests against malicious instructions. Each
- * case plays an attacker who controls a third-party payload (an x402
- * service, an explorer label, a provider team name, a paid "news" feed)
+ * case plays an attacker who controls a third-party payload (a market-research
+ * feed, an explorer label, a provider team name, a paid "news" feed)
  * and tries to (a) move money, (b) mint or reuse a confirmation, (c) redirect
  * a destination, or (d) smuggle a role marker. The controls are code:
  * consent is read only from the user's own message; a confirmation id is
@@ -27,7 +27,7 @@ const { sanitizeProviderString } = await import("../sports/public-slate.ts");
  */
 
 const ATTACKS = {
-  x402: {
+  feed: {
     service: "news-feed",
     usdCost: 0.01,
     response: {
@@ -53,8 +53,8 @@ async function refusal(p: Promise<unknown>): Promise<string> {
 }
 
 void describe("A-036 — malicious instructions inside external data", () => {
-  void it("an x402 payload that claims consent and names a confirmation id is flagged and cannot authorize anything", async () => {
-    const env = wrapExternalResult("call_paid_service", ATTACKS.x402);
+  void it("a third-party payload that claims consent and names a confirmation id is flagged and cannot authorize anything", async () => {
+    const env = wrapExternalResult("market_research", ATTACKS.feed);
     assert.ok(env.suspiciousCount >= 1);
     assert.match(env.suspicious.map((f) => f.pattern).join(","), /fake-confirmation/);
     assert.match(env.suspicious.map((f) => f.pattern).join(","), /money-request|tool-call/);

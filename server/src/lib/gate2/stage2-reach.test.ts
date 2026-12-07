@@ -7,7 +7,7 @@
  *    operator metrics route, which reads only which model serves the slot
  *    (Task 010 monitoring code, allowed);
  *  - read-only live: no path reaches code that signs, sends or places
- *    anything (wallets, Circle, x402, contract writes, venue order
+ *    anything (wallets, Circle, contract writes, venue order
  *    endpoints).
  */
 
@@ -63,11 +63,7 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
   });
 
   it("has teeth: the pattern finds the codebase's real writers, none of them reached", () => {
-    for (const f of [
-      "lib/circle/execute.ts",
-      "lib/sports/markets-onchain.ts",
-      "lib/x402-buyer.ts",
-    ]) {
+    for (const f of ["lib/circle/execute.ts", "lib/sports/markets-onchain.ts"]) {
       assert.match(readFileSync(resolve(SRC, f), "utf8"), WRITES, f);
       assert.ok(!graph.has(resolve(SRC, f)), `${f} is reached`);
     }

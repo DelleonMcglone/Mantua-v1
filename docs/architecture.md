@@ -132,12 +132,8 @@ Who holds which key, stated from the code:
    server-enforced daily cap (`server/src/lib/spending-cap.ts`,
    `agent_wallets.daily_cap_usd`), and every agent write passes
    `server/src/lib/circle/execute.ts` + the `allowed-targets.ts` allowlist.
-4. **x402 buyer EOA — a third, deliberately separate key** (D-106).
-   `X402_BUYER_PRIVATE_KEY` (falling back to `MANTUA_ADMIN_PRIVATE_KEY`,
-   `server/src/lib/x402-buyer.ts`) signs EIP-3009 payment authorizations
-   only. It is neither the user's Privy wallet nor the Circle agent wallet,
-   and x402 spend is bounded by its own caps (`X402_MAX_CALL_USD`,
-   `X402_DAILY_CAP_USD`), not the agent wallet's.
+4. **(Removed 2026-12-07.)** The separate x402 buyer key (D-106) is gone
+   with the x402 marketplace; no third key exists.
 5. **What Mantua never holds:** user private keys (Privy custody, item 1);
    a plaintext entity secret in code or the repo (env-only, item 2); any key
    that can cross the user→agent boundary in reverse.
@@ -4138,7 +4134,7 @@ can neither see nor change `AGENT_MODE`.
 ### Agent untrusted-data boundary (A-034/A-036, task 058)
 
 1. **Why one seam, not per-tool sanitizers.** Every tool whose result
-   carries third-party text (x402 responses, explorer labels, DefiLlama /
+   carries third-party text (explorer labels, DefiLlama /
    CoinGecko names, sports-provider strings — `EXTERNAL_DATA_TOOLS`)
    crosses `boundaryForTool` in the chat loop before the model reads it:
    bounded (string / array / depth / total), sanitized (control chars,
@@ -4156,7 +4152,7 @@ can neither see nor change `AGENT_MODE`.
    The adversarial suite (`lib/agent/injection-security.test.ts`) plays
    the attacker against exactly those controls.
 
-### Agent execution gate — modes, confirmation, x402 (D-114, task 055)
+### Agent execution gate — modes, confirmation (D-114, task 055)
 
 1. **Why the gate is server-side and pre-model.** The agent wallet is
    server-signed, so only a server check is a control. The turn context
@@ -4173,11 +4169,8 @@ can neither see nor change `AGENT_MODE`.
    fresh `TradeSimulation` (same builder as the user's own ticket) and
    refuses on price > 100 bps, output shrink > 1 %, market-state or
    fee-season change, or any policy turning red.
-4. **Why x402 data is exempt.** `call_paid_service` spends the agent's own
-   buyer wallet under `X402_MAX_CALL_USD` / `X402_DAILY_CAP_USD`; the agent
-   has direct marketplace access by design so its analysis loop is not
-   interrupted per lookup. Everything that touches the user's agent wallet
-   is gated.
+4. **(Removed 2026-12-07.)** The exemption for x402 paid data went with
+   the x402 marketplace; no tool spends without the gate.
 5. **Where it lives.** `server/src/lib/agent/` — `agent-mode.ts`,
    `confirmation-language.ts`, `trade-simulation.ts`,
    `confirmation-store.ts` (Upstash when configured, `mantua:agent:`),

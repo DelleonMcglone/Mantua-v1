@@ -15,7 +15,7 @@ import { getToken } from "./tokens.ts";
  * Ports the AgenticCommerce job/escrow actions from the standalone `agent/`
  * EOA package onto the live product's custody model: calls are viem-encoded
  * and executed via Circle Developer-Controlled Wallets (gas-sponsored), so
- * the same wallet that swaps and pays x402 fees can also hire and settle
+ * the same wallet that swaps can also hire and settle
  * other agents with USDC escrow.
  *
  * Verified contract flow (roles): client `createJob` → provider `setBudget`

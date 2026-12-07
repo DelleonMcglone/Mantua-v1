@@ -277,22 +277,6 @@ const schema = z.object({
   UPSTASH_REDIS_REST_URL: z.url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
 
-  /** x402 nanopayments — the agent pays small USDC fees per call to the x402
-   *  agent marketplace over plain HTTP (v2 protocol; settles on Arc Mainnet
-   *  via the public facilitator, no CLI and no gas needed). Off by default;
-   *  when off (or no buyer key is configured) the agent falls back to free
-   *  data. See docs/x402-setup.md. */
-  X402_ENABLED: z
-    .union([z.literal("0"), z.literal("1")])
-    .default("0")
-    .transform((v) => v === "1"),
-  /** Buyer EOA private key that signs x402 payment authorizations (needs
-   *  Arc Mainnet USDC, which is also the gas). Falls back to MANTUA_ADMIN_PRIVATE_KEY —
-   *  the same EOA the x402 SELLER is paid to. */
-  X402_BUYER_PRIVATE_KEY: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{64}$/)
-    .optional(),
   /** Social posts in the analysis (owner, 2026-11-29). The X API bearer
    *  token (pay per use; the owner buys the credits). Unset = X not read. */
   X_API_BEARER_TOKEN: z.string().min(20).optional(),
@@ -302,10 +286,6 @@ const schema = z.object({
   REDDIT_CLIENT_ID: z.string().min(5).optional(),
   REDDIT_CLIENT_SECRET: z.string().min(10).optional(),
   REDDIT_USER_AGENT: z.string().min(10).optional(),
-  /** Per-call hard ceiling in USDC. */
-  X402_MAX_CALL_USD: z.coerce.number().positive().default(0.1),
-  /** Daily x402 spend ceiling in USDC (summed from the audit log). */
-  X402_DAILY_CAP_USD: z.coerce.number().positive().default(1),
 
   // ── Sports data provider (S-001/S-003, D-102) ────────────────────────
   /** Sportradar API key (Console master key, `x-api-key` header auth).
@@ -331,31 +311,6 @@ const schema = z.object({
    *  with graceful fallback, so no separate enable flag. */
   PYTH_HERMES_URL: z.url().default("https://hermes.pyth.network"),
 
-  /** x402 SELLER: address that receives USDC (Arc Mainnet) when other agents
-   *  pay for Mantua's analyst brief at /api/x402/analyst-brief. Absent → the
-   *  seller endpoint is disabled (503). */
-  X402_SELLER_ADDRESS: z
-    .string()
-    .regex(/^0x[a-fA-F0-9]{40}$/)
-    .optional(),
-
-  /**
-   * Phase 17 (MP-004) — comma-separated ids of the enabled paid services
-   * (see lib/x402/catalog.ts). Unset → ALL catalog services dark; set →
-   * only the listed ids serve (still behind X402_SELLER_ADDRESS).
-   */
-  X402_SELLER_SERVICES: z.string().optional(),
-
-  /** Circle Gateway facilitator URL — testnet vs mainnet (dual-rail paywall). */
-  X402_GATEWAY_FACILITATOR_URL: z.url().default("https://gateway-api.circle.com"),
-
-  /**
-   * Payer addresses allowed on the "allowlist+payment" services (the
-   * sports-intelligence pilot). Comma-separated; empty/absent keeps those
-   * services dark — fail-closed.
-   */
-  X402_SPORTS_INTEL_ALLOWLIST: z.string().optional(),
-
   /** ERC-8183 AgenticCommerce job/escrow contract (the proxy). Agent-to-agent
    *  commerce tools (create/fund/settle jobs with USDC escrow) execute against
    *  it from the agent's Circle wallet. Arc Mainnet deploy is ready but
@@ -366,9 +321,8 @@ const schema = z.object({
     .regex(/^0x[a-fA-F0-9]{40}$/)
     .optional(),
 
-  /** Legacy v4 hook addresses. Never deployed on Arc; read only by the
-   *  paid portfolio service's position reader (x402), which degrades to
-   *  "no hook" when unset. */
+  /** Legacy v4 hook addresses. Never deployed on Arc; unset means
+   *  "no hook". */
   STABLE_PROTECTION_HOOK_ADDRESS: z
     .string()
     .regex(/^0x[a-fA-F0-9]{40}$/)

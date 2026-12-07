@@ -338,9 +338,7 @@ wallet's `scaCore` before deriving.
 | `autonomous`             | 200      | As `user_testing` unless the user's policy has `auto_trade_enabled` — then a fresh executable simulation is the ticket |
 
 In every mode the daily cap, the user's policy, the kill switch and the
-contract allowlist are enforced in code underneath the gate. x402 paid
-data (`call_paid_service`) is the agent's own pre-capped spend
-(`X402_MAX_CALL_USD`, `X402_DAILY_CAP_USD`) and is not gated. To stop
+contract allowlist are enforced in code underneath the gate. To stop
 the agent moving money without a redeploy, the runtime kill switch (§1)
 already refuses every write; `AGENT_MODE` is the finer lever.
 

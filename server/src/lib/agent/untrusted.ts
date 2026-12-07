@@ -1,8 +1,7 @@
 /**
  * Phase 8 / A-034, A-036 — the untrusted-data boundary.
  *
- * Every tool result that carries third-party text (x402 marketplace
- * responses, explorer labels and token names, DefiLlama / CoinGecko names
+ * Every tool result that carries third-party text (explorer labels and token names, DefiLlama / CoinGecko names
  * and descriptions, sports-provider strings) crosses ONE seam before the
  * model sees it: `wrapExternalResult`. It
  *
@@ -26,8 +25,6 @@
 
 /** Tools whose results contain text written by a third party. */
 export const EXTERNAL_DATA_TOOLS: ReadonlySet<string> = new Set([
-  "call_paid_service",
-  "search_paid_services",
   "inspect_address",
   "inspect_token",
   "inspect_transaction",

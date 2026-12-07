@@ -79,7 +79,6 @@ update this document and announce the change in-app.
 | Hosting providers (Vercel / Railway / Neon — exact set TBD per P9-004) | Whatever an HTTPS request to Mantua's API surfaces                                                  | TBD                                                                                  |
 | Anthropic / OpenAI (only when AI features are invoked)                 | The natural-language question you typed; never your wallet contents                                 | https://www.anthropic.com/legal/privacy / https://openai.com/policies/privacy-policy |
 | Sports data providers (ESPN primary, second provider per DM-107)       | Nothing about you — we request schedules, scores, and team marks; requests carry no user identifier | Provider-published                                                                   |
-| x402 marketplace services (only when an agent buys a call)             | The query the agent sends, and a USDC payment from the agent wallet                                 | Per service                                                                          |
 
 Sports data flows **inbound only**: we fetch public schedules and scores, and
 no user identifier is attached to those requests. A provider cannot learn who

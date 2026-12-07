@@ -46,18 +46,6 @@ import { institutionReportsRouter } from "./routes/institution-reports.ts";
 import { cronResolutionRouter } from "./routes/cron-resolution.ts";
 import { resolutionOpsRouter } from "./routes/resolution-ops.ts";
 import { circleWebhookRouter } from "./routes/circle-webhook.ts";
-import { x402ServiceRouter } from "./routes/x402-service.ts";
-// Phase 17 — the UNPAID OpenAPI publication surface (listing prerequisite).
-import { x402OpenApiRouter } from "./routes/x402-openapi.ts";
-// Phase 17 (MP-004/007) — the paid /api/x402/v1 services (dual-rail paywall).
-// Mounted among the app routers so the C-020 kill switch covers them.
-import { x402TradingRouter } from "./routes/x402-trading.ts";
-// Phase 17 (MP-005/006) — the paid discovery and intelligence reads.
-import { x402DiscoveryRouter } from "./routes/x402-discovery.ts";
-import { x402IntelligenceRouter } from "./routes/x402-intelligence.ts";
-import { x402PortfolioRouter } from "./routes/x402-portfolio.ts";
-import { x402HedgingRouter } from "./routes/x402-hedging.ts";
-import { x402SportsRouter } from "./routes/x402-sports.ts";
 import { agentSendRouter } from "./routes/agent-send.ts";
 import { agentWalletsRouter } from "./routes/agent-wallets.ts";
 import { agentPolicyRouter } from "./routes/agent-policy.ts";
@@ -182,20 +170,6 @@ app.use(decisionsRouter);
 app.use(opsVenueBenchmarkRouter);
 app.use(createOpsVenueDataRouter());
 app.use(createOpsContractSpecRouter());
-app.use(x402ServiceRouter);
-// Phase 17 — unpaid OpenAPI documents and services index (no paywall).
-app.use(x402OpenApiRouter);
-// Phase 17 (MP-007) — the paid trading services; kill-switch covered by
-// virtue of running after app.use(killSwitch) above.
-app.use(x402TradingRouter);
-// Phase 17 (MP-009/010) — the paid portfolio-exposure and hedging reads.
-app.use(x402PortfolioRouter);
-app.use(x402HedgingRouter);
-// Phase 17 (MP-011) — the paid sports-context read (allowlist+payment).
-app.use(x402SportsRouter);
-// Phase 17 (MP-005/006) — the paid discovery and intelligence reads.
-app.use(x402DiscoveryRouter);
-app.use(x402IntelligenceRouter);
 app.use(agentChatRouter);
 app.use(analyzeChatRouter);
 app.use(agentProfileRouter);

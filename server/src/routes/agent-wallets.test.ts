@@ -13,7 +13,7 @@ import express from "express";
  * negatives, and above-ceiling values, and that an in-range value gets PAST
  * validation (reaching the lib layer, stubbed here to have no user record).
  *
- * Style: matches `routes/x402-service.test.ts` — the real router mounted on
+ * Style: the real router mounted on
  * an ephemeral express app; auth satisfied by pre-setting req.privyUserId
  * (requireAuth only checks the field). No module mocks; the drizzle `db`
  * facade's `select` is stubbed for the one test that reaches the lib.
