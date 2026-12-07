@@ -22,7 +22,7 @@ export const STORE_SERVED: ReadonlySet<string> = new Set(["v_adjustments"]);
 /** What each store-served model is, in the words shown beside its number. */
 export const STORE_SERVED_METHOD: Readonly<Record<string, string>> = {
   v_adjustments:
-    "Mantua's production model: a team rating from results, home field and the starting quarterbacks",
+    "Mantua's model: a team rating from results, home field and the starting quarterbacks",
 };
 
 /** A stored forecast older than this is not served. */

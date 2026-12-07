@@ -1457,6 +1457,87 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     assert.deepEqual(asked, []);
   });
 
+  void it("with the Mantua score on, the analysis shows the score model and its edge even under the kill switch", async () => {
+    const ref = { model: "v_adjustments", version: "task-004+0f45c5191a20" };
+    const scored = {
+      ...db,
+      productionSlot: () => Promise.resolve("market consensus" as const),
+      scoreModel: () => Promise.resolve(ref),
+      servingForecast: (_: unknown, id: string) =>
+        Promise.resolve(
+          id === "pe-e-sched"
+            ? {
+                model: ref.model,
+                modelVersion: ref.version,
+                gameId: "2026_02_ATL_NO",
+                providerEventId: id,
+                decision: "report" as const,
+                pHomeWin: 0.71,
+                kickoffMs: days(7).getTime(),
+                computedMs: NOW.getTime() - 3_600_000,
+              }
+            : null,
+        ),
+    };
+    const seen: unknown[] = [];
+    const sink = { observe: (out: unknown) => void seen.push(out) };
+    const home = asR(
+      await analyzeMarket(scored, { providerEventId: "pe-e-sched", outcomeIndex: 0 }, NOW, sink),
+    );
+    assert.equal(home["status"], "ok");
+    assert.equal(asR(home["production"])["source"], "model");
+    assert.doesNotMatch(String(asR(home["production"])["statement"]), /production model/);
+    const score = asR(home["score"]);
+    assert.equal(score["status"], "ok");
+    assert.equal(score["model"], "v_adjustments");
+    assert.equal(score["probabilityBps"], 7100);
+    const market = score["marketBps"];
+    if (typeof market === "number") {
+      assert.equal(score["edgeBps"], 7100 - market);
+      assert.equal(score["edgePoints"], Math.round((7100 - market) / 10) / 10);
+    } else {
+      assert.equal(score["edgeBps"], null);
+    }
+    const snapshot = asR(asR(home["brief"])["snapshot"]);
+    assert.equal(snapshot["gapName"], "edge");
+    // Display only: never a qualified signal, never a ledger row.
+    assert.equal(asR(asR(home["analysis"])["suggestedAction"])["kind"], "hold");
+    assert.notEqual(asR(home["edge"])["status"], "qualified");
+    assert.equal(seen.length, 0);
+    // The other side is the complement, so the two edges mirror each other.
+    const away = asR(
+      await analyzeMarket(scored, { providerEventId: "pe-e-sched", outcomeIndex: 1 }, NOW),
+    );
+    assert.equal(asR(away["score"])["probabilityBps"], 2900);
+
+    // No forecast for a game: the market consensus, and the score says why.
+    const none = asR(
+      await analyzeMarket(
+        { ...scored, servingForecast: () => Promise.resolve(null) },
+        { providerEventId: "pe-e-sched", outcomeIndex: 0 },
+        NOW,
+      ),
+    );
+    if (none["status"] === "ok") {
+      assert.equal(asR(none["score"])["status"], "unavailable");
+      assert.match(String(asR(none["score"])["reason"]), /no forecast for this game yet/);
+      assert.equal(asR(asR(none["brief"])["snapshot"])["gapName"], "gap");
+    }
+
+    // Switch off (no score model): the slot's answer, and no score block.
+    const off = asR(
+      await analyzeMarket(
+        { ...scored, scoreModel: () => Promise.resolve(null) },
+        { providerEventId: "pe-e-sched", outcomeIndex: 0 },
+        NOW,
+      ),
+    );
+    if (off["status"] === "ok") {
+      assert.equal(asR(off["production"])["source"], "market consensus");
+      assert.equal(off["score"], undefined);
+    }
+  });
+
   void it("on the market consensus the brief has no model gap, the ledger gets no row, and the evaluation checkpoint still reads the estimator", async () => {
     const killed = { ...db, productionSlot: () => Promise.resolve("market consensus" as const) };
     const seen: unknown[] = [];

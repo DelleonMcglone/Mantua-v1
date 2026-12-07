@@ -3486,3 +3486,56 @@ The full result is `docs/benchmarks/price-gap-2026-11-29/result.md`.
   late, and the consensus is often more than 90 minutes old at the
   decision times.
 - D-163 is unchanged: there is no approved signal.
+
+## D-181 — The Mantua score is the quarterback-aware model, shown with its edge (owner, 2026-12-07)
+
+**Context.** In the beta session of 2026-12-06 the tester's main complaint
+was that nothing gave him one number per market: Mantua's probability
+matched the sportsbook exactly (60.8% against 60.8%, "No Mantua model is
+active"), because the kill switch has served the market consensus since
+D-178. Beta iteration 5 asks for a Mantua probability produced by a model
+on every market, the gap to the market price shown as the edge, and one
+calculation for every market.
+
+**Decision (owner, 2026-12-07: "use the quarterback-aware model for
+iteration 5").** The Mantua score is `v_adjustments` (team rating from
+results, home field, starting quarterbacks), the model made servable by
+PR #318.
+
+- The score is a display decision, separate from the production slot.
+  The lifecycle log is not written: no promotion, no restore, the kill
+  switch stays on, and `v_fix_structural` stays the registered production
+  model. D-162, D-178 and D-179 are unchanged.
+- With the switch `MANTUA_SCORE=1` the user-facing NFL analysis serves the
+  score model's stored current forecast, by the same rules a store-served
+  production model is served under (same row, 36-hour age limit, kickoff
+  check). A game with no current forecast shows the market consensus and
+  says why. The model must be registered in the lifecycle log in shadow or
+  production: a retired version is never shown.
+- The edge is Mantua's probability minus the market's for the same team,
+  in percentage points: against the Mantua pool price when the game has
+  one, else the sportsbook line with the vig removed. `GET
+/api/markets/scores` gives the model's number for every upcoming game;
+  the markets page, the market page, the chat cards and the comparison
+  page all compute the edge from it the same way.
+- The hourly `calibration-live` job keeps the forecasts current when the
+  repository variable `MANTUA_SCORE` is `1`.
+
+**What it is not.**
+
+- D-163 is unchanged: there is no approved signal. The edge is not a
+  qualified edge, the suggestion stays "hold", the paper loop places
+  nothing on it, and sizing, EV and trade calls do not read it.
+- It is not evidence the model beats the market. On every benchmark so
+  far it ties or loses to the closing line (D-153, D-155, Task 005, Task
+  007). The text beside every edge says it is a difference between a model
+  and a price, not a guarantee and not advice.
+- It does not meet, replace or shorten the promotion criteria
+  (`docs/shadow-promotion-criteria.md`): the model's shadow record keeps
+  running under the same frozen version.
+
+**Turning it on and off.** Both switches are the owner's: `MANTUA_SCORE=1`
+in the Vercel production environment (the app) and as a GitHub Actions
+repository variable (the hourly job). The first forecasts appear with the
+next hourly run. Removing the Vercel variable turns the score off within
+one deploy; the market consensus is shown again.

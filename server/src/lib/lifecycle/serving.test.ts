@@ -61,7 +61,7 @@ describe("serve", () => {
     assert.equal(none.model, null);
     assert.match(
       none.statement,
-      /production model \(v_adjustments\) is not shown for this game because it has no forecast for this game yet: this is the market consensus\./,
+      /Mantua's model \(v_adjustments\) is not shown for this game because it has no forecast for this game yet: this is the market consensus\./,
     );
     const unread = serve(QB, 6200, 5800);
     assert.equal(unread.source, "market consensus");

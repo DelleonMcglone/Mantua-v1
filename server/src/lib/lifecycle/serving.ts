@@ -56,14 +56,14 @@ export function serve(
         source: "model",
         model: serving.model,
         version: serving.version,
-        statement: `Mantua's production model (${serving.model}) for NFL win probability.`,
+        statement: `Mantua's model (${serving.model}) for NFL win probability.`,
       };
     return {
       bps: marketBps,
       source: "market consensus",
       model: null,
       version: null,
-      statement: `Mantua's production model (${serving.model}) is not shown for this game because ${
+      statement: `Mantua's model (${serving.model}) is not shown for this game because ${
         stored?.reason ?? "its forecast could not be read"
       }: this is the market consensus.`,
     };

@@ -1,3 +1,5 @@
+import { EDGE_TOOLTIP, platformEdges } from "@/features/markets/mantua-score.ts";
+import { useMantuaScores } from "@/features/markets/use-mantua-scores.ts";
 import { useState, type SyntheticEvent } from "react";
 import { ArrowLeft, ArrowLeftRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
@@ -183,6 +185,22 @@ function GameCard({
 }) {
   const [showHistory, setShowHistory] = useState(openHistory);
   const history = useAggregateHistory(showHistory ? game.historyPath : null);
+  // Beta iteration 5 — the Mantua score for the same team, beside each
+  // platform's price. Pregame only; absent while the score is off.
+  const scoreHomeBps = useMantuaScores().get(game.providerEventId);
+  const scoreBps =
+    typeof scoreHomeBps === "number" && game.phase === "pregame"
+      ? game.side === "home"
+        ? scoreHomeBps
+        : 10_000 - scoreHomeBps
+      : null;
+  const edges =
+    scoreBps === null
+      ? []
+      : platformEdges(
+          scoreBps,
+          game.platforms.flatMap((p) => (p.status === "ok" ? [p] : [])),
+        );
   return (
     <article data-testid="compare-result" className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
@@ -208,6 +226,27 @@ function GameCard({
         </button>
       </header>
       <ComparisonTable game={game} stakeUsd={stakeUsd} now={now} onOpenMantua={onOpenMantua} />
+      {scoreBps !== null && (
+        <p data-testid="compare-score" title={EDGE_TOOLTIP} className="text-[12.5px] text-text-dim">
+          <span className="rounded-[3px] bg-amber/15 px-1 py-px font-mono text-[9px] uppercase tracking-wider text-amber">
+            Mantua score
+          </span>{" "}
+          {game.team}{" "}
+          <span className="font-mono font-semibold text-text">{(scoreBps / 100).toFixed(1)}%</span>
+          {edges.length > 0 && (
+            <>
+              {" · Edge "}
+              {edges.map((e, i) => (
+                <span key={e.label}>
+                  {i > 0 ? ", " : ""}
+                  <span className="font-mono font-semibold text-text">{e.edge} pts</span> vs{" "}
+                  {e.label}
+                </span>
+              ))}
+            </>
+          )}
+        </p>
+      )}
       {showHistory ? (
         <HistoryChart state={history} historyPath={game.historyPath} team={game.team} />
       ) : (

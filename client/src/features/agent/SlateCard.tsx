@@ -52,6 +52,7 @@ export function SlateCard({
   const h = slate.header;
   const poly = hasPolymarket(slate);
   const kalshi = hasKalshi(slate);
+  const edge = h.gapName === "edge";
   return (
     <div className="flex flex-col gap-3" data-testid="slate-card">
       <div>
@@ -83,7 +84,7 @@ export function SlateCard({
                 <th className="py-1 pr-2 font-medium">Favourite</th>
                 <th className="py-1 pr-2 text-right font-medium">Ref %</th>
                 <th className="py-1 pr-2 text-right font-medium">Mantua %</th>
-                <th className="py-1 pr-2 text-right font-medium">Gap</th>
+                <th className="py-1 pr-2 text-right font-medium">{edge ? "Edge" : "Gap"}</th>
                 {poly && <th className="py-1 pr-2 text-right font-medium">Poly %</th>}
                 {poly && <th className="py-1 pr-2 text-right font-medium">Gap vs Poly</th>}
                 {kalshi && <th className="py-1 pr-2 text-right font-medium">Kalshi %</th>}
@@ -142,7 +143,10 @@ export function SlateCard({
           </table>
           <div className="mt-1 text-[10.5px] text-text-mute">
             Same team on both sides. Book = sportsbook line, vig removed — a reference, not an
-            executable Mantua price. Gap = Mantua − reference, in points.
+            executable Mantua price.{" "}
+            {edge
+              ? "Edge = Mantua's model − reference, in points, the same calculation for every game."
+              : "Gap = Mantua − reference, in points."}
             {poly &&
               " Poly = Polymarket mid, read free from its public API; Gap vs Poly = Mantua − Polymarket. A game live on Polymarket shows its price but no gap."}
             {kalshi &&

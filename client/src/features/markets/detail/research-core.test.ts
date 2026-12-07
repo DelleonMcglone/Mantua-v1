@@ -69,3 +69,47 @@ test("every action kind is a sentence; failed reads have no view", () => {
   assert.equal(researchView({ ...read(), status: "not_found" }), null);
   assert.equal(evidenceLine({ factor: "x", detail: "y", effectBps: -5 }).effect, "−0.1 pts");
 });
+
+test("with the Mantua score on, the view shows the edge and what it is compared with", () => {
+  const scored: AnalysisRead = {
+    ...read({ probabilityBps: 6410, suggestedAction: { kind: "hold", rationale: "internal" } }),
+    score: {
+      status: "ok",
+      probabilityBps: 6410,
+      marketBps: 6080,
+      edgePoints: 3.3,
+      marketSource: "sportsbook line, vig removed",
+      note: "Edge is Mantua's probability minus the market's.",
+    },
+  };
+  const v = researchView(scored);
+  assert.ok(v);
+  assert.equal(v.edge, "+3.3 pts");
+  assert.equal(
+    v.versusMarket,
+    "Mantua 64.1% against the market's 60.8% (sportsbook line, vig removed)",
+  );
+  assert.match(v.action, /not a trade signal/);
+  assert.equal(v.rationale, "");
+  assert.equal(v.edgeNote, "Edge is Mantua's probability minus the market's.");
+
+  const below = researchView({
+    ...scored,
+    score: {
+      status: "ok",
+      probabilityBps: 5500,
+      marketBps: 6080,
+      edgePoints: -5.8,
+      marketSource: null,
+      note: "n",
+    },
+  });
+  assert.ok(below);
+  assert.equal(below.edge, "−5.8 pts");
+
+  // The score has no forecast for this game: the view is the plain one, with no edge.
+  const none = researchView({ ...read(), score: { status: "unavailable", reason: "x" } });
+  assert.ok(none);
+  assert.equal(none.edge, null);
+  assert.equal(none.edgeNote, null);
+});

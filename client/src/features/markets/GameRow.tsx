@@ -1,4 +1,5 @@
 import { dispatchAddLeg } from "@/features/combos/combo-draft.ts";
+import { EDGE_TOOLTIP, scoreLine } from "./mantua-score.ts";
 import { isTradableStatus } from "./market-trade-core.ts";
 import { formatProbability } from "./probability-source.ts";
 import { ProbabilityTag } from "./ProbabilityTag.tsx";
@@ -24,6 +25,7 @@ export function TeamMark({ team }: { team: SlateTeam }) {
 export function GameRow({
   event,
   league,
+  scoreHomeBps,
   selected,
   selectedOutcome,
   onPick,
@@ -32,6 +34,9 @@ export function GameRow({
   event: SlateEvent;
   /** Task 072 — the league slug a `+ Combo` leg carries. */
   league: string;
+  /** Beta iteration 5 — Mantua's home-win probability for this game, when
+   *  the score is on and the model has a current forecast. */
+  scoreHomeBps?: number | undefined;
   selected: boolean;
   selectedOutcome: 0 | 1 | null;
   onPick: (outcome: 0 | 1) => void;
@@ -46,6 +51,12 @@ export function GameRow({
     hour: "numeric",
     minute: "2-digit",
   });
+  // The score is a pregame forecast: it is not set against an in-play price.
+  const score =
+    typeof scoreHomeBps === "number" && event.status === "scheduled"
+      ? scoreLine(scoreHomeBps, event.homeWinProbabilityBps)
+      : null;
+  const scoreTeam = score ? (score.side === 0 ? event.home : event.away) : null;
   const rows = [
     { team: event.away, side: 1 as const, score: event.awayScore },
     { team: event.home, side: 0 as const, score: event.homeScore },
@@ -129,6 +140,27 @@ export function GameRow({
           </button>
         </div>
       ))}
+      {score && scoreTeam && (
+        <div
+          data-testid="mantua-score"
+          title={EDGE_TOOLTIP}
+          className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border-soft pt-2 text-[11.5px] text-text-dim"
+        >
+          <span className="rounded-[3px] bg-amber/15 px-1 py-px font-mono text-[9px] uppercase tracking-wider text-amber">
+            Mantua score
+          </span>
+          <span>
+            {scoreTeam.abbreviation}{" "}
+            <span className="font-mono font-semibold text-text">{score.probability}</span>
+          </span>
+          {score.edge !== null && (
+            <span data-testid="mantua-edge">
+              Edge <span className="font-mono font-semibold text-text">{score.edge} pts</span> vs
+              the price
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

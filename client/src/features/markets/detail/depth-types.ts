@@ -93,7 +93,20 @@ export interface AnalysisRead {
   opponent: string;
   market: { impliedProbabilityBps: number | null; liquidityUsdc: number | null } | null;
   analysis: SportsAnalysis;
+  /** Beta iteration 5 — the Mantua score for this side, while it is on. */
+  score?: AnalysisScore;
 }
+
+export type AnalysisScore =
+  | {
+      status: "ok";
+      probabilityBps: number;
+      marketBps: number | null;
+      edgePoints: number | null;
+      marketSource: string | null;
+      note: string;
+    }
+  | { status: "unavailable"; reason: string };
 
 export interface HistoryTeam {
   key: string | null;

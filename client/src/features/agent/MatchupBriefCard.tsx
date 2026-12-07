@@ -62,7 +62,10 @@ export function MatchupBriefCard({
         rows={[
           { label: "Sportsbook", value: brief.snapshot.bookProbability },
           { label: "Mantua (same team)", value: brief.snapshot.mantuaProbability },
-          { label: "Gap", value: `${gapLabel(brief.snapshot.gapPoints)} pts` },
+          {
+            label: brief.snapshot.gapName === "edge" ? "Edge (Mantua − market)" : "Gap",
+            value: `${gapLabel(brief.snapshot.gapPoints)} pts`,
+          },
         ]}
       />
 
