@@ -80,15 +80,6 @@ const schema = z.object({
    *  holds the lambda to its 300 s ceiling. */
   DATABASE_QUERY_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
 
-  /** The Graph decentralized-network API key. Required for /api/positions
-   *  to surface pre-Mantua v4 positions; absence degrades gracefully (only
-   *  Mantua-opened positions are returned). */
-  THE_GRAPH_API_KEY: z.string().min(1).optional(),
-  /** Uniswap v4 subgraph id for the active chain. None is published for
-   *  Arc (no canonical v4 there), so it is optional and the subgraph read
-   *  degrades to "Mantua-opened positions only" when unset. */
-  UNISWAP_V4_SUBGRAPH_ID: z.string().min(1).optional(),
-
   // ── Circle credentials ───────────────────────────────────────────────
   // Provisioned by hand in the Circle Developer Console — see
   // docs/tasks/018-circle-credentials.md for the runbook. Never hardcode
