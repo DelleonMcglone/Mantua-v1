@@ -11,7 +11,7 @@
  * Public like the slate and Discover: every number is public market data.
  * Read-only; nothing here can place an order (D-167).
  */
-import { Router, type Request, type Response } from "express";
+import { Router, type Request, type RequestHandler, type Response } from "express";
 import { z } from "zod";
 import {
   aggregateHistory,
@@ -52,6 +52,8 @@ export function createMarketAggregateRouter(
   overrides?: AggregatorDeps,
   /** Tests pass `false` so one case cannot answer the next from the cache. */
   useCache = true,
+  /** The reads' limiter; tests pass their own so they do not depend on NODE_ENV. */
+  limiter: RequestHandler = aggregateRateLimiter,
 ): Router {
   const deps = (): AggregatorDeps => overrides ?? productionAggregatorDeps();
   const cache = <T>(key: string, ttl: number, compute: () => Promise<T>): Promise<T> =>
@@ -62,7 +64,7 @@ export function createMarketAggregateRouter(
   // key. `aggregateMarkets` caches what a caller cannot multiply (the
   // schedule, a game and side, Mantua's quote per whole-dollar stake)
   // through `deps.memo`, and the limiter bounds what is left.
-  router.use(["/api/markets/aggregate", "/api/markets/aggregate/history"], aggregateRateLimiter);
+  router.use(["/api/markets/aggregate", "/api/markets/aggregate/history"], limiter);
 
   router.get("/api/markets/aggregate", async (req: Request, res: Response) => {
     const parsed = searchSchema.safeParse(req.query);

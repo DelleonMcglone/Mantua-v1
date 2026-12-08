@@ -9,6 +9,7 @@ import { after, before, describe, it } from "node:test";
 import type { Server } from "node:http";
 import type { AggregatorDeps } from "../lib/aggregator/aggregate.ts";
 import type { EventRow } from "../lib/sports/agent-sports-tools.ts";
+import { makeAggregateRateLimiter } from "../middleware/rate-limit.ts";
 import { createMarketAggregateRouter } from "./market-aggregate.ts";
 
 const EVENT: EventRow = {
@@ -72,7 +73,12 @@ let origin = "";
 
 before(async () => {
   const app = express();
-  app.use(createMarketAggregateRouter(DEPS, false));
+  // No limiter on the app the other cases share: they test the reads.
+  app.use(
+    createMarketAggregateRouter(DEPS, false, (_req, _res, next) => {
+      next();
+    }),
+  );
   await new Promise<void>((resolve) => {
     server = app.listen(0, () => {
       resolve();
@@ -184,18 +190,45 @@ void describe("GET /api/markets/aggregate/history", () => {
   });
 });
 
-// Last: it spends the minute's allowance for this address.
+// Its own app and its own limiter, built with the skip off: the shared
+// limiters are skipped in development, which is what an unset NODE_ENV is.
 void describe("the aggregator's limiter", () => {
+  let limitedServer: Server;
+  let limitedOrigin = "";
+
+  before(async () => {
+    const app = express();
+    app.use(
+      createMarketAggregateRouter(DEPS, false, makeAggregateRateLimiter({ skip: () => false })),
+    );
+    await new Promise<void>((resolve) => {
+      limitedServer = app.listen(0, () => {
+        resolve();
+      });
+    });
+    const addr = limitedServer.address();
+    limitedOrigin = `http://127.0.0.1:${typeof addr === "object" && addr ? String(addr.port) : ""}`;
+  });
+
+  after(() => {
+    limitedServer.close();
+  });
+
   void it("answers 429 once a caller passes 60 reads in a minute", async () => {
-    let limited: Response | null = null;
-    for (let i = 0; i < 61 && !limited; i++) {
-      const res = await fetch(`${origin}/api/markets/aggregate?q=bears&stake=${String(i + 1)}`);
-      if (res.status === 429) limited = res;
-      else await res.arrayBuffer();
+    const statuses: number[] = [];
+    for (let i = 0; i < 61; i++) {
+      const res = await fetch(
+        `${limitedOrigin}/api/markets/aggregate?q=bears&stake=${String(i + 1)}`,
+      );
+      statuses.push(res.status);
+      if (i < 60) await res.arrayBuffer();
+      else assert.equal(((await res.json()) as { code: string }).code, "RATE_LIMITED");
     }
-    assert.ok(limited, "a 429 within 61 requests");
-    assert.equal(((await limited.json()) as { code: string }).code, "RATE_LIMITED");
-    const history = await fetch(`${origin}/api/markets/aggregate/history?providerEventId=401`);
+    assert.deepEqual(statuses.slice(0, 60), Array<number>(60).fill(200), "60 reads are served");
+    assert.equal(statuses[60], 429, "the 61st is refused");
+    const history = await fetch(
+      `${limitedOrigin}/api/markets/aggregate/history?providerEventId=401`,
+    );
     assert.equal(history.status, 429, "the history read shares the allowance");
   });
 });
