@@ -12,11 +12,15 @@
  *    timestamp, `receivedAt` ours. A value without a timestamp is never
  *    stored or shown.
  *  - **Venues.** Only the venues D-164 approved are in `VenueId`; adding one
- *    is a type change that needs its own decision.
+ *    is a type change that needs its own decision. Kalshi is in the type
+ *    because the owner signed off the venue-gap recorder for both venues
+ *    (2026-12-07), but nothing reads or stores Kalshi data unless the
+ *    two-key gate in `kalshi/gate.ts` opens: the owner's switch and a
+ *    recorded written authorization from Kalshi (D-164 item 4).
  */
 
-/** Approved venues (D-164: Polymarket international only). */
-export const VENUE_IDS = ["polymarket"] as const;
+/** Venues with an adapter (Kalshi's runs only behind `kalshi/gate.ts`). */
+export const VENUE_IDS = ["polymarket", "kalshi"] as const;
 export type VenueId = (typeof VENUE_IDS)[number];
 
 export const CONTRACT_STATUSES = ["open", "paused", "closed", "settled"] as const;
@@ -137,6 +141,11 @@ export interface VenueContract {
   apiRules: ApiRules;
   /** The fee parameters the venue publishes for this market (Task 016's schedule monitor). */
   publishedFees?: PublishedFees;
+  /**
+   * The settlement result when discovery already sees it (Kalshi lists a
+   * settled market's value); stored with the status change. Absent: unknown.
+   */
+  result?: SettlementResult | null;
 }
 
 /** A market's fee parameters as the venue API publishes them. Null when absent. */

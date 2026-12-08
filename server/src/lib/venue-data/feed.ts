@@ -23,6 +23,8 @@ export interface FeedOptions {
   sink: FeedSink;
   now: () => number;
   approved: readonly ApprovedTemplate[];
+  /** Least time between two stored full books of one contract; default five minutes. */
+  snapshotMinIntervalMs?: number;
 }
 
 export class VenueFeed {
@@ -38,6 +40,9 @@ export class VenueFeed {
     this.o = o;
     this.f = {
       venue: o.adapter.venue,
+      ...(o.snapshotMinIntervalMs === undefined
+        ? {}
+        : { snapshotMinIntervalMs: o.snapshotMinIntervalMs }),
       books: new Map(),
       stored: new Map(),
       write: (fn) => {

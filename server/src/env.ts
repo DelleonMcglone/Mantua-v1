@@ -34,6 +34,16 @@ const schema = z.object({
    *  the venue-data tables, operator-only. Unset/"0" = off (the default) and
    *  the clean stop: the runner makes no venue request. Never trades. */
   VENUE_DATA_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Venue-gap recorder (`npm run venue-gap:record`, owner sign-off
+   *  2026-12-07). "1": record Polymarket's NFL books, and Kalshi's when its
+   *  gate opens, for every game from kickoff − 48 h, operator-only, into the
+   *  venue-data tables. Unset/"0" = off (the default) and the clean stop. */
+  VENUE_GAP_RECORDING: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** The owner's key to the recorder's Kalshi side. "1" is not enough on its
+   *  own: Kalshi's written authorization must also be recorded in
+   *  `docs/venues/kalshi-authorization.json` (D-164 item 4,
+   *  `lib/venue-data/kalshi/gate.ts`). Unset/"0" = Kalshi off. */
+  KALSHI_RECORDING: z.union([z.literal("0"), z.literal("1")]).optional(),
   PORT: z.coerce.number().int().positive().default(3001),
   /** Task 001 (D-152) — The Odds API key for the historical odds feed.
    *  Optional: unset, the odds commands refuse to run and nothing else
