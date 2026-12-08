@@ -2810,6 +2810,14 @@ rule in item 3. Task 012's integration work (Phases B–D) may start, on
 Polymarket (international) only. The three requests listed above stay the
 owner's to send; none is a precondition for the build.
 
+**Display and caching re-read (owner, 2026-12-07).** The re-read above
+also covers the comparison page (beta iteration 1), which shows Kalshi
+prices and caches them for 60 seconds. The owner reported it done: "D-164
+
+- the check is done". Its finding is not written here; the owner did not
+  state it. Items 1–6 are unchanged: Kalshi data is still not stored or
+  benchmarked without written authorization.
+
 ## D-165 — The four Polymarket NFL wording templates in the first review queue are approved for automatic mapping (owner, 2026-11-21)
 
 **Context.** Task 012 maps a venue contract automatically only when its

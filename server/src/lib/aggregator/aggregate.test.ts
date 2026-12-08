@@ -231,10 +231,10 @@ void describe("one search, every platform", () => {
     assert.equal(p.urlKind, "market");
     // The home side on Polymarket is its away book turned around; say so there.
     assert.ok(p.notes.some((n) => n.includes("turned around") && n.includes("Jaguars")));
-    // Kalshi's rates were not read first-hand: the row says so in data and in words.
-    assert.equal(k.fee.ratesConfirmed, false);
-    assert.match(k.fee.rule, /^Not confirmed/);
-    assert.equal(k.fee.rateSource, "https://kalshi.com/docs/kalshi-fee-schedule.pdf");
+    // Kalshi's rates were read first-hand on 2026-12-07: stated plainly, with their source.
+    assert.equal(k.fee.ratesConfirmed, true);
+    assert.doesNotMatch(k.fee.rule, /^Not confirmed/);
+    assert.equal(k.fee.rateSource, "https://kalshi.com/fee-schedule");
     assert.equal(p.fee.ratesConfirmed, true);
     assert.equal(m.fee.ratesConfirmed, true);
     assert.equal(k.live, false);
