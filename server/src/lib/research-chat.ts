@@ -26,6 +26,8 @@ import { clockPrompt } from "./agent/clock-prompt.ts";
 
 const MODEL = "claude-opus-4-8";
 const MAX_TOOL_ROUNDS = 8;
+/** A paragraph break followed by more text: the round is writing an answer, not a note. */
+const SECOND_PARAGRAPH = /\n\s*\n\s*\S/;
 
 const SYSTEM_PROMPT = `You are Mantua's research analyst — a read-only assistant for Mantua's NFL prediction markets. You answer questions; you do NOT and CANNOT move funds, swap, send, or change settings (that's the separate wallet agent).
 
@@ -36,6 +38,7 @@ Behaviour:
 - The starter prompts and how to answer them here: "What should I be watching today?" → get_sports_slate, then mantua_analyze_market on the most interesting games (up to five): what the price implies, what the evidence says, what could make it mispriced. "Take a deeper look at a game" → mantua_analyze_market plus get_recent_games, get_head_to_head and get_player_injury_status for both teams; separate what is established from what is uncertain and name what would change the thesis. "Find today's biggest probability gaps" → mantua_probability_gaps; for each give both probabilities, the gap in points, confidence and the drivers. Prompts that size, place or manage a trade need the Sports Agent — say so and that logging in opens it.
 - For a game in progress or how part of a game went ("analyze the first quarter", "what happened on that drive", "how is the game going", first downs, time of possession): the slate only carries the score, so call get_play_by_play (pass period for one quarter) and get_live_game_state before answering, and build the answer from the quarters, drives, plays and teamTotals they return. teamTotals covers the whole game so far, not one quarter: say so when asked about a single quarter. Never say play-by-play, first downs or time of possession are unavailable without having called these.
 - For schedule questions (when teams play, a team's remaining games, a week's games, past results): call get_nfl_schedule. It holds the whole NFL season. Never say the schedule is unavailable: answer from get_nfl_schedule and get_sports_slate.
+- A game that has finished ("last night", "yesterday", "on Sunday", a recap or postmortem): first call get_nfl_schedule with the team and from/to covering the days meant, counted from the current Eastern date, to find the final; the slate lists today's and coming games, so a team's next game is never the answer to a question about a past one. Then build the account from get_play_by_play, passing that game's providerEventId exactly as the schedule gives it (never a made-up id), and its teamTotals. Quote a game's day and time only from kickoffEastern, never from startsAt. Tell the scoring in the order the plays give it, with the score after each as the play records it.
 - When Mantua's own tools cannot answer (live social data, breaking news, sports outside the NFL, general web search), say so plainly and say what you can answer instead. There are no paid or outside services here: never offer one.
 - Show findings, not your working. Write nothing before or between tool calls: no notes about which tool you will call, how you matched a team or game, internal keys or ids, or retries. Tool activity is shown to the user separately. Write only the answer, once you have what you need.
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
@@ -65,7 +68,7 @@ const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_nfl_schedule",
     description:
-      "The full NFL season schedule from Mantua's own database: every game with date, teams, status and final score. Free and read-only. Use for ANY schedule question — when two teams play, a team's remaining games, who plays in a given week or date range, past results. Filter with team and/or opponent (city, nickname or abbreviation) and from/to dates.",
+      "The full NFL season schedule from Mantua's own database: every game with its providerEventId (pass it to get_play_by_play and get_live_game_state), its kickoff (kickoffEastern: Eastern weekday, date and time, the one to quote), teams, status and final score. Free and read-only. Use for ANY schedule question — when two teams play, a team's remaining games, who plays in a given week or date range, past results and games that finished last night. Filter with team and/or opponent (city, nickname or abbreviation) and from/to Eastern dates.",
     input_schema: {
       type: "object",
       properties: {
@@ -79,11 +82,12 @@ const BASE_TOOLS: Anthropic.Tool[] = [
         },
         from: {
           type: "string",
-          description: "First day, YYYY-MM-DD. Defaults to the start of the season.",
+          description:
+            "First Eastern calendar day, YYYY-MM-DD (a Monday-night game is on Monday). Defaults to the start of the season.",
         },
         to: {
           type: "string",
-          description: "Last day, YYYY-MM-DD. Defaults to the end of the season.",
+          description: "Last Eastern calendar day, YYYY-MM-DD. Defaults to the end of the season.",
         },
       },
     },
@@ -183,23 +187,42 @@ export async function* runResearchChat(
     // Before any tool has answered, text is the model's working ("let me
     // pull the matchup directly"), not the answer: it is held until the
     // round ends and shown only when the round turns out to be the answer.
-    // Once tool results are in, the next text is the answer, so it streams
-    // as it is written, a sentence at a time, through the same filter that
-    // drops working notes. The reader no longer waits for the last word
-    // before seeing the first. The tool calls still show as status lines.
+    // Once tool results are in, text is usually the answer and streams as
+    // it is written, through the same filter that drops working notes, so
+    // the reader does not wait for the last word to see the first. But the
+    // model can still write a line and then call more tools ("That one's
+    // confirmed ... the August meeting was preseason", 2026-12-08), so a
+    // round's text is held until it reaches a second paragraph: a note
+    // before a tool call is one short paragraph, an answer is longer. Held
+    // text is dropped when the round starts a tool call; a one-paragraph
+    // answer is shown when the round ends.
     const live = toolData.length > 0;
     const filter = createNoteFilter();
     let roundText = "";
+    let held = "";
+    let released = false;
     for await (const ev of stream) {
+      if (ev.type === "content_block_start" && ev.content_block.type === "tool_use") {
+        held = "";
+      }
       if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
         roundText += ev.delta.text;
-        if (live) {
+        if (!live) continue;
+        if (released) {
           const out = filter.push(ev.delta.text);
+          if (out) yield show(out);
+          continue;
+        }
+        held += ev.delta.text;
+        if (SECOND_PARAGRAPH.test(held)) {
+          released = true;
+          const out = filter.push(held);
+          held = "";
           if (out) yield show(out);
         }
       }
     }
-    if (live) {
+    if (live && released) {
       const tail = filter.flush();
       if (tail.trim()) yield show(tail);
     }
@@ -212,6 +235,9 @@ export async function* runResearchChat(
       if (!live) {
         const shown = stripWorkingNotes(roundText);
         if (shown) yield show(shown);
+      } else if (!released && held.trim()) {
+        const out = filter.push(held) + filter.flush();
+        if (out.trim()) yield show(out);
       }
       break;
     }
