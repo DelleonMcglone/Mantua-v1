@@ -60,6 +60,9 @@ export interface SlateScanInput {
 export interface SlateScanDeps {
   /** Injected in tests; production reads the venues' public APIs, cached. */
   readVenues?: VenueReader;
+  /** A team's current roster, the same reader the single-game analysis is
+   *  given, so the slate and the brief check names against one roster. */
+  roster?: (teamCode: string) => Promise<string[] | null>;
 }
 
 export async function scanSlateIntelligence(
@@ -104,7 +107,10 @@ export async function scanSlateIntelligence(
           { providerEventId: event.providerEventId, outcomeIndex: 0 },
           now,
           sink,
-          set ? { venues: () => Promise.resolve(set) } : {},
+          {
+            ...(set ? { venues: () => Promise.resolve(set) } : {}),
+            ...(deps.roster ? { roster: deps.roster } : {}),
+          },
         )
       : null;
     const m = set ? matchVenues(event, set) : null;

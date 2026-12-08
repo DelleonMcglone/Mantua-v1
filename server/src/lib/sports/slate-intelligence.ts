@@ -220,13 +220,16 @@ export function slateAnalysisFrom(a: Record<string, unknown> | null): SlateAnaly
     liquidityUsdc: number | null;
     state?: string;
   } | null;
-  const inputs = a["inputs"] as
+  // The slate reads the game's one snapshot (game-snapshot.ts): the same
+  // standings and the same roster-checked injury lists the brief and the
+  // dossier state. It never reads the estimator's own inputs.
+  const snapshot = a["snapshot"] as
     | {
-        team: { record: unknown; injuries: { position: string | null }[] };
-        opponent: { record: unknown; injuries: { position: string | null }[] };
+        home: { record: unknown; injuries: { position: string | null }[] };
+        away: { record: unknown; injuries: { position: string | null }[] };
       }
     | undefined;
-  const injuries = [...(inputs?.team.injuries ?? []), ...(inputs?.opponent.injuries ?? [])];
+  const injuries = [...(snapshot?.home.injuries ?? []), ...(snapshot?.away.injuries ?? [])];
   return {
     scored: (a["score"] as { status?: string } | undefined)?.status === "ok",
     mantuaHomeBps: flip(analysis.probabilityBps) as number,
@@ -238,7 +241,7 @@ export function slateAnalysisFrom(a: Record<string, unknown> | null): SlateAnaly
     confidence: analysis.confidence,
     evidence: analysis.evidence,
     riskFactors: analysis.riskFactors,
-    recordsKnown: Boolean(inputs?.team.record) && Boolean(inputs?.opponent.record),
+    recordsKnown: Boolean(snapshot?.home.record) && Boolean(snapshot?.away.record),
     quarterbackFlag: injuries.some((i) => (i.position ?? "").toUpperCase() === "QB"),
     injuryCount: injuries.length,
   };

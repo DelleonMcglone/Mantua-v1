@@ -48,15 +48,25 @@ import {
 } from "../agent/sports-intelligence.ts";
 import { easternKickoffLabel, kickoffContext } from "./kickoff-context.ts";
 import { matchVenues, type VenueMatches, type VenueSet } from "./prediction-markets.ts";
-import {
-  headToHeadHistory,
-  lineHistory,
-  quarterbackRead,
-  teamCodeOfKey,
-  type LineObservation,
-  type RosterQuarterback,
-} from "./known-facts.ts";
+import { nickname, teamCodeOfKey, type LineObservation } from "./known-facts.ts";
 import { passingVolume, regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
+import {
+  buildGameSnapshot,
+  factsOf,
+  checkAgainstRoster,
+  countedGames,
+  dropTwinRows,
+  rosterOf,
+  seasonKindOf,
+  seasonYearOf,
+  standingOf,
+  type SnapshotBundle,
+  type SnapshotTeamInput,
+  type SnapshotWarning,
+  type StoredPlayer,
+  type TeamGame,
+} from "./game-snapshot.ts";
+import { logger } from "../logger.ts";
 import { blendBps, calibrationVersion } from "../forecast/calibration-blend.ts";
 import { matchupBrief, priceMoveOverWindow } from "./matchup-brief.ts";
 import { env } from "../../env.ts";
@@ -108,6 +118,9 @@ export interface PlayerRow {
   status: string;
   /** Task 084 — the provider's per-season stat map, for starter detection. */
   seasonStats?: unknown;
+  /** When the roster sync last wrote the row: a row the team's latest sync
+   *  did not touch is a player who has left (game-snapshot.ts). */
+  updatedAt?: Date | null;
 }
 
 export interface OpenInjuryRow {
@@ -120,6 +133,9 @@ export interface OpenInjuryRow {
   providerUpdatedAt: Date | null;
   playerName: string | null;
   position: string | null;
+  /** The team the player's own row is on now. It differs from `teamId`
+   *  when the report was opened before a trade or a release. */
+  playerTeamId?: string | null;
 }
 
 export interface EventRow {
@@ -288,6 +304,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     providerUpdatedAt: injuries.providerUpdatedAt,
     playerName: players.name,
     position: players.position,
+    playerTeamId: players.teamId,
   };
   const marketCols = {
     marketId: markets.marketId,
@@ -383,6 +400,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
           jerseyNumber: players.jerseyNumber,
           status: players.status,
           seasonStats: players.seasonStats,
+          updatedAt: players.updatedAt,
         })
         .from(players)
         .limit(5000);
@@ -846,6 +864,9 @@ type PublicGame = {
   awayTeam: string;
   homeScore: number | null;
   awayScore: number | null;
+  /** preseason | regular | postseason: the feed's statement, else the NFL
+   *  calendar (game-snapshot.ts). A preseason game is never evidence. */
+  seasonType: string;
 };
 
 function publicGame(catalog: Catalog, e: EventRow): PublicGame {
@@ -860,6 +881,7 @@ function publicGame(catalog: Catalog, e: EventRow): PublicGame {
     awayTeam: clean(e.awayTeam),
     homeScore: e.homeScore,
     awayScore: e.awayScore,
+    seasonType: seasonKindOf(e, leagueSlugOf(catalog, e.leagueId)),
   };
 }
 
@@ -998,6 +1020,88 @@ function publicTeamRecord(row: TeamRecordRow): Record<string, unknown> {
     awayRecord: row.awayRecord === null ? null : clean(row.awayRecord),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+// ─── One snapshot per game (game-snapshot.ts) ───────────────────────────────
+
+/** What the reads that name players need beyond the database. */
+export interface RosterDeps {
+  /** A team's current roster by canonical team code; null when it has none.
+   *  Absent in tests and scans: the stored roster is checked instead. */
+  roster?: (teamCode: string) => Promise<string[] | null>;
+  /** Told of every dropped player and unreadable roster. Default: the log. */
+  onValidationWarning?: (w: SnapshotWarning) => void;
+}
+
+const LOGGED_WARNINGS: ReadonlySet<SnapshotWarning["code"]> = new Set([
+  "player_not_on_roster",
+  "roster_unavailable",
+  "standings_behind_results",
+]);
+
+function reportWarnings(
+  warnings: readonly SnapshotWarning[],
+  context: Record<string, unknown>,
+  deps: RosterDeps,
+): void {
+  for (const w of warnings) {
+    if (!LOGGED_WARNINGS.has(w.code)) continue;
+    if (deps.onValidationWarning) deps.onValidationWarning(w);
+    else logger.warn({ ...context, warning: w }, "game snapshot: validation warning");
+  }
+}
+
+const storedPlayers = (rows: readonly PlayerRow[]): StoredPlayer[] =>
+  rows.map((p) => ({
+    teamId: p.teamId,
+    name: clean(p.name),
+    position: p.position,
+    updatedAt: p.updatedAt ?? null,
+    passingVolume: passingVolume(p.seasonStats),
+  }));
+
+function liveRosterOf(team: TeamRow, deps: RosterDeps): Promise<string[] | null> {
+  const code = teamCodeOfKey(team.key);
+  return deps.roster && code !== null ? deps.roster(code).catch(() => null) : Promise.resolve(null);
+}
+
+/** A team's games from its own side; `other` marks the meetings with that team. */
+function teamGamesOf(
+  events: readonly EventRow[],
+  team: TeamRow,
+  other: TeamRow | null,
+): TeamGame[] {
+  const out: TeamGame[] = [];
+  for (const e of events) {
+    const side = sideOf(e, team);
+    if (side === null) continue;
+    out.push({
+      providerEventId: e.providerEventId,
+      startsAt: e.startsAt,
+      status: e.status,
+      seasonType: e.seasonType ?? null,
+      teamAtHome: side === "home",
+      opponent: clean(opponentOf(e, side).name),
+      teamScore: side === "home" ? e.homeScore : e.awayScore,
+      opponentScore: side === "home" ? e.awayScore : e.homeScore,
+      againstOther: other !== null && sideOf(e, other) !== null,
+    });
+  }
+  return out;
+}
+
+/** Finished games that may be used as evidence: never preseason. */
+function evidenceFinals(catalog: Catalog, events: readonly EventRow[]): EventRow[] {
+  return dropTwinRows(
+    events.filter(
+      (e) => isFinal(e) && seasonKindOf(e, leagueSlugOf(catalog, e.leagueId)) !== "preseason",
+    ),
+    // A game stored twice is one game.
+    (e) => ({
+      atMs: e.startsAt.getTime(),
+      pairing: `${nickname(e.awayTeam)}|${nickname(e.homeTeam)}`,
+    }),
+  );
 }
 
 // ─── S-011 get_game ─────────────────────────────────────────────────────────
@@ -1214,6 +1318,8 @@ export async function getTeamStats(
         team: teamSummary(catalog, team),
         record: publicTeamRecord(best),
         recordSource: "official standings feed (team_records)",
+        // Total and per game, from the games of the record above.
+        pointDifferential: standingOf([best], null).differential,
         detailedStats:
           detailed !== null
             ? { status: "ok", source: "team_records.stats", stats: detailed }
@@ -1225,7 +1331,14 @@ export async function getTeamStats(
     }
   }
 
-  const finals = (await dbx.listEventsForTeam(team, 200)).filter(isFinal);
+  // No standings row: this season's regular-season finals on file. Preseason
+  // and earlier seasons are never part of a record.
+  const counted = countedGames(
+    teamGamesOf(await dbx.listEventsForTeam(team, 200), team, null),
+    leagueSlugOf(catalog, team.leagueId),
+  ).filter((g) => g.seasonKind === "regular");
+  const season = counted.reduce((max, g) => Math.max(max, g.season), 0);
+  const finals = counted.filter((g) => g.season === season);
 
   let record: Record<string, unknown> | null = null;
   if (finals.length > 0) {
@@ -1234,18 +1347,23 @@ export async function getTeamStats(
     let ties = 0;
     let pointsFor = 0;
     let pointsAgainst = 0;
-    for (const e of finals) {
-      const side = sideOf(e, team);
-      if (side === null || e.homeScore === null || e.awayScore === null) continue;
-      const us = side === "home" ? e.homeScore : e.awayScore;
-      const them = side === "home" ? e.awayScore : e.homeScore;
-      pointsFor += us;
-      pointsAgainst += them;
-      if (us > them) wins += 1;
-      else if (us < them) losses += 1;
+    for (const g of finals) {
+      pointsFor += g.teamScore;
+      pointsAgainst += g.opponentScore;
+      if (g.result === "W") wins += 1;
+      else if (g.result === "L") losses += 1;
       else ties += 1;
     }
-    record = { wins, losses, ties, pointsFor, pointsAgainst, gamesCounted: finals.length };
+    record = {
+      wins,
+      losses,
+      ties,
+      pointsFor,
+      pointsAgainst,
+      gamesCounted: finals.length,
+      season: String(season),
+      seasonType: "regular",
+    };
   }
 
   return {
@@ -1256,7 +1374,10 @@ export async function getTeamStats(
       ? {
           derivedRecordNote: `no finished games recorded for this team (${NOT_YET_INGESTED} or season not started)`,
         }
-      : { derivedRecordNote: "derived from finished games in the canonical database" }),
+      : {
+          derivedRecordNote:
+            "derived from this season's finished regular-season games in the canonical database; preseason games are not counted",
+        }),
     detailedStats: {
       status: "unavailable",
       reason: `${NOT_YET_INGESTED} — no standings snapshot for this team in team_records yet`,
@@ -1405,6 +1526,7 @@ function publicInjury(r: OpenInjuryRow): Record<string, unknown> {
 export async function getPlayerInjuryStatus(
   dbx: SportsToolsDb,
   raw: unknown,
+  deps: RosterDeps = {},
 ): Promise<Record<string, unknown>> {
   const input = parseInput(injuryInput, raw, "get_player_injury_status");
   if (input.player === undefined && input.team === undefined) {
@@ -1454,10 +1576,38 @@ export async function getPlayerInjuryStatus(
         : "no open injury reports for this team",
     };
   }
+  // A team's report lists only players on its roster: a row left behind by
+  // a trade or a release is dropped and reported, never shown.
+  const roster = rosterOf(
+    storedPlayers(await dbx.listPlayers()),
+    teamRes.team.id,
+    await liveRosterOf(teamRes.team, deps),
+  );
+  const checked = checkAgainstRoster(
+    { id: teamRes.team.id, name: clean(teamRes.team.name) },
+    rows.map((row) => ({
+      player: row.playerName === null ? null : clean(row.playerName),
+      position: row.position,
+      status: row.status,
+      playerTeamId: row.playerTeamId,
+      row,
+    })),
+    roster,
+    "open injury reports",
+  );
+  reportWarnings(checked.warnings, { tool: "get_player_injury_status" }, deps);
+  const dropped = rows.length - checked.kept.length;
   return {
     status: "ok",
     team: teamSummary(catalog, teamRes.team),
-    openInjuries: rows.map(publicInjury),
+    openInjuries: checked.kept.map((k) => publicInjury(k.row)),
+    ...(roster === null
+      ? {
+          note: "injury report withheld: the team's roster could not be read, so no listed name could be checked against it",
+        }
+      : {}),
+    ...(dropped > 0 ? { droppedByRosterCheck: dropped } : {}),
+    rosterSource: roster?.source ?? null,
   };
 }
 
@@ -1473,7 +1623,9 @@ export async function getRecentGames(
   const resolved = resolveTeamOrFail(catalog, input.team, input.league);
   if (!resolved.ok) return resolved.error;
   const team = resolved.team;
-  const finals = (await dbx.listEventsForTeam(team, 200)).filter(isFinal).slice(0, limit);
+  // Preseason games are not results to reason from; each row says whether it
+  // was a regular-season or a postseason game.
+  const finals = evidenceFinals(catalog, await dbx.listEventsForTeam(team, 200)).slice(0, limit);
   if (finals.length === 0) {
     if (!(await dbx.hasAnyEvents())) {
       return {
@@ -1525,14 +1677,15 @@ export async function getHeadToHead(
     throw new Error("get_head_to_head: teamA and teamB resolved to the same team");
   }
 
-  const meetings = (await dbx.listEventsForTeam(a.team, 200))
-    .filter(isFinal)
-    .filter((e) => {
-      const sa = sideOf(e, a.team);
-      const sb = sideOf(e, b.team);
-      return sa !== null && sb !== null && sa !== sb;
-    })
-    .slice(0, limit);
+  const between = (await dbx.listEventsForTeam(a.team, 200)).filter(isFinal).filter((e) => {
+    const sa = sideOf(e, a.team);
+    const sb = sideOf(e, b.team);
+    return sa !== null && sb !== null && sa !== sb;
+  });
+  // A preseason game is not a meeting: it is counted here and shown nowhere.
+  const counted = evidenceFinals(catalog, between);
+  const preseasonGamesExcluded = between.length - counted.length;
+  const meetings = counted.slice(0, limit);
 
   if (meetings.length === 0) {
     if (!(await dbx.hasAnyEvents())) {
@@ -1545,7 +1698,11 @@ export async function getHeadToHead(
       status: "ok",
       teams: [teamSummary(catalog, a.team), teamSummary(catalog, b.team)],
       games: [],
-      note: "no finished meetings between these teams recorded",
+      preseasonGamesExcluded,
+      note:
+        preseasonGamesExcluded > 0
+          ? "no finished regular-season or postseason meetings between these teams recorded; preseason games are not meetings and are not listed"
+          : "no finished meetings between these teams recorded",
     };
   }
 
@@ -1568,6 +1725,7 @@ export async function getHeadToHead(
     teams: [teamSummary(catalog, a.team), teamSummary(catalog, b.team)],
     summary: { [clean(a.team.name)]: aWins, [clean(b.team.name)]: bWins, ties },
     games,
+    preseasonGamesExcluded,
   };
 }
 
@@ -1636,7 +1794,14 @@ export async function getStandings(
         };
       }
 
-      const finals = (await dbx.listEventsForLeague(league.id, 1000)).filter(isFinal);
+      // Regular-season finals of the latest season on file: a standings
+      // table never counts a preseason game or an earlier season.
+      const regular = evidenceFinals(
+        catalog,
+        await dbx.listEventsForLeague(league.id, 1000),
+      ).filter((e) => seasonKindOf(e, league.slug) === "regular");
+      const latest = regular.reduce((max, e) => Math.max(max, seasonYearOf(e.startsAt)), 0);
+      const finals = regular.filter((e) => seasonYearOf(e.startsAt) === latest);
       const table = new Map<
         string,
         {
@@ -1679,7 +1844,12 @@ export async function getStandings(
           };
         })
         .sort((x, y) => y.winPct - x.winPct || y.wins - x.wins || x.team.localeCompare(y.team));
-      return { league: clean(league.slug), source: "derived" as const, standings: rows };
+      return {
+        league: clean(league.slug),
+        source: "derived" as const,
+        ...(rows.length > 0 ? { season: String(latest), seasonType: "regular" } : {}),
+        standings: rows,
+      };
     }),
   );
 
@@ -2227,24 +2397,38 @@ function recordOf(rows: readonly TeamRecordRow[]): SideFacts["record"] {
   return row ? { wins: row.wins, losses: row.losses, ties: row.ties } : null;
 }
 
-async function sideFacts(
-  dbx: SportsToolsDb,
-  team: TeamRow,
-  limit = 5,
-  /** The players table, when the caller already read it. */
-  allPlayers?: readonly PlayerRow[],
-): Promise<SideFacts> {
+/** One read of a team's rows: the estimator's inputs and the game snapshot
+ *  are both cut from it, so neither can see a different table. */
+interface TeamRows {
+  records: TeamRecordRow[];
+  injuries: OpenInjuryRow[];
+  events: EventRow[];
+}
+
+async function readTeamRows(dbx: SportsToolsDb, team: TeamRow): Promise<TeamRows> {
   const [records, injuries, events] = await Promise.all([
     dbx.listTeamRecordsForTeam(team.id),
     dbx.listOpenInjuriesForTeam(team.id),
     dbx.listEventsForTeam(team, 200),
   ]);
+  return { records, injuries, events };
+}
+
+/**
+ * The estimator's inputs for one side, exactly as the registered model
+ * takes them (roster-rules.ts). They are the model's and are not what a
+ * reader is shown: every stated fact comes from the game snapshot.
+ */
+function sideFacts(
+  team: TeamRow,
+  { records, injuries, events }: TeamRows,
+  allPlayers: readonly PlayerRow[],
+  limit = 5,
+): SideFacts {
   // Task 084 — preseason finals never feed record, form, margin or h2h.
   const allFinals = regularSeasonFinals(events);
   const finals = allFinals.slice(0, limit);
-  const starterQb = starterQuarterbackId(
-    (allPlayers ?? (await dbx.listPlayers())).filter((p) => p.teamId === team.id),
-  );
+  const starterQb = starterQuarterbackId(allPlayers.filter((p) => p.teamId === team.id));
   const recentForm = finals.map((e): "W" | "L" | "T" => {
     const side = sideOf(e, team) ?? "home";
     const us = (side === "home" ? e.homeScore : e.awayScore) ?? 0;
@@ -2316,6 +2500,11 @@ export interface AnalyzeDeps {
   /** A team's quarterbacks in depth-chart order, by canonical team code
    *  (owner, 2026-11-29). Context for the brief, never an estimator input. */
   depthChart?: (teamCode: string) => Promise<string[] | null>;
+  /** A team's current roster by canonical team code (owner, 2026-12-07):
+   *  every named player is checked against it. Absent: the stored roster. */
+  roster?: (teamCode: string) => Promise<string[] | null>;
+  /** Told of every dropped player and unreadable roster. Default: the log. */
+  onValidationWarning?: (w: SnapshotWarning) => void;
 }
 
 export async function analyzeMarket(
@@ -2396,12 +2585,16 @@ async function analyzeMarketInner(
 
   // 2. Facts for both sides, head-to-head, market.
   const allPlayers = await dbx.listPlayers();
-  const [team, opponent, overview] = await Promise.all([
-    sideFacts(dbx, teamRow, 5, allPlayers),
-    sideFacts(dbx, oppRow, 5, allPlayers),
+  const [teamRows, oppRows, overview] = await Promise.all([
+    readTeamRows(dbx, teamRow),
+    readTeamRows(dbx, oppRow),
     getMarketOverview(dbx, { providerEventId: event.providerEventId }, now),
   ]);
-  const allMeetings = regularSeasonFinals(await dbx.listEventsForTeam(teamRow, 200)).filter(
+  // The estimator's inputs, as the registered model takes them. They feed
+  // analyzeSide and the forecast ledger only.
+  const team = sideFacts(teamRow, teamRows, allPlayers);
+  const opponent = sideFacts(oppRow, oppRows, allPlayers);
+  const allMeetings = regularSeasonFinals(teamRows.events).filter(
     (e) => sideOf(e, oppRow) !== null,
   );
   const meetings = allMeetings.slice(0, 6);
@@ -2558,6 +2751,7 @@ async function analyzeMarketInner(
       : Promise.resolve(null);
   };
   const depthReads = Promise.all([depthOf(teamRow), depthOf(oppRow)]);
+  const rosterReads = Promise.all([liveRosterOf(teamRow, deps), liveRosterOf(oppRow, deps)]);
   const lineRead: Promise<LineObservation[]> = dbx.listLineObservations
     ? dbx.listLineObservations(event.providerEventId).catch(() => [])
     : Promise.resolve([]);
@@ -2575,57 +2769,60 @@ async function analyzeMarketInner(
   }
   const weather = await weatherRead;
   const [teamDepth, oppDepth] = await depthReads;
-  const rosterQbs = (t: TeamRow): RosterQuarterback[] =>
-    allPlayers
-      .filter((p) => p.teamId === t.id && (p.position ?? "").toUpperCase() === "QB")
-      .map((p) => ({ name: clean(p.name), passingVolume: passingVolume(p.seasonStats) }));
-  const quarterbackReads = isNfl
-    ? {
-        team: quarterbackRead(
-          team.name,
-          teamDepth?.map(clean) ?? null,
-          rosterQbs(teamRow),
-          team.injuries,
-        ),
-        opponent: quarterbackRead(
-          opponent.name,
-          oppDepth?.map(clean) ?? null,
-          rosterQbs(oppRow),
-          opponent.injuries,
-        ),
-      }
-    : null;
-  const history = isNfl
-    ? headToHeadHistory(
-        { code: teamCodeOfKey(teamRow.key), name: team.name },
-        { code: teamCodeOfKey(oppRow.key), name: opponent.name },
-        allMeetings.map((e) => {
-          const s = sideOf(e, teamRow) ?? "home";
-          return {
-            startsAt: e.startsAt,
-            teamAtHome: s === "home",
-            teamScore: (s === "home" ? e.homeScore : e.awayScore) ?? 0,
-            opponentScore: (s === "home" ? e.awayScore : e.homeScore) ?? 0,
-          };
-        }),
-      )
-    : null;
-  const line = lineHistory(
-    await lineRead,
-    side,
-    side === "home"
-      ? { home: team.name, away: opponent.name }
-      : { home: opponent.name, away: team.name },
-    [
-      { team: team.name, home: side === "home", injuries: team.injuries },
-      { team: opponent.name, home: side !== "home", injuries: opponent.injuries },
-    ],
-    now.getTime(),
-  );
+  const [teamLive, oppLive] = await rosterReads;
+  // The one snapshot of this game (owner's report, 2026-12-07). The brief
+  // below, the slate and the dossier state their facts from it and from
+  // nothing else: record and point differential off the standings row,
+  // head-to-head and form without preseason games, the line's direction
+  // computed, every named player checked against the roster.
+  const storedRoster = storedPlayers(allPlayers);
+  const snapshotTeam = (
+    t: TeamRow,
+    other: TeamRow,
+    rows: TeamRows,
+    facts: SideFacts,
+    live: string[] | null,
+    depth: string[] | null,
+  ): SnapshotTeamInput => ({
+    id: t.id,
+    name: clean(t.name),
+    code: isNfl ? teamCodeOfKey(t.key) : null,
+    standings: rows.records,
+    games: teamGamesOf(rows.events, t, other),
+    injuries: rows.injuries.map((r, n) => ({
+      player: r.playerName === null ? null : clean(r.playerName),
+      position: r.position === null ? null : clean(r.position),
+      status: clean(r.status),
+      reportedAt: r.reportedAt.toISOString(),
+      isStarter: facts.injuries.at(n)?.isStarter ?? null,
+      ...(r.playerTeamId !== undefined ? { playerTeamId: r.playerTeamId } : {}),
+    })),
+    players: storedRoster,
+    liveRoster: live?.map(clean) ?? null,
+    depthQuarterbacks: depth?.map(clean) ?? null,
+  });
+  const sideInputs = {
+    team: snapshotTeam(teamRow, oppRow, teamRows, team, teamLive, teamDepth),
+    opponent: snapshotTeam(oppRow, teamRow, oppRows, opponent, oppLive, oppDepth),
+  };
+  const bundle: SnapshotBundle = buildGameSnapshot({
+    providerEventId: event.providerEventId,
+    league: leagueSlug,
+    startsAt: event.startsAt,
+    seasonType: event.seasonType ?? null,
+    home: side === "home" ? sideInputs.team : sideInputs.opponent,
+    away: side === "home" ? sideInputs.opponent : sideInputs.team,
+    lineObservations: await lineRead,
+    nowMs: now.getTime(),
+  });
+  const snapshot = bundle.snapshot;
+  reportWarnings(bundle.warnings, { providerEventId: event.providerEventId }, deps);
+  const view = bundle.view(side);
   const brief = matchupBrief({
-    quarterbackReads,
-    history,
-    lineHistory: line,
+    quarterbackReads: view.quarterbackReads,
+    history: view.history,
+    lineHistory: view.line,
+    facts: factsOf(snapshot),
     weather: weather ? { text: weather.text, status: weather.status } : null,
     providerEventId: event.providerEventId,
     team: team.name,
@@ -2645,8 +2842,8 @@ async function analyzeMarketInner(
     moveTodayPoints,
     evidence: analysis.evidence,
     riskFactors: analysis.riskFactors,
-    teamFacts: team,
-    opponentFacts: opponent,
+    teamFacts: view.team,
+    opponentFacts: view.opponent,
     calibration,
     venues: venueMatches,
     marketId: marketIdForBrief,
@@ -2693,6 +2890,10 @@ async function analyzeMarketInner(
     timing,
     edge,
     ...(score ? { score } : {}),
+    // The facts of this game, stated once. Quote records, point
+    // differential, meetings, the line's direction, injuries and
+    // quarterbacks from here and from the brief built on it.
+    snapshot,
     brief,
     ...(weather ? { weather } : {}),
     // Task 081 §3 — the four named probabilities, labelled, home perspective.
@@ -2758,7 +2959,16 @@ async function analyzeMarketInner(
         }
       : null,
     analysis,
-    inputs: { team, opponent, headToHead: h2h, live },
+    // The estimator's own inputs, kept as the registered model takes them
+    // and recorded with its forecasts. Shown only while the estimator's
+    // number is the one served; never the source of a stated fact.
+    ...(production.source === "model" && !storeServed
+      ? {
+          inputs: { team, opponent, headToHead: h2h, live },
+          inputsNote:
+            "The estimator's inputs as the registered model takes them. State records, point differential, meetings, injuries and quarterbacks from `snapshot`, not from here.",
+        }
+      : {}),
     next:
       analysis.suggestedAction.kind === "consider_buy_yes"
         ? {

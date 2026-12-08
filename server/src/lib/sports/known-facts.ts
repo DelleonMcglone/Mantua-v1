@@ -53,6 +53,8 @@ export interface LiveMeeting {
   teamAtHome: boolean;
   teamScore: number;
   opponentScore: number;
+  /** True for a postseason game. Preseason games are never passed in (game-snapshot.ts). */
+  playoff?: boolean;
 }
 
 export interface PastMeeting {
@@ -152,7 +154,7 @@ export function headToHeadHistory(
         teamAtHome: m.teamAtHome,
         teamScore: m.teamScore,
         opponentScore: m.opponentScore,
-        playoff: false,
+        playoff: m.playoff === true,
       }),
     );
   let teamWins = file.teamWins;
@@ -222,11 +224,13 @@ export interface QuarterbackRead {
   text: string;
 }
 
-const norm = (s: string): string =>
+/** A player's name reduced for matching: lower case, no suffix, letters only. */
+export const normName = (s: string): string =>
   s
     .toLowerCase()
     .replace(/\b(jr|sr|ii|iii|iv)\b\.?/g, "")
     .replace(/[^a-z]/g, "");
+const norm = normName;
 
 /** Statuses that mean the player is not expected to play. */
 const NOT_PLAYING = /\b(out|ir|injured reserve|doubtful|pup|suspen|nfi|reserve)/i;
@@ -317,7 +321,42 @@ export interface TeamInjuries {
   injuries: readonly ListedInjury[];
 }
 
+/** Which team a price move favoured. Computed from the numbers, never written by hand. */
+export interface MovementDirection {
+  /** The side whose probability rose; null when the price did not move. */
+  toward: "home" | "away" | null;
+  /** That side's name as passed in; null when the price did not move. */
+  team: string | null;
+  /** Size of the move in points, never negative. */
+  points: number;
+  /** "moved toward <team>" or "has not moved". */
+  label: string;
+}
+
+/**
+ * The direction of a move in a two-way price. A team's implied probability
+ * going down is a move toward the other team: 72.0% to 69.7% for the home
+ * team is a move toward the away team.
+ *
+ * @param firstHomeBps the home team's probability at the start, in bps
+ * @param latestHomeBps the home team's probability now, in bps
+ * @param names the two teams as they should be named in the label
+ */
+export function movementDirection(
+  firstHomeBps: number,
+  latestHomeBps: number,
+  names: { home: string; away: string },
+): MovementDirection {
+  const move = Math.round((latestHomeBps - firstHomeBps) / 10) / 10;
+  if (move === 0) return { toward: null, team: null, points: 0, label: "has not moved" };
+  const toward = move > 0 ? "home" : "away";
+  const team = toward === "home" ? names.home : names.away;
+  return { toward, team, points: Math.abs(move), label: `moved toward ${team}` };
+}
+
 export interface LineHistory {
+  /** Which team the line has moved toward since it was first recorded. */
+  direction: MovementDirection;
   observations: number;
   firstAt: string;
   latestAt: string;
@@ -371,6 +410,7 @@ export function lineHistory(
   const firstBps = forSide(first.homeImpliedBps, side);
   const latestBps = forSide(latest.homeImpliedBps, side);
   const movePoints = Math.round((latestBps - firstBps) / 10) / 10;
+  const direction = movementDirection(first.homeImpliedBps, latest.homeImpliedBps, names);
   const team = side === "home" ? names.home : names.away;
   const book = latest.sportsbook ?? first.sportsbook;
   const via = book ? ` (${book}, via ESPN)` : "";
@@ -380,7 +420,7 @@ export function lineHistory(
       ? `Sportsbook line${via}: ${team} ${pct(latestBps)}, ${
           obs.length === 1 ? "first recorded" : "unchanged since it was first recorded"
         } ${firstDay}.`
-      : `Sportsbook line${via}: ${team} ${pct(firstBps)} when first recorded ${firstDay}, ${pct(latestBps)} now, ${signed(movePoints)} pts across ${plural(obs.length, "recorded line", "recorded lines")}.`;
+      : `Sportsbook line${via}: ${team} ${pct(firstBps)} when first recorded ${firstDay}, ${pct(latestBps)} now, ${signed(movePoints)} pts across ${plural(obs.length, "recorded line", "recorded lines")}. The line has ${direction.label}.`;
 
   const moneyline =
     latest.rawHomeOdds !== null && latest.rawAwayOdds !== null
@@ -412,12 +452,17 @@ export function lineHistory(
       Math.round((forSide(latest.homeImpliedBps, s) - forSide(base.homeImpliedBps, s)) / 10) / 10;
     const who = `${i.player ?? "A player"}${i.position ? ` (${i.position}, ${nickname(i.team)})` : ` (${nickname(i.team)})`}`;
     const day = EASTERN_DAY.format(new Date(i.at));
+    const since = movementDirection(base.homeImpliedBps, latest.homeImpliedBps, {
+      home: `the ${nickname(names.home)}`,
+      away: `the ${nickname(names.away)}`,
+    });
     return move === 0
       ? `${who} was listed ${i.status} on ${day}: the line has not moved since.`
-      : `${who} was listed ${i.status} on ${day}: the line has moved ${signed(move)} pts for the ${nickname(i.team)} since.`;
+      : `${who} was listed ${i.status} on ${day}: the line has moved ${signed(move)} pts for the ${nickname(i.team)} since (toward ${since.team ?? ""}).`;
   });
 
   return {
+    direction,
     observations: obs.length,
     firstAt: first.observedAt.toISOString(),
     latestAt: latest.observedAt.toISOString(),

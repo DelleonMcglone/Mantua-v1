@@ -32,12 +32,13 @@ import {
   standing,
   team,
 } from "./game-snapshot-fixtures.ts";
+import { parseRosterNames, productionRosters, rosterUrl } from "./espn-roster.ts";
 import { headToHeadHistory, lineHistory, movementDirection } from "./known-facts.ts";
+import { slateAnalysisFrom } from "./slate-intelligence.ts";
 import type { MatchupBrief } from "./matchup-brief.ts";
 import { researchFurther } from "./research-further.ts";
 
-type R = Record<string, unknown>;
-const asR = (v: unknown): R => v as R;
+const asRec = (v: unknown): Record<string, unknown> => v as Record<string, unknown>;
 
 async function analyzeDalSea(over: { warn?: (w: SnapshotWarning) => void } = {}) {
   const { f, target } = dalSeaFixtures();
@@ -62,19 +63,13 @@ void describe("Dallas at Seattle, 2026-12-07: one snapshot", () => {
   void it("takes the point differential from the official standings: SEA +45, DAL +24", async () => {
     const { snapshot } = await analyzeDalSea();
     assert.equal(snapshot.home.name, "Seattle Seahawks");
-    assert.deepEqual(
-      [snapshot.home.record?.text, snapshot.home.differential?.total],
-      ["6-5", 45],
-    );
-    assert.deepEqual(
-      [snapshot.away.record?.text, snapshot.away.differential?.total],
-      ["5-7", 24],
-    );
+    assert.deepEqual([snapshot.home.record?.text, snapshot.home.differential?.total], ["6-5", 45]);
+    assert.deepEqual([snapshot.away.record?.text, snapshot.away.differential?.total], ["5-7", 24]);
     // Total and per game, from the same games as the record.
     assert.equal(snapshot.home.differential?.games, 11);
-    assert.equal(snapshot.home.differential?.perGame, 4.1);
+    assert.equal(snapshot.home.differential.perGame, 4.1);
     assert.equal(snapshot.away.differential?.games, 12);
-    assert.equal(snapshot.away.differential?.perGame, 2);
+    assert.equal(snapshot.away.differential.perGame, 2);
   });
 
   void it("gives the quick brief and the dossier the same record and differential", async () => {
@@ -115,7 +110,7 @@ void describe("Dallas at Seattle, 2026-12-07: one snapshot", () => {
     );
     assert.ok(fileOnly);
     assert.equal(snapshot.headToHead?.meetings, fileOnly.meetings);
-    assert.equal(snapshot.headToHead?.preseasonExcluded, 1);
+    assert.equal(snapshot.headToHead.preseasonExcluded, 1);
     assert.doesNotMatch(brief.keyFactors.headToHead.text, /2026/);
     assert.doesNotMatch(brief.keyFactors.headToHead.text, /17-7/);
     assert.equal(brief.keyFactors.headToHead.text, fileOnly.text);
@@ -137,6 +132,40 @@ void describe("Dallas at Seattle, 2026-12-07: one snapshot", () => {
       snapshot.away.form.map((g) => g.result),
       ["L", "L", "W", "L", "W"],
     );
+  });
+
+  void it("counts a game stored twice once", async () => {
+    // Production held the week of 2026-09-20 twice: one row from the slate
+    // sync, one from the season pass, under different ids.
+    const { f, target } = dalSeaFixtures();
+    const twin = f.events.find(
+      (e) => e.homeTeam === "Dallas Cowboys" && e.awayTeam === "Arizona Cardinals",
+    );
+    assert.ok(twin);
+    f.events.push({ ...twin, id: "e-twin", providerEventId: "sr-twin" });
+    // And a twin of an old Dallas–Seattle meeting would be a meeting too many.
+    const recent = await getRecentGames(fakeDb(f), { team: "Dallas Cowboys", limit: 20 });
+    assert.equal((recent["games"] as unknown[]).length, 12);
+    // Without a standings row the record is derived: still twelve games, 5-7.
+    f.records = [];
+    const stats = await getTeamStats(fakeDb(f), { team: "Dallas Cowboys" });
+    assert.deepEqual(
+      [asRec(stats["derivedRecord"])["wins"], asRec(stats["derivedRecord"])["losses"]],
+      [5, 7],
+    );
+    assert.equal(asRec(stats["derivedRecord"])["gamesCounted"], 12);
+    const out = await analyzeMarket(
+      fakeDb(f),
+      { providerEventId: target.providerEventId, outcomeIndex: 0 },
+      DAL_SEA_NOW,
+      undefined,
+      { depthChart },
+    );
+    // No standings row: nothing is stated, rather than something derived loosely.
+    const s = out["snapshot"] as GameSnapshot;
+    assert.equal(s.away.record, null);
+    assert.equal(s.away.differential, null);
+    assert.ok(s.warnings.some((w) => w.code === "standings_missing"));
   });
 
   void it("classifies a game with no stated season type by the NFL calendar", () => {
@@ -178,8 +207,14 @@ void describe("line movement direction is computed", () => {
     assert.equal(d.label, "moved toward DAL");
     assert.equal(d.toward, "away");
     assert.equal(d.points, 2.3);
-    assert.equal(movementDirection(6970, 7200, { home: "SEA", away: "DAL" }).label, "moved toward SEA");
-    assert.equal(movementDirection(7200, 7200, { home: "SEA", away: "DAL" }).label, "has not moved");
+    assert.equal(
+      movementDirection(6970, 7200, { home: "SEA", away: "DAL" }).label,
+      "moved toward SEA",
+    );
+    assert.equal(
+      movementDirection(7200, 7200, { home: "SEA", away: "DAL" }).label,
+      "has not moved",
+    );
   });
 
   void it("puts the label into the line text, whichever side is analysed", async () => {
@@ -196,7 +231,7 @@ void describe("line movement direction is computed", () => {
     assert.match(brief.snapshot.lineMovement, /72\.0% when first recorded .* 69\.7% now/);
     assert.match(brief.snapshot.lineMovement, /The line has moved toward Dallas Cowboys\./);
     assert.equal(snapshot.line?.toward, "away");
-    assert.equal(snapshot.line?.label, "moved toward Dallas Cowboys");
+    assert.equal(snapshot.line.label, "moved toward Dallas Cowboys");
   });
 });
 
@@ -264,21 +299,25 @@ void describe("roster validation", () => {
 
   void it("does not name a starting quarterback who is not on the roster", async () => {
     const { f, target } = dalSeaFixtures();
+    const logged: SnapshotWarning[] = [];
     const out = await analyzeMarket(
       fakeDb(f),
       { providerEventId: target.providerEventId, outcomeIndex: 0 },
       DAL_SEA_NOW,
       undefined,
       // A depth chart naming a quarterback from another team.
-      { depthChart: (code) => Promise.resolve(code === "SEA" ? ["Drake Maye", "Sam Darnold"] : ["Dak Prescott"]) },
+      {
+        depthChart: (code) =>
+          Promise.resolve(code === "SEA" ? ["Drake Maye", "Sam Darnold"] : ["Dak Prescott"]),
+        onValidationWarning: (w) => logged.push(w),
+      },
     );
     const snapshot = out["snapshot"] as GameSnapshot;
     const brief = out["brief"] as MatchupBrief;
     assert.equal(snapshot.home.quarterback?.starter, "Sam Darnold");
     assert.doesNotMatch(brief.keyFactors.quarterbacks.text, /Maye/);
-    assert.ok(
-      snapshot.warnings.some((w) => w.code === "player_not_on_roster" && w.player === "Drake Maye"),
-    );
+    assert.doesNotMatch(JSON.stringify(snapshot), /Maye/);
+    assert.ok(logged.some((w) => w.code === "player_not_on_roster" && w.player === "Drake Maye"));
   });
 
   void it("withholds an injury report it cannot check, and says so", async () => {
@@ -301,6 +340,64 @@ void describe("roster validation", () => {
   });
 });
 
+void describe("the slate and the live roster read", () => {
+  void it("the slate counts the injuries the snapshot shows, not the stored rows", async () => {
+    const { f, target } = dalSeaFixtures();
+    f.injuries.push({ team: "SEA", playerId: "p-ajbrown", status: "questionable" });
+    const out = await analyzeMarket(
+      fakeDb(f),
+      { providerEventId: target.providerEventId, outcomeIndex: 0 },
+      DAL_SEA_NOW,
+      undefined,
+      { depthChart, onValidationWarning: () => undefined },
+    );
+    const slate = slateAnalysisFrom(out);
+    assert.ok(slate);
+    assert.equal(
+      slate.injuryCount,
+      3,
+      "two for Seattle, one for Dallas; the dropped row is not counted",
+    );
+    assert.equal(slate.recordsKnown, true);
+    // Under the market consensus the estimator's own inputs are not in the output at all.
+    assert.equal(out["inputs"], undefined);
+  });
+
+  void it("reads every group of ESPN's roster page", () => {
+    assert.equal(
+      rosterUrl("LA"),
+      "https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/lar/roster",
+    );
+    assert.equal(rosterUrl("../x"), null);
+    assert.deepEqual(
+      parseRosterNames({
+        athletes: [
+          {
+            position: "offense",
+            items: [{ displayName: "Sam Darnold" }, { fullName: "AJ Barner" }],
+          },
+          { position: "injuredReserveOrOut", items: [{ displayName: " Drew Lock " }, { id: "1" }] },
+          { position: "practiceSquad", items: [] },
+          "noise",
+        ],
+      }),
+      ["Sam Darnold", "AJ Barner", "Drew Lock"],
+    );
+    assert.deepEqual(parseRosterNames({ athletes: "x" }), []);
+  });
+
+  void it("a failed roster read answers null and is not retried at once", async () => {
+    let calls = 0;
+    const read = productionRosters(() => {
+      calls += 1;
+      return Promise.reject(new Error("down"));
+    });
+    assert.equal(await read("SEA"), null);
+    assert.equal(await read("SEA"), null);
+    assert.equal(calls, 1);
+  });
+});
+
 void describe("consistency check before output", () => {
   const facts = async (): Promise<GameFacts> => factsOf((await analyzeDalSea()).snapshot);
 
@@ -314,8 +411,8 @@ void describe("consistency check before output", () => {
       ],
       regenerate: () => Promise.reject(new Error("not needed")),
     });
-    assert.equal(pub.status, "ok");
-    assert.equal(pub.status === "ok" && pub.regenerated, false);
+    assert.ok(pub.status === "ok");
+    assert.equal(pub.regenerated, false);
   });
 
   void it("regenerates from the snapshot when two outputs disagree", async () => {
@@ -334,8 +431,8 @@ void describe("consistency check before output", () => {
       regenerate: () => Promise.resolve({ brief: good, dossier: good }),
       onMismatch: (m) => seen.push(...m.map((x) => x.field)),
     });
-    assert.equal(pub.status, "ok");
-    assert.equal(pub.status === "ok" && pub.regenerated, true);
+    assert.ok(pub.status === "ok");
+    assert.equal(pub.regenerated, true);
     assert.deepEqual(seen, ["away.differential"]);
   });
 
@@ -350,9 +447,9 @@ void describe("consistency check before output", () => {
       ],
       regenerate: () => Promise.resolve({ brief: wrong, dossier: good }),
     });
-    assert.equal(pub.status, "blocked");
+    assert.ok(pub.status === "blocked");
     assert.deepEqual(
-      pub.status === "blocked" && pub.mismatches.map((m) => m.field),
+      pub.mismatches.map((m) => m.field),
       ["lineDirection"],
     );
   });
@@ -454,6 +551,8 @@ void describe("regression on the reported weeks (fixtures)", () => {
   // Final scores as the public slate showed them on 2026-12-07; standings,
   // rosters and injury rows are built for the test.
   const week = () => {
+    // A sportsbook line, so the market consensus has a number to serve.
+    const book = { homeWinProbabilityBps: 5500 };
     const events = [
       // August rows without a season type, one per team in the regression games.
       game("TB", "CAR", "2026-08-15T23:00:00Z", [3, 30]),
@@ -462,12 +561,12 @@ void describe("regression on the reported weeks (fixtures)", () => {
       game("ARI", "PHI", "2026-08-14T23:30:00Z", [0, 31]),
       game("PIT", "HOU", "2026-08-28T00:00:00Z", [28, 3]),
       game("DEN", "MIA", "2026-08-23T23:00:00Z", [3, 24]),
-      game("CAR", "TB", "2026-12-01T01:15:00Z", [38, 20]),
-      game("KC", "LA", "2026-12-04T01:15:00Z", [17, 10]),
-      game("PHI", "ARI", "2026-12-06T21:05:00Z", [38, 39]),
-      game("MIA", "DEN", "2026-12-06T21:05:00Z", [10, 41]),
-      game("BUF", "NE", "2026-12-06T21:25:00Z", [24, 26]),
-      game("HOU", "PIT", "2026-12-07T01:20:00Z", [10, 13]),
+      game("CAR", "TB", "2026-12-01T01:15:00Z", [38, 20], book),
+      game("KC", "LA", "2026-12-04T01:15:00Z", [17, 10], book),
+      game("PHI", "ARI", "2026-12-06T21:05:00Z", [38, 39], book),
+      game("MIA", "DEN", "2026-12-06T21:05:00Z", [10, 41], book),
+      game("BUF", "NE", "2026-12-06T21:25:00Z", [24, 26], book),
+      game("HOU", "PIT", "2026-12-07T01:20:00Z", [10, 13], book),
     ];
     const codes = ["CAR", "TB", "KC", "LA", "PHI", "ARI", "MIA", "DEN", "BUF", "NE", "HOU", "PIT"];
     return {
@@ -480,7 +579,7 @@ void describe("regression on the reported weeks (fixtures)", () => {
           ...codes.map((c) => player(c, `${c} Quarterback`, "QB")),
           player("CLE", "Myles Garrett", "DE"),
           player("PHI", "A.J. Brown", "WR"),
-          player("NE", "Joe Milton III", "QB"),
+          player("DAL", "Joe Milton III", "QB"),
           player(null, "Kirk Cousins", "QB"),
           player("LA", "Rams Tackle", "OT"),
           player("NE", "Patriots Guard", "G"),
@@ -529,19 +628,27 @@ void describe("regression on the reported weeks (fixtures)", () => {
       assert.equal(s.seasonKind, "regular");
       for (const side of [s.home, s.away]) {
         assert.equal(side.differential?.games, 12);
-        assert.ok(side.form.every((g) => g.seasonKind !== "preseason"));
+        assert.deepEqual(side.form, [], "the August game is not form");
         assert.equal(side.quarterback?.starter, `${side.code ?? ""} Quarterback`);
       }
-      assert.equal(s.headToHead?.preseasonExcluded ?? 0, 0);
+      // Each pair met in August; that game is counted out, not in.
+      const fileOnly = headToHeadHistory(
+        { code: s.home.code, name: s.home.name },
+        { code: s.away.code, name: s.away.name },
+        [],
+      );
+      assert.equal(s.headToHead?.preseasonExcluded, 1);
+      assert.equal(s.headToHead.meetings, fileOnly?.meetings);
     }
     // Kansas City at the Rams: Garrett dropped, the Rams' own tackle kept.
     const kcLa = w.regular[1];
+    const dropped: SnapshotWarning[] = [];
     const out = await analyzeMarket(
       fakeDb(w.f),
       { providerEventId: kcLa.providerEventId, outcomeIndex: 0 },
       new Date(kcLa.startsAt.getTime() - 2 * 3_600_000),
       undefined,
-      { depthChart: depth },
+      { depthChart: depth, onValidationWarning: (x) => dropped.push(x) },
     );
     const s = out["snapshot"] as GameSnapshot;
     assert.deepEqual(
@@ -549,8 +656,16 @@ void describe("regression on the reported weeks (fixtures)", () => {
       ["Rams Tackle"],
     );
     assert.deepEqual(
-      s.warnings.filter((x) => x.code === "player_not_on_roster").map((x) => x.player),
+      dropped
+        .filter((x) => x.code === "player_not_on_roster")
+        .map((x) => x.player)
+        .sort(),
       ["Kirk Cousins", "Myles Garrett"],
+    );
+    // The output counts them and does not name them.
+    assert.deepEqual(
+      s.warnings.map((x) => x.detail),
+      ["2 listed players were not on the roster of Los Angeles Rams and are not shown."],
     );
   });
 });

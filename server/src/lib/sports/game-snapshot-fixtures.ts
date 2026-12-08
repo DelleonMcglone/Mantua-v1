@@ -81,7 +81,7 @@ export function game(
     // Production stored these rows without a season type.
     seasonType: null,
     ...over,
-  } as EventRow;
+  };
 }
 
 export function standing(

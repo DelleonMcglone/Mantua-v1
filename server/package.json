@@ -72,6 +72,7 @@
     "calibration:score-live": "tsx --env-file-if-exists=.env src/scripts/calibration-score-live.ts",
     "calibration:next-decision": "tsx src/scripts/calibration-next-decision.ts",
     "serving:refresh": "tsx --env-file-if-exists=.env src/scripts/serving-refresh.ts",
+    "snapshot:check": "tsx --env-file-if-exists=.env src/scripts/snapshot-check.ts",
     "evidence:power": "tsx --env-file-if-exists=.env src/scripts/evidence-power.ts",
     "vault:rehearse": "tsx --env-file-if-exists=.env src/scripts/vault-rehearse.ts",
     "vault:evaluate": "tsx --env-file-if-exists=.env src/scripts/vault-evaluate.ts",

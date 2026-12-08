@@ -169,7 +169,7 @@ test("line history: first to latest, for the analysed side", () => {
   assert.equal(home.movePoints, 2);
   assert.equal(
     home.text,
-    "Sportsbook line (DraftKings, via ESPN): Cleveland Browns 60.0% when first recorded Nov 24, 62.0% now, +2.0 pts across 2 recorded lines.",
+    "Sportsbook line (DraftKings, via ESPN): Cleveland Browns 60.0% when first recorded Nov 24, 62.0% now, +2.0 pts across 2 recorded lines. The line has moved toward Cleveland Browns.",
   );
   assert.equal(home.moneyline, "Cleveland Browns -174, Las Vegas Raiders +147 (DraftKings)");
   assert.equal(home.spread, "Cleveland Browns -3.5 (DraftKings)");
@@ -235,7 +235,7 @@ test("line history: the move since each report, for the injured player's team", 
   );
   assert.equal(h.reportedBeforeFirst, 1);
   assert.deepEqual(h.sinceReports, [
-    "Brock Bowers (TE, Raiders) was listed out on Nov 27: the line has moved -3.0 pts for the Raiders since.",
+    "Brock Bowers (TE, Raiders) was listed out on Nov 27: the line has moved -3.0 pts for the Raiders since (toward the Browns).",
   ]);
   const text = pricedInText(h);
   assert.match(text ?? "", /1 listed injury was reported before the line was first recorded/);
