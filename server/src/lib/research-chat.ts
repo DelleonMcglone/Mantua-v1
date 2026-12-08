@@ -9,7 +9,7 @@ import { withLiveOdds } from "./sports/live-odds.ts";
 import type { LeagueSlug } from "./sports/provider.ts";
 import { analystSportsTools, runAnalystSportsTool } from "./analyst-sports-tools.ts";
 import { analystToolResultContent } from "./analyst-tool-boundary.ts";
-import { stripWorkingNotes } from "./agent/working-notes.ts";
+import { createNoteFilter, stripWorkingNotes } from "./agent/working-notes.ts";
 import { clockPrompt } from "./agent/clock-prompt.ts";
 
 /**
@@ -125,11 +125,22 @@ export interface ResearchHistoryTurn {
  * conversation (plain text turns) the client replays for context — there's no
  * server-side persistence.
  */
-export async function* runResearchChat(params: {
-  message: string;
-  history?: ResearchHistoryTurn[];
-}): AsyncGenerator<AgentChatEvent> {
-  const client = getAnthropic();
+export interface ResearchChatDeps {
+  /** The model client; tests script it. */
+  client?: () => Pick<Anthropic, "messages">;
+  /** Runs one read-only tool; tests replace it. */
+  executeTool?: (name: string, input: Record<string, unknown>) => Promise<unknown>;
+}
+
+export async function* runResearchChat(
+  params: {
+    message: string;
+    history?: ResearchHistoryTurn[];
+  },
+  deps: ResearchChatDeps = {},
+): AsyncGenerator<AgentChatEvent> {
+  const client = (deps.client ?? getAnthropic)();
+  const runTool = deps.executeTool ?? executeTool;
 
   const messages: Anthropic.MessageParam[] = [
     ...(params.history ?? []).map(
@@ -140,7 +151,23 @@ export async function* runResearchChat(params: {
 
   let assistantText = "";
   const toolData: unknown[] = [];
+  // Where the turn's time went, for the log: the model's rounds and the tools.
+  const startedMs = Date.now();
+  const timing = { rounds: 0, modelMs: 0, toolMs: 0, firstTextMs: null as number | null };
+  // The first text of a round that follows earlier text starts a new
+  // paragraph: a round that wrote text and then called tools is followed
+  // by more text.
+  let roundHasText = false;
+  const show = (text: string): AgentChatEvent => {
+    timing.firstTextMs ??= Date.now() - startedMs;
+    const delta = !roundHasText && assistantText !== "" ? `\n\n${text.trimStart()}` : text;
+    roundHasText = true;
+    assistantText += delta;
+    return { type: "text", delta };
+  };
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    const roundStartedMs = Date.now();
+    roundHasText = false;
     const stream = client.messages.stream({
       model: MODEL,
       max_tokens: 2048,
@@ -152,24 +179,38 @@ export async function* runResearchChat(params: {
       messages,
     });
 
-    // Text written in a round that goes on to call tools is the model's
-    // working ("let me pull the matchup directly"), not the answer: it is
-    // held until the round ends and shown only when the round is the
-    // answer. The tool calls themselves still show as status lines.
+    // Before any tool has answered, text is the model's working ("let me
+    // pull the matchup directly"), not the answer: it is held until the
+    // round ends and shown only when the round turns out to be the answer.
+    // Once tool results are in, the next text is the answer, so it streams
+    // as it is written, a sentence at a time, through the same filter that
+    // drops working notes. The reader no longer waits for the last word
+    // before seeing the first. The tool calls still show as status lines.
+    const live = toolData.length > 0;
+    const filter = createNoteFilter();
     let roundText = "";
     for await (const ev of stream) {
       if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") {
         roundText += ev.delta.text;
+        if (live) {
+          const out = filter.push(ev.delta.text);
+          if (out) yield show(out);
+        }
       }
+    }
+    if (live) {
+      const tail = filter.flush();
+      if (tail.trim()) yield show(tail);
     }
 
     const final = await stream.finalMessage();
+    timing.rounds += 1;
+    timing.modelMs += Date.now() - roundStartedMs;
     messages.push({ role: "assistant", content: final.content });
     if (final.stop_reason !== "tool_use") {
-      const shown = stripWorkingNotes(roundText);
-      if (shown) {
-        assistantText += shown;
-        yield { type: "text", delta: shown };
+      if (!live) {
+        const shown = stripWorkingNotes(roundText);
+        if (shown) yield show(shown);
       }
       break;
     }
@@ -178,11 +219,22 @@ export async function* runResearchChat(params: {
       (b): b is Anthropic.ToolUseBlock => b.type === "tool_use",
     );
     const toolResults: Anthropic.ToolResultBlockParam[] = [];
-    for (const tu of toolUses) {
-      const args = (tu.input ?? {}) as Record<string, unknown>;
-      yield { type: "tool_start", id: tu.id, tool: tu.name, args };
+    // Every tool here is a read, so the calls of one round run side by side:
+    // the round takes as long as its slowest read, not the sum of them.
+    // Status lines and results keep the order the model asked in.
+    const toolsStartedMs = Date.now();
+    const calls = toolUses.map((tu) => ({
+      tu,
+      args: (tu.input ?? {}) as Record<string, unknown>,
+    }));
+    for (const c of calls) yield { type: "tool_start", id: c.tu.id, tool: c.tu.name, args: c.args };
+    const settled = await Promise.allSettled(calls.map((c) => runTool(c.tu.name, c.args)));
+    timing.toolMs += Date.now() - toolsStartedMs;
+    for (const [i, { tu }] of calls.entries()) {
+      const outcome = settled[i];
       try {
-        const data = await executeTool(tu.name, args);
+        if (outcome.status === "rejected") throw outcome.reason;
+        const data = outcome.value;
         toolData.push(data);
         yield { type: "tool_result", id: tu.id, tool: tu.name, ok: true, data };
         // Other platforms' text (market titles, tickers) reaches the model
@@ -223,6 +275,10 @@ export async function* runResearchChat(params: {
     logger.warn({ violations: check.violations }, "research narrative check failed");
   }
   yield { type: "narrative_check", ...check };
+  logger.info(
+    { ...timing, totalMs: Date.now() - startedMs, tools: toolData.length },
+    "research turn timing",
+  );
 
   yield { type: "done" };
 }
