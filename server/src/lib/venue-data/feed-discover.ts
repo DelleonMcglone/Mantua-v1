@@ -55,11 +55,20 @@ export async function discoverAndMap(
   f.write((s) =>
     s.statuses(
       v,
-      changed.map((c) => ({ contractId: c.contractId, status: c.status, result: null, at })),
+      changed.map((c) => ({
+        contractId: c.contractId,
+        status: c.status,
+        result: c.result ?? null,
+        at,
+      })),
     ),
   );
   f.write((s) => s.mappings(v, results));
-  for (const r of results) if (r.canonicalGameId !== null) follow(f, r.contractId);
+  // A settled contract has no book left to follow (Kalshi lists recent
+  // settlements so their results are stored; Polymarket lists open events only).
+  results.forEach((r, i) => {
+    if (r.canonicalGameId !== null && contracts[i]?.status !== "settled") follow(f, r.contractId);
+  });
   const mapped = results.filter((r) => r.status === "mapped").length;
   return {
     followed: [...f.books.keys()],

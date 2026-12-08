@@ -48,6 +48,7 @@
     "odds:restore": "tsx --env-file-if-exists=.env src/scripts/odds-restore.ts",
     "odds:baseline-nflverse": "tsx src/scripts/odds-baseline-nflverse.ts",
     "venue-data:run": "tsx --env-file-if-exists=.env src/scripts/venue-data-run.ts",
+    "venue-gap:record": "tsx --env-file-if-exists=.env src/scripts/venue-gap-record.ts",
     "venue-data:coverage": "tsx --env-file-if-exists=.env src/scripts/venue-data-coverage.ts",
     "venue-data:cross-venue": "tsx --env-file-if-exists=.env src/scripts/venue-data-cross-venue.ts",
     "costs:report": "tsx --env-file-if-exists=.env src/scripts/costs-report.ts",

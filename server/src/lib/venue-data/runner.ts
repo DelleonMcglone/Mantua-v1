@@ -23,6 +23,8 @@ export interface RunDeps {
   sleep: (ms: number) => Promise<void>;
   /** How long to run. */
   durationMs: number;
+  /** REST refresh of every followed book; default `REFRESH_EVERY_MS`. A REST-only venue polls faster. */
+  refreshEveryMs?: number;
   /** The kickoff window to discover, recomputed at each discovery. */
   window: () => { from: number; to: number };
   /** Opens the stream for these contracts; absent = REST only. */
@@ -72,7 +74,7 @@ export async function runFeed(feed: VenueFeed, d: RunDeps) {
         await feed.refresh();
         await feed.heartbeat();
         counts.refreshes += 1;
-        nextRefresh = d.now() + REFRESH_EVERY_MS;
+        nextRefresh = d.now() + (d.refreshEveryMs ?? REFRESH_EVERY_MS);
       } else {
         const now = d.now();
         const resync = feed

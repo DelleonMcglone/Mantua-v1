@@ -1,0 +1,7 @@
+{
+  "note": "Kalshi's written authorization for the venue-gap recorder (D-164 item 4). The owner fills this in, and only from Kalshi's own written grant: set authorized to true, grantedOn to the grant date (YYYY-MM-DD), covers to what the grant allows (the recorder needs both \"storage\" and \"internal_benchmarking\"), and reference to where the grant is kept. The agent never edits these fields. Until they are filled in, server/src/lib/venue-data/kalshi/gate.ts refuses to build the Kalshi adapter, whatever KALSHI_RECORDING says.",
+  "authorized": false,
+  "grantedOn": null,
+  "covers": [],
+  "reference": null
+}

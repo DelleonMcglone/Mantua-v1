@@ -5,7 +5,9 @@
  * Storage policy (kept small for the Neon quota): every top-of-book change
  * and every trade is a row; a full book is stored when it is the first,
  * when it ends a resync, or when its hash changed and five minutes have
- * passed since the last stored book for that contract.
+ * passed since the last stored book for that contract. The venue-gap
+ * recorder shortens the five minutes to one (`snapshotMinIntervalMs`): its
+ * test walks stored books no older than 60 s.
  */
 
 import type { VenueEvent } from "./adapter.ts";
@@ -17,6 +19,8 @@ export const SNAPSHOT_MIN_INTERVAL_MS = 5 * 60_000;
 
 export interface FeedBooks {
   venue: VenueId;
+  /** Least time between two stored full books of one contract (default `SNAPSHOT_MIN_INTERVAL_MS`). */
+  snapshotMinIntervalMs?: number;
   books: Map<string, LiveBook>;
   stored: Map<string, { at: number; hash: string | null }>;
   write: (fn: (sink: FeedSink) => Promise<void>) => void;
@@ -53,7 +57,8 @@ export function recordEvent(f: FeedBooks, e: VenueEvent, source: "rest" | "strea
     if (
       ended ||
       !last ||
-      (s.hash !== last.hash && s.receivedAt - last.at >= SNAPSHOT_MIN_INTERVAL_MS)
+      (s.hash !== last.hash &&
+        s.receivedAt - last.at >= (f.snapshotMinIntervalMs ?? SNAPSHOT_MIN_INTERVAL_MS))
     ) {
       f.stored.set(id, { at: s.receivedAt, hash: s.hash });
       f.write((sink) => sink.book(s, source));
