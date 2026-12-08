@@ -119,6 +119,9 @@ function ev(
     status,
     homeScore,
     awayScore,
+    // Stated by the feed. Without it these early-September and August
+    // dates are placed by the NFL calendar as preseason (game-snapshot.ts).
+    seasonType: "regular",
   };
 }
 
@@ -622,6 +625,8 @@ void describe("get_team_stats / get_player_stats (S-013/S-014)", () => {
       pointsFor: 96,
       pointsAgainst: 67,
       gamesCounted: 4,
+      season: "2026",
+      seasonType: "regular",
     });
     const detailed = asR(res["detailedStats"]);
     assert.equal(detailed["status"], "unavailable");
@@ -1309,6 +1314,8 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
           asked.push(code);
           return Promise.resolve([`${code} Starter`, `${code} Backup`]);
         },
+        // A named quarterback is shown only when he is on the team's roster.
+        roster: (code) => Promise.resolve([`${code} Starter`, `${code} Backup`, "Dee Catchman"]),
       }),
     );
     assert.equal(res["status"], "ok");

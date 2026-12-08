@@ -1,0 +1,73 @@
+# The game snapshot read back from the stored data (owner's report,
+# 2026-12-07), read-only, on demand or when this file changes.
+#
+# For each game it prints what the brief, the slate and the dossier now
+# state from the one snapshot: record and point differential off the
+# standings row, form and head-to-head without preseason games, the line's
+# computed direction, the quarterbacks, and the injury lists after the
+# roster check with every player the check dropped. It fails when a rule
+# is broken. It runs with the session forced read-only
+# (default_transaction_read_only=on on the connection, as restore-check
+# does), so nothing can be written and no setting can change.
+# Records, injuries and rosters are today's: a finished game is rebuilt
+# from the current tables, not replayed as it stood at kickoff.
+# Requires the repo secret DATABASE_URL (owner).
+name: snapshot-check
+
+on:
+  workflow_dispatch:
+    inputs:
+      events:
+        description: Provider event ids, comma separated. Empty runs the games named in the report.
+        required: false
+        default: ""
+  # A dispatch needs the file on the default branch; a change to the file
+  # also runs it, so the check can run from the branch that adds it.
+  push:
+    paths:
+      - .github/workflows/snapshot-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PRIVY_APP_ID: not-used-by-snapshot-check
+      PRIVY_APP_SECRET: not-used-by-snapshot-check
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+          node -e 'const u=new URL(process.env.RAW_URL);console.log("Reading from: "+u.hostname+u.pathname)'
+      - name: Snapshot check (read-only, changes nothing)
+        env:
+          EVENTS: ${{ inputs.events }}
+        run: |
+          mkdir -p snapshot-check
+          if [ -n "$EVENTS" ]; then
+            npm run snapshot:check -w @mantua/server -- "events=$EVENTS" | tee snapshot-check/snapshot-check.txt
+          else
+            npm run snapshot:check -w @mantua/server | tee snapshot-check/snapshot-check.txt
+          fi
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-check-${{ github.run_id }}
+          path: snapshot-check
+          retention-days: 90

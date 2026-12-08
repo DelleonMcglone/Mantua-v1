@@ -31,6 +31,7 @@ import { researchFurther } from "./sports/research-further.ts";
 import { readProductionVenues } from "./sports/venue-fetchers.ts";
 import { readProductionWeather } from "./weather/game-weather.ts";
 import { readProductionDepthChart } from "./sports/espn-depth.ts";
+import { readProductionRoster } from "./sports/espn-roster.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -39,7 +40,7 @@ type Run = (input: Record<string, unknown>) => Promise<unknown>;
 const RUNNERS: Partial<Record<string, Run>> = {
   get_game: (i) => getGame(dbx, i),
   get_team_stats: (i) => getTeamStats(dbx, i),
-  get_player_injury_status: (i) => getPlayerInjuryStatus(dbx, i),
+  get_player_injury_status: (i) => getPlayerInjuryStatus(dbx, i, { roster: readProductionRoster }),
   get_recent_games: (i) => getRecentGames(dbx, i),
   get_head_to_head: (i) => getHeadToHead(dbx, i),
   get_standings: (i) => getStandings(dbx, i),
@@ -56,11 +57,14 @@ const RUNNERS: Partial<Record<string, Run>> = {
       venues: readProductionVenues,
       weather: readProductionWeather,
       depthChart: readProductionDepthChart,
+      roster: readProductionRoster,
     }),
   mantua_probability_gaps: (i) =>
     scanProbabilityGaps(dbx, i, new Date(), analystSink("mantua_probability_gaps")),
   mantua_slate_intelligence: (i) =>
-    scanSlateIntelligence(dbx, i, new Date(), analystSink("mantua_slate_intelligence")),
+    scanSlateIntelligence(dbx, i, new Date(), analystSink("mantua_slate_intelligence"), {
+      roster: readProductionRoster,
+    }),
   // Task 111 / 112 — no forecast is made here, so no sink.
   mantua_prediction_market_prices: (i) => predictionMarketPrices(dbx, i, new Date()),
   // Beta iteration 1 — the same game on Mantua, Polymarket and Kalshi with fees.
@@ -71,6 +75,7 @@ const RUNNERS: Partial<Record<string, Run>> = {
       sink: analystSink("mantua_research_further"),
       weather: readProductionWeather,
       depthChart: readProductionDepthChart,
+      roster: readProductionRoster,
     }),
 };
 

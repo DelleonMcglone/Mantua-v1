@@ -17,6 +17,7 @@ import {
   type LineHistory,
   type QuarterbackRead,
 } from "./known-facts.ts";
+import { differentialText, type GameFacts } from "./game-snapshot.ts";
 import type { CalibrationStatus } from "./edge-qualification.ts";
 import { MIN_SETTLED_FOR_EDGE } from "./edge-qualification.ts";
 import { phaseOf, type GamePhase } from "./kickoff-context.ts";
@@ -49,6 +50,10 @@ export interface MatchupBrief {
   status: GamePhase;
   kickoffEastern: string;
   dataFreshness: string;
+  /** The structured facts of the game snapshot this brief was written from
+   *  (game-snapshot.ts). Another output for the same game must carry the
+   *  same ones, or neither is published. */
+  facts?: GameFacts;
   snapshot: {
     moneyline: string;
     spread: string;
@@ -121,9 +126,13 @@ export interface PaperSide {
   referenceBps: number | null;
 }
 
+/** One side as the game snapshot states it (game-snapshot.ts, SnapshotTeam). */
 export interface BriefSide {
   record: { wins: number; losses: number; ties: number } | null;
-  margin?: { pointsFor: number; pointsAgainst: number; games: number } | null;
+  /** From the official standings row: the same games as the record. */
+  differential?: { total: number; perGame: number; games: number } | null;
+  /** withheld: the roster could not be read, so no name was shown. */
+  injuryReport?: "validated" | "withheld";
   injuries: {
     status: string;
     player: string | null;
@@ -176,6 +185,8 @@ export interface BriefInput {
   history?: HeadToHeadHistory | null;
   /** The recorded sportsbook line over time; null or absent when none is on record. */
   lineHistory?: LineHistory | null;
+  /** The structured facts of the snapshot the sides above were read from. */
+  facts?: GameFacts;
 }
 
 /** Latest price minus the oldest capture inside the window, in points
@@ -202,6 +213,9 @@ const UNAVAILABLE_LINES = "unavailable — not carried by the feed or listed on 
 const STALE_S = 15 * 60;
 
 function injuryLine(name: string, side: BriefSide): string {
+  if (side.injuryReport === "withheld") {
+    return `${name}: injury report withheld (the roster could not be read to check the names)`;
+  }
   if (side.injuries.length === 0) return `${name}: none on the open report`;
   const items = side.injuries.slice(0, 4).map((i) => {
     const who = i.player ?? "unnamed";
@@ -217,12 +231,9 @@ function recordLine(name: string, side: BriefSide): string | null {
   if (!side.record) return null;
   const r = side.record;
   const rec = `${String(r.wins)}-${String(r.losses)}${r.ties ? `-${String(r.ties)}` : ""}`;
-  const m = side.margin;
-  const margin =
-    m && m.games > 0
-      ? `, ${pts(Math.round(((m.pointsFor - m.pointsAgainst) / m.games) * 10) / 10)} pts/game`
-      : "";
-  return `${name} ${rec}${margin}`;
+  // Total first, then per game, in the snapshot's one wording.
+  const d = side.differential;
+  return `${name} ${rec}${d ? `, ${differentialText(d.total, d.perGame, d.games)}` : ""}`;
 }
 
 export function matchupBrief(i: BriefInput): MatchupBrief {
@@ -255,6 +266,11 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   const venueGap = (g: VenueGame): number | null =>
     synchronized(g, status) === null ? null : Math.round((i.probabilityBps - sideBps(g)) / 10) / 10;
   const line = i.lineHistory ?? null;
+  // The direction is computed from the sign, never left to the reader.
+  const poolMove = (points: number): string =>
+    `${pts(points)} pts for ${i.team} over 24 h${
+      points === 0 ? "" : `, toward ${points > 0 ? i.team : i.opponent}`
+    }`;
   const venueMoneyline =
     venueGames.length === 0
       ? null
@@ -304,15 +320,13 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     lineMovement:
       line !== null
         ? `${line.text}${
-            i.moveTodayPoints === null
-              ? ""
-              : ` Mantua pool: ${pts(i.moveTodayPoints)} pts over 24 h.`
+            i.moveTodayPoints === null ? "" : ` Mantua pool: ${poolMove(i.moveTodayPoints)}.`
           }`
         : i.moveTodayPoints === null
           ? i.poolBps === null
             ? "unavailable — no Mantua pool and no sportsbook line recorded yet"
             : "unavailable — no price history in the last 24 h"
-          : `${pts(i.moveTodayPoints)} pts over 24 h (Mantua pool)`,
+          : `${poolMove(i.moveTodayPoints)} (Mantua pool)`,
     mantuaPool: i.poolOpen ? "open" : "not open",
     venueGaps,
     venueComparison,
@@ -374,7 +388,7 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
     teamStrength:
       teamRec && oppRec
         ? {
-            text: `${teamRec} vs ${oppRec}. Records and margins are not opponent-adjusted.`,
+            text: `${teamRec} vs ${oppRec}. Record and point differential are from the official standings (regular season, the same games for both figures) and are not opponent-adjusted.`,
             state: "interpreted",
           }
         : { text: "Standings for at least one side are not ingested yet.", state: "unverified" },
@@ -471,7 +485,11 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   // Confidence and data quality, kept apart.
   const reasons: string[] = [];
   if (!i.teamFacts.record || !i.opponentFacts.record) reasons.push("standings missing for a side");
-  if (allInjuries.length === 0) reasons.push("no open injury report ingested for either side");
+  if (i.teamFacts.injuryReport === "withheld" || i.opponentFacts.injuryReport === "withheld") {
+    reasons.push("injury report withheld for a side (roster not readable)");
+  } else if (allInjuries.length === 0) {
+    reasons.push("no open injury report ingested for either side");
+  }
   if (poolStale) reasons.push("pool price older than 15 minutes");
   if (i.bookBps === null && i.poolBps === null) reasons.push("no reference price");
   const dataQuality: MatchupBrief["confidence"]["dataQuality"] =
@@ -618,6 +636,7 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
   return {
     status,
     kickoffEastern: i.kickoffEastern,
+    ...(i.facts ? { facts: i.facts } : {}),
     dataFreshness:
       i.poolBps !== null && i.poolAgeSeconds !== null
         ? `pool price ${String(Math.round(i.poolAgeSeconds / 60))} min old; canonical data as of this read`

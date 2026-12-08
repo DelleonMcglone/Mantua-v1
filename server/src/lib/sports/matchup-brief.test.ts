@@ -29,7 +29,7 @@ const input = (over: Partial<BriefInput>): BriefInput => ({
   riskFactors: ["injury report may be stale"],
   teamFacts: {
     record: { wins: 6, losses: 2, ties: 0 },
-    margin: { pointsFor: 200, pointsAgainst: 150, games: 8 },
+    differential: { total: 50, perGame: 6.3, games: 8 },
     injuries: [{ status: "out", player: "Sam Darnold", position: "QB", isStarter: true }],
   },
   opponentFacts: { record: { wins: 2, losses: 6, ties: 0 }, injuries: [] },
@@ -112,7 +112,7 @@ describe("matchupBrief", () => {
     assert.equal(b.snapshot.spread, "Seahawks -7.5 (DraftKings)");
     assert.match(
       b.keyFactors.marketReaction.text,
-      /Riq Woolen \(CB, Seahawks\) was listed out on Nov 6: the line has moved \+3\.2 pts for the Seahawks since\./,
+      /Riq Woolen \(CB, Seahawks\) was listed out on Nov 6: the line has moved \+3\.2 pts for the Seahawks since \(toward the Seahawks\)\./,
     );
     assert.deepEqual(b.confidence.unresolved, []);
   });
@@ -137,7 +137,10 @@ describe("matchupBrief", () => {
     assert.equal(b.keyFactors.quarterbacks.state, "confirmed");
     assert.match(b.keyFactors.quarterbacks.text, /Sam Darnold out \(starter\)/);
     assert.equal(b.keyFactors.teamStrength.state, "interpreted");
-    assert.match(b.keyFactors.teamStrength.text, /6-2, \+6\.3 pts\/game vs Cardinals 2-6/);
+    assert.match(
+      b.keyFactors.teamStrength.text,
+      /6-2, \+50 points \(\+6\.3 per game over 8 games\) vs Cardinals 2-6/,
+    );
     assert.ok(b.whyDisagree.hypotheses.some((h) => /double-counts/.test(h)));
     assert.match(b.whyDisagree.calibrationNote, /thin \(12 settled views, 30 needed\)/);
     assert.equal(b.confidence.forecastCalibration, "insufficient evidence");
@@ -300,7 +303,10 @@ describe("matchupBrief", () => {
     assert.equal(b.confidence.marketComparison, "synchronized");
     assert.equal(b.confidence.forecastCalibration, "available evidence");
     assert.match(b.whyDisagree.calibrationNote, /40 settled views, Brier 0\.210/);
-    assert.equal(b.snapshot.lineMovement, "+2.5 pts over 24 h (Mantua pool)");
+    assert.equal(
+      b.snapshot.lineMovement,
+      "+2.5 pts for Seahawks over 24 h, toward Seahawks (Mantua pool)",
+    );
     assert.equal(b.keyFactors.marketMovement.state, "confirmed");
     assert.equal(b.snapshot.mantuaPool, "open");
     assert.equal(b.decision.assessment, "Pass");

@@ -75,9 +75,9 @@ describe("slateAnalysisFrom", () => {
       analysis: { probabilityBps: 3000, confidence: "high", evidence: [], riskFactors: [] },
       bookLine: { impliedProbabilityBps: 3500 },
       market: null,
-      inputs: {
-        team: { record: { wins: 1 }, injuries: [{ position: "QB" }] },
-        opponent: { record: null, injuries: [] },
+      snapshot: {
+        home: { record: null, injuries: [] },
+        away: { record: { wins: 1 }, injuries: [{ position: "QB" }] },
       },
     });
     assert.ok(a);
