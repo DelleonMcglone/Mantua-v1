@@ -1,8 +1,9 @@
 /**
  * The home-page research chat's loop, with a scripted model: the answer
  * streams as it is written once tool results are in, a round's reads run
- * side by side, working notes never reach the reader, and a tool failure
- * is fed back without stopping the turn.
+ * side by side, working notes never reach the reader (not even a line the
+ * model writes between two tool calls), and a tool failure is fed back
+ * without stopping the turn.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -42,6 +43,10 @@ function scripted(rounds: Round[], log: string[]): () => Pick<Anthropic, "messag
               log.push(`model:${text}`);
               yield { type: "content_block_delta", delta: { type: "text_delta", text } };
             }
+            // As the API does: a tool call opens its own content block after the text.
+            for (const t of round.tools ?? []) {
+              yield { type: "content_block_start", content_block: { type: "tool_use", ...t } };
+            }
           },
           finalMessage: () =>
             Promise.resolve({
@@ -59,7 +64,7 @@ const textOf = (events: AgentChatEvent[]): string =>
   events.map((e) => (e.type === "text" ? e.delta : "")).join("");
 
 void describe("the home-page research chat", () => {
-  void it("streams the answer sentence by sentence once tool results are in", async () => {
+  void it("streams the answer paragraph by paragraph once tool results are in", async () => {
     const log: string[] = [];
     const gen = runResearchChat(
       { message: "research Jaguars at Bears" },
@@ -68,7 +73,12 @@ void describe("the home-page research chat", () => {
           [
             { text: ["Let me pull the matchup directly."], tools: [{ name: "a", input: {} }] },
             {
-              text: ["Chicago is favoured at 60.8%. ", "Jacksonville is 7-5. ", "Watch the wind."],
+              text: [
+                "Chicago is favoured at 60.8%.\n\n",
+                "Jacksonville is 7-5. ",
+                "It has lost three straight.\n\n",
+                "Watch the wind.",
+              ],
             },
           ],
           log,
@@ -81,14 +91,15 @@ void describe("the home-page research chat", () => {
       if (ev.type === "text") log.push(`shown:${ev.delta}`);
       events.push(ev);
     }
-    // The first sentence is on screen before the model has written the last.
+    // The first paragraph is on screen before the model has written the last.
+    const firstShown = log.findIndex((l) => l.startsWith("shown:Chicago is favoured"));
     assert.ok(
-      log.indexOf("shown:Chicago is favoured at 60.8%. ") < log.indexOf("model:Watch the wind."),
+      firstShown >= 0 && firstShown < log.indexOf("model:Watch the wind."),
       log.join(" | "),
     );
     assert.equal(
       textOf(events),
-      "Chicago is favoured at 60.8%. Jacksonville is 7-5. Watch the wind.",
+      "Chicago is favoured at 60.8%.\n\nJacksonville is 7-5. It has lost three straight.\n\nWatch the wind.",
     );
     assert.doesNotMatch(textOf(events), /Let me pull/);
     assert.equal(events.at(-1)?.type, "done");
@@ -158,7 +169,40 @@ void describe("the home-page research chat", () => {
     );
   });
 
-  void it("starts a new paragraph when text follows a later tool call, and says so when no round answers", async () => {
+  void it("drops a line written between two tool calls, as on 2026-12-08", async () => {
+    // The postmortem of Seattle 36, Dallas 10: after the first reads the
+    // model wrote a note, then called more tools. The note reached the
+    // reader ahead of the answer.
+    const events: AgentChatEvent[] = [];
+    for await (const ev of runResearchChat(
+      { message: "Give me a postmortem on Seattle vs Dallas from last night" },
+      {
+        client: scripted(
+          [
+            { tools: [{ name: "get_sports_slate", input: {} }] },
+            {
+              text: ["The next Seattle game is this Sunday ", "against the Giants, not Dallas."],
+              tools: [{ name: "get_nfl_schedule", input: { team: "Seattle" } }],
+            },
+            {
+              text: [
+                "That one's confirmed: Seattle 36, Dallas 10. ",
+                "The earlier August 16 meeting was preseason, so it doesn't count.",
+              ],
+              tools: [{ name: "get_play_by_play", input: { team: "Seattle" } }],
+            },
+            { text: ["Seattle won 36 to 10 on Monday night."] },
+          ],
+          [],
+        ),
+        executeTool: () => Promise.resolve({}),
+      },
+    ))
+      events.push(ev);
+    assert.equal(textOf(events), "Seattle won 36 to 10 on Monday night.");
+  });
+
+  void it("keeps an answer of two paragraphs written before a further tool call, and starts a new paragraph after it", async () => {
     const two: AgentChatEvent[] = [];
     for await (const ev of runResearchChat(
       { message: "x" },
@@ -166,7 +210,10 @@ void describe("the home-page research chat", () => {
         client: scripted(
           [
             { tools: [{ name: "a", input: {} }] },
-            { text: ["Chicago is favoured."], tools: [{ name: "b", input: {} }] },
+            {
+              text: ["Chicago is favoured.\n\n", "Its defence leads the league."],
+              tools: [{ name: "b", input: {} }],
+            },
             { text: ["Kalshi agrees."] },
           ],
           [],
@@ -175,8 +222,13 @@ void describe("the home-page research chat", () => {
       },
     ))
       two.push(ev);
-    assert.equal(textOf(two), "Chicago is favoured.\n\nKalshi agrees.");
+    assert.equal(
+      textOf(two),
+      "Chicago is favoured.\n\nIts defence leads the league.\n\nKalshi agrees.",
+    );
+  });
 
+  void it("says so when no round answers", async () => {
     const none: AgentChatEvent[] = [];
     for await (const ev of runResearchChat(
       { message: "x" },
