@@ -113,6 +113,10 @@ describe("Kalshi parsing (Task 112)", () => {
     assert.equal(g.awayBps, 2850);
     assert.equal(g.homeBidBps, 7100);
     assert.equal(g.homeAskBps, 7200);
+    // The away team's own market and book, read from its own fields.
+    assert.equal(g.awayBidBps, 2800);
+    assert.equal(g.awayAskBps, 2900);
+    assert.equal(g.bookSide, "both");
     assert.equal(g.volumeUsd, 760040.93);
     assert.equal(g.updatedAt, "2026-11-03T02:05:00.921506Z");
     assert.equal(g.live, false);

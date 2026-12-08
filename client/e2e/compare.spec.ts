@@ -41,7 +41,23 @@ test("one search compares Mantua, Polymarket and Kalshi side by side with fees",
   await expect(mantua.getByTestId("fee")).toContainText("Pool fee");
   await expect(poly.getByTestId("fee")).toContainText("5%");
   await expect(kalshi.getByTestId("fee")).toContainText("7%");
-  await expect(kalshi.getByTestId("fee")).toContainText("Not fully confirmed");
+  // Kalshi's rates were not read first-hand: the fee says so and names the
+  // document they came from, not just a host.
+  await expect(kalshi.getByTestId("fee")).toContainText("Not confirmed");
+  await expect(kalshi.getByTestId("fee-caveat")).toContainText("Unconfirmed rates");
+  await expect(kalshi.getByTestId("fee-source")).toContainText(
+    "Rates from (not read first-hand): kalshi.com/docs/kalshi-fee-schedule.pdf",
+  );
+  await expect(poly.getByTestId("fee-source")).toHaveText("Source: docs.polymarket.com");
+  await expect(poly.getByTestId("fee-caveat")).toHaveCount(0);
+  // The time under each name is when the price was read or captured.
+  await expect(kalshi).toContainText("price read just now");
+  await expect(mantua).toContainText("price captured just now");
+  // Kalshi's link opens its list of games, and is named for that.
+  await expect(kalshi.getByRole("link", { name: /Kalshi's NFL games/ })).toHaveAttribute(
+    "href",
+    "https://kalshi.com/markets/kxnflgame",
+  );
 
   // The effective cost of the chosen stake, the book, liquidity and volume.
   await expect(table.getByRole("columnheader", { name: "Cost for $100" })).toBeVisible();

@@ -32,6 +32,10 @@ export interface SearchHit<E extends SearchEvent = SearchEvent> {
   sideReason: SideReason;
   /** 2: both teams named; 1: one. */
   teamsMatched: 1 | 2;
+  /** Other schedule rows for the same game (a second provider's row that
+   *  ingest did not fold into this one). Mantua's market may hang off one
+   *  of these instead of `event`. */
+  twins: E[];
 }
 
 /** Other spellings of an abbreviation a trader may type. */
@@ -102,24 +106,31 @@ export function searchEvents<E extends SearchEvent>(
   preferSide?: Side,
 ): SearchHit<E>[] {
   const hits: SearchHit<E>[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, SearchHit<E>>();
   for (const e of events) {
     if (!isOpenGame(e, nowMs)) continue;
     const home = teamPosition(query, e.homeTeam, eventAbbr(e, "home"));
     const away = teamPosition(query, e.awayTeam, eventAbbr(e, "away"));
     if (home < 0 && away < 0) continue;
-    // Two providers can list one game twice (R-012): keep the first.
+    // Two providers can list one game twice (R-012): one result, the
+    // first row; the other row is kept beside it as a twin.
     const key = `${nicknameOf(e.homeTeam)}:${nicknameOf(e.awayTeam)}:${easternDate(e.startsAt)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const first = seen.get(key);
+    if (first) {
+      first.twins.push(e);
+      continue;
+    }
     const named: Side =
       home >= 0 && away >= 0 ? (home <= away ? "home" : "away") : home >= 0 ? "home" : "away";
-    hits.push({
+    const hit: SearchHit<E> = {
       event: e,
       side: preferSide ?? named,
       sideReason: preferSide ? "chosen" : "named in the search",
       teamsMatched: home >= 0 && away >= 0 ? 2 : 1,
-    });
+      twins: [],
+    };
+    seen.set(key, hit);
+    hits.push(hit);
   }
   const both = hits.some((h) => h.teamsMatched === 2);
   return hits

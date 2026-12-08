@@ -40,8 +40,10 @@ export interface FeeVersion {
   feeTypes: Readonly<Partial<Record<string, FeeParams>>>;
   other: OtherCost[];
   assumptions: string[];
-  /** `reviewed`: from the data file. `detected`: created by the monitor, awaiting review. */
-  review: "reviewed" | "detected";
+  /** `reviewed`: from the data file. `detected`: created by the monitor, awaiting review.
+   *  `unverified`: from the data file, which says its rates were not read
+   *  first-hand from the venue's own document (`"review": "unverified"`). */
+  review: "reviewed" | "detected" | "unverified";
 }
 
 export const FORMULA = "shares_x_rate_x_p_x_1_minus_p";
@@ -61,17 +63,20 @@ export function fileVersions(venue: string, url: URL = fileUrl(venue)): FeeVersi
   } catch {
     return [];
   }
-  return (doc.versions ?? [])
-    .map(
-      (v) =>
-        ({
-          ...v,
-          validFrom: Date.parse(String(v["validFrom"])),
-          retrievedAt: Date.parse(String(v["retrievedAt"])),
-          review: "reviewed",
-        }) as FeeVersion,
-    )
-    .sort((a, b) => a.validFrom - b.validFrom);
+  return (doc.versions ?? []).map(fileVersion).sort((a, b) => a.validFrom - b.validFrom);
+}
+
+/**
+ * One version of a data file as a FeeVersion. A file version is `reviewed`
+ * unless the file itself says its rates were not confirmed first-hand.
+ */
+export function fileVersion(v: Record<string, unknown>): FeeVersion {
+  return {
+    ...v,
+    validFrom: Date.parse(String(v["validFrom"])),
+    retrievedAt: Date.parse(String(v["retrievedAt"])),
+    review: v["review"] === "unverified" ? "unverified" : "reviewed",
+  } as FeeVersion;
 }
 
 /**

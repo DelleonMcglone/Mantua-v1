@@ -1,13 +1,19 @@
 {
   "venue": "kalshi",
   "currency": "USD",
-  "note": "Kalshi exchange, read-only comparison (the market aggregator). The fee type and multiplier of the NFL game series were read directly from Kalshi's public API. The rates in the fee table come from Kalshi's fee schedule PDF, which refused direct automated reads on 2026-12-07 (HTTP 429); its formulas were read through a web search extract of that PDF and are marked as such below. Open the PDF and confirm the two rates before relying on this beyond a comparison. Rounding here is UP, which differs from Polymarket: the aggregator's fee code applies the `rounding` field; Task 016's `fillFee` does not, so do not pass this schedule to `estimate_costs` without teaching it that field.",
+  "note": "Kalshi exchange, read-only comparison (the market aggregator). The fee type and multiplier of the NFL game series were read directly from Kalshi's public API. The rates in the fee table come from Kalshi's fee schedule PDF, which refused direct automated reads on 2026-12-07 (HTTP 429, tried twice that day; https://kalshi.com/fee-schedule answered 429 as well); its formulas were read through a web search extract of that PDF. The version is therefore marked `review: unverified` and every surface that shows these rates says they are not confirmed first-hand. To clear it: open the PDF, confirm the two rates, record what it says in `ratesSource` and the source list, and set `review` to `reviewed`. Rounding here is UP, which differs from Polymarket: the aggregator's fee code applies the `rounding` field; Task 016's `fillFee` does not, so do not pass this schedule to `estimate_costs` without teaching it that field.",
   "versions": [
     {
       "version": 1,
       "validFrom": "2026-01-01T08:00:00Z",
       "retrievedAt": "2026-12-07T20:30:00Z",
-      "verification": "partial: fee type and multiplier read directly from the API; the 0.07 and 0.0175 rates read from a search extract of the official PDF, not from the PDF itself",
+      "review": "unverified",
+      "ratesSource": {
+        "url": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+        "readFirstHand": false,
+        "attempts": "2026-12-07: the PDF returned HTTP 429 to two direct reads; https://kalshi.com/fee-schedule returned HTTP 429 to one."
+      },
+      "verification": "fee type and multiplier were read directly from Kalshi's API; the 0.07 taker and 0.0175 maker rates come from a search extract of Kalshi's fee schedule PDF, which could not be opened (HTTP 429)",
       "summary": "NFL game series KXNFLGAME: fee type quadratic_with_maker_fees, multiplier 1. Taker fee = 0.07 x contracts x price x (1 - price), rounded up to the next cent. Maker fee on resting orders = 0.0175 x contracts x price x (1 - price), rounded up.",
       "sources": [
         {

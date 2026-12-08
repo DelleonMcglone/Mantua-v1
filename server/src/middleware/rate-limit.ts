@@ -102,6 +102,40 @@ export const ipRateLimiter: RequestHandler = rateLimit(
 );
 
 /**
+ * The market aggregator's public reads (`/api/markets/aggregate` and its
+ * history): 60 a minute per IP. A page load is two requests and a change of
+ * stake or side one more, so a person comparing games stays far below it;
+ * a loop over stakes or spellings, each of which can cost a pool quote on
+ * chain, does not.
+ *
+ * A factory so a test can build one whose `skip` does not read NODE_ENV
+ * (the limiters here are skipped in development, which is also what an
+ * unset NODE_ENV means). Production uses `aggregateRateLimiter` below,
+ * with the same skip rule as every other limiter.
+ */
+export function makeAggregateRateLimiter(
+  opts: { skip?: (req: Request) => boolean } = {},
+): RequestHandler {
+  return rateLimit(
+    withSharedStore("mantua:rl:aggregate:", ONE_MIN_MS, {
+      windowMs: ONE_MIN_MS,
+      limit: 60,
+      standardHeaders: "draft-7",
+      legacyHeaders: false,
+      skip: opts.skip ?? skipLimiter,
+      handler: (_req, res) => {
+        res.status(429).json({
+          error: "Too many comparisons in a minute. Try again shortly.",
+          code: "RATE_LIMITED",
+        });
+      },
+    }),
+  );
+}
+
+export const aggregateRateLimiter: RequestHandler = makeAggregateRateLimiter();
+
+/**
  * Tighter limiter for write paths that touch the chain (swap, LP, agent).
  * 20 req / minute per IP. Intended to short-circuit obvious abuse before
  * any of the more expensive checks (cap lookup, quote fetch) run.

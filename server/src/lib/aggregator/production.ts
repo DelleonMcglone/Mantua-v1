@@ -6,6 +6,7 @@
 import { db } from "../../db/client.ts";
 import { env } from "../../env.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
+import { sharedCache } from "../shared-cache.ts";
 import { makeSportsToolsDb } from "../sports/agent-sports-tools.ts";
 import { quoteMarketTrade } from "../sports/market-trade-build.ts";
 import { readProductionVenues } from "../sports/venue-fetchers.ts";
@@ -30,6 +31,7 @@ export function productionAggregatorDeps(): AggregatorDeps {
     polymarketHistory: (slug, side) => fetchPolymarketHistory(slug, side),
     kalshiCandles: (ticker, abbr, nowMs) => fetchKalshiCandles(ticker, abbr, nowMs),
     appUrl: env.PUBLIC_APP_URL,
+    memo: (key, ttlMs, compute) => sharedCache.getOrCompute(key, ttlMs, compute),
   };
   return cached;
 }

@@ -28,6 +28,11 @@ export interface FeeSummary {
   sources: string[];
   /** The stored schedule version (Polymarket, Kalshi); null for Mantua's pool. */
   scheduleVersion: number | null;
+  /** False when the rates in `rule` were not read first-hand from the
+   *  platform's own fee document (or await review): say so wherever shown. */
+  ratesConfirmed: boolean;
+  /** The document the rates came from, when the schedule names one. */
+  rateSource: string | null;
   /** What about this rule was not confirmed first-hand, or null. */
   caveat: string | null;
 }
@@ -45,7 +50,8 @@ export type StakeCost =
       /** contracts x priceUsed. */
       notionalUsd: number;
       feeUsd: number;
-      /** What leaves the account: notional + fee (Mantua: the stake, fee inside). */
+      /** What leaves the account. Polymarket, Kalshi: notional + fee, which
+       *  can be under OR over the stake. Mantua: the stake, fee inside. */
       totalUsd: number;
       /** totalUsd / contracts: the all-in price per contract. */
       effectivePrice: number;
@@ -76,8 +82,15 @@ export type PlatformMarket =
       spreadBps: number | null;
       liquidityUsd: number | null;
       volume: PlatformVolume | null;
-      updatedAt: string | null;
-      /** The platform marks the game as in play. */
+      /** What `url` opens: this market, or the platform's list of games. */
+      urlKind: "market" | "listing";
+      /** When the price shown was read from the platform (`read`) or
+       *  captured from Mantua's pool (`capture`); null when not recorded.
+       *  Never a platform's "record last changed" time. */
+      priceAsOf: string | null;
+      priceAsOfBasis: "read" | "capture";
+      /** The game is in play: the platform says so, or (Kalshi, which
+       *  publishes no flag) Mantua's schedule does. */
       live: boolean;
       fee: FeeSummary;
       cost: StakeCost;
@@ -152,5 +165,6 @@ export type HistoryResult =
 export const AGGREGATOR_NOTES = [
   "Every row is the same team to win. Prices are what each platform returned when this was read; they are references for comparing where to trade, not a recommendation and not an edge.",
   "Cost for the stake is worked at the ask (or the quoted price where no ask was returned) before any price impact from the order's own size: Polymarket's and Kalshi's order books are not walked here.",
+  "On Polymarket and Kalshi the stake sets how many contracts are bought and the fee is charged on top, so the total can be under or over the stake. On Mantua the fee comes out of the stake, so the total is the stake.",
   "Mantua reads these platforms and places no orders on them.",
 ] as const;

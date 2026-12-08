@@ -8,6 +8,7 @@ import { readCanonicalPublicSlate } from "./sports/store.ts";
 import { withLiveOdds } from "./sports/live-odds.ts";
 import type { LeagueSlug } from "./sports/provider.ts";
 import { analystSportsTools, runAnalystSportsTool } from "./analyst-sports-tools.ts";
+import { analystToolResultContent } from "./analyst-tool-boundary.ts";
 import { stripWorkingNotes } from "./agent/working-notes.ts";
 import { clockPrompt } from "./agent/clock-prompt.ts";
 
@@ -184,10 +185,13 @@ export async function* runResearchChat(params: {
         const data = await executeTool(tu.name, args);
         toolData.push(data);
         yield { type: "tool_result", id: tu.id, tool: tu.name, ok: true, data };
+        // Other platforms' text (market titles, tickers) reaches the model
+        // inside the untrusted-data envelope, as it does in the agent chat.
+        // The card the page draws still gets the raw result above.
         toolResults.push({
           type: "tool_result",
           tool_use_id: tu.id,
-          content: JSON.stringify(data),
+          content: analystToolResultContent(tu.name, data),
         });
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);

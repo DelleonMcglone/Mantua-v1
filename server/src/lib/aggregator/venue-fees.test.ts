@@ -25,6 +25,8 @@ void describe("venue fee rules come from the stored schedules", () => {
     assert.match(r.summary.rule, /maker\) orders pay nothing/);
     assert.ok(r.summary.sources.includes("https://docs.polymarket.com/trading/fees"));
     assert.equal(r.summary.caveat, null);
+    assert.equal(r.summary.ratesConfirmed, true);
+    assert.doesNotMatch(r.summary.rule, /Not confirmed/);
   });
 
   void it("Kalshi: 7% taker, rounded up to the cent, with its sources and its caveat", () => {
@@ -37,7 +39,52 @@ void describe("venue fee rules come from the stored schedules", () => {
     );
     assert.match(r.summary.rule, /at 1\.75%/);
     assert.ok(r.summary.sources.includes("https://kalshi.com/docs/kalshi-fee-schedule.pdf"));
-    assert.match(r.summary.caveat ?? "", /partial/);
+    assert.match(r.summary.caveat ?? "", /search extract.*could not be opened/);
+  });
+
+  void it("Kalshi's rates were not read first-hand, and the rule says so before it states them", () => {
+    const r = rule("kalshi");
+    assert.equal(r.summary.ratesConfirmed, false);
+    assert.match(
+      r.summary.rule,
+      /^Not confirmed \(the rates were not read first-hand from Kalshi's fee schedule\)\. As recorded: Taker fee/,
+    );
+    assert.equal(r.summary.rateSource, "https://kalshi.com/docs/kalshi-fee-schedule.pdf");
+  });
+
+  void it("the review status is the data file's own: a reviewed version states its rates plainly", () => {
+    const stored = venueFeeRule("kalshi", NOW);
+    assert.equal(stored.available, true);
+    const reviewed = venueFeeRule("kalshi", NOW, [
+      {
+        version: 9,
+        validFrom: 0,
+        retrievedAt: 0,
+        summary: "",
+        sources: [],
+        feeTypes: { quadratic_with_maker_fees: stored.params },
+        other: [],
+        assumptions: [],
+        review: "reviewed",
+      },
+    ]);
+    assert.equal(reviewed.available && reviewed.summary.ratesConfirmed, true);
+    assert.match(reviewed.available ? reviewed.summary.rule : "", /^Taker fee = contracts × 7%/);
+    const detected = venueFeeRule("polymarket", NOW, [
+      {
+        version: 3,
+        validFrom: 0,
+        retrievedAt: 0,
+        summary: "",
+        sources: [],
+        feeTypes: { sports_fees_v3: rule("polymarket").params },
+        other: [],
+        assumptions: [],
+        review: "detected",
+      },
+    ]);
+    assert.equal(detected.available && detected.summary.ratesConfirmed, false);
+    assert.match(detected.available ? detected.summary.rule : "", /has not been reviewed/);
   });
 
   void it("before a schedule's first version there is no rule, not a guess", () => {
@@ -72,7 +119,7 @@ void describe("cost of a stake", () => {
     const c = orderBookStakeCost({
       venue: "kalshi",
       stakeUsd: 100,
-      price: 0.72,
+      priceBps: 7200,
       priceBasis: "ask",
       params: rule("kalshi").params,
     });
@@ -84,11 +131,84 @@ void describe("cost of a stake", () => {
     assert.equal(c.effectivePrice, 0.7341);
   });
 
+  void it("an odd stake is counted in whole numbers: $7 at 7¢ is 100 contracts, not 99", () => {
+    assert.equal(Math.floor(7 / 0.07), 99, "the float division this replaces");
+    const c = orderBookStakeCost({
+      venue: "kalshi",
+      stakeUsd: 7,
+      priceBps: 700,
+      priceBasis: "ask",
+      params: rule("kalshi").params,
+    });
+    assert.equal(c.available, true);
+    assert.equal(c.contracts, 100);
+    assert.equal(c.notionalUsd, 7);
+    assert.equal(c.feeUsd, 0.46, "0.07 × 100 × 0.07 × 0.93 = 0.4557 → 0.46");
+    assert.equal(c.totalUsd, 7.46);
+    // The fee is on top, so this total is over the stake, and the note says so.
+    assert.match(c.note, /fee is charged on top, so the total is \$0\.46 over the \$7 stake/);
+    // Other divisions that floats get wrong.
+    for (const [stakeUsd, priceBps, contracts] of [
+      [3, 300, 100],
+      [9, 900, 100],
+      [58, 2900, 200],
+      [100, 2900, 344],
+    ] as const) {
+      const x = orderBookStakeCost({
+        venue: "kalshi",
+        stakeUsd,
+        priceBps,
+        priceBasis: "ask",
+        params: rule("kalshi").params,
+      });
+      assert.equal(
+        x.available && x.contracts,
+        contracts,
+        `${String(stakeUsd)} at ${String(priceBps)}`,
+      );
+    }
+  });
+
+  void it("the note is true whichever side of the stake the total lands", () => {
+    const base = {
+      venue: "kalshi" as const,
+      priceBasis: "ask" as const,
+      params: rule("kalshi").params,
+    };
+    // 10 contracts at 99¢ = $9.90, fee 1¢: under the stake.
+    const under = orderBookStakeCost({ ...base, stakeUsd: 10, priceBps: 9900 });
+    assert.equal(under.available && under.totalUsd, 9.91);
+    assert.match(
+      under.available ? under.note : "",
+      /Whole contracts only.*\$0\.09 under the \$10 stake/,
+    );
+    // 138 contracts at 72¢ = $99.36, fee $1.95: over it.
+    const over = orderBookStakeCost({ ...base, stakeUsd: 100, priceBps: 7200 });
+    assert.match(over.available ? over.note : "", /\$1\.31 over the \$100 stake/);
+    const poly = orderBookStakeCost({
+      venue: "polymarket",
+      stakeUsd: 100,
+      priceBps: 5000,
+      priceBasis: "ask",
+      params: rule("polymarket").params,
+    });
+    assert.match(poly.available ? poly.note : "", /^The stake sets.*\$2\.50 over the \$100 stake/);
+    const mantua = mantuaStakeCost(100, {
+      amountOutRaw: "160000000",
+      feeUsdcRaw: "150000",
+      ratePips: 4000,
+    });
+    assert.match(
+      mantua.available ? mantua.note : "",
+      /comes out of the stake, so the total is the stake/,
+    );
+  });
+
   void it("Polymarket sells fractions and adds the fee on top", () => {
     const c = orderBookStakeCost({
       venue: "polymarket",
       stakeUsd: 100,
-      price: 0.5,
+      priceBps: 5000,
       priceBasis: "ask",
       params: rule("polymarket").params,
     });
@@ -102,10 +222,10 @@ void describe("cost of a stake", () => {
   void it("no price, or a stake under one contract, is unavailable", () => {
     const params = rule("kalshi").params;
     const base = { venue: "kalshi" as const, priceBasis: "ask" as const, params };
-    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 100, price: null }).available, false);
-    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 100, price: 1 }).available, false);
-    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 1, price: 0.9 }).available, true);
-    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 0.5, price: 0.9 }).available, false);
+    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 100, priceBps: null }).available, false);
+    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 100, priceBps: 10_000 }).available, false);
+    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 1, priceBps: 9000 }).available, true);
+    assert.equal(orderBookStakeCost({ ...base, stakeUsd: 0.5, priceBps: 9000 }).available, false);
   });
 
   void it("Mantua: the pool's quote, fee inside the stake", () => {

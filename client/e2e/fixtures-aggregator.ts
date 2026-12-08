@@ -4,10 +4,17 @@
  */
 import type { Page, Route } from "@playwright/test";
 
-const fee = (rule: string, source: string, caveat: string | null = null) => ({
+const fee = (
+  rule: string,
+  source: string,
+  caveat: string | null = null,
+  rateSource: string | null = null,
+) => ({
   rule,
   sources: [source],
   scheduleVersion: 1,
+  ratesConfirmed: caveat === null,
+  rateSource,
   caveat,
 });
 
@@ -42,7 +49,9 @@ function comparison(team: "bears" | "jaguars", stakeUsd: number, thin: boolean) 
         spreadBps: null,
         liquidityUsd: 7810.25,
         volume: { value: 61, unit: "usd", window: "24h" },
-        updatedAt: NOW,
+        urlKind: "market",
+        priceAsOf: NOW,
+        priceAsOfBasis: "capture",
         live: false,
         fee: fee("Pool fee = contracts × rate × price × (1 − price).", "Mantua's pool contract"),
         cost: {
@@ -80,7 +89,9 @@ function comparison(team: "bears" | "jaguars", stakeUsd: number, thin: boolean) 
             spreadBps: 100,
             liquidityUsd: 45_000,
             volume: { value: 120_000, unit: "usd", window: "all time" },
-            updatedAt: NOW,
+            urlKind: "market",
+            priceAsOf: NOW,
+            priceAsOfBasis: "read",
             live: false,
             fee: fee(
               "Taker fee = contracts × 5% × price × (1 − price), rounded to 5 decimals.",
@@ -115,18 +126,21 @@ function comparison(team: "bears" | "jaguars", stakeUsd: number, thin: boolean) 
             marketId: "KXNFLGAME-26DEC13JACCHI",
             url: "https://kalshi.com/markets/kxnflgame",
             priceBps: bears ? 6150 : 3850,
-            priceBasis: "mid of Kalshi's yes bid and ask",
+            priceBasis: "mid of this team's own yes bid and ask on Kalshi",
             bidBps: bears ? 6100 : 3800,
             askBps: bears ? 6200 : 3900,
             spreadBps: 100,
             liquidityUsd: null,
             volume: { value: 80_000, unit: "contracts", window: "all time" },
-            updatedAt: NOW,
+            urlKind: "listing",
+            priceAsOf: NOW,
+            priceAsOfBasis: "read",
             live: false,
             fee: fee(
-              "Taker fee = contracts × 7% × price × (1 − price), rounded up to the next cent.",
-              "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
+              "Not confirmed (the rates were not read first-hand from Kalshi's fee schedule). As recorded: Taker fee = contracts × 7% × price × (1 − price), rounded up to the next cent.",
+              "https://api.elections.kalshi.com/trade-api/v2/series/KXNFLGAME",
               "rates read from a search extract of the official PDF",
+              "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
             ),
             cost: {
               available: true,
@@ -138,7 +152,7 @@ function comparison(team: "bears" | "jaguars", stakeUsd: number, thin: boolean) 
               feeUsd: 2.66 * scale,
               totalUsd: 102.48 * scale,
               effectivePrice: 0.6365,
-              note: "Whole contracts only.",
+              note: "Whole contracts only. The fee is charged on top, so the total is over the stake.",
             },
             notes: [],
           },

@@ -1,10 +1,12 @@
 import { ExternalLink } from "lucide-react";
 import {
-  ago,
   bookLabel,
   cents,
   costLabel,
+  feeSourceLinks,
+  marketLinkLabel,
   PLATFORM_COLOR,
+  priceTimeLabel,
   usd,
   volumeLabel,
   type GameComparison,
@@ -29,8 +31,8 @@ function PlatformName({ p }: { p: PlatformMarket }) {
 
 /**
  * The same team's market on every platform, side by side: price, book,
- * fee, the all-in cost of the stake, liquidity, volume, last update and the
- * way to the market. A platform with no market or no read still has its
+ * fee (and whether its rates were confirmed), the all-in cost of the stake,
+ * liquidity, volume, when the price was read and the way to the market. A platform with no market or no read still has its
  * row, saying which.
  */
 export function ComparisonTable({
@@ -90,7 +92,8 @@ export function ComparisonTable({
                 <th scope="row" className={`${TD} text-left`}>
                   <PlatformName p={p} />
                   <div className="mt-1 text-[11px] font-normal text-text-mute">
-                    {p.live ? "in play · " : ""}updated {ago(p.updatedAt, now)}
+                    {p.live ? "in play · " : ""}
+                    {priceTimeLabel(p, now)}
                   </div>
                 </th>
                 <td className={TD}>
@@ -106,29 +109,28 @@ export function ComparisonTable({
                 </td>
                 <td className={`${TD} max-w-[230px]`} data-testid="fee">
                   <span className="text-text-dim">{p.fee.rule}</span>
-                  {p.fee.caveat && (
-                    <div className="mt-1 text-[11px] text-amber">
-                      Not fully confirmed: {p.fee.caveat}
+                  {(!p.fee.ratesConfirmed || p.fee.caveat) && (
+                    <div data-testid="fee-caveat" className="mt-1 text-[11px] text-amber">
+                      {p.fee.ratesConfirmed ? "Not fully confirmed" : "Unconfirmed rates"}
+                      {p.fee.caveat ? `: ${p.fee.caveat}` : "."}
                     </div>
                   )}
-                  {p.fee.sources.some((s) => s.startsWith("https://")) && (
-                    <div className="mt-1 text-[11px] text-text-mute">
-                      Source:{" "}
-                      {p.fee.sources
-                        .filter((s) => s.startsWith("https://"))
-                        .slice(0, 2)
-                        .map((s, i) => (
+                  {feeSourceLinks(p.fee).length > 0 && (
+                    <div data-testid="fee-source" className="mt-1 text-[11px] text-text-mute">
+                      {p.fee.ratesConfirmed ? "Source: " : "Rates from (not read first-hand): "}
+                      {feeSourceLinks(p.fee).map((s, i) => (
+                        <span key={s.href}>
+                          {i > 0 ? ", " : ""}
                           <a
-                            key={s}
-                            href={s}
+                            href={s.href}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-accent hover:underline"
+                            className="break-all text-accent hover:underline"
                           >
-                            {i > 0 ? ", " : ""}
-                            {new URL(s).hostname}
+                            {s.text}
                           </a>
-                        ))}
+                        </span>
+                      ))}
                     </div>
                   )}
                 </td>
@@ -158,7 +160,7 @@ export function ComparisonTable({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
                     >
-                      Open on {p.label}
+                      {marketLinkLabel(p)}
                       <ExternalLink className="h-3 w-3" aria-hidden />
                     </a>
                   )}
