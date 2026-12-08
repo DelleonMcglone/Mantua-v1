@@ -848,6 +848,57 @@ void describe("get_play_by_play (S-019)", () => {
     assert.equal(limited["count"], 1);
   });
 
+  void it("lists every score and turnover oldest first, even when the latest plays leave them out (2026-12-08)", async () => {
+    // Seattle 36, Dallas 10: a second-quarter strip sack, an own-team
+    // fumble recovery that is not a turnover, and two fourth-quarter
+    // interceptions. With limit 1 only the last play is in `plays`.
+    const row = (
+      sequence: number,
+      period: number,
+      clock: string,
+      playType: string,
+      score: [number, number],
+      detail: Record<string, unknown> = {},
+      scoringPlay = false,
+    ): GamePlayRow & { eventId: string } => ({
+      eventId: "e-live",
+      sequence,
+      period,
+      clock,
+      playType,
+      description: playType,
+      teamKey: "nfl:ATL",
+      scoringPlay,
+      homeScore: score[0],
+      awayScore: score[1],
+      detail,
+    });
+    const withPlays = makeFakeDb({
+      ...fixtures(),
+      plays: [
+        row(100, 1, "14:00", "Passing Touchdown", [0, 7], {}, true),
+        row(200, 2, "8:50", "Sack Opp Fumble Recovery", [14, 10], { turnover: true }),
+        row(300, 2, "0:42", "Fumble Recovery (Own)", [27, 10]),
+        row(400, 4, "13:39", "Pass Interception Return", [30, 10], { turnover: true }),
+        row(500, 4, "6:27", "Pass Interception Return", [33, 10], { turnover: true }),
+        row(600, 4, "2:00", "Field Goal Good", [36, 10], {}, true),
+        row(700, 4, "0:00", "End of Game", [36, 10]),
+      ],
+    });
+    const res = asR(await getPlayByPlay(withPlays, { team: "Falcons", limit: 1 }));
+    assert.equal(res["count"], 1);
+    assert.deepEqual(
+      asArr(res["keyPlays"]).map((p) => [p["kind"], p["period"], p["clock"]]),
+      [
+        ["score", 1, "14:00"],
+        ["turnover", 2, "8:50"],
+        ["turnover", 4, "13:39"],
+        ["turnover", 4, "6:27"],
+        ["score", 4, "2:00"],
+      ],
+    );
+  });
+
   void it("reads one quarter start to finish, with the score by quarter and the drives", async () => {
     const play = (
       sequence: number,

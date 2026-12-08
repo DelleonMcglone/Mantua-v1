@@ -1936,6 +1936,23 @@ function publicPlay(p: GamePlayRow): Record<string, unknown> {
 }
 
 /**
+ * Every score and every turnover of the game, oldest first, each with its
+ * quarter, clock and the score the play records. The whole-game read shows
+ * only the newest plays; this keeps the plays that decide a game, so an
+ * account never has to guess when one happened (the 2026-12-08 postmortem
+ * put a second-quarter fumble "in the second half"). A turnover is what the
+ * feed flags as one: a fumble the offense recovers is not.
+ * @param chronological every stored play of the game, oldest first
+ */
+export function keyPlays(chronological: readonly GamePlayRow[]): Record<string, unknown>[] {
+  return chronological.flatMap((p) => {
+    const turnover = detailOf(p)["turnover"] === true;
+    if (!p.scoringPlay && !turnover) return [];
+    return [{ kind: turnover ? "turnover" : "score", ...publicPlay(p) }];
+  });
+}
+
+/**
  * The score by quarter, from the running score on the stored plays. A
  * quarter's points are its closing score less the previous quarter's; a
  * quarter with no scored play on record reports null, never zero.
@@ -2122,6 +2139,7 @@ export async function getPlayByPlay(
     playsStored: all.length,
     quarters,
     teamTotals: publicTeamTotals(event),
+    keyPlays: keyPlays(chronological),
     drives: driveSummaries(chronological),
     plays: shown.map(publicPlay),
   };
