@@ -29,7 +29,7 @@ void describe("venue fee rules come from the stored schedules", () => {
     assert.doesNotMatch(r.summary.rule, /Not confirmed/);
   });
 
-  void it("Kalshi: 7% taker, rounded up to the cent, with its sources and its caveat", () => {
+  void it("Kalshi: 7% taker, rounded up to the cent, with its sources", () => {
     const r = rule("kalshi");
     assert.equal(r.params.takerRate, 0.07);
     assert.equal(r.params.rounding, "up");
@@ -38,18 +38,17 @@ void describe("venue fee rules come from the stored schedules", () => {
       /contracts × 7% × price × \(1 − price\), rounded up to the next cent/,
     );
     assert.match(r.summary.rule, /at 1\.75%/);
+    assert.ok(r.summary.sources.includes("https://kalshi.com/fee-schedule"));
     assert.ok(r.summary.sources.includes("https://kalshi.com/docs/kalshi-fee-schedule.pdf"));
-    assert.match(r.summary.caveat ?? "", /search extract.*could not be opened/);
+    assert.equal(r.summary.caveat, null);
   });
 
-  void it("Kalshi's rates were not read first-hand, and the rule says so before it states them", () => {
+  void it("Kalshi's rates were read first-hand on 2026-12-07, so the rule states them plainly", () => {
     const r = rule("kalshi");
-    assert.equal(r.summary.ratesConfirmed, false);
-    assert.match(
-      r.summary.rule,
-      /^Not confirmed \(the rates were not read first-hand from Kalshi's fee schedule\)\. As recorded: Taker fee/,
-    );
-    assert.equal(r.summary.rateSource, "https://kalshi.com/docs/kalshi-fee-schedule.pdf");
+    assert.equal(r.summary.ratesConfirmed, true);
+    assert.match(r.summary.rule, /^Taker fee = contracts × 7%/);
+    assert.doesNotMatch(r.summary.rule, /Not confirmed/);
+    assert.equal(r.summary.rateSource, "https://kalshi.com/fee-schedule");
   });
 
   void it("the review status is the data file's own: a reviewed version states its rates plainly", () => {
@@ -85,6 +84,24 @@ void describe("venue fee rules come from the stored schedules", () => {
     ]);
     assert.equal(detected.available && detected.summary.ratesConfirmed, false);
     assert.match(detected.available ? detected.summary.rule : "", /has not been reviewed/);
+    const unverified = venueFeeRule("kalshi", NOW, [
+      {
+        version: 1,
+        validFrom: 0,
+        retrievedAt: 0,
+        summary: "",
+        sources: [],
+        feeTypes: { quadratic_with_maker_fees: stored.params },
+        other: [],
+        assumptions: [],
+        review: "unverified",
+      },
+    ]);
+    assert.equal(unverified.available && unverified.summary.ratesConfirmed, false);
+    assert.match(
+      unverified.available ? unverified.summary.rule : "",
+      /^Not confirmed \(the rates were not read first-hand from Kalshi's fee schedule\)\. As recorded: Taker fee/,
+    );
   });
 
   void it("before a schedule's first version there is no rule, not a guess", () => {
