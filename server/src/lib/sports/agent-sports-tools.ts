@@ -1953,6 +1953,28 @@ export function keyPlays(chronological: readonly GamePlayRow[]): Record<string, 
 }
 
 /**
+ * How many scores and turnovers each quarter holds, counted from the same
+ * plays as keyPlays, so an account never has to count them itself (the
+ * 2026-12-09 postmortem said "two more picks" in a quarter that had one).
+ * Quarters with neither are left out.
+ * @param chronological every stored play of the game, oldest first
+ */
+export function keyPlayCounts(
+  chronological: readonly GamePlayRow[],
+): { period: number; scores: number; turnovers: number }[] {
+  const byPeriod = new Map<number, { period: number; scores: number; turnovers: number }>();
+  for (const p of chronological) {
+    const turnover = detailOf(p)["turnover"] === true;
+    if ((!p.scoringPlay && !turnover) || p.period === null) continue;
+    const row = byPeriod.get(p.period) ?? { period: p.period, scores: 0, turnovers: 0 };
+    if (turnover) row.turnovers += 1;
+    else row.scores += 1;
+    byPeriod.set(p.period, row);
+  }
+  return [...byPeriod.values()].sort((a, b) => a.period - b.period);
+}
+
+/**
  * The score by quarter, from the running score on the stored plays. A
  * quarter's points are its closing score less the previous quarter's; a
  * quarter with no scored play on record reports null, never zero.
@@ -2140,6 +2162,7 @@ export async function getPlayByPlay(
     quarters,
     teamTotals: publicTeamTotals(event),
     keyPlays: keyPlays(chronological),
+    keyPlayCounts: keyPlayCounts(chronological),
     drives: driveSummaries(chronological),
     plays: shown.map(publicPlay),
   };
