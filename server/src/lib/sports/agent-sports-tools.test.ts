@@ -897,6 +897,13 @@ void describe("get_play_by_play (S-019)", () => {
         ["score", 4, "2:00"],
       ],
     );
+    // 2026-12-09: the account said "two more picks" after the first
+    // fourth-quarter interception; the counts say there was one more.
+    assert.deepEqual(res["keyPlayCounts"], [
+      { period: 1, scores: 1, turnovers: 0 },
+      { period: 2, scores: 0, turnovers: 1 },
+      { period: 4, scores: 1, turnovers: 2 },
+    ]);
   });
 
   void it("reads one quarter start to finish, with the score by quarter and the drives", async () => {
