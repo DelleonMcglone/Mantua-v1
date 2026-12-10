@@ -4037,6 +4037,22 @@ only.
   already carry follow-up chips (Task 110) and its confirm flow is not
   touched; it gets the question-aware order and nothing else.
 
+### P2, part 2 (task 121)
+
+Two small charts of one read may share a row. Client only.
+
+- **Decision: pair by kind, within one read.** `visualization-layout.ts`
+  groups a read's charts into rows: two neighbouring compact charts
+  (win-probability bars, team comparison) share a row, and every other
+  chart keeps the full width. Order is never changed, and a read is grouped only
+  with itself, so nothing moves when a later read lands.
+- **Decision: the chat's width decides, not the window's.** A shared row
+  is two columns at a container width of 42rem or more (a CSS container
+  query on `StepVisualizations`), one column below. Phones and narrow
+  panels look exactly as before.
+- **Both chats** draw through `StepVisualizations`, so both get it. No
+  card, chip or confirm step is touched.
+
 ### Limits (specification §13)
 
 - Follow-up questions send the prior turns' text, as before; chart data is
@@ -4047,7 +4063,7 @@ only.
 - Yards, third-down and red-zone figures are in no payload and are not drawn.
 - The word list is English and literal: a question that asks for a chart
   in other words prefers nothing and is drawn as before.
-- P2's multi-component layouts (task 121) are not started.
+- The layout pairs by kind only; it does not measure a chart's content.
 
 ## Agent card validation (task 117)
 

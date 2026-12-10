@@ -31,6 +31,17 @@ test("the research charts fit a phone", async ({ page }) => {
     expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
   }
+  // Task 121 — charts that share a row on a wide panel stack on a phone.
+  const stacked = await page.evaluate(() => {
+    const rect = (id: string) =>
+      document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+    const bars = rect("viz-matchup_probability");
+    const teams = rect("viz-team_comparison");
+    if (!bars || !teams) return null;
+    return { below: teams.y >= bars.bottom, sameWidth: teams.width === bars.width };
+  });
+  expect(stacked).toEqual({ below: true, sameWidth: true });
+
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
