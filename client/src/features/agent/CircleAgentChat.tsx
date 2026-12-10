@@ -125,6 +125,8 @@ interface UserMsg {
 interface AssistantMsg {
   id: string;
   role: "assistant";
+  /** The message this reply answers: it orders the reply's charts (Task 120). */
+  question?: string;
   text: string;
   steps: ToolStep[];
   /** Text and tools in arrival order — what the bubble renders. */
@@ -219,7 +221,15 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken }: Prop
       setMessages((prev) => [
         ...prev,
         { id: uid(), role: "user", text },
-        { id: assistantId, role: "assistant", text: "", steps: [], parts: [], streaming: true },
+        {
+          id: assistantId,
+          role: "assistant",
+          question: text,
+          text: "",
+          steps: [],
+          parts: [],
+          streaming: true,
+        },
       ]);
       setBusy(true);
       busyRef.current = true;
@@ -411,7 +421,12 @@ function AssistantBubble({ msg, onRetry }: { msg: AssistantMsg; onRetry?: () => 
   const showThinking = msg.streaming && msg.text === "" && msg.steps.length === 0;
   // Task 116 — the same read-only charts the analyst shows, from this
   // turn's tool results. `steps` keeps its identity while text streams.
-  const visuals = useMemo(() => visualizationsForSteps(msg.steps), [msg.steps]);
+  // Task 120 — the user's message orders them. The cards below keep their
+  // own follow-up chips (Task 110), so the charts add none here.
+  const visuals = useMemo(
+    () => visualizationsForSteps(msg.steps, msg.question),
+    [msg.steps, msg.question],
+  );
   return (
     <div className="flex flex-col gap-2.5 self-stretch">
       {showThinking && (

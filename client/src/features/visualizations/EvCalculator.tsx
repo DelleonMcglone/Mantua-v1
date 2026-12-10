@@ -51,7 +51,7 @@ function Field({
 /**
  * Task 118 — the expected-value calculator (specification §6.4): price,
  * probability and contracts in; cost, payout, gross expected profit and
- * expected return out. It opens collapsed, starts from the analysis's own
+ * expected return out. It opens collapsed unless the question asked for it, starts from the analysis's own
  * numbers and says what each is; a changed field is the reader's input. It
  * has no order button: it computes, it does not trade.
  */
@@ -59,6 +59,8 @@ export function EvCalculator({ viz }: { viz: EvSimulator }) {
   const [price, setPrice] = useState(seedText(viz.price.bps));
   const [probability, setProbability] = useState(seedText(viz.probability.bps));
   const [contracts, setContracts] = useState("100");
+  // Task 120 — open from the start when the reader asked about expected value.
+  const [open, setOpen] = useState(viz.asked === true);
   const out = expectedValue({
     priceCents: parseField(price),
     probabilityPct: parseField(probability),
@@ -73,7 +75,13 @@ export function EvCalculator({ viz }: { viz: EvSimulator }) {
   );
   return (
     <VizFrame viz={viz}>
-      <details data-testid="ev-calculator">
+      <details
+        data-testid="ev-calculator"
+        open={open}
+        onToggle={(e) => {
+          setOpen(e.currentTarget.open);
+        }}
+      >
         <summary className="cursor-pointer text-[12px] text-accent">
           Open or close the calculator
         </summary>

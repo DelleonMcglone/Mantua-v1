@@ -27,6 +27,8 @@ export interface Base {
   /** When the data was read or recorded; null when the result did not say. */
   asOf: string | null;
   notes: string[];
+  /** Task 120 — the reader's question asked for this kind. Set by the registry only. */
+  asked?: boolean;
 }
 
 export interface ComparisonMetric {

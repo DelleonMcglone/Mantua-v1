@@ -1,54 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelHeader } from "@/components/shell/PanelHeader.tsx";
 import { PanelSubHeader } from "@/components/shell/PanelSubHeader.tsx";
-import { SourcePill } from "@/features/agent/SourcePill.tsx";
-import { appendStep, appendText, type MessagePart } from "@/features/agent/message-parts.ts";
+import { appendStep, appendText } from "@/features/agent/message-parts.ts";
 import {
   needsInput,
   promptText,
   STARTER_PROMPTS,
   STARTER_PROMPTS_TITLE,
 } from "./starter-prompts.ts";
-import { Banner } from "@/components/ui/banner.tsx";
-import { Spinner } from "@/features/agent/agent-primitives.tsx";
-import { UserBubble, RichText, Caret } from "@/features/agent/chat-text.tsx";
 import {
   streamAnalyzeChat,
   AnalyzeStreamError,
   type AnalyzeHistoryTurn,
 } from "./analyze-stream.ts";
-import { PredictionNote } from "@/features/markets/PredictionNote.tsx";
-import { StepVisualizations } from "@/features/visualizations/VisualizationRenderer.tsx";
-import { visualizationsForSteps } from "@/features/visualizations/visualization-registry.ts";
+import { AnalyzeTurnView } from "./AnalyzeTurnView.tsx";
+import { questionsAsked, type ChatTurn, type Turn, type UserTurn } from "./analyze-turns.ts";
 
 /** Empty-state cards: NFL questions that route through the free-form
  *  analyst stream, which reads the live canonical slate. */
-
-// --- Conversation turn model -------------------------------------------------
-
-interface UserTurn {
-  id: string;
-  role: "user";
-  text: string;
-}
-/** An AI-streamed free-form research answer. */
-interface ChatStep {
-  id: string;
-  tool: string;
-  status: "running" | "ok" | "error";
-  data?: unknown;
-}
-interface ChatTurn {
-  id: string;
-  role: "chat";
-  text: string;
-  /** Text and data reads in arrival order; reads render as source pills. */
-  parts: MessagePart[];
-  steps: ChatStep[];
-  streaming: boolean;
-  failed?: string;
-}
-type Turn = UserTurn | ChatTurn;
 
 let seq = 0;
 const nextId = () => `t${String(++seq)}`;
@@ -174,6 +143,7 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelP
       const chatTurn: ChatTurn = {
         id: turnId,
         role: "chat",
+        question: text,
         text: "",
         parts: [],
         steps: [],
@@ -217,6 +187,9 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelP
     setMessages([]);
   }, []);
 
+  // Task 120 — a prompt already asked in this thread is not offered again.
+  const asked = useMemo(() => questionsAsked(messages), [messages]);
+
   return (
     <>
       <PanelHeader onNewChat={newChat} />
@@ -235,7 +208,14 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelP
             }}
           />
         ) : (
-          messages.map((m) => <TurnView key={m.id} turn={m} />)
+          messages.map((m, i) => (
+            <AnalyzeTurnView
+              key={m.id}
+              turn={m}
+              asked={asked}
+              onAsk={i === messages.length - 1 ? ask : undefined}
+            />
+          ))
         )}
         <div ref={endRef} />
       </div>
@@ -278,58 +258,6 @@ function EmptyState({ onSend }: { onSend: (text: string) => void }) {
           </button>
         );
       })}
-    </div>
-  );
-}
-
-function TurnView({ turn }: { turn: Turn }) {
-  if (turn.role === "user") return <UserBubble text={turn.text} />;
-  return <ChatTurnView turn={turn} />;
-}
-
-function ChatTurnView({ turn }: { turn: ChatTurn }) {
-  // Task 116 — charts come from the tool results this turn already holds.
-  // `steps` keeps its identity while text streams, so a chart never redraws
-  // or moves under the reader.
-  const visuals = useMemo(() => visualizationsForSteps(turn.steps), [turn.steps]);
-  const thinking = turn.streaming && turn.text === "";
-  return (
-    <div className="self-stretch flex flex-col gap-2.5">
-      {thinking && (
-        <div className="flex items-center gap-2">
-          <Spinner agent />
-          <span className="text-[13px] text-text-dim">Researching…</span>
-        </div>
-      )}
-      {turn.parts.map((part, i) => {
-        if (part.kind === "step") {
-          const step = turn.steps.find((st) => st.id === part.id);
-          return step ? (
-            <div key={part.id} className="flex min-w-0 flex-col gap-2.5">
-              <SourcePill tool={step.tool} status={step.status} />
-              <StepVisualizations items={visuals.get(step.id)} />
-            </div>
-          ) : null;
-        }
-        const last = i === turn.parts.length - 1;
-        return (
-          <div
-            key={`text-${String(i)}`}
-            className="text-[13px] text-text leading-relaxed"
-            style={{ whiteSpace: "pre-wrap", maxWidth: "92%" }}
-          >
-            <RichText text={part.text} />
-            {turn.streaming && last && <Caret />}
-          </div>
-        );
-      })}
-      {turn.failed && (
-        <Banner tone="error" icon="⊘" title="Something went wrong">
-          {turn.failed}
-        </Banner>
-      )}
-      {/* T-022: an analysis is a view, never a promise. */}
-      {!turn.streaming && turn.text && <PredictionNote />}
     </div>
   );
 }

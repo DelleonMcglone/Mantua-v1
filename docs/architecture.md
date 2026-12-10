@@ -4008,6 +4008,35 @@ additive server field (`scoreAsOf`).
   there) and every shadow model. Versions in the record are hashes of the
   prompt, tools and weights, not registry version numbers.
 
+### P2, part 1 (task 120)
+
+What a turn shows now also depends on the reader's own question. Client
+only.
+
+- **Decision: the question selects, not the model.** `prompt-intent.ts`
+  is a fixed word list per kind, matched as whole words in the first 500
+  characters of the question. §7 allows model-selected intents later,
+  behind an allowlist; none is used.
+- **Decision: order and reserve, never remove.** Within a read the
+  asked-for kinds come first. When a question asked for something, the
+  other charts stop at `MAX_OFF_TOPIC` (one short of the turn's six), so
+  a place is held. It is one place, not more, because a held place that
+  nothing claims is a chart not drawn; the word list avoids everyday
+  words for the same reason. The registry marks an asked-for
+  chart (`asked`), which opens the calculator and puts that chart's
+  prompts first.
+- **Stability is unchanged.** Every choice reads only the question and
+  the reads so far.
+- **Chart prompts** (`follow-ups.ts`, `ChartFollowUps.tsx`): fixed
+  sentences around names the chart shows; at most two per chart and
+  three per turn, none already asked in the thread; one row at the end
+  of the latest reply, after it finishes. A name is used only when it is
+  exactly an NFL team's name (`nfl-teams.ts`), because a prompt is text
+  the model will read.
+- **Decision: Analyst chat only for prompts.** The Agent chat's cards
+  already carry follow-up chips (Task 110) and its confirm flow is not
+  touched; it gets the question-aware order and nothing else.
+
 ### Limits (specification §13)
 
 - Follow-up questions send the prior turns' text, as before; chart data is
@@ -4016,7 +4045,9 @@ additive server field (`scoreAsOf`).
 - Per-platform history points are not in a tool result; the chart links
   the comparison page for them.
 - Yards, third-down and red-zone figures are in no payload and are not drawn.
-- P2 is not started.
+- The word list is English and literal: a question that asks for a chart
+  in other words prefers nothing and is drawn as before.
+- P2's multi-component layouts (task 121) are not started.
 
 ## Agent card validation (task 117)
 
