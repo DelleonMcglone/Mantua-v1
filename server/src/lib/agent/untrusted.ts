@@ -50,6 +50,8 @@ export const EXTERNAL_DATA_TOOLS: ReadonlySet<string> = new Set([
   "mantua_prediction_market_prices",
   "mantua_compare_platforms",
   "mantua_research_further",
+  // Task 115 — team names in the season analysis come from the sports feeds.
+  "mantua_season_analysis",
   // Social posts are text written by anyone on X or Reddit.
   "mantua_social_posts",
 ]);

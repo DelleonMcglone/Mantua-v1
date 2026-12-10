@@ -3838,6 +3838,54 @@ workflow run these at kickoff − 24 h and kickoff − 90 min:
 
 First run: `docs/benchmarks/uncertainty-015-2026-11-21/`.
 
+## Season analysis (task 115)
+
+One module, `server/src/lib/season/`, adds up what the current NFL season's
+stored games show, for bettors before and during the playoffs. It predicts
+nothing: every figure is a record of past games, carries the games behind
+it and a noise label, and the closing prices already reflect most of it.
+
+### Data (stored rows only, `season-read.ts`)
+
+- `events` of the season window (March 1 to March 1, `seasonYearOf`), any
+  status: finals for the analyses, scheduled ones for games left.
+- `market_observations`: the closing line is the last recorded line before
+  kickoff (Task 089's rule); the spread is the home team's line.
+- `game_plays` scoring plays, one provider's log per game; points per
+  period are kept only when they add up to the final score.
+- `events.team_totals` box score for turnovers.
+- `team_records` for the official seeds (`conference_rank` is ESPN's
+  `playoffSeed`); clinching is not stored and is never computed.
+- The scored forecast ledger through `readScoredRecords`, the same read as
+  `/api/calibration`.
+- Twin event rows of one game (two providers) are merged before counting,
+  and every twin id maps to the merged game. The rows are memoised per
+  instance for ten minutes (`cachedSeasonRows`), because a slate builds a
+  brief per game.
+
+### Analyses (pure)
+
+| Module                    | Figure                                                                                                  | Interval and label                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `vs-market.ts`            | wins above the closing prices; covers on the closing spread                                             | ±1.96√Σp(1−p); Wilson for the cover rate      |
+| `trends.ts`, `records.ts` | points per quarter (OT apart), turnovers, close games, last 4 vs earlier, results against winning teams | the form difference with a pooled-SD interval |
+| `playoff-picture.ts`      | official seeds by conference, games left and opponents' win rate, results against seeds 1–7             | none: counts only                             |
+| `track-record.ts`         | the agent's Brier against the reference, by team and by favourite band, one view per game               | seeded bootstrap of the paired difference     |
+
+`noise.ts` decides the label: under 6 games (10 for a team's track record)
+it is "too few to judge"; an interval holding the no-difference value is
+"within the noise"; only otherwise a direction word.
+
+### Surfaces
+
+- `mantua_season_analysis` (`season-tool.ts`): both chat surfaces and the
+  logged-out analyst; listed as untrusted data (team names come from feeds).
+- The matchup brief's `keyFactors.season` ("Season context" on the card):
+  `AnalyzeDeps.season` supplies the rows; a failed read is "not read",
+  never a failed analysis, and it never moves the probability.
+- `season-prompt.ts`: the one rule both chat prompts carry (sample sizes,
+  no picks, no clinch claims).
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

@@ -417,4 +417,15 @@ describe("prediction markets in the snapshot and the research plan (Task 112)", 
       state: "unverified",
     });
   });
+
+  void it("Task 115 — the season paragraph is a key factor only when it was asked for", () => {
+    const read = matchupBrief(input({ season: { text: "Chiefs: 10-3 this season." } }));
+    assert.deepEqual(read.keyFactors.season, {
+      text: "Chiefs: 10-3 this season.",
+      state: "confirmed",
+    });
+    const failed = matchupBrief(input({ season: { text: null } }));
+    assert.equal(failed.keyFactors.season?.state, "unverified");
+    assert.equal(matchupBrief(input({})).keyFactors.season, undefined);
+  });
 });

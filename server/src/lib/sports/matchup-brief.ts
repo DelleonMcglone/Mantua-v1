@@ -86,6 +86,10 @@ export interface MatchupBrief {
     headToHead: BriefFactor;
     /** What the sportsbook line has done since each injury was reported. */
     marketReaction: BriefFactor;
+    /** Task 115 — what this season's stored games say about both teams:
+     *  record against the market, form, turnovers, seeds. Context only:
+     *  it never moves the probability. Absent when the season was not asked for. */
+    season?: BriefFactor;
   };
   whyDisagree: {
     drivers: { factor: string; effectPoints: number; detail: string }[];
@@ -187,6 +191,8 @@ export interface BriefInput {
   lineHistory?: LineHistory | null;
   /** The structured facts of the snapshot the sides above were read from. */
   facts?: GameFacts;
+  /** Task 115 — the season paragraph; text null when the read failed. Absent: not asked for. */
+  season?: { text: string | null };
 }
 
 /** Latest price minus the oldest capture inside the window, in points
@@ -424,6 +430,17 @@ export function matchupBrief(i: BriefInput): MatchupBrief {
         "No sportsbook line has been recorded for this game yet, so there is no movement to set against the injury reports.",
       state: line === null ? "unverified" : "confirmed",
     },
+    ...(i.season
+      ? {
+          season:
+            i.season.text === null
+              ? {
+                  text: "This season's games could not be read for this view.",
+                  state: "unverified" as const,
+                }
+              : { text: i.season.text, state: "confirmed" as const },
+        }
+      : {}),
   };
 
   // Why Mantua disagrees: observed inputs first, hypotheses second.

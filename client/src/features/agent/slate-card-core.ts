@@ -225,6 +225,8 @@ export interface MatchupBrief {
     headToHead?: BriefFactor;
     marketReaction?: BriefFactor;
     marketMovement: BriefFactor;
+    /** Task 115 — this season's stored games for both teams; absent when not read. */
+    season?: BriefFactor;
   };
   whyDisagree: {
     drivers: { factor: string; effectPoints: number; detail: string }[];
