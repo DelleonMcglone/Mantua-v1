@@ -7,6 +7,13 @@
  * first read keeps it, so a chart never moves while text streams); and a
  * turn is capped, so an answer carries a few useful charts, not a dashboard. An adapter that
  * throws is a result that draws nothing. The model chooses none of this.
+ *
+ * Task 120 — the reader's own question may prefer some kinds
+ * (prompt-intent.ts). A preferred chart is drawn first within its read,
+ * the calculator opens when the question asks for it, and charts the
+ * question did not ask for leave room in the turn for the ones it did.
+ * Each choice depends only on the question and the reads so far, so a
+ * chart still never moves when a later read lands.
  */
 import { analysisAdapter } from "./adapter-analysis.ts";
 import { calibrationAdapter } from "./adapter-calibration.ts";
@@ -17,12 +24,18 @@ import { headToHeadAdapter, seasonAdapter, teamStatsLine } from "./adapter-teams
 import { liveStateAdapter, playByPlayAdapter } from "./adapter-live.ts";
 import { comparePlatformsAdapter } from "./adapter-platforms.ts";
 import { paperPortfolioAdapter, portfolioAdapter } from "./adapter-portfolio.ts";
+import { preferredKinds } from "./prompt-intent.ts";
 import { predictionMarketsAdapter } from "./adapter-venues.ts";
 import { recordComparison, type TeamLine } from "./team-metrics.ts";
 import type { Adapter, StepLike, Visualization } from "./visualization-types.ts";
 
 /** Most visualizations one turn shows. */
 export const MAX_PER_TURN = 6;
+/**
+ * Most charts a turn shows that its question did not ask for, when it asked
+ * for some: one place is held, since a later read cannot take a place back.
+ */
+export const MAX_OFF_TOPIC = MAX_PER_TURN - 1;
 /** Most visualizations one tool result shows. */
 export const MAX_PER_STEP = 4;
 
@@ -83,16 +96,20 @@ function teamStatsPair(done: readonly StepLike[]): { stepId: string; viz: Visual
 
 /**
  * @param steps a turn's tool steps, in arrival order
+ * @param question what the reader asked this turn; omitted, nothing is preferred
  * @returns step id → the visualizations to draw beside that step
  */
 export function visualizationsForSteps(
   steps: readonly StepLike[],
+  question?: string,
 ): ReadonlyMap<string, Visualization[]> {
+  const preferred = preferredKinds(question);
   const done = steps.filter((s) => s.status === "ok");
   const out = new Map<string, Visualization[]>();
   const seen = new Set<string>();
   const pair = teamStatsPair(done);
   let total = 0;
+  let offTopic = 0;
   for (const [index, step] of done.entries()) {
     // An adapter sees only the reads that arrived up to its own, so a chart
     // never changes when a later read lands.
@@ -104,14 +121,23 @@ export function visualizationsForSteps(
           : []
         : (ADAPTERS[step.tool] ?? []).flatMap((a) => safely(a, step, soFar));
     const kept: Visualization[] = [];
-    for (const v of found) {
+    // What the question asked for comes first; the rest keep their order.
+    const ordered = [
+      ...found.filter((v) => preferred.has(v.kind)),
+      ...found.filter((v) => !preferred.has(v.kind)),
+    ];
+    for (const v of ordered) {
       // The calculator opens collapsed, so it does not take a chart's place in the turn.
       const light = v.kind === "ev_simulator";
+      const asked = preferred.has(v.kind);
       if (seen.has(v.id) || kept.length >= MAX_PER_STEP) continue;
       if (!light && total >= MAX_PER_TURN) continue;
+      // Room is held for what the question asked for.
+      if (!light && !asked && preferred.size > 0 && offTopic >= MAX_OFF_TOPIC) continue;
       seen.add(v.id);
-      kept.push(v);
+      kept.push(asked ? { ...v, asked: true } : v);
       if (!light) total += 1;
+      if (!light && !asked) offTopic += 1;
     }
     if (kept.length > 0) out.set(step.id, kept);
   }
