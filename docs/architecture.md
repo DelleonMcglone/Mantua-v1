@@ -4007,6 +4007,12 @@ additive server field (`scoreAsOf`).
 - **Not in the record:** a model served from the live store (scored
   there) and every shadow model. Versions in the record are hashes of the
   prompt, tools and weights, not registry version numbers.
+- **Model provenance is internal (task 122, owner, 2026-12-10).** The
+  probability chart no longer draws a row's version, and its status
+  block no longer says which model and version is served or repeats
+  `production.statement` while a model is served. The result, the
+  row's `version` field and the server's records are unchanged; only the
+  reader's view is. The consensus sentence (no model served) stays.
 
 ### P2, part 1 (task 120)
 

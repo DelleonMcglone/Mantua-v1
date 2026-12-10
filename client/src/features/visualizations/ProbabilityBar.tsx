@@ -16,9 +16,9 @@ const ROLE: Record<RowRole, string> = {
  * Task 116 — a matchup's win probability, one two-sided bar per source:
  * the away team from the left, the home team from the right, both
  * percentages written out. Each bar says what it is (a reference, a price
- * a Mantua trade fills at, the served model, a display-only blend),
- * the model's version and its distance from the sportsbook line. Below,
- * what is served for this game (Task 119).
+ * a Mantua trade fills at, the served model, a display-only blend)
+ * and its distance from the sportsbook line. Below, the status lines
+ * (Task 119). A model's version is internal and never drawn (Task 122).
  */
 export function ProbabilityBar({ viz }: { viz: MatchupProbability }) {
   return (
@@ -33,9 +33,6 @@ export function ProbabilityBar({ viz }: { viz: MatchupProbability }) {
             <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-text-dim">
               <span>{r.label}</span>
               <Marker tone={r.role === "executable" ? "accent" : "neutral"}>{ROLE[r.role]}</Marker>
-              {r.version && (
-                <span className="font-mono text-[10.5px] text-text-mute">version {r.version}</span>
-              )}
               {r.vsLinePoints !== null && (
                 <span data-testid="viz-vs-line" className="font-mono text-[10.5px] text-text-dim">
                   {viz.home} {pp(r.vsLinePoints)} vs the line

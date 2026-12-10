@@ -1,8 +1,8 @@
 /**
  * Tasks 116 and 119 — the matchup probability chart's shape: one row per
  * source of a win probability, each with what it is (its role), the
- * version of the model behind it and how far it sits from the sportsbook
- * line, and a status block saying what is served for the game. No row is
+ * version of the model behind it (data only, never drawn: Task 122) and
+ * how far it sits from the sportsbook line, and a status block. No row is
  * an ensemble, and evaluation-only results have none (owner, 2026-12-10).
  */
 import type { SourceKind } from "./sources.ts";
@@ -27,7 +27,7 @@ export interface ProbabilityRow {
   homeBps: number;
   awayBps: number;
   role: RowRole;
-  /** The model or blend version; null for a price. */
+  /** The model or blend version; null for a price. Internal: kept as data, never drawn (Task 122). */
   version: string | null;
   /** This row's home probability minus the sportsbook line's, percentage
    *  points; only for a model or a blend, and only when the line is there. */

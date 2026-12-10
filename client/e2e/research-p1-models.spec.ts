@@ -68,9 +68,10 @@ test("the probability chart says what each number is and what is in production",
     "executable on Mantua",
   );
   const status = chart.getByTestId("viz-model-status");
-  await expect(status).toContainText(
-    "Served for this game: v_adjustments, version 1. Mantua's model (v_adjustments) for NFL win probability.",
-  );
+  // Task 122 — the served model's version and provenance statement are internal.
+  await expect(chart).not.toContainText("Served for this game");
+  await expect(chart).not.toContainText("version");
+  await expect(status).not.toContainText("v_adjustments");
   await expect(status).toContainText("no ensemble or average of several models is served");
   await expect(status).not.toContainText("production model");
   // No blend was sent, so there is no blend row.

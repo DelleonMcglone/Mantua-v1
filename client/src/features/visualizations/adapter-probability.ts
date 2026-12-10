@@ -4,12 +4,13 @@
  *
  * A row exists only for a source the result states: the sportsbook line
  * (the consensus baseline, a reference), Mantua's pool price (executable
- * only while open and recent, pool.ts), the model served for the game with its
- * version (only while the slot serves a model: when it serves the market
+ * only while open and recent, pool.ts), the model served for the game
+ * (only while the slot serves a model: when it serves the market
  * consensus there is no independent number to draw), and the calibrated
- * blend when the server computes one (display only, never traded). The
- * status block says what is served, in the server's words; nothing here
- * is an ensemble, and evaluation-only results have no row.
+ * blend when the server computes one (display only, never traded). Rows
+ * keep the model's version as data, but it is never drawn, and the status
+ * block never names a served model or its version (Task 122): nothing
+ * here is an ensemble, and evaluation-only results have no row.
  */
 import { bps, flip, iso, rec, str } from "./guards.ts";
 import { poolLabel, poolPrice } from "./pool.ts";
@@ -19,23 +20,21 @@ const points = (homeBps: number, lineBps: number | null): number | null =>
   lineBps === null ? null : Math.round((homeBps - lineBps) / 10) / 10;
 
 /**
- * What is served, in the server's own words when it gave them: the client
- * does not know whether a served model is the production one or one still
- * under evaluation, so it never says "production" itself.
+ * What the reader is told under the chart. A served model's name, version
+ * and the server's provenance statement are internal and stay out
+ * (Task 122); when no model is served the reader is told, in the server's
+ * words when it gave them, that the number is the market consensus.
  */
 function statusLines(
   production: Record<string, unknown> | null,
   served: boolean,
-  name: string | null,
-  version: string | null,
   confidence: string | null,
 ): string[] {
   const said = str(production?.["statement"]);
-  const what = served
-    ? `Served for this game: ${name ?? "Mantua's model"}${version ? `, version ${version}` : ""}.`
-    : "No Mantua model is served for this game: the number is the market consensus, so there is no independent estimate.";
+  const consensus =
+    "No Mantua model is served for this game: the number is the market consensus, so there is no independent estimate.";
   return [
-    said ? `${what} ${said}` : what,
+    ...(served ? [] : [said ? `${consensus} ${said}` : consensus]),
     ...(confidence ? [`The model's own confidence in this estimate: ${confidence}.`] : []),
     "One number per source: no ensemble or average of several models is served.",
   ];
@@ -132,7 +131,7 @@ export function matchupProbability(
       home,
       away,
       rows,
-      status: statusLines(production, served, name, version, served ? confidence : null),
+      status: statusLines(production, served, served ? confidence : null),
       source: "Mantua analysis",
       asOf: iso(rec(d["snapshot"])?.["asOf"]),
       notes: [],

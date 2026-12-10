@@ -1,7 +1,7 @@
 /**
- * Task 119 — the status block under the matchup probability chart: what
- * is served, in the server's words, and never a "production" claim the
- * client cannot know to be true.
+ * Tasks 119 and 122 — the status block under the matchup probability
+ * chart: never a "production" claim the client cannot know to be true, and
+ * never the served model's internal name or version (Task 122).
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -17,14 +17,21 @@ const status = (over: Record<string, unknown> = {}): string[] => {
 };
 
 void describe("matchupProbability status", () => {
-  void it("says which model is served, with the server's statement when it gave one", () => {
+  void it("keeps a served model's name, version and provenance statement out of the reader's view", () => {
     const plain = status();
-    assert.equal(plain[0], "Served for this game: v_adjustments, version 1.");
-    assert.match(plain.at(-1) ?? "", /no ensemble or average of several models is served/);
+    assert.deepEqual(plain, [
+      "One number per source: no ensemble or average of several models is served.",
+    ]);
     const said = status({
-      production: { source: "model", model: "v_adjustments", version: "1", statement: SAID },
+      production: {
+        source: "model",
+        model: "v_adjustments",
+        version: "task-004+0f45c5191a20",
+        statement: SAID,
+      },
     });
-    assert.equal(said[0], `Served for this game: v_adjustments, version 1. ${SAID}`);
+    assert.deepEqual(said, plain);
+    assert.doesNotMatch(said.join(" "), /Served for this game|version|v_adjustments|task-004/);
   });
 
   void it("never says 'production' itself: a served model may still be under evaluation", () => {
@@ -33,7 +40,7 @@ void describe("matchupProbability status", () => {
 
   void it("gives the estimator's confidence only while a model is served", () => {
     const analysis = { probabilityBps: 6800, confidence: "medium" };
-    assert.equal(status({ analysis })[1], "The model's own confidence in this estimate: medium.");
+    assert.equal(status({ analysis })[0], "The model's own confidence in this estimate: medium.");
     const consensus = status({ analysis, production: { source: "market consensus", model: null } });
     assert.match(
       consensus[0] ?? "",
