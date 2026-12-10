@@ -23,6 +23,8 @@ import { useAgentPortfolio } from "./use-agent-portfolio.ts";
 import { AgentWalletStrip, shortAddr } from "./agent-gate.tsx";
 import { DetailRows, Spinner, TxRow } from "./agent-primitives.tsx";
 import { SourcePill } from "./SourcePill.tsx";
+import { CardBoundary, UnreadableResult } from "./CardBoundary.tsx";
+import { cardVerdict } from "./card-check.ts";
 import { StepVisualizations } from "@/features/visualizations/VisualizationRenderer.tsx";
 import { visualizationsForSteps } from "@/features/visualizations/visualization-registry.ts";
 import { isSourceTool } from "./source-pills.ts";
@@ -493,6 +495,20 @@ function StepCard({ step }: { step: ToolStep }) {
       </Banner>
     );
   }
+  // Task 117 — a result is checked before its card reads it: one that is
+  // not "ok" draws nothing, one that is missing a part its card needs says
+  // so in a line, and neither can take the panel down.
+  const verdict = cardVerdict(step.tool, step.data);
+  if (!verdict.draw) return verdict.show === "nothing" ? null : <UnreadableResult />;
+  return (
+    <CardBoundary key={step.id} tool={step.tool}>
+      <ResultCard step={step} />
+    </CardBoundary>
+  );
+}
+
+/** One checked result as its card. A component, so a render error is the boundary's to catch. */
+function ResultCard({ step }: { step: ToolStep }) {
   // Tools without a meaningful result view render nothing — the assistant's
   // text already narrates the outcome, so an empty "Done." card is noise.
   const content = renderResult(step);
@@ -656,7 +672,22 @@ function renderResult(step: ToolStep): ReactNode {
         explorer: string;
         received: string;
         marketId: string;
+        status?: string;
       };
+      // Task 117 — submitted, outcome unknown (a receipt timeout): not a
+      // success. A green "Bought" receipt here would claim a fill that has
+      // not confirmed.
+      if (d.status === "pending") {
+        return (
+          <div className="flex flex-col gap-2" data-testid="trade-pending">
+            <Banner tone="warn" icon="…" title="Submitted, not confirmed yet">
+              The trade was sent and will settle on its own. It is not placed again while it
+              settles.
+            </Banner>
+            {d.txHash ? <TxRow hash={d.txHash} explorerUrl={d.explorer} /> : null}
+          </div>
+        );
+      }
       return (
         <Success
           title={

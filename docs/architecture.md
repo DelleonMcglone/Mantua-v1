@@ -3961,6 +3961,30 @@ tool_result (SSE) → adapter (guards.ts) → Visualization[] → registry
 - Yards, third-down and red-zone figures are in no payload and are not drawn.
 - P1 and P2 of the specification are not started.
 
+## Agent card validation (task 117)
+
+The Agent chat's cards read their tool result directly, so a result that
+said "ok" but lacked a part a card dereferences crashed the whole panel.
+Two layers in `client/src/features/agent/` now contain a bad result to its
+own card:
+
+- **Check, then draw.** `cardVerdict` (`card-check.ts`) runs the tool's
+  spec (`card-shapes.ts`, `card-shapes-research.ts`) through
+  `shape-check.ts` before `renderResult` reads anything. A spec lists only
+  what would throw (containers that are mapped or indexed, values a method
+  is called on), so a card that works is never hidden. A result that is
+  not "ok" draws nothing; one that claims to be fine but is incomplete
+  draws "This result could not be displayed."
+- **Boundary.** `CardBoundary` wraps each card and turns an unforeseen
+  render error into the same line, logged with the tool's name.
+- **Pending is not filled.** A trade whose receipt timed out
+  (`status: "pending"`) draws "Submitted, not confirmed yet", never the
+  green receipt.
+
+The specs are hand-written, like `guards.ts` (task 116): the client has no
+schema library. A spec must be kept in step with its card; the boundary is
+what makes the guarantee hold when one is not.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.
