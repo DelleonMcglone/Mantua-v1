@@ -819,7 +819,7 @@ function fullPage(
       );
     case "agent":
       return (
-        <PanelPage>
+        <PanelPage wide>
           <ErrorBoundary onClose={home} label="Your agent">
             <AgentPanel
               {...(route.message ? { initialMessage: route.message } : {})}
@@ -848,7 +848,7 @@ function fullPage(
       );
     case "combos":
       return (
-        <PanelPage>
+        <PanelPage wide>
           <Suspense fallback={<PanelLoading />}>
             <ComboBuilder
               onClose={home}
@@ -879,9 +879,9 @@ function fullPage(
 
 /** Full-page wrapper for the panels that used to live in the right column —
  *  a centered card; each panel keeps its own header and X-close home.
- *  `wide` matches the home page's width (owner, 2026-12-10): the analysis
- *  opened from "tap to analyze" spans the same columns as the home cards
- *  it was opened from, from the agent card to the combo card. */
+ *  `wide` matches the home page's width (owner, 2026-12-10): the three
+ *  panels the home cards open (agent, analysis, combo builder) span the
+ *  same columns as the card row, from the agent card to the combo card. */
 function PanelPage({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
     <div
