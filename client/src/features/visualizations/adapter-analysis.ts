@@ -11,6 +11,7 @@
  */
 import { bps, flip, iso, num, ok, rec, str } from "./guards.ts";
 import { recordedLine } from "./adapter-line.ts";
+import { poolLabel, poolPrice } from "./pool.ts";
 import { recordComparison, teamLine } from "./team-metrics.ts";
 import type { Adapter, ProbabilityRow, Visualization } from "./visualization-types.ts";
 
@@ -33,18 +34,17 @@ function probability(d: Record<string, unknown>, home: string, away: string): Vi
       executable: false,
     });
   }
-  const market = rec(d["market"]);
-  const pool = toHome(market?.["impliedProbabilityBps"]);
-  if (pool !== null) {
-    // Only an open pool fills a trade (the brief's own rule); this adapter
-    // already draws pregame analyses only.
-    const open = market?.["state"] === "OPEN";
+  const raw = poolPrice(d["market"]);
+  if (raw !== null) {
+    // Only an open pool with a recent price fills a trade (pool.ts); this
+    // adapter already draws pregame analyses only.
+    const home = side === "home" ? raw.bps : flip(raw.bps);
     rows.push({
       sourceKind: "mantua_market",
-      label: open ? "Mantua market price" : "Mantua market price (pool not open)",
-      homeBps: pool,
-      awayBps: flip(pool),
-      executable: open,
+      label: poolLabel(raw),
+      homeBps: home,
+      awayBps: flip(home),
+      executable: raw.executable,
     });
   }
   const production = rec(d["production"]);

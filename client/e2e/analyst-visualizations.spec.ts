@@ -97,8 +97,9 @@ test("pills and prose are unchanged, and a bad read draws nothing", async ({ pag
   // Six reads, six pills: the malformed and the failed one included.
   await expect(page.getByTestId("source-pill")).toHaveCount(6);
   await expect(page.getByText("Reading the matchup.")).toBeVisible();
-  // analysis (3) + gaps (1) + venues (1) + history (1); nothing for the bad reads.
-  await expect(page.locator("[data-viz-id]")).toHaveCount(6);
+  // analysis (3 charts and the collapsed calculator) + gaps + venues + history;
+  // nothing for the bad reads.
+  await expect(page.locator("[data-viz-id]")).toHaveCount(7);
   await expect(page.getByTestId("viz-source").first()).toContainText("Source: Mantua analysis");
   // A chart sits under the pill of its own read, above the next finding.
   expect(

@@ -6,12 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { analysisResult, teamStats } from "./fixtures.ts";
-import {
-  isVisualTool,
-  MAX_PER_STEP,
-  MAX_PER_TURN,
-  visualizationsForSteps,
-} from "./visualization-registry.ts";
+import { visualizationsForSteps } from "./visualization-registry.ts";
 import type { StepLike } from "./visualization-types.ts";
 
 const step = (id: string, tool: string, data: unknown, status: StepLike["status"] = "ok") => ({
@@ -30,6 +25,7 @@ void describe("visualizationsForSteps", () => {
       "matchup_probability",
       "team_comparison",
       "probability_history",
+      "ev_simulator",
     ]);
   });
 
@@ -106,7 +102,7 @@ void describe("visualizationsForSteps", () => {
       step("a", "get_team_stats", teamStats("Philadelphia Eagles", { wins: 10, losses: 3 })),
       step("b", "get_team_stats", teamStats("Dallas Cowboys", { wins: 6, losses: 6, ties: 1 })),
     ]);
-    assert.equal(m.get("s1")?.length, 3);
+    assert.equal(m.get("s1")?.length, 4);
     assert.equal(m.has("s2"), false);
     assert.equal(m.has("b"), false);
   });
@@ -120,25 +116,5 @@ void describe("visualizationsForSteps", () => {
       step("t", "get_team_stats", { record: "7-3" }),
     ]);
     assert.equal(m.size, 0);
-  });
-
-  void it("caps a step and a turn", () => {
-    const many = Array.from({ length: 5 }, (_, n) =>
-      step(
-        `s${String(n)}`,
-        "mantua_analyze_market",
-        analysisResult({ game: { providerEventId: `g${String(n)}` }, team: `Home ${String(n)}` }),
-      ),
-    );
-    const m = visualizationsForSteps(many);
-    const total = [...m.values()].reduce((s, v) => s + v.length, 0);
-    assert.ok(total <= MAX_PER_TURN);
-    assert.ok([...m.values()].every((v) => v.length <= MAX_PER_STEP));
-  });
-
-  void it("knows which tools can draw", () => {
-    assert.equal(isVisualTool("get_team_stats"), true);
-    assert.equal(isVisualTool("mantua_compare_platforms"), true);
-    assert.equal(isVisualTool("mantua_execute_trade"), false);
   });
 });

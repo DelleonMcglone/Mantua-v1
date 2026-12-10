@@ -164,6 +164,9 @@ export interface EventRow {
   /** The feed's box score for both teams (migration 0060); null or absent
    *  until a live tick has read the game. Read as unknown, never trusted. */
   teamTotals?: unknown;
+  /** Task 118 — when the ingest worker last saw this event: the time the
+   *  stored score is as of. Null or absent on rows never polled. */
+  lastPolledAt?: Date | null;
 }
 
 export interface MarketRow {
@@ -294,6 +297,7 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
     venueIndoor: events.venueIndoor,
     teamTotals: events.teamTotals,
     neutralSite: events.neutralSite,
+    lastPolledAt: events.lastPolledAt,
   };
   const injuryCols = {
     id: injuries.id,
@@ -1286,6 +1290,8 @@ export async function getLiveGameState(
     status: "ok",
     game: publicGame(catalog, event),
     score: { home: event.homeScore, away: event.awayScore },
+    // Task 118 — the stored score is as of the last poll of this event.
+    scoreAsOf: event.lastPolledAt ? event.lastPolledAt.toISOString() : null,
     period,
     clock: clock === null ? null : clean(clock),
     possession,
@@ -2148,6 +2154,7 @@ export async function getPlayByPlay(
     return {
       status: "ok",
       game: publicGame(catalog, event),
+      scoreAsOf: event.lastPolledAt ? event.lastPolledAt.toISOString() : null,
       period: input.period,
       order: "oldest first",
       count: shown.length,
@@ -2163,6 +2170,7 @@ export async function getPlayByPlay(
   return {
     status: "ok",
     game: publicGame(catalog, event),
+    scoreAsOf: event.lastPolledAt ? event.lastPolledAt.toISOString() : null,
     order: "newest first",
     count: shown.length,
     playsStored: all.length,

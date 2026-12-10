@@ -14,7 +14,7 @@ export function analysisResult(over: Record<string, unknown> = {}): Record<strin
     game: { providerEventId: "401", homeTeam: "Philadelphia Eagles", awayTeam: "Dallas Cowboys" },
     production: { source: "model", model: "v_adjustments", version: "1" },
     probabilities: { marketHomeBps: 6400 },
-    market: { marketId: "0xabc", impliedProbabilityBps: 6200, state: "OPEN" },
+    market: { marketId: "0xabc", impliedProbabilityBps: 6200, state: "OPEN", priceAgeSeconds: 30 },
     analysis: { probabilityBps: 6800 },
     brief: { status: "pregame" },
     snapshot: {

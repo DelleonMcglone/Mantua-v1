@@ -5,12 +5,14 @@
  * model: each number names the source it came from.
  */
 import type { SourceKind } from "./sources.ts";
+import type { EvSimulator, LiveGame, PortfolioExposure } from "./visualization-types-p1.ts";
 
 export type { SourceKind };
 
 export type Phase = "pregame" | "live" | "final" | "postponed";
 
-interface Base {
+/** What every visualization states about itself. */
+export interface Base {
   /** Stable for a dataset: the same game read twice has one id. */
   id: string;
   title: string;
@@ -137,8 +139,12 @@ export type Visualization =
   | TeamComparison
   | Divergence
   | VenueComparison
-  | ProbabilityHistory;
+  | ProbabilityHistory
+  | LiveGame
+  | EvSimulator
+  | PortfolioExposure;
 
 export type VisualizationKind = Visualization["kind"];
 
 export type { Adapter, AdapterContext, StepLike } from "./adapter-types.ts";
+export type { EvSimulator, LiveGame, PortfolioExposure } from "./visualization-types-p1.ts";

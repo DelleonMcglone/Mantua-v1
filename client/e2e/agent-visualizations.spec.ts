@@ -44,8 +44,8 @@ test("the agent shows the charts and keeps its matchup card", async ({ page }) =
   await expect(card).toContainText("Philadelphia Eagles vs Dallas Cowboys");
   await expect(card).toContainText("Monitor");
 
-  // The same six charts the analyst draws from the same results.
-  await expect(page.locator("[data-viz-id]")).toHaveCount(6);
+  // The same charts the analyst draws from the same results.
+  await expect(page.locator("[data-viz-id]")).toHaveCount(7);
   const probability = page.getByTestId("viz-matchup_probability");
   await expect(probability.locator('[data-source="mantua_model"]')).toContainText("68.0%");
   await expect(page.getByTestId("viz-divergence").getByRole("img")).toHaveCount(5);
