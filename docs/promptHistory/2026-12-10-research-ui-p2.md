@@ -39,3 +39,9 @@ The refinement splits it by what changes (content, then layout), notes
 the one item already done, and fixes two choices §7 leaves open: the
 question, not the model, selects; and the Agent chat keeps its existing
 chips instead of gaining a second set.
+
+## Part 2 (Task 121)
+
+The owner chose "Merge PR 338 into main" on 2026-12-10, and part 2
+started after the merge, as the refined prompt set out: multi-chart
+layouts, deterministic, with phones unchanged.
