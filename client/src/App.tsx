@@ -819,7 +819,7 @@ function fullPage(
       );
     case "agent":
       return (
-        <PanelPage wide>
+        <PanelPage>
           <ErrorBoundary onClose={home} label="Your agent">
             <AgentPanel
               {...(route.message ? { initialMessage: route.message } : {})}
@@ -848,7 +848,7 @@ function fullPage(
       );
     case "combos":
       return (
-        <PanelPage wide>
+        <PanelPage>
           <Suspense fallback={<PanelLoading />}>
             <ComboBuilder
               onClose={home}
@@ -864,7 +864,7 @@ function fullPage(
       // first query seeds turn 1 from these props; later input arrives via
       // the `mantua:analyze-input` event (see InputBar above) and appends.
       return (
-        <PanelPage wide>
+        <PanelPage>
           <AnalyzePanel
             {...(route.question ? { initialQuestion: route.question } : {})}
             onBack={home}
@@ -878,17 +878,14 @@ function fullPage(
 }
 
 /** Full-page wrapper for the panels that used to live in the right column —
- *  a centered card; each panel keeps its own header and X-close home.
- *  `wide` matches the home page's width (owner, 2026-12-10): the three
- *  panels the home cards open (agent, analysis, combo builder) span the
- *  same columns as the card row, from the agent card to the combo card. */
-function PanelPage({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+ *  a centered card; each panel keeps its own header and X-close home. As
+ *  wide as the home page (owner, 2026-12-10): every panel spans the same
+ *  columns as the home card row, from the agent card to the combo card. */
+function PanelPage({ children }: { children: React.ReactNode }) {
   return (
     <div
       data-testid="panel-page"
-      className={`mx-auto flex h-full w-full flex-col px-3 py-3 md:px-6 md:py-6 ${
-        wide ? "max-w-6xl" : "max-w-3xl"
-      }`}
+      className="mx-auto flex h-full w-full max-w-6xl flex-col px-3 py-3 md:px-6 md:py-6"
     >
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ padding: 0 }}>
         {children}
