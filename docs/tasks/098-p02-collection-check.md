@@ -39,7 +39,8 @@ branch `098-p02-collection-check`, open a non-draft pull request to
 
 - [x] Check 1 reported as VERIFIED with the flag's presence (Production,
       created 2026-11-03T19:35:42Z, a sensitive variable whose value no
-      API returns; value shown by runtime evidence, audit § 8.1),
+      API returns; value `"1"` shown at runtime by the first shadow row after the
+      02:00 UTC tick, audit § 8.4),
       `CRON_SECRET` presence, the production deployment SHA (`73b45b4`,
       zero commits behind `origin/main`) and `/api/status` 200.
 - [x] Check 2 reported as VERIFIED from the app's side: the production
