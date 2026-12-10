@@ -416,7 +416,7 @@ export function countedGames(
 }
 
 /** Two rows closer than this with the same pairing are one game. */
-const TWIN_WINDOW_MS = 3 * DAY_MS;
+export const TWIN_WINDOW_MS = 3 * DAY_MS;
 
 /**
  * One row per game. The events table can hold a game twice (the slate sync

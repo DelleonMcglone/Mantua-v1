@@ -1444,6 +1444,32 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     assert.equal("weather" in asR(await analyzeMarket(db, { team: "Falcons" }, NOW)), false);
   });
 
+  void it("Task 115 — the season read becomes the brief's season factor; a failed read is not read", async () => {
+    const asked: number[] = [];
+    const rows = { events: [], lines: {}, scoringPlays: {}, standings: [], ledger: [] };
+    const res = asR(
+      await analyzeMarket(db, { team: "Falcons" }, NOW, undefined, {
+        season: (season) => {
+          asked.push(season);
+          return Promise.resolve(rows);
+        },
+      }),
+    );
+    assert.deepEqual(asked, [2026]);
+    const factor = asR(asR(asR(res["brief"])["keyFactors"])["season"]);
+    assert.equal(factor["state"], "confirmed");
+    assert.match(String(factor["text"]), /no finished games of this season are stored/);
+    const failed = asR(
+      await analyzeMarket(db, { team: "Falcons" }, NOW, undefined, {
+        season: () => Promise.reject(new Error("db down")),
+      }),
+    );
+    assert.equal(failed["status"], "ok");
+    assert.equal(asR(asR(asR(failed["brief"])["keyFactors"])["season"])["state"], "unverified");
+    const none = asR(await analyzeMarket(db, { team: "Falcons" }, NOW));
+    assert.equal("season" in asR(asR(none["brief"])["keyFactors"]), false);
+  });
+
   void it("a store-served production model is shown from its stored forecast before kickoff, and the market consensus otherwise", async () => {
     const ref = { model: "v_adjustments", version: "task-004+0f45c5191a20" };
     const asked: string[] = [];

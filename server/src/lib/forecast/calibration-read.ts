@@ -35,7 +35,7 @@ export function strictClosing(
 
 export async function readScoredRecords(
   db: DB,
-  opts: { since?: Date; limit?: number; userId?: string } = {},
+  opts: { since?: Date; limit?: number; userId?: string; league?: string } = {},
 ): Promise<ScoredRecord[]> {
   const q = db
     .select({ f: forecasts, o: forecastOutcomes })
@@ -47,6 +47,8 @@ export async function readScoredRecords(
   const conditions = [
     ...(opts.since ? [gte(forecasts.createdAt, opts.since)] : []),
     ...(opts.userId ? [eq(forecasts.userId, opts.userId)] : []),
+    // Task 115 — one league's rows, so another league cannot crowd them out of the limit.
+    ...(opts.league ? [eq(forecasts.league, opts.league)] : []),
   ];
   const rows = conditions.length ? await q.where(and(...conditions)) : await q;
   const mapped = rows.map(({ f, o }) => {

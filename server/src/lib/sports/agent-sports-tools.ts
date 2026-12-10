@@ -85,6 +85,7 @@ import {
   teams,
 } from "../../db/schema/index.ts";
 import { playerSeasonStats, teamSeasonStats, type StatMap } from "./history.ts";
+import { matchupSeasonText, type SeasonRows } from "../season/season-analysis.ts";
 import { sanitizeProviderString, sanitizeProviderText } from "./public-slate.ts";
 
 // ─── Row shapes (the columns this suite reads) ──────────────────────────────
@@ -648,7 +649,11 @@ const marketVolumeInput = z
   .object({ marketId: marketIdSchema, windowHours: z.number().int().min(1).max(720).optional() })
   .strict();
 
-function parseInput<S extends z.ZodType>(schema: S, raw: unknown, tool: string): z.output<S> {
+export function parseInput<S extends z.ZodType>(
+  schema: S,
+  raw: unknown,
+  tool: string,
+): z.output<S> {
   const parsed = schema.safeParse(raw ?? {});
   if (!parsed.success) {
     const detail = parsed.error.issues
@@ -722,12 +727,14 @@ function resolveByScore<T>(
   return { kind: "ambiguous", candidates: winners.slice(0, 5) };
 }
 
-interface Catalog {
+export interface Catalog {
   leagues: LeagueRow[];
   teams: TeamRow[];
 }
 
-async function loadCatalog(dbx: SportsToolsDb): Promise<Catalog> {
+export async function loadCatalog(
+  dbx: Pick<SportsToolsDb, "listLeagues" | "listTeams">,
+): Promise<Catalog> {
   const [leagueRows, teamRows] = await Promise.all([dbx.listLeagues(), dbx.listTeams()]);
   return { leagues: leagueRows, teams: teamRows };
 }
@@ -786,7 +793,7 @@ type TeamLookupFailure =
       didYouMean: { name: string; key: string; league: string | null }[];
     };
 
-function resolveTeamOrFail(
+export function resolveTeamOrFail(
   catalog: Catalog,
   query: string,
   leagueSlug: string | undefined,
@@ -2546,6 +2553,9 @@ export interface AnalyzeDeps {
   roster?: (teamCode: string) => Promise<string[] | null>;
   /** Told of every dropped player and unreadable roster. Default: the log. */
   onValidationWarning?: (w: SnapshotWarning) => void;
+  /** Task 115 — a season's stored rows (lib/season), for the brief's
+   *  "Season context". Context only, never an estimator input. */
+  season?: (season: number) => Promise<SeasonRows>;
 }
 
 export async function analyzeMarket(
@@ -2785,6 +2795,24 @@ async function analyzeMarketInner(
   // history and the recorded line. Read beside the weather; a failed read
   // is "not read", never a failed analysis. None of it reaches the estimator.
   const isNfl = leagueSlug === "nfl";
+  // Task 115 — what this season's stored games say about both teams. A
+  // failed read is "not read" (null text), never a failed analysis.
+  const seasonRead: Promise<string | null> | null =
+    isNfl && deps.season
+      ? deps
+          .season(seasonYearOf(event.startsAt))
+          .then((rows) =>
+            matchupSeasonText(
+              seasonYearOf(event.startsAt),
+              rows,
+              now.getTime(),
+              event.startsAt.getTime(),
+              { name: clean(teamRow.name), key: teamRow.key },
+              { name: clean(oppRow.name), key: oppRow.key },
+            ),
+          )
+          .catch(() => null)
+      : null;
   const depthOf = (t: TeamRow): Promise<string[] | null> => {
     const code = teamCodeOfKey(t.key);
     return isNfl && deps.depthChart && code !== null
@@ -2862,6 +2890,7 @@ async function analyzeMarketInner(
   const brief = matchupBrief({
     quarterbackReads: view.quarterbackReads,
     history: view.history,
+    ...(seasonRead ? { season: { text: await seasonRead } } : {}),
     lineHistory: view.line,
     facts: factsOf(snapshot),
     weather: weather ? { text: weather.text, status: weather.status } : null,

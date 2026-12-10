@@ -32,6 +32,8 @@ import { readProductionVenues } from "./sports/venue-fetchers.ts";
 import { readProductionWeather } from "./weather/game-weather.ts";
 import { readProductionDepthChart } from "./sports/espn-depth.ts";
 import { readProductionRoster } from "./sports/espn-roster.ts";
+import { productionSeasonRows, productionSeasonToolDeps } from "./season/production.ts";
+import { seasonAnalysisTool } from "./season/season-tool.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -58,6 +60,7 @@ const RUNNERS: Partial<Record<string, Run>> = {
       weather: readProductionWeather,
       depthChart: readProductionDepthChart,
       roster: readProductionRoster,
+      season: productionSeasonRows,
     }),
   mantua_probability_gaps: (i) =>
     scanProbabilityGaps(dbx, i, new Date(), analystSink("mantua_probability_gaps")),
@@ -76,7 +79,10 @@ const RUNNERS: Partial<Record<string, Run>> = {
       weather: readProductionWeather,
       depthChart: readProductionDepthChart,
       roster: readProductionRoster,
+      season: productionSeasonRows,
     }),
+  // Task 115 — this season's stored games; no forecast is made, so no sink.
+  mantua_season_analysis: (i) => seasonAnalysisTool(productionSeasonToolDeps(), i, new Date()),
 };
 
 function analystSink(toolName: string) {

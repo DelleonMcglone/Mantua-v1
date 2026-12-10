@@ -139,6 +139,7 @@ export function MatchupBriefCard({
           {brief.keyFactors.marketReaction
             ? factor("Line since the injury reports", brief.keyFactors.marketReaction)
             : null}
+          {brief.keyFactors.season ? factor("Season context", brief.keyFactors.season) : null}
         </ul>
       </details>
 
