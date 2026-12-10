@@ -259,8 +259,14 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   kalshi: "var(--amber)",
 };
 
-export interface ChartLine {
-  platform: Platform;
+/** What `chartGeometry` needs of a series: a key, a label and its observed points.
+ *  Generic over the key so the research charts (Task 116) draw from the same geometry. */
+export type ChartSeries<P extends string = Platform> =
+  | { platform: P; label: string; status: "ok"; points: SeriesPoint[] }
+  | { platform: P; status: "no_market" | "unavailable" };
+
+export interface ChartLine<P extends string = Platform> {
+  platform: P;
   label: string;
   /** SVG polyline points. */
   path: string;
@@ -271,8 +277,8 @@ export interface ChartLine {
   prices: number[];
 }
 
-export interface ChartGeometry {
-  lines: ChartLine[];
+export interface ChartGeometry<P extends string = Platform> {
+  lines: ChartLine<P>[];
   t0: number;
   t1: number;
   /** The y-axis range, 0..1, padded around the data. */
@@ -288,13 +294,13 @@ const MIN_RANGE = 0.04;
  * platforms differ by a cent or two; its range is labelled on the chart.
  * Null when no platform returned a point.
  */
-export function chartGeometry(
-  series: readonly PlatformSeries[],
+export function chartGeometry<P extends string = Platform>(
+  series: readonly ChartSeries<P>[],
   width: number,
   height: number,
-): ChartGeometry | null {
+): ChartGeometry<P> | null {
   const ok = series.filter(
-    (s): s is Extract<PlatformSeries, { status: "ok" }> => s.status === "ok" && s.points.length > 0,
+    (s): s is Extract<ChartSeries<P>, { status: "ok" }> => s.status === "ok" && s.points.length > 0,
   );
   if (ok.length === 0) return null;
   const allMs = ok.flatMap((s) => s.points.map((p) => Date.parse(p.t)));
@@ -309,7 +315,7 @@ export function chartGeometry(
   const span = Math.max(1, t1 - t0);
   const x = (ms: number): number => ((ms - t0) / span) * width;
   const y = (price: number): number => height - ((price - lo) / (hi - lo)) * height;
-  const lines = ok.map((s): ChartLine => {
+  const lines = ok.map((s): ChartLine<P> => {
     const ms = s.points.map((p) => Date.parse(p.t));
     const prices = s.points.map((p) => p.price);
     const first = s.points[0];
@@ -332,10 +338,10 @@ export function chartGeometry(
 }
 
 /** Each platform's latest price at or before `ms` (null before its first point). */
-export function valuesAt(
-  g: ChartGeometry,
+export function valuesAt<P extends string = Platform>(
+  g: ChartGeometry<P>,
   ms: number,
-): { platform: Platform; label: string; price: number | null }[] {
+): { platform: P; label: string; price: number | null }[] {
   return g.lines.map((l) => {
     let price: number | null = null;
     for (let i = 0; i < l.ms.length; i++) {

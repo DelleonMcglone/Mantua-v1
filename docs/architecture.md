@@ -3886,6 +3886,105 @@ it is "too few to judge"; an interval holding the no-difference value is
 - `season-prompt.ts`: the one rule both chat prompts carry (sample sizes,
   no picks, no clinch claims).
 
+## Research visualizations (task 116)
+
+Both chats draw charts from the tool results they already receive. One
+module, `client/src/features/visualizations/`, turns a result into a
+visualization and draws it; no endpoint was added and the model writes no
+chart data. Specification: `docs/specs/generative-research-ui.md` (P0).
+
+```
+tool_result (SSE) → adapter (guards.ts) → Visualization[] → registry
+(select, pair, dedupe, cap) → StepVisualizations → component
+```
+
+### Decisions
+
+- **Deterministic selection.** `visualization-registry.ts` maps a tool
+  name to its adapters. The model never names a chart and never supplies a
+  value: a visualization is built only from a validated tool result.
+- **Validation without a schema library.** The client has none, so
+  `guards.ts` is the validation layer: basis points must be 0–10 000,
+  fractions 0–1, timestamps must parse. A value that fails is left out,
+  never coerced; a result that fails draws nothing and the pills, cards and
+  prose are unchanged. An adapter that throws is caught by the registry.
+- **No chart dependency.** SVG and CSS in the theme tokens. The history
+  chart reuses the comparison page's `chartGeometry` (made generic over
+  the series key), which already draws a lone point as a dot and adds no
+  anchor. Recharts was not needed: nothing is interactive beyond range
+  buttons.
+- **What each number is.** A sportsbook line and a venue quote are
+  "reference"; a Mantua pool price is "executable on Mantua" only while
+  the pool is open and the game has not started, and a price history is
+  "recorded"; a model is "model, not a price". Mantua's model is drawn only while the slot
+  serves a model: `production.source` on an analysis, and the additive
+  `mantuaSource` on gap rows and slate rows (with `phase` on gap rows).
+- **Like with like.** Only pregame analyses and pregame model gap rows
+  are drawn; a finished game is not priced across platforms; an in-play
+  row never shows the pregame line; quotes in different states are listed
+  but share no axis; a venue-to-venue gap is its own chart; a missing
+  price is "unavailable", never zero.
+- **Pairing.** Two `get_team_stats` reads become a comparison only when
+  exactly two teams were read in the turn: arrival order is not a matchup.
+- **Observed points only.** A series sent as its first and last
+  observation is drawn as those two points joined by a dashed line, says
+  how many observations exist, and offers no time range. Ranges (6H, 24H,
+  7D) appear only when every observation is drawn and the data reaches
+  back past them, counted from the latest observation.
+- **Stable while streaming.** Charts are keyed by an id built from their
+  games or teams and placed beside the step that produced them; `steps`
+  keeps its identity while text deltas arrive, so the memoised charts
+  neither redraw nor move, and an adapter sees only the reads up to its
+  own. The first read of a dataset keeps its chart; a turn shows at most
+  six.
+
+### Tool → visualization
+
+| Tool                                                   | Visualization                                                                             |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `mantua_analyze_market`                                | `matchup_probability`, `team_comparison` (records), `probability_history` (recorded line) |
+| `get_team_stats` for exactly two teams of one season   | `team_comparison`                                                                         |
+| `get_head_to_head`                                     | `team_comparison` (meetings won)                                                          |
+| `mantua_season_analysis` with an opponent              | `team_comparison` (season against the market)                                             |
+| `mantua_probability_gaps`, `mantua_slate_intelligence` | `divergence` (the same games read by both draw once)                                      |
+| `mantua_prediction_market_prices`                      | `venue_comparison`, `divergence` (Polymarket − Kalshi)                                    |
+| `mantua_compare_platforms`                             | `venue_comparison`, `probability_history` (first and last per platform)                   |
+| `get_market_history`                                   | `probability_history` (every capture)                                                     |
+
+### Limits (specification §13)
+
+- Follow-up questions send the prior turns' text, as before; chart data is
+  not part of the history the model receives, and does not need to be: the
+  model already saw the tool result the chart was drawn from in that turn.
+- Per-platform history points are not in a tool result; the chart links
+  the comparison page for them.
+- Yards, third-down and red-zone figures are in no payload and are not drawn.
+- P1 and P2 of the specification are not started.
+
+## Agent card validation (task 117)
+
+The Agent chat's cards read their tool result directly, so a result that
+said "ok" but lacked a part a card dereferences crashed the whole panel.
+Two layers in `client/src/features/agent/` now contain a bad result to its
+own card:
+
+- **Check, then draw.** `cardVerdict` (`card-check.ts`) runs the tool's
+  spec (`card-shapes.ts`, `card-shapes-research.ts`) through
+  `shape-check.ts` before `renderResult` reads anything. A spec lists only
+  what would throw (containers that are mapped or indexed, values a method
+  is called on), so a card that works is never hidden. A result that is
+  not "ok" draws nothing; one that claims to be fine but is incomplete
+  draws "This result could not be displayed."
+- **Boundary.** `CardBoundary` wraps each card and turns an unforeseen
+  render error into the same line, logged with the tool's name.
+- **Pending is not filled.** A trade whose receipt timed out
+  (`status: "pending"`) draws "Submitted, not confirmed yet", never the
+  green receipt.
+
+The specs are hand-written, like `guards.ts` (task 116): the client has no
+schema library. A spec must be kept in step with its card; the boundary is
+what makes the guarantee hold when one is not.
+
 ## Decision log
 
 See `docs/decisions/v2-open-decisions.md` for the per-decision reasoning and `docs/tasks/v2-roadmap.md` for the locked task list.

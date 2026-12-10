@@ -14,6 +14,8 @@ const row = (game: string, gapPoints: number, liquidityUsdc: number | null): Gap
   liquidityUsdc,
   drivers: [],
   reference: "pool",
+  phase: "pregame",
+  mantuaSource: "model",
 });
 
 void describe("rankGaps", () => {
@@ -78,6 +80,34 @@ void describe("gapRowFromAnalysis", () => {
     assert.equal(r.marketProbabilityBps, 6100);
     assert.equal(r.gapPoints, -9);
     assert.equal(r.marketId, "");
+  });
+  void it("Task 116 — says the game's phase and whether Mantua's number is a model or the consensus", () => {
+    const base = {
+      team: "Cleveland Browns",
+      market: null,
+      bookLine: { impliedProbabilityBps: 6100 },
+      analysis: { probabilityBps: 6100, confidence: "medium", evidence: [] },
+    };
+    const consensus = gapRowFromAnalysis(event, {
+      ...base,
+      production: { source: "market consensus", model: null },
+      brief: { status: "pregame" },
+    });
+    assert.ok(consensus);
+    assert.equal(consensus.mantuaSource, "market consensus");
+    assert.equal(consensus.phase, "pregame");
+    const model = gapRowFromAnalysis(event, {
+      ...base,
+      production: { source: "model", model: "v_adjustments" },
+      brief: { status: "live" },
+    });
+    assert.ok(model);
+    assert.equal(model.mantuaSource, "model");
+    assert.equal(model.phase, "live");
+    const older = gapRowFromAnalysis(event, base);
+    assert.ok(older);
+    assert.equal(older.mantuaSource, null);
+    assert.equal(older.phase, null);
   });
   void it("skips a game with neither a pool price nor a book line", () => {
     assert.equal(

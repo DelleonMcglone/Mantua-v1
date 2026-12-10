@@ -87,6 +87,21 @@ describe("slateAnalysisFrom", () => {
     assert.equal(a.recordsKnown, false);
     assert.equal(slateAnalysisFrom({ status: "unavailable" }), null);
   });
+
+  it("Task 116 — carries whether Mantua's number is a model or the market consensus", () => {
+    const of = (production: unknown) =>
+      slateAnalysisFrom({
+        status: "ok",
+        side: "home",
+        analysis: { probabilityBps: 6000, confidence: "high", evidence: [], riskFactors: [] },
+        bookLine: { impliedProbabilityBps: 6000 },
+        market: null,
+        ...(production === undefined ? {} : { production }),
+      });
+    assert.equal(of({ source: "market consensus" })?.mantuaSource, "market consensus");
+    assert.equal(of({ source: "model" })?.mantuaSource, "model");
+    assert.equal(of(undefined)?.mantuaSource, undefined);
+  });
 });
 
 describe("buildSlateIntelligence", () => {

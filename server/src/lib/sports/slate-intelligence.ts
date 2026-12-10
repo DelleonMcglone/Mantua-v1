@@ -37,6 +37,9 @@ export interface SlateAnalysis {
   /** Beta iteration 5 — Mantua's probability is the score model's, so the
    *  gap to the reference is the edge. Absent on older shapes. */
   scored?: boolean;
+  /** Task 116 — what `mantuaHomeBps` is: a model's, or the market consensus
+   *  the slot serves. Absent on older shapes. */
+  mantuaSource?: "model" | "market consensus";
   mantuaHomeBps: number;
   bookHomeBps: number | null;
   poolHomeBps: number | null;
@@ -90,6 +93,8 @@ export interface SlateRow {
   confidence: "low" | "medium" | "high" | null;
   dataQuality: DataQuality;
   mantuaMarketOpen: boolean;
+  /** Task 116 — what `mantuaBps` is; absent when the analysis did not say. */
+  mantuaSource?: "model" | "market consensus";
   /** Task 111 / 112 — present only when the scan was asked to include the venue. */
   polymarket?: SlateVenueQuote | null;
   kalshi?: SlateVenueQuote | null;
@@ -230,8 +235,10 @@ export function slateAnalysisFrom(a: Record<string, unknown> | null): SlateAnaly
       }
     | undefined;
   const injuries = [...(snapshot?.home.injuries ?? []), ...(snapshot?.away.injuries ?? [])];
+  const servedBy = (a["production"] as { source?: unknown } | undefined)?.source;
   return {
     scored: (a["score"] as { status?: string } | undefined)?.status === "ok",
+    ...(servedBy === "model" || servedBy === "market consensus" ? { mantuaSource: servedBy } : {}),
     mantuaHomeBps: flip(analysis.probabilityBps) as number,
     bookHomeBps: flip(book?.impliedProbabilityBps ?? null),
     poolHomeBps: flip(market?.impliedProbabilityBps ?? null),
@@ -365,6 +372,7 @@ function rowFor(input: SlateGameInput, nowMs: number): SlateRow {
     priority,
     assessment: priority ? assessmentFor(gapPoints, priority) : null,
     dataQuality,
+    ...(a.mantuaSource ? { mantuaSource: a.mantuaSource } : {}),
     ...(input.polymarket === undefined
       ? {}
       : { polymarket: venueColumn(input.polymarket, favoriteSide, mantuaBps, phase) }),

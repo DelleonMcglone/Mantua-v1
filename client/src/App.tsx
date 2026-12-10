@@ -878,10 +878,15 @@ function fullPage(
 }
 
 /** Full-page wrapper for the panels that used to live in the right column —
- *  a centered card; each panel keeps its own header and X-close home. */
+ *  a centered card; each panel keeps its own header and X-close home. As
+ *  wide as the home page (owner, 2026-12-10): every panel spans the same
+ *  columns as the home card row, from the agent card to the combo card. */
 function PanelPage({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-3 py-3 md:px-6 md:py-6">
+    <div
+      data-testid="panel-page"
+      className="mx-auto flex h-full w-full max-w-6xl flex-col px-3 py-3 md:px-6 md:py-6"
+    >
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ padding: 0 }}>
         {children}
       </Card>
