@@ -80,7 +80,9 @@ test("a consensus-served analysis draws no model, and a live one draws no chart"
   const probability = page.getByTestId("viz-matchup_probability");
   await expect(probability).toHaveCount(1);
   await expect(probability.locator('[data-source="mantua_model"]')).toHaveCount(0);
-  await expect(probability).toContainText("no separate model number");
+  await expect(probability.getByTestId("viz-model-status")).toContainText(
+    "No Mantua model is served for this game: the number is the market consensus",
+  );
   // Both analyses keep their cards; only the pregame one has charts.
   await expect(page.getByTestId("matchup-brief-card")).toHaveCount(2);
 });

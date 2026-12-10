@@ -9,6 +9,16 @@ void describe("source pills", () => {
       category: "injuries",
     });
   });
+  void it("labels the season analysis and the forecast record (Tasks 115, 119)", () => {
+    assert.deepEqual(pillFor("mantua_season_analysis"), {
+      provider: "Mantua",
+      category: "season analysis",
+    });
+    assert.deepEqual(pillFor("mantua_forecast_calibration"), {
+      provider: "Mantua",
+      category: "forecast record",
+    });
+  });
   void it("has no pill for the removed paid-marketplace tools", () => {
     assert.equal(isSourceTool("call_paid_service"), false);
     assert.equal(pillFor("search_paid_services"), null);

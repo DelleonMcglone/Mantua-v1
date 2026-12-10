@@ -1,3 +1,4 @@
+import { CalibrationChart } from "./CalibrationChart.tsx";
 import { EvCalculator } from "./EvCalculator.tsx";
 import { LiveScoreboard } from "./LiveScoreboard.tsx";
 import { MarketDivergence } from "./MarketDivergence.tsx";
@@ -31,6 +32,8 @@ export function VisualizationRenderer({ viz }: { viz: Visualization }) {
       return <EvCalculator viz={viz} />;
     case "portfolio_exposure":
       return <PortfolioExposureChart viz={viz} />;
+    case "calibration":
+      return <CalibrationChart viz={viz} />;
   }
 }
 

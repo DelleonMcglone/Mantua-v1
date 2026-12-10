@@ -81,3 +81,46 @@ export interface PortfolioExposure extends Base {
   largestEvent: { share: number; positions: number } | null;
   unpriced: number;
 }
+
+/** How the tool says the two Brier scores stand against chance. */
+export const BRIER_LABELS = [
+  "too few to judge",
+  "within the noise",
+  "agent better",
+  "agent worse",
+] as const;
+export type BrierLabel = (typeof BRIER_LABELS)[number];
+
+/** One 10-point band of predicted probability. */
+export interface CalibrationBin {
+  fromBps: number;
+  toBps: number;
+  count: number;
+  /** Null for an empty band. */
+  meanPredictedBps: number | null;
+  hitRateBps: number | null;
+  /** The band has at least the minimum number of games to be read. */
+  enough: boolean;
+}
+
+export interface Calibration extends Base {
+  kind: "calibration";
+  /** The version the record is for; null for every version together. */
+  modelVersion: string | null;
+  period: { from: string; to: string } | null;
+  /** Settled games, one forecast each. */
+  games: number;
+  minPerBand: number;
+  /** Fewest matched games before the two Brier scores are compared in words. */
+  minToCompare: number;
+  bins: CalibrationBin[];
+  /** Both on the same `n` games; null when none has a reference price. */
+  scores: {
+    n: number;
+    mantuaBrier: number;
+    referenceBrier: number;
+    /** The tool's own reading of the difference against chance; null when it gave none. */
+    label: BrierLabel | null;
+  } | null;
+  versions: { version: string; games: number }[];
+}

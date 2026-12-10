@@ -34,6 +34,7 @@ import { readProductionDepthChart } from "./sports/espn-depth.ts";
 import { readProductionRoster } from "./sports/espn-roster.ts";
 import { productionSeasonRows, productionSeasonToolDeps } from "./season/production.ts";
 import { seasonAnalysisTool } from "./season/season-tool.ts";
+import { productionForecastCalibration } from "./forecast/calibration-tool-production.ts";
 
 const dbx = makeSportsToolsDb(db);
 
@@ -83,6 +84,8 @@ const RUNNERS: Partial<Record<string, Run>> = {
     }),
   // Task 115 — this season's stored games; no forecast is made, so no sink.
   mantua_season_analysis: (i) => seasonAnalysisTool(productionSeasonToolDeps(), i, new Date()),
+  // Task 119 — the scored record the public calibration feed already publishes.
+  mantua_forecast_calibration: (i) => productionForecastCalibration(i),
 };
 
 function analystSink(toolName: string) {

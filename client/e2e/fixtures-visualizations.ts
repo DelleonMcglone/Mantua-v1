@@ -69,7 +69,12 @@ export const ANALYSIS = {
   team: "Philadelphia Eagles",
   opponent: "Dallas Cowboys",
   game: { providerEventId: "401", homeTeam: "Philadelphia Eagles", awayTeam: "Dallas Cowboys" },
-  production: { source: "model", model: "v_adjustments", version: "1" },
+  production: {
+    source: "model",
+    model: "v_adjustments",
+    version: "1",
+    statement: "Mantua's model (v_adjustments) for NFL win probability.",
+  },
   probabilities: { marketHomeBps: 6400 },
   market: { marketId: "0xabc", impliedProbabilityBps: 6200, state: "OPEN", priceAgeSeconds: 30 },
   analysis: { probabilityBps: 6800 },
@@ -172,7 +177,8 @@ export const HISTORY = {
 };
 
 type Frame = Record<string, unknown>;
-const read = (id: string, tool: string, data: unknown): Frame[] => [
+/** One successful tool read: its start and its result. */
+export const read = (id: string, tool: string, data: unknown): Frame[] => [
   { type: "tool_start", id, tool, args: {} },
   { type: "tool_result", id, tool, ok: true, data },
 ];
@@ -351,3 +357,5 @@ export const PORTFOLIO_FRAMES: Frame[] = [
   { type: "text", delta: "Most of the real money is on the Eagles." },
   { type: "done" },
 ];
+
+// ── Task 119 — P1, part 2 ────────────────────────────────────────────────
