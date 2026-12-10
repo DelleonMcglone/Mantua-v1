@@ -22,7 +22,17 @@ export interface GapRow {
   /** What the estimate is compared with: Mantua's pool price, or — while
    *  no market is open for the game — the sportsbook line. */
   reference: "pool" | "book";
+  /** Task 116 — the game's state when it was analysed; null when the analysis did not say. */
+  phase: "pregame" | "live" | "final" | "postponed" | null;
+  /** Task 116 — what Mantua's number is: a model's, or the market consensus the
+   *  slot serves (the gap to the book is then zero by construction). */
+  mantuaSource: "model" | "market consensus" | null;
 }
+
+const PHASES = ["pregame", "live", "final", "postponed"] as const;
+const SOURCES = ["model", "market consensus"] as const;
+const oneOf = <T extends string>(allowed: readonly T[], v: unknown): T | null =>
+  allowed.find((x) => x === v) ?? null;
 
 /** Largest absolute gap first; ties by liquidity (deeper first). */
 export function rankGaps(rows: readonly GapRow[], limit: number): GapRow[] {
@@ -62,6 +72,8 @@ export function gapRowFromAnalysis(event: EventRow, a: Record<string, unknown>):
     liquidityUsdc: market?.liquidityUsdc ?? null,
     drivers: analysis.evidence.slice(0, 4).map((e) => `${e.factor}: ${e.detail}`),
     reference,
+    phase: oneOf(PHASES, (a["brief"] as { status?: unknown } | undefined)?.status),
+    mantuaSource: oneOf(SOURCES, (a["production"] as { source?: unknown } | undefined)?.source),
   };
 }
 

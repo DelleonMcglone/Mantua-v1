@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanelHeader } from "@/components/shell/PanelHeader.tsx";
 import { PanelSubHeader } from "@/components/shell/PanelSubHeader.tsx";
 import { SourcePill } from "@/features/agent/SourcePill.tsx";
@@ -18,6 +18,8 @@ import {
   type AnalyzeHistoryTurn,
 } from "./analyze-stream.ts";
 import { PredictionNote } from "@/features/markets/PredictionNote.tsx";
+import { StepVisualizations } from "@/features/visualizations/VisualizationRenderer.tsx";
+import { visualizationsForSteps } from "@/features/visualizations/visualization-registry.ts";
 
 /** Empty-state cards: NFL questions that route through the free-form
  *  analyst stream, which reads the live canonical slate. */
@@ -282,6 +284,14 @@ function EmptyState({ onSend }: { onSend: (text: string) => void }) {
 
 function TurnView({ turn }: { turn: Turn }) {
   if (turn.role === "user") return <UserBubble text={turn.text} />;
+  return <ChatTurnView turn={turn} />;
+}
+
+function ChatTurnView({ turn }: { turn: ChatTurn }) {
+  // Task 116 — charts come from the tool results this turn already holds.
+  // `steps` keeps its identity while text streams, so a chart never redraws
+  // or moves under the reader.
+  const visuals = useMemo(() => visualizationsForSteps(turn.steps), [turn.steps]);
   const thinking = turn.streaming && turn.text === "";
   return (
     <div className="self-stretch flex flex-col gap-2.5">
@@ -294,7 +304,12 @@ function TurnView({ turn }: { turn: Turn }) {
       {turn.parts.map((part, i) => {
         if (part.kind === "step") {
           const step = turn.steps.find((st) => st.id === part.id);
-          return step ? <SourcePill key={part.id} tool={step.tool} status={step.status} /> : null;
+          return step ? (
+            <div key={part.id} className="flex min-w-0 flex-col gap-2.5">
+              <SourcePill tool={step.tool} status={step.status} />
+              <StepVisualizations items={visuals.get(step.id)} />
+            </div>
+          ) : null;
         }
         const last = i === turn.parts.length - 1;
         return (

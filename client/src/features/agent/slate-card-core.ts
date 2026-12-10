@@ -62,6 +62,9 @@ export interface SlateRow {
   confidence: "low" | "medium" | "high" | null;
   dataQuality: "complete" | "partial" | "unverified";
   mantuaMarketOpen: boolean;
+  /** Task 116 — what `mantuaBps` is: a model's, or the market consensus the
+   *  slot serves. Absent on stored cards. */
+  mantuaSource?: "model" | "market consensus";
   /** Present only when the scan included the venue (null: no match). */
   polymarket?: SlateVenueQuote | null;
   kalshi?: SlateVenueQuote | null;

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -22,6 +23,8 @@ import { useAgentPortfolio } from "./use-agent-portfolio.ts";
 import { AgentWalletStrip, shortAddr } from "./agent-gate.tsx";
 import { DetailRows, Spinner, TxRow } from "./agent-primitives.tsx";
 import { SourcePill } from "./SourcePill.tsx";
+import { StepVisualizations } from "@/features/visualizations/VisualizationRenderer.tsx";
+import { visualizationsForSteps } from "@/features/visualizations/visualization-registry.ts";
 import { isSourceTool } from "./source-pills.ts";
 import { appendStep, appendText, type MessagePart } from "./message-parts.ts";
 import { SummaryCard, type SummaryRow } from "./SummaryCard.tsx";
@@ -404,6 +407,9 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken }: Prop
 
 function AssistantBubble({ msg, onRetry }: { msg: AssistantMsg; onRetry?: () => void }) {
   const showThinking = msg.streaming && msg.text === "" && msg.steps.length === 0;
+  // Task 116 — the same read-only charts the analyst shows, from this
+  // turn's tool results. `steps` keeps its identity while text streams.
+  const visuals = useMemo(() => visualizationsForSteps(msg.steps), [msg.steps]);
   return (
     <div className="flex flex-col gap-2.5 self-stretch">
       {showThinking && (
@@ -416,7 +422,15 @@ function AssistantBubble({ msg, onRetry }: { msg: AssistantMsg; onRetry?: () => 
       {msg.parts.map((part, i) => {
         if (part.kind === "step") {
           const step = msg.steps.find((s) => s.id === part.id);
-          return step ? <StepCard key={part.id} step={step} /> : null;
+          if (!step) return null;
+          const charts = visuals.get(step.id);
+          if (!charts) return <StepCard key={part.id} step={step} />;
+          return (
+            <div key={part.id} className="flex min-w-0 flex-col gap-2.5">
+              <StepVisualizations items={charts} />
+              <StepCard step={step} />
+            </div>
+          );
         }
         const last = i === msg.parts.length - 1;
         return (
