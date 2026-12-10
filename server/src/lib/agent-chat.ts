@@ -24,6 +24,7 @@ import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
 import { researchFurther } from "./sports/research-further.ts";
 import { productionSeasonRows, productionSeasonToolDeps } from "./season/production.ts";
 import { seasonAnalysisTool } from "./season/season-tool.ts";
+import { productionForecastCalibration } from "./forecast/calibration-tool-production.ts";
 import { readProductionVenues } from "./sports/venue-fetchers.ts";
 import { readProductionWeather } from "./weather/game-weather.ts";
 import { readProductionDepthChart } from "./sports/espn-depth.ts";
@@ -979,6 +980,21 @@ const RAW_TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: "mantua_forecast_calibration",
+    description:
+      "Task 119 — the record of Mantua's estimator: one forecast a game (the last before kickoff), scored after the game. Returns the period and the sample in games, ten 10-point bands of the home team's predicted probability against how often it won (a band with enough: false has too few games to read), the Brier score of Mantua and of the reference price on the SAME scores.n games (lower is better) with the 95% interval of their difference and scores.label, and the games per model version. Use for 'how accurate is Mantua', 'is the model calibrated', 'how does it compare with the market'. Say the sample size with every figure. Only scores.label may name a direction: 'too few to judge' and 'within the noise' mean neither score is better; never call it proof the model beats the market. Versions are hashes, not the version number an analysis shows. Shadow models, and a model served from the live store, are not in this record. insufficient_data means nothing has settled and unknown_version that no game is recorded under that version: say so. Read-only.",
+    input_schema: {
+      type: "object",
+      properties: {
+        league: { type: "string", enum: ["nfl"], description: "Defaults to nfl." },
+        modelVersion: {
+          type: "string",
+          description: "Optional: only this version's games (a hash from modelVersions).",
+        },
+      },
+    },
+  },
+  {
     name: "mantua_probability_gaps",
     description:
       "Prompt 6 — scan every priced market in the window and rank the biggest gaps between Mantua's evidence-weighted estimate and the market's implied probability. Returns, per market: game, outcome, market and Mantua probabilities, the gap in points, confidence, liquidity and the key drivers. Read-only; it places nothing.",
@@ -1842,6 +1858,8 @@ async function executeTool(
       });
     case "mantua_season_analysis":
       return await seasonAnalysisTool(productionSeasonToolDeps(), input, new Date());
+    case "mantua_forecast_calibration":
+      return await productionForecastCalibration(input);
     case "mantua_probability_gaps":
       return await scanProbabilityGaps(
         sportsToolsDb,

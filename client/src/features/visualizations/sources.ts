@@ -4,12 +4,19 @@
  * quotes share an axis, given its own shape: color is never the only cue.
  */
 
-export type SourceKind = "sportsbook" | "mantua_model" | "mantua_market" | "polymarket" | "kalshi";
+export type SourceKind =
+  | "sportsbook"
+  | "mantua_model"
+  | "mantua_blend"
+  | "mantua_market"
+  | "polymarket"
+  | "kalshi";
 
 /** One color per source, from the theme tokens; never the only distinction. */
 export const SOURCE_COLOR: Record<SourceKind, string> = {
   sportsbook: "var(--text-dim)",
   mantua_model: "var(--accent-2)",
+  mantua_blend: "var(--text-mute)",
   mantua_market: "var(--accent)",
   polymarket: "var(--agent)",
   kalshi: "var(--amber)",

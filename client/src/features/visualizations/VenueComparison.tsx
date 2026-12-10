@@ -11,6 +11,7 @@ import type {
 const GLYPH: Record<SourceKind, string> = {
   sportsbook: "◆",
   mantua_model: "✦",
+  mantua_blend: "✧",
   mantua_market: "●",
   polymarket: "▲",
   kalshi: "■",

@@ -3983,6 +3983,31 @@ additive server field (`scoreAsOf`).
   and does not count toward a turn's six. A card's id includes its
   content, so a changed later read is a new card.
 
+### Model comparison and the forecast record (task 119)
+
+| Tool result                   | Visualization                                               |
+| ----------------------------- | ----------------------------------------------------------- |
+| `mantua_analyze_market`       | `matchup_probability` rows now carry a role and a version   |
+| `mantua_forecast_calibration` | `calibration` (reliability chart, bins, matched Brier pair) |
+
+- **Rows have roles.** Sportsbook line: reference. Mantua pool price:
+  executable or not (`pool.ts`). The served model: "a model's estimate,
+  not a price", with its version and its distance from the line. The
+  calibrated blend: display only. The status block repeats the server's
+  `production.statement`; the client never says "production" itself,
+  because a served model may still be under evaluation. No ensemble and
+  no interval exist in a result, so neither is drawn.
+- **`mantua_forecast_calibration`** (`lib/forecast/calibration-tool.ts`,
+  `calibration-games.ts`, `calibration-pair.ts`) is read-only, NFL only,
+  in both chats. One forecast a game (the last before kickoff, home
+  side), shadow and checkpoint rows excluded. Both Brier scores are on
+  the same games, and the direction of their difference is named only
+  with the autonomy rule's minimum sample and a bootstrap interval that
+  excludes zero. The ledger read is held for a minute in process.
+- **Not in the record:** a model served from the live store (scored
+  there) and every shadow model. Versions in the record are hashes of the
+  prompt, tools and weights, not registry version numbers.
+
 ### Limits (specification §13)
 
 - Follow-up questions send the prior turns' text, as before; chart data is
@@ -3991,7 +4016,7 @@ additive server field (`scoreAsOf`).
 - Per-platform history points are not in a tool result; the chart links
   the comparison page for them.
 - Yards, third-down and red-zone figures are in no payload and are not drawn.
-- P1's multi-model comparison and calibration (task 119) and P2 are not started.
+- P2 is not started.
 
 ## Agent card validation (task 117)
 

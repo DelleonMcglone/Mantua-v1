@@ -5,7 +5,13 @@
  * model: each number names the source it came from.
  */
 import type { SourceKind } from "./sources.ts";
-import type { EvSimulator, LiveGame, PortfolioExposure } from "./visualization-types-p1.ts";
+import type { MatchupProbability } from "./probability-types.ts";
+import type {
+  Calibration,
+  EvSimulator,
+  LiveGame,
+  PortfolioExposure,
+} from "./visualization-types-p1.ts";
 
 export type { SourceKind };
 
@@ -21,23 +27,6 @@ export interface Base {
   /** When the data was read or recorded; null when the result did not say. */
   asOf: string | null;
   notes: string[];
-}
-
-export interface ProbabilityRow {
-  sourceKind: SourceKind;
-  label: string;
-  homeBps: number;
-  awayBps: number;
-  /** A price a Mantua trade can fill at now: an open Mantua pool, before
-   *  kickoff. A line, a venue quote and a closed pool's price are not. */
-  executable: boolean;
-}
-
-export interface MatchupProbability extends Base {
-  kind: "matchup_probability";
-  home: string;
-  away: string;
-  rows: ProbabilityRow[];
 }
 
 export interface ComparisonMetric {
@@ -142,9 +131,16 @@ export type Visualization =
   | ProbabilityHistory
   | LiveGame
   | EvSimulator
-  | PortfolioExposure;
+  | PortfolioExposure
+  | Calibration;
 
 export type VisualizationKind = Visualization["kind"];
 
 export type { Adapter, AdapterContext, StepLike } from "./adapter-types.ts";
-export type { EvSimulator, LiveGame, PortfolioExposure } from "./visualization-types-p1.ts";
+export type { MatchupProbability, ProbabilityRow, RowRole } from "./probability-types.ts";
+export type {
+  Calibration,
+  EvSimulator,
+  LiveGame,
+  PortfolioExposure,
+} from "./visualization-types-p1.ts";

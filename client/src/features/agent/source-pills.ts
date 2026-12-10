@@ -18,6 +18,9 @@ const MANTUA_SOURCES: Record<string, string> = {
   mantua_slate_intelligence: "slate intelligence",
   mantua_research_further: "research dossier",
   mantua_compare_markets: "summary",
+  // Tasks 115 and 119 — this season's games and Mantua's own forecast record.
+  mantua_season_analysis: "season analysis",
+  mantua_forecast_calibration: "forecast record",
   get_game: "schedule",
   get_live_game_state: "live game",
   get_team_stats: "team stats",

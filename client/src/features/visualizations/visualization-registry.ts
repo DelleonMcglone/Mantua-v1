@@ -9,6 +9,7 @@
  * throws is a result that draws nothing. The model chooses none of this.
  */
 import { analysisAdapter } from "./adapter-analysis.ts";
+import { calibrationAdapter } from "./adapter-calibration.ts";
 import { gapsAdapter, slateAdapter } from "./adapter-divergence.ts";
 import { evAdapter } from "./adapter-ev.ts";
 import { marketHistoryAdapter, platformHistoryAdapter } from "./adapter-history.ts";
@@ -40,6 +41,8 @@ export const ADAPTERS: Readonly<Record<string, readonly Adapter[]>> = {
   get_play_by_play: [playByPlayAdapter],
   mantua_get_portfolio: [portfolioAdapter],
   mantua_get_paper_portfolio: [paperPortfolioAdapter],
+  // Task 119 — P1, part 2.
+  mantua_forecast_calibration: [calibrationAdapter],
 };
 
 const TEAM_STATS = "get_team_stats";
