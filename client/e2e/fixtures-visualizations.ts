@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import type {
   MatchupBrief,
   PredictionMarketResult,
@@ -195,3 +196,22 @@ export const RESEARCH_FRAMES: Frame[] = [
 /** The same stream as an SSE body. */
 export const sseBody = (frames: readonly Frame[]): string =>
   frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("");
+
+/**
+ * Whether the first match of each locator comes before the next one's in
+ * the page. Read in one step from the document's own order: the chat
+ * smooth-scrolls while a reply streams, so positions measured one after
+ * another come from different moments (the CI failure of 2026-12-10).
+ */
+export async function inReadingOrder(...locators: Locator[]): Promise<boolean> {
+  const [first, ...rest] = await Promise.all(locators.map((l) => l.first().elementHandle()));
+  return first.evaluate(
+    (start, others) =>
+      [start, ...others].every(
+        (el, i, all) =>
+          i === all.length - 1 ||
+          (el.compareDocumentPosition(all[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      ),
+    rest,
+  );
+}

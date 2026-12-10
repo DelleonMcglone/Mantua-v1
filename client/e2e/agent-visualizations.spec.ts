@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { launchApp, mockApi, signIn } from "./harness.ts";
-import { ANALYSIS, RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
+import { ANALYSIS, inReadingOrder, RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
  * Task 116 — the Sports Agent draws the same read-only charts as the
@@ -50,9 +50,7 @@ test("the agent shows the charts and keeps its matchup card", async ({ page }) =
   await expect(probability.locator('[data-source="mantua_model"]')).toContainText("68.0%");
   await expect(page.getByTestId("viz-divergence").getByRole("img")).toHaveCount(5);
   // The chart sits with the card of the read it came from.
-  const chartY = (await probability.boundingBox())?.y ?? Number.NaN;
-  const cardY = (await card.boundingBox())?.y ?? Number.NaN;
-  expect(chartY).toBeLessThan(cardY);
+  expect(await inReadingOrder(probability, card)).toBe(true);
   // Data reads that draw nothing stay source pills; a failed read stays an error.
   await expect(page.getByTestId("source-pill").first()).toBeVisible();
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { launchApp, mockApi } from "./harness.ts";
-import { RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
+import { inReadingOrder, RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
  * Task 116 — the logged-out analyst draws charts from the tool results it
@@ -101,11 +101,11 @@ test("pills and prose are unchanged, and a bad read draws nothing", async ({ pag
   await expect(page.locator("[data-viz-id]")).toHaveCount(6);
   await expect(page.getByTestId("viz-source").first()).toContainText("Source: Mantua analysis");
   // A chart sits under the pill of its own read, above the next finding.
-  const y = async (loc: ReturnType<typeof page.getByTestId>) =>
-    (await loc.first().boundingBox())?.y ?? Number.NaN;
-  const pillY = await y(page.getByTestId("source-pill"));
-  const chartY = await y(page.getByTestId("viz-matchup_probability"));
-  const proseY = (await page.getByText("priced as the favourite").boundingBox())?.y ?? Number.NaN;
-  expect(pillY).toBeLessThan(chartY);
-  expect(chartY).toBeLessThan(proseY);
+  expect(
+    await inReadingOrder(
+      page.getByTestId("source-pill"),
+      page.getByTestId("viz-matchup_probability"),
+      page.getByText("priced as the favourite"),
+    ),
+  ).toBe(true);
 });
