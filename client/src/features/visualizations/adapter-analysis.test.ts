@@ -43,7 +43,7 @@ void describe("analysisAdapter", () => {
         team: "Dallas Cowboys",
         opponent: "Philadelphia Eagles",
         analysis: { probabilityBps: 3200 },
-        market: { impliedProbabilityBps: 3800, state: "OPEN" },
+        market: { impliedProbabilityBps: 3800, state: "OPEN", priceAgeSeconds: 30 },
       }),
       "matchup_probability",
     );
@@ -79,6 +79,13 @@ void describe("analysisAdapter", () => {
       "matchup_probability",
     );
     assert.equal(unstated?.rows.find((r) => r.sourceKind === "mantua_market")?.executable, false);
+    // Open, but captured twenty minutes ago: shown, not called executable.
+    const stale = ofKind(
+      run({ market: { impliedProbabilityBps: 6200, state: "OPEN", priceAgeSeconds: 1200 } }),
+      "matchup_probability",
+    )?.rows.find((r) => r.sourceKind === "mantua_market");
+    assert.equal(stale?.executable, false);
+    assert.match(stale.label, /captured 20 min ago/);
   });
 
   void it("pairs the two records and draws the recorded line as two observed points", () => {

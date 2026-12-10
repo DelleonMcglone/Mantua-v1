@@ -10,9 +10,12 @@
  */
 import { analysisAdapter } from "./adapter-analysis.ts";
 import { gapsAdapter, slateAdapter } from "./adapter-divergence.ts";
+import { evAdapter } from "./adapter-ev.ts";
 import { marketHistoryAdapter, platformHistoryAdapter } from "./adapter-history.ts";
 import { headToHeadAdapter, seasonAdapter, teamStatsLine } from "./adapter-teams.ts";
+import { liveStateAdapter, playByPlayAdapter } from "./adapter-live.ts";
 import { comparePlatformsAdapter } from "./adapter-platforms.ts";
+import { paperPortfolioAdapter, portfolioAdapter } from "./adapter-portfolio.ts";
 import { predictionMarketsAdapter } from "./adapter-venues.ts";
 import { recordComparison, type TeamLine } from "./team-metrics.ts";
 import type { Adapter, StepLike, Visualization } from "./visualization-types.ts";
@@ -20,11 +23,11 @@ import type { Adapter, StepLike, Visualization } from "./visualization-types.ts"
 /** Most visualizations one turn shows. */
 export const MAX_PER_TURN = 6;
 /** Most visualizations one tool result shows. */
-export const MAX_PER_STEP = 3;
+export const MAX_PER_STEP = 4;
 
 /** Tool name → the adapters that read its result, in display order. */
 export const ADAPTERS: Readonly<Record<string, readonly Adapter[]>> = {
-  mantua_analyze_market: [analysisAdapter],
+  mantua_analyze_market: [analysisAdapter, evAdapter],
   get_head_to_head: [headToHeadAdapter],
   mantua_season_analysis: [seasonAdapter],
   mantua_probability_gaps: [gapsAdapter],
@@ -32,6 +35,11 @@ export const ADAPTERS: Readonly<Record<string, readonly Adapter[]>> = {
   mantua_prediction_market_prices: [predictionMarketsAdapter],
   mantua_compare_platforms: [comparePlatformsAdapter, platformHistoryAdapter],
   get_market_history: [marketHistoryAdapter],
+  // Task 118 — P1.
+  get_live_game_state: [liveStateAdapter],
+  get_play_by_play: [playByPlayAdapter],
+  mantua_get_portfolio: [portfolioAdapter],
+  mantua_get_paper_portfolio: [paperPortfolioAdapter],
 };
 
 const TEAM_STATS = "get_team_stats";
@@ -94,10 +102,13 @@ export function visualizationsForSteps(
         : (ADAPTERS[step.tool] ?? []).flatMap((a) => safely(a, step, soFar));
     const kept: Visualization[] = [];
     for (const v of found) {
-      if (seen.has(v.id) || kept.length >= MAX_PER_STEP || total >= MAX_PER_TURN) continue;
+      // The calculator opens collapsed, so it does not take a chart's place in the turn.
+      const light = v.kind === "ev_simulator";
+      if (seen.has(v.id) || kept.length >= MAX_PER_STEP) continue;
+      if (!light && total >= MAX_PER_TURN) continue;
       seen.add(v.id);
       kept.push(v);
-      total += 1;
+      if (!light) total += 1;
     }
     if (kept.length > 0) out.set(step.id, kept);
   }

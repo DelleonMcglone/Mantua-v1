@@ -1,4 +1,7 @@
+import { EvCalculator } from "./EvCalculator.tsx";
+import { LiveScoreboard } from "./LiveScoreboard.tsx";
 import { MarketDivergence } from "./MarketDivergence.tsx";
+import { PortfolioExposureChart } from "./PortfolioExposureChart.tsx";
 import { ProbabilityBar } from "./ProbabilityBar.tsx";
 import { ProbabilityHistory } from "./ProbabilityHistory.tsx";
 import { TeamComparison } from "./TeamComparison.tsx";
@@ -22,6 +25,12 @@ export function VisualizationRenderer({ viz }: { viz: Visualization }) {
       return <VenueComparison viz={viz} />;
     case "probability_history":
       return <ProbabilityHistory viz={viz} />;
+    case "live_game":
+      return <LiveScoreboard viz={viz} />;
+    case "ev_simulator":
+      return <EvCalculator viz={viz} />;
+    case "portfolio_exposure":
+      return <PortfolioExposureChart viz={viz} />;
   }
 }
 

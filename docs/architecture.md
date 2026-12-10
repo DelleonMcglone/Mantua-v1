@@ -3951,6 +3951,38 @@ tool_result (SSE) → adapter (guards.ts) → Visualization[] → registry
 | `mantua_compare_platforms`                             | `venue_comparison`, `probability_history` (first and last per platform)                   |
 | `get_market_history`                                   | `probability_history` (every capture)                                                     |
 
+### P1, part 1 (task 118)
+
+Three more kinds through the same adapters, registry and renderer. One
+additive server field (`scoreAsOf`).
+
+| Tool                                                 | Visualization                                                                                      |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `get_live_game_state`                                | `live_game` (score, period, clock, possession, box score)                                          |
+| `get_play_by_play`                                   | `live_game` (points by quarter; the box score only when no live-state read of the game came first) |
+| `mantua_analyze_market`                              | also `ev_simulator` (collapsed)                                                                    |
+| `mantua_get_portfolio`, `mantua_get_paper_portfolio` | `portfolio_exposure` (real and simulated, one chart each)                                          |
+
+- **Live.** A scoreboard holds no probability, so nothing live sits
+  beside a pregame number. It carries two times, kept apart: the score's
+  (`scoreAsOf`, the event's last poll, added to both live reads) and the
+  box score's own. Quarters are drawn only from a play log that starts at
+  the first quarter.
+- **Expected value.** `ev-math.ts` is the arithmetic of a $1 binary
+  contract (cost n·c, gross expected profit n·(p − c), return (p − c)/c).
+  The price is seeded from an open pool, else from the sportsbook line as
+  a reference; the probability only when a model is served, never
+  defaulted. `pool.ts` decides "executable": an open pool whose price is
+  at most fifteen minutes old. A changed field is "your input". There is no order button.
+- **Portfolio.** The portfolio tools exist only in the signed-in Agent
+  chat, so these charts are authenticated-only by construction. Real and
+  simulated are never added; an unpriced position is out of the shares;
+  shares are arithmetic, not a risk estimate; no P&L history is drawn
+  because no result carries one.
+- A step may carry four visualizations; the calculator opens collapsed
+  and does not count toward a turn's six. A card's id includes its
+  content, so a changed later read is a new card.
+
 ### Limits (specification §13)
 
 - Follow-up questions send the prior turns' text, as before; chart data is
@@ -3959,7 +3991,7 @@ tool_result (SSE) → adapter (guards.ts) → Visualization[] → registry
 - Per-platform history points are not in a tool result; the chart links
   the comparison page for them.
 - Yards, third-down and red-zone figures are in no payload and are not drawn.
-- P1 and P2 of the specification are not started.
+- P1's multi-model comparison and calibration (task 119) and P2 are not started.
 
 ## Agent card validation (task 117)
 

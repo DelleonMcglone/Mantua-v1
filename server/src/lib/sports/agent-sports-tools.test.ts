@@ -485,6 +485,19 @@ void describe("get_live_game_state (S-012)", () => {
     for (const field of ["period", "clock", "possession"]) {
       assert.match(String(missing[field]), /not yet ingested — no plays ingested/);
     }
+    // Task 118 — no poll time stored: the score's time is null, never guessed.
+    assert.equal(res["scoreAsOf"], null);
+  });
+
+  void it("Task 118 — states when the score was last polled", async () => {
+    const f = fixtures();
+    const polled = new Date("2026-12-10T02:40:00.000Z");
+    const withPoll = makeFakeDb({
+      ...f,
+      events: f.events.map((e) => (e.id === "e-live" ? { ...e, lastPolledAt: polled } : e)),
+    });
+    const res = asR(await getLiveGameState(withPoll, { team: "Falcons" }));
+    assert.equal(res["scoreAsOf"], polled.toISOString());
   });
 
   void it("serves period/clock/possession from the latest ingested play (task 041)", async () => {
