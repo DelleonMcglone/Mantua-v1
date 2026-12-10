@@ -864,7 +864,7 @@ function fullPage(
       // first query seeds turn 1 from these props; later input arrives via
       // the `mantua:analyze-input` event (see InputBar above) and appends.
       return (
-        <PanelPage>
+        <PanelPage wide>
           <AnalyzePanel
             {...(route.question ? { initialQuestion: route.question } : {})}
             onBack={home}
@@ -878,10 +878,18 @@ function fullPage(
 }
 
 /** Full-page wrapper for the panels that used to live in the right column —
- *  a centered card; each panel keeps its own header and X-close home. */
-function PanelPage({ children }: { children: React.ReactNode }) {
+ *  a centered card; each panel keeps its own header and X-close home.
+ *  `wide` matches the home page's width (owner, 2026-12-10): the analysis
+ *  opened from "tap to analyze" spans the same columns as the home cards
+ *  it was opened from, from the agent card to the combo card. */
+function PanelPage({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-3 py-3 md:px-6 md:py-6">
+    <div
+      data-testid="panel-page"
+      className={`mx-auto flex h-full w-full flex-col px-3 py-3 md:px-6 md:py-6 ${
+        wide ? "max-w-6xl" : "max-w-3xl"
+      }`}
+    >
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ padding: 0 }}>
         {children}
       </Card>
