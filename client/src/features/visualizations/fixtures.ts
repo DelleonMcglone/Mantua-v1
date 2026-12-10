@@ -51,3 +51,46 @@ export function teamStats(name: string, record: Record<string, unknown>): Record
     recordSource: "official standings feed (team_records)",
   };
 }
+
+/** One band of a `mantua_forecast_calibration` result. */
+export const calibrationBand = (fromBps: number, games: number, observedBps: number) => ({
+  fromBps,
+  toBps: fromBps + 1000,
+  games,
+  meanPredictedBps: fromBps + 500,
+  observedBps,
+  thin: games < 10,
+});
+
+/** A `mantua_forecast_calibration` result: 60 settled games in three bands. */
+export function calibrationResult(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    status: "ok",
+    generatedAt: "2026-12-10T05:00:00.000Z",
+    scope: { league: "nfl" },
+    period: { from: "2026-09-10T00:20:00.000Z", to: "2026-12-08T01:15:00.000Z" },
+    games: 60,
+    leftOut: { noReference: 4, pending: 16 },
+    versions: [
+      { version: "a1b2c3", games: 44 },
+      { version: "d4e5f6", games: 16 },
+    ],
+    sufficient: true,
+    minimumGames: 30,
+    minimumGamesPerBand: 10,
+    bins: [
+      calibrationBand(4000, 6, 3333),
+      calibrationBand(5000, 24, 5417),
+      calibrationBand(6000, 30, 7000),
+    ],
+    calibrationErrorBps: 420,
+    brier: {
+      games: 60,
+      model: 0.2312,
+      baseline: 0.2268,
+      difference: { value: 0.0044, lo: -0.0031, hi: 0.012 },
+      label: "within the noise",
+    },
+    ...over,
+  };
+}

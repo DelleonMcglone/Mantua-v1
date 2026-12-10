@@ -32,6 +32,17 @@ export function asOfLabel(iso: string | null): string | null {
   });
 }
 
+/** "Dec 9, 2026" in the reader's zone, or null for no date. */
+export function dayLabel(iso: string | null): string | null {
+  const ms = iso === null ? NaN : Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 /**
  * The axis of one pricing row: zoomed to its quotes, padded, never tighter
  * than ten points, so quotes a point apart are told apart and the ends

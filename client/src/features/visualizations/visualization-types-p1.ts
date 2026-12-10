@@ -81,3 +81,6 @@ export interface PortfolioExposure extends Base {
   largestEvent: { share: number; positions: number } | null;
   unpriced: number;
 }
+
+/** Task 118's kinds, as one member of the union. */
+export type P1Visualization = LiveGame | EvSimulator | PortfolioExposure;

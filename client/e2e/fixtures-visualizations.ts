@@ -171,8 +171,8 @@ export const HISTORY = {
   ],
 };
 
-type Frame = Record<string, unknown>;
-const read = (id: string, tool: string, data: unknown): Frame[] => [
+export type Frame = Record<string, unknown>;
+export const read = (id: string, tool: string, data: unknown): Frame[] => [
   { type: "tool_start", id, tool, args: {} },
   { type: "tool_result", id, tool, ok: true, data },
 ];

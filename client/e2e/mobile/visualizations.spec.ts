@@ -24,7 +24,7 @@ test("the research charts fit a phone", async ({ page }) => {
   await expect(page.getByText("The widest gap on the slate")).toBeVisible();
 
   const charts = page.locator("[data-viz-id]");
-  await expect(charts).toHaveCount(7);
+  await expect(charts).toHaveCount(8);
   const width = page.viewportSize()?.width ?? 0;
   for (const chart of await charts.all()) {
     const box = await chart.boundingBox();

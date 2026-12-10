@@ -37,3 +37,21 @@ calculator, simulated balances shown as real, or shadow results in chat.
 splits them by what they need, records the two product decisions the
 specification leaves open (shadow exposure, the calibration data source)
 and fixes the delivery.
+
+## Follow-up (owner, 2026-12-10)
+
+> continue
+
+After Task 118 merged (#335). Read as: start Task 119 as refined above.
+Nothing in the refinement changed. Two things the checkout decided:
+
+- The analysis result did not say whether the served model is the
+  production slot's or the Mantua score model shown in its place, and
+  named the shadow model only in a sentence. Both are now additive
+  fields (`production.role`, `probabilities.teamStrengthState`), so the
+  chart never reads a role out of prose.
+- "Matched market baseline" is the reference price recorded with each
+  forecast, scored on the same games as the model. The feed's `all`
+  slice scores the model on every record and the reference on the subset
+  that has one, so the tool uses the feed's one-view-per-game pairing
+  (`homeViews`) instead.

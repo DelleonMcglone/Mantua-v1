@@ -8,6 +8,7 @@ import {
   asOfLabel,
   availableRanges,
   changePoints,
+  dayLabel,
   inRange,
   pct,
   percent,
@@ -44,6 +45,9 @@ void describe("formatting", () => {
     assert.equal(asOfLabel(null), null);
     assert.equal(asOfLabel("soon"), null);
     assert.equal(typeof asOfLabel("2026-12-10T02:00:00Z"), "string");
+    assert.equal(dayLabel(null), null);
+    assert.equal(dayLabel("soon"), null);
+    assert.match(dayLabel("2026-12-10T12:00:00Z") ?? "", /2026/);
   });
 });
 

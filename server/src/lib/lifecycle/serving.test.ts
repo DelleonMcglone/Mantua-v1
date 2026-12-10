@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createSlotReader, INITIAL_SERVING, PRODUCTION_ESTIMATOR } from "./slot-read.ts";
-import { serve } from "./serving.ts";
+import { serve, servedRole } from "./serving.ts";
 
 const EST = { model: PRODUCTION_ESTIMATOR, version: "task-003+82bd451eb7f9" };
 const QB = { model: "v_adjustments", version: "task-004+0f45c5191a20" };
@@ -120,5 +120,29 @@ describe("slotAlerts", () => {
     const { slotAlerts } = await import("./slot-alert.ts");
     assert.equal(slotAlerts("market consensus", "nfl-win-probability")[0]?.severity, "critical");
     assert.deepEqual(slotAlerts(EST, "nfl-win-probability"), []);
+  });
+});
+
+describe("servedRole (Task 119)", () => {
+  const stored = {
+    homeBps: 6100,
+    decision: "report" as const,
+    computedAt: "2026-11-29T12:00:00.000Z",
+  };
+
+  it("is production when the slot itself serves the model", () => {
+    assert.equal(servedRole(serve(EST, 6200, 5800), EST), "production");
+    assert.equal(servedRole(serve(QB, 6200, 5800, stored), QB), "production");
+  });
+
+  it("is score when another model is shown in the slot's place", () => {
+    const shown = serve(QB, 6200, 5800, stored);
+    assert.equal(servedRole(shown, EST), "score");
+    assert.equal(servedRole(shown, "market consensus"), "score");
+    assert.equal(servedRole(shown, { ...QB, version: "older" }), "score");
+  });
+
+  it("is null when the market consensus is served", () => {
+    assert.equal(servedRole(serve("market consensus", 6200, 5800), EST), null);
   });
 });

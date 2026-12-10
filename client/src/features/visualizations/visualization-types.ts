@@ -5,7 +5,8 @@
  * model: each number names the source it came from.
  */
 import type { SourceKind } from "./sources.ts";
-import type { EvSimulator, LiveGame, PortfolioExposure } from "./visualization-types-p1.ts";
+import type { P1Visualization } from "./visualization-types-p1.ts";
+import type { ModelVisualization } from "./visualization-types-models.ts";
 
 export type { SourceKind };
 
@@ -140,9 +141,8 @@ export type Visualization =
   | Divergence
   | VenueComparison
   | ProbabilityHistory
-  | LiveGame
-  | EvSimulator
-  | PortfolioExposure;
+  | P1Visualization
+  | ModelVisualization;
 
 export type VisualizationKind = Visualization["kind"];
 

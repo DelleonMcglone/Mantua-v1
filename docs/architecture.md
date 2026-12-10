@@ -3983,6 +3983,62 @@ additive server field (`scoreAsOf`).
   and does not count toward a turn's six. A card's id includes its
   content, so a changed later read is a new card.
 
+### P1, part 2 (task 119)
+
+Two more kinds, one new read-only chat tool and two additive fields on
+the analysis result. No dependency, endpoint or schema change.
+
+| Tool                          | Visualization                                                             |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `mantua_analyze_market`       | also `model_comparison` (collapsed, before the calculator)                |
+| `mantua_forecast_calibration` | `calibration` (reliability plot, bands table, Brier against the baseline) |
+
+- **The tool.** `mantua_forecast_calibration` (both chats; input `league`,
+  optional) reads the scored forecast ledger the
+  public `/api/calibration` feed reads. `calibration-record.ts` is the
+  pure builder: evaluation rows (shadow, checkpoint) are dropped first, so
+  nothing of the feed's `shadow` section can be returned; one forecast per
+  game (`homeViews`: the latest before kickoff, home side); only settled
+  games with a reference price recorded at forecast time. The model and
+  the baseline are scored on exactly those games, so the two Brier scores
+  are comparable, and the paired difference carries the seeded bootstrap
+  interval and the season analysis's noise label (`labelFor`).
+  `sufficient` is false below `AUTONOMY_RULES.minSettledPerBand` (30)
+  games; a band under `MIN_BIN_N` (10) is `thin`. The production binding
+  caches one answer per league for 60 seconds in the shared cache. There is
+  no free-form input, so a public chat cannot force uncached ledger reads.
+  The result states whose record it is (`model`): the estimator's. A
+  store-served model writes no ledger row.
+- **Decision: shadow stays out of chat.** The owner's answer of
+  2026-12-10. The model comparison reads no shadow number; it names a
+  shadow model only to say its forecasts are not shown
+  (`probabilities.teamStrengthState`, the existing status as one word).
+- **Decision: the served model's role is stated, not inferred.**
+  `production.role` is `"production"` when the slot itself serves the
+  model and `"score"` when the Mantua score switch shows another
+  registered model in its place (`servedRole`, `lifecycle/serving.ts`).
+  The client never reads the role out of the `statement` sentence.
+- **Model comparison.** Rows for the analysed team: the sportsbook
+  consensus as the baseline, the served model with its version and role,
+  and the display-only blend when the result carries one, each with its
+  gap to the baseline in points. A consensus-served analysis has no model
+  row, so no card. The card says that no ensemble is served and that the
+  result states no uncertainty range. Pregame only.
+- **Calibration.** The adapter draws only a result that adds up: the
+  bands' games sum to the sample, each band sits once on the ten-point
+  grid with its mean inside it, and `sufficient` agrees with the counts.
+  Below the minimum the card gives the counts and no plot, band or
+  verdict. The verdict is the result's label mapped to a sentence; the
+  client never compares the two scores itself. The plot is an SVG with
+  the ideal diagonal; a thin band is a hollow dot; the same numbers are a
+  table beside it.
+- A step may carry five visualizations. The model comparison and the
+  calculator open collapsed and do not count toward a turn's six
+  (`COLLAPSED` in the registry).
+- Adding a tool and a prompt rule changes `forecastModelVersion()` (a
+  hash of the prompt and the tool list), as every such change does: new
+  ledger rows carry a new version, which the record lists by games.
+
 ### Limits (specification §13)
 
 - Follow-up questions send the prior turns' text, as before; chart data is
@@ -3991,7 +4047,13 @@ additive server field (`scoreAsOf`).
 - Per-platform history points are not in a tool result; the chart links
   the comparison page for them.
 - Yards, third-down and red-zone figures are in no payload and are not drawn.
-- P1's multi-model comparison and calibration (task 119) and P2 are not started.
+- The analysis result states no uncertainty range, so the model comparison draws none.
+- The forecast record is the estimator's ledger (one version hash per
+  prompt and tool list). A store-served model's own live record is scored
+  in the live store and is not in this chart; the card says so.
+- The record counts by the feed's event id, so a game stored under two
+  ids counts as two.
+- P2 is not started.
 
 ## Agent card validation (task 117)
 

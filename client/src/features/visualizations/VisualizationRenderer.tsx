@@ -1,6 +1,8 @@
+import { CalibrationChart } from "./CalibrationChart.tsx";
 import { EvCalculator } from "./EvCalculator.tsx";
 import { LiveScoreboard } from "./LiveScoreboard.tsx";
 import { MarketDivergence } from "./MarketDivergence.tsx";
+import { ModelComparison } from "./ModelComparison.tsx";
 import { PortfolioExposureChart } from "./PortfolioExposureChart.tsx";
 import { ProbabilityBar } from "./ProbabilityBar.tsx";
 import { ProbabilityHistory } from "./ProbabilityHistory.tsx";
@@ -31,6 +33,10 @@ export function VisualizationRenderer({ viz }: { viz: Visualization }) {
       return <EvCalculator viz={viz} />;
     case "portfolio_exposure":
       return <PortfolioExposureChart viz={viz} />;
+    case "model_comparison":
+      return <ModelComparison viz={viz} />;
+    case "calibration":
+      return <CalibrationChart viz={viz} />;
   }
 }
 

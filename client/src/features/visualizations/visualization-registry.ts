@@ -9,11 +9,13 @@
  * throws is a result that draws nothing. The model chooses none of this.
  */
 import { analysisAdapter } from "./adapter-analysis.ts";
+import { calibrationAdapter } from "./adapter-calibration.ts";
 import { gapsAdapter, slateAdapter } from "./adapter-divergence.ts";
 import { evAdapter } from "./adapter-ev.ts";
 import { marketHistoryAdapter, platformHistoryAdapter } from "./adapter-history.ts";
 import { headToHeadAdapter, seasonAdapter, teamStatsLine } from "./adapter-teams.ts";
 import { liveStateAdapter, playByPlayAdapter } from "./adapter-live.ts";
+import { modelComparisonAdapter } from "./adapter-models.ts";
 import { comparePlatformsAdapter } from "./adapter-platforms.ts";
 import { paperPortfolioAdapter, portfolioAdapter } from "./adapter-portfolio.ts";
 import { predictionMarketsAdapter } from "./adapter-venues.ts";
@@ -23,11 +25,11 @@ import type { Adapter, StepLike, Visualization } from "./visualization-types.ts"
 /** Most visualizations one turn shows. */
 export const MAX_PER_TURN = 6;
 /** Most visualizations one tool result shows. */
-export const MAX_PER_STEP = 4;
+export const MAX_PER_STEP = 5;
 
 /** Tool name → the adapters that read its result, in display order. */
 export const ADAPTERS: Readonly<Record<string, readonly Adapter[]>> = {
-  mantua_analyze_market: [analysisAdapter, evAdapter],
+  mantua_analyze_market: [analysisAdapter, modelComparisonAdapter, evAdapter],
   get_head_to_head: [headToHeadAdapter],
   mantua_season_analysis: [seasonAdapter],
   mantua_probability_gaps: [gapsAdapter],
@@ -40,7 +42,15 @@ export const ADAPTERS: Readonly<Record<string, readonly Adapter[]>> = {
   get_play_by_play: [playByPlayAdapter],
   mantua_get_portfolio: [portfolioAdapter],
   mantua_get_paper_portfolio: [paperPortfolioAdapter],
+  // Task 119 — P1, part 2.
+  mantua_forecast_calibration: [calibrationAdapter],
 };
+
+/** Kinds that open collapsed and do not count toward a turn's charts. */
+export const COLLAPSED: ReadonlySet<Visualization["kind"]> = new Set([
+  "ev_simulator",
+  "model_comparison",
+]);
 
 const TEAM_STATS = "get_team_stats";
 
@@ -102,8 +112,9 @@ export function visualizationsForSteps(
         : (ADAPTERS[step.tool] ?? []).flatMap((a) => safely(a, step, soFar));
     const kept: Visualization[] = [];
     for (const v of found) {
-      // The calculator opens collapsed, so it does not take a chart's place in the turn.
-      const light = v.kind === "ev_simulator";
+      // The calculator and the model comparison open collapsed, so they do
+      // not take a chart's place in the turn.
+      const light = COLLAPSED.has(v.kind);
       if (seen.has(v.id) || kept.length >= MAX_PER_STEP) continue;
       if (!light && total >= MAX_PER_TURN) continue;
       seen.add(v.id);

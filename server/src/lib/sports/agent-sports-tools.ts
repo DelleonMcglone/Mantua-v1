@@ -31,7 +31,7 @@
 
 import type { GameWeather, WeatherGame } from "../weather/game-weather.ts";
 import { EDGE_NOTE, mantuaScore, scoreServing } from "../lifecycle/score-model.ts";
-import { serve } from "../lifecycle/serving.ts";
+import { serve, servedRole } from "../lifecycle/serving.ts";
 import { NO_ESTIMATE_EDGE, servedAnalysis } from "../lifecycle/served-analysis.ts";
 import { currentForecast, STORE_SERVED, type ServingRow } from "../lifecycle/serving-forecast.ts";
 import type { ModelRef } from "../lifecycle/types.ts";
@@ -2715,10 +2715,9 @@ async function analyzeMarketInner(
   // Mantua score model whatever the slot serves (score-model.ts). The slot
   // itself is untouched: this is what is displayed, not a promotion.
   const scoreRef = nflServed && dbx.scoreModel ? await dbx.scoreModel().catch(() => null) : null;
-  const slot = scoreServing(
-    nflServed && dbx.productionSlot ? await dbx.productionSlot() : INITIAL_SERVING,
-    scoreRef,
-  );
+  const slotServing =
+    nflServed && dbx.productionSlot ? await dbx.productionSlot() : INITIAL_SERVING;
+  const slot = scoreServing(slotServing, scoreRef);
   // A production model computed by the batch job is served from its stored
   // current forecast for this game; read only when the log names it.
   const stored =
@@ -2959,6 +2958,9 @@ async function analyzeMarketInner(
       source: production.source,
       model: production.model,
       version: production.version,
+      // Task 119 — whether the served model is the production slot's own, or
+      // the Mantua score model shown in its place (score-model.ts).
+      role: servedRole(production, slotServing),
       statement: production.statement,
     },
     game: publicGame(catalog, event),
@@ -2995,6 +2997,8 @@ async function analyzeMarketInner(
       // checkpoints) and are read only by /api/calibration.shadow. They
       // never appear in the request path and are never the trade-fair number.
       teamStrengthCandidateHomeBps: null,
+      // Task 119 — the same state as one word, for the model comparison card.
+      teamStrengthState: env.TEAM_STRENGTH_MODEL_ENABLED === "1" ? "shadow" : "off",
       teamStrengthStatus:
         env.TEAM_STRENGTH_MODEL_ENABLED === "1"
           ? "shadow mode (Task 087): Elo rows are written to the forecast ledger at the 24 h and 1 h checkpoints and read only by /api/calibration.shadow; not in this response"

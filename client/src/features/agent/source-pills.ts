@@ -27,6 +27,7 @@ const MANTUA_SOURCES: Record<string, string> = {
   get_head_to_head: "head to head",
   get_standings: "standings",
   get_play_by_play: "play by play",
+  mantua_forecast_calibration: "forecast record",
   get_market_price: "price",
   get_market_history: "price history",
   get_market_volume: "volume",

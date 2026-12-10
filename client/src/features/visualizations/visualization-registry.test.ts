@@ -25,6 +25,8 @@ void describe("visualizationsForSteps", () => {
       "matchup_probability",
       "team_comparison",
       "probability_history",
+      // Task 119 — the models, then the calculator; both open collapsed.
+      "model_comparison",
       "ev_simulator",
     ]);
   });
@@ -102,7 +104,7 @@ void describe("visualizationsForSteps", () => {
       step("a", "get_team_stats", teamStats("Philadelphia Eagles", { wins: 10, losses: 3 })),
       step("b", "get_team_stats", teamStats("Dallas Cowboys", { wins: 6, losses: 6, ties: 1 })),
     ]);
-    assert.equal(m.get("s1")?.length, 4);
+    assert.equal(m.get("s1")?.length, 5);
     assert.equal(m.has("s2"), false);
     assert.equal(m.has("b"), false);
   });

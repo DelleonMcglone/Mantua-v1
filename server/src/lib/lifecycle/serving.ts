@@ -74,3 +74,19 @@ export function serve(
       : CONSENSUS;
   return { bps: marketBps, source: "market consensus", model: null, version: null, statement: why };
 }
+
+/**
+ * Task 119 — what a served model is to the production slot: the slot's own
+ * model ("production"), or another registered model shown in its place by
+ * the owner's Mantua score switch ("score"). Null when the market
+ * consensus is served: there is no model to describe.
+ *
+ * @param served what the analysis serves
+ * @param slot what the production slot itself serves, before the score switch
+ */
+export function servedRole(served: Served, slot: Serving): "production" | "score" | null {
+  if (served.source !== "model" || served.model === null) return null;
+  return typeof slot === "object" && slot.model === served.model && slot.version === served.version
+    ? "production"
+    : "score";
+}

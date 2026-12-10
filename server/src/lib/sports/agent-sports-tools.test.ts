@@ -1338,6 +1338,9 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     const production = asR(res["production"]);
     assert.equal(production["source"], "model");
     assert.equal(production["model"], "v_fix_structural");
+    // Task 119 — the slot's own model, and the shadow model's state as one word.
+    assert.equal(production["role"], "production");
+    assert.equal(asR(res["probabilities"])["teamStrengthState"], "off");
     assert.ok(asArr(asR(res["analysis"])["evidence"]).length > 0);
   });
 
@@ -1348,6 +1351,7 @@ void describe("task 010 — the analysis serves what the NFL win-probability slo
     const production = asR(res["production"]);
     assert.equal(production["source"], "market consensus");
     assert.match(String(production["statement"]), /market consensus/);
+    assert.equal(production["role"], null);
     const analysis = asR(res["analysis"]);
     assert.deepEqual(asArr(analysis["evidence"]), []);
     assert.equal(asR(analysis["suggestedAction"])["kind"], "hold");
