@@ -53,12 +53,41 @@ const GATE_EXEMPT: ReadonlySet<string> = new Set(["legal", "docs"]);
  * loading screen while the server is asked. A Privy session already on
  * this browser counts as access, so existing users are not locked out.
  */
+/** Session flag (PR #159, owner 2026-12-01): this browser was signed in
+ *  during this session, so signing out lands on the home page with its
+ *  own Log in rather than back at the access-code landing page. Session
+ *  storage: a fresh visit still meets the gate. */
+export const BEEN_IN_KEY = "mantua:been-in";
+
+export function readBeenIn(): boolean {
+  try {
+    return sessionStorage.getItem(BEEN_IN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markBeenIn(): void {
+  try {
+    sessionStorage.setItem(BEEN_IN_KEY, "1");
+  } catch {
+    // Storage unavailable: signing out shows the landing page, no worse.
+  }
+}
+
 export function betaGate(input: {
   access: BetaAccess;
   authenticated: boolean;
   routeKind: string;
+  /** This browser signed in earlier in the session (see `markBeenIn`). */
+  beenIn?: boolean;
 }): "app" | "landing" | "checking" {
-  if (input.authenticated || input.access === "granted" || GATE_EXEMPT.has(input.routeKind)) {
+  if (
+    input.authenticated ||
+    input.access === "granted" ||
+    input.beenIn === true ||
+    GATE_EXEMPT.has(input.routeKind)
+  ) {
     return "app";
   }
   return input.access === "checking" ? "checking" : "landing";

@@ -57,7 +57,13 @@ import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
 import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
 import { FLOW_PATH, isFlowPath } from "./features/flow/flow-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
-import { betaGate, isLoginPath, isWaitlistPath } from "./features/landing/landing-core.ts";
+import {
+  betaGate,
+  isLoginPath,
+  isWaitlistPath,
+  markBeenIn,
+  readBeenIn,
+} from "./features/landing/landing-core.ts";
 import { useBetaAccess } from "./features/landing/use-beta-access.ts";
 import { PublicPagePanel } from "./features/reputation/PublicPagePanel.tsx";
 import { SupportPanel } from "./features/support/SupportPanel.tsx";
@@ -213,6 +219,13 @@ export default function App() {
   // Private-beta front door (owner, 2026-11-26): every in-app route shows
   // the landing page until this browser has entered the access code.
   const beta = useBetaAccess();
+  // PR #159 (owner, 2026-12-01): once this browser has been signed in this
+  // session, signing out keeps it on the home page (its header has Log in)
+  // instead of returning it to the access-code landing page.
+  useEffect(() => {
+    if (authenticated) markBeenIn();
+  }, [authenticated]);
+  const beenIn = readBeenIn();
   // `/login` opens the login modal — after the access code, when needed.
   const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
@@ -457,7 +470,7 @@ export default function App() {
   // route itself is kept, so a deep link opens where it was headed once
   // the code is in. The pages above (operator pages, an agent's public
   // record, calibration) and docs / legal are never held.
-  const gate = betaGate({ access: beta.access, authenticated, routeKind: route.kind });
+  const gate = betaGate({ access: beta.access, authenticated, routeKind: route.kind, beenIn });
   if (gate === "checking") {
     return (
       <main className="min-h-screen bg-bg text-text flex items-center justify-center">
@@ -518,6 +531,8 @@ export default function App() {
     setShowLogin(true);
   };
   const handleDisconnect = () => {
+    // Signing out keeps the user on the home page, not the landing page.
+    markBeenIn();
     void logout();
   };
 

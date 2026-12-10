@@ -63,6 +63,17 @@ void describe("betaGate", () => {
     assert.equal(gate("denied", "legal"), "app");
     assert.equal(gate("denied", "docs"), "app");
   });
+
+  void it("a browser that signed in this session stays on the home page after signing out (PR #159)", () => {
+    assert.equal(
+      betaGate({ access: "denied", authenticated: false, routeKind: "home", beenIn: true }),
+      "app",
+    );
+    assert.equal(
+      betaGate({ access: "denied", authenticated: false, routeKind: "home", beenIn: false }),
+      "landing",
+    );
+  });
 });
 
 void describe("paths", () => {
