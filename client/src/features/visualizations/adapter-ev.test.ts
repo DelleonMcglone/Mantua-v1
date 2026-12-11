@@ -22,7 +22,7 @@ void describe("evAdapter", () => {
     assert.equal(v.outcome, "Philadelphia Eagles");
     assert.deepEqual([v.price.bps, v.priceExecutable], [6200, true]);
     assert.equal(v.probability.bps, 6800);
-    assert.match(v.probability.label, /v_adjustments.*an estimate/);
+    assert.equal(v.probability.label, "Mantua model: an estimate");
     assert.match(v.notes[0] ?? "", /before fees and slippage/);
     assert.match(v.notes[1] ?? "", /places no order/);
   });

@@ -29,7 +29,8 @@ The original names two strings but not where they come from or what
 must stay. The refinement names the two places they are drawn, keeps
 the data, and keeps the one status sentence a reader needs.
 
-## Left as it was
+## Follow-up
 
-The model row's label still reads "Mantua model (v_adjustments)": the
-owner pasted the version tag and the status sentence, not the label.
+Asked whether the internal name in the row's label should go too, the
+owner said "yes" (2026-12-11). The row and the expected-value
+calculator's label now read "Mantua model".

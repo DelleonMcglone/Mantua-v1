@@ -29,7 +29,8 @@ void describe("matchupProbability (through analysisAdapter)", () => {
         ["mantua_model", 6800, 3200, false],
       ],
     );
-    assert.match(p.rows[2]?.label ?? "", /v_adjustments/);
+    // Task 122 — the model's internal name is never in a label.
+    assert.equal(p.rows[2]?.label, "Mantua model");
     // Task 119 — what each number is, the model's version and its distance from the line.
     assert.deepEqual(
       p.rows.map((r) => [r.role, r.version, r.vsLinePoints]),

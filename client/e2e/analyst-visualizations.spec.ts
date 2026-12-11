@@ -36,7 +36,9 @@ test("an analysis draws probability, team comparison and the recorded line", asy
     "executable on Mantua",
   );
   const model = probability.locator('[data-source="mantua_model"]');
-  await expect(model).toContainText("v_adjustments");
+  await expect(model).toContainText("Mantua model");
+  // Task 122 — the model's internal name is never drawn.
+  await expect(probability).not.toContainText("v_adjustments");
   await expect(model).toContainText("a model's estimate, not a price");
   await expect(
     probability.getByRole("img", {

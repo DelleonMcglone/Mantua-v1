@@ -32,10 +32,9 @@ export const evAdapter: Adapter = (data) => {
   const production = rec(data["production"]);
   const model =
     production?.["source"] === "model" ? bps(rec(data["analysis"])?.["probabilityBps"]) : null;
-  const name = str(production?.["model"]);
   const probability: EvSeed =
     model !== null
-      ? { bps: model, label: `Mantua model${name ? ` (${name})` : ""}: an estimate` }
+      ? { bps: model, label: "Mantua model: an estimate" }
       : {
           bps: null,
           label:

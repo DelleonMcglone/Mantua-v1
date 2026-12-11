@@ -35,7 +35,15 @@ the chart.
   statement when it gave one.
 - The calibrated blend's row also loses its drawn version.
 
+## Follow-up (owner said yes, 2026-12-11)
+
+The model's internal name leaves the labels too: the chart row and the
+expected-value calculator's probability label read "Mantua model", not
+"Mantua model (v_adjustments)".
+
 ## Checklist
+
+- [x] Failing tests for the two labels, then the labels changed
 
 - [x] Failing unit test for the status block
 - [x] Status block: no served-model sentence (`adapter-probability.ts`)

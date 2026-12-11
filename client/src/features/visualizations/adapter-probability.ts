@@ -9,7 +9,7 @@
  * consensus there is no independent number to draw), and the calibrated
  * blend when the server computes one (display only, never traded). Rows
  * keep the model's version as data, but it is never drawn, and the status
- * block never names a served model or its version (Task 122): nothing
+ * block and labels never name a served model or its version (Task 122): nothing
  * here is an ensemble, and evaluation-only results have no row.
  */
 import { bps, flip, iso, rec, str } from "./guards.ts";
@@ -92,13 +92,12 @@ export function matchupProbability(
   const served = production?.["source"] === "model";
   const analysis = rec(d["analysis"]);
   const model = toHome(analysis?.["probabilityBps"]);
-  const name = str(production?.["model"]);
   const version = str(production?.["version"]);
   if (served && model !== null) {
     rows.push(
       row({
         sourceKind: "mantua_model",
-        label: name ? `Mantua model (${name})` : "Mantua model",
+        label: "Mantua model",
         homeBps: model,
         role: "model",
         version,

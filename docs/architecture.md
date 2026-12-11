@@ -4012,7 +4012,9 @@ additive server field (`scoreAsOf`).
   block no longer says which model and version is served or repeats
   `production.statement` while a model is served. The result, the
   row's `version` field and the server's records are unchanged; only the
-  reader's view is. The consensus sentence (no model served) stays.
+  reader's view is. The consensus sentence (no model served) stays. The
+  model's internal name (`production.model`) is out of the row label and
+  the expected-value calculator's label too: both read "Mantua model".
 
 ### P2, part 1 (task 120)
 
