@@ -44,6 +44,25 @@ void describe("chat-intent: discovery (T-019)", () => {
   });
 });
 
+void describe("chat-intent: opinion questions are research, not commands", () => {
+  void it("answers 'which team should I bet on' instead of opening a market", () => {
+    for (const q of [
+      "based on your analysis, which team do you think I should bet on for for this game -- Bears vs Dolphins",
+      "Should I bet on the Chiefs tonight?",
+      "who would you bet on, Eagles or Cowboys",
+      "do you think I should close my Bills position?",
+      "is it worth a bet on the Jets",
+    ]) {
+      assert.deepEqual(detectIntent(q), { kind: "analyze", question: q }, q);
+    }
+  });
+  void it("still treats a plain instruction as a position command", () => {
+    assert.equal(detectIntent("bet on the Bears")?.kind, "position");
+    assert.equal(detectIntent("place a $20 bet on the Dolphins")?.kind, "position");
+    assert.equal(detectIntent("close my Bills position")?.kind, "position");
+  });
+});
+
 void describe("chat-intent: positions (B8-003, T-017)", () => {
   void it("opens, closes and hedges with the league and team hint", () => {
     assert.deepEqual(detectIntent("bet on the Chiefs"), {

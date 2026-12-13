@@ -114,7 +114,7 @@ export const paperPositions = pgTable(
     marketId: varchar("market_id", { length: 66 }),
     /** Whose price opened the position. A Polymarket or Kalshi position is
      *  priced, marked and exited on that same market until it closes. Null
-     *  on rows from before migration 0061. */
+     *  on rows from before migration 0062. */
     referenceSource: varchar("reference_source", { length: 12 }),
     /** The Polymarket slug or Kalshi event ticker, for a venue position. */
     externalMarketId: varchar("external_market_id", { length: 80 }),

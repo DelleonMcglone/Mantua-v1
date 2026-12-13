@@ -338,6 +338,21 @@ export default function App() {
     };
   }, []);
 
+  // A notification's row or toast opens the page it points at (the same
+  // addresses a push notification opens: lib/launch-route.ts).
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const url = (e as CustomEvent<string>).detail;
+      const query = typeof url === "string" && url.includes("?") ? url.slice(url.indexOf("?")) : "";
+      const target = launchRoute(query);
+      if (target) setRoute(target);
+    };
+    window.addEventListener("mantua:open-launch-url", handler);
+    return () => {
+      window.removeEventListener("mantua:open-launch-url", handler);
+    };
+  }, []);
+
   // The ticket's Terms gate (task 067) opens the legal page without
   // prop-drilling, like the login modal.
   useEffect(() => {

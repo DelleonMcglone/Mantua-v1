@@ -8,7 +8,7 @@ import { launchApp, mockApi } from "./harness.ts";
  */
 const CARDS = {
   agent: "Create / Manage Sports Agent",
-  analyze: "Analyze today's NFL games, matchups, and markets",
+  analyze: "Analyze today's games, matchups and markets",
   combos: "Build a combo across today's games",
 } as const;
 

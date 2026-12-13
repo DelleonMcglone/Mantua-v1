@@ -140,7 +140,7 @@ export async function readPaperVenues(
   };
 }
 
-/** The source a position row is priced from; rows from before 0061 carry none. */
+/** The source a position row is priced from; rows from before 0062 carry none. */
 export function positionSource(
   row: Pick<PaperPosition, "referenceSource" | "marketId">,
 ): PaperMarketSource {

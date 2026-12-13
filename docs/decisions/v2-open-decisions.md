@@ -3578,7 +3578,7 @@ Polymarket only, with Kalshi shown and never stored, the owner chose:
 2. Each paper fill stores its source, the outside market's id, the
    reference price, when that price was read, the fill price, how the
    market was matched, the slippage, `execution_mode = paper` and the
-   pricing method (migration 0061). This is the stored use of a Kalshi and
+   pricing method (migration 0062). This is the stored use of a Kalshi and
    a Polymarket price the owner approved here: one price per paper fill,
    on the user's own simulated trade, shown back to that user. It is not
    continuous storage and not benchmarking; D-164's items on the Task 012

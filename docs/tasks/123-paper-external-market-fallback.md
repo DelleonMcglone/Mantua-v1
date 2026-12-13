@@ -22,7 +22,7 @@ has the agent say so.
 - `paper-store.ts`: the free venue readers as the production source,
   the new columns written with every fill, the position's source, marks
   from the position's own market.
-- Migration `0061_paper_external_reference.sql`: `paper_fills` gains
+- Migration `0062_paper_external_reference.sql`: `paper_fills` gains
   `market_source`, `external_market_id`, `price_timestamp`,
   `market_match_confidence`, `estimated_slippage_bps`, `execution_mode`,
   `pricing_method`; `paper_positions` gains `reference_source`,
@@ -59,7 +59,7 @@ has the agent say so.
 
 - Against live Polymarket or Kalshi data. Every test uses constructed
   listings in the readers' own shape; no venue was called.
-- Migration 0061 against a real Postgres (it is nine `ADD COLUMN IF NOT
+- Migration 0062 against a real Postgres (it is nine `ADD COLUMN IF NOT
 EXISTS` statements and one backfill of `paper_fills`).
 - `placePaperTrade` and `readPaperPortfolio` end to end: they need a
   database and have no test harness in this repo. The rules they apply
