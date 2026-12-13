@@ -49,12 +49,7 @@ export type SportLeague =
   | "mlb"
   | "nhl"
   | "ncaaf"
-  | "ncaab"
-  | "ufc"
-  | "boxing"
-  | "karate"
-  | "nascar"
-  | "golf";
+  | "ncaab";
 
 /** The leagues the chat recognises — the covered set (NFL only). */
 const LEAGUE_WORDS: readonly SportLeague[] = ["nfl"];

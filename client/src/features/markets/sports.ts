@@ -2,10 +2,8 @@ import type { ComponentType } from "react";
 import {
   BasketballIcon,
   BaseballIcon,
-  BoxingGlovesIcon,
   FootballIcon,
   HockeyIcon,
-  KarateCombatIcon,
 } from "@/components/shell/sport-icons.tsx";
 
 /**
@@ -25,12 +23,7 @@ export type SportId =
   | "mlb"
   | "nhl"
   | "ncaaf"
-  | "ncaab"
-  | "ufc"
-  | "boxing"
-  | "karate"
-  | "nascar"
-  | "golf";
+  | "ncaab";
 
 export interface Sport {
   id: SportId;
@@ -43,8 +36,8 @@ export interface Sport {
    *  mark. `icon` is also the fallback if the image fails to load. */
   logo?: string;
   /** Variant for the dark theme, for marks that are mostly black and would
-   *  otherwise disappear against it (the NASCAR wordmark, the Karate Combat
-   *  square). Omitted when `logo` reads on both surfaces. */
+   *  otherwise disappear against it. Omitted when `logo` reads on both
+   *  surfaces. */
   logoDark?: string;
   icon: ComponentType<{ className?: string }>;
   /** `launch` leagues are the covered set — their slates are ingested and
@@ -54,7 +47,6 @@ export interface Sport {
 }
 
 const LEAGUE_LOGOS = "https://a.espncdn.com/i/teamlogos/leagues/500";
-const SPORT_LOGOS = "https://a.espncdn.com/i/espn/misc_logos/500";
 /** Marks the owner supplied (client/public/assets/leagues). */
 const OWN_LOGOS = "/assets/leagues";
 
@@ -114,48 +106,6 @@ export const SPORTS: Sport[] = [
     blurb: "Coming soon.",
     logo: `${OWN_LOGOS}/ncaab.png`,
     icon: BasketballIcon,
-    coverage: "soon",
-  },
-  {
-    id: "ufc",
-    label: "UFC",
-    blurb: "Coming soon.",
-    logo: `${LEAGUE_LOGOS}/ufc.png`,
-    icon: BoxingGlovesIcon,
-    coverage: "soon",
-  },
-  {
-    id: "boxing",
-    label: "Boxing",
-    blurb: "Coming soon.",
-    logo: `${OWN_LOGOS}/boxing-glove.png`,
-    icon: BoxingGlovesIcon,
-    coverage: "soon",
-  },
-  {
-    id: "karate",
-    label: "Karate Combat",
-    blurb: "Coming soon.",
-    logo: `${OWN_LOGOS}/karate-combat.png`,
-    logoDark: `${OWN_LOGOS}/karate-combat-dark.png`,
-    icon: KarateCombatIcon,
-    coverage: "soon",
-  },
-  {
-    id: "nascar",
-    label: "NASCAR",
-    blurb: "Coming soon.",
-    logo: `${OWN_LOGOS}/nascar.png`,
-    logoDark: `${OWN_LOGOS}/nascar-dark.png`,
-    icon: HockeyIcon,
-    coverage: "soon",
-  },
-  {
-    id: "golf",
-    label: "Golf",
-    blurb: "Coming soon.",
-    logo: `${SPORT_LOGOS}/golf.png`,
-    icon: BaseballIcon,
     coverage: "soon",
   },
 ];
