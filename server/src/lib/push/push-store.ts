@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { pushDeliveries, pushSubscriptions } from "../../db/schema/push.ts";
 import { env } from "../../env.ts";
+import { drizzleInboxStore } from "../notifications/inbox-store.ts";
 import type { DispatchDeps, PushStore } from "./dispatch.ts";
 import { sendPush, type PushFetcher } from "./send.ts";
 import type { VapidKeys } from "./vapid.ts";
@@ -56,6 +57,7 @@ export function pushDeps(db: DB): DispatchDeps {
     store: drizzlePushStore(db),
     keys: vapidKeysFromEnv(),
     send: (sub, message, keys) => sendPush(sub, message, keys, fetcher),
+    inbox: drizzleInboxStore(db),
   };
 }
 

@@ -56,6 +56,7 @@ import type { HedgeStrategy } from "../../db/schema/markets.ts";
 import { activity } from "../../db/schema/activity.ts";
 import { hedgeStrategies } from "../../db/schema/markets.ts";
 import { mantuaAuditLog } from "../../db/schema/safety.ts";
+import { notifications } from "../../db/schema/notifications.ts";
 import { agentWallets, markets } from "../../db/schema/index.ts";
 import { SafetyError } from "../errors.ts";
 import { DEFAULT_POLICY } from "../agent/policy.ts";
@@ -177,6 +178,8 @@ function thenable<T>(
   return Object.assign(p, { limit: () => p, returning: () => p });
 }
 
+const inboxRows: Record<string, unknown>[] = [];
+
 const db = {
   insert: (table: unknown) => ({
     values: (row: Record<string, unknown>) => {
@@ -202,6 +205,12 @@ const db = {
       if (table === activity) {
         // Task 062 — the timeline entry the hedge writes (PF-021: hedge → activity).
         activityRows.push(row);
+        const p = thenable([{ ...row }]);
+        return Object.assign(p, { onConflictDoNothing: () => p });
+      }
+      if (table === notifications) {
+        // The hedge's timeline entry also lands in the user's inbox (2026-12-13).
+        inboxRows.push(row);
         const p = thenable([{ ...row }]);
         return Object.assign(p, { onConflictDoNothing: () => p });
       }

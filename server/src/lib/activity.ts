@@ -335,7 +335,10 @@ export async function transitionActivity(
         ...(patch.data !== undefined ? { data: patch.data } : {}),
       })
       .where(and(key, eq(activity.kind, where.kind), eq(activity.status, "pending")))
-      .returning({ id: activity.id });
+      .returning();
+    // An entry that settles after it was recorded (pending, then completed
+    // or failed) notifies at that moment; the tag keeps it to one.
+    for (const row of rows) notifyForActivity(db, row);
     return rows.length > 0;
   } catch (err) {
     logger.warn({ err, ...where }, "activity: transition failed");
