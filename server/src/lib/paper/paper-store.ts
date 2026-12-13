@@ -14,6 +14,7 @@ import {
   paperPositions,
   type PaperFill,
   type PaperFillSource,
+  type PaperMarketSource,
   type PaperPortfolio,
   type PaperPosition,
   type PaperPositionStatus,
@@ -36,6 +37,9 @@ import {
   type PaperPositionState,
   type PaperPositionView,
 } from "./paper-core.ts";
+import { matchVenues } from "../sports/prediction-markets.ts";
+import { readProductionVenues, type VenueReader } from "../sports/venue-fetchers.ts";
+import { isVenueSource, sourceConflict, type PaperVenueRead } from "./paper-external.ts";
 import type { PaperEventRead, PaperQuote, PaperQuoteDeps, PoolState } from "./paper-quote.ts";
 
 const num = (v: string | number | null | undefined): number =>
@@ -98,7 +102,51 @@ export async function readPaperEvent(
     awayTeam: row.event.awayTeam,
     homeWinProbabilityBps: row.event.homeWinProbabilityBps,
     marketIds: ids,
+    homeTeamKey: row.event.homeTeamKey,
+    awayTeamKey: row.event.awayTeamKey,
   };
+}
+
+/** The leagues the free Polymarket and Kalshi readers cover. */
+const VENUE_LEAGUES: readonly string[] = ["nfl"];
+
+/**
+ * Polymarket's and Kalshi's markets for one game, from the free readers
+ * the brief and the comparison page already use (one-minute cache), each
+ * matched to the game by teams and kickoff. Null for an uncovered league.
+ */
+export async function readPaperVenues(
+  event: PaperEventRead,
+  reader: VenueReader = readProductionVenues,
+): Promise<PaperVenueRead | null> {
+  if (event.league === null || !VENUE_LEAGUES.includes(event.league)) return null;
+  const set = await reader(event.league);
+  const m = matchVenues(
+    {
+      homeTeam: event.homeTeam,
+      awayTeam: event.awayTeam,
+      homeTeamKey: event.homeTeamKey ?? null,
+      awayTeamKey: event.awayTeamKey ?? null,
+      startsAt: event.startsAt,
+    },
+    set,
+  );
+  return {
+    polymarket: m.polymarket,
+    kalshi: m.kalshi,
+    listed: { polymarket: set.polymarket !== null, kalshi: set.kalshi !== null },
+    notes: set.notes,
+    readAtMs: set.readAtMs ?? null,
+  };
+}
+
+/** The source a position row is priced from; rows from before 0062 carry none. */
+export function positionSource(
+  row: Pick<PaperPosition, "referenceSource" | "marketId">,
+): PaperMarketSource {
+  const s = row.referenceSource;
+  if (s === "mantua" || s === "polymarket" || s === "kalshi" || s === "sportsbook") return s;
+  return row.marketId ? "mantua" : "sportsbook";
 }
 
 /** Latest recorded pool price and depth for a market. */
@@ -122,6 +170,7 @@ export function productionQuoteDeps(db: DB): PaperQuoteDeps {
     event: (id) => readPaperEvent(db, id),
     pool: (marketId) => readPoolState(db, marketId),
     poolQuote: (a) => quoteMarketTrade({ ...a, chainId: ARC_CHAIN_ID }, { db }),
+    venues: (event) => readPaperVenues(event),
     now: () => Date.now(),
   };
 }
@@ -242,6 +291,20 @@ export async function placePaperTrade(
         .for("update")
         .limit(1)
     ).at(0);
+    // A position keeps the market that opened it: a Polymarket or Kalshi
+    // position is never added to or exited at another source's price.
+    const held = existing && existing.status === "open" && num(existing.contracts) > 0;
+    const quoteSource: PaperMarketSource =
+      quote.marketSource ?? (fillSource === "pool" ? "mantua" : "sportsbook");
+    if (held) {
+      const conflict = sourceConflict(positionSource(existing), quoteSource);
+      if (conflict) throw new PaperTradeError("NOT_TRADABLE", conflict);
+    }
+    const sourceValues = held
+      ? existing.referenceSource === null
+        ? { referenceSource: positionSource(existing) }
+        : {}
+      : { referenceSource: quoteSource, externalMarketId: quote.externalMarketId ?? null };
     const cash = num(portfolio.cashUsdc);
     let next: PaperPositionState;
     let nextCash: number;
@@ -287,6 +350,7 @@ export async function placePaperTrade(
             // A reopened row forgets its old settlement.
             ...(next.status === "open" ? { won: null, settlementUsdc: null, settledAt: null } : {}),
             ...(existing.marketId === null && quote.marketId ? { marketId: quote.marketId } : {}),
+            ...(quote.direction === "buy" ? sourceValues : {}),
           })
           .where(eq(paperPositions.id, existing.id))
           .returning()
@@ -303,6 +367,7 @@ export async function placePaperTrade(
             outcomeLabel: quote.outcomeLabel.slice(0, 120),
             eventStartsAt: new Date(quote.eventStartsAt),
             marketId: quote.marketId,
+            ...sourceValues,
             ...positionValues,
             createdAt: now,
           })
@@ -323,6 +388,14 @@ export async function placePaperTrade(
           referencePriceBps,
           feeUsdc: str6(fill.feeUsdc),
           fillSource,
+          marketSource: quoteSource,
+          externalMarketId: quote.externalMarketId ?? null,
+          priceTimestamp: quote.priceTimestamp ? new Date(quote.priceTimestamp) : null,
+          marketMatchConfidence: quote.matchConfidence ?? null,
+          estimatedSlippageBps: quote.estimatedSlippageBps ?? null,
+          executionMode: "paper",
+          pricingMethod:
+            quote.pricingMethod ?? (fillSource === "pool" ? "pool_quote" : "indicative"),
           depthUsdc: quote.depthUsdc === null ? null : str6(quote.depthUsdc),
           priceImpactBps: quote.priceImpactBps,
           actor: input.actor,
@@ -461,6 +534,15 @@ export interface PaperPortfolioView {
 
 export const PAPER_FILLS_LIMIT = 100;
 
+const sourceOfFill = (v: string): PaperFillSource =>
+  v === "pool" ? "pool" : v === "venue" ? "venue" : "reference";
+
+function marketSourceOf(f: Pick<PaperFill, "marketSource" | "fillSource">): PaperMarketSource {
+  const s = f.marketSource;
+  if (s === "mantua" || s === "polymarket" || s === "kalshi" || s === "sportsbook") return s;
+  return f.fillSource === "pool" ? "mantua" : "sportsbook";
+}
+
 function fillView(
   f: PaperFill,
   pos: Pick<PaperPosition, "providerEventId" | "outcomeIndex" | "outcomeLabel"> | undefined,
@@ -477,7 +559,19 @@ function fillView(
     fillPriceBps: f.fillPriceBps,
     referencePriceBps: f.referencePriceBps,
     feeUsdc: num(f.feeUsdc),
-    fillSource: f.fillSource === "pool" ? "pool" : "reference",
+    fillSource: sourceOfFill(f.fillSource),
+    marketSource: marketSourceOf(f),
+    externalMarketId: f.externalMarketId,
+    priceTimestamp: f.priceTimestamp?.toISOString() ?? null,
+    matchConfidence: f.marketMatchConfidence,
+    estimatedSlippageBps: f.estimatedSlippageBps,
+    executionMode: "paper",
+    pricingMethod:
+      f.pricingMethod === "pool_quote" || f.pricingMethod === "order_book"
+        ? f.pricingMethod
+        : f.pricingMethod === "indicative" || f.fillSource !== "pool"
+          ? "indicative"
+          : "pool_quote",
     priceImpactBps: f.priceImpactBps,
     actor: f.actor === "agent" ? "agent" : "user",
     agentProbabilityBps: f.agentProbabilityBps,
@@ -486,11 +580,29 @@ function fillView(
   };
 }
 
-/** Current price of a side: the pool's latest mark when a market exists, else the line. */
+/**
+ * Current price of a side. A Polymarket or Kalshi position is marked at
+ * that same market's quoted price and nothing else: when it cannot be read
+ * the mark is unknown, never another source's price. Otherwise the pool's
+ * latest mark when a market exists, else the line.
+ */
 async function markFor(
   db: DB,
   pos: PaperPosition,
+  venues: (event: PaperEventRead) => Promise<PaperVenueRead | null>,
 ): Promise<{ bps: number; source: PaperFillSource } | null> {
+  const source = positionSource(pos);
+  if (isVenueSource(source)) {
+    try {
+      const event = await readPaperEvent(db, pos.providerEventId);
+      const read = event ? await venues(event) : null;
+      const game = read?.[source] ?? null;
+      if (!game || game.id !== pos.externalMarketId) return null;
+      return { bps: pos.outcomeIndex === 0 ? game.homeBps : game.awayBps, source: "venue" };
+    } catch {
+      return null;
+    }
+  }
   if (pos.marketId) {
     const pool = await readPoolState(db, pos.marketId);
     if (pool) return { bps: pool.priceBps, source: "pool" };
@@ -511,8 +623,13 @@ async function markFor(
 export async function readPaperPortfolio(
   db: DB,
   userId: string,
-  opts: { settle?: boolean } = {},
+  opts: {
+    settle?: boolean;
+    /** Polymarket and Kalshi for a game; tests inject their own. */
+    venues?: (event: PaperEventRead) => Promise<PaperVenueRead | null>;
+  } = {},
 ): Promise<PaperPortfolioView | null> {
+  const venues = opts.venues ?? ((event: PaperEventRead) => readPaperVenues(event));
   let portfolio = await getActivePortfolio(db, userId);
   if (!portfolio) return null;
   if (opts.settle !== false) {
@@ -529,7 +646,7 @@ export async function readPaperPortfolio(
   for (const r of rows) {
     const contracts = num(r.contracts);
     const cost = num(r.costUsdc);
-    const mark = r.status === "open" && contracts > 0 ? await markFor(db, r) : null;
+    const mark = r.status === "open" && contracts > 0 ? await markFor(db, r, venues) : null;
     positions.push(
       valuePosition(
         {
@@ -540,6 +657,8 @@ export async function readPaperPortfolio(
           outcomeLabel: r.outcomeLabel,
           eventStartsAt: r.eventStartsAt.toISOString(),
           marketId: r.marketId,
+          referenceSource: positionSource(r),
+          externalMarketId: r.externalMarketId,
           contracts,
           costUsdc: cost,
           entryPriceBps: contracts > 0 ? Math.round((cost / contracts) * 10_000) : null,
@@ -605,12 +724,17 @@ export async function readOpenPaperPosition(
   userId: string,
   providerEventId: string,
   outcomeIndex: 0 | 1,
-): Promise<{ contracts: number; costUsdc: number } | null> {
+): Promise<{ contracts: number; costUsdc: number; referenceSource: PaperMarketSource } | null> {
   const portfolio = await getActivePortfolio(db, userId);
   if (!portfolio) return null;
   const row = (
     await db
-      .select({ contracts: paperPositions.contracts, costUsdc: paperPositions.costUsdc })
+      .select({
+        contracts: paperPositions.contracts,
+        costUsdc: paperPositions.costUsdc,
+        referenceSource: paperPositions.referenceSource,
+        marketId: paperPositions.marketId,
+      })
       .from(paperPositions)
       .where(
         and(
@@ -623,5 +747,10 @@ export async function readOpenPaperPosition(
       .limit(1)
   ).at(0);
   if (!row) return null;
-  return { contracts: num(row.contracts), costUsdc: num(row.costUsdc) };
+  if (num(row.contracts) <= 0) return null;
+  return {
+    contracts: num(row.contracts),
+    costUsdc: num(row.costUsdc),
+    referenceSource: positionSource(row),
+  };
 }

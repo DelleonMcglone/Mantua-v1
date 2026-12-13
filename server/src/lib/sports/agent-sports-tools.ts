@@ -1713,7 +1713,9 @@ export async function getHeadToHead(
       const us = sa === "home" ? e.homeScore : e.awayScore;
       const them = sa === "home" ? e.awayScore : e.homeScore;
       if (us === null || them === null) return [];
-      return [{ startsAt: e.startsAt, teamAtHome: sa === "home", teamScore: us, opponentScore: them }];
+      return [
+        { startsAt: e.startsAt, teamAtHome: sa === "home", teamScore: us, opponentScore: them },
+      ];
     }),
   );
 
@@ -1732,8 +1734,7 @@ export async function getHeadToHead(
       ...(history ? { history } : {}),
       note: history
         ? "no finished meeting this season in Mantua's own events; `history` is the record on file and answers the question"
-        :
-        preseasonGamesExcluded > 0
+        : preseasonGamesExcluded > 0
           ? "no finished regular-season or postseason meetings between these teams recorded; preseason games are not meetings and are not listed"
           : "no finished meetings between these teams recorded",
     };

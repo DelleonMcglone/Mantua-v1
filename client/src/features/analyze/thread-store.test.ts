@@ -74,7 +74,10 @@ void describe("the analyst thread survives a sign-in", () => {
   });
   void it("names the question that was refused for want of a sign-in, and removes it for a retry", () => {
     assert.equal(questionAwaitingLogin(thread()), null);
-    const refused = [...thread(), ...thread({ id: "t4", question: "And next week?", needsLogin: true })];
+    const refused = [
+      ...thread(),
+      ...thread({ id: "t4", question: "And next week?", needsLogin: true }),
+    ];
     refused[2] = { id: "t3", role: "user", text: "And next week?" };
     assert.equal(questionAwaitingLogin(refused), "And next week?");
     assert.deepEqual(withoutLastExchange(refused), thread());

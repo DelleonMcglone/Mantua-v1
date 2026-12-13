@@ -23,7 +23,12 @@
  */
 
 import { MAX_RATE_PIPS } from "../sports/market-fee.ts";
-import type { PaperFillSource, PaperPositionStatus } from "../../db/schema/paper.ts";
+import type {
+  PaperFillSource,
+  PaperMarketSource,
+  PaperPositionStatus,
+  PaperPricingMethod,
+} from "../../db/schema/paper.ts";
 import { lossBrier } from "../calibration/scores.ts";
 
 export type PaperDirection = "buy" | "sell";
@@ -266,6 +271,10 @@ export interface PaperPositionView {
   outcomeLabel: string;
   eventStartsAt: string;
   marketId: string | null;
+  /** Whose price the position is opened, marked and exited at. */
+  referenceSource?: PaperMarketSource;
+  /** The Polymarket slug or Kalshi event ticker, for a venue position. */
+  externalMarketId?: string | null;
   contracts: number;
   costUsdc: number;
   entryPriceBps: number | null;
@@ -296,6 +305,14 @@ export interface PaperFillView {
   referencePriceBps: number;
   feeUsdc: number;
   fillSource: PaperFillSource;
+  marketSource?: PaperMarketSource;
+  externalMarketId?: string | null;
+  /** When the reference price was read from its source. */
+  priceTimestamp?: string | null;
+  matchConfidence?: string | null;
+  estimatedSlippageBps?: number | null;
+  executionMode?: "paper";
+  pricingMethod?: PaperPricingMethod;
   priceImpactBps: number | null;
   actor: "user" | "agent";
   agentProbabilityBps: number | null;
@@ -329,7 +346,7 @@ export interface PaperAnalytics {
 }
 
 export const PAPER_DISCLAIMER =
-  "Simulated results. Paper trades spent no USDC and moved no market; fills priced from the pool use the real quoter and fee, fills priced from the reference line assume no price impact. Nothing here implies a future return, and simulated P&L is never combined with realised onchain P&L.";
+  "Simulated results. Paper trades spent no USDC and moved no market; fills priced from the pool use the real quoter and fee, fills priced from Polymarket or Kalshi use that market's best ask or bid and its recorded fee without reading the rest of its order book, and fills priced from the sportsbook line are indicative and assume no price impact. Nothing here implies a future return, and simulated P&L is never combined with realised onchain P&L.";
 
 /** Mark an open position; null mark → value at cost, unrealised unknown. */
 export function valuePosition(

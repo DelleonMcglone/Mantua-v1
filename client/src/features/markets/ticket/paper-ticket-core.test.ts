@@ -4,6 +4,8 @@ import {
   paperBlockerCopy,
   paperReadiness,
   paperReviewLines,
+  paperSourceLabel,
+  paperSourceLine,
   paperTradeBody,
   type PaperQuoteWire,
 } from "./paper-ticket-core.ts";
@@ -34,7 +36,7 @@ test("review lines name the price source and omit impact on a reference fill", (
     lines.map((l) => l.label),
     ["Paper position", "Fill price", "Fee (simulated)", "Total"],
   );
-  assert.equal(lines[1]?.value, "62.2¢ · reference line");
+  assert.equal(lines[1]?.value, "62.2¢ · reference line, indicative");
   assert.equal(lines[3]?.value, "$25.00");
 });
 
@@ -137,4 +139,16 @@ test("the request body rounds to the USDC grid and rejects nonsense", () => {
     paperTradeBody({ providerEventId: "401", outcomeIndex: 0, direction: "buy", amount: "abc" }),
     null,
   );
+});
+
+test("a venue fill names the venue beside the price, and its note explains the source", () => {
+  const q = quote({
+    fillSource: "venue",
+    marketSource: "kalshi",
+    sourceNote: "There is no active Mantua market for this game. Simulated at Kalshi's best ask.",
+  });
+  assert.equal(paperReviewLines(q)[1]?.value, "62.2¢ · Kalshi price");
+  assert.match(paperSourceLine(q), /no active Mantua market/);
+  assert.equal(paperSourceLabel("venue", "polymarket"), "Polymarket price");
+  assert.match(paperSourceLine(quote()), /indicative only/);
 });

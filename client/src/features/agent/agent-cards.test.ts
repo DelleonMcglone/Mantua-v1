@@ -124,11 +124,95 @@ describe("paperTradeCard (Task 109)", () => {
     assert.equal(c.refused, null);
     assert.equal(c.thesis, "Home form and a healthy line.");
     const byLabel = Object.fromEntries(c.rows.map((r) => [r.label, r.value]));
-    assert.equal(byLabel["Fill price"], "62.2¢ · reference line");
+    assert.equal(byLabel["Simulated entry price"], "62.2¢ · reference line, indicative");
     assert.equal(byLabel["Pays if it wins"], "$40.21");
     assert.equal(byLabel["Agent's probability"], "68.0%");
     assert.equal(byLabel["Paper budget left today"], "$75.00");
     assert.equal(byLabel["Price impact"], undefined, "no impact on a reference fill");
+  });
+  it("with no Mantua market, names the venue that priced the fill and lists the comparable markets", () => {
+    const c = paperTradeCard({
+      placed: true,
+      fill: {
+        direction: "buy",
+        outcomeLabel: "Buffalo Bills to win",
+        matchup: "Miami Dolphins at Buffalo Bills",
+        usdc: 24.93,
+        contracts: 41,
+        fillPriceBps: 6080,
+        referencePriceBps: 5950,
+        feeUsdc: 0.33,
+        fillSource: "venue",
+        marketSource: "kalshi",
+        marketSourceLabel: "Kalshi",
+        externalMarketId: "KXNFLGAME-26DEC20MIABUF",
+        estimatedSlippageBps: 50,
+        priceImpactBps: null,
+        payoutIfWinUsdc: 41,
+        potentialNetProfitUsdc: 16.07,
+        maxLossUsdc: 24.93,
+        thesis: "Bills at home off a bye.",
+        probabilityBps: null,
+      },
+      mantuaMarket: "none",
+      comparableMarkets: [
+        {
+          source: "polymarket",
+          label: "Polymarket",
+          status: "available",
+          yesAskBps: 6200,
+          volume: { value: 1_250_000, unit: "usd" },
+          allInPriceBps: 6290,
+          note: null,
+        },
+        {
+          source: "kalshi",
+          label: "Kalshi",
+          status: "selected",
+          yesAskBps: 6000,
+          volume: { value: 84_000, unit: "contracts" },
+          allInPriceBps: 6080,
+          note: null,
+        },
+      ],
+      sourceNote: "There is no active Mantua market for this game.",
+      disclosure: "Illustrative simulation. No real funds are used.",
+    });
+    const byLabel = Object.fromEntries(c.rows.map((r) => [r.label, r.value]));
+    assert.equal(byLabel["Mantua market"], "None active for this game");
+    assert.equal(byLabel["Reference market"], "Kalshi · KXNFLGAME-26DEC20MIABUF");
+    assert.equal(byLabel["Simulated entry price"], "60.8¢ · Kalshi price");
+    assert.equal(byLabel["Estimated slippage"], "0.5¢ from the mid; depth not read");
+    assert.equal(byLabel["Potential net profit"], "$16.07");
+    assert.equal(byLabel["Maximum loss"], "$24.93");
+    assert.deepEqual(c.comparables, [
+      {
+        label: "Polymarket",
+        value: "ask 62.0¢ · $1.3M volume · not used: the other price was better",
+      },
+      { label: "Kalshi", value: "ask 60.0¢ · 84K contracts traded · priced this fill" },
+    ]);
+    assert.equal(c.disclosure, "Illustrative simulation. No real funds are used.");
+  });
+  it("a refused comparable market shows its reason, never a price it did not return", () => {
+    const c = paperTradeCard({
+      placed: false,
+      reason: "This game has no price yet.",
+      comparableMarkets: [
+        {
+          source: "kalshi",
+          label: "Kalshi",
+          status: "rejected",
+          yesAskBps: null,
+          volume: null,
+          allInPriceBps: null,
+          note: "Kalshi returned no ask for this team.",
+        },
+      ],
+    });
+    assert.deepEqual(c.comparables, [
+      { label: "Kalshi", value: "Kalshi returned no ask for this team." },
+    ]);
   });
   it("a refusal renders as not recorded with the reason", () => {
     const c = paperTradeCard({ placed: false, reason: "Daily paper budget reached." });

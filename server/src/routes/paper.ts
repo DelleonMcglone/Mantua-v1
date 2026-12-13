@@ -19,6 +19,7 @@ import {
   type PaperPortfolioView,
   type PlacePaperTradeInput,
 } from "../lib/paper/paper-store.ts";
+import type { PaperMarketSource } from "../db/schema/paper.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { walletRateLimiter, writeRateLimiter } from "../middleware/rate-limit.ts";
 
@@ -67,7 +68,12 @@ export interface PaperRouteDeps {
     userId: string,
     providerEventId: string,
     outcomeIndex: 0 | 1,
-  ) => Promise<{ contracts: number; costUsdc: number } | null>;
+  ) => Promise<{
+    contracts: number;
+    costUsdc: number;
+    /** Whose price the open position is priced from, when known. */
+    referenceSource?: PaperMarketSource;
+  } | null>;
   audit: typeof logAudit;
 }
 
@@ -164,9 +170,14 @@ export function createPaperRouter(deps: PaperRouteDeps): Router {
     try {
       const userId = await userIdOr409(req, res);
       if (!userId) return;
-      const [quote, position, view] = await Promise.all([
-        deps.quote(parsed.data),
-        deps.openPosition(userId, parsed.data.providerEventId, parsed.data.outcomeIndex),
+      // An open position keeps the market that opened it, so it is read first.
+      const position = await deps.openPosition(
+        userId,
+        parsed.data.providerEventId,
+        parsed.data.outcomeIndex,
+      );
+      const [quote, view] = await Promise.all([
+        deps.quote({ ...parsed.data, pinned: position?.referenceSource ?? null }),
         deps.read(userId),
       ]);
       res.setHeader("Cache-Control", "private, no-store");
@@ -195,7 +206,8 @@ export function createPaperRouter(deps: PaperRouteDeps): Router {
     try {
       const userId = await userIdOr409(req, res);
       if (!userId) return;
-      const quote = await deps.quote(args);
+      const open = await deps.openPosition(userId, args.providerEventId, args.outcomeIndex);
+      const quote = await deps.quote({ ...args, pinned: open?.referenceSource ?? null });
       if (!quote.tradable.ok) {
         res.status(409).json({
           error: quote.tradable.reason,
@@ -229,6 +241,8 @@ export function createPaperRouter(deps: PaperRouteDeps): Router {
           direction: args.direction,
           amount: args.amount,
           fillSource: quote.fillSource,
+          marketSource: quote.marketSource,
+          externalMarketId: quote.externalMarketId,
           fillPriceBps: quote.fill?.fillPriceBps ?? null,
           fillId: placed.fill.id,
         },
@@ -243,6 +257,7 @@ export function createPaperRouter(deps: PaperRouteDeps): Router {
           contracts: Number(placed.fill.contracts),
           fillPriceBps: placed.fill.fillPriceBps,
           fillSource: placed.fill.fillSource,
+          marketSource: placed.fill.marketSource,
           createdAt: placed.fill.createdAt.toISOString(),
         },
         position: {

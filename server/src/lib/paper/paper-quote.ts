@@ -9,6 +9,13 @@
  * the sportsbook-derived reference line prices it with the hook's ceiling
  * fee and no price impact. Which one happened is on the quote, and later
  * on the fill, as `fillSource`.
+ *
+ * D-182 (owner's spec 2026-12-13) puts a tier between the two: with no
+ * usable Mantua pool, a matched Polymarket or Kalshi moneyline prices the
+ * fill at its best ask or bid with that venue's recorded fee
+ * (`paper-external.ts`); the sportsbook line is the last resort and is
+ * indicative, not executable. A position opened on a venue stays on that
+ * venue (`pinned`): it is never re-priced from another source.
  */
 
 import type { MarketTradeQuote } from "../sports/market-trade-build.ts";
@@ -18,7 +25,22 @@ import {
   MarketsNotDeployedError,
   NoMarketError,
 } from "../sports/market-trade-build.ts";
-import type { PaperFillSource } from "../../db/schema/paper.ts";
+import type {
+  PaperFillSource,
+  PaperMarketSource,
+  PaperPricingMethod,
+} from "../../db/schema/paper.ts";
+import {
+  comparableRow,
+  isVenueSource,
+  selectVenue,
+  venueCandidates,
+  type ComparableMarket,
+  type MatchConfidence,
+  type OkCandidate,
+  type PaperVenueRead,
+  type VenueCandidate,
+} from "./paper-external.ts";
 import {
   paperTradability,
   poolFill,
@@ -40,6 +62,9 @@ export interface PaperEventRead {
   homeWinProbabilityBps: number | null;
   /** The Mantua market for each side, when minted. */
   marketIds: { 0: string | null; 1: string | null };
+  /** "nfl:BUF" style keys: Kalshi is matched on the abbreviation. */
+  homeTeamKey?: string | null;
+  awayTeamKey?: string | null;
 }
 
 export interface PoolState {
@@ -60,6 +85,9 @@ export interface PaperQuoteDeps {
     direction: PaperDirection;
     amountRaw: bigint;
   }) => Promise<MarketTradeQuote>;
+  /** Polymarket's and Kalshi's markets for the game; null when the league
+   *  is not covered. Absent: outside markets are never consulted. */
+  venues?: (event: PaperEventRead) => Promise<PaperVenueRead | null>;
   now: () => number;
 }
 
@@ -69,6 +97,10 @@ export interface PaperQuoteArgs {
   direction: PaperDirection;
   /** Human units: USDC for buys, contracts for sells. */
   amount: number;
+  /** The source the user's open position on this side was priced from: a
+   *  venue position is quoted on that venue only, a Mantua or sportsbook
+   *  one never moves to a venue. Null or absent: no open position. */
+  pinned?: PaperMarketSource | null;
 }
 
 export interface PaperQuote {
@@ -95,6 +127,63 @@ export interface PaperQuote {
   /** Why the pool quote was not used, when a market existed. */
   note: string | null;
   quotedAt: string;
+  /** Whose price the fill was worked from; null when there is no fill. */
+  marketSource: PaperMarketSource | null;
+  /** The Polymarket slug or Kalshi event ticker, for a venue fill. */
+  externalMarketId: string | null;
+  externalMarketUrl: string | null;
+  /** When the reference price was read; null for the sportsbook line,
+   *  whose own time is not recorded. */
+  priceTimestamp: string | null;
+  matchConfidence: MatchConfidence | null;
+  /** Mid to fill price before fees (venue) or the pool's price impact, bps. */
+  estimatedSlippageBps: number | null;
+  pricingMethod: PaperPricingMethod | null;
+  /** Always paper: a quote here can never become an order. */
+  executionMode: "paper";
+  /** False for a sportsbook fill: a line nobody can trade at. */
+  executablePrice: boolean;
+  /** Whether Mantua has a tradable market for this side right now. */
+  mantuaMarket: "active" | "none";
+  /** Polymarket and Kalshi for this trade, when they were consulted. */
+  comparableMarkets: ComparableMarket[];
+  /** Plain words on where the price came from and what it does not show. */
+  sourceNote: string | null;
+  /** Buys: the stake spent is the most that can be lost. */
+  maxLossUsdc: number | null;
+  /** Buys: payout if the side wins, less what was spent. */
+  potentialNetProfitUsdc: number | null;
+}
+
+/** The source fields of a quote with no fill. */
+export const PAPER_QUOTE_NO_SOURCE = {
+  marketSource: null,
+  externalMarketId: null,
+  externalMarketUrl: null,
+  priceTimestamp: null,
+  matchConfidence: null,
+  estimatedSlippageBps: null,
+  pricingMethod: null,
+  executionMode: "paper",
+  executablePrice: false,
+  mantuaMarket: "none",
+  comparableMarkets: [],
+  sourceNote: null,
+  maxLossUsdc: null,
+  potentialNetProfitUsdc: null,
+} as const satisfies Partial<PaperQuote>;
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** What a buy can lose and win, from the fill itself. */
+function buyOutcomes(direction: PaperDirection, fill: PaperFillMath) {
+  return direction === "buy"
+    ? {
+        payoutIfWinUsdc: round2(fill.contracts),
+        maxLossUsdc: round2(fill.usdc),
+        potentialNetProfitUsdc: round2(fill.contracts - fill.usdc),
+      }
+    : { payoutIfWinUsdc: null, maxLossUsdc: null, potentialNetProfitUsdc: null };
 }
 
 export function outcomeLabelFor(event: PaperEventRead, outcomeIndex: 0 | 1): string {
@@ -138,6 +227,7 @@ export async function quotePaperTrade(
       depthUsdc: null,
       payoutIfWinUsdc: null,
       note: null,
+      ...PAPER_QUOTE_NO_SOURCE,
     };
   }
   const marketId = event.marketIds[args.outcomeIndex];
@@ -157,6 +247,9 @@ export async function quotePaperTrade(
     referencePriceBps,
     referenceSource,
   };
+  let candidates: VenueCandidate[] = [];
+  const comparables = (selected: OkCandidate | null = null): ComparableMarket[] =>
+    candidates.map((c) => comparableRow(c, selected?.venue ?? null));
   const untradable = (tradable: PaperTradability, note: string | null = null): PaperQuote => ({
     ...common,
     tradable,
@@ -166,20 +259,85 @@ export async function quotePaperTrade(
     depthUsdc: pool?.depthUsdc ?? null,
     payoutIfWinUsdc: null,
     note,
+    ...PAPER_QUOTE_NO_SOURCE,
+    comparableMarkets: comparables(),
   });
 
   const amountError = validatePaperAmount(args.direction, args.amount);
   if (amountError) return untradable({ ok: false, code: "unpriced", reason: amountError });
-  const tradable = paperTradability(
-    { status: event.status, startsAtMs: event.startsAt.getTime(), priceBps: referencePriceBps },
+  // The window first, whatever prices it: a closed game is closed.
+  const window = paperTradability(
+    { status: event.status, startsAtMs: event.startsAt.getTime(), priceBps: 0 },
     nowMs,
   );
-  if (!tradable.ok) return untradable(tradable);
-  // paperTradability guarantees a price past this point.
-  const refBps = referencePriceBps as number;
+  if (!window.ok) return untradable(window);
+
+  const pinned = args.pinned ?? null;
+  const readVenues = async (only: "polymarket" | "kalshi" | null): Promise<void> => {
+    if (!deps.venues) return;
+    // A read that throws is not a price: the next tier decides.
+    const read: PaperVenueRead | null = await deps.venues(event).catch(() => null);
+    if (!read) return;
+    candidates = venueCandidates(
+      event,
+      read,
+      {
+        outcomeIndex: args.outcomeIndex,
+        direction: args.direction,
+        amount: args.amount,
+        nowMs,
+      },
+      only,
+    );
+  };
+  const venueQuote = (c: OkCandidate, note: string | null): PaperQuote => ({
+    ...common,
+    referencePriceBps: c.referenceBps,
+    referenceSource: "venue",
+    tradable: { ok: true },
+    fill: c.fill,
+    fillSource: "venue",
+    // The book beyond the best price is not read: no impact, no depth.
+    priceImpactBps: null,
+    depthUsdc: null,
+    note,
+    marketSource: c.venue,
+    externalMarketId: c.externalMarketId,
+    externalMarketUrl: c.url,
+    priceTimestamp: c.priceTimestamp,
+    matchConfidence: c.matchConfidence,
+    estimatedSlippageBps: c.estimatedSlippageBps,
+    pricingMethod: "order_book",
+    executionMode: "paper",
+    executablePrice: true,
+    mantuaMarket: "none",
+    comparableMarkets: comparables(c),
+    sourceNote: `There is no active Mantua market for this game. Simulated at ${c.label}'s best ${
+      args.direction === "buy" ? "ask" : "bid"
+    } with ${c.label}'s fee${
+      c.feeConfirmed ? "" : " (rate as recorded, not confirmed first-hand)"
+    }. The order book beyond that price was not read, so depth is unknown and a larger real order could fill worse.`,
+    ...buyOutcomes(args.direction, c.fill),
+  });
+
+  // A position opened on a venue is priced on that venue until it closes.
+  if (isVenueSource(pinned)) {
+    await readVenues(pinned);
+    const c = selectVenue(candidates, args.direction);
+    if (c) return venueQuote(c, null);
+    const why = candidates.at(0);
+    return untradable({
+      ok: false,
+      code: "unpriced",
+      reason: `This paper position is priced from ${
+        pinned === "kalshi" ? "Kalshi" : "Polymarket"
+      }, and that market cannot be used right now. ${
+        why && why.status !== "ok" ? why.reason : "It could not be read."
+      }`,
+    });
+  }
 
   let fill: PaperFillMath | null = null;
-  let fillSource: PaperFillSource = "reference";
   let note: string | null = null;
   if (marketId) {
     try {
@@ -190,7 +348,6 @@ export async function quotePaperTrade(
         amountRaw: BigInt(Math.round(args.amount * 1e6)),
       });
       fill = poolFill(args.direction, q.quote.amountIn, q.quote.amountOut, q.fee.feeUsdcRaw);
-      fillSource = "pool";
     } catch (err) {
       if (err instanceof MarketClosedError) {
         return untradable({ ok: false, code: "closed", reason: err.message });
@@ -205,21 +362,71 @@ export async function quotePaperTrade(
       }
     }
   }
-  if (!fill) fill = referenceFill(args.direction, args.amount, refBps);
-  const priceImpactBps =
-    fillSource === "pool"
-      ? args.direction === "buy"
-        ? fill.fillPriceBps - refBps
-        : refBps - fill.fillPriceBps
-      : null;
+  if (fill) {
+    // A pool fill always had a pool price or a line to open the window.
+    const refBps = referencePriceBps ?? fill.fillPriceBps;
+    const priceImpactBps =
+      args.direction === "buy" ? fill.fillPriceBps - refBps : refBps - fill.fillPriceBps;
+    return {
+      ...common,
+      referencePriceBps: refBps,
+      referenceSource: referenceSource ?? "pool",
+      tradable: { ok: true },
+      fill,
+      fillSource: "pool",
+      priceImpactBps,
+      depthUsdc: pool?.depthUsdc ?? null,
+      note,
+      ...PAPER_QUOTE_NO_SOURCE,
+      marketSource: "mantua",
+      priceTimestamp: quotedAt,
+      estimatedSlippageBps: priceImpactBps,
+      pricingMethod: "pool_quote",
+      executablePrice: true,
+      mantuaMarket: "active",
+      ...buyOutcomes(args.direction, fill),
+    };
+  }
+
+  // No usable Mantua pool: the best matched outside market, if any.
+  if (pinned === null) {
+    await readVenues(null);
+    const c = selectVenue(candidates, args.direction);
+    if (c) return venueQuote(c, note);
+  }
+
+  // Last resort: the sportsbook line. Indicative, never executable.
+  if (referencePriceBps === null) {
+    const tried = candidates
+      .filter((c) => c.status !== "ok")
+      .map((c) => c.reason)
+      .join(" ");
+    return untradable({
+      ok: false,
+      code: "unpriced",
+      reason:
+        candidates.length > 0
+          ? `This game has no price yet: no active Mantua market, no sportsbook line, and no usable market on Polymarket or Kalshi. ${tried}`
+          : "This game has no price yet.",
+    });
+  }
+  fill = referenceFill(args.direction, args.amount, referencePriceBps);
   return {
     ...common,
-    tradable,
+    tradable: { ok: true },
     fill,
-    fillSource,
-    priceImpactBps,
+    fillSource: "reference",
+    priceImpactBps: null,
     depthUsdc: pool?.depthUsdc ?? null,
-    payoutIfWinUsdc: args.direction === "buy" ? Math.round(fill.contracts * 100) / 100 : null,
     note,
+    ...PAPER_QUOTE_NO_SOURCE,
+    marketSource: "sportsbook",
+    pricingMethod: "indicative",
+    comparableMarkets: comparables(),
+    sourceNote:
+      candidates.length > 0
+        ? "There is no active Mantua market for this game and no usable market on Polymarket or Kalshi. Priced from the sportsbook consensus line with the vig removed: indicative only, not a price anyone can trade at."
+        : "Priced from the sportsbook consensus line with the vig removed: indicative only, not a price anyone can trade at.",
+    ...buyOutcomes(args.direction, fill),
   };
 }

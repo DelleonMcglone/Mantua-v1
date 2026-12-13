@@ -752,7 +752,9 @@ void describe("get_recent_games / get_head_to_head (S-016/S-017)", () => {
     const record = asR(history["record"]);
     assert.deepEqual(asArr(res["games"]), []);
     assert.equal(
-      Number(record["New Orleans Saints"]) + Number(record["New York Jets"]) + Number(record["ties"]),
+      Number(record["New Orleans Saints"]) +
+        Number(record["New York Jets"]) +
+        Number(record["ties"]),
       record["meetings"],
     );
     assert.ok(Number(record["meetings"]) > 0);

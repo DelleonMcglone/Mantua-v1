@@ -36,8 +36,19 @@ export type PaperSnapshotSource = (typeof PAPER_SNAPSHOT_SOURCES)[number];
 export const PAPER_POSITION_STATUSES = ["open", "closed", "settled", "voided"] as const;
 export type PaperPositionStatus = (typeof PAPER_POSITION_STATUSES)[number];
 
-export const PAPER_FILL_SOURCES = ["pool", "reference"] as const;
+/** pool: Mantua's own quoter. venue: the best ask or bid of a matched
+ *  Polymarket or Kalshi market. reference: the sportsbook line, indicative. */
+export const PAPER_FILL_SOURCES = ["pool", "venue", "reference"] as const;
 export type PaperFillSource = (typeof PAPER_FILL_SOURCES)[number];
+
+/** Whose price a paper fill was worked from (owner's spec 2026-12-13, D-182). */
+export const PAPER_MARKET_SOURCES = ["mantua", "polymarket", "kalshi", "sportsbook"] as const;
+export type PaperMarketSource = (typeof PAPER_MARKET_SOURCES)[number];
+
+/** pool_quote: Mantua's quoter. order_book: a venue's top of book.
+ *  indicative: a sportsbook line nobody can trade at. */
+export const PAPER_PRICING_METHODS = ["pool_quote", "order_book", "indicative"] as const;
+export type PaperPricingMethod = (typeof PAPER_PRICING_METHODS)[number];
 
 /**
  * One portfolio per user at a time. A reset closes the active row (status
@@ -101,6 +112,12 @@ export const paperPositions = pgTable(
     eventStartsAt: timestamp("event_starts_at", { withTimezone: true }).notNull(),
     /** The Mantua market, when one existed at the time of the first fill. */
     marketId: varchar("market_id", { length: 66 }),
+    /** Whose price opened the position. A Polymarket or Kalshi position is
+     *  priced, marked and exited on that same market until it closes. Null
+     *  on rows from before migration 0062. */
+    referenceSource: varchar("reference_source", { length: 12 }),
+    /** The Polymarket slug or Kalshi event ticker, for a venue position. */
+    externalMarketId: varchar("external_market_id", { length: 80 }),
     contracts: numeric("contracts", { precision: 20, scale: 6 }).notNull().default("0"),
     /** USDC spent on the contracts still held (average-cost basis). */
     costUsdc: numeric("cost_usdc", { precision: 20, scale: 6 }).notNull().default("0"),
@@ -160,8 +177,24 @@ export const paperFills = pgTable(
     /** The side's price before the trade (pool mark or reference line), bps. */
     referencePriceBps: integer("reference_price_bps").notNull(),
     feeUsdc: numeric("fee_usdc", { precision: 20, scale: 6 }).notNull(),
-    /** pool | reference */
+    /** pool | venue | reference */
     fillSource: varchar("fill_source", { length: 10 }).notNull(),
+    /** mantua | polymarket | kalshi | sportsbook */
+    marketSource: varchar("market_source", { length: 12 }),
+    /** The Polymarket slug or Kalshi event ticker the price came from. */
+    externalMarketId: varchar("external_market_id", { length: 80 }),
+    /** When the reference price was read from its source. */
+    priceTimestamp: timestamp("price_timestamp", { withTimezone: true }),
+    /** How the outside market was matched to the game: teams_and_kickoff
+     *  or teams_and_date. Null when the price is Mantua's or a sportsbook's. */
+    marketMatchConfidence: varchar("market_match_confidence", { length: 24 }),
+    /** What crossing from the mid to the fill price cost, bps. Null when
+     *  the source gave no bid and ask to measure it from. */
+    estimatedSlippageBps: integer("estimated_slippage_bps"),
+    /** Always paper: nothing in this table is a real order. */
+    executionMode: varchar("execution_mode", { length: 8 }).notNull().default("paper"),
+    /** pool_quote | order_book | indicative */
+    pricingMethod: varchar("pricing_method", { length: 12 }),
     /** Value depth of the pool (2·L·√p) when known, USDC. */
     depthUsdc: numeric("depth_usdc", { precision: 20, scale: 6 }),
     priceImpactBps: integer("price_impact_bps"),

@@ -27,7 +27,9 @@ export interface PaperPositionWire {
   settlementUsdc: number | null;
   settledAt: string | null;
   markBps: number | null;
-  markSource: "pool" | "reference" | null;
+  markSource: "pool" | "venue" | "reference" | null;
+  /** Whose price the position is opened, marked and exited at. */
+  referenceSource?: "mantua" | "polymarket" | "kalshi" | "sportsbook";
   markValueUsdc: number | null;
   unrealizedPnlUsdc: number | null;
   payoutIfWinUsdc: number;
@@ -45,7 +47,7 @@ export interface PaperFillWire {
   fillPriceBps: number;
   referencePriceBps: number;
   feeUsdc: number;
-  fillSource: "pool" | "reference";
+  fillSource: "pool" | "venue" | "reference";
   priceImpactBps: number | null;
   actor: "user" | "agent";
   agentProbabilityBps: number | null;

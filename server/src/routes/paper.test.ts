@@ -17,6 +17,7 @@ process.env.PRIVY_APP_SECRET ??= "test-stub";
 
 const { createPaperRouter } = await import("./paper.ts");
 const { PaperTradeError } = await import("../lib/paper/paper-store.ts");
+const { PAPER_QUOTE_NO_SOURCE } = await import("../lib/paper/paper-quote.ts");
 type Deps = import("./paper.ts").PaperRouteDeps;
 type Quote = import("../lib/paper/paper-quote.ts").PaperQuote;
 type View = import("../lib/paper/paper-store.ts").PaperPortfolioView;
@@ -49,6 +50,9 @@ function tradableQuote(over: Partial<Quote> = {}): Quote {
     payoutIfWinUsdc: 40.21,
     note: null,
     quotedAt: "2026-11-08T17:00:00.000Z",
+    ...PAPER_QUOTE_NO_SOURCE,
+    marketSource: "sportsbook",
+    pricingMethod: "indicative",
     ...over,
   };
 }
