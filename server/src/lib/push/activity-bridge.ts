@@ -8,6 +8,8 @@
 import type { DB } from "../../db/client.ts";
 import type { Activity } from "../../db/schema/activity.ts";
 import { logger } from "../logger.ts";
+import { failureItemFor } from "../notifications/inbox.ts";
+import { recordInbox } from "../notifications/inbox-store.ts";
 import { notifyUserOf } from "./dispatch.ts";
 import type { PushEvent } from "./notifications.ts";
 import { pushDeps } from "./push-store.ts";
@@ -51,6 +53,13 @@ export function pushEventForActivity(row: ActivityLike): PushEvent | null {
 /** Fire-and-forget: a push must never fail the write that triggered it. */
 export function notifyForActivity(db: DB, row: Activity): void {
   if (!row.userId) return;
+  // A failed trade or agent action is an alert under the bell (owner,
+  // 2026-12-13). It is not pushed: nothing happened that needs a phone.
+  if (row.status === "failed") {
+    const failure = failureItemFor(row);
+    if (failure) recordInbox(db, row.userId, failure);
+    return;
+  }
   const event = pushEventForActivity(row);
   if (!event) return;
   const userId = row.userId;

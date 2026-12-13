@@ -8,6 +8,7 @@
  * error: the dispatcher answers `disabled` and the caller carries on.
  */
 import { logger } from "../logger.ts";
+import { inboxItemFor, type InboxStore } from "../notifications/inbox.ts";
 import { messageFor, type PushEvent, type PushMessage } from "./notifications.ts";
 import { topicEnabled } from "./topics.ts";
 import type { SendOutcome, SubscriptionKeys } from "./send.ts";
@@ -29,6 +30,12 @@ export interface DispatchDeps {
   /** Null when the deployment has no VAPID keys — push is off. */
   keys: VapidKeys | null;
   send: (sub: SubscriptionKeys, message: PushMessage, keys: VapidKeys) => Promise<SendOutcome>;
+  /**
+   * The in-app inbox (owner, 2026-12-13). Every message is stored here
+   * first, whatever happens to the push: with no keys, no subscription or a
+   * muted topic the user still finds it under the bell.
+   */
+  inbox?: InboxStore;
 }
 
 export interface DispatchResult {
@@ -44,6 +51,12 @@ export async function notifyUser(
   message: PushMessage,
 ): Promise<DispatchResult> {
   const zero = { sent: 0, gone: 0, failed: 0 };
+  const item = deps.inbox ? inboxItemFor(message) : null;
+  if (deps.inbox && item) {
+    await deps.inbox.insert(userId, item).catch((err: unknown) => {
+      logger.warn({ err, tag: message.tag }, "notifications: inbox write failed");
+    });
+  }
   if (!deps.keys) return { outcome: "disabled", ...zero };
   const all = await deps.store.subscriptionsFor(userId);
   if (all.length === 0) return { outcome: "no_subscriptions", ...zero };

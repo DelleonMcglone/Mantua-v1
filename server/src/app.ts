@@ -25,6 +25,7 @@ import { marketAggregateRouter } from "./routes/market-aggregate.ts";
 import { marketScoresRouter } from "./routes/market-scores.ts";
 import { voiceTokenRouter } from "./routes/voice-token.ts";
 import { pushRouter } from "./routes/push.ts";
+import { notificationsRouter } from "./routes/notifications.ts";
 import { marketDiscoverRouter } from "./routes/market-discover.ts";
 import { legalRouter } from "./routes/legal.ts";
 import { marketRedeemRouter } from "./routes/market-redeem.ts";
@@ -132,6 +133,7 @@ app.use(marketScoresRouter);
 app.use(voiceTokenRouter);
 // Task 071 (MX-004) — Web Push subscriptions.
 app.use(pushRouter);
+app.use(notificationsRouter);
 // Task 067 (G-014) — recorded Terms acceptance.
 app.use(legalRouter);
 app.use(cspReportRouter);

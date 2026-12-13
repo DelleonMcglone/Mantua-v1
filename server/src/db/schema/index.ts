@@ -11,6 +11,7 @@ export * from "./legal.ts";
 export * from "./reputation.ts";
 export * from "./support.ts";
 export * from "./push.ts";
+export * from "./notifications.ts";
 export * from "./institutions.ts";
 export * from "./waitlist.ts";
 export * from "./forecasts.ts";

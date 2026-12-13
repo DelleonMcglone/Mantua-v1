@@ -7,6 +7,7 @@ import { HeaderAccount, type WalletSetup } from "./HeaderAccount.tsx";
 import { LeagueBar, type NavDestination } from "./MarketNav.tsx";
 import type { SportId } from "@/features/markets/sports.ts";
 import { MobileNavSheet } from "./MobileNavSheet.tsx";
+import { NotificationBell } from "@/features/notifications/NotificationBell.tsx";
 import type { HomePromptId } from "./HomeMenu.tsx";
 
 interface HeaderProps {
@@ -116,6 +117,8 @@ export function Header({
               <Icon className="h-[18px] w-[18px]" />
             </Button>
           )}
+          {/* Signed in only: the inbox belongs to an account (owner, 2026-12-13). */}
+          {!minimal && walletAddress && onDisconnect && <NotificationBell />}
           {!minimal && (
             <HeaderAccount
               walletAddress={walletAddress}

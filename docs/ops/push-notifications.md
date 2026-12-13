@@ -79,3 +79,14 @@ the user id; it is deleted on unsubscribe, on cascade with the user, and
 when the service reports it gone. `user_agent` is stored (capped at 200
 characters) so a user can tell their phone from their laptop in a future
 settings view. No payload is stored; the delivery log keeps only the tag.
+
+## The in-app inbox (2026-12-13)
+
+Every message the dispatcher handles (`server/src/lib/push/dispatch.ts`) is stored in the `notifications` table (migration 0061) before any push is attempted. The inbox does not need VAPID keys or a browser subscription: with push off, a muted topic or no subscription, the user still finds the notification under the bell in the header.
+
+- **What writes rows:** the same recorded events that push: the activity spine (confirmed trades, agent trades and hedges, settlements, claims), the live-sync passes (kickoff, final, position alerts) and the event monitor's alerts. A trade or agent action recorded as failed adds an alert to the inbox only; it is not pushed. Nothing is written from chat text.
+- **Once only:** `(user_id, tag)` is unique, the same tag the push delivery log uses.
+- **API:** `GET /api/notifications` (latest rows and the unread count) and `POST /api/notifications/read` (`{ ids }` or `{ all: true }`), signed-in users only.
+- **Client:** `client/src/features/notifications/NotificationBell.tsx`. It reads every 20 seconds while the tab is visible, on focus, and shortly after a trade or agent action; rows that arrive while the app is open show as a toast for six seconds.
+- **Paper activity:** the `mode` column and the "Paper trade" label exist, but nothing writes `paper` rows yet. The paper engine records to the ledger, not the activity spine.
+- **Not built yet:** the agent-activity detail view ("View agent reasoning"), per-category preferences for the inbox (push topics still apply to push only), authorization-request and system notifications, the daily summary, email.
