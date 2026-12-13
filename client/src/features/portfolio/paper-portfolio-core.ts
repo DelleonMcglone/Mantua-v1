@@ -69,7 +69,15 @@ export function positionStatusLine(p: PaperPositionWire): string {
     const mark =
       p.markBps === null
         ? "unmarked"
-        : `mark ${(p.markBps / 100).toFixed(1)}¢ (${p.markSource === "pool" ? "pool" : "line"})`;
+        : `mark ${(p.markBps / 100).toFixed(1)}¢ (${
+            p.markSource === "pool"
+              ? "pool"
+              : p.markSource === "venue"
+                ? p.referenceSource === "kalshi"
+                  ? "Kalshi"
+                  : "Polymarket"
+                : "line"
+          })`;
     return [entry, mark].filter(Boolean).join(" · ");
   }
   if (p.status === "voided") return `void · ${signedUsd(p.realizedPnlUsdc)}`;

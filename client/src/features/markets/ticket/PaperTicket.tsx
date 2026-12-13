@@ -5,6 +5,7 @@ import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { TicketAmount } from "./TicketAmount.tsx";
 import { TicketSides } from "./TicketSides.tsx";
+import { paperSourceLabel, paperSourceLine } from "./paper-ticket-core.ts";
 import { usePaperTicket } from "./use-paper-ticket.ts";
 
 /**
@@ -89,7 +90,7 @@ export function PaperTicket({
             contracts {placed.fill.direction === "buy" ? "for" : "returning"}{" "}
             <span className="font-mono">${placed.fill.usdc.toFixed(2)}</span> at{" "}
             {(placed.fill.fillPriceBps / 100).toFixed(1)}¢ (
-            {placed.fill.fillSource === "pool" ? "pool quote" : "reference line"}).
+            {paperSourceLabel(placed.fill.fillSource, placed.fill.marketSource)}).
           </p>
           <p className="mt-1 text-[12px] text-text-dim">
             No USDC moved and nothing was signed. Paper cash now{" "}
@@ -170,9 +171,7 @@ export function PaperTicket({
                   </div>
                 ))}
                 <div className="col-span-2 mt-1 text-[10.5px] text-text-mute">
-                  {t.quote?.fillSource === "pool"
-                    ? "Priced by the market's own quoter and fee, like a real trade"
-                    : "No pool yet — priced at the reference line with the market's ceiling fee, no price impact"}
+                  {t.quote ? paperSourceLine(t.quote) : null}
                 </div>
               </dl>
             )}

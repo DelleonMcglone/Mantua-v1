@@ -5,7 +5,34 @@
  * React so it runs under node:test like `trade-ticket-core.ts`.
  */
 
-export type PaperFillSource = "pool" | "reference";
+export type PaperFillSource = "pool" | "venue" | "reference";
+export type PaperMarketSource = "mantua" | "polymarket" | "kalshi" | "sportsbook";
+
+/**
+ * How a fill's price source is named beside the price. A venue fill names
+ * the venue; a sportsbook fill always says it is indicative.
+ */
+export function paperSourceLabel(
+  fillSource: PaperFillSource,
+  marketSource?: PaperMarketSource | null,
+): string {
+  if (fillSource === "pool") return "pool quote";
+  if (fillSource === "venue") {
+    return marketSource === "kalshi" ? "Kalshi price" : "Polymarket price";
+  }
+  return "reference line, indicative";
+}
+
+/** The one line under the ticket's review rows: where the price came from. */
+export function paperSourceLine(q: {
+  fillSource: PaperFillSource | null;
+  sourceNote?: string | null;
+}): string {
+  if (q.fillSource === "pool")
+    return "Priced by the market's own quoter and fee, like a real trade";
+  if (q.sourceNote) return q.sourceNote;
+  return "No pool yet. Priced at the sportsbook reference line with the market's ceiling fee and no price impact: indicative only, not a price anyone can trade at";
+}
 
 export interface PaperQuoteWire {
   providerEventId: string;
@@ -24,6 +51,10 @@ export interface PaperQuoteWire {
   payoutIfWinUsdc: number | null;
   note: string | null;
   quotedAt: string;
+  /** Whose price the fill was worked from (absent from older servers). */
+  marketSource?: PaperMarketSource | null;
+  /** Plain words on where the price came from and what it does not show. */
+  sourceNote?: string | null;
 }
 
 export interface PaperQuoteResponse {
@@ -44,6 +75,7 @@ export interface PaperTradeResponse {
     contracts: number;
     fillPriceBps: number;
     fillSource: PaperFillSource;
+    marketSource?: PaperMarketSource | null;
     createdAt: string;
   };
   position: { id: string; contracts: number; costUsdc: number; status: string };
@@ -61,7 +93,7 @@ const cents = (bps: number): string => `${(bps / 100).toFixed(1)}¢`;
 /** Position / Price / Fee / Payout from the quote, with the price source named. */
 export function paperReviewLines(q: PaperQuoteWire): PaperLine[] {
   if (!q.fill || !q.fillSource) return [];
-  const source = q.fillSource === "pool" ? "pool quote" : "reference line";
+  const source = paperSourceLabel(q.fillSource, q.marketSource);
   const lines: PaperLine[] =
     q.direction === "buy"
       ? [

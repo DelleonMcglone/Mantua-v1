@@ -630,12 +630,34 @@ function renderResult(step: ToolStep): ReactNode {
         <div className="flex flex-col gap-2" data-testid="paper-trade-card">
           <Heading>{c.title}</Heading>
           {c.refused ? (
-            <Banner tone="warn" icon="⊘" title="Not recorded">
-              {c.refused}
-            </Banner>
+            <>
+              <Banner tone="warn" icon="⊘" title="Not recorded">
+                {c.refused}
+              </Banner>
+              {c.comparables.length > 0 && (
+                <div data-testid="paper-comparable-markets" className="flex flex-col gap-1">
+                  <div className="text-[11px] text-text-mute">Comparable markets</div>
+                  <DetailRows rows={c.comparables} />
+                </div>
+              )}
+            </>
           ) : (
             <>
               <DetailRows rows={c.rows} />
+              {c.comparables.length > 0 && (
+                <div data-testid="paper-comparable-markets" className="flex flex-col gap-1">
+                  <div className="text-[11px] text-text-mute">Comparable markets</div>
+                  <DetailRows rows={c.comparables} />
+                </div>
+              )}
+              {c.sourceNote && (
+                <div className="text-[11px] leading-relaxed text-text-dim">{c.sourceNote}</div>
+              )}
+              {c.disclosure && (
+                <div data-testid="paper-disclosure" className="text-[11px] font-medium text-text">
+                  {c.disclosure}
+                </div>
+              )}
               {c.thesis && (
                 <div className="text-[12px] leading-relaxed text-text-dim">
                   <span className="text-text-mute">Thesis · </span>

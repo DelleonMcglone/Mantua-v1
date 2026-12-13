@@ -210,12 +210,32 @@ export interface PaperTradeResult {
     fillPriceBps: number;
     referencePriceBps: number;
     feeUsdc: number;
-    fillSource: "pool" | "reference";
+    fillSource: "pool" | "venue" | "reference";
+    marketSource?: "mantua" | "polymarket" | "kalshi" | "sportsbook" | null;
+    marketSourceLabel?: string | null;
+    externalMarketId?: string | null;
+    estimatedSlippageBps?: number | null;
     priceImpactBps: number | null;
     payoutIfWinUsdc: number | null;
+    potentialNetProfitUsdc?: number | null;
+    maxLossUsdc?: number | null;
     thesis: string;
     probabilityBps: number | null;
   };
+  /** Whether Mantua has a tradable market for this side. */
+  mantuaMarket?: "active" | "none";
+  /** Polymarket and Kalshi for this trade, when they were consulted. */
+  comparableMarkets?: {
+    source: string;
+    label: string;
+    status: "selected" | "available" | "rejected" | "no_market" | "unavailable";
+    yesAskBps: number | null;
+    volume: { value: number; unit: "usd" | "contracts" } | null;
+    allInPriceBps: number | null;
+    note: string | null;
+  }[];
+  sourceNote?: string | null;
+  disclosure?: string | null;
   portfolio?: {
     startingUsdc: number;
     cashUsdc: number;
@@ -227,19 +247,52 @@ export interface PaperTradeResult {
 
 const cents = (bps: number): string => `${(bps / 100).toFixed(1)}¢`;
 
+type Comparable = NonNullable<PaperTradeResult["comparableMarkets"]>[number];
+
+function compactVolume(v: NonNullable<Comparable["volume"]>): string {
+  const n =
+    v.value >= 1_000_000
+      ? `${(v.value / 1_000_000).toFixed(1)}M`
+      : v.value >= 1_000
+        ? `${(v.value / 1_000).toFixed(0)}K`
+        : v.value.toFixed(0);
+  return v.unit === "usd" ? `$${n} volume` : `${n} contracts traded`;
+}
+
+/** One comparable market: its ask and volume, and why it was or was not used. */
+export function comparableMarketRow(m: Comparable): CardRow {
+  const parts: string[] = [];
+  if (m.yesAskBps !== null) parts.push(`ask ${cents(m.yesAskBps)}`);
+  if (m.volume) parts.push(compactVolume(m.volume));
+  if (m.status === "selected") parts.push("priced this fill");
+  else if (m.status !== "available" && m.note) parts.push(m.note);
+  else if (m.status === "available") parts.push("not used: the other price was better");
+  return { label: m.label, value: parts.join(" · ") || "unavailable" };
+}
+
 /** The paper fill card: always titled as simulated, the price source named. */
 export function paperTradeCard(r: PaperTradeResult): {
   title: string;
   rows: CardRow[];
   thesis: string | null;
   refused: string | null;
+  /** Polymarket and Kalshi for this trade; empty when they were not consulted. */
+  comparables: CardRow[];
+  /** Where the price came from and what it does not show. */
+  sourceNote: string | null;
+  /** "Illustrative simulation. No real funds are used." when the server sent it. */
+  disclosure: string | null;
 } {
+  const comparables = (r.comparableMarkets ?? []).map(comparableMarketRow);
   if (!r.placed || !r.fill) {
     return {
       title: "Paper trade not recorded",
       rows: [],
       thesis: null,
       refused: r.reason ?? "Not tradable.",
+      comparables,
+      sourceNote: null,
+      disclosure: null,
     };
   }
   const f = r.fill;
@@ -247,23 +300,50 @@ export function paperTradeCard(r: PaperTradeResult): {
     f.direction === "buy"
       ? `Paper buy · ${money(f.usdc)} of ${f.outcomeLabel}`
       : `Paper sell · ${f.contracts.toFixed(2)} ${f.outcomeLabel}`;
-  const rows: CardRow[] = [
-    { label: "Game", value: f.matchup },
+  const sourceLabel =
+    f.fillSource === "pool"
+      ? "pool quote"
+      : f.fillSource === "venue"
+        ? `${f.marketSourceLabel ?? "prediction market"} price`
+        : "reference line, indicative";
+  const rows: CardRow[] = [{ label: "Game", value: f.matchup }];
+  if (r.mantuaMarket === "none") {
+    rows.push({ label: "Mantua market", value: "None active for this game" });
+  }
+  if (f.fillSource === "venue") {
+    rows.push({
+      label: "Reference market",
+      value: `${f.marketSourceLabel ?? "Prediction market"}${f.externalMarketId ? ` · ${f.externalMarketId}` : ""}`,
+    });
+  }
+  rows.push(
     {
       label: f.direction === "buy" ? "Contracts" : "Received",
       value: f.direction === "buy" ? f.contracts.toFixed(2) : money(f.usdc),
     },
     {
-      label: "Fill price",
-      value: `${cents(f.fillPriceBps)} · ${f.fillSource === "pool" ? "pool quote" : "reference line"}`,
+      label: f.fillSource === "pool" ? "Fill price" : "Simulated entry price",
+      value: `${cents(f.fillPriceBps)} · ${sourceLabel}`,
     },
     { label: "Fee (simulated)", value: money(f.feeUsdc) },
-  ];
+  );
+  if (f.fillSource === "venue" && f.estimatedSlippageBps != null) {
+    rows.push({
+      label: "Estimated slippage",
+      value: `${cents(f.estimatedSlippageBps)} from the mid; depth not read`,
+    });
+  }
   if (f.priceImpactBps !== null) {
     rows.push({ label: "Price impact", value: `${(f.priceImpactBps / 100).toFixed(2)}%` });
   }
   if (f.payoutIfWinUsdc !== null) {
     rows.push({ label: "Pays if it wins", value: money(f.payoutIfWinUsdc) });
+  }
+  if (f.potentialNetProfitUsdc != null) {
+    rows.push({ label: "Potential net profit", value: money(f.potentialNetProfitUsdc) });
+  }
+  if (f.maxLossUsdc != null) {
+    rows.push({ label: "Maximum loss", value: money(f.maxLossUsdc) });
   }
   if (f.probabilityBps !== null) {
     rows.push({ label: "Agent's probability", value: pct(f.probabilityBps) });
@@ -278,7 +358,15 @@ export function paperTradeCard(r: PaperTradeResult): {
       value: money(r.portfolio.paperBudgetRemainingTodayUsd),
     });
   }
-  return { title, rows, thesis: f.thesis, refused: null };
+  return {
+    title,
+    rows,
+    thesis: f.thesis,
+    refused: null,
+    comparables,
+    sourceNote: r.sourceNote ?? null,
+    disclosure: r.disclosure ?? null,
+  };
 }
 
 export interface PaperPortfolioResult {

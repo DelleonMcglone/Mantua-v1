@@ -3547,3 +3547,59 @@ in the Vercel production environment (the app) and as a GitHub Actions
 repository variable (the hourly job). The first forecasts appear with the
 next hourly run. Removing the Vercel variable turns the score off within
 one deploy; the market consensus is shown again.
+
+## D-182 — A paper trade with no Mantua market is priced from Polymarket or Kalshi, then from the sportsbook line; Kalshi may price and be stored on a paper fill (owner, 2026-12-13)
+
+**Context.** The owner's spec "Paper Trading: External Market Data
+Fallback" (2026-12-13, P0 for the private beta) asks that paper trading
+not depend on an active Mantua market: Mantua first, then Polymarket and
+Kalshi, then the sportsbook consensus as an indicative price. The spec was
+written without the source. Reading it against the code showed:
+
+- The chat's paper trade is Task 109 (`mantua_paper_trade`, the `paper_*`
+  tables, D-145), not Task 027. It already filled with no Mantua market,
+  from the sportsbook line; it was refused only when the game had no line
+  ("This game has no price yet.").
+- Polymarket and Kalshi were already read free and shown to users (D-148,
+  the comparison page), and matched to a game by teams and kickoff.
+- The spec stores the reference market's id, price and time on each paper
+  trade. D-139 and D-164 say Kalshi data is not stored without written
+  authorization, and keep stored Polymarket rows operator-only.
+
+**Decision (owner, 2026-12-13).** Asked whether fills should come from
+Polymarket only, with Kalshi shown and never stored, the owner chose:
+"Allow Kalshi fills too."
+
+1. A paper trade is priced in this order: Mantua's own quoter when a pool
+   quotes; otherwise the better all-in price of the matched Polymarket and
+   Kalshi moneylines, at that venue's best ask (buy) or bid (sell) with its
+   recorded fee; otherwise the sportsbook line, labelled indicative and
+   never called executable.
+2. Each paper fill stores its source, the outside market's id, the
+   reference price, when that price was read, the fill price, how the
+   market was matched, the slippage, `execution_mode = paper` and the
+   pricing method (migration 0061). This is the stored use of a Kalshi and
+   a Polymarket price the owner approved here: one price per paper fill,
+   on the user's own simulated trade, shown back to that user. It is not
+   continuous storage and not benchmarking; D-164's items on the Task 012
+   recorder, Kalshi's websocket and `VENUE_DATA_ENABLED` are unchanged.
+3. A position keeps the market that opened it: it is added to, marked and
+   exited at that same market's price, and when that market cannot be read
+   the mark is unknown, never another source's price.
+4. Only the same contract is matched: the moneyline for the same two
+   teams and game. A stale read (over two minutes), a market not taking
+   orders, a missing ask, a placeholder book or a game in a different
+   state is refused. Two venues' prices are never averaged.
+5. Order book depth is not read. The fill is at the top of the book, the
+   depth is recorded as not read, and a stake above the liquidity
+   Polymarket reports is refused.
+
+**Assumed, not answered.** The owner answered the Kalshi question only.
+Taken from that answer: storing a Polymarket price on a paper fill is
+approved too (the stricter venue was approved). Left as proposed: no new
+order book reads (item 5). The exact error the owner saw was not given;
+the case found in code is the game with no sportsbook line.
+
+**Consequence.** Task 123. No owner switch changes; no live trading code
+changes; nothing here places an order anywhere. Settlement is unchanged:
+all three pay a tie at 0.50 (`docs/venues/`).

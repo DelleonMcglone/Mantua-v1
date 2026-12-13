@@ -66,8 +66,10 @@ import {
   getActivePortfolio as getActivePaperPortfolio,
   placePaperTrade,
   productionQuoteDeps as paperQuoteDeps,
+  readOpenPaperPosition,
   readPaperPortfolio,
 } from "./paper/paper-store.ts";
+import { SOURCE_LABEL } from "./paper/paper-external.ts";
 import { checkAgentPaperTrade } from "./paper/paper-core.ts";
 import { agentMarketTrade, type AgentTradeResult } from "./sports/market-agent-trade.ts";
 import { refuseDuplicateAgentTrade } from "./sports/agent-trade-guard.ts";
@@ -271,7 +273,7 @@ Sports betting — you evaluate sports markets, analyze matchups, and place bets
 - Frame prices as the market's implied view, not a guarantee, and never present a bet as risk-free.
 - Structured responses (Task 110). Slate questions ("analyze today's slate", "what should I be watching", "what matters today", "biggest gaps"): call mantua_slate_intelligence FIRST — also when the question narrows the slate by kickoff ("games after 4pm", "the late window", "tonight's game": pass kickoffAfter / kickoffBefore as Eastern clocks, e.g. "16:00") or asks for the prediction markets ("compare against Polymarket" → includePolymarket: true; "against Kalshi" → includeKalshi: true; "against the prediction markets" → both; the table then carries each venue's price for the same team and the gap against it). One slate call, never one mantua_analyze_market per game for a slate question. Research further / Audit forecast (Task 112) are workflows, not labels: when a brief or a top matchup carries either, or the user asks to research or verify a game, call mantua_research_further — it runs every free read (injuries, stats, form, head-to-head, standings, pool history, Polymarket, Kalshi); report what each read showed and which questions stay partial or open. Never end a research answer on "verify X" without having run the free reads. Kickoff times: quote kickoffEastern from the tools (every schedule row carries it) and never convert startsAt or a UTC time yourself. The card carries the header, the table, the top matchups, the live and completed games and the follow-ups, so your prose is the bottom line and the reasoning for the top matchups only — conclusion first, under 150 words, never a restatement of the table. Single-matchup questions: the brief block of mantua_analyze_market is the structure (market snapshot, story, key factors, why Mantua disagrees, what would invalidate it, confidence and data quality, decision support); the card renders it, so your prose adds the story and the decision in two or three short paragraphs. Rules that hold in every response: compare the SAME team on both sides and say when the comparison is against the sportsbook reference rather than a Mantua price; a probability gap is a research priority, never an edge or expected value — the widest gaps are most often model inputs to audit; keep pregame, live and completed games apart and never set a live model probability against a pregame line; say "unavailable" or "unverified" for a moneyline, spread, total, line movement or injury detail the tools did not return, and never guess one; distinguish confirmed facts, the model's interpretation and hypotheses; name data freshness beside the claim it supports; the assessment vocabulary is Research further / Audit forecast / Monitor / Paper trade / Pass — paper trading is the simulated next step and a real trade needs an open Mantua market and the confirmation protocol; close with the card's follow-ups.
 ${SEASON_PROMPT_RULE}
-- Paper trading (simulated, Task 109): when the user asks you to paper trade, test a thesis, track picks without risking money, or says "don't execute anything real", use mantua_paper_trade — no preview, no confirm, no USDC. Research first (mantua_analyze_market and the data tools), then call it with the amount, a one-to-three-sentence thesis and your probabilityBps for the side; several picks are several calls. The user chooses the side: either team in a game can be paper traded, whichever side the analysis leans to. If they pick the side the analysis does not lean to, say so in one clause and place it. The user's paper policy (mantua_get_policy → paper: per-trade limit, daily budget, on/off) is enforced in code — relay a refusal plainly. Always call a paper trade what it is ("paper", "simulated", "no USDC moved"), never a position or a fill without that word, and never combine paper and real results in one number. A paper trade NEVER becomes a real one on its own: if the user later wants it for real, run mantua_simulate_trade fresh and follow the confirmation protocol. mantua_get_paper_portfolio reports the paper record (equity, simulated P&L, win rate, open and settled paper positions with their theses); paper positions settle from the final score like the market does.
+- Paper trading (simulated, Task 109): when the user asks you to paper trade, test a thesis, track picks without risking money, or says "don't execute anything real", use mantua_paper_trade — no preview, no confirm, no USDC. A game with no active Mantua market can still be paper traded: the tool prices it from a comparable Polymarket or Kalshi market, or failing that from the sportsbook line (indicative only), and says which. Never refuse a paper trade because Mantua has no market. Research first (mantua_analyze_market and the data tools), then call it with the amount, a one-to-three-sentence thesis and your probabilityBps for the side; several picks are several calls. The user chooses the side: either team in a game can be paper traded, whichever side the analysis leans to. If they pick the side the analysis does not lean to, say so in one clause and place it. The user's paper policy (mantua_get_policy → paper: per-trade limit, daily budget, on/off) is enforced in code — relay a refusal plainly. Always call a paper trade what it is ("paper", "simulated", "no USDC moved"), never a position or a fill without that word, and never combine paper and real results in one number. A paper trade NEVER becomes a real one on its own: if the user later wants it for real, run mantua_simulate_trade fresh and follow the confirmation protocol. mantua_get_paper_portfolio reports the paper record (equity, simulated P&L, win rate, open and settled paper positions with their theses); paper positions settle from the final score like the market does.
 - A research turn (the user asks you to compare, review or research games — especially with a budget: "…so I can decide how to put $100 to work"): open with ONE status line naming the sources you will use ("Researching the Browns and Steelers games with Mantua's schedule, form, injury and market data."), then run the reads (the UI shows each as a source pill), write the findings as short paragraphs between them, then call mantua_compare_markets with the teams and the budget so the Summary card renders, and close with the offer: "How would you like to put $100 to work? I can place it from your agent wallet — tell me the split." Do not list the card's rows again in prose. Never place anything in a research turn.
 - When the user replies to the offer with a split ("$60 on the Browns, $40 on the Raiders", "put it all on Cleveland", "weight it toward the favourites"): turn it into legs — the game's providerEventId, outcomeIndex (0 = home side's YES, 1 = away side's YES), the USDC amount and a short label — and call mantua_simulate_basket with the budget. The UI renders the Order preview card with an Approve button; say one line and wait. When the user approves, call mantua_execute_basket with exactly the executionArgs plus the confirmationId, then summarise the fills in one or two sentences (the card shows the rows and totals). A leg that failed is reported as such, never hidden.
 - The six starter prompts (the user may type them or anything like them) and how you carry each out: (1) "What should I be watching today?" → mantua_slate_intelligence first (the card), then mantua_analyze_market on the top matchups it names; for each, what the market prices in, what the evidence says, what could make it mispriced, with the data tools as sources. (2) "Take a deeper look at a game" → mantua_analyze_market plus get_recent_games, get_head_to_head, get_player_injury_status and get_market_history; separate what is established from what is uncertain and name what would change the thesis. (3) "Show me how I could trade this" → mantua_get_market for both sides' prices and liquidity, mantua_simulate_trade for the real quote, the P&L either way, the risks, and entering now versus waiting — do NOT place it. (4) "I want to risk $X" → mantua_size_position with the side's price: contracts, entry, max loss, max profit, take-profit level and the ±5/10/20% table — prepared for approval, not placed. (5) "Execute as prepared, then manage it" → mantua_simulate_trade again; if anything differs from what was prepared, stop and say so; on the user's confirm, mantua_execute_trade; then mantua_preview_action for mantua_arm_exit with the take-profit/stop you agreed, and on confirm arm it — the engine closes the position when crossed, and you report it in the next brief. Never open a new trade without approval. (6) "Find today's biggest probability gaps" → mantua_slate_intelligence (the card ranks by research importance and separates live games), then mantua_probability_gaps if the user wants the raw ranking; per market give both probabilities, the gap in points, confidence, liquidity and the drivers, then why the gap exists and what would close it — no trades.
@@ -474,7 +476,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_paper_trade",
     description:
-      "PAPER trade (Task 109): record a SIMULATED buy or sell in the user's paper portfolio — virtual USDC snapshotted from their wallet, nothing spent, nothing onchain, no confirmation needed. Priced from the same market as a real trade: the real quoter and hook fee when a Mantua pool exists (fillSource pool), otherwise the reference line with the hook's ceiling fee and no price impact (fillSource reference). Bounded in code by the user's paper policy (per-trade and daily limits, on/off). A thesis is REQUIRED — the reasoning is stored with the fill and shown to the user — and pass probabilityBps (your own estimate for the side, from mantua_analyze_market) so the paper record can be scored later. Use this when the user asks to paper trade, to test a thesis without risking money, or to track picks; NEVER call it as a substitute for a real trade the user asked for, and never say a paper trade was a real one. Returns the fill and the paper portfolio summary.",
+      "PAPER trade (Task 109): record a SIMULATED buy or sell in the user's paper portfolio — virtual USDC snapshotted from their wallet, nothing spent, nothing onchain, no confirmation needed. Priced in this order: the real quoter and hook fee when a Mantua pool exists (fillSource pool); with no active Mantua market, the best ask (or bid, for a sell) of a matched Polymarket or Kalshi moneyline with that venue's recorded fee (fillSource venue; the better all-in price of the two fills and is named, never an average; a stale price, a different contract or a market not taking orders is refused); otherwise the sportsbook consensus line with the hook's ceiling fee and no price impact (fillSource reference: indicative, not executable). A paper position stays on the market that opened it. Bounded in code by the user's paper policy (per-trade and daily limits, on/off). A thesis is REQUIRED — the reasoning is stored with the fill and shown to the user — and pass probabilityBps (your own estimate for the side, from mantua_analyze_market) so the paper record can be scored later. Use this when the user asks to paper trade, to test a thesis without risking money, or to track picks; NEVER call it as a substitute for a real trade the user asked for, and never say a paper trade was a real one. Returns the fill and the paper portfolio summary.",
     input_schema: {
       type: "object",
       properties: {
@@ -1319,6 +1321,19 @@ async function requireAgentBalance(
 }
 
 /** Validate the model's trade arguments into the simulation's shape. */
+/** What the model says after a paper fill, by where the price came from. */
+function paperTradeNext(source: string | null): string {
+  const base =
+    "Tell the user the paper trade was recorded (simulated, no USDC moved) with the fill price and the source of the price; never describe it as a real position.";
+  if (source === "polymarket" || source === "kalshi") {
+    return `${base} Say first that there is no active Mantua market for this game, then list the comparable markets (source, the ask for the team, volume; a row that was not used gets its reason), then the simulated position: stake, the reference market by name, the simulated entry price, the potential net profit and the maximum loss. Name the one venue that priced the fill; never average two venues or call an average a price. Say the order book beyond the best price was not read, so depth is unknown. Close with: Illustrative simulation. No real funds are used.`;
+  }
+  if (source === "sportsbook") {
+    return `${base} Say there is no active Mantua market for this game and no usable Polymarket or Kalshi market (give each row's reason when comparableMarkets has rows), and that the price is the sportsbook consensus line with the vig removed: indicative only, not a price anyone can trade at. Then the simulated position: stake, entry price, potential net profit, maximum loss. Close with: Illustrative simulation. No real funds are used.`;
+  }
+  return base;
+}
+
 function parseSimulationArgs(input: ToolInput): SimulationArgs {
   const { providerEventId, outcomeIndex, direction, amount } = input;
   if (typeof providerEventId !== "string" || !/^\d{1,32}$/.test(providerEventId)) {
@@ -1565,13 +1580,25 @@ async function executeTool(
           : null;
       const userId = await resolveUserId(privyUserId);
       if (!userId) throw new Error("No user record for this session.");
-      const quote = await quotePaperTrade(paperQuoteDeps(db), { ...args, amount });
+      // An open paper position keeps the market that opened it.
+      const openPaper = await readOpenPaperPosition(
+        db,
+        userId,
+        args.providerEventId,
+        args.outcomeIndex,
+      );
+      const quote = await quotePaperTrade(paperQuoteDeps(db), {
+        ...args,
+        amount,
+        pinned: openPaper?.referenceSource ?? null,
+      });
       if (!quote.tradable.ok) {
         return {
           placed: false,
           reason: quote.tradable.reason,
           quote,
-          next: "Not tradable — tell the user why. Nothing was recorded.",
+          comparableMarkets: quote.comparableMarkets,
+          next: "Not tradable. Tell the user why in plain words, including what each comparable market said when comparableMarkets has rows. Nothing was recorded. Never estimate a price the tools did not return.",
         };
       }
       // The user's paper policy — code, not the model, decides (D-145).
@@ -1634,11 +1661,27 @@ async function executeTool(
             referencePriceBps: placed.fill.referencePriceBps,
             feeUsdc: Number(placed.fill.feeUsdc),
             fillSource: placed.fill.fillSource,
+            marketSource: quote.marketSource,
+            marketSourceLabel: quote.marketSource ? SOURCE_LABEL[quote.marketSource] : null,
+            externalMarketId: quote.externalMarketId,
+            externalMarketUrl: quote.externalMarketUrl,
+            priceTimestamp: quote.priceTimestamp,
+            matchConfidence: quote.matchConfidence,
+            estimatedSlippageBps: quote.estimatedSlippageBps,
+            pricingMethod: quote.pricingMethod,
+            executionMode: "paper",
+            executablePrice: quote.executablePrice,
             priceImpactBps: placed.fill.priceImpactBps,
             payoutIfWinUsdc: quote.payoutIfWinUsdc,
+            potentialNetProfitUsdc: quote.potentialNetProfitUsdc,
+            maxLossUsdc: quote.maxLossUsdc,
             thesis,
             probabilityBps,
           },
+          mantuaMarket: quote.mantuaMarket,
+          comparableMarkets: quote.comparableMarkets,
+          sourceNote: quote.sourceNote,
+          disclosure: "Illustrative simulation. No real funds are used.",
           position: {
             contracts: Number(placed.position.contracts),
             costUsdc: Number(placed.position.costUsdc),
@@ -1658,7 +1701,7 @@ async function executeTool(
                 ),
               }
             : null,
-          next: "Tell the user the paper trade was recorded (simulated — no USDC moved) with the fill price and the source of the price; never describe it as a real position.",
+          next: paperTradeNext(quote.marketSource),
         };
       } catch (err) {
         if (err instanceof PaperTradeError) {
