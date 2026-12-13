@@ -153,3 +153,12 @@ declare global {
     __mantuaE2E?: { login: () => void; logout: () => void };
   }
 }
+
+/**
+ * Starts an agent conversation from one of the agent page's six starter
+ * chips. The replies in these specs are scripted, so which chip is pressed
+ * does not change what comes back.
+ */
+export async function sendAgentPrompt(page: Page): Promise<void> {
+  await page.getByTestId("agent-starter-prompt").filter({ hasText: "Recommend a bet" }).click();
+}

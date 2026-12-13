@@ -58,6 +58,13 @@ const LEAGUE_WORDS: readonly SportLeague[] = ["nfl"];
 const RESEARCH_RE = /\b(analy[sz]e|research|explain|why|how|compare|should)\b/;
 
 /**
+ * Asking what to do, rather than telling Mantua to do it: "should I…",
+ * "which team…", "who do you think…", "what would you…", "is it worth…".
+ */
+const ADVICE_RE =
+  /\b(should|which|who|whom|do you think|would you|what do you|what would|your (analysis|take|view|opinion|pick)|recommend|is it worth|worth (betting|a bet))\b/;
+
+/**
  * Discovery needs more than a league name: a time window, a sort, a
  * status, a team, or the literal "what can I trade" — otherwise a bare
  * "nfl markets" keeps meaning the league page.
@@ -126,6 +133,12 @@ export function detectIntent(text: string): Intent | null {
   // Position verbs: "bet on the Chiefs", "open a position on KC", "close
   // my position", "hedge my NFL exposure". Matched before league nav so
   // "close my nfl position" is a position command, not league browsing.
+  // A question asking for an opinion is research, not a command (owner,
+  // 2026-12-13): "which team do you think I should bet on for this game"
+  // must be answered, not opened as a market page.
+  if (ADVICE_RE.test(t) && /\b(position|bet|wager|exposure|stake|pick|back)\b/.test(t)) {
+    return { kind: "analyze", question: text };
+  }
   const positionNoun = /\b(position|bet|wager|exposure|stake)\b/.test(t);
   const teamHint = extractTeamHint(text);
   const team = teamHint ? { team: teamHint } : {};

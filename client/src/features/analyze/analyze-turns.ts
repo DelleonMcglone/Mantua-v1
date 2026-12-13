@@ -27,6 +27,8 @@ export interface ChatTurn {
   steps: ChatStep[];
   streaming: boolean;
   failed?: string;
+  /** The free questions ran out before this one: it is asked again after sign-in. */
+  needsLogin?: boolean;
 }
 export type Turn = UserTurn | ChatTurn;
 

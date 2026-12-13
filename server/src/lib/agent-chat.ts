@@ -695,7 +695,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_head_to_head",
     description:
-      "Finished meetings between two teams from the canonical database: per-team win counts and the game list. Read-only.",
+      "Meetings between two teams. `games` and `summary` are this season's finished meetings from the canonical database; for NFL teams `history` is the record on file since 1999 (wins each, ties, the last five meetings with dates), which answers 'how many times has X beaten Y' and 'over the last N years' questions even when `games` is empty. Read-only.",
     input_schema: {
       type: "object",
       properties: {

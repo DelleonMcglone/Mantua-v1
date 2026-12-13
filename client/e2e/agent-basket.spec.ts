@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, sendAgentPrompt, signIn } from "./harness.ts";
 
 /**
  * The basket (owner, 2026-10-03, Coinbase for Agents items 7–9): the user's
@@ -126,7 +126,7 @@ test("a split becomes an Order preview with Approve, and Approve places the bask
   await launchApp(page);
   await signIn(page);
   await page.getByText("Create / Manage Sports Agent").first().click();
-  await page.getByTestId("agent-starter-prompt").nth(3).click();
+  await sendAgentPrompt(page);
 
   const preview = page.getByTestId("basket-preview");
   await expect(preview).toContainText("Order preview · $100.00 basket");
