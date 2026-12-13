@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, sendAgentPrompt, signIn } from "./harness.ts";
 
 /**
  * A research turn in the agent (owner, 2026-10-03, mirroring Coinbase for
@@ -92,7 +92,7 @@ test("a research turn shows source pills and the Summary card", async ({ page })
   await signIn(page);
   await page.getByText("Create / Manage Sports Agent").first().click();
   // Any complete prompt sends; the scripted stream plays the research turn.
-  await page.getByTestId("agent-starter-prompt").first().click();
+  await sendAgentPrompt(page);
 
   const pills = page.getByTestId("source-pill");
   await expect(pills).toHaveCount(2);

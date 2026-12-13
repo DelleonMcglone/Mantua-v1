@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, signIn } from "../harness.ts";
+import { launchApp, sendAgentPrompt, signIn } from "../harness.ts";
 import { mockMobileApi } from "./fixtures-mobile.ts";
 import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
 
@@ -104,7 +104,7 @@ test("source pills, the Summary card and the basket preview fit a phone", async 
   await launchApp(page);
   await signIn(page);
   await page.getByText("Create / Manage Sports Agent").first().click();
-  await page.getByTestId("agent-starter-prompt").first().click();
+  await sendAgentPrompt(page);
 
   await expect(page.getByTestId("source-pill")).toHaveCount(2);
   await expect(page.getByTestId("summary-card")).toContainText("Lean YES");

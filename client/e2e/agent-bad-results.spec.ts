@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, sendAgentPrompt, signIn } from "./harness.ts";
 import { VENUES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
@@ -89,7 +89,7 @@ test("bad tool results are contained to their own card", async ({ page }) => {
   await launchApp(page);
   await signIn(page);
   await page.getByText("Create / Manage Sports Agent").first().click();
-  await page.getByTestId("agent-starter-prompt").first().click();
+  await sendAgentPrompt(page);
 
   // The reply is whole: the prose before and after the bad results is there.
   await expect(page.getByText("Reading the venues.")).toBeVisible();

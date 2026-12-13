@@ -48,7 +48,13 @@ import {
 } from "../agent/sports-intelligence.ts";
 import { easternKickoffLabel, kickoffContext } from "./kickoff-context.ts";
 import { matchVenues, type VenueMatches, type VenueSet } from "./prediction-markets.ts";
-import { nickname, teamCodeOfKey, type LineObservation } from "./known-facts.ts";
+import {
+  headToHeadHistory,
+  nickname,
+  teamCodeOfKey,
+  type LineObservation,
+  type LiveMeeting,
+} from "./known-facts.ts";
 import { passingVolume, regularSeasonFinals, starterQuarterbackId } from "./roster-rules.ts";
 import {
   buildGameSnapshot,
@@ -1699,6 +1705,17 @@ export async function getHeadToHead(
   const counted = evidenceFinals(catalog, between);
   const preseasonGamesExcluded = between.length - counted.length;
   const meetings = counted.slice(0, limit);
+  const history = storedHistory(
+    a.team,
+    b.team,
+    counted.flatMap((e): LiveMeeting[] => {
+      const sa = sideOf(e, a.team) ?? "home";
+      const us = sa === "home" ? e.homeScore : e.awayScore;
+      const them = sa === "home" ? e.awayScore : e.homeScore;
+      if (us === null || them === null) return [];
+      return [{ startsAt: e.startsAt, teamAtHome: sa === "home", teamScore: us, opponentScore: them }];
+    }),
+  );
 
   if (meetings.length === 0) {
     if (!(await dbx.hasAnyEvents())) {
@@ -1712,7 +1729,10 @@ export async function getHeadToHead(
       teams: [teamSummary(catalog, a.team), teamSummary(catalog, b.team)],
       games: [],
       preseasonGamesExcluded,
-      note:
+      ...(history ? { history } : {}),
+      note: history
+        ? "no finished meeting this season in Mantua's own events; `history` is the record on file and answers the question"
+        :
         preseasonGamesExcluded > 0
           ? "no finished regular-season or postseason meetings between these teams recorded; preseason games are not meetings and are not listed"
           : "no finished meetings between these teams recorded",
@@ -1739,6 +1759,45 @@ export async function getHeadToHead(
     summary: { [clean(a.team.name)]: aWins, [clean(b.team.name)]: bWins, ties },
     games,
     preseasonGamesExcluded,
+    ...(history ? { history } : {}),
+  };
+}
+
+/**
+ * The record on file between two NFL franchises (1999 on, plus this
+ * season's finals from Mantua's events), shaped for the chat: the totals,
+ * the last five meetings with dates, and what a question about a number of
+ * years can and cannot be answered from.
+ */
+function storedHistory(
+  a: { key: string | null; name: string },
+  b: { key: string | null; name: string },
+  live: readonly LiveMeeting[],
+): Record<string, unknown> | null {
+  const teamA = clean(a.name);
+  const teamB = clean(b.name);
+  const h = headToHeadHistory(
+    { code: teamCodeOfKey(a.key), name: teamA },
+    { code: teamCodeOfKey(b.key), name: teamB },
+    live,
+  );
+  if (h === null) return null;
+  return {
+    fromSeason: h.fromSeason,
+    record: { [teamA]: h.teamWins, [teamB]: h.opponentWins, ties: h.ties, meetings: h.meetings },
+    lastMeetings: h.last.map((m) => ({
+      date: m.day,
+      home: m.teamAtHome ? teamA : teamB,
+      [teamA]: m.teamScore,
+      [teamB]: m.opponentScore,
+      playoff: m.playoff,
+    })),
+    text: h.text,
+    howToUse:
+      `Answer head-to-head questions from this. \`record\` is every meeting since ${String(h.fromSeason)}, playoffs included. ` +
+      "For a question about the last N years, count the dated `lastMeetings` that fall inside the window and say which seasons that covers; " +
+      "if the oldest listed meeting is still inside the window, there may be more, so give the count as 'at least' and add the record since " +
+      `${String(h.fromSeason)}. Never answer that there is no data when this block is present.`,
   };
 }
 

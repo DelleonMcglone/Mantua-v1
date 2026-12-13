@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePrivy } from "@privy-io/react-auth";
 import { PanelHeader } from "@/components/shell/PanelHeader.tsx";
 import { PanelSubHeader } from "@/components/shell/PanelSubHeader.tsx";
 import { appendStep, appendText } from "@/features/agent/message-parts.ts";
@@ -15,12 +16,29 @@ import {
 } from "./analyze-stream.ts";
 import { AnalyzeTurnView } from "./AnalyzeTurnView.tsx";
 import { questionsAsked, type ChatTurn, type Turn, type UserTurn } from "./analyze-turns.ts";
+import {
+  loadThread,
+  questionAwaitingLogin,
+  saveThread,
+  withoutLastExchange,
+  type ThreadStorage,
+} from "./thread-store.ts";
+
+/** The tab's session storage, or null where there is none (private mode). */
+function threadStorage(): ThreadStorage | null {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** Empty-state cards: NFL questions that route through the free-form
  *  analyst stream, which reads the live canonical slate. */
 
+// Ids must not repeat those of a thread restored from an earlier page load.
 let seq = 0;
-const nextId = () => `t${String(++seq)}`;
+const nextId = () => `t${Date.now().toString(36)}-${String(++seq)}`;
 
 interface AnalyzePanelProps {
   onClose: () => void;
@@ -42,14 +60,22 @@ interface AnalyzePanelProps {
  * persists instead of remounting per query).
  */
 export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelProps) {
-  const [messages, setMessages] = useState<Turn[]>([]);
+  // The thread is kept for the tab, so signing in (which can reload the page
+  // or remount this panel) returns to the same conversation.
+  const [messages, setMessages] = useState<Turn[]>(() => {
+    const storage = threadStorage();
+    return storage ? loadThread(storage) : [];
+  });
+  const { authenticated } = usePrivy();
   const busyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
-  const messagesRef = useRef<Turn[]>([]);
+  const messagesRef = useRef<Turn[]>(messages);
 
   useEffect(() => {
     messagesRef.current = messages;
+    const storage = threadStorage();
+    if (storage) saveThread(storage, messages);
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
 
@@ -111,11 +137,15 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelP
               : err.message
             : "The analyst hit an unexpected error.";
         // Free-quota exhausted (owner's 3-free-questions funnel): surface
-        // the message AND open the login modal in the same beat.
-        if (err instanceof AnalyzeStreamError && err.status === 401) {
-          window.dispatchEvent(new Event("mantua:open-login"));
-        }
-        patch(id, (m) => (m.role === "chat" ? { ...m, streaming: false, failed: msg } : m));
+        // the message AND open the login modal in the same beat. The
+        // question is kept and asked again once the visitor has signed in.
+        const needsLogin = err instanceof AnalyzeStreamError && err.status === 401;
+        if (needsLogin) window.dispatchEvent(new Event("mantua:open-login"));
+        patch(id, (m) =>
+          m.role === "chat"
+            ? { ...m, streaming: false, failed: msg, ...(needsLogin ? { needsLogin } : {}) }
+            : m,
+        );
       }
     },
     [patch],
@@ -174,12 +204,30 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelP
 
   // Seed the first turn once from the route props. `ask` owns its own
   // setState (not called lexically here), so the thread stays lint-clean.
+  // A question already in the restored thread is not asked a second time.
   const seededRef = useRef(false);
   useEffect(() => {
     if (seededRef.current) return;
     seededRef.current = true;
-    if (initialQuestion) askRef.current(initialQuestion);
+    if (initialQuestion && !questionsAsked(messagesRef.current).includes(initialQuestion.trim())) {
+      askRef.current(initialQuestion);
+    }
   }, [initialQuestion]);
+
+  // After sign-in, the question the free quota refused is asked again in
+  // place, so the thread continues instead of ending on "log in".
+  // Once per question: a second refusal stays on screen rather than looping.
+  const retriedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!authenticated || busyRef.current) return;
+    const question = questionAwaitingLogin(messagesRef.current);
+    if (question === null || retriedRef.current === question) return;
+    retriedRef.current = question;
+    const kept = withoutLastExchange(messagesRef.current);
+    messagesRef.current = kept;
+    setMessages(kept);
+    askRef.current(question);
+  }, [authenticated, messages]);
 
   const newChat = useCallback(() => {
     abortRef.current?.abort();

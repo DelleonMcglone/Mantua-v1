@@ -4,11 +4,7 @@ export type HomePromptId = "analyze" | "agent" | "combos";
 
 const PROMPTS: { id: HomePromptId; title: string; icon: typeof Bot }[] = [
   { id: "agent", title: "Create / Manage Sports Agent", icon: Bot },
-  {
-    id: "analyze",
-    title: "Analyze today's NFL games, matchups, and markets",
-    icon: BarChart3,
-  },
+  { id: "analyze", title: "Analyze today's games, matchups and markets", icon: BarChart3 },
   { id: "combos", title: "Build a combo across today's games", icon: Layers },
 ];
 

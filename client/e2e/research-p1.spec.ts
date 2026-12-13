@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, sendAgentPrompt, signIn } from "./harness.ts";
 import { LIVE_FRAMES, PORTFOLIO_FRAMES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
@@ -98,7 +98,7 @@ test("the agent's portfolio draws real and simulated positions apart", async ({ 
   await launchApp(page);
   await signIn(page);
   await page.getByText("Create / Manage Sports Agent").first().click();
-  await page.getByTestId("agent-starter-prompt").first().click();
+  await sendAgentPrompt(page);
   await expect(page.getByText("Most of the real money is on the Eagles.")).toBeVisible();
 
   const real = page.locator('[data-viz-id^="portfolio_exposure:real"]');
