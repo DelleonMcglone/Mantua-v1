@@ -130,3 +130,15 @@ test("a card opens what is known about the game, and predicts nothing", async ({
   await card.getByTestId("game-details").click();
   await expect(facts).toHaveCount(0);
 });
+
+test("a game whose start moved says so, and the others do not", async ({ page }) => {
+  await openLeague(page, "NBA");
+  // Today's games carry no note.
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.getByTestId("schedule-change")).toHaveCount(0);
+  await page.getByRole("button", { name: "Next day" }).click();
+  const moved = page.getByTestId("schedule-change");
+  await expect(moved).toHaveCount(1);
+  await expect(moved).toContainText(/^Time changed\. Was .+\.$/);
+  await page.screenshot({ path: "test-results/schedule-change.png" });
+});

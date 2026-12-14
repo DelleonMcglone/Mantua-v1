@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
 import type { SlateEvent } from "../use-slate.ts";
 import { GameFactsPanel } from "./GameFactsPanel.tsx";
-import { gameStateLabel } from "./league-info.ts";
+import { gameStateLabel, scheduleChangeLine } from "./league-info.ts";
 
 /**
  * One game of a schedule league: when it starts, who plays, the score once
@@ -39,6 +39,11 @@ export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: 
           <span className="font-medium">{state}</span>
         ) : (
           <span>{time}</span>
+        )}
+        {event.scheduleChange && (
+          <span data-testid="schedule-change" className="font-medium text-amber">
+            {scheduleChangeLine(event.scheduleChange)}
+          </span>
         )}
         <span
           data-testid="market-pending"

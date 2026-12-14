@@ -103,6 +103,15 @@ the game, from `GET /api/sports/game-facts?league=<id>&event=<id>`:
 - each side's last five stored results;
 - the two sides' stored meetings.
 
+A game still to be played whose start moved says so on the card ("Time
+changed. Was Sat, Dec 19, 10:00 AM."), and a postponed game that is back
+at its first time says "Back on." Both come from `schedule_changes`, the
+log the sync appends to when it sees a start move by ten minutes or more,
+a postponement, a cancellation, or a postponed game return. The note
+compares the game's start now with its start before the first change
+logged in the last 30 days, so a game moved and moved back has none. If
+the log cannot be read the games are served without notes.
+
 Facts only (owner's call, 2026-12-14). There is no probability, forecast
 or pick: no model is approved for any sport but the NFL. The results come
 from the stored window, which is weeks and not a season, so the card says
