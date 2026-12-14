@@ -47,6 +47,9 @@ export interface PublicLeague {
    *  page can show. Only on a single-league read that has games. */
   gamesFrom?: string;
   gamesTo?: string;
+  /** Between seasons, on a single-league read: the days of the season
+   *  just played that have a finished game stored, ms epoch. */
+  pastGameDays?: number[];
 }
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);

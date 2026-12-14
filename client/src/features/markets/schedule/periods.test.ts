@@ -11,6 +11,7 @@ import {
   periodDates,
   rollingWeeks,
   sectionPeriods,
+  pastPeriods,
 } from "./periods.ts";
 
 const at = (iso: string): number => Date.parse(iso);
@@ -221,4 +222,35 @@ void test("only the steps the stored games cover are offered", () => {
       .length,
     5,
   );
+});
+
+void test("between seasons, last season's steps come from its stored game days", () => {
+  const day = (iso: string) => Date.parse(iso);
+  const now = day("2026-12-14T03:00:00Z");
+  const info = {
+    sportId: "basketball",
+    pastGameDays: [day("2026-10-20T07:00Z"), day("2026-08-18T07:00Z"), day("2026-09-19T07:00Z")],
+  };
+  assert.deepEqual(
+    pastPeriods(info, now, "en-US").map((p) => p.label),
+    ["Tue, Aug 18", "Sat, Sep 19", "Tue, Oct 20"],
+  );
+  // A day still to come is not the past.
+  assert.equal(
+    pastPeriods({ ...info, pastGameDays: [...info.pastGameDays, day("2027-02-19T08:00Z")] }, now)
+      .length,
+    3,
+  );
+  // Nothing stored: nothing to offer.
+  assert.deepEqual(pastPeriods({ sportId: "basketball" }, now), []);
+  assert.deepEqual(pastPeriods({ sportId: "basketball", pastGameDays: [] }, now), []);
+  // Soccer steps by matchday: back-to-back days are one step.
+  const soccer = pastPeriods(
+    {
+      sportId: "soccer",
+      pastGameDays: [day("2026-10-17T04:00Z"), day("2026-10-18T04:00Z"), day("2026-10-24T04:00Z")],
+    },
+    now,
+  );
+  assert.equal(soccer.length, 2);
 });

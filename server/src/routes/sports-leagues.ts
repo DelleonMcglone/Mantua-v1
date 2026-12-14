@@ -3,7 +3,12 @@ import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { publicLeagues, type PublicLeague } from "../lib/schedule/leagues-read.ts";
 import { registryLeague } from "../lib/schedule/registry.ts";
-import { readGameWindows, readStoredRange, readLeagueSeasons } from "../lib/schedule/store.ts";
+import {
+  readGameWindows,
+  readLeagueSeasons,
+  readPastGameDays,
+  readStoredRange,
+} from "../lib/schedule/store.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
 
 export const sportsLeaguesRouter = Router();
@@ -35,7 +40,17 @@ sportsLeaguesRouter.get("/api/sports/leagues", async (req: Request, res: Respons
           readGameWindows(db, now),
           requested === undefined ? null : readStoredRange(db, requested),
         ]);
-        return publicLeagues(rows, windows, now, requested, stored);
+        const out = publicLeagues(rows, windows, now, requested, stored);
+        // Between seasons a league's page offers the season just played.
+        const only = requested === undefined ? undefined : out.at(0);
+        if (
+          only &&
+          (only.seasonStatus === "OFFSEASON" || only.seasonStatus === "SCHEDULE_PENDING")
+        ) {
+          const days = await readPastGameDays(db, only.leagueId, now).catch(() => []);
+          if (days.length > 0) only.pastGameDays = days;
+        }
+        return out;
       },
     );
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");

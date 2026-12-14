@@ -396,6 +396,51 @@ export async function readGameWindows(db: DB, now: number): Promise<Map<string, 
   return out;
 }
 
+/** How far back a between-seasons page looks for the season just played. */
+const PAST_DAYS_LOOKBACK_MS = 400 * 86_400_000;
+/** A gap this long between game days is the gap between two seasons. */
+const SEASON_GAP_MS = 60 * 86_400_000;
+
+/**
+ * The days of the most recent run of games: walking back from the last
+ * day, everything up to the first gap of two months. That is the season
+ * just played without the tail of the one before it. Input ascending.
+ */
+export function lastSeasonDays(days: readonly number[]): number[] {
+  let from = days.length - 1;
+  while (from > 0 && (days[from] ?? 0) - (days[from - 1] ?? 0) < SEASON_GAP_MS) from -= 1;
+  return days.slice(Math.max(from, 0));
+}
+
+/**
+ * The days on which a league has a finished game stored, from the season
+ * just played, each as midnight on the US Pacific clock (how the feed
+ * stamps a day), ms epoch, ascending. Read from the games themselves, so
+ * it holds whatever calendar the feed is publishing: between seasons the
+ * feed moves on to next season's calendar while the page still wants the
+ * last one.
+ */
+export async function readPastGameDays(db: DB, leagueId: string, now: number): Promise<number[]> {
+  const day = sql<string>`(extract(epoch from (date_trunc('day', ${events.startsAt} at time zone 'America/Los_Angeles') at time zone 'America/Los_Angeles')) * 1000)::bigint`;
+  const rows = await db
+    .selectDistinct({ day })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(
+      and(
+        eq(leagues.slug, leagueId),
+        eq(events.status, "final"),
+        sql`${events.startsAt} < ${new Date(now)}`,
+        sql`${events.startsAt} > ${new Date(now - PAST_DAYS_LOOKBACK_MS)}`,
+      ),
+    );
+  const days = rows
+    .map((r) => Number(r.day))
+    .filter((t) => Number.isFinite(t))
+    .sort((a, b) => a - b);
+  return lastSeasonDays(days);
+}
+
 /** One league's games inside a window, counted by state. */
 export interface DayCountRow {
   leagueId: string;
