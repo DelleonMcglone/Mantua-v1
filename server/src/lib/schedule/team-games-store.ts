@@ -9,6 +9,7 @@ import type { DB } from "../../db/client.ts";
 import { events, leagues, teams } from "../../db/schema/index.ts";
 import type { FactsGame } from "./game-facts.ts";
 import { SCHEDULE_COVERAGE, type RegistryLeague } from "./registry.ts";
+import { CHANGE_NOTE_WINDOW_MS, readRecentChanges } from "./store.ts";
 import {
   buildTeamGames,
   findTeam,
@@ -98,5 +99,7 @@ export async function readTeamGames(
     ...r,
     startsAt: r.startsAt.getTime(),
   }));
-  return buildTeamGames(league.leagueId, team, games, now, STALE_AFTER_MS);
+  // The same change log and window the games page reads for its notes.
+  const changes = await readRecentChanges(db, league, now - CHANGE_NOTE_WINDOW_MS);
+  return buildTeamGames(league.leagueId, team, games, now, STALE_AFTER_MS, changes);
 }
