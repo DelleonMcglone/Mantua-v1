@@ -32,12 +32,15 @@ export interface UpcomingGame {
   status: "scheduled" | "in_progress" | "postponed";
 }
 
+/** A result with the game it is from, so the page can open that game. */
+export type TeamGameResult = TeamResult & { providerEventId: string };
+
 export interface TeamGames {
   league: string;
   team: string;
   abbreviation: string | null;
   /** Most recent first. */
-  results: TeamResult[];
+  results: TeamGameResult[];
   /** Soonest first; a game being played comes first. */
   upcoming: UpcomingGame[];
 }
@@ -78,11 +81,11 @@ export function buildTeamGames(
   staleAfterMs: number = 12 * 60 * 60_000,
 ): TeamGames {
   const mine = games.filter((g) => g.homeTeamKey === team.key || g.awayTeamKey === team.key);
-  const results: TeamResult[] = [];
+  const results: TeamGameResult[] = [];
   for (const g of [...mine].sort((a, b) => b.startsAt - a.startsAt)) {
     if (g.status !== "final" || g.startsAt > now) continue;
     const r = resultFor(g, team.key);
-    if (r) results.push(r);
+    if (r) results.push({ ...r, providerEventId: g.providerEventId });
     if (results.length === TEAM_RESULTS) break;
   }
   const upcoming: UpcomingGame[] = [];

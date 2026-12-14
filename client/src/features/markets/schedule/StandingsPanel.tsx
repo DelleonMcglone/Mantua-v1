@@ -19,6 +19,35 @@ interface GameLinks {
   onOpenGame?: ((providerEventId: string, startsAt: number) => void) | undefined;
 }
 
+/** One game of a team's list: a button to its card on the schedule when
+ *  the schedule has a step for it, plain text otherwise. */
+function GameLine({
+  text,
+  providerEventId,
+  startsAt,
+  gameOpens,
+  onOpenGame,
+}: {
+  text: string;
+  providerEventId: string | undefined;
+  startsAt: number;
+} & GameLinks) {
+  if (!onOpenGame || providerEventId === undefined || !gameOpens?.(startsAt)) return text;
+  return (
+    <button
+      type="button"
+      data-testid="team-game-open"
+      title="See this game on the schedule"
+      onClick={() => {
+        onOpenGame(providerEventId, startsAt);
+      }}
+      className="inline-flex min-h-11 items-center text-left text-accent hover:underline cursor-pointer sm:min-h-0"
+    >
+      {text}
+    </button>
+  );
+}
+
 /** A team's latest results and next games, under its row of the table.
  *  Stored games only: scores and dates, nothing about what will happen. */
 function TeamGamesPanel({
@@ -55,7 +84,15 @@ function TeamGamesPanel({
         {games.results.length > 0 ? (
           <ul data-testid="team-results" className={list}>
             {games.results.map((r) => (
-              <li key={`${r.date}-${r.opponent}`}>{resultLine(r)}</li>
+              <li key={`${r.date}-${r.opponent}`}>
+                <GameLine
+                  text={resultLine(r)}
+                  providerEventId={r.providerEventId}
+                  startsAt={Date.parse(r.date)}
+                  gameOpens={gameOpens}
+                  onOpenGame={onOpenGame}
+                />
+              </li>
             ))}
           </ul>
         ) : (
@@ -68,21 +105,13 @@ function TeamGamesPanel({
           <ul data-testid="team-upcoming" className={list}>
             {games.upcoming.map((g) => (
               <li key={g.providerEventId}>
-                {onOpenGame && gameOpens?.(Date.parse(g.date)) ? (
-                  <button
-                    type="button"
-                    data-testid="team-game-open"
-                    title="See this game on the schedule"
-                    onClick={() => {
-                      onOpenGame(g.providerEventId, Date.parse(g.date));
-                    }}
-                    className="inline-flex min-h-11 items-center text-left text-accent hover:underline cursor-pointer sm:min-h-0"
-                  >
-                    {upcomingLine(g)}
-                  </button>
-                ) : (
-                  upcomingLine(g)
-                )}
+                <GameLine
+                  text={upcomingLine(g)}
+                  providerEventId={g.providerEventId}
+                  startsAt={Date.parse(g.date)}
+                  gameOpens={gameOpens}
+                  onOpenGame={onOpenGame}
+                />
               </li>
             ))}
           </ul>
@@ -209,7 +238,7 @@ function Table({
  * a time from a list when there are many (college conferences). Stored
  * figures only, with the season they are for and the day they were read.
  * A team's name opens its latest results and next games under its row,
- * and a next game the schedule has a step for opens its card there.
+ * and a game the schedule has a step for opens its card there.
  */
 export function StandingsPanel({
   leagueId,
