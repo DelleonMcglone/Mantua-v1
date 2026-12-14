@@ -40,6 +40,16 @@ test("a standings table fits a phone, and the switch and the conference list are
     ),
   ).toBeLessThanOrEqual(0);
   await search.fill("");
+  // The national poll is the first table and fits; a conference follows.
+  await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText(
+    "AP Top 25 (Week 6)",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.getByTestId("standings-group-select").selectOption("America East Conference");
   // The streak column is left out on a narrow screen; the rest stay.
   await expect(page.getByRole("columnheader", { name: "Strk" })).toBeHidden();
   await expect(page.getByRole("columnheader", { name: "Pct" })).toBeVisible();

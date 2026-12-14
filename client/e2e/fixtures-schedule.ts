@@ -470,9 +470,30 @@ export function scheduleStandings(leagueId: string | null) {
   const groups = isSoccer
     ? [table("2026-27 Table", "Arsenal")]
     : leagueId === "ncaam" || leagueId === "ncaaw"
-      ? ["America East", "Atlantic 10", "Big East", "Big Ten", "Big 12"].map((n) =>
-          table(`${n} Conference`, n === "Big Ten" ? "Purdue Boilermakers" : `${n} Leaders`),
-        )
+      ? [
+          // The national poll comes first, then the conferences.
+          {
+            name: "AP Top 25 (Week 6)",
+            kind: "ranking",
+            rows: [
+              {
+                ...row(1, "Houston Cougars", "HOU", 10, 0),
+                pct: null,
+                gamesBehind: null,
+                streak: null,
+              },
+              {
+                ...row(2, "Purdue Boilermakers", "PUR", 9, 1),
+                pct: null,
+                gamesBehind: null,
+                streak: null,
+              },
+            ],
+          },
+          ...["America East", "Atlantic 10", "Big East", "Big Ten", "Big 12"].map((n) =>
+            table(`${n} Conference`, n === "Big Ten" ? "Purdue Boilermakers" : `${n} Leaders`),
+          ),
+        ]
       : [
           table("Eastern Conference", "Boston Celtics"),
           table("Western Conference", "Denver Nuggets"),

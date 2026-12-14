@@ -105,10 +105,31 @@ test("college shows one conference at a time, and a league with none stored says
 }) => {
   await openLeague(page, "NCAAB");
   await view(page).getByRole("button", { name: "Standings" }).click();
-  await expect(page.getByTestId("standings-group")).toHaveCount(1);
-  await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText(
-    "America East Conference",
+  // The national poll is the first table: places and records, no win share.
+  const poll = page.getByTestId("standings-group");
+  await expect(poll).toHaveCount(1);
+  await expect(poll.getByRole("heading")).toHaveText("AP Top 25 (Week 6)");
+  await expect(poll.getByRole("columnheader")).toHaveText(["Place", "Team", "W", "L"]);
+  await expect(poll.getByTestId("standings-row").first().getByRole("cell")).toHaveText([
+    "1",
+    "10",
+    "0",
+  ]);
+  await expect(poll.getByTestId("standings-row").first()).toContainText("Houston Cougars");
+  await expect(page.getByTestId("standings")).not.toContainText(
+    /%|probab|odds|chance|forecast|pick/i,
   );
+  await page.screenshot({ path: "test-results/standings-ncaab-poll.png", fullPage: true });
+  await page.getByTestId("standings-group-select").selectOption("America East Conference");
+  await expect(page.getByTestId("standings-group").getByRole("columnheader")).toHaveText([
+    "Place",
+    "Team",
+    "W",
+    "L",
+    "Pct",
+    "GB",
+    "Strk",
+  ]);
   await page.getByTestId("standings-group-select").selectOption("Big Ten Conference");
   await expect(page.getByTestId("standings-group")).toHaveCount(1);
   await expect(page.getByTestId("standings-row").first()).toContainText("Purdue Boilermakers");
@@ -133,18 +154,20 @@ test("a search finds a team in any conference, and a short league has no search"
   await expect(search).toBeVisible();
   await expect(page.getByTestId("standings-search-count")).toHaveCount(0);
 
-  // Purdue is in the Big Ten, which is not the conference on screen.
+  // Purdue is ranked and in the Big Ten: its line in the poll and its line
+  // in its conference, neither of which is the table on screen.
   await search.fill("purd");
-  await expect(page.getByTestId("standings-search-count")).toHaveText("1 team");
+  await expect(page.getByTestId("standings-search-count")).toHaveText("2 teams");
   await expect(page.getByTestId("standings-group-select")).toHaveCount(0);
-  await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText(
+  await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText([
+    "AP Top 25 (Week 6)",
     "Big Ten Conference",
-  );
+  ]);
   const rows = page.getByTestId("standings-row");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText("Purdue Boilermakers");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Purdue Boilermakers");
   // The found team still opens its games.
-  await rows.getByRole("button", { name: "Purdue Boilermakers" }).click();
+  await rows.last().getByRole("button", { name: "Purdue Boilermakers" }).click();
   await expect(page.getByTestId("team-results")).toBeVisible();
 
   // A name in every conference lists each under its own table.
@@ -163,7 +186,7 @@ test("a search finds a team in any conference, and a short league has no search"
   await search.fill("");
   await expect(page.getByTestId("standings-group-select")).toBeVisible();
   await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText(
-    "America East Conference",
+    "AP Top 25 (Week 6)",
   );
 
   // Four teams need no search.
