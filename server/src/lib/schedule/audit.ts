@@ -178,6 +178,29 @@ export function auditLeague(
       ),
     ),
     ...listed(
+      "finished games settled on penalties with no shootout score",
+      games.filter(
+        (g) =>
+          g.status === "final" &&
+          typeof g.finalDetail === "string" &&
+          /pen/i.test(g.finalDetail) &&
+          (g.homeShootout === undefined || g.awayShootout === undefined),
+      ),
+    ),
+    ...listed(
+      "shootout scores the page would not show as a settled tie",
+      games.filter((g) => {
+        if (g.homeShootout === undefined && g.awayShootout === undefined) return false;
+        const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+        return (
+          !whole(g.homeShootout) ||
+          !whole(g.awayShootout) ||
+          g.homeShootout === g.awayShootout ||
+          g.homeScore !== g.awayScore
+        );
+      }),
+    ),
+    ...listed(
       "finished games with an ending the page does not read",
       games.filter(
         (g) =>

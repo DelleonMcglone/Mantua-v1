@@ -230,3 +230,27 @@ void test("only a finished game carries a shootout score", () => {
   assert.equal(found.length, 1);
   assert.match(found[0] ?? "", /^1 games not over that carry a shootout score: /);
 });
+
+void test("a penalties ending needs both shootout scores, and they must settle a level game", () => {
+  const over = { status: "final", startsAt: (NOW - 20 * HOUR) / 1000, homeScore: 2, awayScore: 2 };
+  const pens = { ...over, finalDetail: "FT-Pens" };
+  assert.deepEqual(
+    auditLeague(league(), [game({ ...pens, homeShootout: 4, awayShootout: 3 })], table, NOW),
+    [],
+  );
+  const missing = auditLeague(league(), [game(pens)], table, NOW);
+  assert.equal(missing.length, 1);
+  assert.match(missing[0] ?? "", /^1 finished games settled on penalties with no shootout score: /);
+  for (const bad of [
+    { ...pens, homeShootout: 4, awayShootout: 4 },
+    { ...pens, homeShootout: 4, awayShootout: -1 },
+    { ...pens, homeScore: 3, homeShootout: 4, awayShootout: 3 },
+    { ...pens, homeShootout: 4 },
+  ]) {
+    const found = auditLeague(league(), [game(bad)], table, NOW);
+    assert.ok(
+      found.some((f) => f.includes("shootout scores the page would not show as a settled tie")),
+      JSON.stringify(bad),
+    );
+  }
+});
