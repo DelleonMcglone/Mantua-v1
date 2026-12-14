@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
 import { SOCCER_LEAGUES } from "../sports.ts";
@@ -21,8 +21,22 @@ function homeListedFirst(leagueId: string): boolean {
  * the venue). It has no price and no prediction: the league has no market
  * yet, and the card says so.
  */
-export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: string }) {
-  const [open, setOpen] = useState(false);
+export function ScheduleGameRow({
+  event,
+  league,
+  focused = false,
+}: {
+  event: SlateEvent;
+  league: string;
+  /** The game the reader came for (from a team's list in the standings):
+   *  it is brought into view, outlined, and its details start open. */
+  focused?: boolean;
+}) {
+  const [open, setOpen] = useState(focused);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focused) card.current?.scrollIntoView({ block: "center" });
+  }, [focused]);
   const live = event.status === "in_progress";
   const state = gameStateLabel(event.status);
   const showScore = live || event.status === "final";
@@ -38,8 +52,12 @@ export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: 
   const rows = homeListedFirst(league) ? [home, away] : [away, home];
   return (
     <div
+      ref={card}
       data-testid="schedule-game"
-      className="rounded-md border border-border-soft bg-panel-solid px-3 py-3 md:px-4"
+      data-focused={focused ? "true" : undefined}
+      className={`rounded-md border bg-panel-solid px-3 py-3 md:px-4 ${
+        focused ? "border-accent" : "border-border-soft"
+      }`}
     >
       <div className="mb-2 flex items-center gap-2 text-[11px] text-text-dim">
         {live ? (

@@ -45,3 +45,37 @@ test("a team's name in the standings opens its results and next games", async ({
   await page.getByRole("button", { name: "Second Place Club" }).first().click();
   await expect(page.getByTestId("team-games")).toHaveCount(0);
 });
+
+test("a team's next game opens its card on the schedule, with its details", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "NBA", exact: true })
+    .click();
+  const view = page.getByRole("group", { name: "Games or standings" });
+  await view.getByRole("button", { name: "Standings" }).click();
+  await page.getByRole("button", { name: "Boston Celtics" }).click();
+
+  // Only a game on a step the schedule has is a button: the postponed one,
+  // three days out, is past the stored dates and stays plain text.
+  const links = page.getByTestId("team-game-open");
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveText(/^at Chicago Bulls, /);
+  await links.click();
+
+  // The schedule is back, on that game's day, with that game picked out.
+  await expect(view.getByRole("button", { name: "Games" })).toHaveAttribute("aria-pressed", "true");
+  const focused = page.locator("[data-testid='schedule-game'][data-focused='true']");
+  await expect(focused).toHaveCount(1);
+  await expect(focused).toContainText("New York Knicks");
+  await expect(focused).toBeInViewport();
+  await expect(focused.getByTestId("game-details")).toHaveAttribute("aria-expanded", "true");
+  await expect(focused.getByTestId("game-facts")).toBeVisible();
+  await expect(page.locator("[data-price-side]")).toHaveCount(0);
+
+  // Stepping to another day lets go of the picked game.
+  await page.getByRole("button", { name: /previous/i }).click();
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.locator("[data-focused='true']")).toHaveCount(0);
+});

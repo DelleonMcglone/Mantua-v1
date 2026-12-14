@@ -247,6 +247,12 @@ export function defaultPeriod(
   return periods.find((p) => p.endExclusive > target) ?? periods.at(-1) ?? null;
 }
 
+/** The step a moment falls in, or null when no step covers it (a game
+ *  outside the stored dates, or between two rounds). */
+export function periodAt(periods: readonly Period[], ms: number): Period | null {
+  return periods.find((p) => ms >= p.start && ms < p.endExclusive) ?? null;
+}
+
 function ymdUtc(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10).replaceAll("-", "");
 }
