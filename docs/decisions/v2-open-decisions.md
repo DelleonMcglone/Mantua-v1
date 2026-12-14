@@ -3594,11 +3594,28 @@ Polymarket only, with Kalshi shown and never stored, the owner chose:
    depth is recorded as not read, and a stake above the liquidity
    Polymarket reports is refused.
 
-**Assumed, not answered.** The owner answered the Kalshi question only.
-Taken from that answer: storing a Polymarket price on a paper fill is
-approved too (the stricter venue was approved). Left as proposed: no new
-order book reads (item 5). The exact error the owner saw was not given;
-the case found in code is the game with no sportsbook line.
+**Confirmed (owner, 2026-12-14).** On 2026-12-13 the owner had answered
+the Kalshi question only, and this entry assumed the rest. The owner has
+since answered on a question card:
+
+- Kalshi: "Allow Kalshi fills". Kalshi can be the fill venue, and its
+  market id, price and time are stored on the user's own paper trade.
+  This is the written authorization for that storage, for the user's own
+  paper fill only.
+- Polymarket: "Yes, approve". The Polymarket market id, price and time
+  are stored on the user's own paper fill and shown to that user only.
+  This was an assumption here until now.
+- Depth: "Fill at the ask". The fill is at the venue's ask, depth is
+  recorded as not read, slippage is the spread only, and no new data is
+  read (item 5). As built, the stored slippage is the distance from the
+  mid price to the fill price, which is spread and nothing else.
+
+**Not answered.** The owner skipped the question about the exact error
+they saw and the game it was on. The fix went by the code: the one case
+found is a game with no sportsbook line. Not put to the owner: a paper
+position settles by the common tie rule (see Consequence), since all
+three venues pay a tie the same way; this is the author's choice and
+open to objection.
 
 **Consequence.** Task 123. No owner switch changes; no live trading code
 changes; nothing here places an order anywhere. Settlement is unchanged:
