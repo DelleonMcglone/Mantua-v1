@@ -445,3 +445,5 @@ It prints one line a league and exits 1 when it finds any of these (`server/src/
 - standings stored with no table, or with an empty table.
 
 A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.
+
+Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played.
