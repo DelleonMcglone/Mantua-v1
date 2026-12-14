@@ -1,0 +1,53 @@
+# Multi-sport schedule sync, run by hand (docs/multisport-schedule.md).
+#
+# The daily pass runs from the Vercel cron (vercel.json, 10:15 UTC). This
+# workflow is the one-click run for the same endpoint: after a deploy, to
+# load a league now, or to check the live pass. It opens no market and
+# moves no money: the endpoint only stores games and season dates.
+#
+# The live pass (scores while a game is on) needs a scheduler that fires
+# every few minutes. Vercel Hobby crons are daily only and GitHub's own
+# `schedule:` proved unreliable on this repo (see live-sync.yml), so that
+# cadence is a cron-job.org job hitting the endpoint directly:
+#   GET https://mantua.ai/api/cron/schedule-sync?mode=live
+#   Authorization: Bearer <CRON_SECRET>
+#
+# Requires the repo Actions secret CRON_SECRET (the same one live-sync uses).
+name: schedule-sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "daily: every league's schedule and season. live: only leagues with a game on."
+        type: choice
+        options: [daily, live]
+        default: daily
+      league:
+        description: "Optional league id (nba, epl, ncaam, ...): sync only this one"
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: schedule-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Schedule sync
+        env:
+          MODE: ${{ inputs.mode }}
+          LEAGUE: ${{ inputs.league }}
+        run: |
+          case "$LEAGUE" in
+            "") QUERY="mode=$MODE" ;;
+            *[!a-z0-9]*) echo "league must be a plain id such as nba"; exit 1 ;;
+            *) QUERY="mode=$MODE&league=$LEAGUE" ;;
+          esac
+          curl -sS -f -m 280 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://mantua.ai/api/cron/schedule-sync?$QUERY"

@@ -1,0 +1,151 @@
+# Multi-sport schedules
+
+Mantua lists sixteen competitions. Only the NFL has markets. Every other
+league shows its real schedule, or says when it is back, and nothing on
+those pages can be traded. This page says how that works, what runs when,
+and how to change it.
+
+Owner's spec: 2026-12-13. Built in phases: P0a (server, PR #345), P0b
+(pages, PR #346), P0c (confirmed dates, the hand-run sync, this page).
+
+## The rule that matters most
+
+A schedule league never gets a market by being listed here. Markets are
+created by `cron-sports-sync.ts` for the leagues in its own list, and nine
+files keep their own `["nfl"]` lists. None of them reads the registry.
+Opening a market for a new league is a separate, owner-approved change to
+those lists. Adding a league to the registry only gives it a schedule.
+
+Two guards keep the new games away from features built for the NFL:
+
+- Their `leagues` rows are marked `coverage = "schedule"`
+  (`SCHEDULE_COVERAGE`).
+- The agent's tools (`makeSportsToolsDb`) and the paper quote
+  (`readPaperEvent`) skip that coverage, so these games cannot be
+  analysed, forecast or paper traded.
+
+A new reader of `events` that looks a game up by id alone must skip that
+coverage too.
+
+## The leagues
+
+`server/src/lib/schedule/registry.ts` is the one list.
+
+| League id                                                          | Navigation         | Games fetched by                              |
+| ------------------------------------------------------------------ | ------------------ | --------------------------------------------- |
+| `nfl`                                                              | week               | not fetched here (the NFL pipeline owns them) |
+| `nba`, `wnba`, `mlb`, `nhl`                                        | day                | month                                         |
+| `ncaam`, `ncaaw`                                                   | day                | day (yesterday to seven days ahead)           |
+| `ncaaf`                                                            | week               | week (this one and the next)                  |
+| `mls`, `epl`, `laliga`, `bundesliga`, `seriea`, `ligue1`, `ligamx` | matchday (by date) | month                                         |
+| `ucl`                                                              | round              | month                                         |
+
+College basketball is two leagues. Each soccer competition is its own
+league with its own season.
+
+Teams are keyed `league:ABBR` for the US pro leagues and
+`league:<provider team id>` for college and soccer, where abbreviations
+are not unique.
+
+## Season states
+
+Derived on read (`season-state.ts`) from the stored season dates and the
+stored games. Nothing sets a state by hand.
+
+| State              | Meaning                                                        | Page                               |
+| ------------------ | -------------------------------------------------------------- | ---------------------------------- |
+| `ACTIVE`           | Regular season, a game within the league's usual gap           | schedule                           |
+| `PRESEASON`        | Exhibition games                                               | schedule                           |
+| `POSTSEASON`       | Playoffs, bowls, a cup final                                   | schedule                           |
+| `SEASON_BREAK`     | In season, next game further off than the usual gap            | schedule, opens where play resumes |
+| `OFFSEASON`        | Between seasons                                                | when it is back                    |
+| `SCHEDULE_PENDING` | Between seasons, new schedule not published                    | when it is back                    |
+| `DATA_UNAVAILABLE` | No season stored, or the last good read is over three days old | "not available right now"          |
+
+## What runs when
+
+| What            | Trigger                                            | Does                                                                       |
+| --------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
+| Daily pass      | Vercel cron, 10:15 UTC (`vercel.json`)             | Every league: season dates, calendar, its window of games, the next opener |
+| Live pass       | cron-job.org, every 5 minutes (**not set up yet**) | Only leagues with a game on: today's games and scores                      |
+| Either, by hand | `schedule-sync` workflow in GitHub Actions         | The same endpoint, one click, optionally one league                        |
+
+The endpoint is `GET /api/cron/schedule-sync?mode=daily|live[&league=<id>]`
+with the cron secret. It stores games and season dates and nothing else:
+no signer, no market, no settlement, no price. A league that fails does
+not stop the others; the response lists each league's counts and any
+errors, and is a 502 only when every league failed.
+
+The daily pass makes about 53 feed calls. The live pass makes none when no
+game is on, and one per league that has one. Pages never call the feed:
+they read the database through `/api/sports/leagues` and
+`/api/sports/slate?league=<id>`, both cached for a minute.
+
+### Setting up the live pass (owner)
+
+Until this exists, scores for the schedule leagues update once a day.
+
+1. In cron-job.org, clone the existing live-sync job (so the secret header
+   comes with it).
+2. Change the URL to `https://mantua.ai/api/cron/schedule-sync?mode=live`.
+3. Keep the five-minute schedule. Save and enable.
+
+cron-job.org disables a job after repeated failures. This endpoint answers
+200 when no game is on, so a quiet day does not count as a failure.
+
+## Opening dates
+
+Between seasons the daily pass looks up to seven months ahead in the feed
+for the next season's first game that is not an exhibition. That date is
+shown as "Expected to open … Date not confirmed."
+
+A date is shown as confirmed only when it is listed in
+`server/src/lib/schedule/official-dates.ts`, and it is listed there only
+after someone read it on the league's own site. To confirm one:
+
+1. Read the date on the league's own site. A news report does not count,
+   and neither does a schedule the league itself calls preliminary.
+2. Add an entry: league id, season name, first game's start in UTC, the
+   page, and the day it was read.
+3. Say in the pull request where it was read.
+
+When the feed names the same day, the feed's kickoff time is kept. When
+the feed has no date or a different one, the announced date is shown. An
+entry stops applying by itself once its date has passed.
+
+State on 2026-12-14:
+
+| League  | Next opening                     | Status                                                                                 |
+| ------- | -------------------------------- | -------------------------------------------------------------------------------------- |
+| MLS     | Friday 19 February 2027          | Confirmed on mlssoccer.com                                                             |
+| Liga MX | Friday 8 January 2027 (Clausura) | Confirmed on ligamx.net                                                                |
+| MLB     | 24 March 2027 in the feed        | Not confirmed: mlb.com refused the read, and the labor agreement expired on 2026-12-01 |
+| WNBA    | none in the feed                 | Not announced on wnba.com. 7 May 2027 is a news report only                            |
+
+## Adding a league
+
+1. Add it to `LEAGUE_REGISTRY` with its provider path, how its games are
+   fetched, how its teams are keyed and its usual gap between games.
+2. Run the hand sync for that league and read `/api/sports/leagues?league=<id>`.
+3. Add it to the client's list (`client/src/features/markets/sports.ts`,
+   or `SOCCER_LEAGUES` for a soccer competition).
+
+It needs no migration. It gets a schedule and no market.
+
+## Known limits
+
+- **Source.** The schedule feed is ESPN's public scoreboard: unofficial,
+  no service agreement, commercial rights unverified. A league whose feed
+  stops answering reads as "not available" after three days and does not
+  affect the others.
+- **Date ranges.** The feed refused `dates=YYYYMMDD-YYYYMMDD` on every
+  league on 2026-12-13. This sync uses months and single days. The NFL
+  live-sync's `?dates=` backfill passes a range and may be affected; it
+  has not been changed.
+- **History.** Only the fetched window is stored, so pages offer only
+  those dates. Past seasons are a later phase.
+- **Matchweek numbers.** The feed does not carry them for domestic
+  soccer, so matchdays are named by their dates.
+- **Trading rules.** The spec's "freeze at the scheduled start" conflicts
+  with D-103 (trade in play, close on final). D-103 stands; no schedule
+  league has a market for the question to apply to.
