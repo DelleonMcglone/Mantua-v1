@@ -135,3 +135,13 @@ test("the soccer list, a league between seasons and the way back fit a phone", a
     expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   }
 });
+
+test("a finished game's ending fits on a phone", async ({ page }) => {
+  await openSport(page, "nhl");
+  await page.getByRole("button", { name: "Previous day" }).click();
+  const label = page.getByTestId("schedule-game").first().getByText("Final, shootout");
+  await expect(label).toBeVisible();
+  const box = await label.boundingBox();
+  const width = page.viewportSize()?.width ?? 0;
+  expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+});

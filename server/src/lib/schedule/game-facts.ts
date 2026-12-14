@@ -40,6 +40,8 @@ export interface FactsGame {
   broadcast?: string | null;
   /** Where a game being played stands, in the feed's short words. */
   liveDetail?: string | null;
+  /** How a finished game ended, when past regular time ("Final/OT"). */
+  finalDetail?: string | null;
 }
 
 export interface TeamResult {
@@ -57,6 +59,9 @@ export interface TeamResult {
   neutralSite?: boolean;
   /** Where a neutral-site game was played, when the feed names the place. */
   venue?: string;
+  /** How the game ended when it went past regular time, in the feed's
+   *  short words ("Final/OT", "Final/SO", "AET"). */
+  finalDetail?: string;
 }
 
 export interface GameFacts {
@@ -161,6 +166,9 @@ export function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
     ...(game.neutralSite === true ? { neutralSite: true } : {}),
     ...(game.neutralSite === true && game.venueName
       ? { venue: sanitizeProviderString(game.venueName).slice(0, 64) }
+      : {}),
+    ...(game.finalDetail
+      ? { finalDetail: sanitizeProviderString(game.finalDetail).slice(0, 16) }
       : {}),
   };
 }

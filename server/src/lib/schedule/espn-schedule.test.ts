@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  parseFinalDetail,
   mapScheduleStatus,
   daysExcept,
   parseCalendar,
@@ -398,4 +399,27 @@ void test("a game being played says where it stands, and no other game does", ()
   ]) {
     assert.equal("liveDetail" in stands(none), false);
   }
+});
+
+void test("a finished game keeps how it ended only when past regular time", () => {
+  const ended = (type: Record<string, unknown>) => {
+    const g = game();
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    return parseScheduleEvents(
+      { events: [{ ...g, competitions: [{ ...c, status: { type } }] }] },
+      league("nhl"),
+    )[0];
+  };
+  const fin = { name: "STATUS_FINAL", state: "post", completed: true };
+  assert.equal(ended({ ...fin, shortDetail: "Final/SO" }).finalDetail, "Final/SO");
+  assert.equal(ended({ ...fin, shortDetail: " Final/2OT " }).finalDetail, "Final/2OT");
+  for (const none of [
+    fin,
+    { ...fin, shortDetail: "Final" },
+    { ...fin, shortDetail: "FT" },
+    { name: "STATUS_IN_PROGRESS", state: "in", completed: false, shortDetail: "Final/OT" },
+  ]) {
+    assert.equal("finalDetail" in ended(none), false);
+  }
+  assert.equal(parseFinalDetail("x".repeat(40)).length, 16);
 });

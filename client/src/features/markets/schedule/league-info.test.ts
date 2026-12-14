@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { scheduleChangeLine } from "./league-info.ts";
+import { endingWords, finalLabel, liveWords, scheduleChangeLine } from "./league-info.ts";
 
 void test("a moved game says when it was first due", () => {
   const was = Date.parse("2026-12-19T15:00:00Z") / 1000;
@@ -13,4 +13,34 @@ void test("a moved game says when it was first due", () => {
 
 void test("a postponed game back at its first time says it is back on", () => {
   assert.equal(scheduleChangeLine({ kind: "resumed" }, "en-US"), "Back on.");
+});
+
+void test("a finished game's label says when it went past regular time", () => {
+  assert.equal(finalLabel("Final/OT"), "Final, overtime");
+  assert.equal(finalLabel("Final/2OT"), "Final, 2 overtimes");
+  assert.equal(finalLabel("Final/SO"), "Final, shootout");
+  assert.equal(finalLabel("Final/10"), "Final, 10 innings");
+  assert.equal(finalLabel("AET"), "Final, extra time");
+  assert.equal(finalLabel("FT-Pens"), "Final, penalties");
+  for (const plain of [undefined, "", "Final", "Something new"]) {
+    assert.equal(finalLabel(plain), "Final");
+  }
+});
+
+void test("how a game ended, in plain words, or nothing", () => {
+  assert.equal(endingWords("Final/OT"), "overtime");
+  assert.equal(endingWords("Final/SO"), "shootout");
+  assert.equal(endingWords("Final"), null);
+  assert.equal(endingWords(undefined), null);
+});
+
+void test("a live game's short codes read in plain words; the rest is kept", () => {
+  assert.equal(liveWords("HT"), "Half time");
+  assert.equal(liveWords("Top 7th"), "Top of the 7th");
+  assert.equal(liveWords("Bot 9th"), "Bottom of the 9th");
+  assert.equal(liveWords("Mid 5th"), "Middle of the 5th");
+  assert.equal(liveWords("End 1st"), "End of the 1st");
+  for (const kept of ["End of 2nd", "5:12 - 3rd", "69'", "90'+3'", "Halftime", "OT"]) {
+    assert.equal(liveWords(kept), kept);
+  }
 });

@@ -112,6 +112,58 @@ export function openingLine(
 }
 
 /** What a game's state reads as on the card. */
+/**
+ * A finished game's label in plain words, from the feed's short words for
+ * how it ended: "Final/OT" is "Final, overtime", "Final/2OT" "Final, 2
+ * overtimes", "Final/SO" "Final, shootout", "Final/10" "Final, 10
+ * innings", "AET" "Final, extra time", anything with "pen" "Final,
+ * penalties". Anything else, or nothing, is plain "Final".
+ */
+export function finalLabel(detail: string | undefined): string {
+  const ending = endingWords(detail);
+  return ending === null ? "Final" : `Final, ${ending}`;
+}
+
+/**
+ * How a game ended past regular time, in plain words ("overtime", "2
+ * overtimes", "shootout", "10 innings", "extra time", "penalties"), from
+ * the feed's short words; null for anything else.
+ */
+export function endingWords(detail: string | undefined): string | null {
+  const d = (detail ?? "").trim();
+  const ot = /^final\s*\/\s*(\d*)\s*ot$/i.exec(d);
+  if (ot) {
+    const n = Number(ot[1] || "1");
+    return n > 1 ? `${String(n)} overtimes` : "overtime";
+  }
+  if (/^final\s*\/\s*so$/i.test(d)) return "shootout";
+  const innings = /^final\s*\/\s*(\d{2})$/i.exec(d);
+  if (innings) return `${innings[1]} innings`;
+  if (/pen/i.test(d)) return "penalties";
+  if (/^(aet|final\s*\/\s*aet)$/i.test(d)) return "extra time";
+  return null;
+}
+
+/**
+ * Where a live game stands, with the feed's short codes in plain words:
+ * "HT" is "Half time", baseball's "Top 7th", "Bot 7th", "Mid 7th" and
+ * "End 7th" are "Top of the 7th", "Bottom of the 7th", "Middle of the
+ * 7th" and "End of the 7th". Everything else ("End of 2nd", "5:12 - 3rd",
+ * "69'") already reads plainly and is kept as the feed says it.
+ */
+export function liveWords(detail: string): string {
+  const d = detail.trim();
+  if (/^ht$/i.test(d)) return "Half time";
+  const inning = /^(top|bot|mid|end)\s+(\d+(?:st|nd|rd|th))$/i.exec(d);
+  if (inning) {
+    const part = inning[1].toLowerCase();
+    const word =
+      part === "top" ? "Top" : part === "bot" ? "Bottom" : part === "mid" ? "Middle" : "End";
+    return `${word} of the ${inning[2]}`;
+  }
+  return d;
+}
+
 export function gameStateLabel(status: string): string | null {
   switch (status) {
     case "in_progress":

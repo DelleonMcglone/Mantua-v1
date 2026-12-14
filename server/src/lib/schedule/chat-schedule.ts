@@ -77,6 +77,9 @@ export interface ChatScheduleGame {
   /** For a game being played: where it stands, in the feed's short words
    *  ("End of 2nd", "Top 7th"), as of the last live pass. */
   liveDetail?: string;
+  /** For a finished game that went past regular time: how it ended, in
+   *  the feed's short words ("Final/OT", "Final/SO", "AET"). */
+  finalDetail?: string;
 }
 
 export interface ChatSchedule {
@@ -271,6 +274,9 @@ export function chatGames(
       ...moved(r),
       ...(r.status === "in_progress" && r.liveDetail
         ? { liveDetail: sanitizeProviderString(r.liveDetail).slice(0, 32) }
+        : {}),
+      ...(r.status === "final" && r.finalDetail
+        ? { finalDetail: sanitizeProviderString(r.finalDetail).slice(0, 16) }
         : {}),
       ...(r.neutralSite === true ? { neutralSite: true } : {}),
       ...(r.neutralSite === true && r.venueName

@@ -517,3 +517,19 @@ void test("a game being played says where it stands in the chat read; no other g
   assert.equal(games[0]?.liveDetail, "Top 7th");
   for (const g of games.slice(1)) assert.equal("liveDetail" in g, false);
 });
+
+void test("a finished game past regular time says how it ended in the chat read", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const games = chatGames(
+    [
+      row({ providerEventId: "o", status: "final", finalDetail: "Final/OT" }),
+      row({ providerEventId: "r", status: "final", finalDetail: null }),
+      row({ providerEventId: "s", status: "scheduled", finalDetail: "Final/OT" }),
+    ],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(games[0]?.finalDetail, "Final/OT");
+  for (const g of games.slice(1)) assert.equal("finalDetail" in g, false);
+});

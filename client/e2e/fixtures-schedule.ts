@@ -293,6 +293,32 @@ export function scheduleSlate(leagueId: string) {
         },
       ]
     : [];
+  // Hockey played yesterday: one game went to a shootout, one ended in
+  // regular time.
+  if (leagueId === "nhl" && t) {
+    const played = [
+      {
+        providerEventId: "nhl-y1",
+        startsAt: Math.floor((d.yesterday + 9 * HOUR) / 1000),
+        status: "final",
+        finalDetail: "Final/SO",
+        home: team(leagueId, t[0], 0),
+        away: team(leagueId, t[3], 3),
+        homeScore: 3,
+        awayScore: 2,
+      },
+      {
+        providerEventId: "nhl-y2",
+        startsAt: Math.floor((d.yesterday + 10 * HOUR) / 1000),
+        status: "final",
+        home: team(leagueId, t[1], 1),
+        away: team(leagueId, t[2], 2),
+        homeScore: 1,
+        awayScore: 4,
+      },
+    ];
+    events.push(...played);
+  }
   // Men's college basketball has a long day: twelve more games after the
   // first two, enough for the page to offer its team search.
   if (leagueId === "ncaam") {

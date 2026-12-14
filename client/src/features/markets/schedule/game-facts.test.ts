@@ -170,3 +170,25 @@ test("a neutral-site result names where it was played when that is known", () =>
   );
   assert.doesNotMatch(resultLine(result({ venue: "TD Garden" }), "en-US", NOW), /TD Garden/);
 });
+
+void test("a result past regular time says how it ended after the score", () => {
+  const base = {
+    date: "2026-12-10T00:00:00.000Z",
+    opponent: "BOS",
+    home: true,
+    teamScore: 3,
+    opponentScore: 2,
+    outcome: "W" as const,
+  };
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  assert.match(
+    resultLine({ ...base, finalDetail: "Final/SO" }, "en-US", now),
+    /^W 3-2 \(shootout\) vs BOS, /,
+  );
+  assert.match(
+    resultLine({ ...base, finalDetail: "Final/2OT" }, "en-US", now),
+    /^W 3-2 \(2 overtimes\) vs BOS, /,
+  );
+  assert.match(resultLine({ ...base, finalDetail: "Final" }, "en-US", now), /^W 3-2 vs BOS, /);
+  assert.match(resultLine(base, "en-US", now), /^W 3-2 vs BOS, /);
+});

@@ -262,6 +262,7 @@ export async function upsertScheduleGames(
             eventNote: e.note ?? null,
             broadcast: e.broadcast ?? null,
             liveDetail: e.liveDetail ?? null,
+            finalDetail: e.finalDetail ?? null,
             homeRank: e.homeRank ?? null,
             awayRank: e.awayRank ?? null,
             lastPolledAt: new Date(),
@@ -285,6 +286,8 @@ export async function upsertScheduleGames(
             broadcast: sql`coalesce(excluded.broadcast, ${events.broadcast})`,
             // Not kept: it is only true while the feed says so.
             liveDetail: sql`excluded.live_detail`,
+            // Kept once known: how a finished game ended does not change.
+            finalDetail: sql`coalesce(excluded.final_detail, ${events.finalDetail})`,
             homeRank: sql`excluded.home_rank`,
             awayRank: sql`excluded.away_rank`,
             homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
@@ -305,6 +308,7 @@ export async function upsertScheduleGames(
                  coalesce(excluded.event_note, ${events.eventNote}),
                  coalesce(excluded.broadcast, ${events.broadcast}),
                  excluded.live_detail,
+                 coalesce(excluded.final_detail, ${events.finalDetail}),
                  coalesce(${events.homeTeamId}, excluded.home_team_id),
                  coalesce(${events.awayTeamId}, excluded.away_team_id))
               is distinct from
@@ -312,6 +316,7 @@ export async function upsertScheduleGames(
                  ${events.seasonType}, ${events.venueName}, ${events.neutralSite},
                  ${events.timeTbd}, ${events.homeRank}, ${events.awayRank},
                  ${events.eventNote}, ${events.broadcast}, ${events.liveDetail},
+                 ${events.finalDetail},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
         .returning({ inserted: sql<boolean>`(xmax = 0)` });
@@ -610,6 +615,8 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   venueName?: string | null;
   /** Where a game being played stands, in the feed's short words. */
   liveDetail?: string | null;
+  /** How a finished game ended, when past regular time ("Final/OT"). */
+  finalDetail?: string | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -655,6 +662,7 @@ export async function readScheduleSlate(
       neutralSite: events.neutralSite,
       venueName: events.venueName,
       liveDetail: events.liveDetail,
+      finalDetail: events.finalDetail,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))

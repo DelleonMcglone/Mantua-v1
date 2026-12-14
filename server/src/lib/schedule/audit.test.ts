@@ -188,3 +188,9 @@ void test("only a game being played says where it stands", () => {
   assert.equal(found.length, 1);
   assert.match(found[0] ?? "", /^2 games not being played that say where a live game stands: /);
 });
+
+void test("only a finished game says how it ended", () => {
+  const found = auditLeague(league(), [game({ finalDetail: "Final/OT" })], table, NOW);
+  assert.equal(found.length, 1);
+  assert.match(found[0] ?? "", /^1 games not over that say how they ended: /);
+});

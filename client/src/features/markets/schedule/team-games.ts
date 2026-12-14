@@ -8,6 +8,7 @@
  */
 import type { TeamResult } from "./game-facts.ts";
 import { FEED_ZONE } from "./periods.ts";
+import { liveWords } from "./league-info.ts";
 
 export interface UpcomingGame {
   providerEventId: string;
@@ -70,7 +71,7 @@ export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const side = `${game.home ? "vs" : "at"} ${ranked}${game.opponent}`;
   const shown = `${game.timeChanged ? ", time changed" : ""}${game.neutralSite ? `, neutral site${game.venue ? ` at ${game.venue}` : ""}` : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
   if (game.status === "in_progress") {
-    return `${side}, being played now${game.liveDetail ? ` (${game.liveDetail})` : ""}${shown}`;
+    return `${side}, being played now${game.liveDetail ? ` (${liveWords(game.liveDetail)})` : ""}${shown}`;
   }
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);

@@ -4,7 +4,7 @@ import { TeamMark } from "../GameRow.tsx";
 import { SOCCER_LEAGUES } from "../sports.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { GameFactsPanel } from "./GameFactsPanel.tsx";
-import { gameStateLabel, scheduleChangeLine } from "./league-info.ts";
+import { finalLabel, gameStateLabel, liveWords, scheduleChangeLine } from "./league-info.ts";
 
 /**
  * Whether a league's games are written home side first. Soccer is
@@ -38,7 +38,8 @@ export function ScheduleGameRow({
     if (focused) card.current?.scrollIntoView({ block: "center" });
   }, [focused]);
   const live = event.status === "in_progress";
-  const state = gameStateLabel(event.status);
+  const state =
+    event.status === "final" ? finalLabel(event.finalDetail) : gameStateLabel(event.status);
   const showScore = live || event.status === "final";
   const time = new Date(event.startsAt * 1000).toLocaleTimeString(undefined, {
     hour: "numeric",
@@ -65,7 +66,7 @@ export function ScheduleGameRow({
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green" /> Live
             {event.liveDetail && (
               <span data-testid="game-live-detail" className="font-normal text-text-dim">
-                {event.liveDetail}
+                {liveWords(event.liveDetail)}
               </span>
             )}
           </span>

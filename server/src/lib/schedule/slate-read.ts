@@ -108,6 +108,10 @@ export function schedulePublicSlate(
         ...(row.liveDetail && row.status === "in_progress"
           ? { liveDetail: sanitizeProviderString(row.liveDetail).slice(0, 32) }
           : {}),
+        // How a finished game ended, when past regular time ("Final/OT").
+        ...(row.finalDetail && row.status === "final"
+          ? { finalDetail: sanitizeProviderString(row.finalDetail).slice(0, 16) }
+          : {}),
         // Neither side's own ground: "home" is only how the feed lists them.
         ...(row.neutralSite === true ? { neutralSite: true } : {}),
         home: {
