@@ -8,6 +8,7 @@ import { LeagueHeader } from "./LeagueHeader.tsx";
 import { LiveGlance } from "./live/LiveGlance.tsx";
 import { MarketDetail } from "./detail/MarketDetail.tsx";
 import { isWithinLocalWindow } from "./local-window.ts";
+import { SoccerLeagues } from "./SoccerLeagues.tsx";
 import { getSport, type SportId } from "./sports.ts";
 import { TradeSheet } from "./ticket/TradeSheet.tsx";
 import { TradeTicket } from "./ticket/TradeTicket.tsx";
@@ -109,6 +110,7 @@ export function LeaguePage({
   const detailEvent = detailId
     ? (events.find((e) => e.providerEventId === detailId) ?? null)
     : null;
+  if (sport === "soccer") return <SoccerLeagues onBack={onBack} />;
   if (active.coverage === "soon") return <ComingSoon sport={sport} onBack={onBack} />;
 
   const pick = (event: Selection["event"], outcomeIndex: 0 | 1) => {
