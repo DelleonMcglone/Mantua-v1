@@ -129,7 +129,13 @@ export function ScheduleGameRow({
             data-outcome={outcome}
             className={`flex items-center gap-2.5 py-1 ${outcome === "lost" ? "text-text-mute" : ""}`}
           >
-            <TeamMark team={team} />
+            {/* The losing side's logo is dimmed with its name and score. */}
+            <span
+              data-testid="team-mark"
+              className={`inline-flex shrink-0 ${outcome === "lost" ? "opacity-50" : ""}`}
+            >
+              <TeamMark team={team} />
+            </span>
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
               {team.rank !== undefined && (
                 <span

@@ -385,4 +385,7 @@ test("a finished game marks its winner and dims the losing side; a live game mar
   await expect(games.nth(0).locator("[data-outcome='won']")).toContainText("3");
   await expect(games.nth(1).locator("[data-outcome='won']")).toContainText("4");
   await expect(games.nth(1).locator("[data-outcome='lost']")).toContainText("1");
+  await expect(games.nth(1).locator("[data-outcome='lost'] [data-testid='team-mark']")).toHaveClass(
+    /opacity-50/,
+  );
 });
