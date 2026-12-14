@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { LeagueSeasonRow } from "../../db/schema/league-seasons.ts";
-import { publicLeagues } from "./leagues-read.ts";
+import { publicLeague, publicLeagues } from "./leagues-read.ts";
+import { OFFICIAL_OPENINGS, officialOpening, type OfficialOpening } from "./official-dates.ts";
+import { registryLeague } from "./registry.ts";
 import { LEAGUE_REGISTRY, SCHEDULE_LEAGUES } from "./registry.ts";
 
 const NOW = Date.parse("2026-12-14T02:00:00Z");
@@ -90,4 +92,66 @@ void test("a single league read carries the dates its stored games cover", () =>
   const [none] = publicLeagues(new Map(), new Map(), NOW, "nba", null);
   assert.equal("gamesFrom" in none, false);
   assert.equal("gamesFrom" in publicLeagues(new Map(), new Map(), NOW)[1], false);
+});
+
+const MLB_OFFICIAL: OfficialOpening = {
+  leagueId: "mlb",
+  season: "2027",
+  startsAt: "2027-03-24T23:05:00.000Z",
+  source: "https://example.test/mlb-2027",
+  checkedOn: "2026-12-14",
+};
+
+function mlb(over: Partial<LeagueSeasonRow>, officials: OfficialOpening[]) {
+  const league = registryLeague("mlb");
+  assert.ok(league);
+  return publicLeague(league, row(over), undefined, NOW, false, officials);
+}
+
+void test("a date from the feed alone is never confirmed", () => {
+  const l = mlb({}, []);
+  assert.equal(l.dateConfirmed, false);
+  assert.equal(l.dateSource, "espn");
+  assert.equal(l.nextSeasonStartDate, "2027-03-25T00:10:00.000Z");
+});
+
+void test("an announced date that matches the feed confirms it and keeps the feed's time", () => {
+  const l = mlb({}, [MLB_OFFICIAL]);
+  assert.equal(l.dateConfirmed, true);
+  assert.equal(l.dateSource, MLB_OFFICIAL.source);
+  assert.equal(l.nextSeasonStartDate, "2027-03-25T00:10:00.000Z");
+  assert.equal(l.nextSeason, "2027");
+});
+
+void test("an announced date is shown when the feed has none or a different one", () => {
+  const none = mlb({ nextSeasonStartsAt: null, nextSeasonLabel: null, nextDateSource: null }, [
+    MLB_OFFICIAL,
+  ]);
+  assert.equal(none.dateConfirmed, true);
+  assert.equal(none.nextSeasonStartDate, MLB_OFFICIAL.startsAt);
+  assert.equal(none.nextSeason, "2027");
+  const moved = mlb({ nextSeasonStartsAt: new Date("2027-04-01T00:10Z") }, [MLB_OFFICIAL]);
+  assert.equal(moved.dateConfirmed, true);
+  assert.equal(moved.nextSeasonStartDate, MLB_OFFICIAL.startsAt);
+});
+
+void test("an announced date stops applying once it has passed", () => {
+  assert.equal(officialOpening("mlb", Date.parse("2027-03-25T12:00Z"), [MLB_OFFICIAL]), null);
+  assert.equal(officialOpening("nba", NOW, [MLB_OFFICIAL]), null);
+  assert.equal(officialOpening("mlb", NOW, [MLB_OFFICIAL]), MLB_OFFICIAL);
+});
+
+void test("every listed opening names a known league, a real time and the league's own page", () => {
+  for (const o of OFFICIAL_OPENINGS) {
+    assert.ok(registryLeague(o.leagueId), o.leagueId);
+    assert.ok(Number.isFinite(Date.parse(o.startsAt)), o.startsAt);
+    assert.match(o.source, /^https:\/\//);
+    assert.match(o.checkedOn, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(Date.parse(o.startsAt) > Date.parse(o.checkedOn));
+  }
+  // The two confirmed on 2026-12-14.
+  assert.equal(officialOpening("mls", NOW)?.startsAt, "2027-02-20T01:00:00.000Z");
+  assert.equal(officialOpening("ligamx", NOW)?.season, "Clausura 2027");
+  assert.equal(officialOpening("mlb", NOW), null);
+  assert.equal(officialOpening("wnba", NOW), null);
 });

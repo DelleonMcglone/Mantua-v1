@@ -8,6 +8,12 @@
  * league with no market is the normal case for every league but the NFL.
  */
 import type { LeagueSeasonRow } from "../../db/schema/league-seasons.ts";
+import {
+  OFFICIAL_OPENINGS,
+  officialOpening,
+  SAME_DAY_MS,
+  type OfficialOpening,
+} from "./official-dates.ts";
 import { LEAGUE_REGISTRY, type RegistryLeague, type SeasonStatus } from "./registry.ts";
 import { deriveSeasonState, type SeasonCalendar } from "./season-state.ts";
 import { factsFromRow } from "./store.ts";
@@ -51,6 +57,7 @@ export function publicLeague(
   window: GameWindow | undefined,
   now: number,
   withCalendar: boolean,
+  officials: readonly OfficialOpening[] = OFFICIAL_OPENINGS,
 ): PublicLeague {
   const state = deriveSeasonState({
     facts: row ? factsFromRow(row) : null,
@@ -65,6 +72,16 @@ export function publicLeague(
     row?.nextSeasonStartsAt && row.nextSeasonStartsAt.getTime() > now
       ? row.nextSeasonStartsAt
       : null;
+  // A date read on the league's own site is the one shown as confirmed. The
+  // feed's kickoff time is kept when it names the same day; when the feed
+  // has no date, or a different one, the announced date is shown.
+  const official = officialOpening(league.leagueId, now, officials);
+  const officialAt = official ? Date.parse(official.startsAt) : null;
+  const agrees =
+    opener !== null &&
+    officialAt !== null &&
+    Math.abs(opener.getTime() - officialAt) <= SAME_DAY_MS;
+  const shown = official && officialAt !== null && !agrees ? new Date(officialAt) : opener;
   return {
     leagueId: league.leagueId,
     sportId: league.sportId,
@@ -78,10 +95,10 @@ export function publicLeague(
     seasonStartDate: iso(row?.seasonStartsAt),
     seasonEndDate: iso(row?.seasonEndsAt),
     nextGameAt: state.nextGameAt === null ? null : new Date(state.nextGameAt).toISOString(),
-    nextSeason: opener ? (row?.nextSeasonLabel ?? null) : null,
-    nextSeasonStartDate: iso(opener),
-    dateConfirmed: opener !== null && row?.nextDateConfirmed === true,
-    dateSource: opener ? (row?.nextDateSource ?? null) : null,
+    nextSeason: official ? official.season : opener ? (row?.nextSeasonLabel ?? null) : null,
+    nextSeasonStartDate: iso(shown),
+    dateConfirmed: official !== null || (opener !== null && row?.nextDateConfirmed === true),
+    dateSource: official ? official.source : opener ? (row?.nextDateSource ?? null) : null,
     lastUpdated: iso(row?.factsFetchedAt),
     ...(withCalendar && row ? { calendar: row.calendar } : {}),
   };
