@@ -109,12 +109,15 @@ test("college shows one conference at a time, and a league with none stored says
   const poll = page.getByTestId("standings-group");
   await expect(poll).toHaveCount(1);
   await expect(poll.getByRole("heading")).toHaveText("AP Top 25 (Week 6)");
-  await expect(poll.getByRole("columnheader")).toHaveText(["Place", "Team", "W", "L"]);
+  // The last column is the place held in the poll before; "NR" is not ranked.
+  await expect(poll.getByRole("columnheader")).toHaveText(["Place", "Team", "W", "L", "Last"]);
   await expect(poll.getByTestId("standings-row").first().getByRole("cell")).toHaveText([
     "1",
     "10",
     "0",
+    "3",
   ]);
+  await expect(poll.getByTestId("standings-row").last().getByRole("cell").last()).toHaveText("NR");
   await expect(poll.getByTestId("standings-row").first()).toContainText("Houston Cougars");
   await expect(page.getByTestId("standings")).not.toContainText(
     /%|probab|odds|chance|forecast|pick/i,
@@ -166,6 +169,11 @@ test("a search finds a team in any conference, and a short league has no search"
   const rows = page.getByTestId("standings-row");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Purdue Boilermakers");
+  // Each table keeps its own columns side by side.
+  const tables = page.getByTestId("standings-group");
+  await expect(tables.first().getByRole("columnheader").last()).toHaveText("Last");
+  await expect(tables.last().getByRole("columnheader", { name: "Pct" })).toBeVisible();
+  await expect(tables.last().getByRole("columnheader", { name: "Last" })).toHaveCount(0);
   // The found team still opens its games.
   await rows.last().getByRole("button", { name: "Purdue Boilermakers" }).click();
   await expect(page.getByTestId("team-results")).toBeVisible();
