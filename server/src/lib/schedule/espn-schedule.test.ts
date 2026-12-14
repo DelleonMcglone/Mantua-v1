@@ -423,3 +423,10 @@ void test("a finished game keeps how it ended only when past regular time", () =
   }
   assert.equal(parseFinalDetail("x".repeat(40)).length, 16);
 });
+
+void test("the feed's real endings are kept, and its plain finals are not", () => {
+  for (const kept of ["Final/OT", "Final/SO", "FT-Pens", "Final/11"]) {
+    assert.equal(parseFinalDetail(kept), kept);
+  }
+  for (const plain of ["Final", "FT"]) assert.equal(parseFinalDetail(plain), "");
+});
