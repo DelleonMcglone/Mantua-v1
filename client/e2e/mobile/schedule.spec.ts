@@ -1,0 +1,89 @@
+import { expect, test, type Page } from "@playwright/test";
+import { launchApp } from "../harness.ts";
+import { mockMobileApi } from "./fixtures-mobile.ts";
+import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
+
+/**
+ * The schedule leagues' pages on a phone (360 px and 430 px): nothing runs
+ * off the side, the controls are full touch targets, and the period list
+ * and the facts panel fit the screen.
+ */
+async function overflow(page: Page): Promise<number> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+}
+
+async function openSport(page: Page, sport: string): Promise<void> {
+  await mockMobileApi(page);
+  await launchApp(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "NFL", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Switch sport" })
+    .locator(`[data-sport-chip='${sport}']`)
+    .click();
+}
+
+test("a schedule page, its period list and a game's details fit a phone", async ({ page }) => {
+  await openSport(page, "nba");
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  // The period list opens inside the screen.
+  const viewport = page.viewportSize();
+  await page.getByRole("button", { name: /^Day: / }).click();
+  const list = page.getByRole("menu");
+  await expect(list).toBeVisible();
+  const box = await list.boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport?.width ?? 0);
+  await page.keyboard.press("Escape");
+
+  // Details: a full touch target, and the panel fits.
+  const card = page.getByTestId("schedule-game").first();
+  const details = card.getByTestId("game-details");
+  expect((await details.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  await details.click();
+  await expect(card.getByTestId("game-facts")).toContainText("recent results");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `test-results/phone-schedule-${String(viewport?.width)}.png` });
+});
+
+test("college basketball's men's and women's switch is a touch target on a phone", async ({
+  page,
+}) => {
+  await openSport(page, "ncaab");
+  const pick = page.getByRole("group", { name: "Men's or women's basketball" });
+  for (const button of await pick.getByRole("button").all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+  await pick.getByRole("button", { name: "Women" }).click();
+  await expect(page.getByTestId("schedule-game").first()).toContainText("UConn Huskies");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("the soccer list, a league between seasons and the way back fit a phone", async ({ page }) => {
+  await openSport(page, "soccer");
+  const leagues = page.getByRole("list", { name: "Soccer leagues" });
+  await expect(leagues.getByRole("button").first()).toBeVisible();
+  for (const row of await leagues.getByRole("button").all()) {
+    expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await leagues.getByRole("button", { name: /MLS/ }).click();
+  await expect(page.getByTestId("opening-line")).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  const back = page.getByRole("button", { name: "Soccer leagues" });
+  expect((await back.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  await back.click();
+  await expect(leagues).toBeVisible();
+
+  await leagues.getByRole("button", { name: /Champions League/ }).click();
+  await expect(page.getByTestId("season-break")).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  for (const control of await page.getByRole("button", { name: /(Previous|Next) round/ }).all()) {
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+});
