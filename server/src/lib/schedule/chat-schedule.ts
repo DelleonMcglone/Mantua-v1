@@ -49,6 +49,10 @@ export interface ChatScheduleGame {
   status: string;
   homeScore: number | null;
   awayScore: number | null;
+  /** College only: a side's national ranking for this game, 1 to 25.
+   *  Absent when the side is unranked. A fact, not a forecast. */
+  homeRank?: number;
+  awayRank?: number;
 }
 
 export interface ChatSchedule {
@@ -117,12 +121,26 @@ export function chatWindow(
 
 const scored = (status: string): boolean => status === "final" || status === "in_progress";
 
-/** The rows inside the Eastern window that match the team, as the tool's games. */
+/** A stored ranking when it is a real one (1 to 25). */
+const rank = (v: number | null | undefined): number | undefined =>
+  typeof v === "number" && v >= 1 && v <= 25 ? v : undefined;
+
+const ranked = <K extends "homeRank" | "awayRank">(
+  key: K,
+  v: number | null | undefined,
+): Partial<Record<K, number>> => {
+  const value = rank(v);
+  return value === undefined ? {} : ({ [key]: value } as Record<K, number>);
+};
+
+/** The rows inside the Eastern window that match the team, as the tool's
+ *  games. `rankedOnly` keeps the games with a ranked side (college). */
 export function chatGames(
   rows: readonly ScheduleSlateRow[],
   window: { from: string; to: string },
   team: string,
   opponent: string,
+  rankedOnly = false,
 ): { games: ChatScheduleGame[]; truncated: boolean } {
   const matched = rows.filter((r) => {
     const day = easternDate(r.startsAt);
@@ -130,7 +148,8 @@ export function chatGames(
       day >= window.from &&
       day <= window.to &&
       chatTeamMatches(r, team) &&
-      chatTeamMatches(r, opponent)
+      chatTeamMatches(r, opponent) &&
+      (!rankedOnly || rank(r.homeRank) !== undefined || rank(r.awayRank) !== undefined)
     );
   });
   return {
@@ -147,6 +166,8 @@ export function chatGames(
       // something once the game is under way or over.
       homeScore: scored(r.status) ? r.homeScore : null,
       awayScore: scored(r.status) ? r.awayScore : null,
+      ...ranked("homeRank", r.homeRank),
+      ...ranked("awayRank", r.awayRank),
     })),
   };
 }
@@ -200,7 +221,7 @@ export async function readLeagueScheduleForChat(
     nextSeasonDateConfirmed: state.dateConfirmed,
     from: window.from,
     to: window.to,
-    ...chatGames(read.events, window, team, opponent),
+    ...chatGames(read.events, window, team, opponent, input["ranked"] === true),
     note: CHAT_SCHEDULE_NOTE,
   };
 }

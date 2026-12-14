@@ -228,3 +228,28 @@ void test("a game with no time announced gives the chat its day and no clock tim
   assert.equal(games[0]?.startEastern, "Sun 2026-12-20, time not announced");
   assert.equal(games[1]?.startEastern, "Sun 2026-12-20 13:05 EST");
 });
+
+void test("a college game carries each ranked side's ranking, and ranked narrows to those games", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const duke = row({
+    providerEventId: "d",
+    homeTeam: "Duke Blue Devils",
+    awayTeam: "Campbell Fighting Camels",
+    homeRank: 6,
+    awayRank: null,
+  });
+  const plain = row({ providerEventId: "p", homeRank: null, awayRank: 99 });
+  const all = chatGames([duke, plain], window, "", "").games;
+  assert.equal(all.length, 2);
+  assert.equal(all[0]?.homeRank, 6);
+  assert.equal("awayRank" in (all[0] ?? {}), false);
+  assert.equal("homeRank" in (all[1] ?? {}), false);
+  assert.equal("awayRank" in (all[1] ?? {}), false);
+  const ranked = chatGames([duke, plain], window, "", "", true).games;
+  assert.deepEqual(
+    ranked.map((g) => g.home),
+    ["Duke Blue Devils"],
+  );
+  // Still nothing that reads as a chance.
+  assert.equal(/robab|odds|percent/i.test(JSON.stringify(all)), false);
+});
