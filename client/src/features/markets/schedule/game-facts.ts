@@ -87,13 +87,16 @@ export function formLine(results: readonly TeamResult[]): string | null {
   const count = (o: TeamResult["outcome"]): number => results.filter((r) => r.outcome === o).length;
   const part = (n: number, one: string, many: string): string | null =>
     n === 0 ? null : `${String(n)} ${n === 1 ? one : many}`;
-  return [
+  const line = [
     part(count("W"), "win", "wins"),
     part(count("L"), "loss", "losses"),
     part(count("D"), "draw", "draws"),
   ]
     .filter((p): p is string => p !== null)
     .join(", ");
+  // How many of them went to overtime, a shootout, extra innings or the like.
+  const long = results.filter((r) => endingWords(r.finalDetail) !== null).length;
+  return long === 0 ? line : `${line} (${String(long)} past regular time)`;
 }
 
 /** The line that says how far back the results go. */
