@@ -46,6 +46,9 @@ test("the thread survives the sign-in wall, a reload and the sign-in", async ({ 
   await dock.fill("how have the Bears done against the Dolphins");
   await dock.press("Enter");
   await expect(page.getByText("how have the Bears done against the Dolphins")).toBeVisible();
+  // Wait for the refusal itself: reloading before it arrives would store an
+  // interrupted answer, not a question waiting on sign-in.
+  await expect(page.getByText("Log in to keep asking.").first()).toBeVisible();
 
   // A sign-in can reload the page: the conversation is still there.
   await page.reload();

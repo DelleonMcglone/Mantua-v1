@@ -48,7 +48,14 @@ export function exposureChange(previous: number | null, current: number | null):
   return `${String(pct)}% ${current < previous ? "reduction" : "increase"} in exposure`;
 }
 
-export const INBOX_PREF_TOPICS = ["trades", "agent", "positions", "games", "settlement"] as const;
+export const INBOX_PREF_TOPICS = [
+  "trades",
+  "agent",
+  "positions",
+  "games",
+  "settlement",
+  "summary",
+] as const;
 export type InboxPrefTopic = (typeof INBOX_PREF_TOPICS)[number];
 export type InboxPrefs = Record<InboxPrefTopic, boolean>;
 
@@ -67,6 +74,10 @@ export const INBOX_PREF_LABELS: Record<InboxPrefTopic, { label: string; detail: 
   },
   games: { label: "Game events", detail: "Kickoff and the final for games you hold." },
   settlement: { label: "Market settlements", detail: "Results, and winnings ready to claim." },
+  summary: {
+    label: "Daily portfolio summary",
+    detail: "Once a day, a count of your trades, agent actions and settlements.",
+  },
 };
 
 export const INBOX_FILTERS = [
@@ -94,6 +105,7 @@ const LABELS: Record<string, string> = {
   settlement: "Settlement",
   games: "Game",
   system: "System",
+  summary: "Daily summary",
 };
 
 /**

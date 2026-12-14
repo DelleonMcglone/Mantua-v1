@@ -109,6 +109,15 @@ Every message the dispatcher handles (`server/src/lib/push/dispatch.ts`) is stor
   /api/notifications/preferences` read and save it, and the inbox store
   skips a category that is off. A failure is always stored. Browser push
   keeps its own switches per browser.
-- **Not built.** Authorization requests, a daily summary, market
+- **Not built.** Authorization requests, market
   probability alerts beyond the existing 10¢ position alert, and email.
 
+## The daily summary (2026-12-14)
+
+`GET /api/cron/daily-summary` (cron secret) writes one inbox notification
+for each user with recorded activity in the last 24 hours, counted from
+the activity table and the paper tables (lib/notifications/daily-summary.ts).
+The `daily-summary` Actions workflow calls it at 13:05 UTC. The tag is
+`daily:<UTC day>`, so a second run writes nothing. Inbox only, and the
+"Daily portfolio summary" switch turns it off. To stop it for everyone,
+disable the workflow.

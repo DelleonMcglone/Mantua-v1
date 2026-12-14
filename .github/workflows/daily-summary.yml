@@ -1,0 +1,31 @@
+# The daily portfolio summary (owner, 2026-12-14).
+#
+# Once a day the secret-guarded endpoint writes one in-app notification for
+# each user who had recorded activity in the last 24 hours: trades filled,
+# agent actions, settlements and failures, live and paper. Inbox only: no
+# push, no money moves. A second run on the same day writes nothing.
+#
+# 13:05 UTC is the morning in US time zones. Requires the repo Actions
+# secret CRON_SECRET to equal the production CRON_SECRET in Vercel.
+name: daily-summary
+
+on:
+  schedule:
+    - cron: "5 13 * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: daily-summary
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Daily summary tick
+        run: |
+          curl -sS -f -m 120 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            https://mantua.ai/api/cron/daily-summary

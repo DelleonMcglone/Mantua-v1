@@ -27,13 +27,17 @@ export interface NotificationRouteDeps {
   writePrefs: (userId: string, prefs: InboxPrefs) => Promise<InboxPrefs>;
 }
 
+// Any subset of the switches: the ones not sent keep their saved position,
+// so a page loaded before a category was added still saves.
 const prefsBody = z.object({
-  topics: z.object(
-    Object.fromEntries(INBOX_PREF_TOPICS.map((t) => [t, z.boolean()])) as Record<
-      (typeof INBOX_PREF_TOPICS)[number],
-      z.ZodBoolean
-    >,
-  ),
+  topics: z
+    .strictObject(
+      Object.fromEntries(INBOX_PREF_TOPICS.map((t) => [t, z.boolean().optional()])) as Record<
+        (typeof INBOX_PREF_TOPICS)[number],
+        z.ZodOptional<z.ZodBoolean>
+      >,
+    )
+    .refine((t) => Object.keys(t).length > 0),
 });
 
 const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) });
@@ -94,7 +98,12 @@ export function createNotificationsRouter(overrides: Partial<NotificationRouteDe
       const parsed = prefsBody.safeParse(req.body);
       if (!parsed.success) return bad(res);
       const userId = await deps.ensureUser(req.privyUserId ?? "");
-      res.json({ ok: true, topics: await deps.writePrefs(userId, parsed.data.topics) });
+      const next = { ...(await deps.readPrefs(userId)) };
+      for (const t of INBOX_PREF_TOPICS) {
+        const v = parsed.data.topics[t];
+        if (v !== undefined) next[t] = v;
+      }
+      res.json({ ok: true, topics: await deps.writePrefs(userId, next) });
     },
   );
 

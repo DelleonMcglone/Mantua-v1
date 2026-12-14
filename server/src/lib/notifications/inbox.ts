@@ -19,6 +19,7 @@ export const INBOX_TOPICS = [
   "agent",
   "settlement",
   "system",
+  "summary",
 ] as const;
 export type InboxTopic = (typeof INBOX_TOPICS)[number];
 export type InboxMode = "live" | "paper";
@@ -37,7 +38,14 @@ export interface InboxItem {
 }
 
 /** The categories a user can switch off for the inbox (failures are always kept). */
-export const INBOX_PREF_TOPICS = ["trades", "agent", "positions", "games", "settlement"] as const;
+export const INBOX_PREF_TOPICS = [
+  "trades",
+  "agent",
+  "positions",
+  "games",
+  "settlement",
+  "summary",
+] as const;
 export type InboxPrefTopic = (typeof INBOX_PREF_TOPICS)[number];
 export type InboxPrefs = Record<InboxPrefTopic, boolean>;
 
