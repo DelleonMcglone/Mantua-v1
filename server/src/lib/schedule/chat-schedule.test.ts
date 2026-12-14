@@ -314,3 +314,17 @@ void test("standings: a college league gives its national poll first, and a team
     ["Big Ten Conference"],
   );
 });
+
+void test("a game that belongs to an event carries its name, and an ordinary game carries none", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const bowl = row({ providerEventId: "b", eventNote: "  Rose Bowl Game" });
+  const [named, plain, empty] = chatGames(
+    [bowl, row({ providerEventId: "p" }), row({ providerEventId: "e", eventNote: null })],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(named.event, "Rose Bowl Game");
+  assert.equal("event" in plain, false);
+  assert.equal("event" in empty, false);
+});

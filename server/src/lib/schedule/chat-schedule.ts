@@ -53,6 +53,9 @@ export interface ChatScheduleGame {
    *  Absent when the side is unranked. A fact, not a forecast. */
   homeRank?: number;
   awayRank?: number;
+  /** The event the game belongs to, when it has one: a bowl, a playoff
+   *  round, a cup stage ("Rose Bowl Game", "NBA Cup - Semifinals"). */
+  event?: string;
 }
 
 export interface ChatSchedule {
@@ -166,6 +169,7 @@ export function chatGames(
       // something once the game is under way or over.
       homeScore: scored(r.status) ? r.homeScore : null,
       awayScore: scored(r.status) ? r.awayScore : null,
+      ...(r.eventNote ? { event: sanitizeProviderString(r.eventNote).slice(0, 96) } : {}),
       ...ranked("homeRank", r.homeRank),
       ...ranked("awayRank", r.awayRank),
     })),
