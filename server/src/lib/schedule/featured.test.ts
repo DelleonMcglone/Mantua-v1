@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MIN_FILLS_FOR_TRADING, pickFeatured, type FeaturedCandidate } from "./featured.ts";
+import {
+  MIN_FILLS_FOR_TRADING,
+  pickFeatured,
+  readerWeekday,
+  type FeaturedCandidate,
+} from "./featured.ts";
 import type { LeagueStandings, StandingsRow } from "./standings.ts";
 
 /** 2026-12-14 at the given Eastern hour (EST is UTC-5). */
@@ -288,4 +293,38 @@ void test("ties go to more networks, then the later start", () => {
     ),
   );
   assert.equal(picked.providerEventId, "late");
+});
+
+void test("the owner's league order: the NFL on Sunday, Monday and Thursday, then the NBA", () => {
+  // Midnight Eastern on Mon 2026-12-14, Tue 12-15 and Thu 12-17.
+  const day = (d: number) => Date.UTC(2026, 11, d, 5);
+  assert.equal(readerWeekday(day(14)), 1);
+  assert.equal(readerWeekday(day(15)), 2);
+  const at = (d: number, h: number) => new Date(Date.UTC(2026, 11, d, h + 5));
+  const slate = (d: number) => [
+    // A primetime national NHL game would win on the old rules alone.
+    game({
+      leagueId: "nhl",
+      providerEventId: "nhl",
+      startsAt: at(d, 20),
+      broadcast: "ESPN",
+    }),
+    game({ leagueId: "nba", providerEventId: "nba-early", startsAt: at(d, 13) }),
+    game({ leagueId: "nba", providerEventId: "nba-tv", startsAt: at(d, 21), broadcast: "TNT" }),
+    game({ leagueId: "nfl", providerEventId: "nfl", startsAt: at(d, 20) }),
+  ];
+  // Monday: the NFL game, though the NHL game is primetime on national TV.
+  assert.equal(pickFeatured(slate(14), none, noTrading, day(14))?.providerEventId, "nfl");
+  assert.equal(pickFeatured(slate(17), none, noTrading, day(17))?.providerEventId, "nfl");
+  // Tuesday: an NFL game does not lead; the NBA does, its best game by the usual scoring.
+  assert.equal(pickFeatured(slate(15), none, noTrading, day(15))?.providerEventId, "nba-tv");
+  // Monday with no NFL game left to play: the NBA.
+  const noNfl = slate(14).filter((g) => g.leagueId !== "nfl");
+  assert.equal(pickFeatured(noNfl, none, noTrading, day(14))?.providerEventId, "nba-tv");
+  // A finished NFL game does not count.
+  const nflOver = slate(14).map((g) => (g.leagueId === "nfl" ? { ...g, status: "final" } : g));
+  assert.equal(pickFeatured(nflOver, none, noTrading, day(14))?.providerEventId, "nba-tv");
+  // Neither league plays: every league, as before.
+  const neither = slate(14).filter((g) => g.leagueId === "nhl");
+  assert.equal(pickFeatured(neither, none, noTrading, day(14))?.providerEventId, "nhl");
 });
