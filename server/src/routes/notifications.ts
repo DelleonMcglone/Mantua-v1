@@ -13,6 +13,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { db } from "../db/client.ts";
 import { ensureUser } from "../lib/users.ts";
+import { registerApprovalNotifications } from "../lib/notifications/approval-requests.ts";
 import { inboxPreferences, inboxReader } from "../lib/notifications/inbox-store.ts";
 import { INBOX_PREF_TOPICS, type InboxPrefs, type InboxView } from "../lib/notifications/inbox.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -111,3 +112,6 @@ export function createNotificationsRouter(overrides: Partial<NotificationRouteDe
 }
 
 export const notificationsRouter = createNotificationsRouter();
+
+// From here on, every preview the agent saves asks the user under the bell.
+registerApprovalNotifications(db);

@@ -2,8 +2,9 @@
  * Task 071 (MX-004) — the live-sync tick's two push passes: game events
  * for everyone holding a position in a game that just kicked off or went
  * final, and position alerts for every held side that moved a step from
- * entry. Nothing runs when push is not configured, so the tick costs no
- * extra queries on such deployments.
+ * entry. Both run whether or not push is configured: the dispatcher
+ * stores each alert in the in-app inbox first (owner, 2026-12-14), and a
+ * deployment without push keys still shows them under the bell.
  */
 import type { DB } from "../../db/client.ts";
 import type { ProviderEvent } from "../sports/provider.ts";
@@ -23,7 +24,6 @@ export async function runGameEventAlerts(
   before: readonly StatusSnapshot[],
   after: readonly ProviderEvent[],
 ): Promise<number> {
-  if (!deps.keys) return 0;
   const transitions = gameTransitions(before, after);
   if (transitions.length === 0) return 0;
   const holders = await holdersOf(
@@ -41,7 +41,6 @@ export async function runGameEventAlerts(
 }
 
 export async function runPositionAlerts(db: DB, deps: DispatchDeps): Promise<number> {
-  if (!deps.keys) return 0;
   const held = await heldPositions(db);
   if (held.length === 0) return 0;
   const prices = await latestPoolPrices(db, [...new Set(held.map((h) => h.marketId))]);

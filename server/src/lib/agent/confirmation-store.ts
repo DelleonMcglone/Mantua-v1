@@ -55,6 +55,17 @@ export interface Confirmation {
   expiresAt: number;
 }
 
+/** Told of every preview as it is saved (the approval-request notification). */
+type PreviewListener = (preview: Preview) => void;
+const previewListeners: PreviewListener[] = [];
+
+/**
+ * @param listener called after each preview is stored; what it throws is ignored
+ */
+export function onPreviewSaved(listener: PreviewListener): void {
+  previewListeners.push(listener);
+}
+
 export const PREVIEW_TTL_MS = 10 * 60_000;
 export const CONFIRMATION_TTL_MS = 5 * 60_000;
 
@@ -162,6 +173,13 @@ export class ConfirmationStore {
       JSON.stringify(preview),
       PREVIEW_TTL_MS,
     );
+    for (const listener of previewListeners) {
+      try {
+        listener(preview);
+      } catch {
+        // A listener must never fail the preview it is told about.
+      }
+    }
     return preview;
   }
 

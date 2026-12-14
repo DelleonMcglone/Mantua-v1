@@ -109,8 +109,7 @@ Every message the dispatcher handles (`server/src/lib/push/dispatch.ts`) is stor
   /api/notifications/preferences` read and save it, and the inbox store
   skips a category that is off. A failure is always stored. Browser push
   keeps its own switches per browser.
-- **Not built.** Authorization requests, market
-  probability alerts beyond the existing 10¢ position alert, and email.
+- **Not built.** Email.
 
 ## The daily summary (2026-12-14)
 
@@ -121,3 +120,20 @@ The `daily-summary` Actions workflow calls it at 13:05 UTC. The tag is
 `daily:<UTC day>`, so a second run writes nothing. Inbox only, and the
 "Daily portfolio summary" switch turns it off. To stop it for everyone,
 disable the workflow.
+
+## Authorization requests and probability changes (2026-12-14)
+
+- **Authorization requests.** Every preview the agent saves
+  (lib/agent/confirmation-store.ts, `onPreviewSaved`) writes "Your agent
+  needs your approval" for the session's user
+  (lib/notifications/approval-requests.ts). It grants nothing: the
+  confirmation is still the user's own message in the chat.
+- **Probability changes.** The live-sync tick runs
+  `runProbabilityAlerts` (lib/notifications/probability-alerts.ts): for a
+  game a user holds, live or paper, whose recorded sportsbook line
+  (market_observations) moved five points or more in 24 hours, one
+  notification a day per side and direction. Inbox only.
+- **Alerts without push keys.** The game-event and position-alert passes
+  used to stop when VAPID keys were not set. They now run regardless, so
+  the inbox gets them on any deployment.
+

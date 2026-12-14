@@ -42,6 +42,8 @@ async function serve(authed: boolean) {
     games: true,
     settlement: true,
     summary: true,
+    approval: true,
+    market: true,
   };
   const app = express();
   app.use(express.json());
@@ -127,6 +129,8 @@ void describe("notification inbox routes", () => {
       games: true,
       settlement: true,
       summary: true,
+      approval: true,
+      market: true,
     };
     const before = (await (await fetch(`${base}/api/notifications/preferences`)).json()) as {
       topics: Record<string, boolean>;
