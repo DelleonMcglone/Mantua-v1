@@ -151,6 +151,31 @@ test("a card opens what is known about the game, and predicts nothing", async ({
   await expect(facts).toHaveCount(0);
 });
 
+test("a long day of games can be searched by team, and a short one has no search box", async ({
+  page,
+}) => {
+  await openLeague(page, "NBA");
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.getByTestId("team-filter")).toHaveCount(0);
+
+  await openLeague(page, "NCAAB");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(14);
+  const box = page.getByTestId("team-filter");
+  await box.fill("kans");
+  await expect(games).toHaveCount(1);
+  await expect(games.first()).toContainText("Kansas Jayhawks");
+  await expect(page.getByTestId("team-filter-count")).toHaveText("1 of 14 games");
+  await box.fill("zzz");
+  await expect(games).toHaveCount(0);
+  await expect(page.getByTestId("team-filter-count")).toHaveText(
+    "No team in these games matches that.",
+  );
+  await expect(box).toBeVisible();
+  await box.fill("");
+  await expect(games).toHaveCount(14);
+});
+
 test("a side with stored season results shows its count and the date it counts from", async ({
   page,
 }) => {

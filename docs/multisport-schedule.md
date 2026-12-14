@@ -135,6 +135,14 @@ how far back they go and that it is not a season record. The route serves
 schedule leagues only: the NFL, and an NFL game asked through another
 league, are refused.
 
+## Finding a team
+
+A list of twelve or more games gets a "Find a team" box (college
+basketball has more than a hundred games on a Saturday). It matches the
+start of any word of a team's name, or its abbreviation, without case or
+accents, and every word typed must fit the same team. It filters the
+games already on the page; nothing is asked of the server.
+
 ## Opening dates
 
 Between seasons the daily pass looks up to seven months ahead in the feed
