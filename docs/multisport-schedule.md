@@ -259,15 +259,23 @@ system prompt in `server/src/lib/research-chat.ts`.
 
 ## Last season's results (between seasons)
 
-A league between seasons still says when it is back. When games from the
-season just played are stored, the page also offers "See 2026 season
-results": the same game cards, opening on the season's last day, with the
-same step control to go back. Only steps inside the stored range and
-before today are offered, so nothing is offered that cannot be shown. A
-finished game no longer carries the "Market pending" mark, on any page.
+A league between seasons still says when it is back. When finished games
+from the season just played are stored, the page also offers "See last
+season's results": the same game cards, opening on the season's last day,
+with the same step control to go back. A finished game no longer carries
+the "Market pending" mark, on any page.
+
+The steps come from the stored games, not from the feed's calendar:
+between seasons the feed moves on to next season's calendar (MLB's did by
+December 2026) while the page still wants the last one. A single-league
+read of `/api/sports/leagues` in the offseason carries `pastGameDays`: the
+days with a finished game in the last 400 days, cut at the first gap of
+two months walking back, which leaves the season just played without the
+tail of the one before.
 
 Past seasons are loaded with the `schedule-sync` workflow's `history`
-mode (see "Past games").
+mode (see "Past games"). The 2026 WNBA and MLB seasons were loaded on
+2026-12-14.
 
 ### Calendars that list the days without games
 

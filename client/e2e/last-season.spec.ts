@@ -30,10 +30,10 @@ async function mockWnbaWithHistory(page: Page): Promise<void> {
         leagues: [
           {
             ...base,
-            currentSeason: "2026",
-            calendar: { kind: "days", days: [dayBefore, finalDay] },
-            gamesFrom: new Date(dayBefore + 12 * HOUR).toISOString(),
-            gamesTo: new Date(finalDay + 13 * HOUR).toISOString(),
+            // The feed has moved on: the calendar is no longer last season's.
+            currentSeason: "2027",
+            calendar: { kind: "none" },
+            pastGameDays: [dayBefore, finalDay],
           },
         ],
       }),
@@ -92,10 +92,10 @@ test("between seasons, last season's results open on its final day and step back
   await expect(page.getByTestId("period-current")).toHaveCount(0);
 
   const toggle = page.getByTestId("past-results-toggle");
-  await expect(toggle).toHaveText("See 2026 season results");
+  await expect(toggle).toHaveText("See last season's results");
   await toggle.click();
   const results = page.getByTestId("past-results");
-  await expect(results).toContainText("2026 season results");
+  await expect(results).toContainText("Last season's results");
   const games = results.getByTestId("schedule-game");
   await expect(games).toHaveCount(1);
   await expect(games.first()).toContainText("Las Vegas Aces");
@@ -115,7 +115,7 @@ test("between seasons, last season's results open on its final day and step back
   await expect(games.first()).toContainText("88");
 
   await toggle.click();
-  await expect(toggle).toHaveText("See 2026 season results");
+  await expect(toggle).toHaveText("See last season's results");
   await expect(page.getByTestId("schedule-game")).toHaveCount(0);
 });
 

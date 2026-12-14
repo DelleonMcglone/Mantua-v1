@@ -253,9 +253,7 @@ export function SchedulePage({
   );
   const [showPast, setShowPast] = useState(false);
   const pastPeriod = showPast ? (past.find((p) => p.key === chosen) ?? past.at(-1) ?? null) : null;
-  const pastTitle = info?.currentSeason
-    ? `${info.currentSeason} season results`
-    : "Last season's results";
+  const pastTitle = "Last season's results";
 
   return (
     <div data-testid="schedule-page" className="mx-auto w-full max-w-3xl px-3 py-4 md:px-6 md:py-6">
@@ -285,7 +283,7 @@ export function SchedulePage({
           <PeriodSelector
             periods={past}
             active={pastPeriod}
-            unit={unitFor(info)}
+            unit={info.sportId === "soccer" ? "matchday" : "day"}
             onSelect={(p) => {
               setChosen(p.key);
             }}
@@ -326,9 +324,7 @@ export function SchedulePage({
                 }}
                 className="inline-flex min-h-11 items-center rounded-full bg-chip px-5 text-[13px] font-medium text-text transition-colors hover:bg-accent/20 cursor-pointer"
               >
-                {showPast
-                  ? "Hide results"
-                  : `See ${pastTitle.charAt(0).toLowerCase()}${pastTitle.slice(1)}`}
+                {showPast ? "Hide results" : "See last season's results"}
               </button>
             )
           }
