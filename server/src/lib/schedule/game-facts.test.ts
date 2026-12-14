@@ -257,3 +257,20 @@ void test("a neutral-site result names where it was played, and no other result 
     assert.equal("venue" in r, false);
   }
 });
+
+void test("a result past regular time carries how it ended", () => {
+  const played = { homeScore: 3, awayScore: 2 };
+  assert.equal(
+    resultFor(game({ ...played, finalDetail: "Final/SO" }), "nba:BOS")?.finalDetail,
+    "Final/SO",
+  );
+  assert.equal(
+    resultFor(game({ ...played, finalDetail: "Final/SO" }), "nba:NY")?.finalDetail,
+    "Final/SO",
+  );
+  for (const none of [null, ""]) {
+    const r = resultFor(game({ ...played, finalDetail: none }), "nba:BOS");
+    assert.ok(r);
+    assert.equal("finalDetail" in r, false);
+  }
+});

@@ -39,6 +39,7 @@ export async function readGameFacts(
     awayScore: events.awayScore,
     venueName: events.venueName,
     neutralSite: events.neutralSite,
+    finalDetail: events.finalDetail,
     leagueId: events.leagueId,
   };
   const toGame = (r: {

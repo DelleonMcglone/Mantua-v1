@@ -120,18 +120,28 @@ export function openingLine(
  * penalties". Anything else, or nothing, is plain "Final".
  */
 export function finalLabel(detail: string | undefined): string {
+  const ending = endingWords(detail);
+  return ending === null ? "Final" : `Final, ${ending}`;
+}
+
+/**
+ * How a game ended past regular time, in plain words ("overtime", "2
+ * overtimes", "shootout", "10 innings", "extra time", "penalties"), from
+ * the feed's short words; null for anything else.
+ */
+export function endingWords(detail: string | undefined): string | null {
   const d = (detail ?? "").trim();
   const ot = /^final\s*\/\s*(\d*)\s*ot$/i.exec(d);
   if (ot) {
     const n = Number(ot[1] || "1");
-    return n > 1 ? `Final, ${String(n)} overtimes` : "Final, overtime";
+    return n > 1 ? `${String(n)} overtimes` : "overtime";
   }
-  if (/^final\s*\/\s*so$/i.test(d)) return "Final, shootout";
+  if (/^final\s*\/\s*so$/i.test(d)) return "shootout";
   const innings = /^final\s*\/\s*(\d{2})$/i.exec(d);
-  if (innings) return `Final, ${innings[1]} innings`;
-  if (/pen/i.test(d)) return "Final, penalties";
-  if (/^(aet|final\s*\/\s*aet)$/i.test(d)) return "Final, extra time";
-  return "Final";
+  if (innings) return `${innings[1]} innings`;
+  if (/pen/i.test(d)) return "penalties";
+  if (/^(aet|final\s*\/\s*aet)$/i.test(d)) return "extra time";
+  return null;
 }
 
 export function gameStateLabel(status: string): string | null {

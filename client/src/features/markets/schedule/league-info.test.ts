@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { finalLabel, scheduleChangeLine } from "./league-info.ts";
+import { endingWords, finalLabel, scheduleChangeLine } from "./league-info.ts";
 
 void test("a moved game says when it was first due", () => {
   const was = Date.parse("2026-12-19T15:00:00Z") / 1000;
@@ -25,4 +25,11 @@ void test("a finished game's label says when it went past regular time", () => {
   for (const plain of [undefined, "", "Final", "Something new"]) {
     assert.equal(finalLabel(plain), "Final");
   }
+});
+
+void test("how a game ended, in plain words, or nothing", () => {
+  assert.equal(endingWords("Final/OT"), "overtime");
+  assert.equal(endingWords("Final/SO"), "shootout");
+  assert.equal(endingWords("Final"), null);
+  assert.equal(endingWords(undefined), null);
 });
