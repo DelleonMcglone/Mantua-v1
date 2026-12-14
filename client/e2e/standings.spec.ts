@@ -133,9 +133,16 @@ test("college shows one conference at a time, and a league with none stored says
     "GB",
     "Strk",
   ]);
+  // No ranked team in this conference: no poll place beside a name.
+  await expect(page.getByTestId("standings-poll-place")).toHaveCount(0);
   await page.getByTestId("standings-group-select").selectOption("Big Ten Conference");
   await expect(page.getByTestId("standings-group")).toHaveCount(1);
   await expect(page.getByTestId("standings-row").first()).toContainText("Purdue Boilermakers");
+  // Purdue is second in the poll: its conference row says so, and only its row.
+  await expect(page.getByTestId("standings-poll-place")).toHaveCount(1);
+  await expect(
+    page.getByTestId("standings-row").first().getByTestId("standings-poll-place"),
+  ).toHaveText("Ranked 2");
 
   // Between seasons, with no table stored: a plain message, and the way back.
   await page
