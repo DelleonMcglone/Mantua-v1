@@ -7,8 +7,9 @@
  * no model is approved for any sport but the NFL, so the card says what
  * happened and nothing about what will. The results come from the stored
  * window (the dates the schedule sync has fetched), which is weeks, not a
- * season: `resultsSince` says how far back they go, and nothing here is a
- * season record.
+ * season: `resultsSince` says how far back they go. A side's `record`
+ * counts its stored results this season and says from when; nothing here
+ * is called a season record, because nothing proves every game is stored.
  *
  * Pure: the store reads the rows, this arranges them.
  */
@@ -48,9 +49,10 @@ export interface GameFacts {
   providerEventId: string;
   venue: string | null;
   neutralSite: boolean;
-  /** Most recent first, at most `RECENT_RESULTS` each. */
-  home: { recent: TeamResult[] };
-  away: { recent: TeamResult[] };
+  /** `recent`: most recent first, at most `RECENT_RESULTS` each.
+   *  `record`: the side's stored results this season; null when none. */
+  home: { recent: TeamResult[]; record: TeamRecord | null };
+  away: { recent: TeamResult[]; record: TeamRecord | null };
   /** The two sides' stored meetings, most recent first, from the home
    *  side's point of view. */
   meetings: TeamResult[];
@@ -59,6 +61,63 @@ export interface GameFacts {
 }
 
 export const RECENT_RESULTS = 5;
+
+/**
+ * A side's wins, losses and draws over the stored games of the current
+ * season, before the card's own game. It counts what is stored and says
+ * from when (`since`, the earliest game counted): it is the full season
+ * record only if every game since the season opened is stored, which
+ * nothing here can prove, so the card never calls it one.
+ */
+export interface TeamRecord {
+  wins: number;
+  losses: number;
+  draws: number;
+  /** ISO 8601 UTC. */
+  since: string;
+}
+
+/** A stored final, as the record needs it. */
+export interface RecordGame {
+  startsAt: number;
+  homeTeamKey: string | null;
+  awayTeamKey: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  seasonType: string | null;
+}
+
+/**
+ * `teamKey`'s record over `finals` that started in `[fromMs, beforeMs)`.
+ * Exhibition and postseason games are left out; a league that does not
+ * label its games (domestic soccer) counts them all.
+ */
+export function buildRecord(
+  teamKey: string | null,
+  finals: readonly RecordGame[],
+  fromMs: number | null,
+  beforeMs: number,
+): TeamRecord | null {
+  if (teamKey === null) return null;
+  let wins = 0;
+  let losses = 0;
+  let draws = 0;
+  let since: number | null = null;
+  for (const f of finals) {
+    if (f.startsAt >= beforeMs || (fromMs !== null && f.startsAt < fromMs)) continue;
+    if (f.seasonType !== null && f.seasonType !== "regular") continue;
+    if (f.homeScore === null || f.awayScore === null) continue;
+    const home = f.homeTeamKey === teamKey;
+    if (!home && f.awayTeamKey !== teamKey) continue;
+    const diff = home ? f.homeScore - f.awayScore : f.awayScore - f.homeScore;
+    if (diff > 0) wins += 1;
+    else if (diff < 0) losses += 1;
+    else draws += 1;
+    if (since === null || f.startsAt < since) since = f.startsAt;
+  }
+  if (since === null) return null;
+  return { wins, losses, draws, since: new Date(since).toISOString() };
+}
 
 function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
   if (game.homeScore === null || game.awayScore === null) return null;
@@ -88,7 +147,13 @@ export function buildGameFacts(
   league: string,
   game: FactsGame,
   finals: readonly FactsGame[],
+  season: { finals: readonly RecordGame[]; startsAt: number | null } = {
+    finals: [],
+    startsAt: null,
+  },
 ): GameFacts {
+  const record = (teamKey: string | null): TeamRecord | null =>
+    buildRecord(teamKey, season.finals, season.startsAt, game.startsAt);
   const earlier = finals
     .filter(
       (f) =>
@@ -126,8 +191,8 @@ export function buildGameFacts(
     providerEventId: game.providerEventId,
     venue: game.venueName ? sanitizeProviderString(game.venueName) : null,
     neutralSite: game.neutralSite === true,
-    home: { recent: recent(homeKey) },
-    away: { recent: recent(awayKey) },
+    home: { recent: recent(homeKey), record: record(homeKey) },
+    away: { recent: recent(awayKey), record: record(awayKey) },
     meetings,
     resultsSince: oldest ? new Date(oldest.startsAt).toISOString() : null,
   };

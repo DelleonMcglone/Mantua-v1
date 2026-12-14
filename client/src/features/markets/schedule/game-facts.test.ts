@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formLine, resultLine, sinceLine, type TeamResult } from "./game-facts.ts";
+import { formLine, recordLine, resultLine, sinceLine, type TeamResult } from "./game-facts.ts";
 
 const result = (over: Partial<TeamResult>): TeamResult => ({
   date: "2026-12-10T17:00:00.000Z",
@@ -38,5 +38,17 @@ void test("the card says how far back its results go", () => {
   assert.equal(
     sinceLine({ resultsSince: "2026-12-01T17:00:00.000Z" }, "en-US"),
     "Results since December 1 only. This is not a season record.",
+  );
+});
+
+void test("a stored record names the date it counts from", () => {
+  const since = "2026-10-22T23:30:00.000Z";
+  assert.equal(
+    recordLine({ wins: 14, losses: 9, draws: 0, since }, "en-US", "America/New_York"),
+    "Since Oct 22: 14 wins, 9 losses",
+  );
+  assert.equal(
+    recordLine({ wins: 1, losses: 0, draws: 3, since }, "en-US", "America/New_York"),
+    "Since Oct 22: 1 win, 3 draws",
   );
 });
