@@ -5,6 +5,7 @@ import {
   comboLabel,
   comboPlayoffs,
   comboStartsAt,
+  easternDay,
   validateLegs,
   type LegCandidate,
 } from "./combo-rules.ts";
@@ -94,13 +95,14 @@ void describe("validateLegs", () => {
         "leg_final",
       ),
     );
-    // In play is fine (D-103): kickoff passed, game running.
+    // A game being played is not a combo leg (owner, 2026-12-14); a single
+    // market still trades in play (D-103).
     assert.deepEqual(
       codes([
         base,
-        leg({ marketId: "0xb", teamName: "B", kickoffAt: NOW - 600, eventStatus: "in_progress" }),
+        leg({ marketId: "0xb", teamName: "B", kickoffAt: NOW + 600, eventStatus: "in_progress" }),
       ]),
-      [],
+      ["leg_started"],
     );
   });
 
@@ -130,5 +132,72 @@ void describe("combo label, startsAt, playoffs", () => {
     assert.equal(comboStartsAt(legs), 300);
     assert.equal(comboPlayoffs(legs), true);
     assert.equal(comboPlayoffs(legs.slice(0, 1)), false);
+  });
+});
+
+void describe("combo legs: one day, not started (owner, 2026-12-14)", () => {
+  // 2027-01-15 17:00 UTC is noon Eastern.
+  const noonEastern = Date.UTC(2027, 0, 15, 17) / 1000;
+  const o: LegRuleOptions = { maxLegs: 4, nowSeconds: noonEastern - 6 * 3600 };
+  void it("legs across sports and leagues on one Eastern day are fine", () => {
+    assert.deepEqual(
+      codes(
+        [
+          leg({ marketId: "0xa", teamName: "A", league: "nfl", kickoffAt: noonEastern }),
+          // 11:30 PM Eastern is 04:30 UTC the next day: still the same day.
+          leg({
+            marketId: "0xb",
+            teamName: "B",
+            league: "nba",
+            kickoffAt: noonEastern + 11.5 * 3600,
+          }),
+        ],
+        o,
+      ),
+      [],
+    );
+    assert.equal(easternDay(noonEastern + 11.5 * 3600), "2027-01-15");
+  });
+  void it("legs on different days are refused once", () => {
+    assert.deepEqual(
+      codes(
+        [
+          leg({ marketId: "0xa", teamName: "A", kickoffAt: noonEastern }),
+          leg({ marketId: "0xb", teamName: "B", kickoffAt: noonEastern + 24 * 3600 }),
+          leg({ marketId: "0xc", teamName: "C", kickoffAt: noonEastern + 48 * 3600 }),
+        ],
+        o,
+      ),
+      ["not_same_day"],
+    );
+  });
+  void it("a game being played, or past its start, cannot be a leg; a finished one says so", () => {
+    const now = { ...o, nowSeconds: noonEastern + 600 };
+    assert.deepEqual(
+      codes(
+        [
+          leg({
+            marketId: "0xa",
+            teamName: "A",
+            kickoffAt: noonEastern,
+            eventStatus: "in_progress",
+          }),
+          leg({ marketId: "0xb", teamName: "B", kickoffAt: noonEastern }),
+          leg({ marketId: "0xc", teamName: "C", kickoffAt: noonEastern + 3600 }),
+        ],
+        now,
+      ),
+      ["leg_started", "leg_started"],
+    );
+    assert.deepEqual(
+      codes(
+        [
+          leg({ marketId: "0xa", teamName: "A", kickoffAt: noonEastern, eventStatus: "final" }),
+          leg({ marketId: "0xb", teamName: "B", kickoffAt: noonEastern + 3600 }),
+        ],
+        now,
+      ),
+      ["leg_final"],
+    );
   });
 });

@@ -52,3 +52,23 @@ test("the featured matchup fits a phone and opens its game in one tap", async ({
   await open.click();
   await expect(page.locator("[data-focused='true']")).toContainText("Denver Nuggets");
 });
+
+test("on a phone the combo button heads the NFL market page and opens the builder", async ({
+  page,
+}) => {
+  await mockMobileApi(page);
+  await launchApp(page);
+  await expect(
+    page.getByRole("button", { name: "Build a combo across today's games" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "NFL", exact: true }).click();
+  const entry = page.getByTestId("combo-entry");
+  await expect(entry).toBeVisible();
+  expect((await entry.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  const width = page.viewportSize()?.width ?? 0;
+  const box = await entry.boundingBox();
+  expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width).toBe(true);
+  await entry.click();
+  await expect(page.getByTestId("combo-builder")).toBeVisible();
+});

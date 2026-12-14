@@ -10,6 +10,7 @@ import { MarketDetail } from "./detail/MarketDetail.tsx";
 import { isWithinLocalWindow } from "./local-window.ts";
 import { SoccerLeagues } from "./SoccerLeagues.tsx";
 import { getSport, type SportId } from "./sports.ts";
+import { ComboEntryButton } from "@/features/combos/ComboEntryButton.tsx";
 import { TradeSheet } from "./ticket/TradeSheet.tsx";
 import { TradeTicket } from "./ticket/TradeTicket.tsx";
 import { buildWeekOptions, type WeekOption } from "./week-options.ts";
@@ -191,6 +192,9 @@ export function LeaguePage({
 
       <div className="mt-4 flex flex-col gap-8 md:mt-6 lg:flex-row">
         <div className="min-w-0 flex-1">
+          {/* Phones keep the ticket in a sheet, so the combo button sits at
+              the top of the page instead. */}
+          {inSheet && <ComboEntryButton className="mb-4" />}
           {!detailEvent && <LiveGlance events={events} onOpen={open} className="mb-4 md:hidden" />}
           {detailEvent && slate && (
             <MarketDetail
@@ -221,7 +225,12 @@ export function LeaguePage({
           )}
         </div>
 
-        {!inSheet && <div className="w-full shrink-0 lg:w-[320px]">{ticket}</div>}
+        {!inSheet && (
+          <div className="w-full shrink-0 lg:w-[320px]">
+            <ComboEntryButton className="mb-3" />
+            {ticket}
+          </div>
+        )}
       </div>
       {inSheet && (
         <TradeSheet open={sheetOpen && effective !== null} onOpenChange={setSheetOpen}>

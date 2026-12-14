@@ -15,6 +15,9 @@ interface Props {
    *  `single`: always one column, for the hamburger nav sheet where the
    *  container is narrow regardless of viewport width. */
   columns?: "responsive" | "single";
+  /** Cards to leave out. The home page leaves out Combos: its door is the
+   *  button above the Buy/Sell ticket on a league's market page. */
+  omit?: readonly HomePromptId[];
 }
 
 /**
@@ -23,11 +26,17 @@ interface Props {
  * quick-actions block inside the mobile nav sheet; with Combos and Agent
  * gone from the header, these cards are their front door.
  */
-export function HomePromptRow({ onPromptSelect, columns = "responsive" }: Props) {
-  const gridCols = columns === "single" ? "grid-cols-1" : "grid-cols-1 md:grid-cols-3";
+export function HomePromptRow({ onPromptSelect, columns = "responsive", omit = [] }: Props) {
+  const prompts = PROMPTS.filter((p) => !omit.includes(p.id));
+  const gridCols =
+    columns === "single"
+      ? "grid-cols-1"
+      : prompts.length === 2
+        ? "grid-cols-1 md:grid-cols-2"
+        : "grid-cols-1 md:grid-cols-3";
   return (
     <div className={`grid ${gridCols} gap-3`}>
-      {PROMPTS.map((p) => {
+      {prompts.map((p) => {
         const Icon = p.icon;
         return (
           <button
