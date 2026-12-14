@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import {
   scheduleGameFacts,
   scheduleGameFactsWithRecord,
+  scheduleToday,
   scheduleLeagues,
   scheduleSlate,
 } from "./fixtures-schedule.ts";
@@ -79,6 +80,7 @@ export async function mockApi(
         : scheduleGameFacts(league, event),
     );
   });
+  await page.route("**/api/sports/today**", (route) => json(route, scheduleToday()));
   await page.route("**/api/sports/leagues**", (route) =>
     json(route, scheduleLeagues(new URL(route.request().url()).searchParams.get("league"))),
   );
