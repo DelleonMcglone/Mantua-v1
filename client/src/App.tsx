@@ -37,6 +37,7 @@ import { detectIntent as detectIntentImpl, type Intent } from "./lib/chat-intent
 import { agentInputEvent } from "./features/voice/spoken-command.ts";
 import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
+import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
 import { type NavDestination } from "./components/shell/MarketNav.tsx";
 import type { LegalDoc } from "./components/legal/LegalPage.tsx";
 import { LeaguePage } from "./features/markets/LeaguePage.tsx";
@@ -947,6 +948,11 @@ function HomeFullPage({ setRoute }: { setRoute: (r: Route) => void }) {
           }}
           onTrade={(sport, eventId) => {
             setRoute({ kind: "market", sport: sport.id, selectEventId: eventId });
+          }}
+        />
+        <TodayOtherLeagues
+          onOpenLeague={(sport) => {
+            setRoute({ kind: "market", sport: sport.id });
           }}
         />
       </div>
