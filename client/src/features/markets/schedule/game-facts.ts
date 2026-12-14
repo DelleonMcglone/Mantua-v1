@@ -32,9 +32,21 @@ export interface GameFacts {
   resultsSince: string | null;
 }
 
-/** "W 110-99 vs NY, Dec 10" */
-export function resultLine(result: TeamResult, locale?: string): string {
-  const date = new Date(result.date).toLocaleDateString(locale, { month: "short", day: "numeric" });
+/** A result older than this carries its year: it is from another season. */
+const YEAR_AFTER_MS = 300 * 86_400_000;
+
+/**
+ * "W 110-99 vs NY, Dec 10", or "L 16-27 vs WKU, Dec 23, 2025" for a
+ * result from about a year back, so last season's bowl game does not read
+ * as this month's.
+ */
+export function resultLine(result: TeamResult, locale?: string, now: number = Date.now()): string {
+  const played = new Date(result.date);
+  const date = played.toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    ...(now - played.getTime() > YEAR_AFTER_MS ? { year: "numeric" as const } : {}),
+  });
   return `${result.outcome} ${String(result.teamScore)}-${String(result.opponentScore)} ${
     result.home ? "vs" : "at"
   } ${result.opponent}, ${date}`;
