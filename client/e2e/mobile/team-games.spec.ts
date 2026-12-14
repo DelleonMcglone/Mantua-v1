@@ -32,6 +32,11 @@ test("a team's games open from the standings on a phone without a sideways scrol
   await expect(page.getByTestId("team-results").getByRole("listitem").last()).toContainText(
     "(2 overtimes)",
   );
+  // A tie settled on penalties says who went through, inside the screen.
+  const pens = page.getByTestId("team-results").getByRole("listitem").nth(1);
+  await expect(pens).toContainText("D 2-2 (won 4-3 on penalties) vs BHA");
+  const pensBox = await pens.boundingBox();
+  expect((pensBox?.x ?? 0) + (pensBox?.width ?? 0)).toBeLessThanOrEqual(width);
   for (const line of [
     page.getByTestId("team-upcoming").getByRole("listitem").first(),
     page.getByTestId("team-results").getByRole("listitem").last(),
