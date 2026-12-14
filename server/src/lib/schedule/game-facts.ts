@@ -50,6 +50,9 @@ export interface TeamResult {
   teamScore: number;
   opponentScore: number;
   outcome: "W" | "L" | "D";
+  /** True when the game was at a neutral site, so `home` is only the side
+   *  the feed listed as home. */
+  neutralSite?: boolean;
 }
 
 export interface GameFacts {
@@ -151,6 +154,7 @@ export function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
     teamScore,
     opponentScore,
     outcome: teamScore > opponentScore ? "W" : teamScore < opponentScore ? "L" : "D",
+    ...(game.neutralSite === true ? { neutralSite: true } : {}),
   };
 }
 

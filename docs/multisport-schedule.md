@@ -165,6 +165,7 @@ A game that is not over names the national networks showing it in the United Sta
 - A listing, not a link: nothing here sells or streams a game.
 - **In a team's next games (P47).** `GET /api/sports/team-games` gives a coming game's listing as `shownOn` (not for a postponed game), and the line under a standings row ends with it: "vs New York Knicks, Dec 16, 7:30 PM, on ESPN".
 - **Neutral site (P53).** The same line says ", neutral site" before the listing when the feed marks the game so (`neutralSite` on an upcoming game in `GET /api/sports/team-games`): "vs Chicago Blackhawks, Dec 18, 1:00 PM, neutral site, on ESPN+". "vs" and "at" are then only how the feed lists the two sides.
+- **Neutral site in results (P54).** A finished game at a neutral site says so too, wherever a result line is drawn (a team's latest results, a facts card's recent form and past meetings): "W 5-2 vs CHI, Dec 18, neutral site".
 - **In the home chat (P46).** A game returned by `get_league_schedule` carries the same text as `shownOn`, under the same rule (not once the game is final). The prompt has the chat call it the United States listing and say there is none when it is missing, never guess a channel.
 
 ## Finding a team
