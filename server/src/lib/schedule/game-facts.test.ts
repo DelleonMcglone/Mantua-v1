@@ -274,3 +274,19 @@ void test("a result past regular time carries how it ended", () => {
     assert.equal("finalDetail" in r, false);
   }
 });
+
+void test("a tie settled on penalties carries both shootout scores from the team's side", () => {
+  const settled = { homeScore: 2, awayScore: 2, homeShootout: 4, awayShootout: 3 };
+  const home = resultFor(game(settled), "nba:BOS");
+  assert.ok(home);
+  assert.equal(home.outcome, "D");
+  assert.equal(home.teamShootout, 4);
+  assert.equal(home.opponentShootout, 3);
+  const away = resultFor(game(settled), "nba:NY");
+  assert.ok(away);
+  assert.equal(away.teamShootout, 3);
+  assert.equal(away.opponentShootout, 4);
+  const oneSided = resultFor(game({ ...settled, awayShootout: null }), "nba:BOS");
+  assert.ok(oneSided);
+  assert.equal("teamShootout" in oneSided, false);
+});

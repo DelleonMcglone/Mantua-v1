@@ -178,6 +178,29 @@ export function auditLeague(
       ),
     ),
     ...listed(
+      "finished games settled on penalties with no shootout score",
+      games.filter(
+        (g) =>
+          g.status === "final" &&
+          typeof g.finalDetail === "string" &&
+          /pen/i.test(g.finalDetail) &&
+          (g.homeShootout === undefined || g.awayShootout === undefined),
+      ),
+    ),
+    ...listed(
+      "shootout scores the page would not show as a settled tie",
+      games.filter((g) => {
+        if (g.homeShootout === undefined && g.awayShootout === undefined) return false;
+        const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+        return (
+          !whole(g.homeShootout) || !whole(g.awayShootout) || g.homeShootout === g.awayShootout
+        );
+        // A shootout on a game whose own score is not level is real: the
+        // second leg of a two-legged tie level on aggregate (Guadalajara 2-1
+        // Cruz Azul, Dec 13, 2026, then 4-5 on penalties).
+      }),
+    ),
+    ...listed(
       "finished games with an ending the page does not read",
       games.filter(
         (g) =>

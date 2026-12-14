@@ -19,6 +19,9 @@ export interface TeamResult {
   venue?: string;
   /** How the game ended past regular time, in the feed's words ("Final/OT"). */
   finalDetail?: string;
+  /** A tie settled by a penalty shootout: each side's shootout score. */
+  teamShootout?: number;
+  opponentShootout?: number;
 }
 
 /** A side's stored results this season, counted from `since`. */
@@ -63,7 +66,8 @@ const YEAR_AFTER_MS = 300 * 86_400_000;
  * "W 110-99 vs NY, Dec 10", or "L 16-27 vs WKU, Dec 23, 2025" for a
  * result from about a year back, so last season's bowl game does not read
  * as this month's. A game past regular time says so after the score:
- * "W 3-2 (shootout) vs BOS". A game at a neutral site ends ", neutral site", since
+ * "W 3-2 (shootout) vs BOS", and a tie settled on penalties says who went
+ * through: "D 2-2 (won 4-3 on penalties) vs BHA". A game at a neutral site ends ", neutral site", since
  * "vs" or "at" is then only how the feed listed the two sides.
  */
 export function resultLine(result: TeamResult, locale?: string, now: number = Date.now()): string {
@@ -73,7 +77,16 @@ export function resultLine(result: TeamResult, locale?: string, now: number = Da
     day: "numeric",
     ...(now - played.getTime() > YEAR_AFTER_MS ? { year: "numeric" as const } : {}),
   });
-  const ending = endingWords(result.finalDetail);
+  // A tie settled on penalties says who went through: "won 4-3 on
+  // penalties". The outcome stays D, as the game itself was drawn.
+  const ending =
+    typeof result.teamShootout === "number" &&
+    typeof result.opponentShootout === "number" &&
+    result.teamShootout !== result.opponentShootout
+      ? `${result.teamShootout > result.opponentShootout ? "won" : "lost"} ${String(
+          result.teamShootout,
+        )}-${String(result.opponentShootout)} on penalties`
+      : endingWords(result.finalDetail);
   return `${result.outcome} ${String(result.teamScore)}-${String(result.opponentScore)}${
     ending === null ? "" : ` (${ending})`
   } ${result.home ? "vs" : "at"} ${result.opponent}, ${date}${

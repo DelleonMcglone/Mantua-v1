@@ -533,3 +533,20 @@ void test("a finished game past regular time says how it ended in the chat read"
   assert.equal(games[0]?.finalDetail, "Final/OT");
   for (const g of games.slice(1)) assert.equal("finalDetail" in g, false);
 });
+
+void test("a tie settled on penalties carries both shootout scores in the chat read", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const games = chatGames(
+    [
+      row({ providerEventId: "p", status: "final", homeShootout: 4, awayShootout: 3 }),
+      row({ providerEventId: "h", status: "final", homeShootout: 4, awayShootout: null }),
+      row({ providerEventId: "l", status: "in_progress", homeShootout: 4, awayShootout: 3 }),
+    ],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(games[0]?.homeShootout, 4);
+  assert.equal(games[0]?.awayShootout, 3);
+  for (const g of games.slice(1)) assert.equal("homeShootout" in g, false);
+});

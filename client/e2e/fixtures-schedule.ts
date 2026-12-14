@@ -627,6 +627,20 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
             outcome: "W",
           },
           {
+            // A tie settled on penalties: still a draw, and it says who went
+            // through.
+            providerEventId: "pens-1",
+            date: at(-2),
+            opponent: "BHA",
+            home: true,
+            teamScore: 2,
+            opponentScore: 2,
+            outcome: "D",
+            finalDetail: "FT-Pens",
+            teamShootout: 4,
+            opponentShootout: 3,
+          },
+          {
             // Before the stored dates: no step on the schedule covers it.
             providerEventId: "old-1",
             date: at(-4),
