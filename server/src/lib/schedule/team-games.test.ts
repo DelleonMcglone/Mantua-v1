@@ -131,4 +131,15 @@ describe("buildTeamGames", () => {
     const out = buildTeamGames("nba", BOS, [game({ id: "a", at: NOW - DAY })], NOW);
     assert.doesNotMatch(JSON.stringify(out), /prob|odds|price|forecast|pick/i);
   });
+
+  it("marks a next game whose time is not announced", () => {
+    const blank = { homeScore: null, awayScore: null, status: "scheduled" };
+    const games = [
+      game({ id: "tbd", at: NOW + DAY, timeTbd: true, ...blank }),
+      game({ id: "set", at: NOW + 2 * DAY, timeTbd: false, ...blank }),
+    ];
+    const out = buildTeamGames("nba", BOS, games, NOW);
+    assert.equal(out.upcoming[0]?.timeTbd, true);
+    assert.equal("timeTbd" in (out.upcoming[1] ?? {}), false);
+  });
 });

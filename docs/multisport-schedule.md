@@ -316,6 +316,17 @@ The owner chose this on 2026-12-14: store each schedule league's standings, show
 
 **Results too (P16).** Each result in a team's list now carries its game's id (`providerEventId` on `team-games` results), so a result is a button under the same rule: it opens the card of the game it is from when the schedule has a step for that day. Between seasons nothing is a button.
 
+## Games with no time announced (P17)
+
+The feed lists some games before their time is set (spring training, late rounds). It marks them (`timeValid: false`) and stamps them at midnight US Eastern of their day. Until P17 the pages showed that stamp as a 12:00 AM start.
+
+- `events.time_tbd` (migration 0067, one nullable column) holds the feed's mark. Only the schedule sync writes it; it is true only for a game still to be played.
+- A card reads "Time to be announced" in place of a clock time, and is listed under its day on the feed's clock, so a reader west of Eastern does not see it a day early.
+- A team's list in the standings reads "vs Boston Red Sox, Feb 20, time to be announced".
+- The home chat's schedule tool gives the day and "time not announced" in place of a time.
+- When the feed later announces the time on the same day, that is not logged as a reschedule, so the card does not say "Time changed".
+- Rows stored before this deploy get the mark the next time the sync reads their dates.
+
 ## Finding a team in the standings (P19)
 
 A league with at least twenty teams in its stored tables has a "Find a team" box above them (`findTeams` in `standings.ts`). It looks in every table, so a college team is found without knowing its conference. Each team found stays under its own table's name with its own place, and still opens its games. Matching is the same as the search on a day's games: every word typed must start a word of the team's name or be the start of its abbreviation. At most 25 teams are listed, and the page says when the list was cut. Client only: no new read.

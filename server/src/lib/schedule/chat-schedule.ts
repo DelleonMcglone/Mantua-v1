@@ -41,7 +41,8 @@ export const CHAT_SCHEDULE_NOTE =
   "Facts only. Mantua has no market and no model for this league yet: do not give a probability, a pick, a lean or an edge for these games.";
 
 export interface ChatScheduleGame {
-  /** "Sat 2026-12-19 15:00 EST": the day, date and time to quote. */
+  /** "Sat 2026-12-19 15:00 EST": the day, date and time to quote. For a
+   *  game whose time is not announced: "Sat 2027-02-20, time not announced". */
   startEastern: string;
   home: string;
   away: string;
@@ -135,7 +136,10 @@ export function chatGames(
   return {
     truncated: matched.length > CHAT_SCHEDULE_MAX_GAMES,
     games: matched.slice(0, CHAT_SCHEDULE_MAX_GAMES).map((r) => ({
-      startEastern: easternKickoffLabel(r.startsAt),
+      startEastern:
+        r.timeTbd === true && r.status === "scheduled"
+          ? `${easternKickoffLabel(r.startsAt).split(" ").slice(0, 2).join(" ")}, time not announced`
+          : easternKickoffLabel(r.startsAt),
       home: sanitizeProviderString(r.homeTeam),
       away: sanitizeProviderString(r.awayTeam),
       status: r.status,

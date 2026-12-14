@@ -115,3 +115,14 @@ void test("the slate carries the note on the game it belongs to, and only there"
   assert.equal(b !== undefined && "scheduleChange" in b, false);
   assert.equal(JSON.stringify(slate).includes("robab"), false);
 });
+
+void test("a game with no time announced says so, and a started one never does", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("mlb", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      timeTbd?: boolean;
+    };
+  assert.equal(read({ timeTbd: true }).timeTbd, true);
+  assert.equal("timeTbd" in read({ timeTbd: false }), false);
+  assert.equal("timeTbd" in read({}), false);
+  assert.equal("timeTbd" in read({ timeTbd: true, status: "final" }), false);
+});

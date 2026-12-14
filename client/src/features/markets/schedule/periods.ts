@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000;
 const MAX_PERIOD_MS = 28 * DAY_MS;
 /** The feed's days run on the US Eastern clock; labels follow it so a
  *  step's name is the same for every viewer. */
-const FEED_ZONE = "America/New_York";
+export const FEED_ZONE = "America/New_York";
 
 function dayLabel(ms: number, locale?: string): string {
   return new Date(ms).toLocaleDateString(locale, {

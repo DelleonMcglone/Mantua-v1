@@ -241,6 +241,11 @@ export const events = pgTable(
     venueName: varchar("venue_name", { length: 120 }),
     venueIndoor: boolean("venue_indoor"),
     neutralSite: boolean("neutral_site"),
+    /** Schedule leagues (migration 0067): true while the feed says the start
+     *  time is not announced; `startsAt` is then midnight US Eastern of the
+     *  game's day, not a real start. Null on rows the schedule sync has not
+     *  written since. */
+    timeTbd: boolean("time_tbd"),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */

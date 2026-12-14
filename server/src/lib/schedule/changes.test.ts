@@ -84,3 +84,15 @@ void test("an unclear status and a row with different sides change nothing", () 
     [],
   );
 });
+
+void test("a time announced for a game that had none is not a reschedule, unless its day moves", () => {
+  const midnightEastern = Date.parse("2027-02-20T05:00:00Z");
+  const before = stored({ startsAt: midnightEastern, timeTbd: true });
+  const sameDay = incoming({ startsAt: Date.parse("2027-02-20T18:05:00Z") / 1000 });
+  assert.deepEqual(diffSchedule(before, [sameDay]), []);
+  const nextDay = incoming({ startsAt: Date.parse("2027-02-21T18:05:00Z") / 1000 });
+  assert.equal(diffSchedule(before, [nextDay])[0]?.kind, "rescheduled");
+  // A game with a real time that moves by the same amount still is one.
+  const real = stored({ startsAt: midnightEastern, timeTbd: false });
+  assert.equal(diffSchedule(real, [sameDay])[0]?.kind, "rescheduled");
+});

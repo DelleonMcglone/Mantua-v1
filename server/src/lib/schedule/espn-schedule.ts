@@ -49,6 +49,9 @@ export interface ScheduleEvent {
   awayScore?: number;
   seasonType: SeasonType | null;
   venue?: { name: string | null; indoor: boolean | null; neutralSite: boolean };
+  /** True when the feed says the start time is not announced yet: the
+   *  start is then midnight US Eastern of the game's day, a placeholder. */
+  timeTbd?: boolean;
 }
 
 export interface ScheduleRead {
@@ -225,6 +228,8 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(awayScore !== undefined ? { awayScore } : {}),
     seasonType,
     ...(venue ? { venue } : {}),
+    // Only a game still to be played, and only when the feed says so.
+    ...(status === "scheduled" && competition["timeValid"] === false ? { timeTbd: true } : {}),
   };
 }
 
