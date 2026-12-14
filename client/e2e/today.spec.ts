@@ -35,10 +35,10 @@ test("the home page lists every league playing today, the NFL first, and each op
   await expect(rows.nth(2)).toContainText("Women, Men");
   await expect(rows.nth(2)).toContainText(/Next at \d/);
 
-  // It is the first thing under the prompt cards, above the NFL board.
+  // It is the first thing under the prompt cards, above the featured matchup.
   const sectionTop = (await section.boundingBox())?.y ?? Infinity;
-  const boardTop = (await page.getByText("View markets →").first().boundingBox())?.y ?? -1;
-  expect(sectionTop).toBeLessThan(boardTop);
+  const featuredTop = (await page.getByTestId("featured-matchup").boundingBox())?.y ?? -1;
+  expect(sectionTop).toBeLessThan(featuredTop);
   await expect(section.locator("[data-price-side]")).toHaveCount(0);
   await expect(section).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
   await page.screenshot({ path: "test-results/today-league-matches.png", fullPage: true });

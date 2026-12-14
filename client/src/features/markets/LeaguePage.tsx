@@ -44,6 +44,10 @@ interface Props {
   initialTeam?: string | undefined;
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
+  /** A league without markets: the competition to open on (a soccer league,
+   *  or men's or women's college basketball). With `initialEventId`, that
+   *  game opens in view on its schedule. */
+  initialScheduleLeague?: string | undefined;
 }
 
 /**
@@ -64,6 +68,7 @@ export function LeaguePage({
   initialTeam,
   initialDirection,
   initialAmount,
+  initialScheduleLeague,
   onBrowseHistory,
   onCompare,
 }: Props) {
@@ -110,10 +115,22 @@ export function LeaguePage({
   const detailEvent = detailId
     ? (events.find((e) => e.providerEventId === detailId) ?? null)
     : null;
-  if (sport === "soccer") return <SoccerLeagues onBack={onBack} />;
+  if (sport === "soccer") {
+    return (
+      <SoccerLeagues onBack={onBack} initialLeague={initialScheduleLeague} focus={initialEventId} />
+    );
+  }
   // A listed league with no market shows its schedule; it has nothing to trade.
   if (sport !== "nfl" && active.coverage === "soon") {
-    return <LeagueSchedule sport={sport} onBack={onBack} onSelectSport={onSelectSport} />;
+    return (
+      <LeagueSchedule
+        sport={sport}
+        onBack={onBack}
+        onSelectSport={onSelectSport}
+        initialLeague={initialScheduleLeague}
+        focus={initialEventId}
+      />
+    );
   }
 
   const pick = (event: Selection["event"], outcomeIndex: 0 | 1) => {

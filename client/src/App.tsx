@@ -38,6 +38,7 @@ import { agentInputEvent } from "./features/voice/spoken-command.ts";
 import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
+import { FeaturedMatchup } from "./features/markets/schedule/FeaturedMatchup.tsx";
 import { type NavDestination } from "./components/shell/MarketNav.tsx";
 import type { LegalDoc } from "./components/legal/LegalPage.tsx";
 import { LeaguePage } from "./features/markets/LeaguePage.tsx";
@@ -95,6 +96,9 @@ type Route =
       /** Pre-filled ticket amount (human units) — one-click Close sends
        *  the full held balance. */
       amount?: string;
+      /** A league without markets: the competition to open on (a soccer
+       *  league, `ncaam` or `ncaaw`), with `selectEventId` in view. */
+      scheduleLeague?: string;
     }
   /** Task 050 — cross-league market discovery with filters (T-001/T-018). */
   | { kind: "discover"; filters?: DiscoverFilters }
@@ -776,13 +780,14 @@ function fullPage(
     case "market":
       return (
         <LeaguePage
-          key={`${route.sport}-${route.selectEventId ?? ""}-${route.selectTeam ?? ""}`}
+          key={`${route.sport}-${route.scheduleLeague ?? ""}-${route.selectEventId ?? ""}-${route.selectTeam ?? ""}`}
           sport={route.sport}
           initialEventId={route.selectEventId}
           initialSide={route.selectSide}
           initialTeam={route.selectTeam}
           initialDirection={route.direction}
           initialAmount={route.amount}
+          initialScheduleLeague={route.scheduleLeague}
           onSelectSport={(sport) => {
             setRoute({ kind: "market", sport });
           }}
@@ -925,8 +930,9 @@ function PanelPage({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Home page — the two prompt cards across the top (agent → analyze), then
- *  today's NFL board full width. The footer (task 075 — the one front
+/** Home page — the prompt cards across the top, then Today's League
+ *  Matches (every league playing today, the NFL included) and the day's
+ *  Featured Matchup, one game from any league. The footer (task 075 — the one front
  *  door: docs, social and the legal links the Terms gate depends on, none
  *  of it behind login) renders under the dock via `AppShell`'s `footer`
  *  slot, at the very bottom of the page. Chat starts from the dock. */
@@ -944,15 +950,14 @@ function HomeFullPage({ setRoute }: { setRoute: (r: Route) => void }) {
             setRoute({ kind: "market", sport: sport.id });
           }}
         />
-        <Board
-          onAnalyze={(question) => {
-            setRoute({ kind: "analyze", question });
-          }}
-          onOpenLeague={(sport) => {
-            setRoute({ kind: "market", sport: sport.id });
-          }}
-          onTrade={(sport, eventId) => {
-            setRoute({ kind: "market", sport: sport.id, selectEventId: eventId });
+        <FeaturedMatchup
+          onOpenGame={(sport, eventId, scheduleLeague) => {
+            setRoute({
+              kind: "market",
+              sport: sport.id,
+              selectEventId: eventId,
+              ...(scheduleLeague ? { scheduleLeague } : {}),
+            });
           }}
         />
       </div>

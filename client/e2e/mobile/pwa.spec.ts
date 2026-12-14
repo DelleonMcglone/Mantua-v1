@@ -60,7 +60,8 @@ test("a notification or shortcut URL opens the named surface and cleans the addr
   await page.goto("/?open=discover");
   await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();
   await page.goto("/?source=pwa");
-  await expect(page.getByText("View markets →").first()).toBeVisible();
+  // The plain launch is the home page.
+  await expect(page.getByTestId("featured-matchup")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Browse all markets/ })).toHaveCount(0);
 });
 

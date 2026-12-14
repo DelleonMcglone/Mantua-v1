@@ -28,3 +28,27 @@ test("today's league matches fit a phone, the NFL first, and open a schedule in 
   await rows.nth(2).click();
   await expect(page.getByRole("list", { name: "Soccer leagues" })).toBeVisible();
 });
+
+test("the featured matchup fits a phone and opens its game in one tap", async ({ page }) => {
+  await mockMobileApi(page);
+  await launchApp(page);
+  const card = page.getByTestId("featured-matchup");
+  await card.scrollIntoViewIfNeeded();
+  const open = card.getByTestId("featured-open");
+  expect((await open.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  const width = page.viewportSize()?.width ?? 0;
+  for (const part of [open, ...(await card.getByTestId("featured-reason").all())]) {
+    const box = await part.boundingBox();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width).toBe(true);
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.screenshot({
+    path: `test-results/phone-featured-${String(page.viewportSize()?.width)}.png`,
+  });
+  await open.click();
+  await expect(page.locator("[data-focused='true']")).toContainText("Denver Nuggets");
+});

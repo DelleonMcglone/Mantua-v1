@@ -683,3 +683,31 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
       : [],
   };
 }
+
+/** `GET /api/sports/featured`: the NBA's second game today, on national TV
+ *  in the evening. `league` swaps in another league's second game. */
+export function scheduleFeatured(league = "nba") {
+  const now = Date.now();
+  const d = days(now);
+  const t = TEAMS[league] ?? TEAMS["nba"];
+  const side = (i: number) => ({
+    name: t?.[i]?.[0] ?? "Team",
+    abbreviation: t?.[i]?.[1] ?? null,
+    logo: null,
+  });
+  return {
+    from: new Date(d.today).toISOString(),
+    featured: {
+      league,
+      displayName: league === "epl" ? "Premier League" : league.toUpperCase(),
+      marketsEnabled: league === "nfl",
+      providerEventId: `${league}-2`,
+      startsAt: new Date(d.today + 9 * HOUR).toISOString(),
+      status: "scheduled",
+      home: side(2),
+      away: side(3),
+      broadcast: "ESPN",
+      reasons: ["primetime", "top_of_table"],
+    },
+  };
+}
