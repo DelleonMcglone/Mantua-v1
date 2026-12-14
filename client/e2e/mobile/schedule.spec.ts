@@ -67,6 +67,13 @@ test("college basketball's men's and women's switch is a touch target on a phone
   for (const button of await pick.getByRole("button").all()) {
     expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   }
+  // The ranked-teams button is a touch target and its list fits.
+  const ranked = page.getByTestId("ranked-filter");
+  expect((await ranked.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  await ranked.click();
+  await expect(page.getByTestId("schedule-game")).toHaveCount(2);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await ranked.click();
   await pick.getByRole("button", { name: "Women" }).click();
   await expect(page.getByTestId("schedule-game").first()).toContainText("UConn Huskies");
   expect(await overflow(page)).toBeLessThanOrEqual(0);
