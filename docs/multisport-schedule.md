@@ -160,6 +160,10 @@ start of any word of a team's name, or its abbreviation, without case or
 accents, and every word typed must fit the same team. It filters the
 games already on the page; nothing is asked of the server.
 
+## Back to the current step (P25)
+
+A schedule page opens on today's games, this week, the current matchday or round, or, for a league on a break, where play resumes. After stepping away from that step, a button beside the arrows leads back to it. It says "Today", "This week", "Current matchday" or "Current round" when that step holds the present moment, "Next games" when it is ahead of now, and "Latest games" when the stored steps have all passed. It is not shown on the opening step itself. Client only.
+
 ## Opening dates
 
 Between seasons the daily pass looks up to seven months ahead in the feed
