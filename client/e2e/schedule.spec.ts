@@ -89,6 +89,26 @@ test("college basketball asks men's or women's, each with its own games", async 
   await expect(page.getByText("Duke Blue Devils")).toHaveCount(0);
 });
 
+test("soccer lists the home side first; the other sports list the visitors first", async ({
+  page,
+}) => {
+  await openLeague(page, "NBA");
+  // Boston is at home: the visitors come first.
+  await expect(page.getByTestId("schedule-game").first()).toHaveText(
+    /New York Knicks.*Boston Celtics/s,
+  );
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "Soccer", exact: true })
+    .click();
+  await page
+    .getByRole("list", { name: "Soccer leagues" })
+    .getByRole("button", { name: /Premier League/ })
+    .click();
+  // Arsenal is at home: the home side comes first.
+  await expect(page.getByTestId("schedule-game").first()).toHaveText(/Arsenal.*AFC Bournemouth/s);
+});
+
 test("a cup on a break opens where play resumes and says when", async ({ page }) => {
   await mockApi(page);
   await launchApp(page);
@@ -141,6 +161,31 @@ test("a game whose start moved says so, and the others do not", async ({ page })
   await expect(moved).toHaveCount(1);
   await expect(moved).toContainText(/^Time changed\. Was .+\.$/);
   await page.screenshot({ path: "test-results/schedule-change.png" });
+});
+
+test("a long day of games can be searched by team, and a short one has no search box", async ({
+  page,
+}) => {
+  await openLeague(page, "NBA");
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.getByTestId("team-filter")).toHaveCount(0);
+
+  await openLeague(page, "NCAAB");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(14);
+  const box = page.getByTestId("team-filter");
+  await box.fill("kans");
+  await expect(games).toHaveCount(1);
+  await expect(games.first()).toContainText("Kansas Jayhawks");
+  await expect(page.getByTestId("team-filter-count")).toHaveText("1 of 14 games");
+  await box.fill("zzz");
+  await expect(games).toHaveCount(0);
+  await expect(page.getByTestId("team-filter-count")).toHaveText(
+    "No team in these games matches that.",
+  );
+  await expect(box).toBeVisible();
+  await box.fill("");
+  await expect(games).toHaveCount(14);
 });
 
 test("a side with stored season results shows its count and the date it counts from", async ({

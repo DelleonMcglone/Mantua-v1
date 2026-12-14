@@ -11,6 +11,7 @@ import {
 } from "./league-info.ts";
 import { buildPeriods, defaultPeriod, periodDates, type Period } from "./periods.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
+import { FILTER_MIN_GAMES, matchesTeam } from "./team-filter.ts";
 import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
 import { useLeagueInfo, useScheduleSlate } from "./use-schedule.ts";
 
@@ -100,8 +101,12 @@ function Games({
         .sort((a, b) => a.startsAt - b.startsAt),
     [slate, period],
   );
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => events.filter((e) => matchesTeam(e, query)), [events, query]);
+  // The box stays while a search is typed, even if the list it leaves is short.
+  const searchable = events.length >= FILTER_MIN_GAMES || query !== "";
   const groups = new Map<string, typeof events>();
-  for (const event of events) {
+  for (const event of shown) {
     const day = new Date(event.startsAt * 1000).toLocaleDateString(undefined, {
       weekday: "short",
       month: "long",
@@ -156,6 +161,32 @@ function Games({
           {periods.length > 1 && (
             <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
               Use the arrows to see other dates.
+            </p>
+          )}
+        </div>
+      )}
+      {!loading && !error && searchable && events.length > 0 && (
+        <div className="mb-4">
+          <input
+            type="search"
+            data-testid="team-filter"
+            aria-label={`Find a team in these ${mark.label} games`}
+            placeholder="Find a team"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+            }}
+            className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text placeholder:text-text-mute focus:border-accent focus:outline-none md:h-9 md:max-w-xs md:text-[13px]"
+          />
+          {query.trim() !== "" && (
+            <p
+              role="status"
+              data-testid="team-filter-count"
+              className="mt-1.5 text-[12px] text-text-dim"
+            >
+              {shown.length === 0
+                ? "No team in these games matches that."
+                : `${String(shown.length)} of ${String(events.length)} games`}
             </p>
           )}
         </div>

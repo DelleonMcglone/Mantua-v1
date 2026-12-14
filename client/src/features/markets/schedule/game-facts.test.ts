@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import { formLine, recordLine, resultLine, sinceLine, type TeamResult } from "./game-facts.ts";
 
+const NOW = Date.parse("2026-12-14T03:00:00Z");
+
 const result = (over: Partial<TeamResult>): TeamResult => ({
   date: "2026-12-10T17:00:00.000Z",
   opponent: "NY",
@@ -14,13 +16,31 @@ const result = (over: Partial<TeamResult>): TeamResult => ({
 });
 
 void test("a result reads as outcome, score, where and when", () => {
-  assert.equal(resultLine(result({}), "en-US"), "W 110-99 vs NY, Dec 10");
+  assert.equal(resultLine(result({}), "en-US", NOW), "W 110-99 vs NY, Dec 10");
   assert.equal(
     resultLine(
       result({ home: false, outcome: "L", teamScore: 95, opponentScore: 101, opponent: "MIA" }),
       "en-US",
+      NOW,
     ),
     "L 95-101 at MIA, Dec 10",
+  );
+});
+
+void test("a result from about a year back carries its year", () => {
+  const now = Date.parse("2026-12-14T03:00:00Z");
+  const bowl = result({
+    date: "2025-12-23T20:00:00.000Z",
+    outcome: "L",
+    teamScore: 16,
+    opponentScore: 27,
+    opponent: "WKU",
+  });
+  assert.equal(resultLine(bowl, "en-US", now), "L 16-27 vs WKU, Dec 23, 2025");
+  // This season's opener, three months back, does not.
+  assert.equal(
+    resultLine(result({ date: "2026-09-05T17:00:00.000Z" }), "en-US", now),
+    "W 110-99 vs NY, Sep 5",
   );
 });
 

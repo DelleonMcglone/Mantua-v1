@@ -1,9 +1,19 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
+import { SOCCER_LEAGUES } from "../sports.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { GameFactsPanel } from "./GameFactsPanel.tsx";
 import { gameStateLabel, scheduleChangeLine } from "./league-info.ts";
+
+/**
+ * Whether a league's games are written home side first. Soccer is
+ * ("Fulham v Brentford" is at Fulham); the North American sports write
+ * the visitors first.
+ */
+function homeListedFirst(leagueId: string): boolean {
+  return SOCCER_LEAGUES.some((l) => l.id === leagueId);
+}
 
 /**
  * One game of a schedule league: when it starts, who plays, the score once
@@ -21,10 +31,11 @@ export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: 
     minute: "2-digit",
     timeZoneName: "short",
   });
-  const rows = [
-    { team: event.away, score: event.awayScore, key: "away" },
-    { team: event.home, score: event.homeScore, key: "home" },
-  ];
+  // Soccer lists the home side first; the other sports list the visitors
+  // first ("away at home").
+  const away = { team: event.away, score: event.awayScore, key: "away" };
+  const home = { team: event.home, score: event.homeScore, key: "home" };
+  const rows = homeListedFirst(league) ? [home, away] : [away, home];
   return (
     <div
       data-testid="schedule-game"
