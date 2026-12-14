@@ -416,3 +416,17 @@ void test("a standings table is found by its initials or a known short name, as 
     );
   }
 });
+
+void test("a game that is not over says where it is shown; a final and an unlisted game do not", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const listed = row({ providerEventId: "l", broadcast: "  ESPN, ABC" });
+  const over = row({ providerEventId: "f", status: "final", broadcast: "TNT" });
+  const games = chatGames(
+    [listed, over, row({ providerEventId: "n" }), row({ providerEventId: "e", broadcast: null })],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(games[0]?.shownOn, "ESPN, ABC");
+  for (const g of games.slice(1)) assert.equal("shownOn" in g, false);
+});

@@ -164,6 +164,7 @@ A game that is not over names the national networks showing it in the United Sta
 - These are United States listings. For soccer the feed names the American rights holder where there is one and often nothing.
 - A listing, not a link: nothing here sells or streams a game.
 - **In a team's next games (P47).** `GET /api/sports/team-games` gives a coming game's listing as `shownOn` (not for a postponed game), and the line under a standings row ends with it: "vs New York Knicks, Dec 16, 7:30 PM, on ESPN".
+- **In the home chat (P46).** A game returned by `get_league_schedule` carries the same text as `shownOn`, under the same rule (not once the game is final). The prompt has the chat call it the United States listing and say there is none when it is missing, never guess a channel.
 
 ## Finding a team
 

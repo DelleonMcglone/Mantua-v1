@@ -56,6 +56,9 @@ export interface ChatScheduleGame {
   /** The event the game belongs to, when it has one: a bowl, a playoff
    *  round, a cup stage ("Rose Bowl Game", "NBA Cup - Semifinals"). */
   event?: string;
+  /** The national networks showing a game that is not over, in the United
+   *  States ("ESPN, ABC"). A listing, never a link. */
+  shownOn?: string;
 }
 
 export interface ChatSchedule {
@@ -218,6 +221,9 @@ export function chatGames(
       homeScore: scored(r.status) ? r.homeScore : null,
       awayScore: scored(r.status) ? r.awayScore : null,
       ...(r.eventNote ? { event: sanitizeProviderString(r.eventNote).slice(0, 96) } : {}),
+      ...(r.broadcast && r.status !== "final"
+        ? { shownOn: sanitizeProviderString(r.broadcast).slice(0, 64) }
+        : {}),
       ...ranked("homeRank", r.homeRank),
       ...ranked("awayRank", r.awayRank),
     })),
