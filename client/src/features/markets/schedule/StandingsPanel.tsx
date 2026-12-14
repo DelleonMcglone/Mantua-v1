@@ -295,7 +295,8 @@ export function StandingsPanel({
   const found = findTeams(groups, query);
   // A search lists its teams from every table; otherwise the tables as usual.
   const shown = searching ? found.groups : many ? [active] : groups;
-  const columns = filledColumns(columnsFor(sportId), groups);
+  // From the tables on the page: a poll has no win share or games behind.
+  const columns = filledColumns(columnsFor(sportId), shown);
   // Baseball's two halves are leagues, not conferences.
   const top = sportId === "baseball" ? "League" : "Conference";
   return (
@@ -360,7 +361,7 @@ export function StandingsPanel({
       )}
       {many && !searching && (
         <label className="mb-4 block">
-          <span className="sr-only">Conference</span>
+          <span className="sr-only">Table</span>
           <select
             data-testid="standings-group-select"
             value={active.name}

@@ -40,11 +40,17 @@ export interface StandingsRow {
   division?: string;
   /** Games behind the division's leader, where the sport counts them. */
   divisionGamesBehind?: string | null;
+  /** In a ranking: the team's place in the poll before this one; null
+   *  when it was not ranked then. */
+  previousRank?: number | null;
 }
 
 export interface StandingsGroup {
   name: string;
   rows: StandingsRow[];
+  /** `ranking`: a national poll (college), not a table of results. It is
+   *  listed first and never read as a team's place in its conference. */
+  kind?: "ranking";
 }
 
 export interface LeagueStandings {
@@ -285,6 +291,87 @@ export function withDivisions(
   };
 }
 
+/** Leagues with a national poll. */
+export const hasRanking = (league: RegistryLeague): boolean => league.leagueId.startsWith("ncaa");
+
+/** The feed's polls for a college league. */
+export function rankingPath(league: RegistryLeague): string {
+  return `/apis/site/v2/sports/${league.providerKey}/rankings`;
+}
+
+/** The most places a poll has. */
+const MAX_POLL = 25;
+
+/**
+ * The feed's first poll as a table: the one it leads with (the AP Top 25
+ * for basketball; for football the playoff committee's ranking once it is
+ * published, the AP poll before). Named with its week, e.g. "AP Top 25
+ * (Week 6)". Only places 1 to 25 are kept, in order; teams tied on a place both stay. Null when the feed
+ * has no poll.
+ */
+export function parseRanking(payload: unknown): StandingsGroup | null {
+  const polls = rec(payload)?.["rankings"];
+  for (const raw of Array.isArray(polls) ? polls : []) {
+    const poll = rec(raw);
+    const ranks = poll?.["ranks"];
+    if (!poll || !Array.isArray(ranks)) continue;
+    // Two teams can share a place (a tie in the voting); a team is listed once.
+    const seen = new Set<string>();
+    const rows: StandingsRow[] = [];
+    for (const r of ranks) {
+      const entry = rec(r);
+      const team = rec(entry?.["team"]);
+      const place = num(entry?.["current"]);
+      if (!entry || !team || place === null || !Number.isInteger(place)) continue;
+      if (place < 1 || place > MAX_POLL) continue;
+      const name =
+        text(team["displayName"]) ||
+        [text(team["location"]), text(team["name"])].filter(Boolean).join(" ");
+      if (name === "" || seen.has(name)) continue;
+      seen.add(name);
+      const record = text(entry["recordSummary"], 16) || null;
+      const parts = /^(\d+)-(\d+)$/.exec(record ?? "");
+      const wins = num(parts?.[1]);
+      const losses = num(parts?.[2]);
+      const before = num(entry["previous"]);
+      rows.push({
+        rank: place,
+        team: name,
+        abbreviation: (text(team["abbreviation"], 8) || name.slice(0, 4)).toUpperCase(),
+        record,
+        played: wins !== null && losses !== null ? wins + losses : null,
+        wins,
+        losses,
+        ties: null,
+        otLosses: null,
+        points: null,
+        pct: null,
+        gamesBehind: null,
+        diff: null,
+        streak: null,
+        previousRank: before !== null && before >= 1 && before <= MAX_POLL ? before : null,
+      });
+    }
+    if (rows.length === 0) continue;
+    const pollName = text(poll["name"], 64) || text(poll["shortName"], 64) || "Rankings";
+    const week = text(rec(poll["occurrence"])?.["displayValue"], 24);
+    return {
+      name: week === "" ? pollName : `${pollName} (${week})`,
+      rows: rows.sort((a, b) => a.rank - b.rank),
+      kind: "ranking",
+    };
+  }
+  return null;
+}
+
+/** `standings` with the poll as its first table, replacing any earlier one. */
+export function withRanking(standings: LeagueStandings, ranking: StandingsGroup): LeagueStandings {
+  return {
+    ...standings,
+    groups: [ranking, ...standings.groups.filter((g) => g.kind !== "ranking")],
+  };
+}
+
 /** What the standings pass needs from a feed and a store; tests pass fakes. */
 export interface StandingsFeed {
   read(league: RegistryLeague): Promise<LeagueStandings | null>;
@@ -310,6 +397,18 @@ export class EspnStandingsFeed implements StandingsFeed {
     // An old copy served on failure is not written over a stored table.
     if (res.delayed) throw new Error("standings feed is delayed");
     const standings = parseStandings(res.value, league, res.fetchedAt);
+    if (standings && hasRanking(league)) {
+      // A second call for the national poll. When it fails the conference
+      // tables are still stored, without it, and the next run adds it back.
+      try {
+        const polls = rankingPath(league);
+        const poll = await this.http.get<unknown>(polls, polls, STANDINGS_TTL_MS);
+        const ranking = poll.delayed ? null : parseRanking(poll.value);
+        return ranking ? withRanking(standings, ranking) : standings;
+      } catch {
+        return standings;
+      }
+    }
     if (!standings || !hasDivisions(league)) return standings;
     // A second call for the divisions. When it fails the conference tables
     // are still stored, without divisions, and the next run adds them back.
@@ -331,6 +430,8 @@ export interface StandingsRun {
   empty: string[];
   /** Leagues with divisions whose table was stored without them this run. */
   noDivisions: string[];
+  /** College leagues whose tables were stored without the poll this run. */
+  noRanking: string[];
   errors: Record<string, string>;
 }
 
@@ -349,6 +450,7 @@ export async function runStandingsSync(
     stored: {},
     empty: [],
     noDivisions: [],
+    noRanking: [],
     errors: {},
   };
   for (const league of SCHEDULE_LEAGUES) {
@@ -362,6 +464,9 @@ export async function runStandingsSync(
       await store.save(standings);
       if (hasDivisions(league) && !standings.groups.some((g) => g.rows.some((r) => r.division))) {
         run.noDivisions.push(league.leagueId);
+      }
+      if (hasRanking(league) && !standings.groups.some((g) => g.kind === "ranking")) {
+        run.noRanking.push(league.leagueId);
       }
       run.stored[league.leagueId] = standings.groups.reduce((n, g) => n + g.rows.length, 0);
     } catch (err) {
@@ -404,8 +509,11 @@ export function teamStanding(
 ): TeamStanding | null {
   const name = plain(team.name);
   const abbreviation = plain(team.abbreviation ?? "");
+  // A poll is not a conference table: a ranked team's line is its
+  // conference's, and the poll never makes a team count twice.
+  const tables = standings.groups.filter((g) => g.kind !== "ranking");
   const hits = (match: (r: StandingsRow) => boolean) =>
-    standings.groups.flatMap((g) => g.rows.filter(match).map((row) => ({ g, row })));
+    tables.flatMap((g) => g.rows.filter(match).map((row) => ({ g, row })));
   let found = hits((r) => plain(r.team) === name);
   if (found.length !== 1 && abbreviation !== "") {
     found = hits((r) => plain(r.abbreviation) === abbreviation);
@@ -415,7 +523,7 @@ export function teamStanding(
   return {
     place: standings.leagueId.startsWith("ncaa") ? null : hit.row.rank,
     of: hit.g.rows.length,
-    group: standings.groups.length > 1 ? hit.g.name : null,
+    group: tables.length > 1 ? hit.g.name : null,
     record: hit.row.record,
     points: hit.row.points,
     season: standings.season,

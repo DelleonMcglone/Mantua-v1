@@ -31,6 +31,9 @@ export interface StandingsRow {
 export interface StandingsGroup {
   name: string;
   rows: StandingsRow[];
+  /** `ranking`: a national poll (college), listed before the conference
+   *  tables. */
+  kind?: "ranking";
 }
 
 export interface Standings {
