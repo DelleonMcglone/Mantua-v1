@@ -7,6 +7,7 @@ import {
   filledColumns,
   findTeams,
   hasDivisions,
+  rankingColumns,
   SEARCH_MAX_TEAMS,
   updatedLine,
   type StandingsRow,
@@ -162,4 +163,37 @@ test("a league where a team has no division has no division tables", () => {
     false,
   );
   assert.equal(hasDivisions([]), false);
+});
+
+void test("a poll's last column is the place held before, NR when unranked, and absent when unknown", () => {
+  const poll = {
+    name: "AP Top 25 (Week 6)",
+    kind: "ranking" as const,
+    rows: [row({ rank: 1, previousRank: 3 }), row({ rank: 2, previousRank: null })],
+  };
+  const columns = rankingColumns(poll);
+  assert.deepEqual(
+    columns.map((c) => c.label),
+    ["W", "L", "Last"],
+  );
+  const last = columns[2];
+  assert.deepEqual(
+    poll.rows.map((r) => last.cell(r)),
+    ["3", "NR"],
+  );
+  // A poll stored before the earlier place was kept shows no such column.
+  const old = { ...poll, rows: [row({ rank: 1 }), row({ rank: 2 })] };
+  assert.deepEqual(
+    rankingColumns(old).map((c) => c.label),
+    ["W", "L"],
+  );
+});
+
+void test("a search keeps a found poll marked as a poll", () => {
+  const poll = {
+    name: "AP Top 25",
+    kind: "ranking" as const,
+    rows: [row({ team: "Duke Blue Devils", abbreviation: "DUKE" })],
+  };
+  assert.equal(findTeams([poll], "duke").groups[0]?.kind, "ranking");
 });

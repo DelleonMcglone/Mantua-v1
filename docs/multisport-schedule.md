@@ -152,6 +152,8 @@ A game that belongs to a named event shows that name on its row, above the teams
 - **Stored** in `events.event_note` (migration 0069, one nullable column, no backfill). Once a name is stored it is kept even if the feed later drops the note.
 - **Served** as `note` on a game in `GET /api/sports/slate`. It is a name, not a forecast.
 
+**In the home chat (P35).** A game returned by `get_league_schedule` carries the name as `event`, and the prompt tells the chat to name it as given and add nothing about what is at stake. The logged-in Sports Agent does not have this read.
+
 ## Where a game is shown (P30)
 
 A game that is not over names the national networks showing it in the United States in the line above the teams, after the time: "NBC", "ABC, ESPN", "ESPN+, NHL Net".
@@ -179,11 +181,13 @@ A schedule page opens on today's games, this week, the current matchday or round
 A college league's standings open on its national poll, ahead of the conference tables: "AP Top 25 (Week 6)" for men's and women's basketball, and for football the playoff committee's ranking once it is published (the AP poll before that).
 
 - **Source.** One more call in the standings pass, to the feed's rankings for the league (`/apis/site/v2/sports/<providerKey>/rankings`). The first poll the feed lists with any teams is used, named with its week.
-- **Stored** as the first group of the league's row in `league_standings`, marked `kind: "ranking"`. No migration: the groups are already stored as JSON. Places 1 to 25 only; two teams tied on a place both stay. Each row has the team's record as the poll gives it, which is the record on the day of the poll and can be a game or two behind the conference table. The place the team held in the poll before is stored (`previousRank`) and not shown yet.
+- **Stored** as the first group of the league's row in `league_standings`, marked `kind: "ranking"`. No migration: the groups are already stored as JSON. Places 1 to 25 only; two teams tied on a place both stay. Each row has the team's record as the poll gives it, which is the record on the day of the poll and can be a game or two behind the conference table. The place the team held in the poll before is stored (`previousRank`) and shown in the poll's last column, "Last" (P29): the earlier place, or "NR" for a team that was not ranked then. The poll has its own columns, so when a search lists a team's line in the poll next to its line in a conference, each table keeps its own.
 - **If the call fails** the conference tables are stored without the poll, the run names the league in `noRanking`, and the next run adds it back.
 - **Shown** as the table the standings open on, with place, team, wins and losses. The conference list, the team search and a team's games work on it as on any table.
 - **Never a team's own line.** A game's facts card takes a team's record from its conference table, never from the poll.
+- **On a game's facts card (P32).** A ranked team's line opens with its place in the stored poll and the poll's name: "No. 6 in AP Top 25 (Week 6) · Big Ten Conference · 9-1". The place is matched by the team's full name. An unranked team's line is unchanged. The card follows the same rules as the table place: only for a game not yet over, in the stored table's season, from a table read in the last three days.
 - Facts only: a place in a poll, never a chance of winning.
+- **In the home chat (P31).** `get_league_standings` for a college league with no `group` or `team` returns the poll (with every table's name, as before). With `team` it returns that team's one line from the poll and the whole of its conference table, so the answer stays under the 40 team cap. A poll comes back marked `kind: "ranking"`, and the prompt tells the chat to name the poll and its week and never call a place in it a conference place. The logged-in Sports Agent does not have this read.
 
 ## Opening dates
 
@@ -390,6 +394,8 @@ A college game's row shows each ranked side's national ranking before its name, 
 - **Stored** on the game: `events.home_rank` and `events.away_rank` (migration 0068, two nullable columns, no backfill). The sync writes what the feed says each time, so a game still to be played follows the weekly poll, and a finished game keeps the ranking the feed last gave for it.
 - **Served** as `rank` on a side in `GET /api/sports/slate`. Not on the facts card, the standings or the chat.
 - It is a fact about the game, not a forecast: no probability or pick is derived from it.
+
+**In a team's next games (P34).** The list a standings row opens names a ranked opponent with its ranking for that game: "vs No. 6 Duke Blue Devils, Dec 16, 7:30 PM". `GET /api/sports/team-games` sends it as `opponentRank` on an upcoming game, from the same stored columns, only when it is 1 to 25. Results are unchanged.
 
 ## Ranked teams only (P24)
 

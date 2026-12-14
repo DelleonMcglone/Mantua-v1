@@ -253,3 +253,78 @@ void test("a college game carries each ranked side's ranking, and ranked narrows
   // Still nothing that reads as a chance.
   assert.equal(/robab|odds|percent/i.test(JSON.stringify(all)), false);
 });
+
+void test("standings: a college league gives its national poll first, and a team its own line in it with its whole conference", async () => {
+  const withPoll = async () => {
+    const base = await stored(32, 18)();
+    return {
+      ...base,
+      groups: [
+        {
+          name: "AP Top 25 (Week 6)",
+          kind: "ranking" as const,
+          rows: Array.from({ length: 25 }, (_, r) => ({
+            ...standingsRow(
+              r + 1,
+              r === 1 ? "Purdue Boilermakers" : `Ranked ${String(r)}`,
+              `R${String(r)}`,
+            ),
+            previousRank: r === 1 ? 4 : null,
+          })),
+        },
+        ...base.groups,
+      ],
+    };
+  };
+  // Nothing to narrow by: the poll, and every table's name.
+  const all = await readLeagueStandingsForChat(noDb, { league: "ncaam" }, withPoll);
+  assert.ok(!("error" in all));
+  assert.deepEqual(
+    all.groups.map((g) => [g.name, g.kind, g.rows.length]),
+    [["AP Top 25 (Week 6)", "ranking", 25]],
+  );
+  assert.equal(all.groupNames.length, 33);
+  assert.equal(all.truncated, false);
+  // A team: one line from the poll, and all 18 of its conference.
+  const purdue = await readLeagueStandingsForChat(
+    noDb,
+    { league: "ncaam", team: "purdue" },
+    withPoll,
+  );
+  assert.ok(!("error" in purdue));
+  assert.deepEqual(
+    purdue.groups.map((g) => [g.name, g.rows.length]),
+    [
+      ["AP Top 25 (Week 6)", 1],
+      ["Big Ten Conference", 18],
+    ],
+  );
+  assert.equal(purdue.groups[0]?.rows[0]?.previousRank, 4);
+  assert.equal(purdue.truncated, false);
+  assert.equal("kind" in (purdue.groups[1] ?? {}), false);
+  // A conference by name is still only that conference.
+  const bigTen = await readLeagueStandingsForChat(
+    noDb,
+    { league: "ncaam", group: "big ten" },
+    withPoll,
+  );
+  assert.ok(!("error" in bigTen));
+  assert.deepEqual(
+    bigTen.groups.map((g) => g.name),
+    ["Big Ten Conference"],
+  );
+});
+
+void test("a game that belongs to an event carries its name, and an ordinary game carries none", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const bowl = row({ providerEventId: "b", eventNote: "  Rose Bowl Game" });
+  const [named, plain, empty] = chatGames(
+    [bowl, row({ providerEventId: "p" }), row({ providerEventId: "e", eventNote: null })],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(named.event, "Rose Bowl Game");
+  assert.equal("event" in plain, false);
+  assert.equal("event" in empty, false);
+});

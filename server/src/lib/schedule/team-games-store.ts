@@ -58,6 +58,8 @@ export async function readTeamGames(
     venueName: events.venueName,
     neutralSite: events.neutralSite,
     timeTbd: events.timeTbd,
+    homeRank: events.homeRank,
+    awayRank: events.awayRank,
   };
   const involves = or(eq(events.homeTeamKey, team.key), eq(events.awayTeamKey, team.key));
   const base = () =>

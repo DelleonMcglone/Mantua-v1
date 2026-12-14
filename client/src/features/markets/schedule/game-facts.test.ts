@@ -133,6 +133,19 @@ void test("a side's place in the table reads the way its sport does", () => {
     "American Conference · 7-5",
   );
   assert.equal(standingLine(standing({ record: null })), "2nd of 15 in Eastern Conference");
+  // A ranked college team: its place in the national poll comes first.
+  assert.equal(
+    standingLine(
+      standing({
+        place: null,
+        of: 18,
+        group: "Big Ten Conference",
+        record: "9-1",
+        ranking: { place: 6, poll: "AP Top 25 (Week 6)" },
+      }),
+    ),
+    "No. 6 in AP Top 25 (Week 6) · Big Ten Conference · 9-1",
+  );
 });
 
 void test("the card says which day the table is from", () => {
