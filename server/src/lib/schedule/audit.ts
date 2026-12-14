@@ -37,6 +37,8 @@ export interface AuditGame {
   broadcast?: unknown;
   /** The "time changed" note; only a game still to be played has one. */
   scheduleChange?: unknown;
+  /** Where a game being played stands (P65); only a game in play has one. */
+  liveDetail?: unknown;
 }
 
 /** A ranking the page would draw: absent, or a whole number from 1 to 25. */
@@ -136,6 +138,10 @@ export function auditLeague(
     ...listed(
       "games marked as moved that are not still to be played",
       games.filter((g) => g.status !== "scheduled" && g.scheduleChange !== undefined),
+    ),
+    ...listed(
+      "games not being played that say where a live game stands",
+      games.filter((g) => g.status !== "in_progress" && g.liveDetail !== undefined),
     ),
   );
   const seen = new Set<string>();

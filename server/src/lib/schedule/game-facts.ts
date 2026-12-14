@@ -38,6 +38,8 @@ export interface FactsGame {
   awayRank?: number | null;
   /** The national networks showing the game in the United States. */
   broadcast?: string | null;
+  /** Where a game being played stands, in the feed's short words. */
+  liveDetail?: string | null;
 }
 
 export interface TeamResult {

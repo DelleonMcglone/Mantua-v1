@@ -106,3 +106,18 @@ test("a game whose start moved says so after its time, before the place and the 
   assert.doesNotMatch(upcomingLine(game({}), "en-US"), /changed/);
   assert.doesNotMatch(upcomingLine(game({ timeChanged: true, status: "postponed" })), /changed/);
 });
+
+test("a game being played says where it stands when known", () => {
+  assert.equal(
+    upcomingLine(game({ status: "in_progress", liveDetail: "End of 2nd" }), "en-US").replace(
+      /^(vs|at) [^,]+/,
+      "",
+    ),
+    ", being played now (End of 2nd)",
+  );
+  assert.match(
+    upcomingLine(game({ status: "in_progress", liveDetail: "End of 2nd", shownOn: "ESPN" })),
+    /, being played now \(End of 2nd\), on ESPN$/,
+  );
+  assert.doesNotMatch(upcomingLine(game({ status: "in_progress" })), /\(/);
+});

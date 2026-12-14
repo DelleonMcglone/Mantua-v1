@@ -253,3 +253,28 @@ describe("a coming game whose start moved", () => {
     for (const g of upcoming.slice(1)) assert.equal("timeChanged" in g, false);
   });
 });
+
+describe("a team's game being played", () => {
+  it("says where it stands, and a game not in play does not", () => {
+    const next = (over: Partial<FactsGame>) => {
+      const [first] = buildTeamGames(
+        "nhl",
+        BOS,
+        [game({ id: "n", at: NOW - 3600_000, status: "in_progress", ...over })],
+        NOW,
+      ).upcoming;
+      assert.ok(first);
+      return first;
+    };
+    assert.equal(next({ liveDetail: "End of 2nd" }).liveDetail, "End of 2nd");
+    assert.equal("liveDetail" in next({ liveDetail: null }), false);
+    assert.equal("liveDetail" in next({}), false);
+    const later = buildTeamGames(
+      "nhl",
+      BOS,
+      [game({ id: "s", at: NOW + DAY, status: "scheduled", liveDetail: "stale" })],
+      NOW,
+    ).upcoming;
+    assert.equal("liveDetail" in (later[0] ?? {}), false);
+  });
+});

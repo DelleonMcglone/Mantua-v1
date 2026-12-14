@@ -82,7 +82,12 @@ void test("rows follow the navigation's order and group college basketball and s
 void test("the status line says live, then the next start, then all finished", () => {
   const [row] = todayRows([league("nba", { games: 3, live: 1 })], CATALOG);
   assert.ok(row);
-  assert.equal(statusLine(row), "1 live now");
+  assert.equal(statusLine({ ...row, nextStartsAt: null }), "1 live now");
+  // Games on and more to come: both.
+  assert.match(
+    statusLine({ ...row, nextStartsAt: Date.parse("2026-12-14T00:00:00Z") }, "en-US"),
+    /^1 live now, next at \d{1,2}:00\s?(AM|PM)$/,
+  );
   assert.match(statusLine({ ...row, live: 0 }, "en-US"), /^Next at \d{1,2}:00\s?(AM|PM)$/);
   assert.equal(statusLine({ ...row, live: 0, nextStartsAt: null, finals: 3 }), "All finished");
   // Something left that is neither live nor ahead (a late start): say nothing.

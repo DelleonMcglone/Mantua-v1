@@ -90,16 +90,22 @@ export function gamesLine(games: number): string {
   return `${String(games)} ${games === 1 ? "game" : "games"}`;
 }
 
-/** Where the day stands: live now, the next start, or all finished. */
+/**
+ * Where the day stands: live now, the next start, or all finished. With
+ * games on and more to come it says both: "2 live now, next at 7:00 PM".
+ */
 export function statusLine(row: TodayRow, locale?: string): string {
-  if (row.live > 0) return `${String(row.live)} live now`;
-  if (row.nextStartsAt !== null) {
-    const time = new Date(row.nextStartsAt).toLocaleTimeString(locale, {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-    return `Next at ${time}`;
+  const next =
+    row.nextStartsAt === null
+      ? null
+      : new Date(row.nextStartsAt).toLocaleTimeString(locale, {
+          hour: "numeric",
+          minute: "2-digit",
+        });
+  if (row.live > 0) {
+    return `${String(row.live)} live now${next === null ? "" : `, next at ${next}`}`;
   }
+  if (next !== null) return `Next at ${next}`;
   return row.finals >= row.games ? "All finished" : "";
 }
 

@@ -167,3 +167,24 @@ void test("a season's dates agree with its status", () => {
     );
   }
 });
+
+void test("only a game being played says where it stands", () => {
+  const over = { status: "final", startsAt: (NOW - 20 * HOUR) / 1000, homeScore: 1, awayScore: 0 };
+  assert.deepEqual(
+    auditLeague(
+      league(),
+      [game({ status: "in_progress", startsAt: (NOW - HOUR) / 1000, liveDetail: "End of 2nd" })],
+      table,
+      NOW,
+    ),
+    [],
+  );
+  const found = auditLeague(
+    league(),
+    [game({ ...over, liveDetail: "End of 3rd" }), game({ liveDetail: "Top 1st" })],
+    table,
+    NOW,
+  );
+  assert.equal(found.length, 1);
+  assert.match(found[0] ?? "", /^2 games not being played that say where a live game stands: /);
+});

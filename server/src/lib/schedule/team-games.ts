@@ -49,6 +49,9 @@ export interface UpcomingGame {
   /** True when the game's start moved in the last 30 days, by the same
    *  rule as the games page's "Time changed" note. */
   timeChanged?: boolean;
+  /** For a game being played: where it stands, in the feed's short words
+   *  ("End of 2nd"), as of the last live pass. */
+  liveDetail?: string;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -132,6 +135,9 @@ export function buildTeamGames(
         ? { opponentRank: rank }
         : {}),
       ...(moved(g) ? { timeChanged: true } : {}),
+      ...(g.status === "in_progress" && g.liveDetail
+        ? { liveDetail: sanitizeProviderString(g.liveDetail).slice(0, 32) }
+        : {}),
       ...(g.neutralSite === true ? { neutralSite: true } : {}),
       ...(g.neutralSite === true && g.venueName
         ? { venue: sanitizeProviderString(g.venueName).slice(0, 64) }

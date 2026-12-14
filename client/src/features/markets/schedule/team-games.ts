@@ -29,6 +29,8 @@ export interface UpcomingGame {
   venue?: string;
   /** True when the game's start moved recently. */
   timeChanged?: boolean;
+  /** For a game being played: where it stands ("End of 2nd"). */
+  liveDetail?: string;
 }
 
 /** A result with the game it is from. The id is absent from an answer
@@ -67,7 +69,9 @@ export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const ranked = game.opponentRank === undefined ? "" : `No. ${String(game.opponentRank)} `;
   const side = `${game.home ? "vs" : "at"} ${ranked}${game.opponent}`;
   const shown = `${game.timeChanged ? ", time changed" : ""}${game.neutralSite ? `, neutral site${game.venue ? ` at ${game.venue}` : ""}` : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
-  if (game.status === "in_progress") return `${side}, being played now${shown}`;
+  if (game.status === "in_progress") {
+    return `${side}, being played now${game.liveDetail ? ` (${game.liveDetail})` : ""}${shown}`;
+  }
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);
   if (game.timeTbd) {
