@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { auditLeague, type AuditGame, type AuditLeague } from "./audit.ts";
+import { auditLeague, knownEnding, type AuditGame, type AuditLeague } from "./audit.ts";
 
 const NOW = Date.parse("2026-12-14T16:30:00Z");
 const HOUR = 60 * 60 * 1000;
@@ -193,4 +193,34 @@ void test("only a finished game says how it ended", () => {
   const found = auditLeague(league(), [game({ finalDetail: "Final/OT" })], table, NOW);
   assert.equal(found.length, 1);
   assert.match(found[0] ?? "", /^1 games not over that say how they ended: /);
+});
+
+void test("the endings the page reads are known; a new form is listed", () => {
+  for (const known of [
+    "Final/OT",
+    "Final/2OT",
+    "Final/SO",
+    "Final/10",
+    "Final/13",
+    "FT-Pens",
+    "AET",
+  ]) {
+    assert.equal(knownEnding(known), true, known);
+  }
+  for (const unknown of ["Final/Forfeit", "Abandoned", "Final - Rain"]) {
+    assert.equal(knownEnding(unknown), false, unknown);
+  }
+  const over = { status: "final", startsAt: (NOW - 20 * HOUR) / 1000, homeScore: 1, awayScore: 0 };
+  assert.deepEqual(
+    auditLeague(league(), [game({ ...over, finalDetail: "Final/SO" })], table, NOW),
+    [],
+  );
+  const found = auditLeague(
+    league(),
+    [game({ ...over, finalDetail: "Final/Forfeit" })],
+    table,
+    NOW,
+  );
+  assert.equal(found.length, 1);
+  assert.match(found[0] ?? "", /^1 finished games with an ending the page does not read: /);
 });

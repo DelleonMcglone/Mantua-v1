@@ -65,6 +65,24 @@ export const AUDIT_GAME_MAX_MS = 8 * HOUR_MS;
 /** How many games of one kind a finding names before it only counts. */
 const NAMED = 3;
 
+/**
+ * The ending forms the page reads in plain words (client
+ * `endingWords` in league-info.ts: "Final/OT", "Final/2OT", "Final/SO",
+ * "Final/10", "AET", anything with "pen"). A finished game whose ending is
+ * none of these still shows plain "Final", so the audit lists it: a new
+ * form on the feed to teach the page. Keep the two in step.
+ */
+export function knownEnding(detail: string): boolean {
+  const d = detail.trim();
+  return (
+    /^final\s*\/\s*\d*\s*ot$/i.test(d) ||
+    /^final\s*\/\s*so$/i.test(d) ||
+    /^final\s*\/\s*\d{2}$/i.test(d) ||
+    /pen/i.test(d) ||
+    /^(aet|final\s*\/\s*aet)$/i.test(d)
+  );
+}
+
 function listed(kind: string, games: readonly AuditGame[]): string[] {
   if (games.length === 0) return [];
   const names = games
@@ -148,6 +166,13 @@ export function auditLeague(
     ...listed(
       "games not over that say how they ended",
       games.filter((g) => g.status !== "final" && g.finalDetail !== undefined),
+    ),
+    ...listed(
+      "finished games with an ending the page does not read",
+      games.filter(
+        (g) =>
+          g.status === "final" && typeof g.finalDetail === "string" && !knownEnding(g.finalDetail),
+      ),
     ),
   );
   const seen = new Set<string>();
