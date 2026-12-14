@@ -602,6 +602,8 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   awayRank?: number | null;
   /** True when the feed marks the game as played at a neutral site. */
   neutralSite?: boolean | null;
+  /** The name of the place the game is played, when the feed gives one. */
+  venueName?: string | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -645,6 +647,7 @@ export async function readScheduleSlate(
       broadcast: events.broadcast,
       awayRank: events.awayRank,
       neutralSite: events.neutralSite,
+      venueName: events.venueName,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))

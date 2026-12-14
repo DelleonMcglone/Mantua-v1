@@ -207,3 +207,21 @@ describe("a coming game at a neutral site", () => {
     assert.equal("neutralSite" in next({ neutralSite: null }), false);
   });
 });
+
+describe("where a neutral-site game is played", () => {
+  it("is named for a neutral-site game only", () => {
+    const next = (over: Partial<FactsGame>) => {
+      const [first] = buildTeamGames(
+        "nhl",
+        BOS,
+        [game({ id: "n", at: NOW + DAY, status: "scheduled", ...over })],
+        NOW,
+      ).upcoming;
+      assert.ok(first);
+      return first;
+    };
+    assert.equal(next({ neutralSite: true, venueName: "PSD Bank Dome" }).venue, "PSD Bank Dome");
+    assert.equal("venue" in next({ neutralSite: true, venueName: null }), false);
+    assert.equal("venue" in next({ neutralSite: false, venueName: "TD Garden" }), false);
+  });
+});

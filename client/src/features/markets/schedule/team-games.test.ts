@@ -85,3 +85,11 @@ test("a coming game at a neutral site says so, before any listing", () => {
   );
   assert.doesNotMatch(upcomingLine(game({ neutralSite: false }), "en-US"), /neutral/);
 });
+
+test("a neutral-site game names where it is played when that is known", () => {
+  assert.match(
+    upcomingLine(game({ neutralSite: true, venue: "PSD Bank Dome", shownOn: "ESPN+" }), "en-US"),
+    /, neutral site at PSD Bank Dome, on ESPN\+$/,
+  );
+  assert.doesNotMatch(upcomingLine(game({ venue: "TD Garden" }), "en-US"), /TD Garden/);
+});

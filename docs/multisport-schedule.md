@@ -168,6 +168,7 @@ A game that is not over names the national networks showing it in the United Sta
 - **Neutral site in results (P54).** A finished game at a neutral site says so too, wherever a result line is drawn (a team's latest results, a facts card's recent form and past meetings): "W 5-2 vs CHI, Dec 18, neutral site".
 - **Neutral site on a game row (P55).** `GET /api/sports/slate` gives `neutralSite: true` on such a game, finished or not, and its row on the games page says "Neutral site" beside the time and the listing. The facts card already said so.
 - **Neutral site in the home chat (P56).** A game returned by `get_league_schedule` carries `neutralSite: true` too, and the prompt has the chat say the game is at a neutral site and not call the listed home side the host.
+- **Where a neutral-site game is played (P57).** A coming neutral-site game in `GET /api/sports/team-games` carries `venue` when the feed names the place, and its line reads "neutral site at PSD Bank Dome". The home chat's schedule read carries the same `venue`. Only for neutral-site games: elsewhere the facts card names the place.
 - **In the home chat (P46).** A game returned by `get_league_schedule` carries the same text as `shownOn`, under the same rule (not once the game is final). The prompt has the chat call it the United States listing and say there is none when it is missing, never guess a channel.
 
 ## Finding a team

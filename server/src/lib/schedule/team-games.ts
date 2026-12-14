@@ -42,6 +42,8 @@ export interface UpcomingGame {
   /** True when the feed marks the game as played at a neutral site, so
    *  `home` is only the side the feed lists as home. */
   neutralSite?: boolean;
+  /** Where a neutral-site game is played, when the feed names the place. */
+  venue?: string;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -118,6 +120,9 @@ export function buildTeamGames(
         ? { opponentRank: rank }
         : {}),
       ...(g.neutralSite === true ? { neutralSite: true } : {}),
+      ...(g.neutralSite === true && g.venueName
+        ? { venue: sanitizeProviderString(g.venueName).slice(0, 64) }
+        : {}),
       ...(g.broadcast && g.status !== "postponed"
         ? { shownOn: sanitizeProviderString(g.broadcast).slice(0, 64) }
         : {}),
