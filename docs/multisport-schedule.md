@@ -201,3 +201,24 @@ It needs no migration. It gets a schedule and no market.
 - **Trading rules.** The spec's "freeze at the scheduled start" conflicts
   with D-103 (trade in play, close on final). D-103 stands; no schedule
   league has a market for the question to apply to.
+
+## Today in other leagues (home page)
+
+Under the NFL board the home page lists the other leagues with a game on
+the reader's day. College basketball is one row and soccer is one row, as
+in the navigation. Each row shows the number of games and one line on
+where the day stands (live now, the next start, or all finished), and
+opens that league's schedule. Counts and times only: no teams, scores,
+prices or forecasts. With nothing to show (no games, a failed read, the
+first load) the section is not drawn.
+
+- Read: `GET /api/sports/today?from=<ms>`, where `from` is the start of
+  the reader's local day. It must fall on a quarter hour and within two
+  days of now, or the route answers 400. One grouped statement over the
+  stored games, cached for a minute; never a feed call.
+- The window is 24 hours from `from`, so on a clock-change day it is an
+  hour off the local day.
+- Postponed and cancelled games are not counted. A game left "in progress"
+  more than 12 hours after its start is not counted as live.
+- Code: `server/src/lib/schedule/today.ts`, `routes/sports-today.ts`,
+  `client/src/features/markets/schedule/TodayOtherLeagues.tsx`.

@@ -396,6 +396,64 @@ export async function readGameWindows(db: DB, now: number): Promise<Map<string, 
   return out;
 }
 
+/** One league's games inside a window, counted by state. */
+export interface DayCountRow {
+  leagueId: string;
+  games: number;
+  live: number;
+  finals: number;
+  /** The earliest start in the window, ms epoch. */
+  firstStartsAt: number;
+  /** The next start still to come, ms epoch, or null. */
+  nextStartsAt: number | null;
+}
+
+/**
+ * Every schedule league's games in `[fromMs, toMs)`, counted in one
+ * statement. Leagues with no game in the window are absent. Games called
+ * off (postponed, cancelled) are not counted.
+ */
+export async function readDayCounts(
+  db: DB,
+  fromMs: number,
+  toMs: number,
+  now: number,
+): Promise<DayCountRow[]> {
+  const slugs = SCHEDULE_LEAGUES.map((l) => l.leagueId);
+  const rows = await db
+    .select({
+      slug: leagues.slug,
+      games: sql<number>`count(*)::int`,
+      // A game left in progress long after its start is a stuck row, not a live game.
+      live: sql<number>`(count(*) filter (where ${events.status} = 'in_progress' and ${events.startsAt} > ${new Date(now - LIVE_MAX_AGE_MS)}))::int`,
+      finals: sql<number>`(count(*) filter (where ${events.status} = 'final'))::int`,
+      first: sql<Date | string>`min(${events.startsAt})`,
+      next: sql<
+        Date | string | null
+      >`min(${events.startsAt}) filter (where ${events.status} = 'scheduled' and ${events.startsAt} > ${new Date(now)})`,
+    })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(
+      and(
+        inArray(leagues.slug, slugs),
+        inArray(events.status, ["scheduled", "in_progress", "final"]),
+        sql`${events.startsAt} >= ${new Date(fromMs)}`,
+        sql`${events.startsAt} < ${new Date(toMs)}`,
+      ),
+    )
+    .groupBy(leagues.slug);
+  const ms = (v: Date | string): number => (v instanceof Date ? v.getTime() : Date.parse(v));
+  return rows.map((r) => ({
+    leagueId: r.slug,
+    games: r.games,
+    live: r.live,
+    finals: r.finals,
+    firstStartsAt: ms(r.first),
+    nextStartsAt: r.next === null ? null : ms(r.next),
+  }));
+}
+
 /** The first and last start among a league's stored games, ms epoch; null
  *  when it has none. Tells a page which dates it can show. */
 export async function readStoredRange(

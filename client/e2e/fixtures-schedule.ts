@@ -355,3 +355,37 @@ export function scheduleGameFactsWithRecord(leagueId: string, eventId: string) {
     },
   };
 }
+
+/** `GET /api/sports/today`: three leagues' counts, one of them live. */
+export function scheduleToday() {
+  const at = (hoursFromNow: number) =>
+    new Date(Date.now() + hoursFromNow * 3_600_000).toISOString();
+  const league = (
+    leagueId: string,
+    displayName: string,
+    games: number,
+    live: number,
+    finals: number,
+    next: string | null,
+  ) => ({
+    leagueId,
+    displayName,
+    sportId: "x",
+    games,
+    live,
+    finals,
+    firstStartsAt: at(-3),
+    nextStartsAt: next,
+  });
+  return {
+    from: at(-12),
+    leagues: [
+      league("nba", "NBA", 6, 1, 2, at(2)),
+      league("ncaam", "NCAA Men's Basketball", 36, 0, 0, at(1)),
+      league("ncaaw", "NCAA Women's Basketball", 82, 0, 0, at(3)),
+      league("epl", "Premier League", 5, 0, 5, null),
+      league("laliga", "La Liga", 4, 0, 4, null),
+      league("seriea", "Serie A", 3, 0, 3, null),
+    ],
+  };
+}
