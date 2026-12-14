@@ -14,6 +14,7 @@
  * Pure: the store reads the rows, this arranges them.
  */
 import { sanitizeProviderString } from "../sports/public-slate.ts";
+import type { TeamStanding } from "./standings.ts";
 
 /** A stored game, as the facts need it. Times are ms epoch. */
 export interface FactsGame {
@@ -51,13 +52,21 @@ export interface GameFacts {
   neutralSite: boolean;
   /** `recent`: most recent first, at most `RECENT_RESULTS` each.
    *  `record`: the side's stored results this season; null when none. */
-  home: { recent: TeamResult[]; record: TeamRecord | null };
-  away: { recent: TeamResult[]; record: TeamRecord | null };
+  home: FactsSide;
+  away: FactsSide;
   /** The two sides' stored meetings, most recent first, from the home
    *  side's point of view. */
   meetings: TeamResult[];
   /** The earliest stored result considered, ISO UTC; null when none. */
   resultsSince: string | null;
+}
+
+/** `standing`: the side's line in the league's stored table, set by the
+ *  store when one applies to this game (lib/schedule/standings.ts). */
+export interface FactsSide {
+  recent: TeamResult[];
+  record: TeamRecord | null;
+  standing?: TeamStanding | null;
 }
 
 export const RECENT_RESULTS = 5;

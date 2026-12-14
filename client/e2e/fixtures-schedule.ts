@@ -354,10 +354,31 @@ export function scheduleGameFactsWithRecord(leagueId: string, eventId: string) {
   const facts = scheduleGameFacts(leagueId, eventId);
   return {
     ...facts,
-    home: { ...facts.home, record: null },
+    home: {
+      ...facts.home,
+      record: null,
+      standing: {
+        place: 12,
+        of: 15,
+        group: "Western Conference",
+        record: "7-18",
+        points: null,
+        season: "2026-27",
+        updatedAt: Date.now() - 3_600_000,
+      },
+    },
     away: {
       ...facts.away,
       record: { wins: 14, losses: 9, draws: 0, since: "2026-10-22T23:30:00.000Z" },
+      standing: {
+        place: 2,
+        of: 15,
+        group: "Eastern Conference",
+        record: "17-8",
+        points: null,
+        season: "2026-27",
+        updatedAt: Date.now() - 3_600_000,
+      },
     },
   };
 }

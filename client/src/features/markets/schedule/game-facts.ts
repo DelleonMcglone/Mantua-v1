@@ -21,13 +21,27 @@ export interface TeamRecord {
   since: string;
 }
 
+/** A side's line in its league's stored table. */
+export interface TeamStanding {
+  /** Null where the stored order is not the league's official one. */
+  place: number | null;
+  of: number;
+  /** Null when the league has a single table. */
+  group: string | null;
+  record: string | null;
+  points: number | null;
+  season: string;
+  /** ms epoch. */
+  updatedAt: number;
+}
+
 export interface GameFacts {
   league: string;
   providerEventId: string;
   venue: string | null;
   neutralSite: boolean;
-  home: { recent: TeamResult[]; record?: TeamRecord | null };
-  away: { recent: TeamResult[]; record?: TeamRecord | null };
+  home: { recent: TeamResult[]; record?: TeamRecord | null; standing?: TeamStanding | null };
+  away: { recent: TeamResult[]; record?: TeamRecord | null; standing?: TeamStanding | null };
   meetings: TeamResult[];
   resultsSince: string | null;
 }
@@ -97,4 +111,44 @@ export function recordLine(record: TeamRecord, locale?: string, timeZone?: strin
     .filter((p): p is string => p !== null)
     .join(", ");
   return `Since ${since}: ${counts}`;
+}
+
+/** "1st", "2nd", "3rd", "11th", "22nd". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${String(n)}${suffix}`;
+}
+
+/**
+ * A side's place in the table: "2nd of 15 in Eastern Conference · 17-8",
+ * "12th of 20 · 20 points", or for a college team, whose stored order is
+ * not the conference's official one, "Big Ten Conference · 11-2".
+ */
+export function standingLine(standing: TeamStanding): string {
+  const where =
+    standing.place === null
+      ? standing.group
+      : `${ordinal(standing.place)} of ${String(standing.of)}${
+          standing.group ? ` in ${standing.group}` : ""
+        }`;
+  // Hockey's record already carries its points; soccer's record is wins,
+  // draws, losses, which reads wrongly beside other sports, so its points
+  // stand alone.
+  const figure = standing.record?.includes("PTS")
+    ? standing.record
+    : standing.points !== null
+      ? `${String(standing.points)} ${standing.points === 1 ? "point" : "points"}`
+      : standing.record;
+  return [where, figure].filter((p): p is string => p !== null && p !== "").join(" · ");
+}
+
+/** "Table places as of Dec 13." */
+export function standingsAsOf(updatedAt: number, locale?: string, timeZone?: string): string {
+  const day = new Date(updatedAt).toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone,
+  });
+  return `Table places as of ${day}.`;
 }

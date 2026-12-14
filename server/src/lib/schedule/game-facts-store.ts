@@ -9,6 +9,8 @@ import type { DB } from "../../db/client.ts";
 import { events, leagueSeasons, leagues, teams } from "../../db/schema/index.ts";
 import { buildGameFacts, type FactsGame, type GameFacts, type RecordGame } from "./game-facts.ts";
 import { SCHEDULE_COVERAGE, type RegistryLeague } from "./registry.ts";
+import { readStandings } from "./standings-store.ts";
+import { standingApplies, teamStanding } from "./standings.ts";
 
 /** Enough finals to fill both sides' recent results and their meetings. */
 const FINALS_LIMIT = 60;
@@ -19,6 +21,7 @@ export async function readGameFacts(
   db: DB,
   league: RegistryLeague,
   providerEventId: string,
+  now: number = Date.now(),
 ): Promise<GameFacts | null> {
   const homeTeams = alias(teams, "home_teams");
   const awayTeams = alias(teams, "away_teams");
@@ -110,8 +113,37 @@ export async function readGameFacts(
             .orderBy(desc(events.startsAt))
             .limit(SEASON_FINALS_LIMIT)
         ).map((r) => ({ ...r, startsAt: r.startsAt.getTime() }));
-  return buildGameFacts(league.leagueId, toGame(row), finals.map(toGame), {
+  const game = toGame(row);
+  const facts = buildGameFacts(league.leagueId, game, finals.map(toGame), {
     finals: seasonFinals,
     startsAt: seasonStart,
   });
+  // Each side's line in the stored table, when the table is this season's
+  // and the game is still to be played or in play.
+  const standings = await readStandings(db, league.leagueId);
+  const applies =
+    standings !== null &&
+    standingApplies(
+      standings,
+      game,
+      season
+        ? {
+            label: season.season,
+            startsAt: seasonStart,
+            endsAt: season.seasonEndsAt?.getTime() ?? null,
+          }
+        : null,
+      now,
+    );
+  if (standings && applies) {
+    facts.home.standing = teamStanding(standings, {
+      name: game.homeTeam,
+      abbreviation: game.homeAbbreviation,
+    });
+    facts.away.standing = teamStanding(standings, {
+      name: game.awayTeam,
+      abbreviation: game.awayAbbreviation,
+    });
+  }
+  return facts;
 }

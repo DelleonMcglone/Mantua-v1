@@ -6,9 +6,12 @@ import {
   recordLine,
   resultLine,
   sinceLine,
+  standingLine,
+  standingsAsOf,
   type GameFacts,
   type TeamRecord,
   type TeamResult,
+  type TeamStanding,
 } from "./game-facts.ts";
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; facts: GameFacts };
@@ -17,10 +20,12 @@ function Results({
   title,
   results,
   record,
+  standing,
 }: {
   title: string;
   results: readonly TeamResult[];
   record?: TeamRecord | null;
+  standing?: TeamStanding | null;
 }) {
   // The stored record this season when there is one; otherwise a count of
   // the results listed.
@@ -28,6 +33,11 @@ function Results({
   return (
     <div className="min-w-0">
       <h3 className="text-[12px] font-semibold text-text">{title}</h3>
+      {standing && (
+        <p data-testid="team-standing" className="mt-0.5 text-[11.5px] text-text">
+          {standingLine(standing)}
+        </p>
+      )}
       {form ? (
         <>
           <p
@@ -95,6 +105,8 @@ export function GameFactsPanel({ league, event }: { league: string; event: Slate
     facts.home.record || facts.away.record
       ? "Counts cover stored games only and may not be the full season."
       : sinceLine(facts);
+  const table = facts.home.standing ?? facts.away.standing;
+  const tableDay = table ? standingsAsOf(table.updatedAt) : null;
   return (
     <div data-testid="game-facts" className="mt-3 border-t border-border-soft pt-3">
       {facts.venue && (
@@ -108,11 +120,13 @@ export function GameFactsPanel({ league, event }: { league: string; event: Slate
           title={`${event.away.name}: recent results`}
           results={facts.away.recent}
           record={facts.away.record ?? null}
+          standing={facts.away.standing ?? null}
         />
         <Results
           title={`${event.home.name}: recent results`}
           results={facts.home.recent}
           record={facts.home.record ?? null}
+          standing={facts.home.standing ?? null}
         />
       </div>
       {facts.meetings.length > 0 && (
@@ -120,7 +134,11 @@ export function GameFactsPanel({ league, event }: { league: string; event: Slate
           <Results title={`Recent meetings, for ${event.home.name}`} results={facts.meetings} />
         </div>
       )}
-      {since && <p className="mt-3 text-[11px] text-text-mute">{since}</p>}
+      {(since ?? tableDay) && (
+        <p className="mt-3 text-[11px] text-text-mute">
+          {[since, tableDay].filter((p) => p !== null).join(" ")}
+        </p>
+      )}
     </div>
   );
 }
