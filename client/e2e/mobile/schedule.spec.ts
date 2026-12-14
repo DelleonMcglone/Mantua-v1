@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { launchApp } from "../harness.ts";
 import { mockMobileApi } from "./fixtures-mobile.ts";
+import { scheduleSlate } from "../fixtures-schedule.ts";
 import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
 
 /**
@@ -144,4 +145,46 @@ test("a finished game's ending fits on a phone", async ({ page }) => {
   const box = await label.boundingBox();
   const width = page.viewportSize()?.width ?? 0;
   expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+});
+
+test("the busiest game row header stays on one line inside a phone", async ({ page }) => {
+  await mockMobileApi(page);
+  // The longest live status in plain words, three networks and the
+  // neutral-site mark on one game.
+  await page.route("**/api/sports/slate**", (route) => {
+    const league = new URL(route.request().url()).searchParams.get("league") ?? "";
+    const slate = scheduleSlate(league) as {
+      leagues: Record<string, { events: Record<string, unknown>[] }>;
+    };
+    const first = slate.leagues[league].events.at(0);
+    if (first) {
+      first["liveDetail"] = "Bot 9th";
+      first["broadcast"] = "ESPN, ABC, NBA TV";
+      first["neutralSite"] = true;
+    }
+    return route.fulfill({ json: slate });
+  });
+  await launchApp(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "NFL", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Switch sport" })
+    .locator("[data-sport-chip='nba']")
+    .click();
+  const first = page.getByTestId("schedule-game").first();
+  const status = first.getByTestId("game-live-detail");
+  await expect(status).toHaveText("Bottom of the 9th");
+  const width = page.viewportSize()?.width ?? 0;
+  const statusBox = await status.boundingBox();
+  const markBox = await first.getByTestId("game-neutral").boundingBox();
+  const showBox = await first.getByTestId("game-broadcast").boundingBox();
+  for (const box of [statusBox, markBox, showBox]) {
+    expect(box).not.toBeNull();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width).toBe(true);
+  }
+  // One line: the status does not wrap, and every part shares its row.
+  expect(Math.abs((statusBox?.y ?? 0) - (markBox?.y ?? 99))).toBeLessThanOrEqual(2);
+  expect(Math.abs((statusBox?.y ?? 0) - (showBox?.y ?? 99))).toBeLessThanOrEqual(2);
+  expect(statusBox?.height ?? 99).toBeLessThanOrEqual((markBox?.height ?? 0) + 1);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
