@@ -62,6 +62,8 @@ export interface ChatScheduleGame {
   /** True when the game is at a neutral site, so "home" is only the side
    *  the feed lists as home. */
   neutralSite?: boolean;
+  /** Where a neutral-site game is played, when the feed names the place. */
+  venue?: string;
 }
 
 export interface ChatSchedule {
@@ -234,6 +236,9 @@ export function chatGames(
       awayScore: scored(r.status) ? r.awayScore : null,
       ...(r.eventNote ? { event: sanitizeProviderString(r.eventNote).slice(0, 96) } : {}),
       ...(r.neutralSite === true ? { neutralSite: true } : {}),
+      ...(r.neutralSite === true && r.venueName
+        ? { venue: sanitizeProviderString(r.venueName).slice(0, 64) }
+        : {}),
       ...(r.broadcast && r.status !== "final"
         ? { shownOn: sanitizeProviderString(r.broadcast).slice(0, 64) }
         : {}),

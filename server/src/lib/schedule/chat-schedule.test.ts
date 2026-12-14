@@ -448,3 +448,19 @@ void test("a game at a neutral site says so, and one at a side's own ground does
   assert.equal(games[1]?.neutralSite, true);
   for (const g of games.slice(2)) assert.equal("neutralSite" in g, false);
 });
+
+void test("a neutral-site game names where it is played, and no other game does", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const games = chatGames(
+    [
+      row({ providerEventId: "n", neutralSite: true, venueName: "PSD Bank Dome" }),
+      row({ providerEventId: "x", neutralSite: true, venueName: null }),
+      row({ providerEventId: "h", neutralSite: false, venueName: "TD Garden" }),
+    ],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(games[0]?.venue, "PSD Bank Dome");
+  for (const g of games.slice(1)) assert.equal("venue" in g, false);
+});

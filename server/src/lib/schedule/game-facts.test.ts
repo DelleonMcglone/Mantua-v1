@@ -244,3 +244,16 @@ void test("a result at a neutral site is marked, and one at a side's own ground 
     assert.equal("neutralSite" in r, false);
   }
 });
+
+void test("a neutral-site result names where it was played, and no other result does", () => {
+  const played = { homeScore: 5, awayScore: 2 };
+  assert.equal(
+    resultFor(game({ ...played, neutralSite: true, venueName: "PSD Bank Dome" }), "nba:BOS")?.venue,
+    "PSD Bank Dome",
+  );
+  for (const over of [{ neutralSite: true, venueName: null }, { neutralSite: false }]) {
+    const r = resultFor(game({ ...played, ...over }), "nba:BOS");
+    assert.ok(r);
+    assert.equal("venue" in r, false);
+  }
+});

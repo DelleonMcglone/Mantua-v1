@@ -25,6 +25,8 @@ export interface UpcomingGame {
   shownOn?: string;
   /** True when the game is played at a neutral site. */
   neutralSite?: boolean;
+  /** Where a neutral-site game is played, when known. */
+  venue?: string;
 }
 
 /** A result with the game it is from. The id is absent from an answer
@@ -60,7 +62,7 @@ export function teamGamesPath(leagueId: string, team: string, abbreviation: stri
 export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const ranked = game.opponentRank === undefined ? "" : `No. ${String(game.opponentRank)} `;
   const side = `${game.home ? "vs" : "at"} ${ranked}${game.opponent}`;
-  const shown = `${game.neutralSite ? ", neutral site" : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
+  const shown = `${game.neutralSite ? `, neutral site${game.venue ? ` at ${game.venue}` : ""}` : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
   if (game.status === "in_progress") return `${side}, being played now${shown}`;
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);
