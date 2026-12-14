@@ -19,23 +19,29 @@ export function useStandings(leagueId: string): StandingsState {
     loadedFor: null,
   });
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await api.get<{ standings: Standings | null }>(
-          `/api/sports/standings?league=${encodeURIComponent(leagueId)}`,
-        );
-        if (!cancelled) {
-          setState({ standings: res.standings, loading: false, error: false, loadedFor: leagueId });
-        }
-      } catch {
-        if (!cancelled) {
-          setState({ standings: null, loading: false, error: true, loadedFor: leagueId });
-        }
-      }
-    })();
+    const live = { on: true };
+    api
+      .get<{
+        standings: Standings | null;
+      }>(`/api/sports/standings?league=${encodeURIComponent(leagueId)}`)
+      .then(
+        (res) => {
+          if (live.on) {
+            setState({
+              standings: res.standings,
+              loading: false,
+              error: false,
+              loadedFor: leagueId,
+            });
+          }
+        },
+        () => {
+          if (live.on)
+            setState({ standings: null, loading: false, error: true, loadedFor: leagueId });
+        },
+      );
     return () => {
-      cancelled = true;
+      live.on = false;
     };
   }, [leagueId]);
   return state.loadedFor === leagueId ? state : { standings: null, loading: true, error: false };

@@ -13,6 +13,7 @@ import { buildPeriods, defaultPeriod, pastPeriods, periodDates, type Period } fr
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { FILTER_MIN_GAMES, matchesTeam } from "./team-filter.ts";
 import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
+import { StandingsPanel } from "./StandingsPanel.tsx";
 import { useLeagueInfo, useScheduleSlate } from "./use-schedule.ts";
 
 export interface ScheduleMark {
@@ -246,6 +247,8 @@ export function SchedulePage({
   const period =
     periods.find((p) => p.key === chosen) ?? (info ? defaultPeriod(periods, info, now) : null);
   const schedule = info !== null && showsSchedule(info.seasonStatus) && period !== null;
+  const [view, setView] = useState<"games" | "standings">("games");
+  const games = view === "games";
   // Between seasons: the season just played, where its games are stored.
   const past = useMemo(
     () => (info && !error && !showsSchedule(info.seasonStatus) ? pastPeriods(info, now) : []),
@@ -279,7 +282,7 @@ export function SchedulePage({
             )}
           </div>
         </div>
-        {!schedule && info && pastPeriod && (
+        {games && !schedule && info && pastPeriod && (
           <PeriodSelector
             periods={past}
             active={pastPeriod}
@@ -289,7 +292,7 @@ export function SchedulePage({
             }}
           />
         )}
-        {schedule && (
+        {games && schedule && (
           <PeriodSelector
             periods={periods}
             active={period}
@@ -302,13 +305,44 @@ export function SchedulePage({
       </div>
       {footer}
       {selector && <div className="mt-4">{selector}</div>}
+      {info && !error && (
+        <div className="mt-4">
+          <div
+            role="group"
+            aria-label="Games or standings"
+            className="inline-flex rounded-full bg-chip p-1"
+          >
+            {(["games", "standings"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                data-view={v}
+                aria-pressed={view === v}
+                onClick={() => {
+                  setView(v);
+                }}
+                className={`min-h-11 rounded-full px-5 text-[13px] font-medium transition-colors cursor-pointer md:min-h-9 ${
+                  view === v ? "bg-accent text-white" : "text-text-dim hover:text-text"
+                }`}
+              >
+                {v === "games" ? "Games" : "Standings"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {!games && info && (
+        <StandingsPanel leagueId={info.leagueId} sportId={info.sportId} label={mark.label} />
+      )}
       {loading && (
         <p role="status" className="mt-6 text-[13px] text-text-dim">
           Loading schedule…
         </p>
       )}
-      {!loading && schedule && <Games info={info} mark={mark} periods={periods} period={period} />}
-      {!loading && !schedule && (
+      {games && !loading && schedule && (
+        <Games info={info} mark={mark} periods={periods} period={period} />
+      )}
+      {games && !loading && !schedule && (
         <QuietState
           mark={mark}
           info={error ? null : info}
@@ -330,7 +364,7 @@ export function SchedulePage({
           }
         />
       )}
-      {!loading && !schedule && info && pastPeriod && (
+      {games && !loading && !schedule && info && pastPeriod && (
         <section data-testid="past-results" aria-label={pastTitle}>
           <h2 className="mt-6 text-[13px] font-medium text-text-dim">{pastTitle}</h2>
           <Games info={info} mark={mark} periods={past} period={pastPeriod} />

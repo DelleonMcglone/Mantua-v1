@@ -285,3 +285,25 @@ reads the flag and turns the list into the game days between the feed's
 `calendarStartDate` and `calendarEndDate`. Before 2026-12-14 those off
 days were read as the game days, so MLB's page would have offered about
 two dozen wrong dates in season.
+
+## Standings (P12)
+
+The owner chose this on 2026-12-14: store each schedule league's standings, show them on the league page, and let the home chat quote them. Facts only.
+
+**Where they come from.** ESPN's standings feed, `/apis/v2/sports/<providerKey>/standings`, one call per league. The daily sync (10:15 UTC) makes these 15 calls after the schedule pass; a full pass took about one second in testing. A league that fails, or whose feed has no table, keeps the table already stored and never stops the others, and the standings pass never changes the daily sync's own status. The pass can also be run on its own: `GET /api/cron/schedule-sync?mode=standings[&league=<id>]`, or the `schedule-sync` workflow with mode `standings`.
+
+**What is stored.** Table `league_standings` (migration 0065, additive): one row per league with the season the feed names, the time the feed answered, and the tables as JSON. Per team: place, name, abbreviation, record, played, wins, losses, draws, overtime losses, points (hockey and soccer only), win percentage, games behind, point or goal difference and streak. The feed's playoff and clinch percentages are not stored. All 15 leagues together are about 67 KB.
+
+**Reading rules** (`server/src/lib/schedule/standings.ts`):
+
+- The tables are the feed's nodes that carry entries: two conferences for the NBA, WNBA, NHL, MLS and MLB (its two leagues), one table for the European leagues, Liga MX and the Champions League, 12 conferences for college football and 32 for college basketball.
+- College feeds repeat stat names for home, road and conference splits, so each stat is read at its first occurrence, which is the overall one.
+- College football's feed gives wins but no losses; they are read from the record ("11-2"). Soccer's record is wins, draws, losses, so it is never read that way.
+- Order is the feed's own place when every team in a table has a different one. College feeds give every team the same seed, so those tables are ordered by share of games won, then wins, then point difference. That is a plain ordering of the stored record, not the conference's official tiebreak.
+- Between seasons the table is last season's final one (WNBA and MLB now); the season label says which.
+
+**On the page.** A schedule league's page has a Games or Standings switch. Standings shows the season, the day the table was read, and each table with the sport's own columns: wins, losses, win percentage, games behind and streak; games played, wins, losses, overtime losses and points for hockey; played, wins, draws, losses, goal difference and points for soccer. A league with more than three tables shows one at a time, picked from a list. On a phone the streak and goal difference columns are left out. Served by `GET /api/sports/standings?league=<id>` from the database only (5 minute cache); the NFL is not served there.
+
+**In the chat.** The home chat has `get_league_standings` (league, optional group, optional team; at most 40 teams a call; a league with many tables returns only their names until narrowed). The prompt tells it to quote the figures, say which season and when the table was updated, and never turn a place in the table into a chance of winning. The logged-in Sports Agent does not have this read.
+
+**Not done.** Division tables (the feed's default is by conference), official tiebreak order for college conferences, and Europa League.

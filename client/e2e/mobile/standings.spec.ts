@@ -1,0 +1,38 @@
+import { expect, test } from "@playwright/test";
+import { launchApp } from "../harness.ts";
+import { mockMobileApi } from "./fixtures-mobile.ts";
+import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
+
+/** Standings on a phone: the switch is a touch target and the table fits. */
+test("a standings table fits a phone, and the switch and the conference list are touch targets", async ({
+  page,
+}) => {
+  await mockMobileApi(page);
+  await launchApp(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "NFL", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Switch sport" })
+    .locator("[data-sport-chip='ncaab']")
+    .click();
+  const view = page.getByRole("group", { name: "Games or standings" });
+  for (const button of await view.getByRole("button").all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+  await view.getByRole("button", { name: "Standings" }).click();
+  await expect(page.getByTestId("standings-row").first()).toBeVisible();
+  expect(
+    (await page.getByTestId("standings-group-select").boundingBox())?.height,
+  ).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  // The streak column is left out on a narrow screen; the rest stay.
+  await expect(page.getByRole("columnheader", { name: "Strk" })).toBeHidden();
+  await expect(page.getByRole("columnheader", { name: "Pct" })).toBeVisible();
+  await page.screenshot({
+    path: `test-results/phone-standings-${String(page.viewportSize()?.width)}.png`,
+  });
+});

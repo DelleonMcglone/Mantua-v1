@@ -28,7 +28,7 @@ function Table({ group, columns }: { group: StandingsGroup; columns: readonly Co
                   key={c.key}
                   scope="col"
                   title={c.title}
-                  className={`w-11 px-1 py-2 text-right font-medium ${c.wide ? "hidden sm:table-cell" : ""}`}
+                  className={`w-11 px-1 py-2 text-right font-medium last:pr-3 ${c.wide ? "hidden sm:table-cell" : ""}`}
                 >
                   <abbr title={c.title} className="no-underline">
                     {c.label}
@@ -53,7 +53,7 @@ function Table({ group, columns }: { group: StandingsGroup; columns: readonly Co
                 {columns.map((c) => (
                   <td
                     key={c.key}
-                    className={`px-1 py-2 text-right font-mono text-[12px] ${
+                    className={`px-1 py-2 text-right font-mono text-[12px] last:pr-3 ${
                       c.strong ? "font-semibold text-text" : "text-text-dim"
                     } ${c.wide ? "hidden sm:table-cell" : ""}`}
                   >
@@ -109,7 +109,7 @@ export function StandingsPanel({
   }
   const many = standings.groups.length > GROUPS_SHOWN_AT_ONCE;
   const active = standings.groups.find((g) => g.name === picked) ?? standings.groups[0];
-  const shown = many ? (active ? [active] : []) : standings.groups;
+  const shown = many ? [active] : standings.groups;
   const columns = filledColumns(columnsFor(sportId), standings.groups);
   return (
     <div data-testid="standings" className="mt-5">
@@ -122,7 +122,7 @@ export function StandingsPanel({
           <span className="sr-only">Conference</span>
           <select
             data-testid="standings-group-select"
-            value={active?.name ?? ""}
+            value={active.name}
             onChange={(e) => {
               setPicked(e.target.value);
             }}
