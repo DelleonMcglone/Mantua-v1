@@ -225,3 +225,31 @@ describe("where a neutral-site game is played", () => {
     assert.equal("venue" in next({ neutralSite: false, venueName: "TD Garden" }), false);
   });
 });
+
+describe("a coming game whose start moved", () => {
+  it("says its time changed, by the games page's rule", () => {
+    const at = NOW + DAY;
+    const change = (id: string, old: number) => ({
+      providerEventId: id,
+      kind: "rescheduled",
+      oldStartsAt: new Date(old),
+      newStartsAt: new Date(at),
+      detectedAt: new Date(NOW - DAY),
+    });
+    const { upcoming } = buildTeamGames(
+      "nhl",
+      BOS,
+      [
+        game({ id: "moved", at, status: "scheduled" }),
+        game({ id: "same", at: at + DAY, status: "scheduled" }),
+        game({ id: "back", at: at + 2 * DAY, status: "scheduled" }),
+      ],
+      NOW,
+      undefined,
+      // "back" moved and then moved back: no note, as on the games page.
+      [change("moved", at - 2 * DAY), change("back", at + 2 * DAY)],
+    );
+    assert.equal(upcoming[0]?.timeChanged, true);
+    for (const g of upcoming.slice(1)) assert.equal("timeChanged" in g, false);
+  });
+});

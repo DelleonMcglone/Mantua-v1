@@ -93,3 +93,16 @@ test("a neutral-site game names where it is played when that is known", () => {
   );
   assert.doesNotMatch(upcomingLine(game({ venue: "TD Garden" }), "en-US"), /TD Garden/);
 });
+
+test("a game whose start moved says so after its time, before the place and the listing", () => {
+  assert.match(
+    upcomingLine(game({ timeChanged: true, neutralSite: true, shownOn: "ESPN+" }), "en-US"),
+    /, time changed, neutral site, on ESPN\+$/,
+  );
+  assert.match(
+    upcomingLine(game({ timeChanged: true }), "en-US"),
+    /\d, time changed$|[AP]M, time changed$/,
+  );
+  assert.doesNotMatch(upcomingLine(game({}), "en-US"), /changed/);
+  assert.doesNotMatch(upcomingLine(game({ timeChanged: true, status: "postponed" })), /changed/);
+});

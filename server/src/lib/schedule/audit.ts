@@ -12,6 +12,15 @@ export interface AuditLeague {
   seasonStatus: string;
   nextGameAt: string | null;
   lastUpdated: string | null;
+  /** When the season's last game is due; the status is worked out from it. */
+  seasonEndDate?: string | null;
+  /** The opening the page shows for a league between seasons. */
+  nextSeasonStartDate?: string | null;
+}
+
+/** A date the answer may carry, as a time; NaN when absent or unreadable. */
+function when(date: string | null | undefined): number {
+  return typeof date === "string" ? Date.parse(date) : Number.NaN;
 }
 
 /** A game as `/api/sports/slate` gives it; only what the audit reads. */
@@ -79,6 +88,16 @@ export function auditLeague(
       out.push(`in season but its next game (${league.nextGameAt ?? ""}) is in the past`);
     }
   }
+  // The season's own dates against its status (P63).
+  const playing = league.seasonStatus === "ACTIVE" || league.seasonStatus === "POSTSEASON";
+  if (playing && when(league.seasonEndDate) < nowMs - AUDIT_NEXT_GAME_GRACE_MS) {
+    out.push(`in season but its season end (${league.seasonEndDate ?? ""}) has passed`);
+  }
+  if (!playing && when(league.nextSeasonStartDate) < nowMs - AUDIT_NEXT_GAME_GRACE_MS) {
+    out.push(
+      `between seasons but the opening it shows (${league.nextSeasonStartDate ?? ""}) has passed`,
+    );
+  }
   const updated = league.lastUpdated === null ? Number.NaN : Date.parse(league.lastUpdated);
   if (Number.isNaN(updated)) out.push("never updated");
   else if (updated < nowMs - AUDIT_UPDATE_MAX_AGE_MS) {
@@ -137,6 +156,21 @@ export function auditLeague(
   out.push(...listed("games listed twice", twice));
 
   if (standings) {
+    // A table's rows (P62): every row names a team once and has a place.
+    for (const group of standings.groups) {
+      const rows = group.rows as readonly { team?: unknown; rank?: unknown }[];
+      const names = rows.map((r) => (typeof r.team === "string" ? r.team.trim() : ""));
+      const unnamed = names.filter((n) => n === "").length;
+      const twice = [...new Set(names.filter((n, i) => n !== "" && names.indexOf(n) !== i))];
+      const unplaced = rows.filter(
+        (r) => !(typeof r.rank === "number" && Number.isInteger(r.rank) && r.rank >= 1),
+      ).length;
+      if (unnamed > 0) out.push(`${group.name}: ${String(unnamed)} rows without a team name`);
+      if (twice.length > 0) {
+        out.push(`${group.name}: teams listed twice: ${twice.slice(0, NAMED).join("; ")}`);
+      }
+      if (unplaced > 0) out.push(`${group.name}: ${String(unplaced)} rows without a place`);
+    }
     const empty = standings.groups.filter((g) => g.rows.length === 0).map((g) => g.name);
     if (standings.groups.length === 0) out.push("standings stored with no table");
     if (empty.length > 0) out.push(`empty standings tables: ${empty.slice(0, NAMED).join("; ")}`);

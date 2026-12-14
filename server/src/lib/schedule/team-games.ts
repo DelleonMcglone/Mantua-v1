@@ -10,6 +10,8 @@
  */
 import { sanitizeProviderString } from "../sports/public-slate.ts";
 import { resultFor, type FactsGame, type TeamResult } from "./game-facts.ts";
+import { scheduleChangeNote } from "./slate-read.ts";
+import type { RecentChange } from "./store.ts";
 
 export const TEAM_RESULTS = 5;
 export const TEAM_UPCOMING = 5;
@@ -44,6 +46,9 @@ export interface UpcomingGame {
   neutralSite?: boolean;
   /** Where a neutral-site game is played, when the feed names the place. */
   venue?: string;
+  /** True when the game's start moved in the last 30 days, by the same
+   *  rule as the games page's "Time changed" note. */
+  timeChanged?: boolean;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -93,7 +98,14 @@ export function buildTeamGames(
   games: readonly FactsGame[],
   now: number,
   staleAfterMs: number = 12 * 60 * 60_000,
+  changes: readonly RecentChange[] = [],
 ): TeamGames {
+  const moved = (g: FactsGame): boolean =>
+    scheduleChangeNote(
+      g.status,
+      g.startsAt,
+      changes.filter((c) => c.providerEventId === g.providerEventId),
+    )?.previousStartsAt !== undefined;
   const mine = games.filter((g) => g.homeTeamKey === team.key || g.awayTeamKey === team.key);
   const results: TeamGameResult[] = [];
   for (const g of [...mine].sort((a, b) => b.startsAt - a.startsAt)) {
@@ -119,6 +131,7 @@ export function buildTeamGames(
       ...(typeof rank === "number" && Number.isInteger(rank) && rank >= 1 && rank <= 25
         ? { opponentRank: rank }
         : {}),
+      ...(moved(g) ? { timeChanged: true } : {}),
       ...(g.neutralSite === true ? { neutralSite: true } : {}),
       ...(g.neutralSite === true && g.venueName
         ? { venue: sanitizeProviderString(g.venueName).slice(0, 64) }

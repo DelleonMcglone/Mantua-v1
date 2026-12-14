@@ -27,6 +27,8 @@ export interface UpcomingGame {
   neutralSite?: boolean;
   /** Where a neutral-site game is played, when known. */
   venue?: string;
+  /** True when the game's start moved recently. */
+  timeChanged?: boolean;
 }
 
 /** A result with the game it is from. The id is absent from an answer
@@ -58,11 +60,13 @@ export function teamGamesPath(leagueId: string, team: string, abbreviation: stri
  * A game with a known national listing ends with it: "..., on ESPN".
  * A game at a neutral site says so before the listing, since "vs" or "at"
  * is then only how the feed lists the two sides: "..., neutral site".
+ * A game whose start moved recently says ", time changed" after its time;
+ * the game's own card gives the start it had before.
  */
 export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const ranked = game.opponentRank === undefined ? "" : `No. ${String(game.opponentRank)} `;
   const side = `${game.home ? "vs" : "at"} ${ranked}${game.opponent}`;
-  const shown = `${game.neutralSite ? `, neutral site${game.venue ? ` at ${game.venue}` : ""}` : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
+  const shown = `${game.timeChanged ? ", time changed" : ""}${game.neutralSite ? `, neutral site${game.venue ? ` at ${game.venue}` : ""}` : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
   if (game.status === "in_progress") return `${side}, being played now${shown}`;
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);

@@ -172,6 +172,7 @@ A game that is not over names the national networks showing it in the United Sta
 - **Where a neutral-site result was played (P58).** A result line does the same: "W 5-2 vs CHI, Dec 18, neutral site at PSD Bank Dome", in a team's latest results and on a facts card.
 - **A changed start in the home chat (P59).** The games page marks a game whose start moved ("Time changed. Was Sat ...") or that is back on after a postponement. `get_league_schedule` now reads the same change log over the same 30 days and gives such a game `previousStartEastern` or `backOn: true`, by the page's own rule (`scheduleChangeNote`), so the chat and the page agree.
 - **Longest lines on a phone (P60, tests only).** The team games fixture now carries the longest line of each kind (a ranked opponent, a neutral site with its place, a three-network listing; a neutral-site result with its place), and the phone suite checks both stay inside the screen at 360 and 430 px.
+- **A changed start in a team's next games (P64).** `GET /api/sports/team-games` gives `timeChanged: true` on a coming game whose start moved in the last 30 days, from the same change log and rule as the games page's note, and the line says ", time changed" after the time. The game's own card gives the start it had before.
 - **In the home chat (P46).** A game returned by `get_league_schedule` carries the same text as `shownOn`, under the same rule (not once the game is final). The prompt has the chat call it the United States listing and say there is none when it is missing, never guess a channel.
 
 ## Finding a team
@@ -446,4 +447,4 @@ It prints one line a league and exits 1 when it finds any of these (`server/src/
 
 A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.
 
-Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played.
+Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played. Since P62 it checks each standings table's rows as well: every row names a team, no team is in one table twice, and every row has a place. Since P63 it checks a season's dates against its status: a league in season whose season end has passed, and a league between seasons still showing an opening date that has passed. A league between seasons with no opening announced is not a finding.
