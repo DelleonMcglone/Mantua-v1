@@ -109,7 +109,6 @@ Every message the dispatcher handles (`server/src/lib/push/dispatch.ts`) is stor
   /api/notifications/preferences` read and save it, and the inbox store
   skips a category that is off. A failure is always stored. Browser push
   keeps its own switches per browser.
-- **Not built.** Email.
 
 ## The daily summary (2026-12-14)
 
@@ -136,4 +135,15 @@ disable the workflow.
 - **Alerts without push keys.** The game-event and position-alert passes
   used to stop when VAPID keys were not set. They now run regardless, so
   the inbox gets them on any deployment.
+
+## Email (2026-12-14)
+
+Off for every user until they turn it on in the profile ("Email me the
+daily summary and failed actions"). Only those two kinds are emailed; the
+rest stay in the app. The switch is the `email` key in
+`notification_preferences.topics`, and it cannot be turned on for an
+account with no address (`users.email`). Mail goes through Resend with
+the existing `RESEND_API_KEY` and sender (lib/notifications/email.ts); with
+no key nothing is sent. The Resend idempotency key is the notification's
+tag plus the address.
 

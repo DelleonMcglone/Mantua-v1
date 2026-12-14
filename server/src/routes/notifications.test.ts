@@ -32,7 +32,8 @@ const row = (id: string, read: boolean): InboxView => ({
   detail: null,
 });
 
-async function serve(authed: boolean) {
+async function serve(authed: boolean, hasEmail = true) {
+  let emailOn = false;
   const rows = [row(ID_A, false), row(ID_B, false)];
   const asked: string[] = [];
   let prefs = {
@@ -59,6 +60,12 @@ async function serve(authed: boolean) {
         return Promise.resolve(rows.slice(0, limit));
       },
       unread: () => Promise.resolve(rows.filter((r) => !r.read).length),
+      readEmail: () =>
+        Promise.resolve({ on: emailOn, address: hasEmail ? "d•••@mantua.ai" : null }),
+      writeEmail: (_userId, on) => {
+        emailOn = on;
+        return Promise.resolve();
+      },
       readPrefs: () => Promise.resolve(prefs),
       writePrefs: (_userId, next) => {
         prefs = next;
@@ -149,6 +156,20 @@ void describe("notification inbox routes", () => {
     assert.equal((await putPrefs({ topics: { email: true } })).status, 400);
     assert.equal((await putPrefs({ topics: {} })).status, 400);
     assert.equal((await putPrefs({ topics: { ...all, agent: "no" } })).status, 400);
+  });
+  void it("leave email off until the user turns it on, and refuse it with no address", async () => {
+    const { base, putPrefs } = await serve(true);
+    type Body = { email: { on: boolean; address: string | null }; topics: Record<string, boolean> };
+    const before = (await (await fetch(`${base}/api/notifications/preferences`)).json()) as Body;
+    assert.deepEqual(before.email, { on: false, address: "d•••@mantua.ai" });
+    const on = (await (await putPrefs({ email: true })).json()) as Body;
+    assert.equal(on.email.on, true);
+    assert.equal(on.topics["trades"], true);
+    assert.equal((await putPrefs({ email: "yes" })).status, 400);
+    const none = await serve(true, false);
+    const refused = await none.putPrefs({ email: true });
+    assert.equal(refused.status, 409);
+    assert.equal((await none.putPrefs({ email: false })).status, 200);
   });
   void it("keep the switches behind sign-in", async () => {
     const { base, putPrefs } = await serve(false);
