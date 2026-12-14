@@ -368,3 +368,21 @@ test("a finished game says when it went past regular time", async ({ page }) => 
   await expect(games.nth(1)).toContainText("Final");
   await expect(games.nth(1)).not.toContainText("Final,");
 });
+
+test("a finished game marks its winner and dims the losing side; a live game marks neither", async ({
+  page,
+}) => {
+  await openLeague(page, "NHL");
+  const today = page.getByTestId("schedule-game");
+  await expect(today.first()).toContainText("Live");
+  await expect(page.locator("[data-outcome]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Previous day" }).click();
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(2);
+  // 3-2 to the home side (listed second), 1-4 to the away side (listed first).
+  await expect(games.nth(0).locator("[data-outcome='won']")).toHaveCount(1);
+  await expect(games.nth(0).locator("[data-outcome='lost']")).toHaveCount(1);
+  await expect(games.nth(0).locator("[data-outcome='won']")).toContainText("3");
+  await expect(games.nth(1).locator("[data-outcome='won']")).toContainText("4");
+  await expect(games.nth(1).locator("[data-outcome='lost']")).toContainText("1");
+});

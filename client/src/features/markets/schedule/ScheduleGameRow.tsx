@@ -110,27 +110,46 @@ export function ScheduleGameRow({
           {event.note}
         </p>
       )}
-      {rows.map(({ team, score, key }) => (
-        <div key={key} className="flex items-center gap-2.5 py-1">
-          <TeamMark team={team} />
-          <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
-            {team.rank !== undefined && (
-              <span
-                data-testid="team-rank"
-                title={`Ranked ${String(team.rank)} in the country for this game`}
-                className="mr-1.5 font-mono text-[12px] font-normal text-text-mute"
-              >
-                <span className="sr-only">Ranked </span>
-                {team.rank}
-              </span>
+      {rows.map(({ team, score, key }) => {
+        // A finished game with a winner: the losing side is dimmed. A tie
+        // (a draw, or a cup tie settled on penalties) marks neither.
+        const other = rows.find((r) => r.key !== key)?.score;
+        const outcome =
+          event.status === "final" &&
+          typeof score === "number" &&
+          typeof other === "number" &&
+          score !== other
+            ? score > other
+              ? "won"
+              : "lost"
+            : undefined;
+        return (
+          <div
+            key={key}
+            data-outcome={outcome}
+            className={`flex items-center gap-2.5 py-1 ${outcome === "lost" ? "text-text-mute" : ""}`}
+          >
+            <TeamMark team={team} />
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+              {team.rank !== undefined && (
+                <span
+                  data-testid="team-rank"
+                  title={`Ranked ${String(team.rank)} in the country for this game`}
+                  className="mr-1.5 font-mono text-[12px] font-normal text-text-mute"
+                >
+                  <span className="sr-only">Ranked </span>
+                  {team.rank}
+                </span>
+              )}
+              {team.name}
+              {outcome === "won" && <span className="sr-only">, won</span>}
+            </span>
+            {showScore && typeof score === "number" && (
+              <span className="w-8 text-right font-mono text-[14px]">{score}</span>
             )}
-            {team.name}
-          </span>
-          {showScore && typeof score === "number" && (
-            <span className="w-8 text-right font-mono text-[14px]">{score}</span>
-          )}
-        </div>
-      ))}
+          </div>
+        );
+      })}
       <button
         type="button"
         data-testid="game-details"
