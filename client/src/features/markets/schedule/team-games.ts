@@ -23,6 +23,8 @@ export interface UpcomingGame {
   opponentRank?: number;
   /** The national networks showing the game in the United States. */
   shownOn?: string;
+  /** True when the game is played at a neutral site. */
+  neutralSite?: boolean;
 }
 
 /** A result with the game it is from. The id is absent from an answer
@@ -52,11 +54,13 @@ export function teamGamesPath(leagueId: string, team: string, abbreviation: stri
  * and no time yet. A time shown is the reader's own. A ranked college
  * opponent is named with its ranking: "vs No. 6 Duke Blue Devils, ...".
  * A game with a known national listing ends with it: "..., on ESPN".
+ * A game at a neutral site says so before the listing, since "vs" or "at"
+ * is then only how the feed lists the two sides: "..., neutral site".
  */
 export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const ranked = game.opponentRank === undefined ? "" : `No. ${String(game.opponentRank)} `;
   const side = `${game.home ? "vs" : "at"} ${ranked}${game.opponent}`;
-  const shown = game.shownOn ? `, on ${game.shownOn}` : "";
+  const shown = `${game.neutralSite ? ", neutral site" : ""}${game.shownOn ? `, on ${game.shownOn}` : ""}`;
   if (game.status === "in_progress") return `${side}, being played now${shown}`;
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);

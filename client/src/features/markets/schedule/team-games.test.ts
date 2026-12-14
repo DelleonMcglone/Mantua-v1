@@ -72,3 +72,16 @@ test("a coming game with a national listing ends with it, and one without does n
   );
   assert.doesNotMatch(upcomingLine(game(), "en-US"), /, on /);
 });
+
+test("a coming game at a neutral site says so, before any listing", () => {
+  assert.match(upcomingLine(game({ neutralSite: true }), "en-US"), /, neutral site$/);
+  assert.match(
+    upcomingLine(game({ neutralSite: true, shownOn: "ESPN+" }), "en-US"),
+    /, neutral site, on ESPN\+$/,
+  );
+  assert.equal(
+    upcomingLine(game({ neutralSite: true, status: "postponed" })),
+    "vs New York Knicks, postponed",
+  );
+  assert.doesNotMatch(upcomingLine(game({ neutralSite: false }), "en-US"), /neutral/);
+});

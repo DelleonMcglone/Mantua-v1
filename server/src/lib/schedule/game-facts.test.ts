@@ -5,6 +5,7 @@ import {
   buildGameFacts,
   buildRecord,
   RECENT_RESULTS,
+  resultFor,
   type FactsGame,
   type RecordGame,
 } from "./game-facts.ts";
@@ -231,4 +232,15 @@ void test("the facts carry each side's record, and none without season games", (
   assert.equal(without.home.record, null);
   assert.equal(without.away.record, null);
   assert.equal(JSON.stringify(withSeason).includes("robab"), false);
+});
+
+void test("a result at a neutral site is marked, and one at a side's own ground is not", () => {
+  const played = { homeScore: 5, awayScore: 2 };
+  assert.equal(resultFor(game({ ...played, neutralSite: true }), "nba:BOS")?.neutralSite, true);
+  assert.equal(resultFor(game({ ...played, neutralSite: true }), "nba:NY")?.neutralSite, true);
+  for (const none of [false, null]) {
+    const r = resultFor(game({ ...played, neutralSite: none }), "nba:BOS");
+    assert.ok(r);
+    assert.equal("neutralSite" in r, false);
+  }
 });

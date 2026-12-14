@@ -154,3 +154,11 @@ void test("the card says which day the table is from", () => {
     "Table places as of Dec 13.",
   );
 });
+
+test("a result at a neutral site says so, and one at a side's own ground does not", () => {
+  assert.equal(
+    resultLine(result({ neutralSite: true }), "en-US", NOW),
+    "W 110-99 vs NY, Dec 10, neutral site",
+  );
+  assert.doesNotMatch(resultLine(result({ neutralSite: false }), "en-US", NOW), /neutral/);
+});

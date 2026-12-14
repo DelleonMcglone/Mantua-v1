@@ -11,6 +11,8 @@ export interface TeamResult {
   teamScore: number;
   opponentScore: number;
   outcome: "W" | "L" | "D";
+  /** True when the game was at a neutral site. */
+  neutralSite?: boolean;
 }
 
 /** A side's stored results this season, counted from `since`. */
@@ -54,7 +56,8 @@ const YEAR_AFTER_MS = 300 * 86_400_000;
 /**
  * "W 110-99 vs NY, Dec 10", or "L 16-27 vs WKU, Dec 23, 2025" for a
  * result from about a year back, so last season's bowl game does not read
- * as this month's.
+ * as this month's. A game at a neutral site ends ", neutral site", since
+ * "vs" or "at" is then only how the feed listed the two sides.
  */
 export function resultLine(result: TeamResult, locale?: string, now: number = Date.now()): string {
   const played = new Date(result.date);
@@ -65,7 +68,7 @@ export function resultLine(result: TeamResult, locale?: string, now: number = Da
   });
   return `${result.outcome} ${String(result.teamScore)}-${String(result.opponentScore)} ${
     result.home ? "vs" : "at"
-  } ${result.opponent}, ${date}`;
+  } ${result.opponent}, ${date}${result.neutralSite ? ", neutral site" : ""}`;
 }
 
 /** "2 wins, 1 loss, 1 draw" for a run of results; null when there are none. */
