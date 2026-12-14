@@ -259,6 +259,7 @@ export async function upsertScheduleGames(
             venueIndoor: e.venue?.indoor ?? null,
             neutralSite: e.venue?.neutralSite ?? null,
             timeTbd: e.timeTbd === true,
+            eventNote: e.note ?? null,
             homeRank: e.homeRank ?? null,
             awayRank: e.awayRank ?? null,
             lastPolledAt: new Date(),
@@ -276,6 +277,8 @@ export async function upsertScheduleGames(
             venueIndoor: sql`coalesce(excluded.venue_indoor, ${events.venueIndoor})`,
             neutralSite: sql`coalesce(excluded.neutral_site, ${events.neutralSite})`,
             timeTbd: sql`excluded.time_tbd`,
+            // Kept once known: the feed can drop a note after the game.
+            eventNote: sql`coalesce(excluded.event_note, ${events.eventNote})`,
             homeRank: sql`excluded.home_rank`,
             awayRank: sql`excluded.away_rank`,
             homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
@@ -293,12 +296,14 @@ export async function upsertScheduleGames(
                  coalesce(excluded.venue_name, ${events.venueName}),
                  coalesce(excluded.neutral_site, ${events.neutralSite}),
                  excluded.time_tbd, excluded.home_rank, excluded.away_rank,
+                 coalesce(excluded.event_note, ${events.eventNote}),
                  coalesce(${events.homeTeamId}, excluded.home_team_id),
                  coalesce(${events.awayTeamId}, excluded.away_team_id))
               is distinct from
                 (${events.status}, ${events.startsAt}, ${events.homeScore}, ${events.awayScore},
                  ${events.seasonType}, ${events.venueName}, ${events.neutralSite},
                  ${events.timeTbd}, ${events.homeRank}, ${events.awayRank},
+                 ${events.eventNote},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
         .returning({ inserted: sql<boolean>`(xmax = 0)` });
@@ -586,6 +591,8 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   timeTbd?: boolean | null;
   /** College: each side's national ranking for this game, 1 to 25. */
   homeRank?: number | null;
+  /** The event the game belongs to ("Rose Bowl Game"); null for most. */
+  eventNote?: string | null;
   awayRank?: number | null;
 }
 
@@ -626,6 +633,7 @@ export async function readScheduleSlate(
       awayAbbreviation: awayTeams.abbreviation,
       timeTbd: events.timeTbd,
       homeRank: events.homeRank,
+      eventNote: events.eventNote,
       awayRank: events.awayRank,
     })
     .from(events)

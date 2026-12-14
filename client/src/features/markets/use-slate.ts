@@ -32,6 +32,9 @@ export interface SlateEvent {
   /** Schedule leagues only: the start time is not announced. `startsAt`
    *  is then midnight US Eastern of the game's day, not a real start. */
   timeTbd?: boolean;
+  /** Schedule leagues only: the event the game belongs to, such as a
+   *  bowl or a playoff round ("Rose Bowl Game"). */
+  note?: string;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;

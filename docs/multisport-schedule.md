@@ -144,6 +144,14 @@ how far back they go and that it is not a season record. The route serves
 schedule leagues only: the NFL, and an NFL game asked through another
 league, are refused.
 
+## A game's event name (P26)
+
+A game that belongs to a named event shows that name on its row, above the teams: a bowl ("Rose Bowl Game"), a playoff round ("World Series - Game 5"), a cup stage ("NBA Cup - Semifinals") or a holiday tournament in college basketball. An ordinary game shows nothing.
+
+- **Source.** The headline of the first note of type `event` on the game in the schedule feed, already in the payload the sync reads. Spaces are collapsed and the name is cut at 96 characters.
+- **Stored** in `events.event_note` (migration 0069, one nullable column, no backfill). Once a name is stored it is kept even if the feed later drops the note.
+- **Served** as `note` on a game in `GET /api/sports/slate`. It is a name, not a forecast.
+
 ## Finding a team
 
 A list of twelve or more games gets a "Find a team" box (college

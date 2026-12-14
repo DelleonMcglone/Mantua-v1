@@ -98,6 +98,8 @@ export function schedulePublicSlate(
         ...(note ? { scheduleChange: note } : {}),
         // The start is a placeholder: the page says the time is not set.
         ...(row.timeTbd === true && row.status === "scheduled" ? { timeTbd: true } : {}),
+        // The bowl, playoff round or tournament the game belongs to.
+        ...(row.eventNote ? { note: sanitizeProviderString(row.eventNote).slice(0, 96) } : {}),
         home: {
           ...event.home,
           ...(home ? { abbreviation: sanitizeProviderString(home) } : {}),

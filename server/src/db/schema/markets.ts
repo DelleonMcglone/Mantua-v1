@@ -251,6 +251,10 @@ export const events = pgTable(
      *  unranked side and on rows the schedule sync does not write. */
     homeRank: smallint("home_rank"),
     awayRank: smallint("away_rank"),
+    /** The name of the event the game belongs to, as the schedule feed
+     *  gives it: a bowl, a playoff round, a holiday tournament (migration
+     *  0069). Null for an ordinary game. */
+    eventNote: text("event_note"),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */

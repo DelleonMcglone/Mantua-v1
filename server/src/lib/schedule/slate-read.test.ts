@@ -141,3 +141,13 @@ void test("a ranked college side carries its ranking, and an unranked one carrie
   // Still a fact about the game, not a forecast.
   assert.equal(JSON.stringify(game).includes("robab"), false);
 });
+
+void test("a game that belongs to an event carries its name, and an ordinary game carries none", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("ncaaf", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      note?: string;
+    };
+  assert.equal(read({ eventNote: "Rose Bowl Game" }).note, "Rose Bowl Game");
+  assert.equal("note" in read({ eventNote: null }), false);
+  assert.equal("note" in read({}), false);
+});

@@ -48,6 +48,8 @@ export interface ScheduleEvent {
   /** College: the side's national ranking (1 to 25) for this game. */
   homeRank?: number;
   awayRank?: number;
+  /** The event the game belongs to ("Rose Bowl Game"), when it has one. */
+  note?: string;
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -220,6 +222,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
   const homeScore = started ? asNumber(homeRaw["score"]) : undefined;
   const awayScore = started ? asNumber(awayRaw["score"]) : undefined;
   const venue = parseVenue(competition);
+  const note = parseNote(competition);
   const homeRank = parseRank(homeRaw, league);
   const awayRank = parseRank(awayRaw, league);
 
@@ -235,9 +238,29 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(venue ? { venue } : {}),
     // Only a game still to be played, and only when the feed says so.
     ...(status === "scheduled" && competition["timeValid"] === false ? { timeTbd: true } : {}),
+    ...(note !== undefined ? { note } : {}),
     ...(homeRank !== undefined ? { homeRank } : {}),
     ...(awayRank !== undefined ? { awayRank } : {}),
   };
+}
+
+/** The longest event name kept. */
+export const MAX_NOTE = 96;
+
+/**
+ * The name of the event a game belongs to: the headline of the feed's
+ * first note of type "event" ("Rose Bowl Game", "World Series - Game 5").
+ * An ordinary game has none.
+ */
+function parseNote(competition: Record<string, unknown>): string | undefined {
+  const notes = competition["notes"];
+  for (const raw of Array.isArray(notes) ? notes : []) {
+    const note = asRecord(raw);
+    if (note?.["type"] !== "event") continue;
+    const headline = asText(note["headline"]).replace(/\s+/g, " ").trim().slice(0, MAX_NOTE);
+    if (headline !== "") return headline;
+  }
+  return undefined;
 }
 
 /** The most places a college poll has. */
