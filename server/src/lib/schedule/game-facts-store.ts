@@ -3,15 +3,17 @@
  * only: the game, and the finished games of its league that involve either
  * side. A game of a league that is not a schedule league is never read.
  */
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
-import { events, leagues, teams } from "../../db/schema/index.ts";
-import { buildGameFacts, type FactsGame, type GameFacts } from "./game-facts.ts";
+import { events, leagueSeasons, leagues, teams } from "../../db/schema/index.ts";
+import { buildGameFacts, type FactsGame, type GameFacts, type RecordGame } from "./game-facts.ts";
 import { SCHEDULE_COVERAGE, type RegistryLeague } from "./registry.ts";
 
 /** Enough finals to fill both sides' recent results and their meetings. */
 const FINALS_LIMIT = 60;
+/** More than two sides can play in a season (baseball: 162 each). */
+const SEASON_FINALS_LIMIT = 500;
 
 export async function readGameFacts(
   db: DB,
@@ -75,5 +77,41 @@ export async function readGameFacts(
           )
           .orderBy(desc(events.startsAt))
           .limit(FINALS_LIMIT);
-  return buildGameFacts(league.leagueId, toGame(row), finals.map(toGame));
+  // The season's stored finals for both sides, for their records. The
+  // season's start comes from the league's row; without one, nothing is
+  // counted, because games of an earlier season could be stored too.
+  const season = await db.query.leagueSeasons.findFirst({
+    where: eq(leagueSeasons.leagueSlug, league.leagueId),
+  });
+  const seasonStart = season?.seasonStartsAt?.getTime() ?? null;
+  const seasonFinals: RecordGame[] =
+    keys.length === 0 || seasonStart === null
+      ? []
+      : (
+          await db
+            .select({
+              startsAt: events.startsAt,
+              homeTeamKey: events.homeTeamKey,
+              awayTeamKey: events.awayTeamKey,
+              homeScore: events.homeScore,
+              awayScore: events.awayScore,
+              seasonType: events.seasonType,
+            })
+            .from(events)
+            .where(
+              and(
+                eq(events.leagueId, row.leagueId),
+                eq(events.status, "final"),
+                gte(events.startsAt, new Date(seasonStart)),
+                lt(events.startsAt, row.startsAt),
+                or(inArray(events.homeTeamKey, keys), inArray(events.awayTeamKey, keys)),
+              ),
+            )
+            .orderBy(desc(events.startsAt))
+            .limit(SEASON_FINALS_LIMIT)
+        ).map((r) => ({ ...r, startsAt: r.startsAt.getTime() }));
+  return buildGameFacts(league.leagueId, toGame(row), finals.map(toGame), {
+    finals: seasonFinals,
+    startsAt: seasonStart,
+  });
 }

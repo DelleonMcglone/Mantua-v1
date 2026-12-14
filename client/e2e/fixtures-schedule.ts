@@ -342,3 +342,16 @@ export function scheduleGameFacts(leagueId: string, eventId: string) {
     resultsSince: new Date(now - 12 * DAY).toISOString(),
   };
 }
+
+/** The same facts with a stored season record for the away side. */
+export function scheduleGameFactsWithRecord(leagueId: string, eventId: string) {
+  const facts = scheduleGameFacts(leagueId, eventId);
+  return {
+    ...facts,
+    home: { ...facts.home, record: null },
+    away: {
+      ...facts.away,
+      record: { wins: 14, losses: 9, draws: 0, since: "2026-10-22T23:30:00.000Z" },
+    },
+  };
+}

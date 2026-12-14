@@ -155,3 +155,19 @@ test("a long day of games can be searched by team, and a short one has no search
   await box.fill("");
   await expect(games).toHaveCount(14);
 });
+
+test("a side with stored season results shows its count and the date it counts from", async ({
+  page,
+}) => {
+  await openLeague(page, "NBA");
+  const card = page.getByTestId("schedule-game").nth(1);
+  await card.getByTestId("game-details").click();
+  const facts = card.getByTestId("game-facts");
+  await expect(facts.getByTestId("team-record")).toHaveText(/^Since Oct 22: 14 wins, 9 losses$/);
+  await expect(facts).toContainText(
+    "Counts cover stored games only and may not be the full season.",
+  );
+  await expect(facts).not.toContainText("season record");
+  await expect(facts).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
+  await page.screenshot({ path: "test-results/schedule-record.png" });
+});

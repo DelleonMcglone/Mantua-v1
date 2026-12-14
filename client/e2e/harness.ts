@@ -1,5 +1,10 @@
 import type { Page, Route } from "@playwright/test";
-import { scheduleGameFacts, scheduleLeagues, scheduleSlate } from "./fixtures-schedule.ts";
+import {
+  scheduleGameFacts,
+  scheduleGameFactsWithRecord,
+  scheduleLeagues,
+  scheduleSlate,
+} from "./fixtures-schedule.ts";
 import { TERMS_VERSION, discover, livePrices, portfolio, slate, status } from "./fixtures.ts";
 import { calldata, quote } from "./fixtures-trade.ts";
 import {
@@ -64,7 +69,15 @@ export async function mockApi(
   });
   await page.route("**/api/sports/game-facts**", (route) => {
     const q = new URL(route.request().url()).searchParams;
-    return json(route, scheduleGameFacts(q.get("league") ?? "", q.get("event") ?? ""));
+    const league = q.get("league") ?? "";
+    const event = q.get("event") ?? "";
+    // The second game of a league has a stored season record; the first has none.
+    return json(
+      route,
+      event.endsWith("-2")
+        ? scheduleGameFactsWithRecord(league, event)
+        : scheduleGameFacts(league, event),
+    );
   });
   await page.route("**/api/sports/leagues**", (route) =>
     json(route, scheduleLeagues(new URL(route.request().url()).searchParams.get("league"))),
