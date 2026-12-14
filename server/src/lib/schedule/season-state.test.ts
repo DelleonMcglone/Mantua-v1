@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { deriveSeasonState, type SeasonFacts } from "./season-state.ts";
+import { deriveSeasonState, FACTS_STALE_MS, type SeasonFacts } from "./season-state.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-14T02:00:00Z");
@@ -163,4 +163,94 @@ void test("a season with no game listed anywhere is schedule pending", () => {
   // WNBA 2027 as the feed had it on 2026-12-13: a window, no calendar, no games.
   const f = facts({ startsAt: at("2027-04-12T07:00Z"), endsAt: at("2027-12-01T07:59Z") });
   assert.equal(deriveSeasonState({ ...base, facts: f }).status, "SCHEDULE_PENDING");
+});
+
+// P1: transitions at the edges.
+void test("a season rolls over by itself: off season, then the new season's first day", () => {
+  const day = (iso: string): number => Date.parse(iso);
+  const old: SeasonFacts = {
+    seasonLabel: "2026",
+    seasonYear: 2026,
+    startsAt: day("2026-02-19T08:00Z"),
+    endsAt: day("2026-11-12T07:59Z"),
+    phase: "regular",
+    typeName: "Regular Season",
+    calendar: { kind: "days", days: [day("2026-11-01T07:00Z")] },
+    fetchedAt: day("2026-12-14T10:15Z"),
+  };
+  const offNow = day("2026-12-14T12:00Z");
+  // Next year's exhibition games are already stored; the league is still off.
+  assert.equal(
+    deriveSeasonState({
+      facts: old,
+      now: offNow,
+      nextGameAt: day("2027-02-19T18:05Z"),
+      liveNow: false,
+      breakDays: 4,
+    }).status,
+    "OFFSEASON",
+  );
+  // The feed starts describing the new season before it begins.
+  const next: SeasonFacts = {
+    ...old,
+    seasonLabel: "2027",
+    seasonYear: 2027,
+    startsAt: day("2027-02-18T08:00Z"),
+    endsAt: day("2027-11-10T07:59Z"),
+    phase: "preseason",
+    typeName: "Spring Training",
+    calendar: { kind: "days", days: [day("2027-02-19T08:00Z"), day("2027-03-24T07:00Z")] },
+    fetchedAt: day("2027-02-10T10:15Z"),
+  };
+  const input = { facts: next, nextGameAt: day("2027-02-19T18:05Z"), liveNow: false, breakDays: 4 };
+  assert.equal(deriveSeasonState({ ...input, now: day("2027-02-10T12:00Z") }).status, "OFFSEASON");
+  assert.equal(
+    deriveSeasonState({
+      ...input,
+      facts: { ...next, fetchedAt: day("2027-02-19T10:15Z") },
+      now: day("2027-02-19T17:00Z"),
+    }).status,
+    "PRESEASON",
+  );
+});
+
+void test("a game being played outranks every calendar reading", () => {
+  const day = (iso: string): number => Date.parse(iso);
+  const facts: SeasonFacts = {
+    seasonLabel: "2026-27",
+    seasonYear: 2027,
+    startsAt: day("2026-10-01T08:00Z"),
+    // The feed's window closed yesterday, but a game is on.
+    endsAt: day("2026-12-13T07:59Z"),
+    phase: "regular",
+    typeName: "Regular Season",
+    calendar: { kind: "days", days: [day("2026-12-12T08:00Z")] },
+    fetchedAt: day("2026-12-14T01:00Z"),
+  };
+  const state = deriveSeasonState({
+    facts,
+    now: day("2026-12-14T02:00Z"),
+    nextGameAt: null,
+    liveNow: true,
+    breakDays: 4,
+  });
+  assert.equal(state.status, "ACTIVE");
+});
+
+void test("facts exactly at the stale limit still count; one minute past do not", () => {
+  const day = (iso: string): number => Date.parse(iso);
+  const facts: SeasonFacts = {
+    seasonLabel: "2026-27",
+    seasonYear: 2027,
+    startsAt: day("2026-10-01T08:00Z"),
+    endsAt: day("2027-06-30T07:59Z"),
+    phase: "regular",
+    typeName: "Regular Season",
+    calendar: { kind: "days", days: [day("2026-12-10T08:00Z"), day("2026-12-18T08:00Z")] },
+    fetchedAt: day("2026-12-11T10:15Z"),
+  };
+  const base = { facts, nextGameAt: day("2026-12-18T23:00Z"), liveNow: false, breakDays: 4 };
+  const limit = facts.fetchedAt + FACTS_STALE_MS;
+  assert.equal(deriveSeasonState({ ...base, now: limit }).status, "SEASON_BREAK");
+  assert.equal(deriveSeasonState({ ...base, now: limit + 60_000 }).status, "DATA_UNAVAILABLE");
 });
