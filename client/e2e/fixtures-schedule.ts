@@ -375,6 +375,8 @@ export function scheduleGameFacts(leagueId: string, eventId: string) {
           teamScore: 95,
           opponentScore: 101,
           outcome: "L",
+          // Lost in overtime.
+          finalDetail: "Final/OT",
         },
         {
           date: new Date(now - 4 * DAY).toISOString(),
@@ -614,7 +616,8 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
             teamScore: 96,
             opponentScore: 101,
             outcome: "L",
-            // The longest a result line gets.
+            // The longest a result line gets: two overtimes at a neutral site.
+            finalDetail: "Final/2OT",
             neutralSite: true,
             venue: "Mercedes-Benz Arena Berlin",
           },
