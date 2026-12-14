@@ -224,3 +224,9 @@ void test("the endings the page reads are known; a new form is listed", () => {
   assert.equal(found.length, 1);
   assert.match(found[0] ?? "", /^1 finished games with an ending the page does not read: /);
 });
+
+void test("only a finished game carries a shootout score", () => {
+  const found = auditLeague(league(), [game({ homeShootout: 4, awayShootout: 3 })], table, NOW);
+  assert.equal(found.length, 1);
+  assert.match(found[0] ?? "", /^1 games not over that carry a shootout score: /);
+});

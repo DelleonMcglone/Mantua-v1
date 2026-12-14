@@ -197,3 +197,22 @@ void test("only a finished game says how it ended", () => {
   assert.equal("finalDetail" in read({ status: "in_progress", finalDetail: "Final/OT" }), false);
   assert.equal("finalDetail" in read({ status: "final", finalDetail: null }), false);
 });
+
+void test("a finished game settled on penalties serves both shootout scores; others none", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("epl", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      homeShootout?: number;
+      awayShootout?: number;
+    };
+  const pens = read({ status: "final", homeShootout: 4, awayShootout: 3 });
+  assert.equal(pens.homeShootout, 4);
+  assert.equal(pens.awayShootout, 3);
+  assert.equal(
+    "homeShootout" in read({ status: "final", homeShootout: 4, awayShootout: null }),
+    false,
+  );
+  assert.equal(
+    "homeShootout" in read({ status: "in_progress", homeShootout: 4, awayShootout: 3 }),
+    false,
+  );
+});

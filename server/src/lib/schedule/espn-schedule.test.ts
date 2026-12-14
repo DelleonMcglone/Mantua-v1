@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   parseFinalDetail,
+  shootoutScore,
   mapScheduleStatus,
   daysExcept,
   parseCalendar,
@@ -429,4 +430,35 @@ void test("the feed's real endings are kept, and its plain finals are not", () =
     assert.equal(parseFinalDetail(kept), kept);
   }
   for (const plain of ["Final", "FT"]) assert.equal(parseFinalDetail(plain), "");
+});
+
+void test("a finished game settled on penalties keeps both shootout scores", () => {
+  const settled = (home: unknown, away: unknown, type: Record<string, unknown>) => {
+    const g = game();
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    const competitors = (c["competitors"] as Record<string, unknown>[]).map((x) => ({
+      ...x,
+      shootoutScore: x["homeAway"] === "home" ? home : away,
+    }));
+    return parseScheduleEvents(
+      { events: [{ ...g, competitions: [{ ...c, competitors, status: { type } }] }] },
+      league("epl"),
+    )[0];
+  };
+  const pens = { name: "STATUS_FINAL_PEN", state: "post", completed: true, shortDetail: "FT-Pens" };
+  const e = settled(4, 3, pens);
+  assert.equal(e.homeShootout, 4);
+  assert.equal(e.awayShootout, 3);
+  // Both or neither, whole numbers only, and only once the game is over.
+  for (const [h, a, type] of [
+    [4, undefined, pens],
+    [4, -1, pens],
+    [4.5, 3, pens],
+    [4, 3, { name: "STATUS_IN_PROGRESS", state: "in", completed: false }],
+  ] as const) {
+    const none = settled(h, a, type);
+    assert.equal("homeShootout" in none, false);
+  }
+  assert.equal(shootoutScore("6"), 6);
+  assert.equal(shootoutScore(100), undefined);
 });

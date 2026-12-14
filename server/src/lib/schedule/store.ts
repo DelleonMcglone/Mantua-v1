@@ -263,6 +263,8 @@ export async function upsertScheduleGames(
             broadcast: e.broadcast ?? null,
             liveDetail: e.liveDetail ?? null,
             finalDetail: e.finalDetail ?? null,
+            homeShootout: e.homeShootout ?? null,
+            awayShootout: e.awayShootout ?? null,
             homeRank: e.homeRank ?? null,
             awayRank: e.awayRank ?? null,
             lastPolledAt: new Date(),
@@ -288,6 +290,9 @@ export async function upsertScheduleGames(
             liveDetail: sql`excluded.live_detail`,
             // Kept once known: how a finished game ended does not change.
             finalDetail: sql`coalesce(excluded.final_detail, ${events.finalDetail})`,
+            // Kept once known, like the ending.
+            homeShootout: sql`coalesce(excluded.home_shootout, ${events.homeShootout})`,
+            awayShootout: sql`coalesce(excluded.away_shootout, ${events.awayShootout})`,
             homeRank: sql`excluded.home_rank`,
             awayRank: sql`excluded.away_rank`,
             homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
@@ -309,6 +314,8 @@ export async function upsertScheduleGames(
                  coalesce(excluded.broadcast, ${events.broadcast}),
                  excluded.live_detail,
                  coalesce(excluded.final_detail, ${events.finalDetail}),
+                 coalesce(excluded.home_shootout, ${events.homeShootout}),
+                 coalesce(excluded.away_shootout, ${events.awayShootout}),
                  coalesce(${events.homeTeamId}, excluded.home_team_id),
                  coalesce(${events.awayTeamId}, excluded.away_team_id))
               is distinct from
@@ -316,7 +323,7 @@ export async function upsertScheduleGames(
                  ${events.seasonType}, ${events.venueName}, ${events.neutralSite},
                  ${events.timeTbd}, ${events.homeRank}, ${events.awayRank},
                  ${events.eventNote}, ${events.broadcast}, ${events.liveDetail},
-                 ${events.finalDetail},
+                 ${events.finalDetail}, ${events.homeShootout}, ${events.awayShootout},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
         .returning({ inserted: sql<boolean>`(xmax = 0)` });
@@ -617,6 +624,9 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   liveDetail?: string | null;
   /** How a finished game ended, when past regular time ("Final/OT"). */
   finalDetail?: string | null;
+  /** Each side's penalty shootout score, for a game settled that way. */
+  homeShootout?: number | null;
+  awayShootout?: number | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -663,6 +673,8 @@ export async function readScheduleSlate(
       venueName: events.venueName,
       liveDetail: events.liveDetail,
       finalDetail: events.finalDetail,
+      homeShootout: events.homeShootout,
+      awayShootout: events.awayShootout,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))
