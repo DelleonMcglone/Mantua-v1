@@ -190,6 +190,7 @@ export function scheduleLeagues(only: string | null) {
       },
       now,
     ),
+    daily("uel", "soccer", "Europa League", "soccer"),
   ];
   const leagues = only
     ? all.filter((l) => l.leagueId === only)
@@ -423,7 +424,7 @@ export function scheduleToday() {
 /** `GET /api/sports/standings`: two conferences for most leagues, one table
  *  for soccer, many for college basketball, and none stored for the WNBA. */
 export function scheduleStandings(leagueId: string | null) {
-  const soccer = ["epl", "laliga", "bundesliga", "seriea", "ligue1", "ligamx", "ucl", "mls"];
+  const soccer = ["epl", "laliga", "bundesliga", "seriea", "ligue1", "ligamx", "ucl", "uel", "mls"];
   const isSoccer = soccer.includes(leagueId ?? "");
   const row = (rank: number, team: string, abbreviation: string, wins: number, losses: number) => ({
     rank,
