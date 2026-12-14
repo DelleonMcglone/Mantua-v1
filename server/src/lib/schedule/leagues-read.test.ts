@@ -80,3 +80,14 @@ void test("an active league with no market is active, and says markets are off",
   assert.equal(l.marketsEnabled, false);
   assert.equal(l.nextGameAt, new Date(NOW + 3_600_000).toISOString());
 });
+
+void test("a single league read carries the dates its stored games cover", () => {
+  const from = Date.parse("2026-12-01T00:00:00Z");
+  const to = Date.parse("2027-01-31T03:00:00Z");
+  const [nba] = publicLeagues(new Map(), new Map(), NOW, "nba", { from, to });
+  assert.equal(nba.gamesFrom, "2026-12-01T00:00:00.000Z");
+  assert.equal(nba.gamesTo, "2027-01-31T03:00:00.000Z");
+  const [none] = publicLeagues(new Map(), new Map(), NOW, "nba", null);
+  assert.equal("gamesFrom" in none, false);
+  assert.equal("gamesFrom" in publicLeagues(new Map(), new Map(), NOW)[1], false);
+});

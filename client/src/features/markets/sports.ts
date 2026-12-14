@@ -13,7 +13,7 @@ import {
  * here shows up everywhere with the same label and mark.
  *
  * NFL is the only covered league (owner decision, 2026-09-20). The others
- * are listed and selectable, and open a "coming soon" page — never a live
+ * are listed and selectable, and open their schedule — never a live
  * market. Promoting one is flipping its `coverage` to `launch`, plus the
  * server's covered-league lists.
  */
@@ -35,8 +35,8 @@ export interface Sport {
   logoDark?: string;
   icon: ComponentType<{ className?: string }>;
   /** `launch` leagues are the covered set — their slates are ingested and
-   *  their markets open. `soon` sports are listed, selectable, and land on
-   *  the coming-soon page. */
+   *  their markets open. `soon` sports are listed and selectable, and
+   *  open their schedule (features/markets/schedule): no market yet. */
   coverage: "launch" | "soon";
 }
 
@@ -57,7 +57,7 @@ export const SPORTS: Sport[] = [
   {
     id: "nba",
     label: "NBA",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${LEAGUE_LOGOS}/nba.png`,
     icon: BasketballIcon,
     coverage: "soon",
@@ -65,7 +65,7 @@ export const SPORTS: Sport[] = [
   {
     id: "wnba",
     label: "WNBA",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${LEAGUE_LOGOS}/wnba.png`,
     icon: BasketballIcon,
     coverage: "soon",
@@ -73,7 +73,7 @@ export const SPORTS: Sport[] = [
   {
     id: "mlb",
     label: "MLB",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${LEAGUE_LOGOS}/mlb.png`,
     icon: BaseballIcon,
     coverage: "soon",
@@ -81,7 +81,7 @@ export const SPORTS: Sport[] = [
   {
     id: "nhl",
     label: "NHL",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${LEAGUE_LOGOS}/nhl.png`,
     icon: HockeyIcon,
     coverage: "soon",
@@ -91,7 +91,7 @@ export const SPORTS: Sport[] = [
   {
     id: "soccer",
     label: "Soccer",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${OWN_LOGOS}/soccer.svg`,
     icon: SoccerIcon,
     coverage: "soon",
@@ -100,7 +100,7 @@ export const SPORTS: Sport[] = [
   {
     id: "ncaaf",
     label: "NCAAF",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${OWN_LOGOS}/ncaaf.png`,
     icon: FootballIcon,
     coverage: "soon",
@@ -108,14 +108,15 @@ export const SPORTS: Sport[] = [
   {
     id: "ncaab",
     label: "NCAAB",
-    blurb: "Coming soon.",
+    blurb: "Schedule.",
     logo: `${OWN_LOGOS}/ncaab.png`,
     icon: BasketballIcon,
     coverage: "soon",
   },
 ];
 
-/** A soccer competition listed on the Soccer page. None is covered yet. */
+/** A soccer competition listed on the Soccer page. `id` is its league id
+ *  in the server's registry. None is covered yet. */
 export interface SoccerLeague {
   id: string;
   label: string;

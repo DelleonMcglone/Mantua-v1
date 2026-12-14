@@ -1,0 +1,293 @@
+/**
+ * Answers for the schedule leagues (the leagues with games and no market):
+ * `GET /api/sports/leagues` and `GET /api/sports/slate?league=<id>`. Dates
+ * are relative to the run, so the pages open on a day that has games.
+ */
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** The feed day the run is in, and the ones around it. */
+function days(now: number): { yesterday: number; today: number; tomorrow: number } {
+  const today = Math.floor(now / HOUR) * HOUR - 6 * HOUR;
+  return { yesterday: today - DAY, today, tomorrow: today + DAY };
+}
+
+interface Row {
+  leagueId: string;
+  sportId: string;
+  group: string | null;
+  displayName: string;
+  navigationType: "week" | "date" | "round";
+  seasonStatus: string;
+  nextGameAt?: string | null;
+  nextSeason?: string | null;
+  nextSeasonStartDate?: string | null;
+  dateConfirmed?: boolean;
+  calendar?: unknown;
+}
+
+function league(row: Row, now: number) {
+  return {
+    dataProvider: "espn",
+    marketsEnabled: false,
+    currentSeason: "2026-27",
+    seasonStartDate: null,
+    seasonEndDate: null,
+    nextGameAt: null,
+    nextSeason: null,
+    nextSeasonStartDate: null,
+    dateConfirmed: false,
+    dateSource: null,
+    lastUpdated: new Date(now - 2 * HOUR).toISOString(),
+    ...row,
+  };
+}
+
+export function scheduleLeagues(only: string | null) {
+  const now = Date.now();
+  const d = days(now);
+  const dayCalendar = { kind: "days", days: [d.yesterday, d.today, d.tomorrow] };
+  const daily = (leagueId: string, sportId: string, displayName: string, group: string | null) =>
+    league(
+      {
+        leagueId,
+        sportId,
+        group,
+        displayName,
+        navigationType: "date",
+        seasonStatus: "ACTIVE",
+        calendar: dayCalendar,
+      },
+      now,
+    );
+  const all = [
+    league(
+      {
+        leagueId: "nfl",
+        sportId: "football",
+        group: null,
+        displayName: "NFL",
+        navigationType: "week",
+        seasonStatus: "ACTIVE",
+        calendar: { kind: "none" },
+      },
+      now,
+    ),
+    daily("nba", "basketball", "NBA", null),
+    league(
+      {
+        leagueId: "wnba",
+        sportId: "basketball",
+        group: null,
+        displayName: "WNBA",
+        navigationType: "date",
+        seasonStatus: "OFFSEASON",
+        calendar: { kind: "none" },
+      },
+      now,
+    ),
+    league(
+      {
+        leagueId: "mlb",
+        sportId: "baseball",
+        group: null,
+        displayName: "MLB",
+        navigationType: "date",
+        seasonStatus: "OFFSEASON",
+        nextSeason: "2027",
+        nextSeasonStartDate: "2027-03-25T17:05:00.000Z",
+        calendar: { kind: "none" },
+      },
+      now,
+    ),
+    daily("nhl", "hockey", "NHL", null),
+    league(
+      {
+        leagueId: "ncaaf",
+        sportId: "football",
+        group: null,
+        displayName: "NCAAF",
+        navigationType: "week",
+        seasonStatus: "POSTSEASON",
+        calendar: {
+          kind: "sections",
+          sections: [
+            {
+              label: "Regular Season",
+              phase: "regular",
+              startsAt: d.today - 21 * DAY,
+              endsAt: d.today - 7 * DAY,
+              entries: [
+                { label: "Week 15", startsAt: d.today - 21 * DAY, endsAt: d.today - 14 * DAY },
+                { label: "Week 16", startsAt: d.today - 14 * DAY, endsAt: d.today - 7 * DAY },
+              ],
+            },
+            {
+              label: "Postseason",
+              phase: "postseason",
+              startsAt: d.today - 7 * DAY,
+              endsAt: d.today + 21 * DAY,
+              entries: [
+                { label: "Bowls", startsAt: d.today - 7 * DAY, endsAt: d.today + 21 * DAY },
+              ],
+            },
+          ],
+        },
+      },
+      now,
+    ),
+    daily("ncaam", "basketball", "NCAA Men's Basketball", "ncaab"),
+    daily("ncaaw", "basketball", "NCAA Women's Basketball", "ncaab"),
+    league(
+      {
+        leagueId: "mls",
+        sportId: "soccer",
+        group: "soccer",
+        displayName: "MLS",
+        navigationType: "date",
+        seasonStatus: "OFFSEASON",
+        nextSeason: "2027",
+        nextSeasonStartDate: "2027-02-20T19:30:00.000Z",
+        dateConfirmed: true,
+        calendar: { kind: "none" },
+      },
+      now,
+    ),
+    daily("epl", "soccer", "Premier League", "soccer"),
+    daily("laliga", "soccer", "La Liga", "soccer"),
+    daily("bundesliga", "soccer", "Bundesliga", "soccer"),
+    daily("seriea", "soccer", "Serie A", "soccer"),
+    daily("ligue1", "soccer", "Ligue 1", "soccer"),
+    daily("ligamx", "soccer", "Liga MX", "soccer"),
+    league(
+      {
+        leagueId: "ucl",
+        sportId: "soccer",
+        group: "soccer",
+        displayName: "Champions League",
+        navigationType: "round",
+        seasonStatus: "SEASON_BREAK",
+        nextGameAt: new Date(d.today + 12 * DAY).toISOString(),
+        calendar: {
+          kind: "sections",
+          sections: [
+            {
+              label: "UEFA Champions League",
+              phase: null,
+              startsAt: d.today - 60 * DAY,
+              endsAt: d.today + 150 * DAY,
+              entries: [
+                { label: "League Phase", startsAt: d.today - 20 * DAY, endsAt: d.today + 5 * DAY },
+                {
+                  label: "Knockout Round Playoffs",
+                  startsAt: d.today + 10 * DAY,
+                  endsAt: d.today + 20 * DAY,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      now,
+    ),
+  ];
+  const leagues = only
+    ? all.filter((l) => l.leagueId === only)
+    : all.map((l) => ({ ...l, calendar: undefined }));
+  return { leagues };
+}
+
+const TEAMS: Partial<Record<string, [string, string][]>> = {
+  nba: [
+    ["Boston Celtics", "BOS"],
+    ["New York Knicks", "NY"],
+    ["Denver Nuggets", "DEN"],
+    ["Miami Heat", "MIA"],
+  ],
+  nhl: [
+    ["Ottawa Senators", "OTT"],
+    ["Boston Bruins", "BOS"],
+    ["Dallas Stars", "DAL"],
+    ["Utah Mammoth", "UTA"],
+  ],
+  ncaaf: [
+    ["Army Black Knights", "ARMY"],
+    ["Navy Midshipmen", "NAVY"],
+    ["Ohio Bobcats", "OHIO"],
+    ["Toledo Rockets", "TOL"],
+  ],
+  ncaam: [
+    ["Duke Blue Devils", "DUKE"],
+    ["Kansas Jayhawks", "KU"],
+    ["Gonzaga Bulldogs", "GONZ"],
+    ["UCLA Bruins", "UCLA"],
+  ],
+  ncaaw: [
+    ["UConn Huskies", "CONN"],
+    ["South Carolina Gamecocks", "SC"],
+    ["Iowa Hawkeyes", "IOWA"],
+    ["LSU Tigers", "LSU"],
+  ],
+  epl: [
+    ["Arsenal", "ARS"],
+    ["AFC Bournemouth", "BOU"],
+    ["Liverpool", "LIV"],
+    ["Everton", "EVE"],
+  ],
+  ucl: [
+    ["Real Madrid", "RMA"],
+    ["Benfica", "SLB"],
+    ["Bayern Munich", "BAY"],
+    ["Celtic", "CEL"],
+  ],
+};
+
+function team(leagueId: string, [name, abbreviation]: [string, string], i: number) {
+  return { key: `${leagueId}:${String(900 + i)}`, name, abbreviation };
+}
+
+/** Two games on the run's day (one live, one upcoming) and one tomorrow. */
+export function scheduleSlate(leagueId: string) {
+  const now = Date.now();
+  const d = days(now);
+  const t = TEAMS[leagueId];
+  const events = t
+    ? [
+        {
+          providerEventId: `${leagueId}-1`,
+          startsAt: Math.floor((d.today + 5 * HOUR) / 1000),
+          status: "in_progress",
+          home: team(leagueId, t[0], 0),
+          away: team(leagueId, t[1], 1),
+          homeScore: 54,
+          awayScore: 49,
+        },
+        {
+          providerEventId: `${leagueId}-2`,
+          startsAt: Math.floor((d.today + 9 * HOUR) / 1000),
+          status: "scheduled",
+          home: team(leagueId, t[2], 2),
+          away: team(leagueId, t[3], 3),
+        },
+        {
+          providerEventId: `${leagueId}-3`,
+          startsAt: Math.floor((d.tomorrow + 9 * HOUR) / 1000),
+          status: "scheduled",
+          home: team(leagueId, t[1], 1),
+          away: team(leagueId, t[2], 2),
+        },
+      ]
+    : [];
+  return {
+    leagues: {
+      [leagueId]: {
+        league: leagueId,
+        provider: "canonical",
+        delayed: false,
+        fetchedAt: now,
+        dataAsOf: now - 2 * HOUR,
+        events,
+      },
+    },
+  };
+}

@@ -3,7 +3,7 @@ import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { publicLeagues, type PublicLeague } from "../lib/schedule/leagues-read.ts";
 import { registryLeague } from "../lib/schedule/registry.ts";
-import { readGameWindows, readLeagueSeasons } from "../lib/schedule/store.ts";
+import { readGameWindows, readStoredRange, readLeagueSeasons } from "../lib/schedule/store.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
 
 export const sportsLeaguesRouter = Router();
@@ -30,11 +30,12 @@ sportsLeaguesRouter.get("/api/sports/leagues", async (req: Request, res: Respons
       LEAGUES_CACHE_MS,
       async () => {
         const now = Date.now();
-        const [rows, windows] = await Promise.all([
+        const [rows, windows, stored] = await Promise.all([
           readLeagueSeasons(db),
           readGameWindows(db, now),
+          requested === undefined ? null : readStoredRange(db, requested),
         ]);
-        return publicLeagues(rows, windows, now, requested);
+        return publicLeagues(rows, windows, now, requested, stored);
       },
     );
     res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");

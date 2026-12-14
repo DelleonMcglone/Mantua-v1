@@ -37,6 +37,10 @@ export interface PublicLeague {
   lastUpdated: string | null;
   /** Game days, or weeks and rounds. Only on a single-league read. */
   calendar?: SeasonCalendar;
+  /** The first and last start among the stored games, ISO UTC: the dates a
+   *  page can show. Only on a single-league read that has games. */
+  gamesFrom?: string;
+  gamesTo?: string;
 }
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
@@ -88,8 +92,15 @@ export function publicLeagues(
   windows: ReadonlyMap<string, GameWindow>,
   now: number,
   only?: string,
+  stored?: { from: number; to: number } | null,
 ): PublicLeague[] {
-  return LEAGUE_REGISTRY.filter((l) => only === undefined || l.leagueId === only).map((l) =>
-    publicLeague(l, rows.get(l.leagueId), windows.get(l.leagueId), now, only !== undefined),
-  );
+  return LEAGUE_REGISTRY.filter((l) => only === undefined || l.leagueId === only).map((l) => ({
+    ...publicLeague(l, rows.get(l.leagueId), windows.get(l.leagueId), now, only !== undefined),
+    ...(only !== undefined && stored
+      ? {
+          gamesFrom: new Date(stored.from).toISOString(),
+          gamesTo: new Date(stored.to).toISOString(),
+        }
+      : {}),
+  }));
 }

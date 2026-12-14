@@ -1,0 +1,115 @@
+import { expect, test, type Page } from "@playwright/test";
+import { launchApp, mockApi } from "./harness.ts";
+
+/**
+ * The leagues that have a schedule and no market (multi-sport scheduling,
+ * P0b): each page shows real games by day, week or round, or says when
+ * the league is back. Nothing on them can be traded.
+ */
+async function openLeague(page: Page, name: string): Promise<void> {
+  await mockApi(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name, exact: true })
+    .click();
+  await expect(page.getByTestId("schedule-page")).toBeVisible();
+}
+
+test("a league in season shows its games by day, with no price to tap", async ({ page }) => {
+  await openLeague(page, "NBA");
+  await expect(page.getByTestId("season-status")).toHaveText("In season");
+  await expect(
+    page.getByText("Schedule only. Markets are not open for this league yet."),
+  ).toBeVisible();
+
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(2);
+  await expect(games.first()).toContainText("Live");
+  await expect(games.first()).toContainText("Boston Celtics");
+  await expect(games.first()).toContainText("54");
+  await expect(page.getByTestId("market-pending")).toHaveCount(2);
+  // No price, no combo, no ticket: the league has no market.
+  await expect(page.locator("[data-price-side]")).toHaveCount(0);
+  await expect(page.locator("[data-combo-side]")).toHaveCount(0);
+  await expect(page.getByText("Pick a price on any upcoming game")).toHaveCount(0);
+
+  const today = await page.getByTestId("period-current").innerText();
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(page.getByTestId("period-current")).not.toHaveText(today);
+  await expect(games).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Next day" })).toBeDisabled();
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByTestId("period-current")).toHaveText(today);
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(page.getByTestId("schedule-empty")).toBeVisible();
+
+  await page.screenshot({ path: "test-results/schedule-nba.png" });
+});
+
+test("a league between seasons says when it is back, and whether that date is confirmed", async ({
+  page,
+}) => {
+  await openLeague(page, "MLB");
+  await expect(page.getByTestId("season-status")).toHaveText("Offseason");
+  await expect(page.getByRole("heading", { name: "MLB is between seasons" })).toBeVisible();
+  await expect(page.getByTestId("opening-line")).toContainText("2027 season.");
+  await expect(page.getByTestId("opening-line")).toContainText("Expected to open");
+  await expect(page.getByTestId("opening-line")).toContainText("Date not confirmed.");
+  await expect(page.getByTestId("schedule-game")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/schedule-mlb.png" });
+
+  // No date in the feed: the page says so and makes none up.
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "WNBA", exact: true })
+    .click();
+  await expect(page.getByTestId("opening-line")).toHaveText("Opening date not announced yet.");
+});
+
+test("college football steps by week and opens on the current one", async ({ page }) => {
+  await openLeague(page, "NCAAF");
+  await expect(page.getByTestId("season-status")).toHaveText("Postseason");
+  await expect(page.getByTestId("period-current")).toHaveText("Bowls");
+  await expect(page.getByTestId("schedule-game")).toHaveCount(3);
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(page.getByTestId("period-current")).toHaveText("Week 16");
+});
+
+test("college basketball asks men's or women's, each with its own games", async ({ page }) => {
+  await openLeague(page, "NCAAB");
+  const pick = page.getByRole("group", { name: "Men's or women's basketball" });
+  await expect(pick.getByRole("button", { name: "Men", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByTestId("schedule-game").first()).toContainText("Duke Blue Devils");
+  await pick.getByRole("button", { name: "Women" }).click();
+  await expect(page.getByTestId("schedule-game").first()).toContainText("UConn Huskies");
+  await expect(page.getByText("Duke Blue Devils")).toHaveCount(0);
+});
+
+test("a cup on a break opens where play resumes and says when", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "Soccer", exact: true })
+    .click();
+  const leagues = page.getByRole("list", { name: "Soccer leagues" });
+  await expect(leagues.getByRole("button", { name: /Champions League/ })).toContainText(
+    "Season break",
+  );
+  await leagues.getByRole("button", { name: /Champions League/ }).click();
+  await expect(page.getByTestId("season-break")).toContainText("Play resumes");
+  await expect(page.getByTestId("period-current")).toHaveText("Knockout Round Playoffs");
+  await page.getByRole("button", { name: "Previous round" }).click();
+  await expect(page.getByTestId("period-current")).toHaveText("League Phase");
+  await expect(page.getByTestId("schedule-game").first()).toContainText("Real Madrid");
+
+  // MLS: between seasons with a confirmed date.
+  await page.getByRole("button", { name: "Soccer leagues" }).click();
+  await leagues.getByRole("button", { name: /MLS/ }).click();
+  await expect(page.getByTestId("opening-line")).toContainText("Opens ");
+  await expect(page.getByTestId("opening-line")).not.toContainText("not confirmed");
+});

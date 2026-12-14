@@ -12,7 +12,7 @@ interface NavItem {
   label: string;
   destination: NavDestination;
   /** Listed but not yet tradable (`coverage: "soon"`). Selectable — it
-   *  opens the coming-soon page — but dimmed and labelled, never rendered
+   *  opens the league's schedule — but dimmed and labelled, never rendered
    *  as a live market. */
   comingSoon?: boolean;
   /** The league entry the item stands for (league items only). */
@@ -57,7 +57,7 @@ export function MarketNav({
               {item.sport && <LeagueLogo league={item.sport} />}
               {item.label}
               {item.comingSoon && item.sport && (
-                <span className="ml-auto text-[11px] text-text-mute">Coming soon</span>
+                <span className="ml-auto text-[11px] text-text-mute">Schedule</span>
               )}
             </button>
           </li>
@@ -69,7 +69,7 @@ export function MarketNav({
 
 /**
  * The league sub-header: every league with its logo, NFL live and the rest
- * selectable but marked coming soon. Centred when there is room; scrolls sideways rather than wrapping when the row runs out of
+ * selectable, opening their schedules. Centred when there is room; scrolls sideways rather than wrapping when the row runs out of
  * width. `active` underlines the league page currently open.
  */
 export function LeagueBar({
@@ -94,7 +94,7 @@ export function LeagueBar({
               <button
                 type="button"
                 aria-current={isActive ? "page" : undefined}
-                {...(item.comingSoon ? { title: `${item.label} — coming soon` } : {})}
+                {...(item.comingSoon ? { title: `${item.label} schedule` } : {})}
                 onClick={() => {
                   onNavigate(item.destination);
                 }}

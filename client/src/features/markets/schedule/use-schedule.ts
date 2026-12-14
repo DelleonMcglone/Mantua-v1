@@ -1,0 +1,132 @@
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api.ts";
+import type { Slate } from "../use-slate.ts";
+import type { LeagueInfo } from "./league-info.ts";
+
+/** The server caches these reads for a minute; asking more often gains nothing. */
+const INFO_REFRESH_MS = 5 * 60_000;
+const SLATE_REFRESH_MS = 60_000;
+
+export interface LeagueInfoState {
+  info: LeagueInfo | null;
+  loading: boolean;
+  error: boolean;
+}
+
+/** One league's season state and calendar (`GET /api/sports/leagues?league=`). */
+export function useLeagueInfo(leagueId: string): LeagueInfoState {
+  const [state, setState] = useState<LeagueInfoState & { loadedFor: string | null }>({
+    info: null,
+    loading: true,
+    error: false,
+    loadedFor: null,
+  });
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await api.get<{ leagues: LeagueInfo[] }>(
+          `/api/sports/leagues?league=${encodeURIComponent(leagueId)}`,
+        );
+        if (cancelled) return;
+        const info = res.leagues.find((l) => l.leagueId === leagueId) ?? null;
+        setState({ info, loading: false, error: info === null, loadedFor: leagueId });
+      } catch {
+        if (cancelled) return;
+        // A failed refresh keeps what is on screen; only a first load fails.
+        setState((prev) =>
+          prev.loadedFor === leagueId && prev.info
+            ? prev
+            : { info: null, loading: false, error: true, loadedFor: leagueId },
+        );
+      }
+    };
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "hidden") void load();
+    }, INFO_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [leagueId]);
+  const switching = state.loadedFor !== leagueId;
+  return switching
+    ? { info: null, loading: true, error: false }
+    : { info: state.info, loading: state.loading, error: state.error };
+}
+
+/** Every league's season state, for lists (`GET /api/sports/leagues`). */
+export function useAllLeagueInfo(): Map<string, LeagueInfo> {
+  const [leagues, setLeagues] = useState<Map<string, LeagueInfo>>(() => new Map());
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .get<{ leagues: LeagueInfo[] }>("/api/sports/leagues")
+      .then((res) => {
+        if (!cancelled) setLeagues(new Map(res.leagues.map((l) => [l.leagueId, l])));
+      })
+      .catch(() => {
+        // The list still renders without the states.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return leagues;
+}
+
+export interface ScheduleSlateState {
+  slate: Slate | undefined;
+  loading: boolean;
+  error: boolean;
+}
+
+/**
+ * A schedule league's stored games in a window, polled. These leagues are
+ * not on the live stream (it carries the leagues with markets), so the
+ * page asks the slate route, which answers from the database.
+ */
+export function useScheduleSlate(leagueId: string, dates: string | null): ScheduleSlateState {
+  const key = `${leagueId}|${dates ?? ""}`;
+  const [state, setState] = useState<ScheduleSlateState & { loadedFor: string | null }>({
+    slate: undefined,
+    loading: true,
+    error: false,
+    loadedFor: null,
+  });
+  useEffect(() => {
+    if (dates === null) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await api.get<{ leagues: Partial<Record<string, Slate | { error: string }>> }>(
+          `/api/sports/slate?league=${encodeURIComponent(leagueId)}&dates=${dates}`,
+        );
+        if (cancelled) return;
+        const value = res.leagues[leagueId];
+        const slate = value && !("error" in value) ? value : undefined;
+        setState({ slate, loading: false, error: slate === undefined, loadedFor: key });
+      } catch {
+        if (cancelled) return;
+        setState((prev) =>
+          prev.loadedFor === key && prev.slate
+            ? prev
+            : { slate: undefined, loading: false, error: true, loadedFor: key },
+        );
+      }
+    };
+    void load();
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "hidden") void load();
+    }, SLATE_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [leagueId, dates, key]);
+  if (dates === null) return { slate: undefined, loading: false, error: false };
+  return state.loadedFor !== key
+    ? { slate: undefined, loading: true, error: false }
+    : { slate: state.slate, loading: state.loading, error: state.error };
+}
