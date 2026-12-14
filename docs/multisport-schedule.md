@@ -121,7 +121,11 @@ there is one, and "Market pending". "Details" opens what is known about
 the game, from `GET /api/sports/game-facts?league=<id>&event=<id>`:
 
 - the venue;
-- each side's last five stored results;
+- each side's last five stored results, and a count of its stored results
+  this season with the date it counts from ("Since Oct 22: 14 wins, 9
+  losses"). Exhibitions and playoffs are left out. It is a count of what
+  is stored, never called a season record: nothing proves every game
+  since the opener is stored;
 - the two sides' stored meetings.
 
 Facts only (owner's call, 2026-12-14). There is no probability, forecast
@@ -178,8 +182,8 @@ It needs no migration. It gets a schedule and no market.
   affect the others.
 - **Date ranges.** The feed refused `dates=YYYYMMDD-YYYYMMDD` on every
   league on 2026-12-13. This sync uses months and single days. The NFL
-  live-sync's `?dates=` backfill passes a range and may be affected; it
-  has not been changed.
+  live-sync's `?dates=` backfill is not affected: its feed adapter has
+  split a range into single days since 2026-09-30 (`expandDateRange`).
 - **History.** Only what has been fetched is stored, so pages offer only
   those dates. Earlier dates need a history run (see Past games).
 - **College football page size.** That feed answers a request for more

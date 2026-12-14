@@ -13,13 +13,21 @@ export interface TeamResult {
   outcome: "W" | "L" | "D";
 }
 
+/** A side's stored results this season, counted from `since`. */
+export interface TeamRecord {
+  wins: number;
+  losses: number;
+  draws: number;
+  since: string;
+}
+
 export interface GameFacts {
   league: string;
   providerEventId: string;
   venue: string | null;
   neutralSite: boolean;
-  home: { recent: TeamResult[] };
-  away: { recent: TeamResult[] };
+  home: { recent: TeamResult[]; record?: TeamRecord | null };
+  away: { recent: TeamResult[]; record?: TeamRecord | null };
   meetings: TeamResult[];
   resultsSince: string | null;
 }
@@ -55,4 +63,26 @@ export function sinceLine(facts: Pick<GameFacts, "resultsSince">, locale?: strin
     day: "numeric",
   });
   return `Results since ${date} only. This is not a season record.`;
+}
+
+/**
+ * "Since Oct 22: 14 wins, 9 losses". It names the date it counts from and
+ * is never called a season record: it is what is stored.
+ */
+export function recordLine(record: TeamRecord, locale?: string, timeZone?: string): string {
+  const since = new Date(record.since).toLocaleDateString(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone,
+  });
+  const part = (n: number, one: string, many: string): string | null =>
+    n === 0 ? null : `${String(n)} ${n === 1 ? one : many}`;
+  const counts = [
+    part(record.wins, "win", "wins"),
+    part(record.losses, "loss", "losses"),
+    part(record.draws, "draw", "draws"),
+  ]
+    .filter((p): p is string => p !== null)
+    .join(", ");
+  return `Since ${since}: ${counts}`;
 }
