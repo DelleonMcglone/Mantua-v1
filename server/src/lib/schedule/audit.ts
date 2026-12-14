@@ -41,6 +41,9 @@ export interface AuditGame {
   liveDetail?: unknown;
   /** How a finished game ended (P69); only a final game has one. */
   finalDetail?: unknown;
+  /** A penalty shootout's score (P80); only a final game has one. */
+  homeShootout?: unknown;
+  awayShootout?: unknown;
 }
 
 /** A ranking the page would draw: absent, or a whole number from 1 to 25. */
@@ -166,6 +169,13 @@ export function auditLeague(
     ...listed(
       "games not over that say how they ended",
       games.filter((g) => g.status !== "final" && g.finalDetail !== undefined),
+    ),
+    ...listed(
+      "games not over that carry a shootout score",
+      games.filter(
+        (g) =>
+          g.status !== "final" && (g.homeShootout !== undefined || g.awayShootout !== undefined),
+      ),
     ),
     ...listed(
       "finished games with an ending the page does not read",

@@ -385,4 +385,28 @@ test("a finished game marks its winner and dims the losing side; a live game mar
   await expect(games.nth(0).locator("[data-outcome='won']")).toContainText("3");
   await expect(games.nth(1).locator("[data-outcome='won']")).toContainText("4");
   await expect(games.nth(1).locator("[data-outcome='lost']")).toContainText("1");
+  await expect(games.nth(1).locator("[data-outcome='lost'] [data-testid='team-mark']")).toHaveClass(
+    /opacity-50/,
+  );
+});
+
+test("a tie settled on penalties shows the shootout and marks its winner", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "Soccer", exact: true })
+    .click();
+  await page
+    .getByRole("list", { name: "Soccer leagues" })
+    .getByRole("button", { name: /Premier League/ })
+    .click();
+  // Soccer pages by matchday: yesterday's settled tie is on this one.
+  const game = page.getByTestId("schedule-game").filter({ has: page.getByTestId("game-shootout") });
+  await expect(game).toHaveCount(1);
+  await expect(game).toContainText("Final, penalties");
+  await expect(game.getByTestId("game-shootout")).toHaveCount(2);
+  // 2-2, then 3-4 on penalties to the away side (listed second in soccer).
+  await expect(game.locator("[data-outcome='lost']")).toContainText("2, penalties (3)");
+  await expect(game.locator("[data-outcome='won']")).toContainText("2, penalties (4)");
 });

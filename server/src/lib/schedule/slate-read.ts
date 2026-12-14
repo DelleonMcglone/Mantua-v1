@@ -112,6 +112,12 @@ export function schedulePublicSlate(
         ...(row.finalDetail && row.status === "final"
           ? { finalDetail: sanitizeProviderString(row.finalDetail).slice(0, 16) }
           : {}),
+        // A penalty shootout's score, both sides or neither.
+        ...(row.status === "final" &&
+        typeof row.homeShootout === "number" &&
+        typeof row.awayShootout === "number"
+          ? { homeShootout: row.homeShootout, awayShootout: row.awayShootout }
+          : {}),
         // Neither side's own ground: "home" is only how the feed lists them.
         ...(row.neutralSite === true ? { neutralSite: true } : {}),
         home: {

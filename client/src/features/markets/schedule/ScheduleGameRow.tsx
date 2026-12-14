@@ -48,8 +48,18 @@ export function ScheduleGameRow({
   });
   // Soccer lists the home side first; the other sports list the visitors
   // first ("away at home").
-  const away = { team: event.away, score: event.awayScore, key: "away" };
-  const home = { team: event.home, score: event.homeScore, key: "home" };
+  const away = {
+    team: event.away,
+    score: event.awayScore,
+    shootout: event.awayShootout,
+    key: "away",
+  };
+  const home = {
+    team: event.home,
+    score: event.homeScore,
+    shootout: event.homeShootout,
+    key: "home",
+  };
   const rows = homeListedFirst(league) ? [home, away] : [away, home];
   return (
     <div
@@ -110,16 +120,24 @@ export function ScheduleGameRow({
           {event.note}
         </p>
       )}
-      {rows.map(({ team, score, key }) => {
-        // A finished game with a winner: the losing side is dimmed. A tie
-        // (a draw, or a cup tie settled on penalties) marks neither.
-        const other = rows.find((r) => r.key !== key)?.score;
-        const outcome =
-          event.status === "final" &&
-          typeof score === "number" &&
-          typeof other === "number" &&
-          score !== other
+      {rows.map(({ team, score, shootout, key }) => {
+        // A finished game with a winner: the losing side is dimmed. A level
+        // score is settled by the penalty shootout when there was one;
+        // otherwise (a draw) neither side is marked.
+        const otherRow = rows.find((r) => r.key !== key);
+        const other = otherRow?.score;
+        const otherShootout = otherRow?.shootout;
+        const decided =
+          typeof score === "number" && typeof other === "number" && score !== other
             ? score > other
+            : typeof shootout === "number" &&
+                typeof otherShootout === "number" &&
+                shootout !== otherShootout
+              ? shootout > otherShootout
+              : undefined;
+        const outcome =
+          event.status === "final" && decided !== undefined
+            ? decided
               ? "won"
               : "lost"
             : undefined;
@@ -129,7 +147,13 @@ export function ScheduleGameRow({
             data-outcome={outcome}
             className={`flex items-center gap-2.5 py-1 ${outcome === "lost" ? "text-text-mute" : ""}`}
           >
-            <TeamMark team={team} />
+            {/* The losing side's logo is dimmed with its name and score. */}
+            <span
+              data-testid="team-mark"
+              className={`inline-flex shrink-0 ${outcome === "lost" ? "opacity-50" : ""}`}
+            >
+              <TeamMark team={team} />
+            </span>
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
               {team.rank !== undefined && (
                 <span
@@ -145,7 +169,14 @@ export function ScheduleGameRow({
               {outcome === "won" && <span className="sr-only">, won</span>}
             </span>
             {showScore && typeof score === "number" && (
-              <span className="w-8 text-right font-mono text-[14px]">{score}</span>
+              <span className="min-w-8 text-right font-mono text-[14px]">
+                {score}
+                {typeof shootout === "number" && (
+                  <span data-testid="game-shootout" className="ml-1 text-[12px] text-text-mute">
+                    <span className="sr-only">, penalties </span>({shootout})
+                  </span>
+                )}
+              </span>
             )}
           </div>
         );

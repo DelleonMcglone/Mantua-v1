@@ -319,6 +319,25 @@ export function scheduleSlate(leagueId: string) {
     ];
     events.push(...played);
   }
+  // Soccer yesterday: a tie settled by a penalty shootout, scored level
+  // (the shootout is not in the score), as the feed sends cup ties.
+  if (leagueId === "epl" && t) {
+    const settled = [
+      {
+        providerEventId: "epl-y1",
+        startsAt: Math.floor((d.yesterday + 9 * HOUR) / 1000),
+        status: "final",
+        finalDetail: "FT-Pens",
+        home: team(leagueId, t[0], 0),
+        away: team(leagueId, t[1], 1),
+        homeScore: 2,
+        awayScore: 2,
+        homeShootout: 3,
+        awayShootout: 4,
+      },
+    ];
+    events.push(...settled);
+  }
   // Men's college basketball has a long day: twelve more games after the
   // first two, enough for the page to offer its team search.
   if (leagueId === "ncaam") {

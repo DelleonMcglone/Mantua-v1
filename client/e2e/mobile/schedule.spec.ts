@@ -188,3 +188,43 @@ test("the busiest game row header stays on one line inside a phone", async ({ pa
   expect(statusBox?.height ?? 99).toBeLessThanOrEqual((markBox?.height ?? 0) + 1);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
+
+test("a finished game's winner and dimmed loser fit a phone", async ({ page }) => {
+  await openSport(page, "nhl");
+  await page.getByRole("button", { name: "Previous day" }).click();
+  const game = page.getByTestId("schedule-game").first();
+  const won = game.locator("[data-outcome='won']");
+  const lost = game.locator("[data-outcome='lost']");
+  await expect(won).toHaveCount(1);
+  await expect(lost).toHaveCount(1);
+  // The loser's logo is dimmed; the winner's is not.
+  const opacity = (side: typeof won) =>
+    side.getByTestId("team-mark").evaluate((el) => getComputedStyle(el).opacity);
+  expect(await opacity(lost)).toBe("0.5");
+  expect(await opacity(won)).toBe("1");
+  const width = page.viewportSize()?.width ?? 0;
+  for (const side of [won, lost]) {
+    const box = await side.boundingBox();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width).toBe(true);
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test("a tie settled on penalties fits a phone with its shootout scores", async ({ page }) => {
+  await openSport(page, "soccer");
+  await page
+    .getByRole("list", { name: "Soccer leagues" })
+    .getByRole("button", { name: /Premier League/ })
+    .click();
+  // Soccer pages by matchday: yesterday's settled tie is on this one.
+  const game = page.getByTestId("schedule-game").filter({ has: page.getByTestId("game-shootout") });
+  await expect(game).toHaveCount(1);
+  await expect(game.getByTestId("game-shootout")).toHaveCount(2);
+  await expect(game.locator("[data-outcome='won']")).toContainText("(4)");
+  const width = page.viewportSize()?.width ?? 0;
+  for (const score of await game.getByTestId("game-shootout").all()) {
+    const box = await score.boundingBox();
+    expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 0) <= width).toBe(true);
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});

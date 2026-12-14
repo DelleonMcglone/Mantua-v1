@@ -268,6 +268,11 @@ export const events = pgTable(
      *  migration 0072). Kept once stored; null for a game that ended in
      *  regular time and for every game not over. */
     finalDetail: varchar("final_detail", { length: 16 }),
+    /** A finished game settled by a penalty shootout: each side's shootout
+     *  score, from the schedule feed (migration 0073). Both or neither; kept
+     *  once stored. */
+    homeShootout: smallint("home_shootout"),
+    awayShootout: smallint("away_shootout"),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */

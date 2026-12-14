@@ -59,6 +59,10 @@ export interface ScheduleEvent {
    *  was not in regular time ("Final/OT", "Final/SO", "Final/2OT",
    *  "Final/10", "AET"). Only on a final game. */
   finalDetail?: string;
+  /** A finished game settled by a penalty shootout: each side's shootout
+   *  score (Manchester City 4, Brighton 3 after 2-2). Both or neither. */
+  homeShootout?: number;
+  awayShootout?: number;
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -238,6 +242,9 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
       ? asText(type?.["shortDetail"]).replace(/\s+/g, " ").trim().slice(0, MAX_LIVE_DETAIL)
       : "";
   const finalDetail = status === "final" ? parseFinalDetail(type?.["shortDetail"]) : "";
+  const homeShootout = status === "final" ? shootoutScore(homeRaw["shootoutScore"]) : undefined;
+  const awayShootout = status === "final" ? shootoutScore(awayRaw["shootoutScore"]) : undefined;
+  const shootout = homeShootout !== undefined && awayShootout !== undefined;
   const homeRank = parseRank(homeRaw, league);
   const awayRank = parseRank(awayRaw, league);
 
@@ -257,6 +264,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(broadcast !== undefined ? { broadcast } : {}),
     ...(liveDetail !== "" ? { liveDetail } : {}),
     ...(finalDetail !== "" ? { finalDetail } : {}),
+    ...(shootout ? { homeShootout, awayShootout } : {}),
     ...(homeRank !== undefined ? { homeRank } : {}),
     ...(awayRank !== undefined ? { awayRank } : {}),
   };
@@ -264,6 +272,12 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
 
 /** The longest "where the game stands" text kept. */
 export const MAX_LIVE_DETAIL = 32;
+
+/** A side's penalty shootout score: a whole number from 0 to 99. */
+export function shootoutScore(v: unknown): number | undefined {
+  const n = asNumber(v);
+  return n !== undefined && Number.isInteger(n) && n >= 0 && n <= 99 ? n : undefined;
+}
 
 /** The longest "how a game ended" text kept. */
 export const MAX_FINAL_DETAIL = 16;

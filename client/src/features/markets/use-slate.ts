@@ -46,6 +46,10 @@ export interface SlateEvent {
   /** Schedule leagues only: how a finished game ended when it went past
    *  regular time, in the feed's short words ("Final/OT", "AET"). */
   finalDetail?: string;
+  /** Schedule leagues only: a finished game settled by a penalty shootout
+   *  carries each side's shootout score. Both or neither. */
+  homeShootout?: number;
+  awayShootout?: number;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;
