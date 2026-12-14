@@ -38,7 +38,8 @@ import type { ModelRef } from "../lifecycle/types.ts";
 import { INITIAL_SERVING, type Serving } from "../lifecycle/slot-read.ts";
 import type { ForecastSink } from "../forecast/forecast-sink.ts";
 import { z } from "zod";
-import { and, asc, count, desc, eq, gte, isNull, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, ne, or } from "drizzle-orm";
+import { SCHEDULE_COVERAGE } from "../schedule/registry.ts";
 import type { DB } from "../../db/client.ts";
 import {
   analyzeSide,
@@ -384,8 +385,15 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
         referenceBrier: m.reference.brier,
       };
     },
+    // Schedule-only leagues (lib/schedule) have games stored and nothing
+    // else: no model, no line, no market. The three reads below leave them
+    // out, so every tool answers for them as it did before their games
+    // were stored (unknown league, unknown team, unknown game).
     async listLeagues() {
-      return db.select({ id: leagues.id, slug: leagues.slug, name: leagues.name }).from(leagues);
+      return db
+        .select({ id: leagues.id, slug: leagues.slug, name: leagues.name })
+        .from(leagues)
+        .where(ne(leagues.coverage, SCHEDULE_COVERAGE));
     },
     async listTeams() {
       return db
@@ -398,6 +406,8 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
           abbreviation: teams.abbreviation,
         })
         .from(teams)
+        .innerJoin(leagues, eq(teams.leagueId, leagues.id))
+        .where(ne(leagues.coverage, SCHEDULE_COVERAGE))
         .limit(1000);
     },
     async listPlayers() {
@@ -445,7 +455,10 @@ export function makeSportsToolsDb(db: DB): SportsToolsDb {
       const rows = await db
         .select(eventCols)
         .from(events)
-        .where(eq(events.providerEventId, providerEventId))
+        .innerJoin(leagues, eq(events.leagueId, leagues.id))
+        .where(
+          and(eq(events.providerEventId, providerEventId), ne(leagues.coverage, SCHEDULE_COVERAGE)),
+        )
         .limit(1);
       return rows.at(0) ?? null;
     },

@@ -442,6 +442,13 @@
       "when": 1797120000000,
       "tag": "0062_paper_external_reference",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797206400000,
+      "tag": "0063_league_seasons",
+      "breakpoints": true
     }
   ]
 }

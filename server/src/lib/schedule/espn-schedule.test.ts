@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  mapScheduleStatus,
+  parseCalendar,
+  parseScheduleEvents,
+  parseSeasonFacts,
+  scoreboardPath,
+} from "./espn-schedule.ts";
+import { registryLeague, type RegistryLeague } from "./registry.ts";
+
+const league = (id: string): RegistryLeague => {
+  const l = registryLeague(id);
+  if (!l) throw new Error(id);
+  return l;
+};
+
+function game(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "401878746",
+    date: "2026-12-13T14:00Z",
+    season: { year: 2026, type: 14308, slug: "2026-27-english-premier-league" },
+    competitions: [
+      {
+        venue: { fullName: "Emirates Stadium" },
+        status: { type: { name: "STATUS_FULL_TIME", state: "post", completed: true } },
+        competitors: [
+          {
+            homeAway: "away",
+            score: "1",
+            team: {
+              id: "349",
+              abbreviation: "BOU",
+              displayName: "AFC Bournemouth",
+              logo: "https://a.espncdn.com/bou.png",
+            },
+          },
+          {
+            homeAway: "home",
+            score: "2",
+            team: { id: "359", abbreviation: "ARS", displayName: "Arsenal" },
+          },
+        ],
+      },
+    ],
+    ...over,
+  };
+}
+
+void test("a soccer final parses with sides from the flag, not the order", () => {
+  const [e] = parseScheduleEvents({ events: [game()] }, league("epl"));
+  assert.ok(e);
+  assert.equal(e.status, "final");
+  assert.equal(e.home.name, "Arsenal");
+  assert.equal(e.away.name, "AFC Bournemouth");
+  assert.equal(e.homeScore, 2);
+  assert.equal(e.awayScore, 1);
+  assert.equal(e.startsAt, Date.parse("2026-12-13T14:00Z") / 1000);
+  assert.equal(e.seasonType, null);
+  assert.equal(e.venue?.name, "Emirates Stadium");
+});
+
+void test("club and college teams are keyed by id, pro teams by abbreviation", () => {
+  const [club] = parseScheduleEvents({ events: [game()] }, league("epl"));
+  assert.equal(club.home.key, "epl:359");
+  const [pro] = parseScheduleEvents({ events: [game()] }, league("nba"));
+  assert.equal(pro.home.key, "nba:ARS");
+});
+
+void test("a scheduled game carries no score, and a placeholder side is skipped", () => {
+  const scheduled = game({
+    id: "1",
+    competitions: [
+      {
+        status: { type: { name: "STATUS_SCHEDULED", state: "pre", completed: false } },
+        competitors: [
+          { homeAway: "home", score: "0", team: { id: "1", abbreviation: "A", displayName: "A" } },
+          { homeAway: "away", score: "0", team: { id: "2", abbreviation: "B", displayName: "B" } },
+        ],
+      },
+    ],
+  });
+  const placeholder = game({
+    id: "2",
+    competitions: [
+      {
+        status: { type: { name: "STATUS_SCHEDULED", state: "pre" } },
+        competitors: [
+          { homeAway: "home", team: { id: "-1", abbreviation: "TBD", displayName: "TBD" } },
+          { homeAway: "away", team: { id: "2", abbreviation: "B", displayName: "B" } },
+        ],
+      },
+    ],
+  });
+  const out = parseScheduleEvents({ events: [scheduled, placeholder, "junk"] }, league("nba"));
+  assert.equal(out.length, 1);
+  assert.equal(out[0]?.homeScore, undefined);
+});
+
+void test("statuses: names first, then only the safe states", () => {
+  assert.equal(mapScheduleStatus("STATUS_FIRST_HALF", "in", false), "in_progress");
+  assert.equal(mapScheduleStatus("STATUS_FINAL_PEN", "post", true), "final");
+  assert.equal(mapScheduleStatus("STATUS_POSTPONED", "post", false), "postponed");
+  assert.equal(mapScheduleStatus("STATUS_CANCELED", "post", false), "cancelled");
+  assert.equal(mapScheduleStatus("STATUS_SOMETHING_NEW", "pre", false), "scheduled");
+  assert.equal(mapScheduleStatus("STATUS_SOMETHING_NEW", "post", true), "final");
+  // After the scheduled window but not completed: could be called off. Not guessed.
+  assert.equal(mapScheduleStatus("STATUS_SOMETHING_NEW", "post", false), "unknown");
+});
+
+void test("a postseason stage is read from the season slug where the league has one", () => {
+  const cup = game({ season: { year: 2026, type: 13830, slug: "mls-cup" } });
+  assert.equal(parseScheduleEvents({ events: [cup] }, league("mls"))[0]?.seasonType, "postseason");
+  const us = game({ season: { year: 2027, type: 1, slug: "preseason" } });
+  assert.equal(parseScheduleEvents({ events: [us] }, league("mlb"))[0]?.seasonType, "preseason");
+});
+
+void test("a day calendar and a section calendar both parse", () => {
+  assert.deepEqual(parseCalendar(["2026-10-04T07:00Z", "2026-10-03T07:00Z", 7]), {
+    kind: "days",
+    days: [Date.parse("2026-10-03T07:00Z"), Date.parse("2026-10-04T07:00Z")],
+  });
+  const cal = parseCalendar([
+    {
+      label: "Postseason",
+      value: "3",
+      startDate: "2026-12-13T08:00Z",
+      endDate: "2027-01-28T07:59Z",
+      entries: [
+        {
+          label: "Bowls",
+          detail: "Dec 13-Jan 27",
+          value: "1",
+          startDate: "2026-12-13T08:00Z",
+          endDate: "2027-01-28T07:59Z",
+        },
+        { label: "broken" },
+      ],
+    },
+  ]);
+  assert.ok(cal.kind === "sections");
+  assert.equal(cal.sections[0]?.phase, "postseason");
+  assert.equal(cal.sections[0]?.entries.length, 1);
+  assert.deepEqual(parseCalendar(undefined), { kind: "none" });
+});
+
+void test("season facts: numbered phases for US leagues, stage names for soccer", () => {
+  const nba = parseSeasonFacts(
+    {
+      leagues: [
+        {
+          season: {
+            year: 2027,
+            startDate: "2026-09-30T07:00Z",
+            endDate: "2027-06-26T06:59Z",
+            displayName: "2026-27",
+            type: { type: 2, name: "Regular Season" },
+          },
+          calendar: ["2026-10-03T07:00Z"],
+        },
+      ],
+    },
+    league("nba"),
+    5,
+  );
+  assert.equal(nba?.phase, "regular");
+  assert.equal(nba.seasonLabel, "2026-27");
+  assert.equal(nba.fetchedAt, 5);
+  const mls = parseSeasonFacts(
+    {
+      leagues: [
+        {
+          season: {
+            year: 2026,
+            type: { id: "13830", name: "Western Conference Playoffs - Final" },
+          },
+        },
+      ],
+    },
+    league("mls"),
+    5,
+  );
+  assert.equal(mls?.phase, "postseason");
+  assert.equal(mls.seasonLabel, "2026");
+  const epl = parseSeasonFacts(
+    { leagues: [{ season: { year: 2026, type: { name: "2026-27 English Premier League" } } }] },
+    league("epl"),
+    5,
+  );
+  assert.equal(epl?.phase, "regular");
+  assert.equal(parseSeasonFacts({ leagues: [] }, league("epl"), 5), null);
+});
+
+void test("the scoreboard path carries the league's parameters in a fixed order", () => {
+  assert.equal(
+    scoreboardPath(league("ncaam"), { dates: "20261213" }),
+    "/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?dates=20261213&groups=50&limit=1000",
+  );
+  assert.equal(
+    scoreboardPath(league("nba"), {}),
+    "/apis/site/v2/sports/basketball/nba/scoreboard?limit=1000",
+  );
+});
