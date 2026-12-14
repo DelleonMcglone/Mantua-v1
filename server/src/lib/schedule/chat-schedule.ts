@@ -80,6 +80,10 @@ export interface ChatScheduleGame {
   /** For a finished game that went past regular time: how it ended, in
    *  the feed's short words ("Final/OT", "Final/SO", "AET"). */
   finalDetail?: string;
+  /** For a finished tie settled by a penalty shootout: each side's
+   *  shootout score; the higher one went through. Both or neither. */
+  homeShootout?: number;
+  awayShootout?: number;
 }
 
 export interface ChatSchedule {
@@ -277,6 +281,11 @@ export function chatGames(
         : {}),
       ...(r.status === "final" && r.finalDetail
         ? { finalDetail: sanitizeProviderString(r.finalDetail).slice(0, 16) }
+        : {}),
+      ...(r.status === "final" &&
+      typeof r.homeShootout === "number" &&
+      typeof r.awayShootout === "number"
+        ? { homeShootout: r.homeShootout, awayShootout: r.awayShootout }
         : {}),
       ...(r.neutralSite === true ? { neutralSite: true } : {}),
       ...(r.neutralSite === true && r.venueName
