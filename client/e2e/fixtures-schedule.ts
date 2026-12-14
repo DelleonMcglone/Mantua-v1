@@ -258,6 +258,7 @@ export function scheduleSlate(leagueId: string) {
           providerEventId: `${leagueId}-1`,
           startsAt: Math.floor((d.today + 5 * HOUR) / 1000),
           status: "in_progress",
+          liveDetail: "End of 2nd",
           // College football's first game is a bowl.
           ...(leagueId === "ncaaf"
             ? { note: "Rose Bowl Game", broadcast: "ABC, ESPN", neutralSite: true }

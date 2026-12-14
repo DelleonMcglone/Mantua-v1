@@ -103,6 +103,7 @@ test("a game row with a listing and a neutral site mark fits a phone", async ({ 
   await openSport(page, "ncaaf");
   const first = page.getByTestId("schedule-game").first();
   await expect(first.getByTestId("game-broadcast")).toBeVisible();
+  await expect(first.getByTestId("game-live-detail")).toHaveText("End of 2nd");
   const mark = first.getByTestId("game-neutral");
   await expect(mark).toHaveText("Neutral site");
   const box = await mark.boundingBox();

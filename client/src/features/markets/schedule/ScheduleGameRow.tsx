@@ -63,6 +63,11 @@ export function ScheduleGameRow({
         {live ? (
           <span className="inline-flex items-center gap-1.5 font-medium text-green">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green" /> Live
+            {event.liveDetail && (
+              <span data-testid="game-live-detail" className="font-normal text-text-dim">
+                {event.liveDetail}
+              </span>
+            )}
           </span>
         ) : state ? (
           <span className="font-medium">{state}</span>

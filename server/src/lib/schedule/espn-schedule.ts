@@ -52,6 +52,9 @@ export interface ScheduleEvent {
   note?: string;
   /** The national networks showing the game in the United States. */
   broadcast?: string;
+  /** Where a game being played stands, in the feed's own short words
+   *  ("End of 2nd", "5:12 - 3rd", "Top 7th", "67'"). Only while in play. */
+  liveDetail?: string;
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -226,6 +229,10 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
   const venue = parseVenue(competition);
   const note = parseNote(competition);
   const broadcast = parseBroadcast(competition);
+  const liveDetail =
+    status === "in_progress"
+      ? asText(type?.["shortDetail"]).replace(/\s+/g, " ").trim().slice(0, MAX_LIVE_DETAIL)
+      : "";
   const homeRank = parseRank(homeRaw, league);
   const awayRank = parseRank(awayRaw, league);
 
@@ -243,10 +250,14 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(status === "scheduled" && competition["timeValid"] === false ? { timeTbd: true } : {}),
     ...(note !== undefined ? { note } : {}),
     ...(broadcast !== undefined ? { broadcast } : {}),
+    ...(liveDetail !== "" ? { liveDetail } : {}),
     ...(homeRank !== undefined ? { homeRank } : {}),
     ...(awayRank !== undefined ? { awayRank } : {}),
   };
 }
+
+/** The longest "where the game stands" text kept. */
+export const MAX_LIVE_DETAIL = 32;
 
 /** The longest event name kept. */
 export const MAX_NOTE = 96;
