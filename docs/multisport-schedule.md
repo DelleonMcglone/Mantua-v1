@@ -152,6 +152,16 @@ A game that belongs to a named event shows that name on its row, above the teams
 - **Stored** in `events.event_note` (migration 0069, one nullable column, no backfill). Once a name is stored it is kept even if the feed later drops the note.
 - **Served** as `note` on a game in `GET /api/sports/slate`. It is a name, not a forecast.
 
+## Where a game is shown (P30)
+
+A game that is not over names the national networks showing it in the United States in the line above the teams, after the time: "NBC", "ABC, ESPN", "ESPN+, NHL Net".
+
+- **Source.** The names in the game's `broadcasts` in the schedule feed whose market is `national`, already in the payload the sync reads, so there is no extra feed call. In the feed's order, at most three, without repeats. A team's own local channels are left out.
+- **Stored** in `events.broadcast` (migration 0070, one nullable `varchar(64)`). Once stored it is kept if the feed later drops it.
+- **Served** as `broadcast` on a game in `GET /api/sports/slate`, only until the game is final.
+- These are United States listings. For soccer the feed names the American rights holder where there is one and often nothing.
+- A listing, not a link: nothing here sells or streams a game.
+
 ## Finding a team
 
 A list of twelve or more games gets a "Find a team" box (college
