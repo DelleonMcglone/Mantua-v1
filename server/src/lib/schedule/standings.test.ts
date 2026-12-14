@@ -3,11 +3,14 @@ import { test } from "node:test";
 
 import { registryLeague, type RegistryLeague } from "./registry.ts";
 import {
+  divisionsPath,
+  parseDivisions,
   parseStandings,
   runStandingsSync,
   standingApplies,
   standingsPath,
   teamStanding,
+  withDivisions,
   type LeagueStandings,
 } from "./standings.ts";
 
@@ -317,4 +320,121 @@ void test("a table is quoted only for a game still to finish, inside the season 
   assert.equal(standingApplies(table, { ...game, startsAt: 301 * day }, season, now), false);
   assert.equal(standingApplies(table, game, { ...season, endsAt: null }, now), false);
   assert.equal(standingApplies(table, game, null, now), false);
+});
+
+const conference = (name: string, teams: [string, string, number][]) => ({
+  name,
+  standings: {
+    seasonDisplayName: "2026-27",
+    entries: teams.map(([team, abbr, seed]) =>
+      entry(team, abbr, [
+        stat("wins", "10", 10),
+        stat("losses", "5", 5),
+        stat("playoffSeed", String(seed), seed),
+      ]),
+    ),
+  },
+});
+const division = (name: string, teams: [string, string][]) => ({
+  name,
+  standings: {
+    entries: teams.map(([team, behind]) =>
+      entry(team, team.slice(0, 3), [stat("gamesBehind", behind), stat("gamesBehind", "99")]),
+    ),
+  },
+});
+const nbaTables = (): LeagueStandings => {
+  const parsed = parseStandings(
+    {
+      children: [
+        conference("Eastern Conference", [
+          ["New York Knicks", "NY", 1],
+          ["Detroit Pistons", "DET", 2],
+          ["Boston Celtics", "BOS", 3],
+        ]),
+        conference("Western Conference", [
+          ["Denver Nuggets", "DEN", 1],
+          ["Los Angeles Lakers", "LAL", 2],
+        ]),
+      ],
+    },
+    league("nba"),
+    1,
+  );
+  if (!parsed) throw new Error("no tables");
+  return parsed;
+};
+const nbaDivisions = (west = true) => ({
+  name: "National Basketball Association",
+  children: [
+    {
+      name: "Eastern Conference",
+      children: [
+        division("Atlantic", [
+          ["Boston Celtics", "2"],
+          ["New York Knicks", "-"],
+        ]),
+        division("Central", [["Detroit Pistons", "-"]]),
+      ],
+    },
+    {
+      name: "Western Conference",
+      children: [
+        division("Northwest", [["Denver Nuggets", "-"]]),
+        ...(west ? [division("Pacific", [["Los Angeles Lakers", "-"]])] : []),
+      ],
+    },
+  ],
+});
+
+void test("the division feed gives each team its division and games behind its leader", () => {
+  const divisions = parseDivisions(nbaDivisions());
+  assert.equal(divisions.size, 5);
+  assert.deepEqual(divisions.get("Boston Celtics"), { division: "Atlantic", gamesBehind: "2" });
+  assert.deepEqual(divisions.get("Denver Nuggets"), { division: "Northwest", gamesBehind: "-" });
+  const tables = withDivisions(nbaTables(), divisions);
+  assert.deepEqual(
+    tables.groups[0]?.rows.map((r) => [r.rank, r.team, r.division, r.divisionGamesBehind]),
+    [
+      [1, "New York Knicks", "Atlantic", "-"],
+      [2, "Detroit Pistons", "Central", "-"],
+      [3, "Boston Celtics", "Atlantic", "2"],
+    ],
+  );
+  assert.equal(divisionsPath(league("nba")), "/apis/v2/sports/basketball/nba/standings?level=3");
+});
+
+void test("a table directly under the league is a conference, not a division", () => {
+  const flat = { children: [division("Eastern Conference", [["Atlanta Dream", "-"]])] };
+  assert.equal(parseDivisions(flat).size, 0);
+  assert.equal(parseDivisions(null).size, 0);
+});
+
+void test("divisions are all or nothing: a team without one leaves the tables as they were", () => {
+  const tables = nbaTables();
+  assert.equal(withDivisions(tables, parseDivisions(nbaDivisions(false))), tables);
+  // One division for a whole conference is not a split either.
+  const one = new Map(
+    tables.groups.flatMap((g) =>
+      g.rows.map((r) => [r.team, { division: g.name, gamesBehind: null }]),
+    ),
+  );
+  assert.equal(withDivisions(tables, one), tables);
+});
+
+void test("a league with divisions stored without them is named in the run", async () => {
+  const saved: LeagueStandings[] = [];
+  const run = await runStandingsSync(
+    { read: () => Promise.resolve(nbaTables()) },
+    { save: (s) => Promise.resolve(void saved.push(s)) },
+    "nba",
+  );
+  assert.deepEqual(run.noDivisions, ["nba"]);
+  assert.deepEqual(run.stored, { nba: 5 });
+  const withThem = await runStandingsSync(
+    { read: () => Promise.resolve(withDivisions(nbaTables(), parseDivisions(nbaDivisions()))) },
+    { save: () => Promise.resolve() },
+    "nba",
+  );
+  assert.deepEqual(withThem.noDivisions, []);
 });

@@ -175,3 +175,50 @@ test("a search finds a team in any conference, and a short league has no search"
   await expect(page.getByTestId("standings-row").first()).toBeVisible();
   await expect(page.getByTestId("standings-search")).toHaveCount(0);
 });
+
+test("a league with divisions shows its tables by conference or by division", async ({ page }) => {
+  await openLeague(page, "NBA");
+  await view(page).getByRole("button", { name: "Standings" }).click();
+  const tables = page.getByRole("group", { name: "Conference or division tables" });
+  await expect(tables.getByRole("button", { name: "Conference" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const groups = page.getByTestId("standings-group");
+  await expect(groups).toHaveCount(2);
+  // Third in the conference, seven games behind its division's leader.
+  const knicks = groups.first().getByTestId("standings-row").nth(2);
+  await expect(knicks.getByRole("cell")).toHaveText(["3", "10", "15", ".400", "2", "L2"]);
+
+  await page.getByTestId("standings-by-division").click();
+  await expect(groups.getByRole("heading")).toHaveText([
+    "Atlantic",
+    "Central",
+    "Northwest",
+    "Pacific",
+  ]);
+  // Every division is on the page: no list to pick one from.
+  await expect(page.getByTestId("standings-group-select")).toHaveCount(0);
+  const atlantic = groups.first().getByTestId("standings-row");
+  await expect(atlantic).toHaveCount(2);
+  await expect(atlantic.nth(1)).toContainText("New York Knicks");
+  await expect(atlantic.nth(1).getByRole("cell")).toHaveText(["2", "10", "15", ".400", "7", "L2"]);
+  await expect(page.getByTestId("standings")).not.toContainText(
+    /%|probab|odds|chance|forecast|pick/i,
+  );
+  // A team's games still open under its row.
+  await atlantic.nth(1).getByRole("button", { name: "New York Knicks" }).click();
+  await expect(page.getByTestId("team-games")).toBeVisible();
+  await page.screenshot({ path: "test-results/standings-nba-divisions.png", fullPage: true });
+
+  await page.getByTestId("standings-by-conference").click();
+  await expect(groups).toHaveCount(2);
+  await expect(page.getByTestId("team-games")).toHaveCount(0);
+});
+
+test("a league without divisions has no such switch", async ({ page }) => {
+  await openLeague(page, "NHL");
+  await view(page).getByRole("button", { name: "Standings" }).click();
+  await expect(page.getByTestId("standings-group")).toHaveCount(2);
+  await expect(page.getByTestId("standings-by-division")).toHaveCount(0);
+});
