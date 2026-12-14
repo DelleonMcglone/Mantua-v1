@@ -1,0 +1,36 @@
+# Read-only audit of what the schedule pages serve (docs/multisport-schedule.md).
+#
+# Reads production's public schedule answers for every league other than
+# the NFL (league state, the games of the last four days and next three,
+# standings) and fails when something looks wrong: a league in season with
+# no coming game, a league not updated for more than a day, a past game
+# still scheduled or in progress, a final without a score, a game listed
+# twice, an empty standings table.
+#
+# It uses no secret and writes nothing. It runs only when started by hand.
+name: schedule-audit
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schedule-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Audit the schedule pages (read-only)
+        run: npm run schedule:audit -w @mantua/server
