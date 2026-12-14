@@ -158,6 +158,8 @@ test("an agent action opens its record, and the inbox switches save", async ({ p
     games: true,
     settlement: true,
     summary: true,
+    approval: true,
+    market: true,
   };
   const saved: unknown[] = [];
   await page.route("**/api/notifications/preferences", (route) => {
@@ -219,5 +221,11 @@ test("an agent action opens its record, and the inbox switches save", async ({ p
   await expect(games).not.toBeChecked();
   await expect.poll(() => saved.length).toBe(1);
   expect(saved[0]).toEqual({ ...topics, games: false });
-  await expect(prefs).toContainText("Daily portfolio summary");
+  for (const label of [
+    "Daily portfolio summary",
+    "Agent authorization requests",
+    "Market probability changes",
+  ]) {
+    await expect(prefs).toContainText(label);
+  }
 });

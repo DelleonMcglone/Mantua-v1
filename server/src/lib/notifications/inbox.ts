@@ -20,6 +20,8 @@ export const INBOX_TOPICS = [
   "settlement",
   "system",
   "summary",
+  "approval",
+  "market",
 ] as const;
 export type InboxTopic = (typeof INBOX_TOPICS)[number];
 export type InboxMode = "live" | "paper";
@@ -45,6 +47,8 @@ export const INBOX_PREF_TOPICS = [
   "games",
   "settlement",
   "summary",
+  "approval",
+  "market",
 ] as const;
 export type InboxPrefTopic = (typeof INBOX_PREF_TOPICS)[number];
 export type InboxPrefs = Record<InboxPrefTopic, boolean>;

@@ -25,6 +25,7 @@ import { platformStatusReader } from "./platform-status.ts";
 import { pushDeps } from "../lib/push/push-store.ts";
 import { eventStatuses } from "../lib/push/live-alerts-db.ts";
 import { runGameEventAlerts, runPositionAlerts } from "../lib/push/live-alerts-run.ts";
+import { runProbabilityAlerts } from "../lib/notifications/probability-alerts.ts";
 import { parseDates } from "./sports-slate.ts";
 import { espnFallback } from "../lib/sports/active-provider.ts";
 import { liveTickGate } from "../lib/sports/live-tick-gate.ts";
@@ -267,6 +268,13 @@ cronLiveSyncRouter.get(
       return 0;
     });
 
+    // A held game whose sportsbook line moved five points in 24 hours:
+    // one in-app notification a day (owner, 2026-12-14).
+    const probabilityAlerts = await runProbabilityAlerts(db).catch((err: unknown) => {
+      logger.warn({ err }, "live-sync: probability alerts failed");
+      return 0;
+    });
+
     // Phase 7 / R-010 — the paging hook: every tick evaluates the alert
     // policy and logs each firing alert as a structured `alert` event (the
     // line a log drain routes to a pager). warn+ only; info is for the
@@ -300,6 +308,7 @@ cronLiveSyncRouter.get(
       paperSettlement,
       priceSnapshot,
       positionAlerts,
+      probabilityAlerts,
       alerts,
       leagues: results,
     });

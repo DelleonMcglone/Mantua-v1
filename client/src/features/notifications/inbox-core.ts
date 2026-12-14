@@ -55,6 +55,8 @@ export const INBOX_PREF_TOPICS = [
   "games",
   "settlement",
   "summary",
+  "approval",
+  "market",
 ] as const;
 export type InboxPrefTopic = (typeof INBOX_PREF_TOPICS)[number];
 export type InboxPrefs = Record<InboxPrefTopic, boolean>;
@@ -74,6 +76,14 @@ export const INBOX_PREF_LABELS: Record<InboxPrefTopic, { label: string; detail: 
   },
   games: { label: "Game events", detail: "Kickoff and the final for games you hold." },
   settlement: { label: "Market settlements", detail: "Results, and winnings ready to claim." },
+  approval: {
+    label: "Agent authorization requests",
+    detail: "When your agent has prepared an action and is waiting for you to confirm it.",
+  },
+  market: {
+    label: "Market probability changes",
+    detail: "When the line on a game you hold moves 5 points or more in a day.",
+  },
   summary: {
     label: "Daily portfolio summary",
     detail: "Once a day, a count of your trades, agent actions and settlements.",
@@ -94,7 +104,7 @@ export type InboxFilter = (typeof INBOX_FILTERS)[number]["id"];
  */
 export function matchesFilter(item: InboxItem, filter: InboxFilter): boolean {
   if (filter === "all") return true;
-  if (filter === "agent") return item.topic === "agent";
+  if (filter === "agent") return item.topic === "agent" || item.topic === "approval";
   return item.topic === "trades" || item.topic === "settlement";
 }
 
@@ -106,6 +116,8 @@ const LABELS: Record<string, string> = {
   games: "Game",
   system: "System",
   summary: "Daily summary",
+  approval: "Authorization",
+  market: "Market intelligence",
 };
 
 /**
