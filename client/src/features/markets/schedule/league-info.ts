@@ -112,6 +112,28 @@ export function openingLine(
 }
 
 /** What a game's state reads as on the card. */
+/**
+ * A finished game's label in plain words, from the feed's short words for
+ * how it ended: "Final/OT" is "Final, overtime", "Final/2OT" "Final, 2
+ * overtimes", "Final/SO" "Final, shootout", "Final/10" "Final, 10
+ * innings", "AET" "Final, extra time", anything with "pen" "Final,
+ * penalties". Anything else, or nothing, is plain "Final".
+ */
+export function finalLabel(detail: string | undefined): string {
+  const d = (detail ?? "").trim();
+  const ot = /^final\s*\/\s*(\d*)\s*ot$/i.exec(d);
+  if (ot) {
+    const n = Number(ot[1] || "1");
+    return n > 1 ? `Final, ${String(n)} overtimes` : "Final, overtime";
+  }
+  if (/^final\s*\/\s*so$/i.test(d)) return "Final, shootout";
+  const innings = /^final\s*\/\s*(\d{2})$/i.exec(d);
+  if (innings) return `Final, ${innings[1]} innings`;
+  if (/pen/i.test(d)) return "Final, penalties";
+  if (/^(aet|final\s*\/\s*aet)$/i.test(d)) return "Final, extra time";
+  return "Final";
+}
+
 export function gameStateLabel(status: string): string | null {
   switch (status) {
     case "in_progress":

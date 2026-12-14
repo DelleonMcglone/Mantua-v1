@@ -55,6 +55,10 @@ export interface ScheduleEvent {
   /** Where a game being played stands, in the feed's own short words
    *  ("End of 2nd", "5:12 - 3rd", "Top 7th", "67'"). Only while in play. */
   liveDetail?: string;
+  /** How a finished game ended, in the feed's own short words, when that
+   *  was not in regular time ("Final/OT", "Final/SO", "Final/2OT",
+   *  "Final/10", "AET"). Only on a final game. */
+  finalDetail?: string;
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -233,6 +237,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     status === "in_progress"
       ? asText(type?.["shortDetail"]).replace(/\s+/g, " ").trim().slice(0, MAX_LIVE_DETAIL)
       : "";
+  const finalDetail = status === "final" ? parseFinalDetail(type?.["shortDetail"]) : "";
   const homeRank = parseRank(homeRaw, league);
   const awayRank = parseRank(awayRaw, league);
 
@@ -251,6 +256,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(note !== undefined ? { note } : {}),
     ...(broadcast !== undefined ? { broadcast } : {}),
     ...(liveDetail !== "" ? { liveDetail } : {}),
+    ...(finalDetail !== "" ? { finalDetail } : {}),
     ...(homeRank !== undefined ? { homeRank } : {}),
     ...(awayRank !== undefined ? { awayRank } : {}),
   };
@@ -258,6 +264,20 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
 
 /** The longest "where the game stands" text kept. */
 export const MAX_LIVE_DETAIL = 32;
+
+/** The longest "how a game ended" text kept. */
+export const MAX_FINAL_DETAIL = 16;
+
+/**
+ * How a finished game ended, when the feed says it went past regular
+ * time: its short status unless that is plain "Final" or "FT". Anything
+ * else the feed says there is kept as it reads, at most 16 characters.
+ */
+export function parseFinalDetail(shortDetail: unknown): string {
+  const text = asText(shortDetail).replace(/\s+/g, " ").trim();
+  if (text === "" || /^(final|ft|full time)$/i.test(text)) return "";
+  return text.slice(0, MAX_FINAL_DETAIL);
+}
 
 /** The longest event name kept. */
 export const MAX_NOTE = 96;

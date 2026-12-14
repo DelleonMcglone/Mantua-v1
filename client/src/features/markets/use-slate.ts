@@ -43,6 +43,9 @@ export interface SlateEvent {
   /** Schedule leagues only: where a game being played stands, in the
    *  feed's short words ("End of 2nd", "Top 7th"), as last read. */
   liveDetail?: string;
+  /** Schedule leagues only: how a finished game ended when it went past
+   *  regular time, in the feed's short words ("Final/OT", "AET"). */
+  finalDetail?: string;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;

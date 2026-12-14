@@ -39,6 +39,8 @@ export interface AuditGame {
   scheduleChange?: unknown;
   /** Where a game being played stands (P65); only a game in play has one. */
   liveDetail?: unknown;
+  /** How a finished game ended (P69); only a final game has one. */
+  finalDetail?: unknown;
 }
 
 /** A ranking the page would draw: absent, or a whole number from 1 to 25. */
@@ -142,6 +144,10 @@ export function auditLeague(
     ...listed(
       "games not being played that say where a live game stands",
       games.filter((g) => g.status !== "in_progress" && g.liveDetail !== undefined),
+    ),
+    ...listed(
+      "games not over that say how they ended",
+      games.filter((g) => g.status !== "final" && g.finalDetail !== undefined),
     ),
   );
   const seen = new Set<string>();

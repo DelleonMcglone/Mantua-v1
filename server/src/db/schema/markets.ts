@@ -263,6 +263,11 @@ export const events = pgTable(
      *  words ("End of 2nd", "Top 7th"; migration 0071). Null whenever the
      *  game is not in play: each sync writes what the feed says now. */
     liveDetail: varchar("live_detail", { length: 32 }),
+    /** How a finished game ended when it went past regular time, in the
+     *  schedule feed's own short words ("Final/OT", "Final/SO", "AET";
+     *  migration 0072). Kept once stored; null for a game that ended in
+     *  regular time and for every game not over. */
+    finalDetail: varchar("final_detail", { length: 16 }),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */

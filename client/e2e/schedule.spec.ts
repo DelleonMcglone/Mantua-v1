@@ -357,3 +357,13 @@ test("a game being played says where it stands, and the others do not", async ({
   await expect(games.first().getByTestId("game-live-detail")).toHaveText("End of 2nd");
   await expect(page.getByTestId("game-live-detail")).toHaveCount(1);
 });
+
+test("a finished game says when it went past regular time", async ({ page }) => {
+  await openLeague(page, "NHL");
+  await page.getByRole("button", { name: "Previous day" }).click();
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(2);
+  await expect(games.nth(0)).toContainText("Final, shootout");
+  await expect(games.nth(1)).toContainText("Final");
+  await expect(games.nth(1)).not.toContainText("Final,");
+});

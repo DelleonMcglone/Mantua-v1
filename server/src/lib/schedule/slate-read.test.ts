@@ -187,3 +187,13 @@ void test("a game being played says where it stands; a game that is not does not
   assert.equal("liveDetail" in read({ status: "in_progress", liveDetail: null }), false);
   assert.equal("liveDetail" in read({ status: "in_progress" }), false);
 });
+
+void test("only a finished game says how it ended", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("nhl", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      finalDetail?: string;
+    };
+  assert.equal(read({ status: "final", finalDetail: "Final/OT" }).finalDetail, "Final/OT");
+  assert.equal("finalDetail" in read({ status: "in_progress", finalDetail: "Final/OT" }), false);
+  assert.equal("finalDetail" in read({ status: "final", finalDetail: null }), false);
+});

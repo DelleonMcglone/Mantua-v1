@@ -505,6 +505,13 @@
       "when": 1797897600000,
       "tag": "0071_events_live_detail",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1797984000000,
+      "tag": "0072_events_final_detail",
+      "breakpoints": true
     }
   ]
 }
