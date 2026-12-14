@@ -286,6 +286,8 @@ system prompt in `server/src/lib/research-chat.ts`.
 
 **College rankings in the chat (P27).** A college game returned by `get_league_schedule` carries `homeRank` and `awayRank` (1 to 25) for a ranked side, and the tool takes `ranked: true` to return only the games with a ranked side, so a question like "which ranked teams play tonight" fits in the 40 games a call returns. The prompt tells the chat to quote a ranking as a ranking and never turn it into a chance of winning. The logged-in Sports Agent does not have this read.
 
+**One conference's games in the chat (P40).** `get_league_schedule` takes `conference`, a conference name or part of one. The games are cut to those with a side in a matching conference table of the league's stored standings (full team name, as the games page does in P36), and the answer names the tables used as `conferences`. A table's initials ("ACC") and "SEC" also match. A name that matches no table is an error that lists the league's conference names. Home chat only; no extra feed call.
+
 ## Last season's results (between seasons)
 
 A league between seasons still says when it is back. When finished games
