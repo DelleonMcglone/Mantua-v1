@@ -19,10 +19,14 @@ import { publicLeague } from "./leagues-read.ts";
 import { readStandings } from "./standings-store.ts";
 import type { LeagueStandings, StandingsGroup } from "./standings.ts";
 import { SCHEDULE_LEAGUES, isScheduleLeagueId, registryLeague } from "./registry.ts";
+import { scheduleChangeNote } from "./slate-read.ts";
 import {
+  CHANGE_NOTE_WINDOW_MS,
   readGameWindows,
   readLeagueSeasons,
+  readRecentChanges,
   readScheduleSlate,
+  type RecentChange,
   type ScheduleSlateRow,
 } from "./store.ts";
 
@@ -64,6 +68,12 @@ export interface ChatScheduleGame {
   neutralSite?: boolean;
   /** Where a neutral-site game is played, when the feed names the place. */
   venue?: string;
+  /** For a game still to be played whose start moved in the last 30 days:
+   *  the start it had before, in the same form as startEastern. */
+  previousStartEastern?: string;
+  /** True for a game still to be played that was postponed and is back on
+   *  at its original time. */
+  backOn?: boolean;
 }
 
 export interface ChatSchedule {
@@ -208,7 +218,27 @@ export function chatGames(
   opponent: string,
   rankedOnly = false,
   inConference?: ReadonlySet<string>,
+  changes: readonly RecentChange[] = [],
 ): { games: ChatScheduleGame[]; truncated: boolean } {
+  const byGame = new Map<string, RecentChange[]>();
+  for (const c of changes) {
+    const list = byGame.get(c.providerEventId);
+    if (list) list.push(c);
+    else byGame.set(c.providerEventId, [c]);
+  }
+  const moved = (
+    r: ScheduleSlateRow,
+  ): Pick<ChatScheduleGame, "previousStartEastern" | "backOn"> => {
+    const note = scheduleChangeNote(
+      r.status,
+      r.startsAt.getTime(),
+      byGame.get(r.providerEventId) ?? [],
+    );
+    if (!note) return {};
+    return note.previousStartsAt === undefined
+      ? { backOn: true }
+      : { previousStartEastern: easternKickoffLabel(new Date(note.previousStartsAt * 1000)) };
+  };
   const matched = rows.filter((r) => {
     const day = easternDate(r.startsAt);
     return (
@@ -235,6 +265,7 @@ export function chatGames(
       homeScore: scored(r.status) ? r.homeScore : null,
       awayScore: scored(r.status) ? r.awayScore : null,
       ...(r.eventNote ? { event: sanitizeProviderString(r.eventNote).slice(0, 96) } : {}),
+      ...moved(r),
       ...(r.neutralSite === true ? { neutralSite: true } : {}),
       ...(r.neutralSite === true && r.venueName
         ? { venue: sanitizeProviderString(r.venueName).slice(0, 64) }
@@ -284,13 +315,15 @@ export async function readLeagueScheduleForChat(
   const team = typeof input["team"] === "string" ? input["team"] : "";
   const opponent = typeof input["opponent"] === "string" ? input["opponent"] : "";
   // A day either side of the Eastern window, in UTC, then cut to it exactly.
-  const [read, seasons, windows] = await Promise.all([
+  const [read, changes, seasons, windows] = await Promise.all([
     readScheduleSlate(
       db,
       league,
       Date.parse(`${window.from}T00:00:00Z`) - DAY_MS,
       Date.parse(`${window.to}T00:00:00Z`) + 2 * DAY_MS,
     ),
+    // The same change log and window the games page reads for its notes.
+    readRecentChanges(db, league, now.getTime() - CHANGE_NOTE_WINDOW_MS),
     readLeagueSeasons(db),
     readGameWindows(db, now.getTime()),
   ]);
@@ -313,7 +346,15 @@ export async function readLeagueScheduleForChat(
     from: window.from,
     to: window.to,
     ...(conference ? { conferences: conference.conferences } : {}),
-    ...chatGames(read.events, window, team, opponent, input["ranked"] === true, conference?.teams),
+    ...chatGames(
+      read.events,
+      window,
+      team,
+      opponent,
+      input["ranked"] === true,
+      conference?.teams,
+      changes,
+    ),
     note: CHAT_SCHEDULE_NOTE,
   };
 }
