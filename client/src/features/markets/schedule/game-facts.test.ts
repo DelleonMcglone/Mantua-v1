@@ -193,6 +193,26 @@ void test("a result past regular time says how it ended after the score", () => 
   assert.match(resultLine(base, "en-US", now), /^W 3-2 vs BOS, /);
 });
 
+void test("a tie settled on penalties says who went through", () => {
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  const tie = result({ outcome: "D", teamScore: 2, opponentScore: 2, finalDetail: "FT-Pens" });
+  assert.match(
+    resultLine({ ...tie, teamShootout: 4, opponentShootout: 3 }, "en-US", now),
+    /^D 2-2 \(won 4-3 on penalties\) vs /,
+  );
+  assert.match(
+    resultLine({ ...tie, teamShootout: 5, opponentShootout: 6 }, "en-US", now),
+    /^D 2-2 \(lost 5-6 on penalties\) vs /,
+  );
+  // Without the shootout scores it still says it went to penalties.
+  assert.match(resultLine(tie, "en-US", now), /^D 2-2 \(penalties\) vs /);
+  // It still counts as a draw, and as a game past regular time.
+  assert.equal(
+    formLine([{ ...tie, teamShootout: 4, opponentShootout: 3 }]),
+    "1 draw (1 past regular time)",
+  );
+});
+
 void test("the form line says how many of the games went past regular time", () => {
   assert.equal(
     formLine([

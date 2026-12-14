@@ -40,6 +40,8 @@ export async function readGameFacts(
     venueName: events.venueName,
     neutralSite: events.neutralSite,
     finalDetail: events.finalDetail,
+    homeShootout: events.homeShootout,
+    awayShootout: events.awayShootout,
     leagueId: events.leagueId,
   };
   const toGame = (r: {

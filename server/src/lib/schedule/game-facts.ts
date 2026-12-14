@@ -42,6 +42,9 @@ export interface FactsGame {
   liveDetail?: string | null;
   /** How a finished game ended, when past regular time ("Final/OT"). */
   finalDetail?: string | null;
+  /** A tie settled by a penalty shootout: each side's shootout score. */
+  homeShootout?: number | null;
+  awayShootout?: number | null;
 }
 
 export interface TeamResult {
@@ -62,6 +65,10 @@ export interface TeamResult {
   /** How the game ended when it went past regular time, in the feed's
    *  short words ("Final/OT", "Final/SO", "AET"). */
   finalDetail?: string;
+  /** A tie settled by a penalty shootout: each side's shootout score. The
+   *  outcome stays "D", as the game itself was drawn. Both or neither. */
+  teamShootout?: number;
+  opponentShootout?: number;
 }
 
 export interface GameFacts {
@@ -169,6 +176,12 @@ export function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
       : {}),
     ...(game.finalDetail
       ? { finalDetail: sanitizeProviderString(game.finalDetail).slice(0, 16) }
+      : {}),
+    ...(typeof game.homeShootout === "number" && typeof game.awayShootout === "number"
+      ? {
+          teamShootout: home ? game.homeShootout : game.awayShootout,
+          opponentShootout: home ? game.awayShootout : game.homeShootout,
+        }
       : {}),
   };
 }
