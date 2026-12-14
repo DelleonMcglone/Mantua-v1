@@ -1,0 +1,441 @@
+/**
+ * The schedule sync's database side: games into the canonical `events`
+ * table, seasons into `league_seasons`, and the reads the routes serve.
+ *
+ * Games of a schedule league live in the same table as NFL games, under
+ * their own `leagues` row marked `coverage = "schedule"`. That row is what
+ * keeps them apart: the market crons never list these leagues, and the
+ * agent's tools and the paper quote skip the coverage value.
+ *
+ * Writes are bulk statements keyed on `(provider, provider_event_id)`, the
+ * table's unique key, so a re-run can never duplicate a game, and a row is
+ * rewritten only when something about the game changed.
+ */
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { DB } from "../../db/client.ts";
+import { events, leagueSeasons, leagues, sports, teams } from "../../db/schema/index.ts";
+import type { LeagueSeasonRow } from "../../db/schema/league-seasons.ts";
+import type { CanonicalEventRow, CanonicalSlate } from "../sports/store.ts";
+import type { ScheduleEvent, ScheduleTeam } from "./espn-schedule.ts";
+import {
+  LEAGUE_REGISTRY,
+  SCHEDULE_COVERAGE,
+  SCHEDULE_LEAGUES,
+  type RegistryLeague,
+} from "./registry.ts";
+import type { SeasonFacts } from "./season-state.ts";
+import type { GameWindow, NextSeason, ScheduleStore, UpsertCounts } from "./sync.ts";
+
+const PROVIDER = "espn";
+/** Rows per statement: well inside Postgres's parameter limit. */
+const CHUNK = 400;
+/** A game counts as possibly on from this long before its start... */
+const WINDOW_LEAD_MS = 30 * 60_000;
+/** ...until this long after it (extra time, rain delays, extra innings). */
+const WINDOW_TAIL_MS = 6 * 60 * 60_000;
+/** An "in progress" row older than this was missed by the live pass; it
+ *  no longer counts as a game being played. */
+const LIVE_MAX_AGE_MS = 12 * 60 * 60_000;
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * The league's `leagues` row id, created on first use and marked as
+ * schedule-only. A row left over from an earlier catalog (WNBA was seeded
+ * as a launch league before the NFL-only decision) is re-marked, so its
+ * games stay out of the agent's tools.
+ */
+export async function ensureScheduleLeague(db: DB, league: RegistryLeague): Promise<string> {
+  if (league.fetch === "none") throw new Error(`${league.leagueId} is not a schedule league`);
+  const existing = await db.query.leagues.findFirst({ where: eq(leagues.slug, league.leagueId) });
+  if (existing) {
+    if (existing.coverage !== SCHEDULE_COVERAGE) {
+      await db
+        .update(leagues)
+        .set({ coverage: SCHEDULE_COVERAGE })
+        .where(eq(leagues.id, existing.id));
+    }
+    return existing.id;
+  }
+  await db
+    .insert(sports)
+    .values({ slug: league.sportId, name: league.sportName })
+    .onConflictDoNothing();
+  const sport = await db.query.sports.findFirst({ where: eq(sports.slug, league.sportId) });
+  if (!sport) throw new Error(`could not ensure sport row for ${league.sportId}`);
+  await db
+    .insert(leagues)
+    .values({
+      sportId: sport.id,
+      slug: league.leagueId,
+      name: league.displayName,
+      coverage: SCHEDULE_COVERAGE,
+      providerKey: league.providerKey,
+    })
+    .onConflictDoNothing();
+  const row = await db.query.leagues.findFirst({ where: eq(leagues.slug, league.leagueId) });
+  if (!row) throw new Error(`could not ensure league row for ${league.leagueId}`);
+  return row.id;
+}
+
+/** Upsert the league's teams in bulk; returns key to team id. */
+async function upsertScheduleTeams(
+  db: DB,
+  leagueId: string,
+  batch: readonly ScheduleTeam[],
+): Promise<Map<string, string>> {
+  const byKey = new Map<string, ScheduleTeam>();
+  for (const t of batch) byKey.set(t.key, t);
+  for (const part of chunks([...byKey.values()], CHUNK)) {
+    await db
+      .insert(teams)
+      .values(
+        part.map((t) => ({
+          leagueId,
+          key: t.key,
+          name: t.name.slice(0, 96),
+          abbreviation: t.abbreviation.slice(0, 8),
+          logoUrl: t.logo?.startsWith("https://") ? t.logo.slice(0, 512) : null,
+          provider: PROVIDER,
+          providerTeamId: t.providerId,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [teams.leagueId, teams.key],
+        set: {
+          name: sql`excluded.name`,
+          abbreviation: sql`excluded.abbreviation`,
+          logoUrl: sql`coalesce(excluded.logo_url, ${teams.logoUrl})`,
+          updatedAt: sql`now()`,
+        },
+        setWhere: sql`(${teams.name}, ${teams.abbreviation}, ${teams.logoUrl}) is distinct from (excluded.name, excluded.abbreviation, coalesce(excluded.logo_url, ${teams.logoUrl}))`,
+      });
+  }
+  const ids = new Map<string, string>();
+  for (const part of chunks([...byKey.keys()], CHUNK)) {
+    const rows = await db
+      .select({ id: teams.id, key: teams.key })
+      .from(teams)
+      .where(and(eq(teams.leagueId, leagueId), inArray(teams.key, part)));
+    for (const r of rows) ids.set(r.key, r.id);
+  }
+  return ids;
+}
+
+/**
+ * Upsert a schedule league's games.
+ *
+ * A known game's row changes only when its status, start, score, season
+ * type or venue changed, which is how a postponed, cancelled or moved game
+ * is picked up. Three rules carried from the NFL store: a status the feed
+ * did not make clear never overwrites a stored one; a stored score is
+ * never blanked; and a row whose home and away sides differ from the
+ * feed's is left untouched. The league check means a row of any other
+ * league can never be written from here.
+ */
+export async function upsertScheduleGames(
+  db: DB,
+  league: RegistryLeague,
+  batch: readonly ScheduleEvent[],
+): Promise<UpsertCounts> {
+  const counts: UpsertCounts = { inserted: 0, updated: 0 };
+  if (batch.length === 0) return counts;
+  const leagueId = await ensureScheduleLeague(db, league);
+  const teamIds = await upsertScheduleTeams(
+    db,
+    leagueId,
+    batch.flatMap((e) => [e.home, e.away]),
+  );
+  // Known and unclear statuses go in separate statements: the unclear ones
+  // insert as scheduled and never touch a stored status.
+  const groups = [
+    { rows: batch.filter((e) => e.status !== "unknown"), keepStatus: false },
+    { rows: batch.filter((e) => e.status === "unknown"), keepStatus: true },
+  ];
+  for (const group of groups) {
+    for (const part of chunks(group.rows, CHUNK)) {
+      const status = group.keepStatus ? sql`${events.status}` : sql`excluded.status`;
+      const written = await db
+        .insert(events)
+        .values(
+          part.map((e) => ({
+            leagueId,
+            provider: PROVIDER,
+            providerEventId: e.providerEventId,
+            providerIds: { [PROVIDER]: e.providerEventId },
+            homeTeam: e.home.name.slice(0, 96),
+            awayTeam: e.away.name.slice(0, 96),
+            homeTeamKey: e.home.key,
+            awayTeamKey: e.away.key,
+            homeTeamId: teamIds.get(e.home.key) ?? null,
+            awayTeamId: teamIds.get(e.away.key) ?? null,
+            startsAt: new Date(e.startsAt * 1000),
+            status: e.status === "unknown" ? "scheduled" : e.status,
+            homeScore: e.homeScore ?? null,
+            awayScore: e.awayScore ?? null,
+            seasonType: e.seasonType,
+            venueName: e.venue?.name ?? null,
+            venueIndoor: e.venue?.indoor ?? null,
+            neutralSite: e.venue?.neutralSite ?? null,
+            lastPolledAt: new Date(),
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [events.provider, events.providerEventId],
+          set: {
+            status,
+            startsAt: sql`excluded.starts_at`,
+            homeScore: sql`coalesce(excluded.home_score, ${events.homeScore})`,
+            awayScore: sql`coalesce(excluded.away_score, ${events.awayScore})`,
+            seasonType: sql`coalesce(excluded.season_type, ${events.seasonType})`,
+            venueName: sql`coalesce(excluded.venue_name, ${events.venueName})`,
+            venueIndoor: sql`coalesce(excluded.venue_indoor, ${events.venueIndoor})`,
+            neutralSite: sql`coalesce(excluded.neutral_site, ${events.neutralSite})`,
+            homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
+            awayTeamId: sql`coalesce(${events.awayTeamId}, excluded.away_team_id)`,
+            lastPolledAt: sql`excluded.last_polled_at`,
+            updatedAt: sql`now()`,
+          },
+          setWhere: sql`${events.leagueId} = excluded.league_id
+            and ${events.homeTeamKey} = excluded.home_team_key
+            and ${events.awayTeamKey} = excluded.away_team_key
+            and (${status}, excluded.starts_at,
+                 coalesce(excluded.home_score, ${events.homeScore}),
+                 coalesce(excluded.away_score, ${events.awayScore}),
+                 coalesce(excluded.season_type, ${events.seasonType}),
+                 coalesce(excluded.venue_name, ${events.venueName}),
+                 coalesce(excluded.neutral_site, ${events.neutralSite}),
+                 coalesce(${events.homeTeamId}, excluded.home_team_id),
+                 coalesce(${events.awayTeamId}, excluded.away_team_id))
+              is distinct from
+                (${events.status}, ${events.startsAt}, ${events.homeScore}, ${events.awayScore},
+                 ${events.seasonType}, ${events.venueName}, ${events.neutralSite},
+                 ${events.homeTeamId}, ${events.awayTeamId})`,
+        })
+        .returning({ inserted: sql<boolean>`(xmax = 0)` });
+      for (const row of written) {
+        if (row.inserted) counts.inserted += 1;
+        else counts.updated += 1;
+      }
+    }
+  }
+  return counts;
+}
+
+/** Store the season the feed described. The next-season columns are not
+ *  touched here. */
+export async function saveSeasonFacts(
+  db: DB,
+  league: RegistryLeague,
+  facts: SeasonFacts,
+  gamesSynced: boolean,
+): Promise<void> {
+  const fetchedAt = new Date(facts.fetchedAt);
+  const values = {
+    season: facts.seasonLabel,
+    seasonYear: facts.seasonYear,
+    seasonStartsAt: facts.startsAt === null ? null : new Date(facts.startsAt),
+    seasonEndsAt: facts.endsAt === null ? null : new Date(facts.endsAt),
+    phase: facts.phase,
+    phaseName: facts.typeName,
+    calendar: facts.calendar,
+    factsFetchedAt: fetchedAt,
+    ...(gamesSynced ? { gamesSyncedAt: fetchedAt } : {}),
+  };
+  await db
+    .insert(leagueSeasons)
+    .values({ leagueSlug: league.leagueId, ...values })
+    .onConflictDoUpdate({
+      target: leagueSeasons.leagueSlug,
+      set: { ...values, updatedAt: sql`now()` },
+    });
+}
+
+/**
+ * Store, or clear, the next season's opening. A date that was confirmed
+ * against the league's own announcement keeps its confirmation only while
+ * the feed still shows the same day; a date that moved is unconfirmed.
+ */
+export async function saveNextSeason(
+  db: DB,
+  league: RegistryLeague,
+  next: NextSeason | null,
+): Promise<void> {
+  if (next === null) {
+    await db
+      .update(leagueSeasons)
+      .set({
+        nextSeasonLabel: null,
+        nextSeasonStartsAt: null,
+        nextDateConfirmed: false,
+        nextDateSource: null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(leagueSeasons.leagueSlug, league.leagueId));
+    return;
+  }
+  const startsAt = new Date(next.startsAt);
+  const sameDay = sql`${leagueSeasons.nextSeasonStartsAt} is not null and abs(extract(epoch from (${leagueSeasons.nextSeasonStartsAt} - ${startsAt}))) < 86400`;
+  await db
+    .update(leagueSeasons)
+    .set({
+      nextSeasonLabel: next.label.slice(0, 96),
+      nextSeasonStartsAt: startsAt,
+      nextDateConfirmed: sql`${leagueSeasons.nextDateConfirmed} and ${sameDay}`,
+      nextDateSource: sql`case when ${leagueSeasons.nextDateConfirmed} and ${sameDay} then ${leagueSeasons.nextDateSource} else ${next.source} end`,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(leagueSeasons.leagueSlug, league.leagueId));
+}
+
+/** Each league's next unfinished game and whether one is being played,
+ *  from the stored games, keyed by league id. */
+export async function readGameWindows(db: DB, now: number): Promise<Map<string, GameWindow>> {
+  const slugs = LEAGUE_REGISTRY.map((l) => l.leagueId);
+  const soon = new Date(now - WINDOW_TAIL_MS);
+  const liveSince = new Date(now - LIVE_MAX_AGE_MS);
+  const rows = await db
+    .select({
+      slug: leagues.slug,
+      next: sql<
+        Date | string | null
+      >`min(${events.startsAt}) filter (where ${events.status} = 'scheduled' and ${events.startsAt} > ${new Date(now)})`,
+      live: sql<boolean>`coalesce(bool_or(${events.status} = 'in_progress' and ${events.startsAt} > ${liveSince}), false)`,
+    })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(and(inArray(leagues.slug, slugs), sql`${events.startsAt} > ${soon}`))
+    .groupBy(leagues.slug);
+  const out = new Map<string, GameWindow>();
+  for (const r of rows) {
+    const t =
+      r.next === null ? null : r.next instanceof Date ? r.next.getTime() : Date.parse(r.next);
+    out.set(r.slug, { nextGameAt: t !== null && Number.isFinite(t) ? t : null, liveNow: r.live });
+  }
+  return out;
+}
+
+/** Schedule leagues with a game that could be on at `now`: started within
+ *  the tail, or starting within the lead, and not yet over. */
+export async function readLeaguesInPlay(db: DB, now: number): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ slug: leagues.slug })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(
+      and(
+        inArray(
+          leagues.slug,
+          SCHEDULE_LEAGUES.map((l) => l.leagueId),
+        ),
+        inArray(events.status, ["scheduled", "in_progress"]),
+        sql`${events.startsAt} > ${new Date(now - WINDOW_TAIL_MS)}`,
+        sql`${events.startsAt} < ${new Date(now + WINDOW_LEAD_MS)}`,
+      ),
+    );
+  return rows.map((r) => r.slug);
+}
+
+export async function readLeagueSeasons(db: DB): Promise<Map<string, LeagueSeasonRow>> {
+  const rows = await db.select().from(leagueSeasons);
+  return new Map(rows.map((r) => [r.leagueSlug, r]));
+}
+
+/** A stored row as the facts the season state is derived from. */
+export function factsFromRow(row: LeagueSeasonRow): SeasonFacts {
+  const phase = row.phase;
+  return {
+    seasonLabel: row.season,
+    seasonYear: row.seasonYear,
+    startsAt: row.seasonStartsAt?.getTime() ?? null,
+    endsAt: row.seasonEndsAt?.getTime() ?? null,
+    phase:
+      phase === "preseason" ||
+      phase === "regular" ||
+      phase === "postseason" ||
+      phase === "offseason"
+        ? phase
+        : null,
+    typeName: row.phaseName,
+    calendar: row.calendar,
+    fetchedAt: row.factsFetchedAt.getTime(),
+  };
+}
+
+/** A slate row plus the teams' abbreviations, which club and college team
+ *  keys do not carry (they are keyed by id). */
+export interface ScheduleSlateRow extends CanonicalEventRow {
+  homeAbbreviation: string | null;
+  awayAbbreviation: string | null;
+}
+
+export interface ScheduleSlateRead extends CanonicalSlate {
+  events: ScheduleSlateRow[];
+}
+
+/**
+ * A schedule league's stored games in a window, in the shape the board's
+ * slate read uses. No market is joined: these leagues have none, so every
+ * game carries a null opening line. `dataAsOf` is the last time the sync
+ * wrote the league's games, not the newest row's own stamp, because an
+ * unchanged game is not rewritten.
+ */
+export async function readScheduleSlate(
+  db: DB,
+  league: RegistryLeague,
+  fromMs: number,
+  toMs: number,
+): Promise<ScheduleSlateRead> {
+  const homeTeams = alias(teams, "home_teams");
+  const awayTeams = alias(teams, "away_teams");
+  const rows = await db
+    .select({
+      providerEventId: events.providerEventId,
+      startsAt: events.startsAt,
+      status: events.status,
+      homeTeam: events.homeTeam,
+      awayTeam: events.awayTeam,
+      homeTeamKey: events.homeTeamKey,
+      awayTeamKey: events.awayTeamKey,
+      homeScore: events.homeScore,
+      awayScore: events.awayScore,
+      lastPolledAt: events.lastPolledAt,
+      homeLogo: homeTeams.logoUrl,
+      awayLogo: awayTeams.logoUrl,
+      homeAbbreviation: homeTeams.abbreviation,
+      awayAbbreviation: awayTeams.abbreviation,
+    })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .leftJoin(homeTeams, eq(homeTeams.id, events.homeTeamId))
+    .leftJoin(awayTeams, eq(awayTeams.id, events.awayTeamId))
+    .where(
+      and(
+        eq(leagues.slug, league.leagueId),
+        sql`${events.startsAt} >= ${new Date(fromMs)} and ${events.startsAt} <= ${new Date(toMs)}`,
+      ),
+    )
+    .orderBy(asc(events.startsAt));
+  const season = await db.query.leagueSeasons.findFirst({
+    where: eq(leagueSeasons.leagueSlug, league.leagueId),
+  });
+  return {
+    events: rows.map((r) => ({ ...r, homeOpeningProbability: null })),
+    dataAsOf: season?.gamesSyncedAt?.getTime() ?? null,
+  };
+}
+
+/** The production store the sync writes through. */
+export function makeScheduleStore(db: DB): ScheduleStore {
+  return {
+    upsertGames: (league, batch) => upsertScheduleGames(db, league, batch),
+    saveFacts: (league, facts, gamesSynced) => saveSeasonFacts(db, league, facts, gamesSynced),
+    saveNextSeason: (league, next) => saveNextSeason(db, league, next),
+    leaguesInPlay: (now) => readLeaguesInPlay(db, now),
+  };
+}

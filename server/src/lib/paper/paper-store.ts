@@ -5,7 +5,8 @@
  * user tap and a cron settlement cannot double-spend virtual cash.
  */
 
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { SCHEDULE_COVERAGE } from "../schedule/registry.ts";
 import type { DB } from "../../db/client.ts";
 import { events, leagues, marketPrices, markets } from "../../db/schema/index.ts";
 import {
@@ -73,7 +74,11 @@ export async function readPaperEvent(
       .select({ event: events, league: leagues.slug })
       .from(events)
       .innerJoin(leagues, eq(events.leagueId, leagues.id))
-      .where(eq(events.providerEventId, providerEventId))
+      // A schedule-only league's game (lib/schedule) cannot be paper
+      // traded: it reads as an unknown game, as it did before it was stored.
+      .where(
+        and(eq(events.providerEventId, providerEventId), ne(leagues.coverage, SCHEDULE_COVERAGE)),
+      )
       .orderBy(desc(events.startsAt))
       .limit(1)
   ).at(0);

@@ -2,6 +2,13 @@ import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { type PublicSlate } from "../lib/sports/public-slate.ts";
+import { schedulePublicSlate } from "../lib/schedule/slate-read.ts";
+import {
+  isScheduleLeagueId,
+  registryLeague,
+  type RegistryLeague,
+} from "../lib/schedule/registry.ts";
+import { readScheduleSlate } from "../lib/schedule/store.ts";
 import { readCanonicalPublicSlate } from "../lib/sports/store.ts";
 import { withLiveOdds } from "../lib/sports/live-odds.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
@@ -73,9 +80,39 @@ export function datesToRangeMs(dates: string): { fromMs: number; toMs: number } 
   return { fromMs: start, toMs: end + 86_400_000 };
 }
 
+/**
+ * A schedule league's slate (lib/schedule): its stored games, with no
+ * price. These leagues have no market, so nothing is overlaid and no
+ * probability is sent; the page shows the game and that a market is not
+ * open. Same canonical-only rule as the NFL read: no feed call from here.
+ */
+async function scheduleSlate(
+  league: RegistryLeague,
+  range: { fromMs: number; toMs: number } | undefined,
+): Promise<PublicSlate | { error: string }> {
+  try {
+    return await sharedCache.getOrCompute(
+      `slate:${league.leagueId}:${range ? `${String(range.fromMs)}-${String(range.toMs)}` : "default"}`,
+      SLATE_CACHE_MS,
+      async () => {
+        const now = Date.now();
+        const window = range ?? { fromMs: now - 86_400_000, toMs: now + 7 * 86_400_000 };
+        const read = await readScheduleSlate(db, league, window.fromMs, window.toMs);
+        return schedulePublicSlate(league.leagueId, read, now);
+      },
+    );
+  } catch (err) {
+    logger.warn({ league: league.leagueId, err }, "sports-slate: schedule read failed");
+    return { error: "Slate temporarily unavailable" };
+  }
+}
+
 sportsSlateRouter.get("/api/sports/slate", async (req: Request, res: Response) => {
   const requested = req.query.league;
-  if (requested !== undefined && !isLeague(requested)) {
+  // A schedule league is served only when asked for by name: the default
+  // read stays the covered leagues, exactly as before.
+  const schedule = isScheduleLeagueId(requested) ? registryLeague(requested) : undefined;
+  if (requested !== undefined && !isLeague(requested) && !schedule) {
     res.status(400).json({ error: "Unknown league", code: "BAD_LEAGUE" });
     return;
   }
@@ -87,6 +124,12 @@ sportsSlateRouter.get("/api/sports/slate", async (req: Request, res: Response) =
     return;
   }
   const range = dates === null ? undefined : (datesToRangeMs(dates) ?? undefined);
+
+  if (schedule) {
+    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
+    res.json({ leagues: { [schedule.leagueId]: await scheduleSlate(schedule, range) } });
+    return;
+  }
 
   const slates: Record<string, PublicSlate | { error: string }> = {};
   await Promise.all(
