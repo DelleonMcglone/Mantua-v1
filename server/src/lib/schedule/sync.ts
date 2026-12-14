@@ -20,6 +20,8 @@ import { deriveSeasonState, type SeasonFacts } from "./season-state.ts";
 export interface UpsertCounts {
   inserted: number;
   updated: number;
+  /** Moves, postponements, cancellations and resumptions logged. */
+  changes?: number;
 }
 
 export interface NextSeason {
@@ -156,6 +158,8 @@ export interface LeagueSyncResult {
   games: number;
   inserted: number;
   updated: number;
+  /** Schedule changes logged (moved, postponed, cancelled, back on). */
+  changes: number;
   nextSeason: NextSeason | null;
 }
 
@@ -257,6 +261,7 @@ export async function syncLeagueDaily(
     games: stores ? games.size : 0,
     inserted: counts?.inserted ?? 0,
     updated: counts?.updated ?? 0,
+    changes: counts?.changes ?? 0,
     nextSeason,
   };
 }
@@ -289,6 +294,7 @@ export async function syncLeagueLive(
     games: games.size,
     inserted: counts.inserted,
     updated: counts.updated,
+    changes: counts.changes ?? 0,
     nextSeason: null,
   };
 }

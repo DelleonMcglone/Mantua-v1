@@ -114,6 +114,23 @@ Nothing schedules it.
 Once a league's season is loaded, its page can step back through it, and
 each card's recent results reach further back.
 
+## What a card shows
+
+A schedule league's card shows the start time, the teams, the score once
+there is one, and "Market pending". "Details" opens what is known about
+the game, from `GET /api/sports/game-facts?league=<id>&event=<id>`:
+
+- the venue;
+- each side's last five stored results;
+- the two sides' stored meetings.
+
+Facts only (owner's call, 2026-12-14). There is no probability, forecast
+or pick: no model is approved for any sport but the NFL. The results come
+from the stored window, which is weeks and not a season, so the card says
+how far back they go and that it is not a season record. The route serves
+schedule leagues only: the NFL, and an NFL game asked through another
+league, are refused.
+
 ## Opening dates
 
 Between seasons the daily pass looks up to seven months ahead in the feed

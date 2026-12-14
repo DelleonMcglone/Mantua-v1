@@ -30,11 +30,22 @@ test("switching sport is one tap on the league page, and every chip is a touch t
   for (const chip of await chips.getByRole("button").all()) {
     expect((await chip.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   }
-  // Every listed league is a chip; NFL is live, the rest open the
-  // coming-soon page rather than a market.
+  // Every listed league is a chip; NFL is live, the rest open their
+  // schedule rather than a market, with the chips still one tap away.
   await expect(chips.getByRole("button")).toHaveCount(8);
   await chips.locator("[data-sport-chip='nba']").click();
-  await expect(page.getByRole("heading", { name: "NBA markets coming soon" })).toBeVisible();
+  await expect(page.getByTestId("schedule-page")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /NBA/ })).toBeVisible();
+  await expect(page.getByTestId("market-pending").first()).toBeVisible();
+  await expect(page.locator("[data-price-side]")).toHaveCount(0);
+  for (const control of await page.getByRole("button", { name: /(Previous|Next) day/ }).all()) {
+    expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+  await page
+    .getByRole("navigation", { name: "Switch sport" })
+    .locator("[data-sport-chip='nfl']")
+    .click();
+  await expect(page.getByTestId("game-row").first()).toBeVisible();
 });
 
 test("the markets page opens from its link, and the dock's mic and send are 44 px", async ({

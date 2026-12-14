@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTicketInSheet } from "@/hooks/use-media-query.ts";
-import { ComingSoon } from "./ComingSoon.tsx";
 import { defaultSelection, type Selection } from "./default-selection.ts";
 import { GAME_ORDER_KEY, orderEvents, parseGameOrder, type GameOrder } from "./game-order.ts";
 import { GamesList } from "./GamesList.tsx";
 import { LeagueHeader } from "./LeagueHeader.tsx";
+import { LeagueSchedule } from "./schedule/LeagueSchedule.tsx";
 import { LiveGlance } from "./live/LiveGlance.tsx";
 import { MarketDetail } from "./detail/MarketDetail.tsx";
 import { isWithinLocalWindow } from "./local-window.ts";
@@ -111,7 +111,10 @@ export function LeaguePage({
     ? (events.find((e) => e.providerEventId === detailId) ?? null)
     : null;
   if (sport === "soccer") return <SoccerLeagues onBack={onBack} />;
-  if (active.coverage === "soon") return <ComingSoon sport={sport} onBack={onBack} />;
+  // A listed league with no market shows its schedule; it has nothing to trade.
+  if (sport !== "nfl" && active.coverage === "soon") {
+    return <LeagueSchedule sport={sport} onBack={onBack} onSelectSport={onSelectSport} />;
+  }
 
   const pick = (event: Selection["event"], outcomeIndex: 0 | 1) => {
     setSelection({ event, outcomeIndex });
