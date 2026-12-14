@@ -180,8 +180,10 @@ export const LEAGUE_REGISTRY: readonly RegistryLeague[] = [
     dataProvider: "espn",
     providerKey: "football/college-football",
     fetch: "week",
-    // 80 is the Football Bowl Subdivision.
-    params: { groups: "80" },
+    // 80 is the Football Bowl Subdivision. This feed answers a limit above
+    // about 500 with 25 games (measured 2026-12-14: 58 games in a week at
+    // 300 to 500, 25 at 700 and up), so it asks for 400.
+    params: { groups: "80", limit: "400" },
     teamKeyBy: "providerId",
     breakDays: 16,
     marketsEnabled: false,

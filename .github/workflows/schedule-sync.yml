@@ -2,7 +2,8 @@
 #
 # The daily pass runs from the Vercel cron (vercel.json, 10:15 UTC). This
 # workflow is the one-click run for the same endpoint: after a deploy, to
-# load a league now, or to check the live pass. It opens no market and
+# load a league now, to check the live pass, or to load past games
+# (`history`: one league, month by month, or a season for ncaaf). It opens no market and
 # moves no money: the endpoint only stores games and season dates.
 #
 # The live pass (scores while a game is on) needs a scheduler that fires
@@ -21,10 +22,22 @@ on:
       mode:
         description: "daily: every league's schedule and season. live: only leagues with a game on."
         type: choice
-        options: [daily, live]
+        options: [daily, live, history]
         default: daily
       league:
-        description: "Optional league id (nba, epl, ncaam, ...): sync only this one"
+        description: "League id (nba, epl, ncaam, ...). Optional for daily and live; required for history"
+        required: false
+        default: ""
+      from:
+        description: "history: first month, YYYYMM (not for ncaaf)"
+        required: false
+        default: ""
+      to:
+        description: "history: last month, YYYYMM (default: the same month)"
+        required: false
+        default: ""
+      season:
+        description: "history, ncaaf only: the season's year, YYYY"
         required: false
         default: ""
 
@@ -42,12 +55,36 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           LEAGUE: ${{ inputs.league }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          SEASON: ${{ inputs.season }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          case "$LEAGUE" in
-            "") QUERY="mode=$MODE" ;;
-            *[!a-z0-9]*) echo "league must be a plain id such as nba"; exit 1 ;;
-            *) QUERY="mode=$MODE&league=$LEAGUE" ;;
-          esac
-          curl -sS -f -m 280 \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "https://mantua.ai/api/cron/schedule-sync?$QUERY"
+          set -eu
+          URL="https://mantua.ai/api/cron/schedule-sync"
+          call() { curl -sS -f -m 280 -H "Authorization: Bearer $CRON_SECRET" "$URL?$1"; echo; }
+          plain() { case "$2" in *[!a-z0-9]*) echo "$1 must be letters and digits only"; exit 1 ;; esac; }
+          plain league "$LEAGUE"; plain from "$FROM"; plain to "$TO"; plain season "$SEASON"
+
+          if [ "$MODE" != "history" ]; then
+            if [ -n "$LEAGUE" ]; then call "mode=$MODE&league=$LEAGUE"; else call "mode=$MODE"; fi
+            exit 0
+          fi
+
+          # History: one league, one bounded call per month, a pause between.
+          [ -n "$LEAGUE" ] || { echo "history needs a league"; exit 1; }
+          if [ -n "$SEASON" ]; then
+            call "mode=history&league=$LEAGUE&season=$SEASON"
+            exit 0
+          fi
+          [ -n "$FROM" ] || { echo "history needs from=YYYYMM, or season=YYYY for ncaaf"; exit 1; }
+          TO="${TO:-$FROM}"
+          y=$((10#${FROM:0:4})); m=$((10#${FROM:4:2}))
+          ty=$((10#${TO:0:4})); tm=$((10#${TO:4:2}))
+          n=0
+          while [ $((y * 12 + m)) -le $((ty * 12 + tm)) ]; do
+            n=$((n + 1)); [ "$n" -le 36 ] || { echo "at most 36 months per run"; exit 1; }
+            call "mode=history&league=$LEAGUE&from=$(printf '%04d%02d' "$y" "$m")"
+            m=$((m + 1)); if [ "$m" -gt 12 ]; then m=1; y=$((y + 1)); fi
+            sleep 2
+          done

@@ -201,4 +201,10 @@ void test("the scoreboard path carries the league's parameters in a fixed order"
     scoreboardPath(league("nba"), {}),
     "/apis/site/v2/sports/basketball/nba/scoreboard?limit=1000",
   );
+  // College football's feed returns 25 games when asked for more than
+  // about 500, so it asks for 400.
+  assert.equal(
+    scoreboardPath(league("ncaaf"), { seasontype: "2", week: "6" }),
+    "/apis/site/v2/sports/football/college-football/scoreboard?groups=80&limit=400&seasontype=2&week=6",
+  );
 });
