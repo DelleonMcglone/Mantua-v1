@@ -174,6 +174,7 @@ A college league's standings open on its national poll, ahead of the conference 
 - **Shown** as the table the standings open on, with place, team, wins and losses. The conference list, the team search and a team's games work on it as on any table.
 - **Never a team's own line.** A game's facts card takes a team's record from its conference table, never from the poll.
 - Facts only: a place in a poll, never a chance of winning.
+- **In the home chat (P31).** `get_league_standings` for a college league with no `group` or `team` returns the poll (with every table's name, as before). With `team` it returns that team's one line from the poll and the whole of its conference table, so the answer stays under the 40 team cap. A poll comes back marked `kind: "ranking"`, and the prompt tells the chat to name the poll and its week and never call a place in it a conference place. The logged-in Sports Agent does not have this read.
 
 ## Opening dates
 

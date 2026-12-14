@@ -237,7 +237,8 @@ export interface ChatStandings {
   updatedEastern: string;
   /** Every table the league has, by name. */
   groupNames: string[];
-  /** The tables asked for; empty when the league has many and none was named. */
+  /** The tables asked for. A league with many and none named gives its
+   *  national poll when it has one (kind "ranking"), otherwise none. */
   groups: StandingsGroup[];
   truncated: boolean;
   note: string;
@@ -245,8 +246,10 @@ export interface ChatStandings {
 
 /**
  * The tool: a schedule league's stored standings. A league with a few
- * tables returns them all; one with many (college) returns the names and
- * needs `group` or `team` to narrow, so one answer stays small.
+ * tables returns them all; one with many (college) returns its national
+ * poll and the names, and needs `group` or `team` for a conference, so one
+ * answer stays small. With `team`, a poll gives only that team's line, so
+ * the team's conference table still fits under the cap.
  */
 export async function readLeagueStandingsForChat(
   db: DB,
@@ -268,18 +271,27 @@ export async function readLeagueStandingsForChat(
   if (!stored) return { error: `No standings are stored for ${league.displayName} yet.` };
   const group = typeof input["group"] === "string" ? norm(input["group"]) : "";
   const team = typeof input["team"] === "string" ? norm(input["team"]) : "";
-  const teamIn = (g: StandingsGroup): boolean =>
-    g.rows.some((r) => norm(r.team).includes(team) || norm(r.abbreviation) === team);
+  const isTeam = (r: StandingsGroup["rows"][number]): boolean =>
+    norm(r.team).includes(team) || norm(r.abbreviation) === team;
+  const teamIn = (g: StandingsGroup): boolean => g.rows.some(isTeam);
   let groups = stored.groups;
   if (group !== "") groups = groups.filter((g) => norm(g.name).includes(group));
-  if (team !== "") groups = groups.filter(teamIn);
-  // Many tables and nothing to narrow by: the names only.
-  if (group === "" && team === "" && groups.length > 3) groups = [];
+  if (team !== "") {
+    // The team's own line in a poll; the whole of its conference table.
+    groups = groups
+      .filter(teamIn)
+      .map((g) => (g.kind === "ranking" ? { ...g, rows: g.rows.filter(isTeam) } : g));
+  }
+  // Many tables and nothing to narrow by: the national poll when there is
+  // one, and the names for the rest.
+  if (group === "" && team === "" && groups.length > 3) {
+    groups = groups.filter((g) => g.kind === "ranking");
+  }
   let left = CHAT_STANDINGS_MAX_ROWS;
   const cut = groups.map((g) => {
     const rows = g.rows.slice(0, Math.max(left, 0));
     left -= rows.length;
-    return { name: g.name, rows };
+    return { name: g.name, rows, ...(g.kind ? { kind: g.kind } : {}) };
   });
   return {
     league: league.leagueId,
