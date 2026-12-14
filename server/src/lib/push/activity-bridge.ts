@@ -9,8 +9,11 @@ import type { DB } from "../../db/client.ts";
 import type { Activity } from "../../db/schema/activity.ts";
 import { logger } from "../logger.ts";
 import { failureItemFor } from "../notifications/inbox.ts";
-import { recordInbox } from "../notifications/inbox-store.ts";
+import { liveAgentDetail } from "../notifications/agent-detail.ts";
+import { inboxItemFor } from "../notifications/inbox.ts";
+import { drizzleInboxStore, recordInbox } from "../notifications/inbox-store.ts";
 import { notifyUserOf } from "./dispatch.ts";
+import { messageFor } from "./notifications.ts";
 import type { PushEvent } from "./notifications.ts";
 import { pushDeps } from "./push-store.ts";
 
@@ -63,7 +66,20 @@ export function notifyForActivity(db: DB, row: Activity): void {
   const event = pushEventForActivity(row);
   if (!event) return;
   const userId = row.userId;
-  void notifyUserOf(pushDeps(db), userId, event).catch((err: unknown) => {
+  void (async () => {
+    // An agent's trade or hedge is stored with its record first, so the
+    // dispatcher's own write of the same tag is the duplicate.
+    if (event.kind === "agent_action" && event.action !== "recommendation") {
+      const item = inboxItemFor(messageFor(event));
+      if (item) {
+        await drizzleInboxStore(db).insert(userId, {
+          ...item,
+          data: { agentDetail: liveAgentDetail(row) },
+        });
+      }
+    }
+    await notifyUserOf(pushDeps(db), userId, event);
+  })().catch((err: unknown) => {
     logger.warn({ err, kind: row.kind }, "push: activity notification failed");
   });
 }

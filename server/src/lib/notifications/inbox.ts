@@ -9,6 +9,7 @@
  * said it would do.
  */
 import type { PushMessage } from "../push/notifications.ts";
+import { agentDetailOf, type AgentDetail } from "./agent-detail.ts";
 import type { PushTopic } from "../push/topics.ts";
 
 export const INBOX_TOPICS = [
@@ -33,6 +34,36 @@ export interface InboxItem {
   body: string;
   url: string;
   data?: Record<string, unknown>;
+}
+
+/** The categories a user can switch off for the inbox (failures are always kept). */
+export const INBOX_PREF_TOPICS = ["trades", "agent", "positions", "games", "settlement"] as const;
+export type InboxPrefTopic = (typeof INBOX_PREF_TOPICS)[number];
+export type InboxPrefs = Record<InboxPrefTopic, boolean>;
+
+/**
+ * @param stored the user's saved switches, as stored (missing means on)
+ * @returns every category with its switch
+ */
+export function inboxPrefs(stored: unknown): InboxPrefs {
+  const s =
+    typeof stored === "object" && stored !== null ? (stored as Record<string, unknown>) : {};
+  const out = {} as InboxPrefs;
+  for (const t of INBOX_PREF_TOPICS) out[t] = s[t] !== false;
+  return out;
+}
+
+/**
+ * @param stored the user's saved switches
+ * @param item a notification about to be stored
+ * @returns whether to keep it; an error is kept whatever the switches say
+ */
+export function inboxWanted(stored: unknown, item: Pick<InboxItem, "topic" | "tone">): boolean {
+  if (item.tone === "error") return true;
+  const prefs = inboxPrefs(stored);
+  return (INBOX_PREF_TOPICS as readonly string[]).includes(item.topic)
+    ? prefs[item.topic as InboxPrefTopic]
+    : true;
 }
 
 export interface InboxStore {
@@ -105,9 +136,11 @@ export interface InboxView {
   url: string;
   createdAt: string;
   read: boolean;
+  /** The agent's record of the action, when the row is an agent action. */
+  detail: AgentDetail | null;
 }
 
-/** The row as the API returns it: no user id, no tag, no internal data. */
+/** The row as the API returns it: no user id, no tag, and only the agent record from its data. */
 export function inboxView(row: {
   id: string;
   topic: string;
@@ -118,6 +151,7 @@ export function inboxView(row: {
   url: string;
   createdAt: Date;
   readAt: Date | null;
+  data?: unknown;
 }): InboxView {
   return {
     id: row.id,
@@ -129,5 +163,6 @@ export function inboxView(row: {
     url: row.url,
     createdAt: row.createdAt.toISOString(),
     read: row.readAt !== null,
+    detail: agentDetailOf(row.data),
   };
 }

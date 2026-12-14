@@ -33,7 +33,7 @@ export const notifications = pgTable(
     body: text("body").notNull(),
     /** In-app path opened on click (client/src/lib/launch-route.ts). */
     url: varchar("url", { length: 400 }).notNull(),
-    /** Structured detail for the agent-activity view (a later phase). */
+    /** Structured detail: `agentDetail` is the record behind "View agent reasoning". */
     data: jsonb("data")
       .notNull()
       .default(sql`'{}'::jsonb`),
@@ -47,3 +47,18 @@ export const notifications = pgTable(
 );
 
 export type NotificationRow = typeof notifications.$inferSelect;
+
+/**
+ * Which categories a user keeps in the inbox (owner's spec, 2026-12-13).
+ * One row per user; a category missing from `topics` is on. Browser push
+ * keeps its own switches per browser (push_subscriptions.topics).
+ */
+export const notificationPreferences = pgTable("notification_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  topics: jsonb("topics")
+    .notNull()
+    .default(sql`'{}'::jsonb`),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

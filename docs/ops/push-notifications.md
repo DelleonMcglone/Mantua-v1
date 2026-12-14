@@ -90,3 +90,25 @@ Every message the dispatcher handles (`server/src/lib/push/dispatch.ts`) is stor
 - **Client:** `client/src/features/notifications/NotificationBell.tsx`. It reads every 20 seconds while the tab is visible, on focus, and shortly after a trade or agent action; rows that arrive while the app is open show as a toast for six seconds.
 - **Paper activity:** the `mode` column and the "Paper trade" label exist, but nothing writes `paper` rows yet. The paper engine records to the ledger, not the activity spine.
 - **Not built yet:** the agent-activity detail view ("View agent reasoning"), per-category preferences for the inbox (push topics still apply to push only), authorization-request and system notifications, the daily summary, email.
+
+## Paper trades, the agent record and inbox switches (2026-12-14)
+
+- **Paper trades.** `placePaperTrade` and `settleDuePaperPositions`
+  (lib/paper/paper-store.ts) write to the inbox from the rows they just
+  stored: a user's fill is a "Paper trade" confirmation, an agent's fill is
+  an agent action, a settled position is a settlement. All carry mode
+  `paper`. They are inbox-only; nothing is pushed for paper activity.
+- **The agent record.** An agent action's row keeps `data.agentDetail`
+  (lib/notifications/agent-detail.ts): the action, exposure before and
+  after, the reasoning stored with the fill, the trigger, the
+  authorization, paper or live, and the market source. The API returns it
+  as `detail`, and the bell shows "View agent reasoning". A live agent
+  trade records no reasoning today, so its record says so.
+- **Switches.** `notification_preferences` (0066) holds one row per user;
+  a category missing from it is on. `GET` and `PATCH
+  /api/notifications/preferences` read and save it, and the inbox store
+  skips a category that is off. A failure is always stored. Browser push
+  keeps its own switches per browser.
+- **Not built.** Authorization requests, a daily summary, market
+  probability alerts beyond the existing 10¢ position alert, and email.
+

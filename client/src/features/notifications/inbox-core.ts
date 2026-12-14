@@ -17,7 +17,57 @@ export interface InboxItem {
   url: string;
   createdAt: string;
   read: boolean;
+  /** What the agent did, for a row that is an agent action. */
+  detail?: AgentDetail | null;
 }
+
+/** The record kept with an agent's action (server: lib/notifications/agent-detail.ts). */
+export interface AgentDetail {
+  status: "executed";
+  action: string;
+  previousExposureUsd: number | null;
+  currentExposureUsd: number | null;
+  reason: string | null;
+  trigger: string | null;
+  authorization: string | null;
+  executionMode: string;
+  marketSource: string | null;
+  reference: string | null;
+}
+
+/**
+ * @param previous exposure before the action, dollars
+ * @param current exposure after it
+ * @returns the change in words, or null when either is unknown or nothing changed
+ */
+export function exposureChange(previous: number | null, current: number | null): string | null {
+  if (previous === null || current === null || previous === current) return null;
+  if (previous === 0) return "New exposure";
+  if (current === 0) return "Exposure closed";
+  const pct = Math.round((Math.abs(current - previous) / previous) * 100);
+  return `${String(pct)}% ${current < previous ? "reduction" : "increase"} in exposure`;
+}
+
+export const INBOX_PREF_TOPICS = ["trades", "agent", "positions", "games", "settlement"] as const;
+export type InboxPrefTopic = (typeof INBOX_PREF_TOPICS)[number];
+export type InboxPrefs = Record<InboxPrefTopic, boolean>;
+
+export const INBOX_PREF_LABELS: Record<InboxPrefTopic, { label: string; detail: string }> = {
+  trades: {
+    label: "Trade confirmations",
+    detail: "Live and paper trades, once they are filled.",
+  },
+  agent: {
+    label: "Agent position adjustments",
+    detail: "Each position your agent opens, changes, hedges or closes.",
+  },
+  positions: {
+    label: "Risk and price alerts",
+    detail: "Every 10¢ a side you hold moves from your entry.",
+  },
+  games: { label: "Game events", detail: "Kickoff and the final for games you hold." },
+  settlement: { label: "Market settlements", detail: "Results, and winnings ready to claim." },
+};
 
 export const INBOX_FILTERS = [
   { id: "all", label: "All activity" },

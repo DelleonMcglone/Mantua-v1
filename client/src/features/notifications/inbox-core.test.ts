@@ -60,3 +60,15 @@ void describe("notification bell rules", () => {
     assert.equal(badgeText(12), "9+");
   });
 });
+
+void describe("the agent record's exposure line", () => {
+  void it("says how far exposure moved, and nothing when it cannot know", async () => {
+    const { exposureChange } = await import("./inbox-core.ts");
+    assert.equal(exposureChange(100, 75), "25% reduction in exposure");
+    assert.equal(exposureChange(50, 150), "200% increase in exposure");
+    assert.equal(exposureChange(0, 100), "New exposure");
+    assert.equal(exposureChange(100, 0), "Exposure closed");
+    assert.equal(exposureChange(null, 75), null);
+    assert.equal(exposureChange(75, 75), null);
+  });
+});

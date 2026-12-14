@@ -111,3 +111,105 @@ test("the bell counts, lists, filters, toasts and marks read", async ({ page }) 
   await expect(page.getByTestId("notification-badge")).toHaveCount(0);
   await expect(panel).toContainText("You're all caught up");
 });
+
+test("an agent action opens its record, and the inbox switches save", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page);
+  const items = [
+    row("a1", {
+      topic: "agent",
+      mode: "paper",
+      tone: "info",
+      title: "Agent reduced your position",
+      body: "Exposure on Eagles went from $100.00 to $75.00.",
+      detail: {
+        status: "executed",
+        action: "Reduce position exposure",
+        previousExposureUsd: 100,
+        currentExposureUsd: 75,
+        reason: "The line moved after the injury report.",
+        trigger: "Scheduled agent run",
+        authorization: "Your paper trading policy",
+        executionMode: "Paper trading",
+        marketSource: "Polymarket",
+        reference: null,
+      },
+    }),
+    row("t1", { mode: "paper", title: "Paper trade filled", detail: null }),
+  ];
+  await page.route("**/api/notifications?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items, unread: 2 }),
+    }),
+  );
+  await page.route("**/api/notifications/read", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, unread: 1 }),
+    }),
+  );
+  const topics = { trades: true, agent: true, positions: true, games: true, settlement: true };
+  const saved: unknown[] = [];
+  await page.route("**/api/notifications/preferences", (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as { topics: typeof topics };
+      saved.push(body.topics);
+      Object.assign(topics, body.topics);
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ ok: true, topics }),
+    });
+  });
+  await launchApp(page);
+  await signIn(page);
+
+  await page.getByTestId("notification-bell").click();
+  const panel = page.getByTestId("notification-panel");
+  await expect(panel.getByTestId("notification-row").first()).toContainText(
+    "Agent activity · Paper",
+  );
+  await expect(panel.getByTestId("notification-row").nth(1)).toContainText("Paper trade ·");
+  // Only the agent's action carries a record.
+  const reasoning = panel.getByTestId("notification-reasoning");
+  await expect(reasoning).toHaveCount(1);
+  await reasoning.click();
+
+  const detail = page.getByTestId("agent-detail");
+  await expect(detail).toContainText("Executed");
+  await expect(detail).toContainText("Reduce position exposure");
+  await expect(detail.getByTestId("agent-detail-prev")).toHaveText("$100.00");
+  await expect(detail.getByTestId("agent-detail-now")).toHaveText("$75.00");
+  await expect(detail).toContainText("25% reduction in exposure");
+  await expect(detail.getByTestId("agent-detail-reason")).toHaveText(
+    "The line moved after the injury report.",
+  );
+  for (const text of [
+    "Scheduled agent run",
+    "Your paper trading policy",
+    "Paper trading",
+    "Polymarket",
+  ]) {
+    await expect(detail).toContainText(text);
+  }
+  await page.screenshot({ path: "test-results/agent-detail.png" });
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
+
+  // The switches live with the other notification settings on the profile.
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent("mantua:open-launch-url", { detail: "/?open=profile" })),
+  );
+  const prefs = page.getByTestId("inbox-prefs");
+  await expect(prefs).toBeVisible();
+  const games = prefs.getByTestId("inbox-pref-games");
+  await expect(games).toBeChecked();
+  await games.uncheck();
+  await expect(games).not.toBeChecked();
+  await expect.poll(() => saved.length).toBe(1);
+  expect(saved[0]).toEqual({ ...topics, games: false });
+});

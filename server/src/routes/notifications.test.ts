@@ -29,11 +29,13 @@ const row = (id: string, read: boolean): InboxView => ({
   url: "/?open=profile",
   createdAt: "2026-12-13T00:00:00.000Z",
   read,
+  detail: null,
 });
 
 async function serve(authed: boolean) {
   const rows = [row(ID_A, false), row(ID_B, false)];
   const asked: string[] = [];
+  let prefs = { trades: true, agent: true, positions: true, games: true, settlement: true };
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -48,6 +50,11 @@ async function serve(authed: boolean) {
         return Promise.resolve(rows.slice(0, limit));
       },
       unread: () => Promise.resolve(rows.filter((r) => !r.read).length),
+      readPrefs: () => Promise.resolve(prefs),
+      writePrefs: (_userId, next) => {
+        prefs = next;
+        return Promise.resolve(prefs);
+      },
       markRead: (_userId, ids) => {
         let n = 0;
         for (const r of rows) {
@@ -70,7 +77,13 @@ async function serve(authed: boolean) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  return { base, post, asked };
+  const putPrefs = (body: unknown) =>
+    fetch(`${base}/api/notifications/preferences`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  return { base, post, asked, putPrefs };
 }
 
 void describe("notification inbox routes", () => {
@@ -97,5 +110,26 @@ void describe("notification inbox routes", () => {
     assert.deepEqual([all.marked, all.unread], [1, 0]);
     assert.equal((await post({ ids: ["not-an-id"] })).status, 400);
     assert.equal((await post({})).status, 400);
+  });
+  void it("read and save which categories the user keeps", async () => {
+    const { base, putPrefs } = await serve(true);
+    const all = { trades: true, agent: true, positions: true, games: true, settlement: true };
+    const before = (await (await fetch(`${base}/api/notifications/preferences`)).json()) as {
+      topics: Record<string, boolean>;
+    };
+    assert.deepEqual(before.topics, all);
+    assert.equal((await putPrefs({ topics: { ...all, games: false } })).status, 200);
+    const after = (await (await fetch(`${base}/api/notifications/preferences`)).json()) as {
+      topics: Record<string, boolean>;
+    };
+    assert.equal(after.topics["games"], false);
+    // Every switch is required, and each must be a yes or a no.
+    assert.equal((await putPrefs({ topics: { trades: false } })).status, 400);
+    assert.equal((await putPrefs({ topics: { ...all, agent: "no" } })).status, 400);
+  });
+  void it("keep the switches behind sign-in", async () => {
+    const { base, putPrefs } = await serve(false);
+    assert.equal((await fetch(`${base}/api/notifications/preferences`)).status, 401);
+    assert.equal((await putPrefs({ topics: {} })).status, 401);
   });
 });

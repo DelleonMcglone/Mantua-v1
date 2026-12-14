@@ -41,6 +41,8 @@ import {
 import { matchVenues } from "../sports/prediction-markets.ts";
 import { readProductionVenues, type VenueReader } from "../sports/venue-fetchers.ts";
 import { isVenueSource, sourceConflict, type PaperVenueRead } from "./paper-external.ts";
+import { paperFillItem, paperSettlementItem } from "../notifications/agent-detail.ts";
+import { recordInbox } from "../notifications/inbox-store.ts";
 import type { PaperEventRead, PaperQuote, PaperQuoteDeps, PoolState } from "./paper-quote.ts";
 
 const num = (v: string | number | null | undefined): number =>
@@ -272,7 +274,8 @@ export async function placePaperTrade(
   const fill = quote.fill;
   const fillSource: PaperFillSource = quote.fillSource;
   const referencePriceBps: number = quote.referencePriceBps;
-  return db.transaction(async (tx) => {
+  let previousExposureUsd = 0;
+  const placed = await db.transaction(async (tx) => {
     const portfolio = (
       await tx
         .select()
@@ -299,6 +302,7 @@ export async function placePaperTrade(
     // A position keeps the market that opened it: a Polymarket or Kalshi
     // position is never added to or exited at another source's price.
     const held = existing && existing.status === "open" && num(existing.contracts) > 0;
+    previousExposureUsd = held ? num(existing.costUsdc) : 0;
     const quoteSource: PaperMarketSource =
       quote.marketSource ?? (fillSource === "pool" ? "mantua" : "sportsbook");
     if (held) {
@@ -423,6 +427,26 @@ export async function placePaperTrade(
     if (!updated) throw new Error("paper portfolio update returned no row");
     return { portfolio: updated, position, fill: fillRow };
   });
+  // The fill is recorded: tell the user under the bell (owner's spec,
+  // 2026-12-13). Built from the stored rows, never from what was asked for.
+  recordInbox(
+    db,
+    placed.portfolio.userId,
+    paperFillItem({
+      fillId: placed.fill.id,
+      actor: input.actor,
+      direction: quote.direction,
+      outcomeLabel: placed.position.outcomeLabel,
+      usdc: num(placed.fill.usdc),
+      fillPriceBps: placed.fill.fillPriceBps,
+      marketSource: placed.fill.marketSource,
+      previousExposureUsd,
+      currentExposureUsd: num(placed.position.costUsdc),
+      thesis: placed.fill.thesis,
+      fromChat: Boolean(input.sessionId),
+    }),
+  );
+  return placed;
 }
 
 /** Sum of the agent's paper buys since UTC midnight — the daily budget's ledger. */
@@ -483,6 +507,7 @@ export async function settleDuePaperPositions(
     });
     if (!outcome) continue;
     const result = settlePosition(stateOf(pos), outcome);
+    const settledNow = { wrote: false };
     await db.transaction(async (tx) => {
       const fresh = (
         await tx
@@ -513,7 +538,30 @@ export async function settleDuePaperPositions(
           updatedAt: now,
         })
         .where(eq(paperPortfolios.id, pos.portfolioId));
+      settledNow.wrote = true;
     });
+    if (settledNow.wrote) {
+      const owner = (
+        await db
+          .select({ userId: paperPortfolios.userId })
+          .from(paperPortfolios)
+          .where(eq(paperPortfolios.id, pos.portfolioId))
+          .limit(1)
+      ).at(0);
+      if (owner) {
+        recordInbox(
+          db,
+          owner.userId,
+          paperSettlementItem({
+            positionId: pos.id,
+            outcomeLabel: pos.outcomeLabel,
+            won: result.won,
+            settlementUsd: result.settlementUsdc,
+            settledAtMs: now.getTime(),
+          }),
+        );
+      }
+    }
     if (result.won === null) voided += 1;
     else settled += 1;
   }
