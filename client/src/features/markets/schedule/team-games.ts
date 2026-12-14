@@ -21,6 +21,8 @@ export interface UpcomingGame {
   timeTbd?: boolean;
   /** College: the opponent's national ranking for this game, 1 to 25. */
   opponentRank?: number;
+  /** The national networks showing the game in the United States. */
+  shownOn?: string;
 }
 
 /** A result with the game it is from. The id is absent from an answer
@@ -49,11 +51,13 @@ export function teamGamesPath(leagueId: string, team: string, abbreviation: stri
  * "vs New York Knicks, Feb 20, time to be announced" for one with a day
  * and no time yet. A time shown is the reader's own. A ranked college
  * opponent is named with its ranking: "vs No. 6 Duke Blue Devils, ...".
+ * A game with a known national listing ends with it: "..., on ESPN".
  */
 export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const ranked = game.opponentRank === undefined ? "" : `No. ${String(game.opponentRank)} `;
   const side = `${game.home ? "vs" : "at"} ${ranked}${game.opponent}`;
-  if (game.status === "in_progress") return `${side}, being played now`;
+  const shown = game.shownOn ? `, on ${game.shownOn}` : "";
+  if (game.status === "in_progress") return `${side}, being played now${shown}`;
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);
   if (game.timeTbd) {
@@ -64,9 +68,9 @@ export function upcomingLine(game: UpcomingGame, locale?: string): string {
       day: "numeric",
       timeZone: FEED_ZONE,
     });
-    return `${side}, ${feedDay}, time to be announced`;
+    return `${side}, ${feedDay}, time to be announced${shown}`;
   }
   const day = when.toLocaleDateString(locale, { month: "short", day: "numeric" });
   const time = when.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
-  return `${side}, ${day}, ${time}`;
+  return `${side}, ${day}, ${time}${shown}`;
 }

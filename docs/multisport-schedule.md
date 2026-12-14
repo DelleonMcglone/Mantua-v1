@@ -163,6 +163,7 @@ A game that is not over names the national networks showing it in the United Sta
 - **Served** as `broadcast` on a game in `GET /api/sports/slate`, only until the game is final.
 - These are United States listings. For soccer the feed names the American rights holder where there is one and often nothing.
 - A listing, not a link: nothing here sells or streams a game.
+- **In a team's next games (P47).** `GET /api/sports/team-games` gives a coming game's listing as `shownOn` (not for a postponed game), and the line under a standings row ends with it: "vs New York Knicks, Dec 16, 7:30 PM, on ESPN".
 
 ## Finding a team
 
