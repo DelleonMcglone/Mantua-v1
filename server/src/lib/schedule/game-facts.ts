@@ -128,7 +128,7 @@ export function buildRecord(
   return { wins, losses, draws, since: new Date(since).toISOString() };
 }
 
-function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
+export function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
   if (game.homeScore === null || game.awayScore === null) return null;
   const home = game.homeTeamKey === teamKey;
   if (!home && game.awayTeamKey !== teamKey) return null;

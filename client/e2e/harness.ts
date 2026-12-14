@@ -3,6 +3,7 @@ import {
   scheduleGameFacts,
   scheduleGameFactsWithRecord,
   scheduleStandings,
+  scheduleTeamGames,
   scheduleToday,
   scheduleLeagues,
   scheduleSlate,
@@ -82,6 +83,10 @@ export async function mockApi(
     );
   });
   await page.route("**/api/sports/today**", (route) => json(route, scheduleToday()));
+  await page.route("**/api/sports/team-games**", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return json(route, scheduleTeamGames(query.get("league"), query.get("team")));
+  });
   await page.route("**/api/sports/standings**", (route) =>
     json(route, scheduleStandings(new URL(route.request().url()).searchParams.get("league"))),
   );
