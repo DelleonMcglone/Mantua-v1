@@ -154,6 +154,16 @@ A game that belongs to a named event shows that name on its row, above the teams
 
 **In the home chat (P35).** A game returned by `get_league_schedule` carries the name as `event`, and the prompt tells the chat to name it as given and add nothing about what is at stake. The logged-in Sports Agent does not have this read.
 
+## Where a game is shown (P30)
+
+A game that is not over names the national networks showing it in the United States in the line above the teams, after the time: "NBC", "ABC, ESPN", "ESPN+, NHL Net".
+
+- **Source.** The names in the game's `broadcasts` in the schedule feed whose market is `national`, already in the payload the sync reads, so there is no extra feed call. In the feed's order, at most three, without repeats. A team's own local channels are left out.
+- **Stored** in `events.broadcast` (migration 0070, one nullable `varchar(64)`). Once stored it is kept if the feed later drops it.
+- **Served** as `broadcast` on a game in `GET /api/sports/slate`, only until the game is final.
+- These are United States listings. For soccer the feed names the American rights holder where there is one and often nothing.
+- A listing, not a link: nothing here sells or streams a game.
+
 ## Finding a team
 
 A list of twelve or more games gets a "Find a team" box (college
@@ -171,11 +181,12 @@ A schedule page opens on today's games, this week, the current matchday or round
 A college league's standings open on its national poll, ahead of the conference tables: "AP Top 25 (Week 6)" for men's and women's basketball, and for football the playoff committee's ranking once it is published (the AP poll before that).
 
 - **Source.** One more call in the standings pass, to the feed's rankings for the league (`/apis/site/v2/sports/<providerKey>/rankings`). The first poll the feed lists with any teams is used, named with its week.
-- **Stored** as the first group of the league's row in `league_standings`, marked `kind: "ranking"`. No migration: the groups are already stored as JSON. Places 1 to 25 only; two teams tied on a place both stay. Each row has the team's record as the poll gives it, which is the record on the day of the poll and can be a game or two behind the conference table. The place the team held in the poll before is stored (`previousRank`) and shown in the poll's last column, "Last" (P29): the earlier place, or "NR" for a team that was not ranked then. The poll has its own columns, so when a search lists a team's line in the poll next to its line in a conference, each table keeps its own.
+- **Stored** as the first group of the league's row in `league_standings`, marked `kind: "ranking"`. No migration: the groups are already stored as JSON. Places 1 to 25 only; two teams tied on a place both stay. Each row has the team's current record, taken from its conference table when the team is found there by its full name (P37); the poll's own record, which is the one on the day of the poll, is kept only for a team not found. The place the team held in the poll before is stored (`previousRank`) and shown in the poll's last column, "Last" (P29): the earlier place, or "NR" for a team that was not ranked then. The poll has its own columns, so when a search lists a team's line in the poll next to its line in a conference, each table keeps its own.
 - **If the call fails** the conference tables are stored without the poll, the run names the league in `noRanking`, and the next run adds it back.
 - **Shown** as the table the standings open on, with place, team, wins and losses. The conference list, the team search and a team's games work on it as on any table.
 - **Never a team's own line.** A game's facts card takes a team's record from its conference table, never from the poll.
 - **On a game's facts card (P32).** A ranked team's line opens with its place in the stored poll and the poll's name: "No. 6 in AP Top 25 (Week 6) · Big Ten Conference · 9-1". The place is matched by the team's full name. An unranked team's line is unchanged. The card follows the same rules as the table place: only for a game not yet over, in the stored table's season, from a table read in the last three days.
+- **In a conference table (P38).** A ranked team's row carries its place in the poll before its name, the way a game row does: "2 Purdue Boilermakers". Matched by the team's full name from the poll stored with the same standings. Client only.
 - Facts only: a place in a poll, never a chance of winning.
 - **In the home chat (P31).** `get_league_standings` for a college league with no `group` or `team` returns the poll (with every table's name, as before). With `team` it returns that team's one line from the poll and the whole of its conference table, so the answer stays under the 40 team cap. A poll comes back marked `kind: "ranking"`, and the prompt tells the chat to name the poll and its week and never call a place in it a conference place. The logged-in Sports Agent does not have this read.
 - **Short names (P41).** `group` in `get_league_standings` also finds a table by its initials ("ACC", "MAC") and by "SEC", not only by words in its name.
@@ -286,6 +297,8 @@ The code is `server/src/lib/schedule/chat-schedule.ts`; the rule is in the
 system prompt in `server/src/lib/research-chat.ts`.
 
 **College rankings in the chat (P27).** A college game returned by `get_league_schedule` carries `homeRank` and `awayRank` (1 to 25) for a ranked side, and the tool takes `ranked: true` to return only the games with a ranked side, so a question like "which ranked teams play tonight" fits in the 40 games a call returns. The prompt tells the chat to quote a ranking as a ranking and never turn it into a chance of winning. The logged-in Sports Agent does not have this read.
+
+**One conference's games in the chat (P40).** `get_league_schedule` takes `conference`, a conference name or part of one. The games are cut to those with a side in a matching conference table of the league's stored standings (full team name, as the games page does in P36), and the answer names the tables used as `conferences`. A table's initials ("ACC") and "SEC" also match. A name that matches no table is an error that lists the league's conference names. Home chat only; no extra feed call.
 
 ## Last season's results (between seasons)
 

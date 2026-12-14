@@ -7,6 +7,7 @@ import {
   filledColumns,
   findTeams,
   hasDivisions,
+  pollPlaces,
   rankingColumns,
   SEARCH_MAX_TEAMS,
   updatedLine,
@@ -196,4 +197,26 @@ void test("a search keeps a found poll marked as a poll", () => {
     rows: [row({ team: "Duke Blue Devils", abbreviation: "DUKE" })],
   };
   assert.equal(findTeams([poll], "duke").groups[0]?.kind, "ranking");
+});
+
+void test("poll places come from the poll only, by name, and a league with no poll has none", () => {
+  const poll = {
+    name: "AP Top 25",
+    kind: "ranking" as const,
+    rows: [
+      row({ rank: 1, team: "Houston Cougars" }),
+      row({ rank: 2, team: "Purdue Boilermakers" }),
+      row({ rank: 3, team: "Twice Listed" }),
+      row({ rank: 4, team: "Twice Listed" }),
+    ],
+  };
+  const conference = {
+    name: "Big Ten Conference",
+    rows: [row({ rank: 1, team: "Purdue Boilermakers" })],
+  };
+  const places = pollPlaces([poll, conference]);
+  assert.equal(places.get("purdue boilermakers"), 2);
+  assert.equal(places.get("houston cougars"), 1);
+  assert.equal(places.has("twice listed"), false);
+  assert.equal(pollPlaces([conference]).size, 0);
 });

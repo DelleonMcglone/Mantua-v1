@@ -255,6 +255,10 @@ export const events = pgTable(
      *  gives it: a bowl, a playoff round, a holiday tournament (migration
      *  0069). Null for an ordinary game. */
     eventNote: text("event_note"),
+    /** The national networks showing the game in the United States, as
+     *  the schedule feed lists them ("ABC, ESPN"; migration 0070). Null
+     *  when the feed names none. */
+    broadcast: varchar("broadcast", { length: 64 }),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */
