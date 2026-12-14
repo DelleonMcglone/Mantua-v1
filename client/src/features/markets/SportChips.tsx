@@ -6,8 +6,7 @@ import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
  * the league nav behind the hamburger below `md` (B-014), which made a
  * league change two taps; this row on the league and Discover pages makes
  * it one. Data-driven off `SPORTS.coverage` like the nav (DM-105): a sport
- * marked `soon` is listed and labelled, and opens the coming-soon page —
- * never a live market.
+ * marked `soon` is listed and opens its schedule, never a live market.
  */
 export function SportChips({
   active,
@@ -24,7 +23,6 @@ export function SportChips({
       className={`-mx-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
     >
       {SPORTS.map((s) => {
-        const soon = s.coverage === "soon";
         return (
           <button
             key={s.id}
@@ -42,9 +40,6 @@ export function SportChips({
           >
             <LeagueLogo league={s} className="h-4 w-4" />
             {s.label}
-            {soon && (
-              <span className="text-[10px] uppercase tracking-wider text-text-mute">soon</span>
-            )}
           </button>
         );
       })}

@@ -1,0 +1,255 @@
+import { useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
+import { Freshness } from "../Freshness.tsx";
+import {
+  openingLine,
+  showsSchedule,
+  statusLabel,
+  type LeagueInfo,
+  type SeasonStatus,
+} from "./league-info.ts";
+import { buildPeriods, defaultPeriod, periodDates, type Period } from "./periods.ts";
+import { PeriodSelector } from "./PeriodSelector.tsx";
+import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
+import { useLeagueInfo, useScheduleSlate } from "./use-schedule.ts";
+
+export interface ScheduleMark {
+  label: string;
+  logo?: string | undefined;
+  logoDark?: string | undefined;
+  icon: ComponentType<{ className?: string }>;
+}
+
+const BACK_CLASS =
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-border-soft bg-transparent text-text-dim transition-colors hover:text-text cursor-pointer md:mt-1.5 md:h-8 md:w-8";
+
+function unitFor(info: LeagueInfo): string {
+  if (info.calendar?.kind === "sections") return info.navigationType === "round" ? "round" : "week";
+  if (info.calendar?.kind === "days") return info.sportId === "soccer" ? "matchday" : "day";
+  return "week";
+}
+
+function StatusChip({ status }: { status: SeasonStatus }) {
+  const playing = status === "ACTIVE" || status === "POSTSEASON" || status === "PRESEASON";
+  return (
+    <span
+      data-testid="season-status"
+      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+        playing ? "bg-green/15 text-green" : "bg-chip text-text-dim"
+      }`}
+    >
+      {statusLabel(status)}
+    </span>
+  );
+}
+
+/** The whole-page state when there is no schedule to step through. */
+function QuietState({ mark, info }: { mark: ScheduleMark; info: LeagueInfo | null }) {
+  const status = info?.seasonStatus ?? "DATA_UNAVAILABLE";
+  const between = status === "OFFSEASON" || status === "SCHEDULE_PENDING";
+  const title = between
+    ? `${mark.label} is between seasons`
+    : `${mark.label} schedule is not available right now`;
+  return (
+    <div
+      data-testid="schedule-quiet"
+      className="mt-8 rounded-md border border-border-soft px-5 py-12 text-center"
+    >
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent/15 text-accent">
+        <LeagueLogo league={mark} className="h-8 w-8" />
+      </div>
+      <h2 className="mt-4 text-[18px] font-semibold">{title}</h2>
+      {between && info ? (
+        <>
+          <p data-testid="opening-line" className="mt-2 text-[13.5px] text-text">
+            {info.nextSeason ? `${info.nextSeason} season. ` : ""}
+            {openingLine(info)}
+          </p>
+          <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
+            {status === "SCHEDULE_PENDING"
+              ? "The new schedule has not been published yet. Games appear here as soon as it is."
+              : "Games appear here as soon as the new schedule is published."}
+          </p>
+        </>
+      ) : (
+        <p className="mx-auto mt-2 max-w-sm text-[12.5px] text-text-dim">
+          We could not read this schedule. Please check back shortly.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Games({
+  info,
+  mark,
+  periods,
+  period,
+}: {
+  info: LeagueInfo;
+  mark: ScheduleMark;
+  periods: readonly Period[];
+  period: Period;
+}) {
+  const { slate, loading, error } = useScheduleSlate(info.leagueId, periodDates(period));
+  const events = useMemo(
+    () =>
+      (slate?.events ?? [])
+        .filter((e) => e.startsAt * 1000 >= period.start && e.startsAt * 1000 < period.endExclusive)
+        .sort((a, b) => a.startsAt - b.startsAt),
+    [slate, period],
+  );
+  const groups = new Map<string, typeof events>();
+  for (const event of events) {
+    const day = new Date(event.startsAt * 1000).toLocaleDateString(undefined, {
+      weekday: "short",
+      month: "long",
+      day: "numeric",
+    });
+    groups.set(day, [...(groups.get(day) ?? []), event]);
+  }
+  const resumes =
+    info.seasonStatus === "SEASON_BREAK" && info.nextGameAt
+      ? new Date(info.nextGameAt).toLocaleDateString(undefined, {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        })
+      : null;
+  return (
+    <div className="mt-5">
+      {resumes && (
+        <p
+          data-testid="season-break"
+          className="mb-3 rounded-sm border border-border-soft px-3 py-2 text-[12.5px] text-text-dim"
+        >
+          {mark.label} is on a break. Play resumes {resumes}.
+        </p>
+      )}
+      {slate?.delayed && events.length > 0 && (
+        <div className="mb-3 rounded-sm border border-yellow/40 bg-yellow/10 px-3 py-1.5 text-[11px] text-yellow">
+          Scores may be behind the game.
+        </div>
+      )}
+      {loading && (
+        <p role="status" className="text-[13px] text-text-dim">
+          Loading games…
+        </p>
+      )}
+      {!loading && error && (
+        <div className="rounded-md border border-border-soft px-5 py-10 text-center">
+          <p className="text-[14px] font-medium">We could not load these games</p>
+          <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
+            Please check back shortly.
+          </p>
+        </div>
+      )}
+      {!loading && !error && events.length === 0 && (
+        <div
+          data-testid="schedule-empty"
+          className="rounded-md border border-border-soft px-5 py-10 text-center"
+        >
+          <p className="text-[14px] font-medium">
+            No {mark.label} games for {period.label}
+          </p>
+          {periods.length > 1 && (
+            <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
+              Use the arrows to see other dates.
+            </p>
+          )}
+        </div>
+      )}
+      {[...groups.entries()].map(([day, dayEvents]) => (
+        <section key={day} className="mb-6">
+          <h2 className="mb-2 text-[16px] font-semibold">{day}</h2>
+          <div className="flex flex-col gap-2.5">
+            {dayEvents.map((event) => (
+              <ScheduleGameRow key={event.providerEventId} event={event} league={info.leagueId} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A league that has a schedule and no market yet: its games by day, week,
+ * matchday or round, with each card marked "Market pending". Between
+ * seasons it shows when the league is back instead, and says plainly
+ * whether that date is confirmed. Nothing on this page can be traded.
+ */
+export function SchedulePage({
+  leagueId,
+  mark,
+  onBack,
+  backLabel = "Back to home",
+  selector,
+  footer,
+}: {
+  leagueId: string;
+  mark: ScheduleMark;
+  onBack: () => void;
+  backLabel?: string;
+  /** A control above the schedule, e.g. men's or women's. */
+  selector?: ReactNode;
+  /** Shown under the header on phones: the sport chips. */
+  footer?: ReactNode;
+}) {
+  const { info, loading, error } = useLeagueInfo(leagueId);
+  // The clock is read once per league so the steps do not shift under a tap.
+  const [now] = useState(() => Date.now());
+  const periods = useMemo(() => (info ? buildPeriods(info, now) : []), [info, now]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const period =
+    periods.find((p) => p.key === chosen) ?? (info ? defaultPeriod(periods, info, now) : null);
+  const schedule = info !== null && showsSchedule(info.seasonStatus) && period !== null;
+
+  return (
+    <div data-testid="schedule-page" className="mx-auto w-full max-w-3xl px-3 py-4 md:px-6 md:py-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="flex min-w-0 items-start gap-2 md:gap-3">
+          <button type="button" onClick={onBack} aria-label={backLabel} className={BACK_CLASS}>
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-center gap-2 text-[22px] font-bold tracking-tight md:text-[28px]">
+              <LeagueLogo league={mark} className="h-7 w-7 md:h-8 md:w-8" />
+              {mark.label}
+              {info && <StatusChip status={info.seasonStatus} />}
+            </h1>
+            <p className="mt-1 text-[13px] text-text-dim">
+              Schedule only. Markets are not open for this league yet.
+            </p>
+            {info?.lastUpdated && (
+              <Freshness
+                source={{ dataAsOf: Date.parse(info.lastUpdated), delayed: false }}
+                className="mt-1"
+              />
+            )}
+          </div>
+        </div>
+        {schedule && (
+          <PeriodSelector
+            periods={periods}
+            active={period}
+            unit={unitFor(info)}
+            onSelect={(p) => {
+              setChosen(p.key);
+            }}
+          />
+        )}
+      </div>
+      {footer}
+      {selector && <div className="mt-4">{selector}</div>}
+      {loading && (
+        <p role="status" className="mt-6 text-[13px] text-text-dim">
+          Loading schedule…
+        </p>
+      )}
+      {!loading && schedule && <Games info={info} mark={mark} periods={periods} period={period} />}
+      {!loading && !schedule && <QuietState mark={mark} info={error ? null : info} />}
+    </div>
+  );
+}

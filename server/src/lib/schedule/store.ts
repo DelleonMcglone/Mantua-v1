@@ -396,6 +396,28 @@ export async function readGameWindows(db: DB, now: number): Promise<Map<string, 
   return out;
 }
 
+/** The first and last start among a league's stored games, ms epoch; null
+ *  when it has none. Tells a page which dates it can show. */
+export async function readStoredRange(
+  db: DB,
+  leagueId: string,
+): Promise<{ from: number; to: number } | null> {
+  const rows = await db
+    .select({
+      from: sql<Date | string | null>`min(${events.startsAt})`,
+      to: sql<Date | string | null>`max(${events.startsAt})`,
+    })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(eq(leagues.slug, leagueId));
+  const ms = (v: Date | string | null | undefined): number =>
+    v == null ? Number.NaN : v instanceof Date ? v.getTime() : Date.parse(v);
+  const row = rows.at(0);
+  const from = ms(row?.from);
+  const to = ms(row?.to);
+  return Number.isFinite(from) && Number.isFinite(to) ? { from, to } : null;
+}
+
 /** Schedule leagues with a game that could be on at `now`: started within
  *  the tail, or starting within the lead, and not yet over. */
 export async function readLeaguesInPlay(db: DB, now: number): Promise<string[]> {

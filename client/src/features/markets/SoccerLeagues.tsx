@@ -2,6 +2,9 @@ import { useState } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { SoccerIcon } from "@/components/shell/sport-icons.tsx";
+import { statusLabel } from "./schedule/league-info.ts";
+import { SchedulePage } from "./schedule/SchedulePage.tsx";
+import { useAllLeagueInfo } from "./schedule/use-schedule.ts";
 import { SOCCER_LEAGUES, getSport, type SoccerLeague } from "./sports.ts";
 
 const backButton =
@@ -9,35 +12,25 @@ const backButton =
 
 /**
  * The Soccer page. Soccer is one header entry for the whole sport, so the
- * page lists its leagues first and each league opens from there. No soccer
- * league is covered yet: a league opens its own coming-soon state, never a
- * market.
+ * page lists its competitions first, each with where its season stands,
+ * and each opens its own schedule. No soccer league has a market yet.
  */
 export function SoccerLeagues({ onBack }: { onBack: () => void }) {
   const soccer = getSport("soccer");
   const [league, setLeague] = useState<SoccerLeague | null>(null);
+  const states = useAllLeagueInfo();
 
   if (league) {
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col items-center px-6 py-24 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <LeagueLogo league={{ ...league, icon: SoccerIcon }} className="h-9 w-9" />
-        </div>
-        <h1 className="mt-5 text-[26px] font-bold tracking-tight">
-          {league.label} markets coming soon
-        </h1>
-        <div className="mt-6 flex gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setLeague(null);
-            }}
-            className={backButton}
-          >
-            <ArrowLeft className="h-4 w-4" /> Soccer leagues
-          </button>
-        </div>
-      </div>
+      <SchedulePage
+        key={league.id}
+        leagueId={league.id}
+        mark={{ ...league, icon: SoccerIcon }}
+        backLabel="Soccer leagues"
+        onBack={() => {
+          setLeague(null);
+        }}
+      />
     );
   }
 
@@ -66,8 +59,14 @@ export function SoccerLeagues({ onBack }: { onBack: () => void }) {
                 <span className="text-[15px] font-semibold text-text">{l.label}</span>
                 <span className="text-[12px] text-text-dim">{l.region}</span>
               </span>
-              <span className="ml-auto text-[11px] text-text-mute">Coming soon</span>
-              <ChevronRight className="h-4 w-4 text-text-mute" />
+              {states.get(l.id) && (
+                <span data-league-status className="ml-auto text-[11px] text-text-mute">
+                  {statusLabel(states.get(l.id)?.seasonStatus ?? "DATA_UNAVAILABLE")}
+                </span>
+              )}
+              <ChevronRight
+                className={`h-4 w-4 text-text-mute ${states.get(l.id) ? "" : "ml-auto"}`}
+              />
             </button>
           </li>
         ))}
