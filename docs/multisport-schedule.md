@@ -178,6 +178,7 @@ A college league's standings open on its national poll, ahead of the conference 
 - **On a game's facts card (P32).** A ranked team's line opens with its place in the stored poll and the poll's name: "No. 6 in AP Top 25 (Week 6) · Big Ten Conference · 9-1". The place is matched by the team's full name. An unranked team's line is unchanged. The card follows the same rules as the table place: only for a game not yet over, in the stored table's season, from a table read in the last three days.
 - Facts only: a place in a poll, never a chance of winning.
 - **In the home chat (P31).** `get_league_standings` for a college league with no `group` or `team` returns the poll (with every table's name, as before). With `team` it returns that team's one line from the poll and the whole of its conference table, so the answer stays under the 40 team cap. A poll comes back marked `kind: "ranking"`, and the prompt tells the chat to name the poll and its week and never call a place in it a conference place. The logged-in Sports Agent does not have this read.
+- **Short names (P41).** `group` in `get_league_standings` also finds a table by its initials ("ACC", "MAC") and by "SEC", not only by words in its name.
 
 ## Opening dates
 

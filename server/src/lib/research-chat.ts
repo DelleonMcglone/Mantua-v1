@@ -140,7 +140,8 @@ const BASE_TOOLS: Anthropic.Tool[] = [
         },
         group: {
           type: "string",
-          description: "A table's name or part of it, e.g. Eastern, Big Ten, American League.",
+          description:
+            "A table's name or part of it, e.g. Eastern, Big Ten, American League. A college conference's initials (ACC, SEC) also work.",
         },
         team: { type: "string", description: "A team: only the table it is in is returned." },
       },
