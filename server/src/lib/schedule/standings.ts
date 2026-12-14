@@ -364,12 +364,35 @@ export function parseRanking(payload: unknown): StandingsGroup | null {
   return null;
 }
 
-/** `standings` with the poll as its first table, replacing any earlier one. */
+/**
+ * `standings` with the poll as its first table, replacing any earlier one.
+ * The poll gives each team's record on the day it was published, which can
+ * be a game or two old; a ranked team found in exactly one conference
+ * table, by its full name, takes that table's record instead, so the two
+ * tables agree. A team not found keeps the poll's record.
+ */
 export function withRanking(standings: LeagueStandings, ranking: StandingsGroup): LeagueStandings {
-  return {
-    ...standings,
-    groups: [ranking, ...standings.groups.filter((g) => g.kind !== "ranking")],
-  };
+  const tables = standings.groups.filter((g) => g.kind !== "ranking");
+  const current = new Map<string, StandingsRow[]>();
+  for (const table of tables) {
+    for (const row of table.rows) {
+      const key = plain(row.team);
+      current.set(key, [...(current.get(key) ?? []), row]);
+    }
+  }
+  const rows = ranking.rows.map((row) => {
+    const found = current.get(plain(row.team));
+    const own = found?.length === 1 ? found[0] : undefined;
+    if (!own || own.wins === null || own.losses === null) return row;
+    return {
+      ...row,
+      record: own.record,
+      played: own.played,
+      wins: own.wins,
+      losses: own.losses,
+    };
+  });
+  return { ...standings, groups: [{ ...ranking, rows }, ...tables] };
 }
 
 /** What the standings pass needs from a feed and a store; tests pass fakes. */
