@@ -413,3 +413,24 @@ On a long college day (12 games or more) with games from more than one conferenc
 - It works together with the team search and "Ranked teams", and the count line ("1 of 14 games") shows while any of them is on.
 - A league with fewer than four tables (the professional leagues) has no such list.
 - Client only: no server change and no migration.
+
+## Checking what the pages serve (P44)
+
+A read-only audit of the schedule leagues, for after a deploy or when something looks off:
+
+```
+npm run schedule:audit -w @mantua/server
+```
+
+or the `schedule-audit` workflow, which is started by hand. It reads the public answers the pages themselves use (`/api/sports/leagues`, `/slate` for the last four days and the next three, `/standings`), so it needs no secret and no database, and it writes nothing. `SCHEDULE_AUDIT_BASE` points it at another site; the default is production.
+
+It prints one line a league and exits 1 when it finds any of these (`server/src/lib/schedule/audit.ts`):
+
+- a league in season with no next game, or one whose next game is more than six hours in the past;
+- a league not updated for more than 30 hours;
+- a game that started more than eight hours ago and is still scheduled or in progress;
+- a final without a score;
+- a game listed twice (the same feed id, or the same two teams at the same start);
+- standings stored with no table, or with an empty table.
+
+A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.

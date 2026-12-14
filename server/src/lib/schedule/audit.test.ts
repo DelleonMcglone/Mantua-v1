@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { auditLeague, type AuditGame, type AuditLeague } from "./audit.ts";
+
+const NOW = Date.parse("2026-12-14T16:30:00Z");
+const HOUR = 60 * 60 * 1000;
+const league = (over: Partial<AuditLeague> = {}): AuditLeague => ({
+  leagueId: "nba",
+  seasonStatus: "ACTIVE",
+  nextGameAt: new Date(NOW + 3 * HOUR).toISOString(),
+  lastUpdated: new Date(NOW - HOUR).toISOString(),
+  ...over,
+});
+let id = 0;
+const game = (over: Partial<AuditGame> = {}): AuditGame => ({
+  providerEventId: String(++id),
+  startsAt: (NOW + 3 * HOUR) / 1000,
+  status: "scheduled",
+  home: { name: "Home" },
+  away: { name: `Away ${String(id)}` },
+  ...over,
+});
+const table = { groups: [{ name: "East", rows: [{}] }] };
+
+void test("a healthy league has nothing to report", () => {
+  const games = [
+    game(),
+    game({ status: "final", startsAt: (NOW - 20 * HOUR) / 1000, homeScore: 100, awayScore: 0 }),
+    // On now, and started two hours ago: fine.
+    game({ status: "in_progress", startsAt: (NOW - 2 * HOUR) / 1000 }),
+    // Called off games are not the audit's business.
+    game({ status: "postponed", startsAt: (NOW - 30 * HOUR) / 1000 }),
+  ];
+  assert.deepEqual(auditLeague(league(), games, table, NOW), []);
+  // Between seasons a league needs no next game, and no standings is not a fault.
+  assert.deepEqual(
+    auditLeague(league({ seasonStatus: "OFFSEASON", nextGameAt: null }), [], null, NOW),
+    [],
+  );
+});
+
+void test("each kind of fault is named", () => {
+  const past = (NOW - 20 * HOUR) / 1000;
+  const twin = game({ status: "final", startsAt: past, homeScore: 1, awayScore: 0 });
+  const found = auditLeague(
+    league({
+      nextGameAt: new Date(NOW - 10 * HOUR).toISOString(),
+      lastUpdated: new Date(NOW - 40 * HOUR).toISOString(),
+    }),
+    [
+      game({ startsAt: past }),
+      game({ status: "in_progress", startsAt: past }),
+      game({ status: "final", startsAt: past, homeScore: null, awayScore: 3 }),
+      twin,
+      { ...twin, providerEventId: "other" },
+    ],
+    { groups: [{ name: "East", rows: [] }] },
+    NOW,
+  );
+  const has = (words: string): boolean => found.some((f) => f.includes(words));
+  assert.equal(has("next game"), true);
+  assert.equal(has("more than a day ago"), true);
+  assert.equal(has("1 past games still scheduled"), true);
+  assert.equal(has("1 games still in progress"), true);
+  assert.equal(has("1 finals without a score"), true);
+  assert.equal(has("1 games listed twice"), true);
+  assert.equal(has("empty standings tables: East"), true);
+  assert.equal(found.length, 7);
+  assert.deepEqual(auditLeague(league({ nextGameAt: null, lastUpdated: null }), [], null, NOW), [
+    "in season but no next game is known",
+    "never updated",
+  ]);
+});
