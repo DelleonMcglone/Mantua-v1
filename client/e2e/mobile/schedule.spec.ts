@@ -40,6 +40,15 @@ test("a schedule page, its period list and a game's details fit a phone", async 
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport?.width ?? 0);
   await page.keyboard.press("Escape");
 
+  // Away from today, the way back is a touch target and the row still fits.
+  await page.getByRole("button", { name: "Next day" }).click();
+  const home = page.getByTestId("period-home");
+  expect((await home.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `test-results/phone-period-home-${String(viewport?.width)}.png` });
+  await home.click();
+  await expect(page.getByTestId("period-home")).toHaveCount(0);
+
   // Details: a full touch target, and the panel fits.
   const card = page.getByTestId("schedule-game").first();
   const details = card.getByTestId("game-details");
