@@ -74,6 +74,8 @@ export interface ChatSchedule {
   nextSeasonDateConfirmed: boolean;
   from: string;
   to: string;
+  /** The conference tables the games were cut to, when one was asked for. */
+  conferences?: string[];
   games: ChatScheduleGame[];
   /** True when more games matched than are listed. */
   truncated: boolean;
@@ -139,14 +141,59 @@ const ranked = <K extends "homeRank" | "awayRank">(
   return value === undefined ? {} : ({ [key]: value } as Record<K, number>);
 };
 
+/** Fewer conference tables than this and a league has no conferences to
+ *  ask for (the NBA's two are not what a college conference is). */
+const CONFERENCE_MIN_TABLES = 4;
+
+/** "Atlantic Coast Conference" is "acc", "Mid-American Conference" "mac". */
+const initials = (name: string): string =>
+  name
+    .split(/[^A-Za-z0-9]+/)
+    .map((w) => w.charAt(0))
+    .join("")
+    .toLowerCase();
+
+/** What people call a conference when neither its name nor its initials say it. */
+const CONFERENCE_SHORT: Readonly<Record<string, string>> = { sec: "southeastern" };
+
+/** A league's conference table names: empty when it has no conferences. */
+export function conferenceNames(standings: LeagueStandings | null): string[] {
+  const tables = (standings?.groups ?? []).filter((g) => g.kind !== "ranking");
+  return tables.length < CONFERENCE_MIN_TABLES ? [] : tables.map((g) => g.name);
+}
+
+/**
+ * The teams of the conference tables whose name contains `query` or whose
+ * initials are `query`, by normalized full name, with the tables' names.
+ * Null when the league has no conferences or none matches; the poll is
+ * never a conference.
+ */
+export function conferenceTeams(
+  standings: LeagueStandings | null,
+  query: string,
+): { conferences: string[]; teams: Set<string> } | null {
+  const typed = norm(query);
+  const q = CONFERENCE_SHORT[typed] ?? typed;
+  const tables = (standings?.groups ?? []).filter((g) => g.kind !== "ranking");
+  if (!q || tables.length < CONFERENCE_MIN_TABLES) return null;
+  const found = tables.filter((g) => norm(g.name).includes(q) || initials(g.name) === q);
+  if (found.length === 0) return null;
+  return {
+    conferences: found.map((g) => g.name),
+    teams: new Set(found.flatMap((g) => g.rows.map((r) => norm(r.team)))),
+  };
+}
+
 /** The rows inside the Eastern window that match the team, as the tool's
- *  games. `rankedOnly` keeps the games with a ranked side (college). */
+ *  games. `rankedOnly` keeps the games with a ranked side (college);
+ *  `inConference` keeps the games with a side among those teams. */
 export function chatGames(
   rows: readonly ScheduleSlateRow[],
   window: { from: string; to: string },
   team: string,
   opponent: string,
   rankedOnly = false,
+  inConference?: ReadonlySet<string>,
 ): { games: ChatScheduleGame[]; truncated: boolean } {
   const matched = rows.filter((r) => {
     const day = easternDate(r.startsAt);
@@ -155,7 +202,8 @@ export function chatGames(
       day <= window.to &&
       chatTeamMatches(r, team) &&
       chatTeamMatches(r, opponent) &&
-      (!rankedOnly || rank(r.homeRank) !== undefined || rank(r.awayRank) !== undefined)
+      (!rankedOnly || rank(r.homeRank) !== undefined || rank(r.awayRank) !== undefined) &&
+      (!inConference || inConference.has(norm(r.homeTeam)) || inConference.has(norm(r.awayTeam)))
     );
   });
   return {
@@ -187,7 +235,9 @@ export async function readLeagueScheduleForChat(
   db: DB,
   input: Record<string, unknown>,
   now: Date = new Date(),
-): Promise<ChatSchedule | { error: string; leagues: readonly string[] }> {
+): Promise<
+  ChatSchedule | { error: string; leagues?: readonly string[]; conferences?: readonly string[] }
+> {
   const id = input["league"];
   const league = isScheduleLeagueId(id) ? registryLeague(id) : undefined;
   if (!league || league.fetch === "none") {
@@ -200,6 +250,19 @@ export async function readLeagueScheduleForChat(
     };
   }
   const window = chatWindow(input, now);
+  const asked = typeof input["conference"] === "string" ? input["conference"].trim() : "";
+  const standings = asked === "" ? null : await readStandings(db, league.leagueId);
+  const conference = asked === "" ? null : conferenceTeams(standings, asked);
+  if (asked !== "" && !conference) {
+    const names = conferenceNames(standings);
+    return {
+      error:
+        names.length === 0
+          ? `${league.displayName} has no conference tables stored, so its games cannot be cut to a conference.`
+          : `No conference of ${league.displayName} matches "${sanitizeProviderString(asked).slice(0, 48)}". Pass one of the listed names.`,
+      ...(names.length > 0 ? { conferences: names } : {}),
+    };
+  }
   const team = typeof input["team"] === "string" ? input["team"] : "";
   const opponent = typeof input["opponent"] === "string" ? input["opponent"] : "";
   // A day either side of the Eastern window, in UTC, then cut to it exactly.
@@ -231,7 +294,8 @@ export async function readLeagueScheduleForChat(
     nextSeasonDateConfirmed: state.dateConfirmed,
     from: window.from,
     to: window.to,
-    ...chatGames(read.events, window, team, opponent, input["ranked"] === true),
+    ...(conference ? { conferences: conference.conferences } : {}),
+    ...chatGames(read.events, window, team, opponent, input["ranked"] === true, conference?.teams),
     note: CHAT_SCHEDULE_NOTE,
   };
 }

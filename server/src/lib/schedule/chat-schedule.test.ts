@@ -11,6 +11,8 @@ import {
   CHAT_STANDINGS_MAX_ROWS,
   chatWindow,
   readLeagueScheduleForChat,
+  conferenceNames,
+  conferenceTeams,
   readLeagueStandingsForChat,
 } from "./chat-schedule.ts";
 import type { ScheduleSlateRow } from "./store.ts";
@@ -327,6 +329,57 @@ void test("a game that belongs to an event carries its name, and an ordinary gam
   assert.equal(named.event, "Rose Bowl Game");
   assert.equal("event" in plain, false);
   assert.equal("event" in empty, false);
+});
+
+void test("a conference cuts the games to those with a side in its table; the poll and a small league have none", async () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const college = await stored(6, 3)();
+  const poll = {
+    name: "AP Top 25 (Week 6)",
+    kind: "ranking" as const,
+    rows: [standingsRow(1, "Big Ten Polled", "BTP")],
+  };
+  const standings = { ...college, groups: [poll, ...college.groups] };
+  const bigTen = conferenceTeams(standings, "big ten");
+  assert.ok(bigTen);
+  assert.deepEqual(bigTen.conferences, ["Big Ten Conference"]);
+  assert.equal(bigTen.teams.size, 3);
+  const home = row({
+    providerEventId: "h",
+    homeTeam: "Purdue Boilermakers",
+    awayTeam: "Elsewhere U",
+  });
+  const away = row({
+    providerEventId: "a",
+    homeTeam: "Elsewhere U",
+    awayTeam: "Purdue Boilermakers",
+  });
+  const other = row({ providerEventId: "o", homeTeam: "Team 2-0", awayTeam: "Team 3-0" });
+  const cut = chatGames([home, away, other], window, "", "", false, bigTen.teams).games;
+  assert.equal(cut.length, 2);
+  assert.equal(chatGames([home, away, other], window, "", "").games.length, 3);
+  // A poll's name is never a conference, and no match is no answer.
+  assert.equal(conferenceTeams(standings, "AP Top"), null);
+  assert.equal(conferenceTeams(standings, "Ivy"), null);
+  assert.equal(conferenceTeams(standings, "  "), null);
+  assert.equal(conferenceTeams(null, "big ten"), null);
+  // Two or three tables are not conferences in this sense.
+  assert.equal(conferenceTeams(await stored(2, 3)(), "big ten"), null);
+  assert.deepEqual(conferenceNames(await stored(2, 3)()), []);
+  assert.equal(conferenceNames(standings).length, 6);
+  // Initials and the one common short name find their table.
+  const named = {
+    ...college,
+    groups: college.groups.map((g, i) => ({
+      ...g,
+      name:
+        ["Atlantic Coast Conference", "Southeastern Conference", "Mid-American Conference"][i] ??
+        g.name,
+    })),
+  };
+  assert.deepEqual(conferenceTeams(named, "ACC")?.conferences, ["Atlantic Coast Conference"]);
+  assert.deepEqual(conferenceTeams(named, "SEC")?.conferences, ["Southeastern Conference"]);
+  assert.deepEqual(conferenceTeams(named, "mac")?.conferences, ["Mid-American Conference"]);
 });
 
 void test("a game that is not over says where it is shown; a final and an unlisted game do not", () => {

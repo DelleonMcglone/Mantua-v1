@@ -103,7 +103,7 @@ const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_league_schedule",
     description:
-      "Stored schedule and results for one league other than the NFL, from Mantua's own database: each game's start (startEastern: Eastern weekday, date and time, the one to quote), teams, status and score, plus the league's seasonStatus, its next game and, between seasons, when the next season opens. Facts only: Mantua has no market and no model for these leagues, so nothing here is a probability or a pick. Free and read-only. Filter with team and/or opponent (city, club, nickname or abbreviation) and from/to Eastern dates. With no dates it returns today and the next two days, or for a team the last 30 days and the next 30. At most 40 games per call: narrow the dates when truncated is true. A game that belongs to a named event (a bowl, a playoff round, a cup stage) carries it as event. A game that is not over carries shownOn when its national TV networks in the United States are known. College games carry homeRank and awayRank (1 to 25) for a ranked side; pass ranked true to get only the games with a ranked side.",
+      "Stored schedule and results for one league other than the NFL, from Mantua's own database: each game's start (startEastern: Eastern weekday, date and time, the one to quote), teams, status and score, plus the league's seasonStatus, its next game and, between seasons, when the next season opens. Facts only: Mantua has no market and no model for these leagues, so nothing here is a probability or a pick. Free and read-only. Filter with team and/or opponent (city, club, nickname or abbreviation) and from/to Eastern dates. With no dates it returns today and the next two days, or for a team the last 30 days and the next 30. At most 40 games per call: narrow the dates when truncated is true. A game that belongs to a named event (a bowl, a playoff round, a cup stage) carries it as event. A game that is not over carries shownOn when its national TV networks in the United States are known. College games carry homeRank and awayRank (1 to 25) for a ranked side; pass ranked true to get only the games with a ranked side, and conference (a conference name, as in the league's standings) to get only the games with a side from that conference.",
     input_schema: {
       type: "object",
       properties: {
@@ -121,6 +121,11 @@ const BASE_TOOLS: Anthropic.Tool[] = [
           type: "boolean",
           description:
             "College leagues: true returns only the games where either side is ranked in the top 25.",
+        },
+        conference: {
+          type: "string",
+          description:
+            "College leagues: a conference name or part of one (Big Ten, SEC, Atlantic Coast). Returns only the games where either side is in that conference's table.",
         },
       },
       required: ["league"],
