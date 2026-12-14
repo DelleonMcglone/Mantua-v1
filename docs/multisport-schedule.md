@@ -174,6 +174,17 @@ games already on the page; nothing is asked of the server.
 
 A schedule page opens on today's games, this week, the current matchday or round, or, for a league on a break, where play resumes. After stepping away from that step, a button beside the arrows leads back to it. It says "Today", "This week", "Current matchday" or "Current round" when that step holds the present moment, "Next games" when it is ahead of now, and "Latest games" when the stored steps have all passed. It is not shown on the opening step itself. Client only.
 
+## The national poll in college standings (P28)
+
+A college league's standings open on its national poll, ahead of the conference tables: "AP Top 25 (Week 6)" for men's and women's basketball, and for football the playoff committee's ranking once it is published (the AP poll before that).
+
+- **Source.** One more call in the standings pass, to the feed's rankings for the league (`/apis/site/v2/sports/<providerKey>/rankings`). The first poll the feed lists with any teams is used, named with its week.
+- **Stored** as the first group of the league's row in `league_standings`, marked `kind: "ranking"`. No migration: the groups are already stored as JSON. Places 1 to 25 only; two teams tied on a place both stay. Each row has the team's record as the poll gives it, which is the record on the day of the poll and can be a game or two behind the conference table. The place the team held in the poll before is stored (`previousRank`) and not shown yet.
+- **If the call fails** the conference tables are stored without the poll, the run names the league in `noRanking`, and the next run adds it back.
+- **Shown** as the table the standings open on, with place, team, wins and losses. The conference list, the team search and a team's games work on it as on any table.
+- **Never a team's own line.** A game's facts card takes a team's record from its conference table, never from the poll.
+- Facts only: a place in a poll, never a chance of winning.
+
 ## Opening dates
 
 Between seasons the daily pass looks up to seven months ahead in the feed
@@ -278,6 +289,8 @@ league here except the NFL, which keeps its own tools. It has one read,
 The logged-in Sports Agent (`agent-chat.ts`) does not have this read yet.
 The code is `server/src/lib/schedule/chat-schedule.ts`; the rule is in the
 system prompt in `server/src/lib/research-chat.ts`.
+
+**College rankings in the chat (P27).** A college game returned by `get_league_schedule` carries `homeRank` and `awayRank` (1 to 25) for a ranked side, and the tool takes `ranked: true` to return only the games with a ranked side, so a question like "which ranked teams play tonight" fits in the 40 games a call returns. The prompt tells the chat to quote a ranking as a ranking and never turn it into a chance of winning. The logged-in Sports Agent does not have this read.
 
 ## Last season's results (between seasons)
 

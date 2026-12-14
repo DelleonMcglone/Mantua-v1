@@ -4,13 +4,16 @@ import { test } from "node:test";
 import { registryLeague, type RegistryLeague } from "./registry.ts";
 import {
   divisionsPath,
+  rankingPath,
   parseDivisions,
+  parseRanking,
   parseStandings,
   runStandingsSync,
   standingApplies,
   standingsPath,
   teamStanding,
   withDivisions,
+  withRanking,
   type LeagueStandings,
 } from "./standings.ts";
 
@@ -437,4 +440,119 @@ void test("a league with divisions stored without them is named in the run", asy
     "nba",
   );
   assert.deepEqual(withThem.noDivisions, []);
+});
+
+const pollEntry = (
+  current: unknown,
+  location: string,
+  name: string,
+  record: string,
+  previous = 0,
+) => ({
+  current,
+  previous,
+  recordSummary: record,
+  team: { location, name, abbreviation: location.slice(0, 3).toUpperCase() },
+});
+const polls = {
+  rankings: [
+    { name: "Empty Poll", ranks: [] },
+    {
+      name: "AP Top 25",
+      shortName: "AP Poll",
+      occurrence: { displayValue: "Week 6" },
+      ranks: [
+        pollEntry(2, "Purdue", "Boilermakers", "9-1", 4),
+        pollEntry(1, "Houston", "Cougars", "10-0", 1),
+        pollEntry(26, "Also", "Receiving", "8-2"),
+        pollEntry(2, "Tied", "Second", "8-2"),
+        pollEntry(1, "Houston", "Cougars", "10-0", 1),
+        pollEntry("x", "Bad", "Place", "8-2"),
+      ],
+    },
+    { name: "Coaches Poll", ranks: [pollEntry(1, "Other", "Poll", "1-0")] },
+  ],
+};
+
+void test("the feed's first poll becomes a table named with its week, places 1 to 25 in order", () => {
+  const ranking = parseRanking(polls);
+  assert.equal(ranking?.name, "AP Top 25 (Week 6)");
+  assert.equal(ranking.kind, "ranking");
+  assert.deepEqual(
+    ranking.rows.map((r) => [r.rank, r.team, r.record, r.wins, r.losses, r.previousRank]),
+    [
+      [1, "Houston Cougars", "10-0", 10, 0, 1],
+      [2, "Purdue Boilermakers", "9-1", 9, 1, 4],
+      [2, "Tied Second", "8-2", 8, 2, null],
+    ],
+  );
+  // Never ranked before: no earlier place. Nothing a poll gives is a chance.
+  assert.equal(
+    parseRanking({ rankings: [{ name: "P", ranks: [pollEntry(3, "A", "B", "1-0")] }] })?.rows[0]
+      ?.previousRank,
+    null,
+  );
+  assert.equal(ranking.rows[0]?.pct, null);
+  assert.equal(parseRanking({ rankings: [] }), null);
+  assert.equal(parseRanking(null), null);
+  assert.equal(
+    rankingPath(league("ncaam")),
+    "/apis/site/v2/sports/basketball/mens-college-basketball/rankings",
+  );
+});
+
+void test("the poll goes first, replaces an earlier one, and never counts as a team's table", () => {
+  const conference: LeagueStandings = {
+    leagueId: "ncaam",
+    season: "2026-27",
+    fetchedAt: 1,
+    groups: [
+      { name: "Big Ten Conference", rows: [lineRow(1, "Purdue Boilermakers", "PUR")] },
+      { name: "Big 12 Conference", rows: [lineRow(1, "Houston Cougars", "HOU")] },
+    ],
+  };
+  const ranking = parseRanking(polls);
+  assert.ok(ranking);
+  const once = withRanking(conference, ranking);
+  const twice = withRanking(once, { ...ranking, name: "AP Top 25 (Week 7)" });
+  assert.deepEqual(
+    twice.groups.map((g) => g.name),
+    ["AP Top 25 (Week 7)", "Big Ten Conference", "Big 12 Conference"],
+  );
+  // Purdue is in the poll and in its conference: its line is the conference's.
+  const line = teamStanding(once, { name: "Purdue Boilermakers", abbreviation: "PUR" });
+  assert.equal(line?.group, "Big Ten Conference");
+  assert.equal(line.of, 1);
+});
+
+void test("a college league stored without its poll is named in the run", async () => {
+  const table = (ranked: boolean): LeagueStandings => ({
+    leagueId: "ncaam",
+    season: "2026-27",
+    fetchedAt: 1,
+    groups: [
+      ...(ranked ? [{ name: "AP Top 25", kind: "ranking" as const, rows: [] }] : []),
+      { name: "Big Ten Conference", rows: [lineRow(1, "Purdue Boilermakers", "PUR")] },
+    ],
+  });
+  const store = { save: () => Promise.resolve() };
+  const without = await runStandingsSync(
+    { read: () => Promise.resolve(table(false)) },
+    store,
+    "ncaam",
+  );
+  assert.deepEqual(without.noRanking, ["ncaam"]);
+  const withIt = await runStandingsSync(
+    { read: () => Promise.resolve(table(true)) },
+    store,
+    "ncaam",
+  );
+  assert.deepEqual(withIt.noRanking, []);
+  // A league with no poll is never named.
+  const nba = await runStandingsSync(
+    { read: () => Promise.resolve({ ...table(false), leagueId: "nba" }) },
+    store,
+    "nba",
+  );
+  assert.deepEqual(nba.noRanking, []);
 });
