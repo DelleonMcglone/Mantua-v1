@@ -557,6 +557,38 @@ void test("a college league stored without its poll is named in the run", async 
   assert.deepEqual(nba.noRanking, []);
 });
 
+void test("a ranked team's line carries its place in the poll and the poll's name; an unranked one carries none", () => {
+  const stored: LeagueStandings = {
+    leagueId: "ncaam",
+    season: "2026-27",
+    fetchedAt: 1,
+    groups: [
+      {
+        name: "AP Top 25 (Week 6)",
+        kind: "ranking",
+        rows: [lineRow(1, "Houston Cougars", "HOU"), lineRow(6, "Purdue Boilermakers", "PUR")],
+      },
+      {
+        name: "Big Ten Conference",
+        rows: [lineRow(1, "Purdue Boilermakers", "PUR"), lineRow(2, "Indiana Hoosiers", "IU")],
+      },
+      { name: "Big 12 Conference", rows: [lineRow(1, "Houston Cougars", "HOU")] },
+    ],
+  };
+  const purdue = teamStanding(stored, { name: "Purdue Boilermakers", abbreviation: "PUR" });
+  assert.deepEqual(purdue?.ranking, { place: 6, poll: "AP Top 25 (Week 6)" });
+  assert.equal(purdue.group, "Big Ten Conference");
+  const indiana = teamStanding(stored, { name: "Indiana Hoosiers", abbreviation: "IU" });
+  assert.equal(indiana?.group, "Big Ten Conference");
+  assert.equal("ranking" in indiana, false);
+  // A league with no poll never has one.
+  const nba = teamStanding(
+    { ...stored, leagueId: "nba", groups: stored.groups.slice(1) },
+    { name: "Indiana Hoosiers", abbreviation: "IU" },
+  );
+  assert.equal("ranking" in (nba ?? {}), false);
+});
+
 void test("a ranked team's record in the poll is its current one from its conference table", () => {
   const poll = parseRanking(polls);
   assert.ok(poll);

@@ -514,6 +514,9 @@ export interface TeamStanding {
   season: string;
   /** ms epoch: when the table was read from the feed. */
   updatedAt: number;
+  /** College: the team's place in the stored national poll and the
+   *  poll's name ("AP Top 25 (Week 6)"). Absent for an unranked team. */
+  ranking?: { place: number; poll: string };
 }
 
 /** A stored table older than this is not quoted on a card. */
@@ -543,6 +546,14 @@ export function teamStanding(
   }
   const hit = found.length === 1 ? found[0] : undefined;
   if (!hit) return null;
+  // Its place in the national poll, by its full name only: the poll and
+  // the conference tables name a team the same way.
+  const poll = standings.groups.find((g) => g.kind === "ranking");
+  const ranked = poll?.rows.filter((r) => plain(r.team) === plain(hit.row.team));
+  const ranking =
+    poll && ranked?.length === 1 && ranked[0]
+      ? { place: ranked[0].rank, poll: poll.name }
+      : undefined;
   return {
     place: standings.leagueId.startsWith("ncaa") ? null : hit.row.rank,
     of: hit.g.rows.length,
@@ -551,6 +562,7 @@ export function teamStanding(
     points: hit.row.points,
     season: standings.season,
     updatedAt: standings.fetchedAt,
+    ...(ranking ? { ranking } : {}),
   };
 }
 
