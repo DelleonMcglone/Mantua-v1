@@ -11,7 +11,7 @@ export interface StandingsState {
 
 /** One league's stored standings (`GET /api/sports/standings?league=`).
  *  The table changes once a day, so it is read once per visit. */
-export function useStandings(leagueId: string): StandingsState {
+export function useStandings(leagueId: string, enabled = true): StandingsState {
   const [state, setState] = useState<StandingsState & { loadedFor: string | null }>({
     standings: null,
     loading: true,
@@ -19,6 +19,9 @@ export function useStandings(leagueId: string): StandingsState {
     loadedFor: null,
   });
   useEffect(() => {
+    // A caller that has no use for the table (a league without
+    // conferences to filter by) asks for nothing.
+    if (!enabled) return;
     const live = { on: true };
     api
       .get<{
@@ -43,6 +46,7 @@ export function useStandings(leagueId: string): StandingsState {
     return () => {
       live.on = false;
     };
-  }, [leagueId]);
+  }, [leagueId, enabled]);
+  if (!enabled) return { standings: null, loading: false, error: false };
   return state.loadedFor === leagueId ? state : { standings: null, loading: true, error: false };
 }

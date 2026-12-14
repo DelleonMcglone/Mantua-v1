@@ -385,3 +385,13 @@ A college game's row shows each ranked side's national ranking before its name, 
 ## Ranked teams only (P24)
 
 On a college league's long list of games (twelve or more, the same length that brings the team search), a "Ranked teams" button cuts the list to the games where either side is ranked. It is offered only when the list has both ranked and unranked games, it works together with the team search, and the count line says how many of the games are shown. It filters what the page already has: no extra request.
+
+## One conference's games (P36)
+
+On a long college day (12 games or more) with games from more than one conference, a list next to the search offers "All conferences" and each conference that has a game that day, in the standings' order. Picking one leaves the games where either side is in that conference.
+
+- **Source.** The league's stored standings (`GET /api/sports/standings`), read by the games page only for a college league. A team belongs to the conference whose table has its full name. The national poll is not a conference.
+- A school outside the top division has no conference table, so its game shows only under the opponent's conference or "All conferences".
+- It works together with the team search and "Ranked teams", and the count line ("1 of 14 games") shows while any of them is on.
+- A league with fewer than four tables (the professional leagues) has no such list.
+- Client only: no server change and no migration.

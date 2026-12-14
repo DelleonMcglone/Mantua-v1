@@ -42,3 +42,47 @@ export function hasRankedTeam(event: {
 }): boolean {
   return event.home.rank !== undefined || event.away.rank !== undefined;
 }
+
+/** A standings table, as far as the conference filter needs it. */
+export interface ConferenceTable {
+  name: string;
+  kind?: "ranking";
+  rows: readonly { team: string }[];
+}
+
+/** A league with at least this many tables has conferences worth a filter
+ *  (college). The professional leagues have two or three. */
+export const CONFERENCE_MIN_TABLES = 4;
+
+/**
+ * Each conference's teams, by normalized full name, from the league's
+ * standings tables. A national poll is not a conference. Empty for a
+ * league with only a few tables.
+ */
+export function conferencesOf(groups: readonly ConferenceTable[]): Map<string, Set<string>> {
+  const tables = groups.filter((g) => g.kind !== "ranking");
+  const out = new Map<string, Set<string>>();
+  if (tables.length < CONFERENCE_MIN_TABLES) return out;
+  for (const table of tables) {
+    out.set(table.name, new Set(table.rows.map((r) => normalize(r.team))));
+  }
+  return out;
+}
+
+/** True when either side of the game is one of `teams`. */
+export function inConference(
+  event: { home: { name: string }; away: { name: string } },
+  teams: ReadonlySet<string>,
+): boolean {
+  return teams.has(normalize(event.home.name)) || teams.has(normalize(event.away.name));
+}
+
+/** The conferences with a game in `events`, in the standings' order. */
+export function conferencesPlaying(
+  events: readonly { home: { name: string }; away: { name: string } }[],
+  conferences: ReadonlyMap<string, ReadonlySet<string>>,
+): string[] {
+  return [...conferences.entries()]
+    .filter(([, teams]) => events.some((e) => inConference(e, teams)))
+    .map(([name]) => name);
+}

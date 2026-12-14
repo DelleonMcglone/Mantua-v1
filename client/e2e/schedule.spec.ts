@@ -289,6 +289,38 @@ test("a long college day can be cut to the games with a ranked side", async ({ p
   await expect(page.getByTestId("ranked-filter")).toHaveCount(0);
 });
 
+test("a long college day can be cut to one conference's games", async ({ page }) => {
+  await openLeague(page, "NCAAB");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(14);
+  const conference = page.getByTestId("conference-filter");
+  // Only the conferences with a game that day, in the standings' order.
+  await expect(conference.getByRole("option")).toHaveText([
+    "All conferences",
+    "Atlantic 10 Conference",
+    "Big East Conference",
+    "Big 12 Conference",
+  ]);
+  await conference.selectOption("Big East Conference");
+  await expect(games).toHaveCount(1);
+  await expect(games.first()).toContainText("State College 4 Owls");
+  await expect(page.getByTestId("team-filter-count")).toHaveText("1 of 14 games");
+  // It works with the ranked filter: the Big 12's one game has a ranked side.
+  await conference.selectOption("Big 12 Conference");
+  await page.getByTestId("ranked-filter").click();
+  await expect(games).toHaveCount(1);
+  await expect(games.first().getByTestId("team-rank")).toHaveText("Ranked 21");
+  await page.getByTestId("ranked-filter").click();
+  await conference.selectOption("");
+  await expect(games).toHaveCount(14);
+  await expect(page.getByTestId("team-filter-count")).toHaveCount(0);
+
+  // A league without conferences to pick from has no such list.
+  await openLeague(page, "NBA");
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.getByTestId("conference-filter")).toHaveCount(0);
+});
+
 test("a game that belongs to an event shows its name, and an ordinary game shows none", async ({
   page,
 }) => {
