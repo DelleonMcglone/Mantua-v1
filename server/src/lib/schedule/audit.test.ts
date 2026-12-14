@@ -241,10 +241,19 @@ void test("a penalties ending needs both shootout scores, and they must settle a
   const missing = auditLeague(league(), [game(pens)], table, NOW);
   assert.equal(missing.length, 1);
   assert.match(missing[0] ?? "", /^1 finished games settled on penalties with no shootout score: /);
+  // The second leg of a two-legged tie: won on the day, lost on penalties.
+  assert.deepEqual(
+    auditLeague(
+      league(),
+      [game({ ...pens, homeScore: 2, awayScore: 1, homeShootout: 4, awayShootout: 5 })],
+      table,
+      NOW,
+    ),
+    [],
+  );
   for (const bad of [
     { ...pens, homeShootout: 4, awayShootout: 4 },
     { ...pens, homeShootout: 4, awayShootout: -1 },
-    { ...pens, homeScore: 3, homeShootout: 4, awayShootout: 3 },
     { ...pens, homeShootout: 4 },
   ]) {
     const found = auditLeague(league(), [game(bad)], table, NOW);

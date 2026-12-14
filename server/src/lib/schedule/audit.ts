@@ -193,11 +193,11 @@ export function auditLeague(
         if (g.homeShootout === undefined && g.awayShootout === undefined) return false;
         const whole = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
         return (
-          !whole(g.homeShootout) ||
-          !whole(g.awayShootout) ||
-          g.homeShootout === g.awayShootout ||
-          g.homeScore !== g.awayScore
+          !whole(g.homeShootout) || !whole(g.awayShootout) || g.homeShootout === g.awayShootout
         );
+        // A shootout on a game whose own score is not level is real: the
+        // second leg of a two-legged tie level on aggregate (Guadalajara 2-1
+        // Cruz Azul, Dec 13, 2026, then 4-5 on penalties).
       }),
     ),
     ...listed(
