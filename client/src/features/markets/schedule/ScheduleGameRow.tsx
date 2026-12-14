@@ -87,6 +87,11 @@ export function ScheduleGameRow({
           </span>
         )}
       </div>
+      {event.note && (
+        <p data-testid="game-note" className="mb-1 truncate text-[12px] font-medium text-text-dim">
+          {event.note}
+        </p>
+      )}
       {rows.map(({ team, score, key }) => (
         <div key={key} className="flex items-center gap-2.5 py-1">
           <TeamMark team={team} />

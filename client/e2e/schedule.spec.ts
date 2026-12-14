@@ -235,3 +235,14 @@ test("a ranked college side shows its ranking beside its name, and no other side
   await expect(page.getByTestId("schedule-game").first()).toBeVisible();
   await expect(page.getByTestId("team-rank")).toHaveCount(0);
 });
+
+test("a game that belongs to an event shows its name, and an ordinary game shows none", async ({
+  page,
+}) => {
+  await openLeague(page, "NCAAF");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(3);
+  await expect(page.getByTestId("game-note")).toHaveCount(1);
+  await expect(games.first().getByTestId("game-note")).toHaveText("Rose Bowl Game");
+  await page.screenshot({ path: "test-results/schedule-ncaaf-note.png" });
+});

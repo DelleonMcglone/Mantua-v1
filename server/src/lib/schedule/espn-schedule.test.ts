@@ -301,3 +301,37 @@ void test("a college side's ranking is read when it is 1 to 25, and never for an
   assert.equal("homeRank" in parse(ranked(4, 5), "nba"), false);
   assert.equal(parse(ranked(4, 5), "ncaaf").awayRank, 5);
 });
+
+void test("a game's event name is its first event note, trimmed and capped", () => {
+  const noted = (notes: unknown) => {
+    const g = game();
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    return { ...g, competitions: [{ ...c, notes }] };
+  };
+  const parse = (g: Record<string, unknown>) =>
+    parseScheduleEvents({ events: [g] }, league("ncaaf"))[0];
+  assert.equal(
+    parse(noted([{ type: "event", headline: "  Rose Bowl   Game " }])).note,
+    "Rose Bowl Game",
+  );
+  // Another kind of note is not the event's name.
+  assert.equal(
+    parse(
+      noted([
+        { type: "rotation", headline: "301" },
+        { type: "event", headline: "World Series - Game 5" },
+      ]),
+    ).note,
+    "World Series - Game 5",
+  );
+  assert.equal(parse(noted([{ type: "event", headline: "x".repeat(300) }])).note?.length, 96);
+  for (const none of [
+    undefined,
+    [],
+    [{ type: "event", headline: "" }],
+    [{ headline: "No type" }],
+    "x",
+  ]) {
+    assert.equal("note" in parse(noted(none)), false);
+  }
+});
