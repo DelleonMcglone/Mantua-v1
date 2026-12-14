@@ -315,3 +315,7 @@ The owner chose this on 2026-12-14: store each schedule league's standings, show
 **From a team's next game to its card (P15).** In a team's list, a next game is a button when the schedule has a step that covers its start (`periodAt` in `periods.ts`), and the league is in season. It switches the page back to Games on that step, brings the game's card into view with an outline, and opens its details. Stepping to another day lets go of the picked game. A game outside the stored dates, or between two rounds, stays plain text, so the page never jumps to a step it cannot show. Client only: no new read.
 
 **Results too (P16).** Each result in a team's list now carries its game's id (`providerEventId` on `team-games` results), so a result is a button under the same rule: it opens the card of the game it is from when the schedule has a step for that day. Between seasons nothing is a button.
+
+## Finding a team in the standings (P19)
+
+A league with at least twenty teams in its stored tables has a "Find a team" box above them (`findTeams` in `standings.ts`). It looks in every table, so a college team is found without knowing its conference. Each team found stays under its own table's name with its own place, and still opens its games. Matching is the same as the search on a day's games: every word typed must start a word of the team's name or be the start of its abbreviation. At most 25 teams are listed, and the page says when the list was cut. Client only: no new read.

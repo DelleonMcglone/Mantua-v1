@@ -29,6 +29,17 @@ test("a standings table fits a phone, and the switch and the conference list are
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(0);
+  // The search is a touch target, and its results fit too.
+  const search = page.getByTestId("standings-search");
+  expect((await search.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  await search.fill("second");
+  await expect(page.getByTestId("standings-group")).toHaveCount(5);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await search.fill("");
   // The streak column is left out on a narrow screen; the rest stay.
   await expect(page.getByRole("columnheader", { name: "Strk" })).toBeHidden();
   await expect(page.getByRole("columnheader", { name: "Pct" })).toBeVisible();

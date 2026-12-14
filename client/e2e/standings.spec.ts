@@ -123,3 +123,55 @@ test("college shows one conference at a time, and a league with none stored says
   await view(page).getByRole("button", { name: "Games" }).click();
   await expect(page.getByRole("heading", { name: "WNBA is between seasons" })).toBeVisible();
 });
+
+test("a search finds a team in any conference, and a short league has no search", async ({
+  page,
+}) => {
+  await openLeague(page, "NCAAB");
+  await view(page).getByRole("button", { name: "Standings" }).click();
+  const search = page.getByTestId("standings-search");
+  await expect(search).toBeVisible();
+  await expect(page.getByTestId("standings-search-count")).toHaveCount(0);
+
+  // Purdue is in the Big Ten, which is not the conference on screen.
+  await search.fill("purd");
+  await expect(page.getByTestId("standings-search-count")).toHaveText("1 team");
+  await expect(page.getByTestId("standings-group-select")).toHaveCount(0);
+  await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText(
+    "Big Ten Conference",
+  );
+  const rows = page.getByTestId("standings-row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Purdue Boilermakers");
+  // The found team still opens its games.
+  await rows.getByRole("button", { name: "Purdue Boilermakers" }).click();
+  await expect(page.getByTestId("team-results")).toBeVisible();
+
+  // A name in every conference lists each under its own table.
+  await search.fill("second place");
+  await expect(page.getByTestId("standings-search-count")).toHaveText("5 teams");
+  await expect(page.getByTestId("standings-group")).toHaveCount(5);
+  await expect(page.getByTestId("team-games")).toHaveCount(0);
+
+  await search.fill("zzz");
+  await expect(page.getByTestId("standings-search-count")).toHaveText(
+    "No team in these standings matches that.",
+  );
+  await expect(rows).toHaveCount(0);
+
+  // Cleared, the conference list is back where it was.
+  await search.fill("");
+  await expect(page.getByTestId("standings-group-select")).toBeVisible();
+  await expect(page.getByTestId("standings-group").getByRole("heading")).toHaveText(
+    "America East Conference",
+  );
+
+  // Four teams need no search.
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "NBA", exact: true })
+    .click();
+  await view(page).getByRole("button", { name: "Standings" }).click();
+  await expect(page.getByTestId("standings-row").first()).toBeVisible();
+  await expect(page.getByTestId("standings-search")).toHaveCount(0);
+});
