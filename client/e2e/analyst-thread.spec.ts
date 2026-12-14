@@ -91,8 +91,15 @@ test("the agent page offers exactly six starter prompts", async ({ page }) => {
     "Daily Brief",
     "Today's NFL markets",
     "Recommend a bet",
-    "My positions",
+    "Build a thesis",
     "Hedge my exposure",
   ]);
   await expect(page.getByText(/Start Trading With Your First/)).toHaveCount(0);
+
+  // "Build a thesis" needs a game: it lands in the dock to complete, unsent.
+  await starters.filter({ hasText: "Build a thesis" }).click();
+  await expect(page.getByRole("textbox", { name: /ask mantua/i })).toHaveValue(
+    /Take a deeper look at \[GAME\]\./,
+  );
+  await expect(starters).toHaveCount(6);
 });

@@ -135,11 +135,11 @@ type Msg = UserMsg | AssistantMsg;
  * the only starters here; the analyst's six workflow cards are no longer
  * repeated on this page, and everything they asked for still works typed).
  * `message` is what actually gets sent when the chip is clicked. Every chip is something the agent does for an NFL prediction
- * market: the wallet, the brief, today's markets, a recommendation, the
- * user's positions, and a hedge review. Nothing here moves money without
+ * market: the wallet, the brief, today's markets, a recommendation, a
+ * thesis on a game the user names, and a hedge review. Nothing here moves money without
  * the preview → "confirm" protocol on the server.
  */
-const SUGGESTIONS: { label: string; message: string }[] = [
+const SUGGESTIONS: { label: string; message: string; fill?: boolean }[] = [
   { label: "Create / Manage Agent", message: "Create and manage agent wallet" },
   {
     label: "Daily Brief",
@@ -153,7 +153,16 @@ const SUGGESTIONS: { label: string; message: string }[] = [
     label: "Recommend a bet",
     message: "Evaluate today's NFL matchups and recommend a bet, with the evidence and risks.",
   },
-  { label: "My positions", message: "Show my open positions and P&L." },
+  // Owner, 2026-12-14: "Build a thesis" in place of "My positions". The game
+  // is the user's to name, so the prompt goes to the dock to complete.
+  {
+    label: "Build a thesis",
+    message:
+      "Take a deeper look at [GAME]. Research this matchup and tell me whether the current YES " +
+      "and NO prices appear consistent with the available evidence. Separate what the evidence " +
+      "establishes from what is uncertain, and tell me what information would change the thesis.",
+    fill: true,
+  },
   {
     label: "Hedge my exposure",
     message: "Review my open positions and suggest a hedge — preview it first.",
@@ -1065,7 +1074,11 @@ function EmptyState({ onPick, disabled }: { onPick: (s: string) => void; disable
             disabled={disabled}
             data-testid="agent-starter-prompt"
             onClick={() => {
-              onPick(s.message);
+              if (s.fill) {
+                window.dispatchEvent(new CustomEvent("mantua:dock-prefill", { detail: s.message }));
+              } else {
+                onPick(s.message);
+              }
             }}
             className="min-h-11 flex-shrink-0 cursor-pointer whitespace-nowrap rounded-full border border-border-soft bg-chip px-4 py-1.5 text-[13px] text-text-dim disabled:cursor-default disabled:opacity-50 md:min-h-0 md:px-3 md:text-[12px]"
           >
