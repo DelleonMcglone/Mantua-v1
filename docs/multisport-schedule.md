@@ -152,6 +152,8 @@ A game that belongs to a named event shows that name on its row, above the teams
 - **Stored** in `events.event_note` (migration 0069, one nullable column, no backfill). Once a name is stored it is kept even if the feed later drops the note.
 - **Served** as `note` on a game in `GET /api/sports/slate`. It is a name, not a forecast.
 
+**In the home chat (P35).** A game returned by `get_league_schedule` carries the name as `event`, and the prompt tells the chat to name it as given and add nothing about what is at stake. The logged-in Sports Agent does not have this read.
+
 ## Finding a team
 
 A list of twelve or more games gets a "Find a team" box (college
