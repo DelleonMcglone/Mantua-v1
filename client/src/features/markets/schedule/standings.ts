@@ -103,6 +103,23 @@ export function columnsFor(sportId: string): Column[] {
   ];
 }
 
+/**
+ * Each ranked team's place in the league's national poll, by normalized
+ * full name, for marking it in its conference table. Empty when the
+ * league has no poll. A name the poll lists twice is left out.
+ */
+export function pollPlaces(groups: readonly StandingsGroup[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const twice = new Set<string>();
+  for (const row of groups.find((g) => g.kind === "ranking")?.rows ?? []) {
+    const name = normalize(row.team);
+    if (out.has(name)) twice.add(name);
+    out.set(name, row.rank);
+  }
+  for (const name of twice) out.delete(name);
+  return out;
+}
+
 /** What the "Last" column says for a team that was not in the poll before. */
 export const NOT_RANKED = "NR";
 

@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { resultLine } from "./game-facts.ts";
 import {
   columnsFor,
+  pollPlaces,
   rankingColumns,
   divisionGroups,
   filledColumns,
@@ -13,6 +14,7 @@ import {
   type Column,
   type StandingsGroup,
 } from "./standings.ts";
+import { normalize } from "./team-filter.ts";
 import { upcomingLine } from "./team-games.ts";
 import { useStandings } from "./use-standings.ts";
 import { useTeamGames } from "./use-team-games.ts";
@@ -136,6 +138,7 @@ function Table({
   onToggle,
   gameOpens,
   onOpenGame,
+  places,
 }: {
   group: StandingsGroup;
   columns: readonly Column[];
@@ -143,6 +146,8 @@ function Table({
   /** The opened row's key, or null. */
   open: string | null;
   onToggle: (key: string) => void;
+  /** Each ranked team's place in the national poll, by normalized name. */
+  places: ReadonlyMap<string, number>;
 } & GameLinks) {
   const wide = columns.filter((c) => c.wide).length;
   return (
@@ -176,6 +181,8 @@ function Table({
             {group.rows.map((row) => {
               const key = `${group.name}:${String(row.rank)}-${row.abbreviation}`;
               const isOpen = open === key;
+              // In a conference table, a ranked team carries its poll place.
+              const place = group.kind === "ranking" ? undefined : places.get(normalize(row.team));
               return (
                 <Fragment key={key}>
                   <tr
@@ -195,6 +202,16 @@ function Table({
                         }}
                         className="block min-h-11 w-full truncate px-2 py-2 text-left font-medium hover:text-accent focus-visible:text-accent focus-visible:outline-none sm:min-h-0"
                       >
+                        {place !== undefined && (
+                          <span
+                            data-testid="standings-poll-place"
+                            title={`Ranked ${String(place)} in the country`}
+                            className="mr-1.5 font-mono text-[12px] font-normal text-text-mute"
+                          >
+                            <span className="sr-only">Ranked </span>
+                            {place}
+                          </span>
+                        )}
                         {row.team}
                       </button>
                     </th>
@@ -301,6 +318,8 @@ export function StandingsPanel({
     columnsFor(sportId),
     shown.filter((g) => g.kind !== "ranking"),
   );
+  // From every table, not only the ones on screen.
+  const places = pollPlaces(groups);
   // Baseball's two halves are leagues, not conferences.
   const top = sportId === "baseball" ? "League" : "Conference";
   return (
@@ -387,6 +406,7 @@ export function StandingsPanel({
           key={g.name}
           group={g}
           columns={g.kind === "ranking" ? rankingColumns(g) : columns}
+          places={places}
           leagueId={leagueId}
           open={open}
           onToggle={(key) => {
