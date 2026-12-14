@@ -26,20 +26,26 @@ export interface NotificationRouteDeps {
   markRead: (userId: string, ids: readonly string[] | null) => Promise<number>;
   readPrefs: (userId: string) => Promise<InboxPrefs>;
   writePrefs: (userId: string, prefs: InboxPrefs) => Promise<InboxPrefs>;
+  readEmail: (userId: string) => Promise<{ on: boolean; address: string | null }>;
+  writeEmail: (userId: string, on: boolean) => Promise<void>;
 }
 
 // Any subset of the switches: the ones not sent keep their saved position,
 // so a page loaded before a category was added still saves.
-const prefsBody = z.object({
-  topics: z
-    .strictObject(
-      Object.fromEntries(INBOX_PREF_TOPICS.map((t) => [t, z.boolean().optional()])) as Record<
-        (typeof INBOX_PREF_TOPICS)[number],
-        z.ZodOptional<z.ZodBoolean>
-      >,
-    )
-    .refine((t) => Object.keys(t).length > 0),
-});
+const prefsBody = z
+  .object({
+    /** Email for the daily summary and failed actions; off unless turned on. */
+    email: z.boolean().optional(),
+    topics: z
+      .strictObject(
+        Object.fromEntries(INBOX_PREF_TOPICS.map((t) => [t, z.boolean().optional()])) as Record<
+          (typeof INBOX_PREF_TOPICS)[number],
+          z.ZodOptional<z.ZodBoolean>
+        >,
+      )
+      .optional(),
+  })
+  .refine((b) => b.email !== undefined || Object.keys(b.topics ?? {}).length > 0);
 
 const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(30) });
 const readBody = z.union([
@@ -54,6 +60,8 @@ export function createNotificationsRouter(overrides: Partial<NotificationRouteDe
     ...inboxReader(db),
     readPrefs: (userId) => prefs.read(userId),
     writePrefs: (userId, next) => prefs.write(userId, next),
+    readEmail: (userId) => prefs.readEmail(userId),
+    writeEmail: (userId, on) => prefs.writeEmail(userId, on),
     ...overrides,
   };
   const router = Router();
@@ -88,7 +96,8 @@ export function createNotificationsRouter(overrides: Partial<NotificationRouteDe
   router.get("/api/notifications/preferences", requireAuth, async (req: Request, res: Response) => {
     const userId = await deps.ensureUser(req.privyUserId ?? "");
     res.setHeader("Cache-Control", "no-store");
-    res.json({ topics: await deps.readPrefs(userId) });
+    const [topics, email] = await Promise.all([deps.readPrefs(userId), deps.readEmail(userId)]);
+    res.json({ topics, email });
   });
 
   router.patch(
@@ -101,10 +110,21 @@ export function createNotificationsRouter(overrides: Partial<NotificationRouteDe
       const userId = await deps.ensureUser(req.privyUserId ?? "");
       const next = { ...(await deps.readPrefs(userId)) };
       for (const t of INBOX_PREF_TOPICS) {
-        const v = parsed.data.topics[t];
+        const v = parsed.data.topics?.[t];
         if (v !== undefined) next[t] = v;
       }
-      res.json({ ok: true, topics: await deps.writePrefs(userId, next) });
+      const topics = parsed.data.topics ? await deps.writePrefs(userId, next) : next;
+      if (parsed.data.email !== undefined) {
+        // Email cannot be turned on for an account that has no address.
+        const has = (await deps.readEmail(userId)).address !== null;
+        if (parsed.data.email && !has) {
+          return res
+            .status(409)
+            .json({ error: "This account has no email address.", code: "NO_EMAIL" });
+        }
+        await deps.writeEmail(userId, parsed.data.email);
+      }
+      res.json({ ok: true, topics, email: await deps.readEmail(userId) });
     },
   );
 

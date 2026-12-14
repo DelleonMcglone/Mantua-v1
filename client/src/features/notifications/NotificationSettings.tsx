@@ -54,6 +54,33 @@ export function NotificationSettings() {
               </li>
             ))}
           </ul>
+          <h4 className="mb-0 mt-3 text-[11px] font-medium uppercase tracking-wider text-text-mute">
+            Email
+          </h4>
+          <label
+            className={`flex min-h-11 items-center gap-3 py-1.5 ${inbox.email.address ? "cursor-pointer" : "opacity-60"}`}
+          >
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-[var(--accent)]"
+              data-testid="inbox-pref-email"
+              checked={inbox.email.on}
+              disabled={!inbox.email.address}
+              onChange={(e) => {
+                inbox.setEmail(e.target.checked);
+              }}
+            />
+            <span className="min-w-0">
+              <span className="block text-[13px] text-text">
+                Email me the daily summary and failed actions
+              </span>
+              <span className="block text-[11.5px] text-text-dim">
+                {inbox.email.address
+                  ? `Sent to ${inbox.email.address}. Off unless you turn it on.`
+                  : "Your account has no email address, so this is unavailable."}
+              </span>
+            </span>
+          </label>
           {inbox.failed && (
             <p role="status" className="mt-1 text-[12px] text-text-dim">
               That change was not saved. Try again.

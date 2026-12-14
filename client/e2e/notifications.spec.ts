@@ -162,16 +162,20 @@ test("an agent action opens its record, and the inbox switches save", async ({ p
     market: true,
   };
   const saved: unknown[] = [];
+  const email = { on: false, address: "d••••••@mantua.ai" };
   await page.route("**/api/notifications/preferences", (route) => {
     if (route.request().method() === "PATCH") {
-      const body = route.request().postDataJSON() as { topics: typeof topics };
-      saved.push(body.topics);
-      Object.assign(topics, body.topics);
+      const body = route.request().postDataJSON() as { topics?: typeof topics; email?: boolean };
+      if (body.topics) {
+        saved.push(body.topics);
+        Object.assign(topics, body.topics);
+      }
+      if (body.email !== undefined) email.on = body.email;
     }
     return route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ ok: true, topics }),
+      body: JSON.stringify({ ok: true, topics, email }),
     });
   });
   await launchApp(page);
@@ -228,4 +232,12 @@ test("an agent action opens its record, and the inbox switches save", async ({ p
   ]) {
     await expect(prefs).toContainText(label);
   }
+
+  // Email is off until asked for, and says where it would go.
+  const emailBox = prefs.getByTestId("inbox-pref-email");
+  await expect(emailBox).not.toBeChecked();
+  await expect(prefs).toContainText("Sent to d••••••@mantua.ai");
+  await emailBox.check();
+  await expect.poll(() => email.on).toBe(true);
+  await expect(emailBox).toBeChecked();
 });
