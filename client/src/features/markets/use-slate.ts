@@ -26,6 +26,9 @@ export interface SlateEvent {
   /** Schedule leagues only: the game's start moved, or it was postponed
    *  and is back on. Seconds; `previousStartsAt` is absent when the start
    *  did not move. */
+  /** Schedule leagues only: the start time is not announced. `startsAt`
+   *  is then midnight US Eastern of the game's day, not a real start. */
+  timeTbd?: boolean;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;

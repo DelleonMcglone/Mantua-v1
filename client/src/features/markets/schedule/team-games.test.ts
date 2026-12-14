@@ -38,3 +38,9 @@ test("a game in play or postponed says so instead of a time", () => {
     "at New York Knicks, postponed",
   );
 });
+
+test("a game with a day and no time says so, on the feed's day", () => {
+  // Midnight Eastern: late on Feb 19 for a reader on the Pacific coast.
+  const tbd = game({ date: "2027-02-20T05:00:00.000Z", timeTbd: true });
+  assert.equal(upcomingLine(tbd, "en-US"), "vs New York Knicks, Feb 20, time to be announced");
+});

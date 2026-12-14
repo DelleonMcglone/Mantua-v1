@@ -31,6 +31,8 @@ export interface FactsGame {
   awayScore: number | null;
   venueName: string | null;
   neutralSite: boolean | null;
+  /** True while the start time is not announced. */
+  timeTbd?: boolean | null;
 }
 
 export interface TeamResult {

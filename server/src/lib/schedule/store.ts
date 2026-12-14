@@ -149,6 +149,7 @@ async function readStoredGames(
       status: events.status,
       homeTeamKey: events.homeTeamKey,
       awayTeamKey: events.awayTeamKey,
+      timeTbd: events.timeTbd,
     })
     .from(events)
     .where(
@@ -257,6 +258,7 @@ export async function upsertScheduleGames(
             venueName: e.venue?.name ?? null,
             venueIndoor: e.venue?.indoor ?? null,
             neutralSite: e.venue?.neutralSite ?? null,
+            timeTbd: e.timeTbd === true,
             lastPolledAt: new Date(),
           })),
         )
@@ -271,6 +273,7 @@ export async function upsertScheduleGames(
             venueName: sql`coalesce(excluded.venue_name, ${events.venueName})`,
             venueIndoor: sql`coalesce(excluded.venue_indoor, ${events.venueIndoor})`,
             neutralSite: sql`coalesce(excluded.neutral_site, ${events.neutralSite})`,
+            timeTbd: sql`excluded.time_tbd`,
             homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
             awayTeamId: sql`coalesce(${events.awayTeamId}, excluded.away_team_id)`,
             lastPolledAt: sql`excluded.last_polled_at`,
@@ -285,11 +288,13 @@ export async function upsertScheduleGames(
                  coalesce(excluded.season_type, ${events.seasonType}),
                  coalesce(excluded.venue_name, ${events.venueName}),
                  coalesce(excluded.neutral_site, ${events.neutralSite}),
+                 excluded.time_tbd,
                  coalesce(${events.homeTeamId}, excluded.home_team_id),
                  coalesce(${events.awayTeamId}, excluded.away_team_id))
               is distinct from
                 (${events.status}, ${events.startsAt}, ${events.homeScore}, ${events.awayScore},
                  ${events.seasonType}, ${events.venueName}, ${events.neutralSite},
+                 ${events.timeTbd},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
         .returning({ inserted: sql<boolean>`(xmax = 0)` });
@@ -573,6 +578,8 @@ export function factsFromRow(row: LeagueSeasonRow): SeasonFacts {
 export interface ScheduleSlateRow extends CanonicalEventRow {
   homeAbbreviation: string | null;
   awayAbbreviation: string | null;
+  /** True while the start time is not announced (see `events.timeTbd`). */
+  timeTbd?: boolean | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -610,6 +617,7 @@ export async function readScheduleSlate(
       awayLogo: awayTeams.logoUrl,
       homeAbbreviation: homeTeams.abbreviation,
       awayAbbreviation: awayTeams.abbreviation,
+      timeTbd: events.timeTbd,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))

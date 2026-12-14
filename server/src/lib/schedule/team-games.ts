@@ -30,6 +30,9 @@ export interface UpcomingGame {
   /** True when the team is the home side. */
   home: boolean;
   status: "scheduled" | "in_progress" | "postponed";
+  /** True when only the day is known: `date` is then midnight US Eastern
+   *  of that day, not a start time. */
+  timeTbd?: boolean;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -100,6 +103,7 @@ export function buildTeamGames(
       opponent: sanitizeProviderString(home ? g.awayTeam : g.homeTeam),
       home,
       status: g.status as UpcomingGame["status"],
+      ...(g.timeTbd === true && g.status === "scheduled" ? { timeTbd: true } : {}),
     });
     if (upcoming.length === TEAM_UPCOMING) break;
   }

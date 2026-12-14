@@ -16,6 +16,8 @@ export interface StoredGame {
   status: string;
   homeTeamKey: string | null;
   awayTeamKey: string | null;
+  /** True when the stored start was a placeholder (time not announced). */
+  timeTbd?: boolean | null;
 }
 
 export interface ScheduleChange {
@@ -35,6 +37,10 @@ export interface ScheduleChange {
 export const RESCHEDULE_MIN_MS = 10 * 60_000;
 
 const OFF = new Set(["postponed", "cancelled"]);
+
+/** A placeholder start and the time later announced for the same day are
+ *  under a day apart; further than this the game's day moved too. */
+const SAME_DAY_MS = 24 * 60 * 60_000;
 
 export function diffSchedule(
   stored: ReadonlyMap<string, StoredGame>,
@@ -71,6 +77,9 @@ export function diffSchedule(
       out.push({ ...base, kind: "resumed" });
       continue;
     }
+    // A time announced for a game that had none is not a move, as long
+    // as the game stays on its day.
+    if (before.timeTbd === true && Math.abs(newStartsAt - before.startsAt) < SAME_DAY_MS) continue;
     // A moved start only means something for a game still to be played.
     if (
       before.status === "scheduled" &&

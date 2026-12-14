@@ -246,3 +246,23 @@ void test("the scoreboard path carries the league's parameters in a fixed order"
     "/apis/site/v2/sports/football/college-football/scoreboard?groups=80&limit=400&seasontype=2&week=6",
   );
 });
+
+void test("a game the feed gives no time for is marked, and only while it is to be played", () => {
+  const upcoming = (timeValid: unknown, name = "STATUS_SCHEDULED", state = "pre") => {
+    const g = game({ date: "2027-02-20T05:00Z" });
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    return {
+      ...g,
+      competitions: [
+        { ...c, timeValid, status: { type: { name, state, completed: state === "post" } } },
+      ],
+    };
+  };
+  const parse = (g: Record<string, unknown>) =>
+    parseScheduleEvents({ events: [g] }, league("mlb"))[0];
+  assert.equal(parse(upcoming(false)).timeTbd, true);
+  assert.equal(parse(upcoming(false)).startsAt, Date.parse("2027-02-20T05:00Z") / 1000);
+  assert.equal(parse(upcoming(true)).timeTbd, undefined);
+  assert.equal(parse(upcoming(undefined)).timeTbd, undefined);
+  assert.equal(parse(upcoming(false, "STATUS_FINAL", "post")).timeTbd, undefined);
+});

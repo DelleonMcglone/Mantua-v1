@@ -220,3 +220,11 @@ void test("standings: a long answer is cut at the cap and says so; the NFL and a
   assert.ok("error" in none);
   assert.match(none.error, /No standings are stored for NBA yet/);
 });
+
+void test("a game with no time announced gives the chat its day and no clock time", () => {
+  const tbd = row({ startsAt: new Date("2026-12-20T05:00:00Z"), timeTbd: true });
+  const set = row({ providerEventId: "2", startsAt: new Date("2026-12-20T18:05:00Z") });
+  const { games } = chatGames([tbd, set], { from: "2026-12-14", to: "2026-12-31" }, "", "");
+  assert.equal(games[0]?.startEastern, "Sun 2026-12-20, time not announced");
+  assert.equal(games[1]?.startEastern, "Sun 2026-12-20 13:05 EST");
+});

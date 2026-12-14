@@ -66,6 +66,9 @@ export function ScheduleGameRow({
           </span>
         ) : state ? (
           <span className="font-medium">{state}</span>
+        ) : event.timeTbd ? (
+          // The stored start is a placeholder: show no clock time.
+          <span data-testid="time-tbd">Time to be announced</span>
         ) : (
           <span>{time}</span>
         )}
