@@ -263,6 +263,32 @@ test("away from the step the page opens on, a button leads back to it", async ({
   await expect(page.getByTestId("period-home")).toHaveText("Next games");
 });
 
+test("a long college day can be cut to the games with a ranked side", async ({ page }) => {
+  await openLeague(page, "NCAAB");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(14);
+  const ranked = page.getByTestId("ranked-filter");
+  await expect(ranked).toHaveAttribute("aria-pressed", "false");
+  await ranked.click();
+  await expect(ranked).toHaveAttribute("aria-pressed", "true");
+  await expect(games).toHaveCount(2);
+  await expect(page.getByTestId("team-filter-count")).toHaveText("2 of 14 games");
+  await expect(games.first().getByTestId("team-rank")).toHaveText("Ranked 7");
+  // The search works inside the ranked games.
+  await page.getByTestId("team-filter").fill("tech institute 9");
+  await expect(games).toHaveCount(1);
+  await expect(games.first().getByTestId("team-rank")).toHaveText("Ranked 21");
+  await page.getByTestId("team-filter").fill("");
+  await ranked.click();
+  await expect(games).toHaveCount(14);
+  await expect(page.getByTestId("team-filter-count")).toHaveCount(0);
+
+  // A league with no rankings has no such button.
+  await openLeague(page, "NBA");
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.getByTestId("ranked-filter")).toHaveCount(0);
+});
+
 test("a game that belongs to an event shows its name, and an ordinary game shows none", async ({
   page,
 }) => {

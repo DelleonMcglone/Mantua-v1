@@ -298,12 +298,19 @@ export function scheduleSlate(leagueId: string) {
         providerEventId: `ncaam-long-${String(i)}`,
         startsAt: Math.floor((d.today + 10 * HOUR) / 1000) + i * 60,
         status: "scheduled",
-        home: team(leagueId, [`State College ${String(i + 1)} Owls`, `SC${String(i + 1)}`], 20 + i),
-        away: team(
-          leagueId,
-          [`Tech Institute ${String(i + 1)} Bears`, `TI${String(i + 1)}`],
-          40 + i,
-        ),
+        // Two of them have a ranked side.
+        home: {
+          ...team(leagueId, [`State College ${String(i + 1)} Owls`, `SC${String(i + 1)}`], 20 + i),
+          ...(i === 3 ? { rank: 7 } : {}),
+        },
+        away: {
+          ...team(
+            leagueId,
+            [`Tech Institute ${String(i + 1)} Bears`, `TI${String(i + 1)}`],
+            40 + i,
+          ),
+          ...(i === 8 ? { rank: 21 } : {}),
+        },
       });
     }
   }

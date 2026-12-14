@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { matchesTeam, normalize } from "./team-filter.ts";
+import { hasRankedTeam, matchesTeam, normalize } from "./team-filter.ts";
 
 const game = (home: [string, string], away: [string, string]) => ({
   home: { name: home[0], abbreviation: home[1] },
@@ -50,4 +50,10 @@ void test("accented club names are found without typing the accent", () => {
   const club = g(["Atlético Madrid", "ATM"], ["Bayern München", "BAY"]);
   assert.equal(matchesTeam(club, "atletico"), true);
   assert.equal(matchesTeam(club, "munchen"), true);
+});
+
+void test("a game has a ranked team when either side has a ranking", () => {
+  assert.equal(hasRankedTeam({ home: { rank: 4 }, away: {} }), true);
+  assert.equal(hasRankedTeam({ home: {}, away: { rank: 25 } }), true);
+  assert.equal(hasRankedTeam({ home: {}, away: {} }), false);
 });

@@ -367,3 +367,7 @@ A college game's row shows each ranked side's national ranking before its name, 
 - **Stored** on the game: `events.home_rank` and `events.away_rank` (migration 0068, two nullable columns, no backfill). The sync writes what the feed says each time, so a game still to be played follows the weekly poll, and a finished game keeps the ranking the feed last gave for it.
 - **Served** as `rank` on a side in `GET /api/sports/slate`. Not on the facts card, the standings or the chat.
 - It is a fact about the game, not a forecast: no probability or pick is derived from it.
+
+## Ranked teams only (P24)
+
+On a college league's long list of games (twelve or more, the same length that brings the team search), a "Ranked teams" button cuts the list to the games where either side is ranked. It is offered only when the list has both ranked and unranked games, it works together with the team search, and the count line says how many of the games are shown. It filters what the page already has: no extra request.

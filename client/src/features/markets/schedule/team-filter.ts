@@ -34,3 +34,11 @@ export function matchesTeam(event: Pick<SlateEvent, "home" | "away">, query: str
     return words.every((w) => nameWords.some((n) => n.startsWith(w)) || abbreviation.startsWith(w));
   });
 }
+
+/** True when either side of the game is ranked (college leagues). */
+export function hasRankedTeam(event: {
+  home: { rank?: number };
+  away: { rank?: number };
+}): boolean {
+  return event.home.rank !== undefined || event.away.rank !== undefined;
+}
