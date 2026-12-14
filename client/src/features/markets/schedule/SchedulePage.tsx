@@ -12,6 +12,7 @@ import {
 import {
   buildPeriods,
   defaultPeriod,
+  homeLabel,
   FEED_ZONE,
   pastPeriods,
   periodAt,
@@ -263,8 +264,8 @@ export function SchedulePage({
   const [now] = useState(() => Date.now());
   const periods = useMemo(() => (info ? buildPeriods(info, now) : []), [info, now]);
   const [chosen, setChosen] = useState<string | null>(null);
-  const period =
-    periods.find((p) => p.key === chosen) ?? (info ? defaultPeriod(periods, info, now) : null);
+  const opening = info ? defaultPeriod(periods, info, now) : null;
+  const period = periods.find((p) => p.key === chosen) ?? opening;
   const schedule = info !== null && showsSchedule(info.seasonStatus) && period !== null;
   const [view, setView] = useState<"games" | "standings">("games");
   const games = view === "games";
@@ -322,6 +323,8 @@ export function SchedulePage({
               setChosen(p.key);
               setFocus(null);
             }}
+            home={opening}
+            homeLabel={opening ? homeLabel(unitFor(info), opening, now) : undefined}
           />
         )}
       </div>

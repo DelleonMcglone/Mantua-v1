@@ -6,6 +6,7 @@ import {
   buildPeriods,
   dayPeriods,
   defaultPeriod,
+  homeLabel,
   loadedPeriods,
   matchdayPeriods,
   periodAt,
@@ -264,4 +265,22 @@ test("a moment finds the step it falls in, and none outside the steps", () => {
   assert.equal(periodAt(periods, 11 * day), null);
   assert.equal(periodAt(periods, 13 * day), null);
   assert.equal(periodAt([], 10 * day), null);
+});
+
+void test("the way back to the opening step is named for what that step is", () => {
+  const step = {
+    key: "a",
+    label: "x",
+    start: at("2026-12-14T05:00Z"),
+    endExclusive: at("2026-12-15T05:00Z"),
+  };
+  const during = at("2026-12-14T20:00Z");
+  assert.equal(homeLabel("day", step, during), "Today");
+  assert.equal(homeLabel("week", step, during), "This week");
+  assert.equal(homeLabel("matchday", step, during), "Current matchday");
+  assert.equal(homeLabel("round", step, during), "Current round");
+  // A league on a break, or a day with no games, opens on what comes next.
+  assert.equal(homeLabel("day", step, at("2026-12-13T20:00Z")), "Next games");
+  // After the last stored step.
+  assert.equal(homeLabel("day", step, at("2026-12-16T20:00Z")), "Latest games");
 });

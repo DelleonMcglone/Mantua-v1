@@ -247,6 +247,20 @@ export function defaultPeriod(
   return periods.find((p) => p.endExclusive > target) ?? periods.at(-1) ?? null;
 }
 
+/**
+ * What the button back to the page's opening step says: "Today" or "This
+ * week" when that step holds the present moment, "Current matchday" or
+ * "Current round" for the other units, and "Next games" when the opening
+ * step is ahead of now (a league on a break opens where play resumes).
+ */
+export function homeLabel(unit: string, home: Period, now: number): string {
+  if (now < home.start) return "Next games";
+  if (now >= home.endExclusive) return "Latest games";
+  if (unit === "day") return "Today";
+  if (unit === "week") return "This week";
+  return `Current ${unit}`;
+}
+
 /** The step a moment falls in, or null when no step covers it (a game
  *  outside the stored dates, or between two rounds). */
 export function periodAt(periods: readonly Period[], ms: number): Period | null {
