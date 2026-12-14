@@ -121,3 +121,10 @@ test("a game being played says where it stands when known", () => {
   );
   assert.doesNotMatch(upcomingLine(game({ status: "in_progress" })), /\(/);
 });
+
+test("a live game's short code reads in plain words on a team's line", () => {
+  assert.match(
+    upcomingLine(game({ status: "in_progress", liveDetail: "HT" })),
+    /, being played now \(Half time\)$/,
+  );
+});

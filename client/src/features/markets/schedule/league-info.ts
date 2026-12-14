@@ -144,6 +144,26 @@ export function endingWords(detail: string | undefined): string | null {
   return null;
 }
 
+/**
+ * Where a live game stands, with the feed's short codes in plain words:
+ * "HT" is "Half time", baseball's "Top 7th", "Bot 7th", "Mid 7th" and
+ * "End 7th" are "Top of the 7th", "Bottom of the 7th", "Middle of the
+ * 7th" and "End of the 7th". Everything else ("End of 2nd", "5:12 - 3rd",
+ * "69'") already reads plainly and is kept as the feed says it.
+ */
+export function liveWords(detail: string): string {
+  const d = detail.trim();
+  if (/^ht$/i.test(d)) return "Half time";
+  const inning = /^(top|bot|mid|end)\s+(\d+(?:st|nd|rd|th))$/i.exec(d);
+  if (inning) {
+    const part = inning[1].toLowerCase();
+    const word =
+      part === "top" ? "Top" : part === "bot" ? "Bottom" : part === "mid" ? "Middle" : "End";
+    return `${word} of the ${inning[2]}`;
+  }
+  return d;
+}
+
 export function gameStateLabel(status: string): string | null {
   switch (status) {
     case "in_progress":
