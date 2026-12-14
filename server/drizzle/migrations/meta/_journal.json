@@ -463,6 +463,13 @@
       "when": 1797379200000,
       "tag": "0065_league_standings",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1797465600000,
+      "tag": "0066_notification_preferences",
+      "breakpoints": true
     }
   ]
 }

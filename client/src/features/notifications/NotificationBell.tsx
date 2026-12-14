@@ -11,6 +11,7 @@ import {
   type InboxItem,
 } from "./inbox-core.ts";
 import { useInbox } from "./use-inbox.ts";
+import { AgentActivityDetail } from "./AgentActivityDetail.tsx";
 
 const DOT: Record<string, string> = {
   success: "bg-green",
@@ -33,6 +34,7 @@ function open(item: InboxItem): void {
 export function NotificationBell() {
   const inbox = useInbox(true);
   const [isOpen, setIsOpen] = useState(false);
+  const [reasoning, setReasoning] = useState<InboxItem | null>(null);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [now, setNow] = useState(() => Date.now());
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -142,42 +144,67 @@ export function NotificationBell() {
               </p>
             ) : (
               shown.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid="notification-row"
-                  data-unread={item.read ? "false" : "true"}
-                  onClick={() => {
-                    if (!item.read) inbox.markRead([item.id]);
-                    setIsOpen(false);
-                    open(item);
-                  }}
-                  className="flex w-full cursor-pointer gap-3 border-x-0 border-b border-t-0 border-border-soft bg-transparent px-4 py-3 text-left last:border-b-0 hover:bg-row-hover"
-                >
-                  <span
-                    aria-hidden
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      item.read ? "bg-transparent" : (DOT[item.tone] ?? "bg-accent")
-                    }`}
-                  />
-                  <span className="min-w-0 flex-1">
+                <div key={item.id} className="border-b border-border-soft last:border-b-0">
+                  <button
+                    type="button"
+                    data-testid="notification-row"
+                    data-unread={item.read ? "false" : "true"}
+                    onClick={() => {
+                      if (!item.read) inbox.markRead([item.id]);
+                      setIsOpen(false);
+                      open(item);
+                    }}
+                    className="flex w-full cursor-pointer gap-3 border-0 bg-transparent px-4 py-3 text-left hover:bg-row-hover"
+                  >
                     <span
-                      className={`block text-[13px] leading-snug ${item.read ? "text-text-dim" : "font-semibold text-text"}`}
+                      aria-hidden
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                        item.read ? "bg-transparent" : (DOT[item.tone] ?? "bg-accent")
+                      }`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className={`block text-[13px] leading-snug ${item.read ? "text-text-dim" : "font-semibold text-text"}`}
+                      >
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 block text-[12.5px] leading-snug text-text-dim">
+                        {item.body}
+                      </span>
+                      <span className="mt-1 block text-[11px] text-text-mute">
+                        {labelOf(item)} · {timeAgo(item.createdAt, now)}
+                      </span>
+                    </span>
+                  </button>
+                  {item.detail && (
+                    <button
+                      type="button"
+                      data-testid="notification-reasoning"
+                      onClick={() => {
+                        if (!item.read) inbox.markRead([item.id]);
+                        setIsOpen(false);
+                        setReasoning(item);
+                      }}
+                      className="mb-2 ml-9 min-h-11 cursor-pointer border-0 bg-transparent p-0 text-[12.5px] font-medium text-accent hover:underline md:min-h-0"
                     >
-                      {item.title}
-                    </span>
-                    <span className="mt-0.5 block text-[12.5px] leading-snug text-text-dim">
-                      {item.body}
-                    </span>
-                    <span className="mt-1 block text-[11px] text-text-mute">
-                      {labelOf(item)} · {timeAgo(item.createdAt, now)}
-                    </span>
-                  </span>
-                </button>
+                      View agent reasoning
+                    </button>
+                  )}
+                </div>
               ))
             )}
           </div>
         </div>
+      )}
+
+      {reasoning?.detail && (
+        <AgentActivityDetail
+          item={reasoning}
+          detail={reasoning.detail}
+          onClose={() => {
+            setReasoning(null);
+          }}
+        />
       )}
 
       {/* The open panel already shows what a toast would. */}

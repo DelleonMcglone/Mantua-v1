@@ -118,6 +118,7 @@ void describe("the in-app notification inbox", () => {
     assert.deepEqual(Object.keys(view).sort(), [
       "body",
       "createdAt",
+      "detail",
       "id",
       "mode",
       "read",
