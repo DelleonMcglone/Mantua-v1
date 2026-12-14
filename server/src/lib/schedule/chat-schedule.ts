@@ -145,16 +145,27 @@ const ranked = <K extends "homeRank" | "awayRank">(
  *  ask for (the NBA's two are not what a college conference is). */
 const CONFERENCE_MIN_TABLES = 4;
 
-/** "Atlantic Coast Conference" is "acc", "Mid-American Conference" "mac". */
-const initials = (name: string): string =>
+/** A table's initials: "acc" for the Atlantic Coast Conference. */
+const tableInitials = (name: string): string =>
   name
     .split(/[^A-Za-z0-9]+/)
     .map((w) => w.charAt(0))
     .join("")
     .toLowerCase();
 
-/** What people call a conference when neither its name nor its initials say it. */
-const CONFERENCE_SHORT: Readonly<Record<string, string>> = { sec: "southeastern" };
+/** What people call a table when neither its name nor its initials say it. */
+const TABLE_SHORT: Readonly<Record<string, string>> = { sec: "southeastern" };
+
+/**
+ * Whether a standings table is the one asked for: its name contains the
+ * words, or its initials are the words ("ACC", "MAC"), or the words are a
+ * known short name ("SEC").
+ */
+export function tableMatches(name: string, query: string): boolean {
+  const typed = norm(query);
+  const q = TABLE_SHORT[typed] ?? typed;
+  return q !== "" && (norm(name).includes(q) || tableInitials(name) === q);
+}
 
 /** A league's conference table names: empty when it has no conferences. */
 export function conferenceNames(standings: LeagueStandings | null): string[] {
@@ -163,8 +174,8 @@ export function conferenceNames(standings: LeagueStandings | null): string[] {
 }
 
 /**
- * The teams of the conference tables whose name contains `query` or whose
- * initials are `query`, by normalized full name, with the tables' names.
+ * The teams of the conference tables that `query` names (`tableMatches`),
+ * by normalized full name, with the tables' names.
  * Null when the league has no conferences or none matches; the poll is
  * never a conference.
  */
@@ -172,11 +183,9 @@ export function conferenceTeams(
   standings: LeagueStandings | null,
   query: string,
 ): { conferences: string[]; teams: Set<string> } | null {
-  const typed = norm(query);
-  const q = CONFERENCE_SHORT[typed] ?? typed;
   const tables = (standings?.groups ?? []).filter((g) => g.kind !== "ranking");
-  if (!q || tables.length < CONFERENCE_MIN_TABLES) return null;
-  const found = tables.filter((g) => norm(g.name).includes(q) || initials(g.name) === q);
+  if (tables.length < CONFERENCE_MIN_TABLES) return null;
+  const found = tables.filter((g) => tableMatches(g.name, query));
   if (found.length === 0) return null;
   return {
     conferences: found.map((g) => g.name),
@@ -298,28 +307,6 @@ export async function readLeagueScheduleForChat(
     ...chatGames(read.events, window, team, opponent, input["ranked"] === true, conference?.teams),
     note: CHAT_SCHEDULE_NOTE,
   };
-}
-
-/** A table's initials: "acc" for the Atlantic Coast Conference. */
-const tableInitials = (name: string): string =>
-  name
-    .split(/[^A-Za-z0-9]+/)
-    .map((w) => w.charAt(0))
-    .join("")
-    .toLowerCase();
-
-/** What people call a table when neither its name nor its initials say it. */
-const TABLE_SHORT: Readonly<Record<string, string>> = { sec: "southeastern" };
-
-/**
- * Whether a standings table is the one asked for: its name contains the
- * words, or its initials are the words ("ACC", "MAC"), or the words are a
- * known short name ("SEC").
- */
-export function tableMatches(name: string, query: string): boolean {
-  const typed = norm(query);
-  const q = TABLE_SHORT[typed] ?? typed;
-  return q !== "" && (norm(name).includes(q) || tableInitials(name) === q);
 }
 
 /** The most teams one standings answer carries. */
