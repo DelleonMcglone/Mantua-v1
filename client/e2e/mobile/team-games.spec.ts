@@ -32,7 +32,35 @@ test("a team's games open from the standings on a phone without a sideways scrol
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
   ).toBeLessThanOrEqual(0);
+  // A next game that leads to the schedule is a touch target too.
+  const game = page.getByTestId("team-game-open").first();
+  expect((await game.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
   await page.screenshot({
     path: `test-results/phone-team-games-${String(page.viewportSize()?.width)}.png`,
   });
+});
+
+test("a team's next game opens its card on the schedule on a phone", async ({ page }) => {
+  await mockMobileApi(page);
+  await launchApp(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "NFL", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Switch sport" })
+    .locator("[data-sport-chip='nba']")
+    .click();
+  await page
+    .getByRole("group", { name: "Games or standings" })
+    .getByRole("button", { name: "Standings" })
+    .click();
+  await page.getByRole("button", { name: "Boston Celtics" }).click();
+  await page.getByTestId("team-game-open").first().click();
+  const focused = page.locator("[data-testid='schedule-game'][data-focused='true']");
+  await expect(focused.getByTestId("game-facts")).toBeVisible();
+  await expect(focused).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
 });

@@ -8,6 +8,7 @@ import {
   defaultPeriod,
   loadedPeriods,
   matchdayPeriods,
+  periodAt,
   periodDates,
   rollingWeeks,
   sectionPeriods,
@@ -253,4 +254,14 @@ void test("between seasons, last season's steps come from its stored game days",
     now,
   );
   assert.equal(soccer.length, 2);
+});
+
+test("a moment finds the step it falls in, and none outside the steps", () => {
+  const day = 86_400_000;
+  const periods = dayPeriods([10 * day, 12 * day], "en-US");
+  assert.equal(periodAt(periods, 10 * day)?.start, 10 * day);
+  assert.equal(periodAt(periods, 13 * day - 1)?.start, 12 * day);
+  assert.equal(periodAt(periods, 11 * day), null);
+  assert.equal(periodAt(periods, 13 * day), null);
+  assert.equal(periodAt([], 10 * day), null);
 });

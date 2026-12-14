@@ -12,17 +12,26 @@ import { upcomingLine } from "./team-games.ts";
 import { useStandings } from "./use-standings.ts";
 import { useTeamGames } from "./use-team-games.ts";
 
+/** How a game in a team's list leads to its card on the schedule. */
+interface GameLinks {
+  /** Whether the schedule has a step for a game starting then (ms epoch). */
+  gameOpens?: ((startsAt: number) => boolean) | undefined;
+  onOpenGame?: ((providerEventId: string, startsAt: number) => void) | undefined;
+}
+
 /** A team's latest results and next games, under its row of the table.
  *  Stored games only: scores and dates, nothing about what will happen. */
 function TeamGamesPanel({
   leagueId,
   team,
   abbreviation,
+  gameOpens,
+  onOpenGame,
 }: {
   leagueId: string;
   team: string;
   abbreviation: string;
-}) {
+} & GameLinks) {
   const { games, loading } = useTeamGames(leagueId, team, abbreviation);
   if (loading) {
     return (
@@ -58,7 +67,23 @@ function TeamGamesPanel({
         {games.upcoming.length > 0 ? (
           <ul data-testid="team-upcoming" className={list}>
             {games.upcoming.map((g) => (
-              <li key={g.providerEventId}>{upcomingLine(g)}</li>
+              <li key={g.providerEventId}>
+                {onOpenGame && gameOpens?.(Date.parse(g.date)) ? (
+                  <button
+                    type="button"
+                    data-testid="team-game-open"
+                    title="See this game on the schedule"
+                    onClick={() => {
+                      onOpenGame(g.providerEventId, Date.parse(g.date));
+                    }}
+                    className="inline-flex min-h-11 items-center text-left text-accent hover:underline cursor-pointer sm:min-h-0"
+                  >
+                    {upcomingLine(g)}
+                  </button>
+                ) : (
+                  upcomingLine(g)
+                )}
+              </li>
             ))}
           </ul>
         ) : (
@@ -75,6 +100,8 @@ function Table({
   leagueId,
   open,
   onToggle,
+  gameOpens,
+  onOpenGame,
 }: {
   group: StandingsGroup;
   columns: readonly Column[];
@@ -82,7 +109,7 @@ function Table({
   /** The opened row's key, or null. */
   open: string | null;
   onToggle: (key: string) => void;
-}) {
+} & GameLinks) {
   const wide = columns.filter((c) => c.wide).length;
   return (
     <section data-testid="standings-group" className="mb-6">
@@ -160,6 +187,8 @@ function Table({
                           leagueId={leagueId}
                           team={row.team}
                           abbreviation={row.abbreviation}
+                          gameOpens={gameOpens}
+                          onOpenGame={onOpenGame}
                         />
                       </td>
                       {wide > 0 && <td colSpan={wide} className="hidden sm:table-cell" />}
@@ -179,17 +208,20 @@ function Table({
  * A schedule league's standings: every table when there are a few, one at
  * a time from a list when there are many (college conferences). Stored
  * figures only, with the season they are for and the day they were read.
- * A team's name opens its latest results and next games under its row.
+ * A team's name opens its latest results and next games under its row,
+ * and a next game the schedule has a step for opens its card there.
  */
 export function StandingsPanel({
   leagueId,
   sportId,
   label,
+  gameOpens,
+  onOpenGame,
 }: {
   leagueId: string;
   sportId: string;
   label: string;
-}) {
+} & GameLinks) {
   const { standings, loading, error } = useStandings(leagueId);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -254,6 +286,8 @@ export function StandingsPanel({
           onToggle={(key) => {
             setOpen((was) => (was === key ? null : key));
           }}
+          gameOpens={gameOpens}
+          onOpenGame={onOpenGame}
         />
       ))}
     </div>

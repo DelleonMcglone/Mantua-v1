@@ -497,8 +497,9 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
     upcoming: stored
       ? [
           {
-            providerEventId: "t1",
-            date: at(1),
+            // The league's game tomorrow on the schedule fixture.
+            providerEventId: `${leagueId ?? ""}-3`,
+            date: new Date(days(Date.now()).tomorrow + 9 * HOUR).toISOString(),
             opponent: "Chicago Bulls",
             home: false,
             status: "scheduled",

@@ -9,7 +9,14 @@ import {
   type LeagueInfo,
   type SeasonStatus,
 } from "./league-info.ts";
-import { buildPeriods, defaultPeriod, pastPeriods, periodDates, type Period } from "./periods.ts";
+import {
+  buildPeriods,
+  defaultPeriod,
+  pastPeriods,
+  periodAt,
+  periodDates,
+  type Period,
+} from "./periods.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { FILTER_MIN_GAMES, matchesTeam } from "./team-filter.ts";
 import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
@@ -98,11 +105,14 @@ function Games({
   mark,
   periods,
   period,
+  focus = null,
 }: {
   info: LeagueInfo;
   mark: ScheduleMark;
   periods: readonly Period[];
   period: Period;
+  /** The game to bring into view with its details open, if it is here. */
+  focus?: string | null;
 }) {
   const { slate, loading, error } = useScheduleSlate(info.leagueId, periodDates(period));
   const events = useMemo(
@@ -207,7 +217,12 @@ function Games({
           <h2 className="mb-2 text-[16px] font-semibold">{day}</h2>
           <div className="flex flex-col gap-2.5">
             {dayEvents.map((event) => (
-              <ScheduleGameRow key={event.providerEventId} event={event} league={info.leagueId} />
+              <ScheduleGameRow
+                key={event.providerEventId}
+                event={event}
+                league={info.leagueId}
+                focused={event.providerEventId === focus}
+              />
             ))}
           </div>
         </section>
@@ -249,6 +264,8 @@ export function SchedulePage({
   const schedule = info !== null && showsSchedule(info.seasonStatus) && period !== null;
   const [view, setView] = useState<"games" | "standings">("games");
   const games = view === "games";
+  // A game picked from a team's list in the standings.
+  const [focus, setFocus] = useState<string | null>(null);
   // Between seasons: the season just played, where its games are stored.
   const past = useMemo(
     () => (info && !error && !showsSchedule(info.seasonStatus) ? pastPeriods(info, now) : []),
@@ -299,6 +316,7 @@ export function SchedulePage({
             unit={unitFor(info)}
             onSelect={(p) => {
               setChosen(p.key);
+              setFocus(null);
             }}
           />
         )}
@@ -332,7 +350,20 @@ export function SchedulePage({
         </div>
       )}
       {!games && info && (
-        <StandingsPanel leagueId={info.leagueId} sportId={info.sportId} label={mark.label} />
+        <StandingsPanel
+          leagueId={info.leagueId}
+          sportId={info.sportId}
+          label={mark.label}
+          // Only in season, and only for a game on a step the page has.
+          gameOpens={(startsAt) => schedule && periodAt(periods, startsAt) !== null}
+          onOpenGame={(providerEventId, startsAt) => {
+            const target = periodAt(periods, startsAt);
+            if (!target) return;
+            setChosen(target.key);
+            setFocus(providerEventId);
+            setView("games");
+          }}
+        />
       )}
       {loading && (
         <p role="status" className="mt-6 text-[13px] text-text-dim">
@@ -340,7 +371,7 @@ export function SchedulePage({
         </p>
       )}
       {games && !loading && schedule && (
-        <Games info={info} mark={mark} periods={periods} period={period} />
+        <Games info={info} mark={mark} periods={periods} period={period} focus={focus} />
       )}
       {games && !loading && !schedule && (
         <QuietState
