@@ -1,7 +1,7 @@
 /**
- * GET /api/sports/today?from=<ms> — the schedule leagues with a game on
- * the reader's day, counted. Database only; never a feed call. The NFL is
- * not here: its board is the home page's own.
+ * GET /api/sports/today?from=<ms> — the leagues with a game on the
+ * reader's day, the NFL included, counted. Database only; never a feed
+ * call.
  */
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";

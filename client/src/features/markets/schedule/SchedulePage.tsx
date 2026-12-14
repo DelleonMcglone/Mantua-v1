@@ -320,11 +320,15 @@ export function SchedulePage({
   backLabel = "Back to home",
   selector,
   footer,
+  initialFocus,
 }: {
   leagueId: string;
   mark: ScheduleMark;
   onBack: () => void;
   backLabel?: string;
+  /** A game to open on, in view with its details (the home page's
+   *  Featured Matchup). */
+  initialFocus?: string | undefined;
   /** A control above the schedule, e.g. men's or women's. */
   selector?: ReactNode;
   /** Shown under the header on phones: the sport chips. */
@@ -341,7 +345,7 @@ export function SchedulePage({
   const [view, setView] = useState<"games" | "standings">("games");
   const games = view === "games";
   // A game picked from a team's list in the standings.
-  const [focus, setFocus] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(initialFocus ?? null);
   // Between seasons: the season just played, where its games are stored.
   const past = useMemo(
     () => (info && !error && !showsSchedule(info.seasonStatus) ? pastPeriods(info, now) : []),

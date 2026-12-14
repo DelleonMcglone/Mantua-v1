@@ -3,13 +3,13 @@ import { launchApp, mockApi } from "./harness.ts";
 
 /**
  * Owner, 2026-12-10: every panel (analysis, agent, combo builder,
- * support, public page) must be as wide as the home page's row of cards
- * (agent card to combo card), not a slimmer column. The stream is scripted.
+ * support, public page) must be as wide as the home page's row of cards,
+ * not a slimmer column. Since 2026-12-14 the row is the agent and analyze
+ * cards (Combos moved to the market page). The stream is scripted.
  */
 const CARDS = {
   agent: "Create / Manage Sports Agent",
   analyze: "Analyze today's games, matchups and markets",
-  combos: "Build a combo across today's games",
 } as const;
 
 for (const opened of ["analyze", "agent", "combos", "support"] as const) {
@@ -25,15 +25,17 @@ for (const opened of ["analyze", "agent", "combos", "support"] as const) {
     );
     await launchApp(page);
     const agentCard = page.getByRole("button", { name: CARDS.agent });
-    const comboCard = page.getByRole("button", { name: CARDS.combos });
+    const lastCard = page.getByRole("button", { name: CARDS.analyze });
     const left = (await agentCard.boundingBox())?.x ?? Number.NaN;
-    const comboBox = await comboCard.boundingBox();
-    const right = (comboBox?.x ?? Number.NaN) + (comboBox?.width ?? Number.NaN);
+    const lastBox = await lastCard.boundingBox();
+    const right = (lastBox?.x ?? Number.NaN) + (lastBox?.width ?? Number.NaN);
 
-    // Support has no home card: it opens from anywhere by this event. The
-    // public-page panel sits in the same wrapper.
+    // Support and Combos have no home card: they open from anywhere by
+    // these events. The public-page panel sits in the same wrapper.
     if (opened === "support") {
       await page.evaluate(() => window.dispatchEvent(new Event("mantua:open-support")));
+    } else if (opened === "combos") {
+      await page.evaluate(() => window.dispatchEvent(new Event("mantua:open-combos")));
     } else {
       await page.getByRole("button", { name: CARDS[opened] }).click();
     }

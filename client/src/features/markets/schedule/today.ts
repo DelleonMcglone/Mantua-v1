@@ -1,6 +1,6 @@
 /**
- * "Today in other leagues" on the home page: the leagues with a schedule
- * and no market, grouped the way the navigation groups them (college
+ * "Today's League Matches" on the home page: every league with a game
+ * today, the NFL included, grouped the way the navigation groups them (college
  * basketball is one entry, soccer is one entry), with a count and one
  * line on where the day stands. Counts and times only.
  */
@@ -44,7 +44,7 @@ const COLLEGE_LABELS = new Map([
 export function sportOfLeague(leagueId: string, catalog: Catalog): SportId | null {
   if (catalog.soccer.some((l) => l.id === leagueId)) return "soccer";
   if (COLLEGE_LABELS.has(leagueId)) return "ncaab";
-  const sport = catalog.sports.find((s) => s.id === leagueId && s.coverage === "soon");
+  const sport = catalog.sports.find((s) => s.id === leagueId);
   return sport ? sport.id : null;
 }
 

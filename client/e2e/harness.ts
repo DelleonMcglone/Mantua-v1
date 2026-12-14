@@ -5,6 +5,7 @@ import {
   scheduleStandings,
   scheduleTeamGames,
   scheduleToday,
+  scheduleFeatured,
   scheduleLeagues,
   scheduleSlate,
 } from "./fixtures-schedule.ts";
@@ -83,6 +84,7 @@ export async function mockApi(
     );
   });
   await page.route("**/api/sports/today**", (route) => json(route, scheduleToday()));
+  await page.route("**/api/sports/featured**", (route) => json(route, scheduleFeatured()));
   await page.route("**/api/sports/team-games**", (route) => {
     const query = new URL(route.request().url()).searchParams;
     return json(route, scheduleTeamGames(query.get("league"), query.get("team")));

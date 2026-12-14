@@ -39,6 +39,8 @@ export type LegViolationCode =
   | "same_team"
   | "leg_not_open"
   | "leg_final"
+  | "leg_started"
+  | "not_same_day"
   | "league_not_allowed"
   | "leg_unpriced";
 
@@ -57,9 +59,30 @@ export interface LegRuleOptions {
 
 const CLOSED_EVENT = new Set(["final", "postponed", "cancelled"]);
 
+/** The calendar day a game is on, in Eastern time ("2026-12-14"): the
+ *  feeds' own day, and the one the schedules show. */
+export function easternDay(unixSeconds: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(unixSeconds * 1000));
+}
+
 /** Every rule a leg set breaks, each naming the leg — never just the first. */
 export function validateLegs(legs: readonly LegCandidate[], opts: LegRuleOptions): LegViolation[] {
   const out: LegViolation[] = [];
+  // Owner, 2026-12-14: every leg of a combo is on one calendar day, across
+  // sports and leagues alike.
+  const days = new Set(legs.map((l) => easternDay(l.kickoffAt)));
+  if (days.size > 1) {
+    out.push({
+      code: "not_same_day",
+      marketId: null,
+      detail: "every game in a combo must be on the same day",
+    });
+  }
   if (legs.length < MIN_COMBO_LEGS) {
     out.push({ code: "too_few", marketId: null, detail: "a combo needs at least two legs" });
   }
@@ -102,6 +125,14 @@ export function validateLegs(legs: readonly LegCandidate[], opts: LegRuleOptions
     const pastBackstop = leg.kickoffAt + MAX_EVENT_DURATION_SECONDS <= opts.nowSeconds;
     if (CLOSED_EVENT.has(leg.eventStatus) || pastBackstop) {
       out.push({ code: "leg_final", marketId: id, detail: `${leg.teamName}: game is over` });
+    } else if (leg.eventStatus === "in_progress" || leg.kickoffAt <= opts.nowSeconds) {
+      // Owner, 2026-12-14: a combo takes games not yet started. A single
+      // market still trades in play (D-103); a combo leg does not.
+      out.push({
+        code: "leg_started",
+        marketId: id,
+        detail: `${leg.teamName}: game has started`,
+      });
     }
     if (
       opts.allowedLeagues &&

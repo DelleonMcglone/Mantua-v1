@@ -15,9 +15,21 @@ const backButton =
  * page lists its competitions first, each with where its season stands,
  * and each opens its own schedule. No soccer league has a market yet.
  */
-export function SoccerLeagues({ onBack }: { onBack: () => void }) {
+export function SoccerLeagues({
+  onBack,
+  initialLeague,
+  focus,
+}: {
+  onBack: () => void;
+  /** A competition to open on (the home page's Featured Matchup). */
+  initialLeague?: string | undefined;
+  /** A game in it to open on, in view with its details. */
+  focus?: string | undefined;
+}) {
   const soccer = getSport("soccer");
-  const [league, setLeague] = useState<SoccerLeague | null>(null);
+  const [league, setLeague] = useState<SoccerLeague | null>(
+    () => SOCCER_LEAGUES.find((l) => l.id === initialLeague) ?? null,
+  );
   const states = useAllLeagueInfo();
 
   if (league) {
@@ -30,6 +42,7 @@ export function SoccerLeagues({ onBack }: { onBack: () => void }) {
         onBack={() => {
           setLeague(null);
         }}
+        initialFocus={league.id === initialLeague ? focus : undefined}
       />
     );
   }

@@ -10,6 +10,7 @@ import { MarketDetail } from "./detail/MarketDetail.tsx";
 import { isWithinLocalWindow } from "./local-window.ts";
 import { SoccerLeagues } from "./SoccerLeagues.tsx";
 import { getSport, type SportId } from "./sports.ts";
+import { ComboEntryButton } from "@/features/combos/ComboEntryButton.tsx";
 import { TradeSheet } from "./ticket/TradeSheet.tsx";
 import { TradeTicket } from "./ticket/TradeTicket.tsx";
 import { buildWeekOptions, type WeekOption } from "./week-options.ts";
@@ -44,6 +45,10 @@ interface Props {
   initialTeam?: string | undefined;
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
+  /** A league without markets: the competition to open on (a soccer league,
+   *  or men's or women's college basketball). With `initialEventId`, that
+   *  game opens in view on its schedule. */
+  initialScheduleLeague?: string | undefined;
 }
 
 /**
@@ -64,6 +69,7 @@ export function LeaguePage({
   initialTeam,
   initialDirection,
   initialAmount,
+  initialScheduleLeague,
   onBrowseHistory,
   onCompare,
 }: Props) {
@@ -110,10 +116,22 @@ export function LeaguePage({
   const detailEvent = detailId
     ? (events.find((e) => e.providerEventId === detailId) ?? null)
     : null;
-  if (sport === "soccer") return <SoccerLeagues onBack={onBack} />;
+  if (sport === "soccer") {
+    return (
+      <SoccerLeagues onBack={onBack} initialLeague={initialScheduleLeague} focus={initialEventId} />
+    );
+  }
   // A listed league with no market shows its schedule; it has nothing to trade.
   if (sport !== "nfl" && active.coverage === "soon") {
-    return <LeagueSchedule sport={sport} onBack={onBack} onSelectSport={onSelectSport} />;
+    return (
+      <LeagueSchedule
+        sport={sport}
+        onBack={onBack}
+        onSelectSport={onSelectSport}
+        initialLeague={initialScheduleLeague}
+        focus={initialEventId}
+      />
+    );
   }
 
   const pick = (event: Selection["event"], outcomeIndex: 0 | 1) => {
@@ -174,6 +192,9 @@ export function LeaguePage({
 
       <div className="mt-4 flex flex-col gap-8 md:mt-6 lg:flex-row">
         <div className="min-w-0 flex-1">
+          {/* Phones keep the ticket in a sheet, so the combo button sits at
+              the top of the page instead. */}
+          {inSheet && <ComboEntryButton className="mb-4" />}
           {!detailEvent && <LiveGlance events={events} onOpen={open} className="mb-4 md:hidden" />}
           {detailEvent && slate && (
             <MarketDetail
@@ -204,7 +225,12 @@ export function LeaguePage({
           )}
         </div>
 
-        {!inSheet && <div className="w-full shrink-0 lg:w-[320px]">{ticket}</div>}
+        {!inSheet && (
+          <div className="w-full shrink-0 lg:w-[320px]">
+            <ComboEntryButton className="mb-3" />
+            {ticket}
+          </div>
+        )}
       </div>
       {inSheet && (
         <TradeSheet open={sheetOpen && effective !== null} onOpenChange={setSheetOpen}>

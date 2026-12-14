@@ -18,17 +18,32 @@ export function LeagueSchedule({
   sport,
   onBack,
   onSelectSport,
+  initialLeague,
+  focus,
 }: {
   sport: Exclude<SportId, "nfl" | "soccer">;
   onBack: () => void;
   onSelectSport: (id: SportId) => void;
+  /** College basketball: the league to open on (`ncaam` or `ncaaw`). */
+  initialLeague?: string | undefined;
+  /** A game to open on, in view with its details. */
+  focus?: string | undefined;
 }) {
   const active = getSport(sport);
-  const [division, setDivision] = useState<(typeof COLLEGE_BASKETBALL)[number]["id"]>("ncaam");
+  const [division, setDivision] = useState<(typeof COLLEGE_BASKETBALL)[number]["id"]>(
+    initialLeague === "ncaaw" ? "ncaaw" : "ncaam",
+  );
   const chips = <SportChips active={sport} onSelect={onSelectSport} className="mt-3 md:hidden" />;
   if (sport !== "ncaab") {
     return (
-      <SchedulePage key={sport} leagueId={sport} mark={active} onBack={onBack} footer={chips} />
+      <SchedulePage
+        key={sport}
+        leagueId={sport}
+        mark={active}
+        onBack={onBack}
+        footer={chips}
+        initialFocus={focus}
+      />
     );
   }
   return (
@@ -38,6 +53,7 @@ export function LeagueSchedule({
       mark={active}
       onBack={onBack}
       footer={chips}
+      initialFocus={division === initialLeague ? focus : undefined}
       selector={
         <div
           role="group"

@@ -47,6 +47,9 @@ export function GameRow({
   // D-103 in-play: prices stay clickable through the game; the window
   // closes on final (or void), not at kickoff.
   const tradeable = Boolean(event.liveOdds) && isTradableStatus(event.status);
+  // A combo takes games not yet started (owner, 2026-12-14); the server
+  // refuses any other leg too.
+  const comboable = tradeable && event.status === "scheduled";
   const time = new Date(event.startsAt * 1000).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
@@ -116,9 +119,9 @@ export function GameRow({
           <button
             type="button"
             data-combo-side={side}
-            disabled={!tradeable}
+            disabled={!comboable}
             aria-label={`Add ${team.name} to a combo`}
-            title="Add to combo"
+            title={comboable ? "Add to combo" : "Only games not yet started go in a combo"}
             onClick={(e) => {
               e.stopPropagation();
               dispatchAddLeg({
@@ -131,7 +134,7 @@ export function GameRow({
               });
             }}
             className={`min-h-11 rounded-md border px-2 py-2 font-mono text-[11px] md:min-h-0 md:py-1 ${
-              tradeable
+              comboable
                 ? "border-border-soft text-text-dim hover:border-accent/40 hover:text-text cursor-pointer"
                 : "border-border-soft/50 text-text-mute"
             }`}
