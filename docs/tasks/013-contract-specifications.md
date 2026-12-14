@@ -61,6 +61,8 @@ not a rewrite.
 - Postponed games played days later, inside or outside the venue's
   deadline.
 - Games moved to a neutral site; forfeits.
+- Soccer: two-legged ties (a leg's winner and who went through differ)
+  and results changed after the final whistle. See the soccer rules below.
 - A data provider that corrects a score after settlement.
 - Voided contracts with refunds. Polymarket does not void: its fallback is
   an equal split, where each share pays $0.50.
@@ -71,6 +73,46 @@ not a rewrite.
   and a DVM vote if disputed twice.
 - Rules text in an unexpected format: an unrecognised sentence is never
   interpreted.
+
+## Soccer settlement rules (owner, 2026-12-14)
+
+Mantua has no soccer markets: the new leagues are facts only (owner,
+2026-12-14), and no market opens for them without a new decision. These two
+rules are settled now so that any future soccer contract spec starts from
+them. Docs only: no code reads them yet, and `docs/risk/policy.json` is
+unchanged.
+
+1. **Two-legged ties: a leg's winner and who went through are different
+   events.**
+   - A **leg winner** market settles on that game's own result. It is never
+     changed by the other leg, the aggregate, extra time or a shootout.
+   - A **went through** (to qualify) market settles on the team that
+     advances: both legs together, then extra time and penalties where
+     played.
+   - The two are different event definitions, so they are never
+     equivalent under the Task 013 comparison, even on the same game.
+   - Example from production: Guadalajara 2-1 Cruz Azul (Dec 13, 2026),
+     then 4-5 on penalties. A leg winner market pays Guadalajara; a went
+     through market pays Cruz Azul. The schedule page marks the game's
+     winner by score, matching the leg (owner, 2026-12-14).
+   - Data: the schedule stores each leg's score and each side's shootout
+     score (migration 0073). It does not yet store the aggregate or which
+     leg a game is; a went through spec needs that before it is complete.
+
+2. **Disqualifications and walkovers: settlement freezes at the final
+   whistle.**
+   - A game market settles on the result when the referee ends the game on
+     the pitch. A later ruling by the competition or a court (an
+     ineligible player, a forfeit awarded after the game, a result changed
+     on appeal) does not reverse it.
+   - A went through market settles on the team the competition officially
+     names for the next round, read at a deadline written into the spec;
+     a later reversal after that deadline does not change it.
+   - A walkover before kickoff (the game is never played) is "not played"
+     under the spec's postponement and cancellation rules, not a win.
+   - These fill the spec's `forfeit` field for soccer; a venue whose own
+     rules text says otherwise is read as written and compared as "similar,
+     not equivalent".
 
 ## Documented estimates
 
