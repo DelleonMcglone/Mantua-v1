@@ -443,11 +443,25 @@ export function scheduleStandings(leagueId: string | null) {
     diff: rank === 1 ? "+13" : "-4",
     streak: isSoccer ? null : rank === 1 ? "W5" : "L2",
   });
+  // College conferences are longer, so the league has enough teams for the
+  // standings search.
+  const college = leagueId === "ncaam" || leagueId === "ncaaw";
   const table = (name: string, first: string) => ({
     name,
     rows: [
       row(1, first, first.slice(0, 3).toUpperCase(), 17, 8),
       row(2, "Second Place Club", "SPC", 12, 13),
+      ...(college
+        ? [3, 4, 5].map((rank) =>
+            row(
+              rank,
+              `${name.replace(" Conference", "")} Team ${String(rank)}`,
+              `T${String(rank)}`,
+              9,
+              14,
+            ),
+          )
+        : []),
     ],
   });
   if (leagueId === "wnba") return { league: leagueId, standings: null };

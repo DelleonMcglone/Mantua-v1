@@ -4,6 +4,7 @@
  *
  * Pure: no React, no fetch.
  */
+import { normalize } from "./team-filter.ts";
 
 /** One team's line, as `GET /api/sports/standings` returns it. */
 export interface StandingsRow {
@@ -109,4 +110,42 @@ export function updatedLine(updatedAt: string, locale?: string): string {
   const t = Date.parse(updatedAt);
   if (!Number.isFinite(t)) return "";
   return `Updated ${new Date(t).toLocaleDateString(locale, { month: "short", day: "numeric" })}`;
+}
+
+/** A league with at least this many teams gets the search box. */
+export const SEARCH_MIN_TEAMS = 20;
+/** The most teams one search lists. */
+export const SEARCH_MAX_TEAMS = 25;
+
+/**
+ * The teams a search finds, across every table, each still under its own
+ * table's name and with its own place. Every word typed must start a word
+ * of the team's name or be the start of its abbreviation, like the search
+ * on a day's games. `more` says the list was cut. An empty search finds
+ * nothing: the page shows its tables as usual.
+ */
+export function findTeams(
+  groups: readonly StandingsGroup[],
+  query: string,
+): { groups: StandingsGroup[]; count: number; more: boolean } {
+  const words = normalize(query).split(" ").filter(Boolean);
+  if (words.length === 0) return { groups: [], count: 0, more: false };
+  const out: StandingsGroup[] = [];
+  let count = 0;
+  let more = false;
+  for (const group of groups) {
+    const rows = group.rows.filter((row) => {
+      const nameWords = normalize(row.team).split(" ");
+      const abbreviation = normalize(row.abbreviation);
+      return words.every(
+        (w) => nameWords.some((n) => n.startsWith(w)) || abbreviation.startsWith(w),
+      );
+    });
+    const room = SEARCH_MAX_TEAMS - count;
+    if (rows.length > room) more = true;
+    const kept = rows.slice(0, Math.max(room, 0));
+    if (kept.length > 0) out.push({ name: group.name, rows: kept });
+    count += kept.length;
+  }
+  return { groups: out, count, more };
 }

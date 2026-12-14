@@ -3,7 +3,9 @@ import { resultLine } from "./game-facts.ts";
 import {
   columnsFor,
   filledColumns,
+  findTeams,
   GROUPS_SHOWN_AT_ONCE,
+  SEARCH_MIN_TEAMS,
   updatedLine,
   type Column,
   type StandingsGroup,
@@ -237,6 +239,7 @@ function Table({
  * A schedule league's standings: every table when there are a few, one at
  * a time from a list when there are many (college conferences). Stored
  * figures only, with the season they are for and the day they were read.
+ * A league with many teams has a search that finds a team in any table.
  * A team's name opens its latest results and next games under its row,
  * and a game the schedule has a step for opens its card there.
  */
@@ -254,6 +257,7 @@ export function StandingsPanel({
   const { standings, loading, error } = useStandings(leagueId);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
   if (loading) {
     return (
       <p role="status" className="mt-6 text-[13px] text-text-dim">
@@ -278,7 +282,11 @@ export function StandingsPanel({
   }
   const many = standings.groups.length > GROUPS_SHOWN_AT_ONCE;
   const active = standings.groups.find((g) => g.name === picked) ?? standings.groups[0];
-  const shown = many ? [active] : standings.groups;
+  const teams = standings.groups.reduce((n, g) => n + g.rows.length, 0);
+  const searching = query.trim() !== "";
+  const found = findTeams(standings.groups, query);
+  // A search lists its teams from every table; otherwise the tables as usual.
+  const shown = searching ? found.groups : many ? [active] : standings.groups;
   const columns = filledColumns(columnsFor(sportId), standings.groups);
   return (
     <div data-testid="standings" className="mt-5">
@@ -286,7 +294,36 @@ export function StandingsPanel({
         <span data-testid="standings-season">{standings.season}</span>
         {updatedLine(standings.updatedAt) && ` · ${updatedLine(standings.updatedAt)}`}
       </p>
-      {many && (
+      {teams >= SEARCH_MIN_TEAMS && (
+        <div className="mb-4">
+          <input
+            type="search"
+            data-testid="standings-search"
+            aria-label={`Find a team in the ${label} standings`}
+            placeholder="Find a team"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(null);
+            }}
+            className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text placeholder:text-text-mute focus:border-accent focus:outline-none md:h-9 md:max-w-xs md:text-[13px]"
+          />
+          {searching && (
+            <p
+              role="status"
+              data-testid="standings-search-count"
+              className="mt-1.5 text-[12px] text-text-dim"
+            >
+              {found.count === 0
+                ? "No team in these standings matches that."
+                : found.more
+                  ? `The first ${String(found.count)} teams. Type more to narrow it down.`
+                  : `${String(found.count)} ${found.count === 1 ? "team" : "teams"}`}
+            </p>
+          )}
+        </div>
+      )}
+      {many && !searching && (
         <label className="mb-4 block">
           <span className="sr-only">Conference</span>
           <select

@@ -326,3 +326,7 @@ The feed lists some games before their time is set (spring training, late rounds
 - The home chat's schedule tool gives the day and "time not announced" in place of a time.
 - When the feed later announces the time on the same day, that is not logged as a reschedule, so the card does not say "Time changed".
 - Rows stored before this deploy get the mark the next time the sync reads their dates.
+
+## Finding a team in the standings (P19)
+
+A league with at least twenty teams in its stored tables has a "Find a team" box above them (`findTeams` in `standings.ts`). It looks in every table, so a college team is found without knowing its conference. Each team found stays under its own table's name with its own place, and still opens its games. Matching is the same as the search on a day's games: every word typed must start a word of the team's name or be the start of its abbreviation. At most 25 teams are listed, and the page says when the list was cut. Client only: no new read.
