@@ -116,6 +116,26 @@ function easternHour(at: Date): number {
   return Number(hour);
 }
 
+/**
+ * P89: a shared conference table (NBA, NHL, MLB) is too wide to stand for a
+ * rivalry; their rows carry a division, and only the same division counts.
+ * A table whose rows carry none (a college conference) counts as itself.
+ */
+function divisionOf(
+  standings: LeagueStandings | undefined,
+  table: string,
+  game: Pick<FeaturedCandidate, "homeTeam" | "awayTeam">,
+): { name: string; size: number } | null {
+  const rows = standings?.groups.find((g) => g.name === table)?.rows ?? [];
+  const home = rows.find((r) => r.team === game.homeTeam);
+  const away = rows.find((r) => r.team === game.awayTeam);
+  const hd = home?.division ?? undefined;
+  const ad = away?.division ?? undefined;
+  if (hd === undefined && ad === undefined) return { name: table, size: rows.length };
+  if (hd === undefined || hd !== ad) return null;
+  return { name: hd, size: rows.filter((r) => r.division === hd).length };
+}
+
 /** The groups a team sits in across a league's stored tables (not polls). */
 function groupsOf(standings: LeagueStandings | undefined, team: string): Map<string, number> {
   const out = new Map<string, number>();
@@ -179,7 +199,9 @@ function scoreGame(
   }
   // Every team in a one-table league shares it: that says nothing.
   const tables = standings?.groups.filter((g) => g.kind !== "ranking").length ?? 0;
-  if (shared && tables > 1) {
+  shared =
+    shared && tables > 1 ? (divisionOf(standings, shared.name, game) ?? undefined) : undefined;
+  if (shared) {
     reasons.push("same_group");
     score += 15;
   }
@@ -208,7 +230,7 @@ function scoreGame(
     score,
     primetime,
     networks,
-    ...(shared && tables > 1 ? { group: shared.name } : {}),
+    ...(shared ? { group: shared.name } : {}),
   };
 }
 
