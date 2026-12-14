@@ -111,7 +111,7 @@ void test("ranked teams and a shared division count; a one-table league says not
         rank: i + 1,
         team,
         abbreviation: team.slice(0, 3),
-        record: null,
+        record: team === "A4" ? "4-1" : null,
         played: null,
         wins: null,
         losses: null,
@@ -147,6 +147,9 @@ void test("ranked teams and a shared division count; a one-table league says not
   assert.equal(picked.providerEventId, "inside");
   assert.equal(picked.group, "Atlantic");
   assert.deepEqual(picked.reasons, ["same_group"]);
+  // Each side carries its record from the stored table, when it has one.
+  assert.equal(picked.home.record, "4-1");
+  assert.equal("record" in picked.away, false);
 
   const top = must(
     pickFeatured(

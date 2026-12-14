@@ -19,6 +19,8 @@ test("the featured matchup shows one game, says why, and opens it on its schedul
   await expect(card.getByTestId("featured-open")).toHaveText(/Miami Heat.*Denver Nuggets/s);
   await expect(card.getByTestId("featured-time")).toHaveText(/\d{1,2}:\d{2}/);
   await expect(card).toContainText("on ESPN");
+  // Each team's record from its table, visitors first.
+  await expect(card.getByTestId("featured-record")).toHaveText(["19-8", "21-5"]);
   await expect(card.getByTestId("featured-reason")).toHaveText([
     "Primetime on national TV",
     "Top of the table",

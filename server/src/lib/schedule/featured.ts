@@ -67,6 +67,8 @@ export interface FeaturedSide {
   logo: string | null;
   rank?: number;
   score?: number;
+  /** The team's record in its stored table ("21-5", "10-4-1"), when stored. */
+  record?: string;
 }
 
 export interface FeaturedMatchup {
@@ -251,7 +253,17 @@ export function pickFeatured(
   );
   const best = pool.at(0);
   if (!best) return null;
-  return toMatchup(best);
+  return toMatchup(best, standings.get(best.game.leagueId));
+}
+
+/** A team's record from its league's stored tables (never the poll). */
+function recordOf(standings: LeagueStandings | undefined, team: string): string | null {
+  for (const g of standings?.groups ?? []) {
+    if (g.kind === "ranking") continue;
+    const row = g.rows.find((r) => r.team === team);
+    if (row?.record) return sanitizeProviderString(row.record).slice(0, 16);
+  }
+  return null;
 }
 
 function side(
@@ -261,6 +273,7 @@ function side(
   rank: number | null,
   score: number | null,
   live: boolean,
+  record: string | null,
 ): FeaturedSide {
   return {
     name: sanitizeProviderString(name).slice(0, 64),
@@ -268,10 +281,14 @@ function side(
     logo,
     ...(rank !== null && rank >= 1 && rank <= 25 ? { rank } : {}),
     ...(live && score !== null ? { score } : {}),
+    ...(record ? { record } : {}),
   };
 }
 
-function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
+function toMatchup(
+  { game, reasons, group }: Scored,
+  standings: LeagueStandings | undefined,
+): FeaturedMatchup {
   const league = LEAGUE_REGISTRY.find((l) => l.leagueId === game.leagueId);
   const live = game.status === "in_progress";
   return {
@@ -288,6 +305,7 @@ function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
       game.homeRank,
       game.homeScore,
       live,
+      recordOf(standings, game.homeTeam),
     ),
     away: side(
       game.awayTeam,
@@ -296,6 +314,7 @@ function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
       game.awayRank,
       game.awayScore,
       live,
+      recordOf(standings, game.awayTeam),
     ),
     ...(game.broadcast ? { broadcast: sanitizeProviderString(game.broadcast).slice(0, 64) } : {}),
     ...(game.eventNote ? { event: sanitizeProviderString(game.eventNote).slice(0, 96) } : {}),
