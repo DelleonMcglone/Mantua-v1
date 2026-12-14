@@ -97,3 +97,22 @@ void describe("the home-page chat and the schedule leagues", () => {
     assert.equal(events.at(-1)?.type, "done");
   });
 });
+
+void describe("the home-page chat and the Featured Matchup (P88)", () => {
+  void it("offers get_featured_matchup with the rule that it is not a forecast", async () => {
+    const { sent } = await run({ name: "get_league_schedule", input: { league: "nfl" } });
+    assert.ok(sent[0]?.tools?.some((t) => t.name === "get_featured_matchup"));
+    const system = (sent[0]?.system ?? []).map((b) => b.text).join("\n");
+    assert.match(system, /call get_featured_matchup/);
+    assert.match(system, /never call it the most likely upset, a good bet or the best value/);
+  });
+});
+
+void describe("the home-page chat and today's leagues (P90)", () => {
+  void it("offers get_today_across_leagues with its rule", async () => {
+    const { sent } = await run({ name: "get_league_schedule", input: { league: "nfl" } });
+    assert.ok(sent[0]?.tools?.some((t) => t.name === "get_today_across_leagues"));
+    const system = (sent[0]?.system ?? []).map((b) => b.text).join("\n");
+    assert.match(system, /call get_today_across_leagues first/);
+  });
+});

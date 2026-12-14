@@ -67,6 +67,8 @@ export interface FeaturedSide {
   logo: string | null;
   rank?: number;
   score?: number;
+  /** The team's record in its stored table ("21-5", "10-4-1"), when stored. */
+  record?: string;
 }
 
 export interface FeaturedMatchup {
@@ -112,6 +114,26 @@ function easternHour(at: Date): number {
     hourCycle: "h23",
   }).format(at);
   return Number(hour);
+}
+
+/**
+ * P89: a shared conference table (NBA, NHL, MLB) is too wide to stand for a
+ * rivalry; their rows carry a division, and only the same division counts.
+ * A table whose rows carry none (a college conference) counts as itself.
+ */
+function divisionOf(
+  standings: LeagueStandings | undefined,
+  table: string,
+  game: Pick<FeaturedCandidate, "homeTeam" | "awayTeam">,
+): { name: string; size: number } | null {
+  const rows = standings?.groups.find((g) => g.name === table)?.rows ?? [];
+  const home = rows.find((r) => r.team === game.homeTeam);
+  const away = rows.find((r) => r.team === game.awayTeam);
+  const hd = home?.division ?? undefined;
+  const ad = away?.division ?? undefined;
+  if (hd === undefined && ad === undefined) return { name: table, size: rows.length };
+  if (hd === undefined || hd !== ad) return null;
+  return { name: hd, size: rows.filter((r) => r.division === hd).length };
 }
 
 /** The groups a team sits in across a league's stored tables (not polls). */
@@ -177,7 +199,9 @@ function scoreGame(
   }
   // Every team in a one-table league shares it: that says nothing.
   const tables = standings?.groups.filter((g) => g.kind !== "ranking").length ?? 0;
-  if (shared && tables > 1) {
+  shared =
+    shared && tables > 1 ? (divisionOf(standings, shared.name, game) ?? undefined) : undefined;
+  if (shared) {
     reasons.push("same_group");
     score += 15;
   }
@@ -206,7 +230,7 @@ function scoreGame(
     score,
     primetime,
     networks,
-    ...(shared && tables > 1 ? { group: shared.name } : {}),
+    ...(shared ? { group: shared.name } : {}),
   };
 }
 
@@ -251,7 +275,17 @@ export function pickFeatured(
   );
   const best = pool.at(0);
   if (!best) return null;
-  return toMatchup(best);
+  return toMatchup(best, standings.get(best.game.leagueId));
+}
+
+/** A team's record from its league's stored tables (never the poll). */
+function recordOf(standings: LeagueStandings | undefined, team: string): string | null {
+  for (const g of standings?.groups ?? []) {
+    if (g.kind === "ranking") continue;
+    const row = g.rows.find((r) => r.team === team);
+    if (row?.record) return sanitizeProviderString(row.record).slice(0, 16);
+  }
+  return null;
 }
 
 function side(
@@ -261,6 +295,7 @@ function side(
   rank: number | null,
   score: number | null,
   live: boolean,
+  record: string | null,
 ): FeaturedSide {
   return {
     name: sanitizeProviderString(name).slice(0, 64),
@@ -268,10 +303,14 @@ function side(
     logo,
     ...(rank !== null && rank >= 1 && rank <= 25 ? { rank } : {}),
     ...(live && score !== null ? { score } : {}),
+    ...(record ? { record } : {}),
   };
 }
 
-function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
+function toMatchup(
+  { game, reasons, group }: Scored,
+  standings: LeagueStandings | undefined,
+): FeaturedMatchup {
   const league = LEAGUE_REGISTRY.find((l) => l.leagueId === game.leagueId);
   const live = game.status === "in_progress";
   return {
@@ -288,6 +327,7 @@ function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
       game.homeRank,
       game.homeScore,
       live,
+      recordOf(standings, game.homeTeam),
     ),
     away: side(
       game.awayTeam,
@@ -296,6 +336,7 @@ function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
       game.awayRank,
       game.awayScore,
       live,
+      recordOf(standings, game.awayTeam),
     ),
     ...(game.broadcast ? { broadcast: sanitizeProviderString(game.broadcast).slice(0, 64) } : {}),
     ...(game.eventNote ? { event: sanitizeProviderString(game.eventNote).slice(0, 96) } : {}),

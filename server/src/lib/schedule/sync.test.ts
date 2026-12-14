@@ -67,6 +67,7 @@ function fakeStore(inPlay: string[] = []) {
     games: new Map<string, ScheduleEvent[]>(),
     facts: new Map<string, { facts: SeasonFacts; gamesSynced: boolean }>(),
     next: new Map<string, NextSeason | null>(),
+    broadcasts: new Map<string, ScheduleEvent[]>(),
   };
   const store: ScheduleStore = {
     upsertGames(l, events) {
@@ -82,6 +83,10 @@ function fakeStore(inPlay: string[] = []) {
       return Promise.resolve();
     },
     leaguesInPlay: () => Promise.resolve(inPlay),
+    fillBroadcasts(l, events) {
+      saved.broadcasts.set(l.leagueId, [...events]);
+      return Promise.resolve(events.length);
+    },
   };
   return { store, saved };
 }
@@ -257,6 +262,26 @@ void test("the NFL's season is read but none of its games is written", async () 
   assert.equal(result.games, 0);
   assert.equal(saved.games.has("nfl"), false);
   assert.equal(saved.facts.get("nfl")?.gamesSynced, false);
+});
+
+void test("the NFL's national networks are set on its stored games, nothing else (P89)", async () => {
+  const listed = { ...game("nfl1", "2026-12-14T18:00Z"), broadcast: "ESPN/ABC" };
+  const { feed } = fakeFeed(() => ({
+    events: [listed, game("nfl2", "2026-12-14T18:00Z")],
+    facts: facts(),
+    delayed: false,
+  }));
+  const { store, saved } = fakeStore();
+  const result = await syncLeagueDaily(feed, store, league("nfl"), NOW);
+  assert.equal(saved.games.has("nfl"), false);
+  assert.deepEqual(
+    saved.broadcasts.get("nfl")?.map((e) => [e.providerEventId, e.broadcast]),
+    [["nfl1", "ESPN/ABC"]],
+  );
+  assert.equal(result.broadcastsFilled, 1);
+  // A schedule league never takes this path.
+  await syncLeagueDaily(feed, store, league("nba"), NOW);
+  assert.equal(saved.broadcasts.has("nba"), false);
 });
 
 void test("one failed window is counted, not fatal; no season at all is", async () => {

@@ -22,6 +22,8 @@ export interface FeaturedSide {
   logo: string | null;
   rank?: number;
   score?: number;
+  /** The team's record in its stored table ("21-5"), when stored. */
+  record?: string;
 }
 
 export interface FeaturedMatchup {

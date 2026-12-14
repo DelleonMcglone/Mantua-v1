@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { MIN_FILLS_FOR_TRADING, pickFeatured, type FeaturedCandidate } from "./featured.ts";
-import type { LeagueStandings } from "./standings.ts";
+import type { LeagueStandings, StandingsRow } from "./standings.ts";
 
 /** 2026-12-14 at the given Eastern hour (EST is UTC-5). */
 const eastern = (hour: number) => new Date(Date.UTC(2026, 11, 14, hour + 5, 0));
@@ -111,7 +111,7 @@ void test("ranked teams and a shared division count; a one-table league says not
         rank: i + 1,
         team,
         abbreviation: team.slice(0, 3),
-        record: null,
+        record: team === "A4" ? "4-1" : null,
         played: null,
         wins: null,
         losses: null,
@@ -147,6 +147,9 @@ void test("ranked teams and a shared division count; a one-table league says not
   assert.equal(picked.providerEventId, "inside");
   assert.equal(picked.group, "Atlantic");
   assert.deepEqual(picked.reasons, ["same_group"]);
+  // Each side carries its record from the stored table, when it has one.
+  assert.equal(picked.home.record, "4-1");
+  assert.equal("record" in picked.away, false);
 
   const top = must(
     pickFeatured(
@@ -167,6 +170,54 @@ void test("ranked teams and a shared division count; a one-table league says not
     ),
     false,
   );
+});
+
+void test("a conference table counts only by division where its rows carry one (P89)", () => {
+  const row = (team: string, rank: number, division: string): StandingsRow => ({
+    rank,
+    team,
+    abbreviation: team,
+    record: null,
+    played: null,
+    wins: null,
+    losses: null,
+    ties: null,
+    otLosses: null,
+    points: null,
+    pct: null,
+    gamesBehind: null,
+    diff: null,
+    streak: null,
+    division,
+  });
+  const west: LeagueStandings = {
+    leagueId: "nhl",
+    season: "2026-27",
+    fetchedAt: 0,
+    groups: [
+      { name: "Eastern Conference", rows: [row("E1", 1, "Atlantic Division")] },
+      {
+        name: "Western Conference",
+        rows: [
+          row("P1", 4, "Pacific Division"),
+          row("P2", 5, "Pacific Division"),
+          row("C1", 6, "Central Division"),
+        ],
+      },
+    ],
+  };
+  const tables = new Map([["nhl", west]]);
+  const inDivision = must(
+    pickFeatured([game({ leagueId: "nhl", homeTeam: "P1", awayTeam: "P2" })], tables, noTrading),
+  );
+  assert.deepEqual(inDivision.reasons, ["same_group"]);
+  assert.equal(inDivision.group, "Pacific Division");
+  // Same conference, different divisions: not a reason.
+  const across = must(
+    pickFeatured([game({ leagueId: "nhl", homeTeam: "P1", awayTeam: "C1" })], tables, noTrading),
+  );
+  assert.deepEqual(across.reasons, []);
+  assert.equal(across.group, undefined);
 });
 
 void test("trading counts only with enough of it, and only as a later reason", () => {

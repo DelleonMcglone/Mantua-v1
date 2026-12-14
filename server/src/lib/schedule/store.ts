@@ -744,11 +744,44 @@ export async function readRecentChanges(
 }
 
 /** The production store the sync writes through. */
+/**
+ * P89: set the national networks on a market league's stored games, and
+ * nothing else: no row is created, no other column is touched. A game whose
+ * listing is unchanged is not written.
+ */
+export async function fillMarketLeagueBroadcasts(
+  db: DB,
+  league: RegistryLeague,
+  batch: readonly ScheduleEvent[],
+): Promise<number> {
+  if (!league.marketsEnabled || batch.length === 0) return 0;
+  const row = await db.query.leagues.findFirst({ where: eq(leagues.slug, league.leagueId) });
+  if (!row) return 0;
+  let changed = 0;
+  for (const e of batch) {
+    if (e.broadcast === undefined) continue;
+    const done = await db
+      .update(events)
+      .set({ broadcast: e.broadcast })
+      .where(
+        and(
+          eq(events.leagueId, row.id),
+          eq(events.providerEventId, e.providerEventId),
+          sql`${events.broadcast} is distinct from ${e.broadcast}`,
+        ),
+      )
+      .returning({ id: events.id });
+    changed += done.length;
+  }
+  return changed;
+}
+
 export function makeScheduleStore(db: DB): ScheduleStore {
   return {
     upsertGames: (league, batch) => upsertScheduleGames(db, league, batch),
     saveFacts: (league, facts, gamesSynced) => saveSeasonFacts(db, league, facts, gamesSynced),
     saveNextSeason: (league, next) => saveNextSeason(db, league, next),
     leaguesInPlay: (now) => readLeaguesInPlay(db, now),
+    fillBroadcasts: (league, batch) => fillMarketLeagueBroadcasts(db, league, batch),
   };
 }

@@ -9,6 +9,8 @@ import {
   readLeagueScheduleForChat,
   readLeagueStandingsForChat,
 } from "./schedule/chat-schedule.ts";
+import { readFeaturedForChat, readTodayForChat } from "./schedule/chat-featured.ts";
+import { LEAGUE_REGISTRY } from "./schedule/registry.ts";
 import { db } from "../db/client.ts";
 import { readCanonicalPublicSlate } from "./sports/store.ts";
 import { withLiveOdds } from "./sports/live-odds.ts";
@@ -46,6 +48,8 @@ Behaviour:
 - For schedule questions (when teams play, a team's remaining games, a week's games, past results): call get_nfl_schedule. It holds the whole NFL season. Never say the schedule is unavailable: answer from get_nfl_schedule and get_sports_slate.
 - A game that has finished ("last night", "yesterday", "on Sunday", a recap or postmortem): first call get_nfl_schedule with the team and from/to covering the days meant, counted from the current Eastern date, to find the final; the slate lists today's and coming games, so a team's next game is never the answer to a question about a past one. Then build the account from get_play_by_play, passing that game's providerEventId exactly as the schedule gives it (never a made-up id), and its teamTotals. Quote a game's day and time only from kickoffEastern, never from startsAt. Tell the scoring in the order the plays give it, with the score after each as the play records it. Place every score and turnover in its quarter from keyPlays (its period and clock), never from the teamTotals or the order of the story. Say how many turnovers or scores a quarter had only as keyPlayCounts gives it, and "one more" or "two more" only when that many keyPlays entries follow.
 - Other leagues (NBA, WNBA, MLB, NHL, college football, college basketball and the soccer competitions): Mantua stores their schedules and results but has no market and no model for them. For when a team plays, a day's games, a result, a team's recent results or whether a league is in season, call get_league_schedule and answer from it, quoting days and times only from startEastern. Count wins and losses only from the games it returns and say which dates they cover; never call that a season record. When seasonStatus is not ACTIVE, say so and give nextSeasonStartEastern as the opening, calling it expected unless nextSeasonDateConfirmed is true. When that is null, say the opening date is not known yet. Never give a probability, odds, a pick, a lean or an edge for a game in these leagues, and never use an NFL tool on one; if asked who will win, say Mantua has no market or model for that league yet and give the facts you have. For a league's table, a team's place or its record, call get_league_standings: quote its figures as given, say which season the table is for and when it was last updated (updatedEastern, at most once a day), and for a league with many tables (college) pass group or team. A place in the table is a fact, never a forecast: do not turn it into a chance of winning a game, a title or a playoff place. A game's event is the name of the bowl, playoff round or cup stage it belongs to: name it as given and add nothing about what is at stake that the tool did not return. When a game has previousStartEastern, say its time changed and give both the old start and the new one. When a game has neutralSite true, neither side is at home: say it is at a neutral site and do not call the listed home side the home team or the host. A game's shownOn is the national networks showing it in the United States: give it when asked where to watch, say it is the United States listing, and when it is missing say Mantua has no listing for that game rather than guessing a channel or a streaming service. A table of kind ranking is a national poll, voted or chosen, not a table of results: name the poll and its week as the table is named, and never call a place in it a conference place. A college side's homeRank or awayRank is its national ranking for that game: quote it as a ranking ("No. 6 Duke") and never turn it into a chance of winning. Player news and injuries for these leagues are not stored: say so.
+- "Game of the day", "the featured game", "the big game tonight", "what is the best game today": call get_featured_matchup and answer from it: the game, its start (startEastern), where it is shown and why it was chosen, in why's words. It is the game the home page features, picked from stored facts, not a forecast: never call it the most likely upset, a good bet or the best value. When featured is null, give the note. When the game is not in the NFL, the facts-only rule above applies to it.
+- "What's on today", "which leagues play today", "anything on tonight" across sports: call get_today_across_leagues first, give each league's count and next start (nextStartEastern), then get_league_schedule (or get_nfl_schedule) for the leagues the question is about. Say which leagues have markets only as hasMarkets gives it.
 - When Mantua's own tools cannot answer (live social data, breaking news, leagues Mantua does not store, general web search), say so plainly and say what you can answer instead. There are no paid or outside services here: never offer one.
 - Show findings, not your working. Write nothing before or between tool calls: no notes about which tool you will call, how you matched a team or game, internal keys or ids, or retries. Tool activity is shown to the user separately. Write only the answer, once you have what you need.
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets, the stored schedules of the other leagues and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
@@ -153,7 +157,24 @@ const BASE_TOOLS: Anthropic.Tool[] = [
       required: ["league"],
     },
   },
+  {
+    name: "get_featured_matchup",
+    description:
+      "Today's Featured Matchup: the one game Mantua's home page features today, from any league, chosen from stored data (national TV in the evening first, then championship and playoff games, teams in one division, ranked teams, and trading on Mantua's own market). Returns the league, the teams (ranking and record where stored, score while it is played), startEastern, the national networks, the event name and why it was chosen. Facts only: no probability, odds or pick. Free and read-only. Takes no input.",
+    input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "get_today_across_leagues",
+    description:
+      "Today's games across every league Mantua stores (Eastern day), as the home page's Today's League Matches counts them: for each league with a game today, how many games, how many are being played, how many are over, the next start still to come (nextStartEastern) and whether Mantua has markets on it. Counts only: for who plays, call get_league_schedule (or get_nfl_schedule for the NFL) with the leagueId. Free and read-only. Takes no input.",
+    input_schema: { type: "object", properties: {} },
+  },
 ];
+
+/** Leagues with Mantua markets (the NFL today), from the registry. */
+const MARKET_LEAGUES: ReadonlySet<string> = new Set(
+  LEAGUE_REGISTRY.filter((l) => l.marketsEnabled).map((l) => l.leagueId),
+);
 
 /** The analyst's tools: its own, plus the free sports reads shared with the agent. */
 const TOOLS: Anthropic.Tool[] = [...BASE_TOOLS, ...analystSportsTools()];
@@ -180,6 +201,10 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
       return await readLeagueScheduleForChat(db, input);
     case "get_league_standings":
       return await readLeagueStandingsForChat(db, input);
+    case "get_featured_matchup":
+      return await readFeaturedForChat(db, Date.now());
+    case "get_today_across_leagues":
+      return await readTodayForChat(db, Date.now(), MARKET_LEAGUES);
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

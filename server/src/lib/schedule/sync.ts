@@ -44,6 +44,10 @@ export interface ScheduleStore {
   saveNextSeason(league: RegistryLeague, next: NextSeason | null): Promise<void>;
   /** League ids with a stored game in its window at `now`. */
   leaguesInPlay(now: number): Promise<string[]>;
+  /** P89: a market league's games are written by its own pipeline; the
+   *  schedule pass only sets the national networks on games already stored
+   *  (nothing else), and returns how many rows changed. */
+  fillBroadcasts(league: RegistryLeague, events: readonly ScheduleEvent[]): Promise<number>;
 }
 
 const DAY_MS = 86_400_000;
@@ -161,6 +165,8 @@ export interface LeagueSyncResult {
   /** Schedule changes logged (moved, postponed, cancelled, back on). */
   changes: number;
   nextSeason: NextSeason | null;
+  /** A market league's stored games given their national networks (P89). */
+  broadcastsFilled?: number;
 }
 
 /** The daily pass for one league. Throws when the feed gives no season at
@@ -248,6 +254,16 @@ export async function syncLeagueDaily(
 
   const stores = league.fetch !== "none";
   const counts = stores ? await store.upsertGames(league, [...games.values()]) : null;
+  // The NFL's games belong to its market pipeline, which stores no TV
+  // listing: without one a primetime NFL game could never be featured as
+  // one. Only the networks are set, on games already stored.
+  const broadcastsFilled =
+    !stores && league.marketsEnabled
+      ? await store.fillBroadcasts(
+          league,
+          [...games.values()].filter((g) => g.broadcast !== undefined),
+        )
+      : undefined;
   await store.saveFacts(league, facts, stores);
   // A look-ahead that found nothing leaves the stored date alone.
   if (!between) await store.saveNextSeason(league, null);
@@ -263,6 +279,7 @@ export async function syncLeagueDaily(
     updated: counts?.updated ?? 0,
     changes: counts?.changes ?? 0,
     nextSeason,
+    ...(broadcastsFilled !== undefined ? { broadcastsFilled } : {}),
   };
 }
 
