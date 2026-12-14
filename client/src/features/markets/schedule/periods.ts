@@ -216,6 +216,26 @@ export function loadedPeriods(
 }
 
 /**
+ * Between seasons: the steps of the season just played that have stored
+ * games and have already started, oldest first. Empty when the league has
+ * no calendar or nothing stored from before now, so the page offers
+ * nothing it cannot show.
+ */
+export function pastPeriods(
+  info: Pick<LeagueInfo, "calendar" | "sportId" | "gamesFrom" | "gamesTo">,
+  now: number,
+  locale?: string,
+): Period[] {
+  const from = info.gamesFrom ? Date.parse(info.gamesFrom) : Number.NaN;
+  const to = info.gamesTo ? Date.parse(info.gamesTo) : Number.NaN;
+  if (!Number.isFinite(from) || !Number.isFinite(to) || from >= now) return [];
+  if (info.calendar?.kind !== "days" && info.calendar?.kind !== "sections") return [];
+  return calendarPeriods(info, now, locale).filter(
+    (p) => p.start <= now && p.endExclusive > from && p.start <= to,
+  );
+}
+
+/**
  * The step a page opens on: the one the clock is in, else the next one,
  * else the last. On a season break the next game decides, so the page
  * opens where play resumes instead of on an empty stretch.

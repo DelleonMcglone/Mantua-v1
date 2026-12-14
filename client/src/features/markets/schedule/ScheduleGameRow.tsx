@@ -51,12 +51,15 @@ export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: 
         ) : (
           <span>{time}</span>
         )}
-        <span
-          data-testid="market-pending"
-          className="ml-auto rounded-[3px] bg-chip px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-mute"
-        >
-          Market pending
-        </span>
+        {/* A finished game will never have a market, so it is not "pending". */}
+        {event.status !== "final" && (
+          <span
+            data-testid="market-pending"
+            className="ml-auto rounded-[3px] bg-chip px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-mute"
+          >
+            Market pending
+          </span>
+        )}
       </div>
       {rows.map(({ team, score, key }) => (
         <div key={key} className="flex items-center gap-2.5 py-1">

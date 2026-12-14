@@ -9,7 +9,7 @@ import {
   type LeagueInfo,
   type SeasonStatus,
 } from "./league-info.ts";
-import { buildPeriods, defaultPeriod, periodDates, type Period } from "./periods.ts";
+import { buildPeriods, defaultPeriod, pastPeriods, periodDates, type Period } from "./periods.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { FILTER_MIN_GAMES, matchesTeam } from "./team-filter.ts";
 import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
@@ -46,7 +46,16 @@ function StatusChip({ status }: { status: SeasonStatus }) {
 }
 
 /** The whole-page state when there is no schedule to step through. */
-function QuietState({ mark, info }: { mark: ScheduleMark; info: LeagueInfo | null }) {
+function QuietState({
+  mark,
+  info,
+  action,
+}: {
+  mark: ScheduleMark;
+  info: LeagueInfo | null;
+  /** A control under the message, e.g. the way to last season's results. */
+  action?: ReactNode;
+}) {
   const status = info?.seasonStatus ?? "DATA_UNAVAILABLE";
   const between = status === "OFFSEASON" || status === "SCHEDULE_PENDING";
   const title = between
@@ -78,6 +87,7 @@ function QuietState({ mark, info }: { mark: ScheduleMark; info: LeagueInfo | nul
           We could not read this schedule. Please check back shortly.
         </p>
       )}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -236,6 +246,16 @@ export function SchedulePage({
   const period =
     periods.find((p) => p.key === chosen) ?? (info ? defaultPeriod(periods, info, now) : null);
   const schedule = info !== null && showsSchedule(info.seasonStatus) && period !== null;
+  // Between seasons: the season just played, where its games are stored.
+  const past = useMemo(
+    () => (info && !error && !showsSchedule(info.seasonStatus) ? pastPeriods(info, now) : []),
+    [info, error, now],
+  );
+  const [showPast, setShowPast] = useState(false);
+  const pastPeriod = showPast ? (past.find((p) => p.key === chosen) ?? past.at(-1) ?? null) : null;
+  const pastTitle = info?.currentSeason
+    ? `${info.currentSeason} season results`
+    : "Last season's results";
 
   return (
     <div data-testid="schedule-page" className="mx-auto w-full max-w-3xl px-3 py-4 md:px-6 md:py-6">
@@ -261,6 +281,16 @@ export function SchedulePage({
             )}
           </div>
         </div>
+        {!schedule && info && pastPeriod && (
+          <PeriodSelector
+            periods={past}
+            active={pastPeriod}
+            unit={unitFor(info)}
+            onSelect={(p) => {
+              setChosen(p.key);
+            }}
+          />
+        )}
         {schedule && (
           <PeriodSelector
             periods={periods}
@@ -280,7 +310,36 @@ export function SchedulePage({
         </p>
       )}
       {!loading && schedule && <Games info={info} mark={mark} periods={periods} period={period} />}
-      {!loading && !schedule && <QuietState mark={mark} info={error ? null : info} />}
+      {!loading && !schedule && (
+        <QuietState
+          mark={mark}
+          info={error ? null : info}
+          action={
+            past.length > 0 && (
+              <button
+                type="button"
+                data-testid="past-results-toggle"
+                aria-expanded={showPast}
+                onClick={() => {
+                  setShowPast((on) => !on);
+                  setChosen(null);
+                }}
+                className="inline-flex min-h-11 items-center rounded-full bg-chip px-5 text-[13px] font-medium text-text transition-colors hover:bg-accent/20 cursor-pointer"
+              >
+                {showPast
+                  ? "Hide results"
+                  : `See ${pastTitle.charAt(0).toLowerCase()}${pastTitle.slice(1)}`}
+              </button>
+            )
+          }
+        />
+      )}
+      {!loading && !schedule && info && pastPeriod && (
+        <section data-testid="past-results" aria-label={pastTitle}>
+          <h2 className="mt-6 text-[13px] font-medium text-text-dim">{pastTitle}</h2>
+          <Games info={info} mark={mark} periods={past} period={pastPeriod} />
+        </section>
+      )}
     </div>
   );
 }

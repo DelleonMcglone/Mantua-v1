@@ -226,3 +226,24 @@ league here except the NFL, which keeps its own tools. It has one read,
 The logged-in Sports Agent (`agent-chat.ts`) does not have this read yet.
 The code is `server/src/lib/schedule/chat-schedule.ts`; the rule is in the
 system prompt in `server/src/lib/research-chat.ts`.
+
+## Last season's results (between seasons)
+
+A league between seasons still says when it is back. When games from the
+season just played are stored, the page also offers "See 2026 season
+results": the same game cards, opening on the season's last day, with the
+same step control to go back. Only steps inside the stored range and
+before today are offered, so nothing is offered that cannot be shown. A
+finished game no longer carries the "Market pending" mark, on any page.
+
+Past seasons are loaded with the `schedule-sync` workflow's `history`
+mode (see "Past games").
+
+### Calendars that list the days without games
+
+Baseball plays nearly every day, so its feed's calendar lists the days
+WITHOUT a game and flags it (`calendarIsWhitelist: false`). The parser
+reads the flag and turns the list into the game days between the feed's
+`calendarStartDate` and `calendarEndDate`. Before 2026-12-14 those off
+days were read as the game days, so MLB's page would have offered about
+two dozen wrong dates in season.

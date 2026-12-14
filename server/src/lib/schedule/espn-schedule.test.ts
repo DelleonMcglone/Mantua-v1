@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   mapScheduleStatus,
+  daysExcept,
   parseCalendar,
   parseScheduleEvents,
   parseSeasonFacts,
@@ -143,6 +144,43 @@ void test("a day calendar and a section calendar both parse", () => {
   assert.equal(cal.sections[0]?.phase, "postseason");
   assert.equal(cal.sections[0]?.entries.length, 1);
   assert.deepEqual(parseCalendar(undefined), { kind: "none" });
+});
+
+void test("a calendar that lists the days WITHOUT games becomes the days with them (MLB)", () => {
+  // As the feed sends it for baseball: the All-Star break, flagged not a whitelist.
+  const range = {
+    isWhitelist: false,
+    startsAt: "2026-07-10T07:00Z",
+    endsAt: "2026-07-18T06:59Z",
+  };
+  const cal = parseCalendar(["2026-07-13T07:00Z", "2026-07-15T07:00Z"], range);
+  assert.equal(cal.kind, "days");
+  assert.deepEqual(
+    cal.days.map((d) => new Date(d).toISOString()),
+    ["10", "11", "12", "14", "16", "17"].map((d) => `2026-07-${d}T07:00:00.000Z`),
+  );
+  // The same list flagged as a whitelist, or not flagged, is taken as game days.
+  for (const isWhitelist of [true, undefined]) {
+    const plain = parseCalendar(["2026-07-13T07:00Z", "2026-07-15T07:00Z"], {
+      ...range,
+      isWhitelist,
+    });
+    assert.equal(plain.kind === "days" ? plain.days.length : -1, 2);
+  }
+  // Without the range it is cut from, there is nothing to offer.
+  assert.deepEqual(parseCalendar(["2026-07-13T07:00Z"], { isWhitelist: false }), { kind: "none" });
+});
+
+void test("days are stamped at Pacific midnight across the clock change, and the count is bounded", () => {
+  const march = daysExcept(Date.parse("2026-03-06T08:00Z"), Date.parse("2026-03-10T06:59Z"), []);
+  assert.deepEqual(
+    march.map((d) => new Date(d).toISOString().slice(5, 16)),
+    ["03-06T08:00", "03-07T08:00", "03-08T08:00", "03-09T07:00"],
+  );
+  assert.equal(
+    daysExcept(Date.parse("2020-01-01T08:00Z"), Date.parse("2030-01-01T00:00Z"), []).length,
+    400,
+  );
 });
 
 void test("season facts: numbered phases for US leagues, stage names for soccer", () => {

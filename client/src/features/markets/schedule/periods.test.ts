@@ -11,6 +11,7 @@ import {
   periodDates,
   rollingWeeks,
   sectionPeriods,
+  pastPeriods,
 } from "./periods.ts";
 
 const at = (iso: string): number => Date.parse(iso);
@@ -221,4 +222,45 @@ void test("only the steps the stored games cover are offered", () => {
       .length,
     5,
   );
+});
+
+void test("between seasons, last season's stored steps are offered, and nothing that cannot be shown", () => {
+  const day = (iso: string) => Date.parse(iso);
+  const now = day("2026-12-14T03:00:00Z");
+  const info = {
+    sportId: "basketball",
+    calendar: {
+      kind: "days" as const,
+      days: [
+        day("2026-05-08T07:00Z"),
+        day("2026-08-18T07:00Z"),
+        day("2026-09-19T07:00Z"),
+        day("2026-10-20T07:00Z"),
+      ],
+    },
+    gamesFrom: "2026-08-18T23:00:00.000Z",
+    gamesTo: "2026-09-20T01:00:00.000Z",
+  };
+  // Only the days inside the stored range.
+  assert.deepEqual(
+    pastPeriods(info, now, "en-US").map((p) => p.label),
+    ["Tue, Aug 18", "Sat, Sep 19"],
+  );
+  // Stored games that are all still to come (next spring's) are not the past.
+  assert.deepEqual(
+    pastPeriods(
+      { ...info, gamesFrom: "2027-02-19T05:00:00.000Z", gamesTo: "2027-03-31T00:00:00.000Z" },
+      now,
+    ),
+    [],
+  );
+  // No calendar, or nothing stored: nothing to offer.
+  assert.deepEqual(pastPeriods({ ...info, calendar: { kind: "none" } }, now), []);
+  assert.deepEqual(pastPeriods({ sportId: "basketball", calendar: info.calendar }, now), []);
+  // A stored range that runs into next season still stops at today.
+  const long = pastPeriods(
+    { ...info, gamesFrom: "2026-05-01T00:00:00.000Z", gamesTo: "2027-03-31T00:00:00.000Z" },
+    now,
+  );
+  assert.equal(long.length, 4);
 });
