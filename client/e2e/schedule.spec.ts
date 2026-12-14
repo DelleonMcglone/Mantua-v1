@@ -341,3 +341,11 @@ test("a game shown on national television names the networks, and others name no
   await expect(page.getByTestId("game-broadcast")).toHaveCount(1);
   await expect(games.first().getByTestId("game-broadcast")).toHaveText("Shown on ABC, ESPN");
 });
+
+test("a game at a neutral site says so, and the others do not", async ({ page }) => {
+  await openLeague(page, "NCAAF");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(3);
+  await expect(page.getByTestId("game-neutral")).toHaveCount(1);
+  await expect(games.first().getByTestId("game-neutral")).toHaveText("Neutral site");
+});

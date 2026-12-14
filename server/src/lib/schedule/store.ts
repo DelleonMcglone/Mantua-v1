@@ -600,6 +600,8 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   /** The national networks showing the game ("ABC, ESPN"). */
   broadcast?: string | null;
   awayRank?: number | null;
+  /** True when the feed marks the game as played at a neutral site. */
+  neutralSite?: boolean | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -642,6 +644,7 @@ export async function readScheduleSlate(
       eventNote: events.eventNote,
       broadcast: events.broadcast,
       awayRank: events.awayRank,
+      neutralSite: events.neutralSite,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))

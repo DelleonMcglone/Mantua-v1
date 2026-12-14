@@ -259,7 +259,9 @@ export function scheduleSlate(leagueId: string) {
           startsAt: Math.floor((d.today + 5 * HOUR) / 1000),
           status: "in_progress",
           // College football's first game is a bowl.
-          ...(leagueId === "ncaaf" ? { note: "Rose Bowl Game", broadcast: "ABC, ESPN" } : {}),
+          ...(leagueId === "ncaaf"
+            ? { note: "Rose Bowl Game", broadcast: "ABC, ESPN", neutralSite: true }
+            : {}),
           // College football's first game: the home side is ranked fourth.
           home: { ...team(leagueId, t[0], 0), ...(leagueId === "ncaaf" ? { rank: 4 } : {}) },
           away: team(leagueId, t[1], 1),

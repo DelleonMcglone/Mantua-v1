@@ -430,3 +430,21 @@ void test("a game that is not over says where it is shown; a final and an unlist
   assert.equal(games[0]?.shownOn, "ESPN, ABC");
   for (const g of games.slice(1)) assert.equal("shownOn" in g, false);
 });
+
+void test("a game at a neutral site says so, and one at a side's own ground does not", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const games = chatGames(
+    [
+      row({ providerEventId: "n", neutralSite: true }),
+      row({ providerEventId: "f", neutralSite: true, status: "final" }),
+      row({ providerEventId: "h", neutralSite: false }),
+      row({ providerEventId: "u" }),
+    ],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(games[0]?.neutralSite, true);
+  assert.equal(games[1]?.neutralSite, true);
+  for (const g of games.slice(2)) assert.equal("neutralSite" in g, false);
+});

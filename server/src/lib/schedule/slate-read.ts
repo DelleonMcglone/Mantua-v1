@@ -104,6 +104,8 @@ export function schedulePublicSlate(
         ...(row.broadcast && row.status !== "final"
           ? { broadcast: sanitizeProviderString(row.broadcast).slice(0, 64) }
           : {}),
+        // Neither side's own ground: "home" is only how the feed lists them.
+        ...(row.neutralSite === true ? { neutralSite: true } : {}),
         home: {
           ...event.home,
           ...(home ? { abbreviation: sanitizeProviderString(home) } : {}),
