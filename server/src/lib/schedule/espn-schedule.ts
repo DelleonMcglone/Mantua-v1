@@ -277,11 +277,71 @@ function parseEntry(raw: unknown): CalendarEntry | null {
   };
 }
 
+const HOUR_MS = 3_600_000;
+/** The feed stamps a day at midnight on the US Pacific clock. */
+const FEED_DAY_ZONE = "America/Los_Angeles";
+const feedDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: FEED_DAY_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const feedHour = new Intl.DateTimeFormat("en-US", {
+  timeZone: FEED_DAY_ZONE,
+  hour: "numeric",
+  hourCycle: "h23",
+});
+
+/** Midnight Pacific on a calendar date, as the feed stamps a day. */
+function feedMidnight(year: number, month: number, day: number): number {
+  const winter = Date.UTC(year, month, day, 8);
+  // In summer the Pacific clock is an hour ahead, so 08:00 UTC is 1 a.m.
+  return Number(feedHour.format(winter)) === 0 ? winter : winter - HOUR_MS;
+}
+
+/**
+ * Every day from `startsAt` to `endsAt` that is not in `without`. Baseball
+ * plays nearly every day, so its feed lists the days WITHOUT a game
+ * (`calendarIsWhitelist: false`) and the game days are the rest. Bounded
+ * to 400 days so a bad range cannot grow without limit.
+ */
+export function daysExcept(startsAt: number, endsAt: number, without: readonly number[]): number[] {
+  const off = new Set(without.map((t) => feedDay.format(t)));
+  // The Pacific calendar date the range opens on.
+  const [year = 0, month = 1, date = 1] = feedDay.format(startsAt).split("-").map(Number);
+  const out: number[] = [];
+  for (let i = 0; i < 400; i++) {
+    const at = new Date(Date.UTC(year, month - 1, date + i));
+    const day = feedMidnight(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
+    if (day > endsAt) break;
+    if (!off.has(feedDay.format(day))) out.push(day);
+  }
+  return out;
+}
+
+/** What says how to read a day calendar: the feed's own flag and range. */
+export interface CalendarRange {
+  /** `calendarIsWhitelist`: false means the days listed have NO game. */
+  isWhitelist?: unknown;
+  startsAt?: unknown;
+  endsAt?: unknown;
+}
+
 /** The feed's `calendar`: a list of day stamps, or typed sections. */
-export function parseCalendar(raw: unknown): SeasonCalendar {
+export function parseCalendar(raw: unknown, range: CalendarRange = {}): SeasonCalendar {
   if (!Array.isArray(raw) || raw.length === 0) return { kind: "none" };
   if (typeof raw[0] === "string") {
-    const days = raw.map(asTime).filter((t): t is number => t !== null);
+    const listed = raw.map(asTime).filter((t): t is number => t !== null);
+    const from = asTime(range.startsAt);
+    const to = asTime(range.endsAt);
+    // A list of days without games is only usable with the range it is cut
+    // from; without one there is no calendar to offer.
+    const days =
+      range.isWhitelist === false
+        ? from !== null && to !== null
+          ? daysExcept(from, to, listed)
+          : []
+        : listed;
     return days.length > 0 ? { kind: "days", days: days.sort((a, b) => a - b) } : { kind: "none" };
   }
   const sections: CalendarSection[] = [];
@@ -334,7 +394,11 @@ export function parseSeasonFacts(
     endsAt: asTime(season["endDate"]),
     phase,
     typeName: typeName === "" ? null : typeName.slice(0, 64),
-    calendar: parseCalendar(head["calendar"]),
+    calendar: parseCalendar(head["calendar"], {
+      isWhitelist: head["calendarIsWhitelist"],
+      startsAt: head["calendarStartDate"],
+      endsAt: head["calendarEndDate"],
+    }),
     fetchedAt,
   };
 }

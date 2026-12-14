@@ -155,3 +155,23 @@ void test("every listed opening names a known league, a real time and the league
   assert.equal(officialOpening("mlb", NOW), null);
   assert.equal(officialOpening("wnba", NOW), null);
 });
+
+void test("last season's days stop at the gap before the season before it", async () => {
+  const { lastSeasonDays } = await import("./store.ts");
+  const day = (iso: string) => Date.parse(iso);
+  const days = [
+    day("2025-10-30T07:00Z"), // the tail of the season before
+    day("2025-11-01T07:00Z"),
+    day("2026-03-26T07:00Z"),
+    day("2026-03-27T07:00Z"),
+    day("2026-05-10T07:00Z"),
+    day("2026-06-20T07:00Z"),
+    day("2026-07-12T07:00Z"),
+    day("2026-07-16T07:00Z"), // a mid-season break is not a new season
+    day("2026-08-30T07:00Z"),
+    day("2026-10-28T07:00Z"),
+  ];
+  assert.deepEqual(lastSeasonDays(days), days.slice(2));
+  assert.deepEqual(lastSeasonDays([]), []);
+  assert.deepEqual(lastSeasonDays([days[0] ?? 0]), [days[0]]);
+});

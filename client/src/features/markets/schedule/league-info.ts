@@ -57,6 +57,9 @@ export interface LeagueInfo {
   /** The first and last start among the stored games, ISO UTC. */
   gamesFrom?: string;
   gamesTo?: string;
+  /** Between seasons: the days of the season just played that have a
+   *  finished game stored, ms epoch. */
+  pastGameDays?: number[];
 }
 
 /** A short label for a league's state, for lists and headers. */

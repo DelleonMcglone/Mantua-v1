@@ -216,6 +216,22 @@ export function loadedPeriods(
 }
 
 /**
+ * Between seasons: the steps of the season just played, oldest first,
+ * built from the days that have a finished game stored. Not from the
+ * feed's calendar: by then the feed has moved on to next season's. Empty
+ * when nothing is stored, so the page offers nothing it cannot show.
+ */
+export function pastPeriods(
+  info: Pick<LeagueInfo, "sportId" | "pastGameDays">,
+  now: number,
+  locale?: string,
+): Period[] {
+  const days = (info.pastGameDays ?? []).filter((d) => Number.isFinite(d) && d <= now);
+  if (days.length === 0) return [];
+  return info.sportId === "soccer" ? matchdayPeriods(days, 4, locale) : dayPeriods(days, locale);
+}
+
+/**
  * The step a page opens on: the one the clock is in, else the next one,
  * else the last. On a season break the next game decides, so the page
  * opens where play resumes instead of on an empty stretch.
