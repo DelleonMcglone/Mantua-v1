@@ -395,3 +395,51 @@ export function scheduleToday() {
     ],
   };
 }
+
+/** `GET /api/sports/standings`: two conferences for most leagues, one table
+ *  for soccer, many for college basketball, and none stored for the WNBA. */
+export function scheduleStandings(leagueId: string | null) {
+  const soccer = ["epl", "laliga", "bundesliga", "seriea", "ligue1", "ligamx", "ucl", "mls"];
+  const isSoccer = soccer.includes(leagueId ?? "");
+  const row = (rank: number, team: string, abbreviation: string, wins: number, losses: number) => ({
+    rank,
+    team,
+    abbreviation,
+    record: `${String(wins)}-${String(losses)}`,
+    played: wins + losses + (isSoccer ? 4 : 0),
+    wins,
+    losses,
+    ties: isSoccer ? 4 : null,
+    otLosses: leagueId === "nhl" ? 3 : null,
+    points: isSoccer ? wins * 3 + 4 : leagueId === "nhl" ? wins * 2 + 3 : null,
+    pct:
+      isSoccer || leagueId === "nhl"
+        ? null
+        : `.${String(Math.round((wins / (wins + losses)) * 1000))}`,
+    gamesBehind: isSoccer ? null : rank === 1 ? "-" : String(rank - 1),
+    diff: rank === 1 ? "+13" : "-4",
+    streak: isSoccer ? null : rank === 1 ? "W5" : "L2",
+  });
+  const table = (name: string, first: string) => ({
+    name,
+    rows: [
+      row(1, first, first.slice(0, 3).toUpperCase(), 17, 8),
+      row(2, "Second Place Club", "SPC", 12, 13),
+    ],
+  });
+  if (leagueId === "wnba") return { league: leagueId, standings: null };
+  const groups = isSoccer
+    ? [table("2026-27 Table", "Arsenal")]
+    : leagueId === "ncaam" || leagueId === "ncaaw"
+      ? ["America East", "Atlantic 10", "Big East", "Big Ten", "Big 12"].map((n) =>
+          table(`${n} Conference`, n === "Big Ten" ? "Purdue Boilermakers" : `${n} Leaders`),
+        )
+      : [
+          table("Eastern Conference", "Boston Celtics"),
+          table("Western Conference", "Denver Nuggets"),
+        ];
+  return {
+    league: leagueId,
+    standings: { season: "2026-27", updatedAt: new Date().toISOString(), groups },
+  };
+}

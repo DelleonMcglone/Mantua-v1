@@ -4,6 +4,8 @@ import { logger } from "../lib/logger.ts";
 import { EspnScheduleFeed } from "../lib/schedule/espn-schedule.ts";
 import { HistoryRangeError, runHistory, type HistoryRange } from "../lib/schedule/history.ts";
 import { registryLeague } from "../lib/schedule/registry.ts";
+import { EspnStandingsFeed, runStandingsSync } from "../lib/schedule/standings.ts";
+import { makeStandingsStore } from "../lib/schedule/standings-store.ts";
 import { makeScheduleStore } from "../lib/schedule/store.ts";
 import { runScheduleSync } from "../lib/schedule/sync.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
@@ -12,6 +14,7 @@ export const cronScheduleSyncRouter = Router();
 
 /** One feed instance so its cache and breaker survive across invocations. */
 const feed = new EspnScheduleFeed();
+const standingsFeed = new EspnStandingsFeed();
 
 /**
  * GET /api/cron/schedule-sync[?mode=daily|live|history][&league=nba] — the
@@ -39,14 +42,28 @@ cronScheduleSyncRouter.get(
       await history(req, res, only);
       return;
     }
+    if (req.query.mode === "standings") {
+      const standings = await syncStandings(only);
+      const tried = Object.keys(standings.stored).length + Object.keys(standings.errors).length;
+      const allFailed = tried > 0 && Object.keys(standings.stored).length === 0;
+      res
+        .status(allFailed ? 502 : 200)
+        .json({ ok: Object.keys(standings.errors).length === 0, ...standings });
+      return;
+    }
     const mode = req.query.mode === "live" ? "live" : "daily";
     const run = await runScheduleSync(feed, makeScheduleStore(db), mode, Date.now(), only);
     const failed = Object.keys(run.errors).length;
     if (failed > 0) logger.warn({ errors: run.errors }, "schedule-sync: leagues failed");
+    // The daily pass also refreshes the standings tables, one call a league.
+    // It never changes the pass's own status: the games are what matter.
+    const standings = mode === "daily" ? await syncStandings(only) : undefined;
     // A partial run still stored the leagues that answered; only a pass
     // where every league failed is an error for the scheduler to see.
     const total = run.results.length + failed;
-    res.status(total > 0 && failed === total ? 502 : 200).json({ ok: failed === 0, ...run });
+    res
+      .status(total > 0 && failed === total ? 502 : 200)
+      .json({ ok: failed === 0, ...run, ...(standings ? { standings } : {}) });
   },
 );
 
@@ -56,6 +73,14 @@ cronScheduleSyncRouter.get(
  * (lib/schedule/history.ts). One league and one bounded range per call;
  * games only, never a league's season dates or state.
  */
+async function syncStandings(only: string | undefined) {
+  const run = await runStandingsSync(standingsFeed, makeStandingsStore(db), only);
+  if (Object.keys(run.errors).length > 0) {
+    logger.warn({ errors: run.errors }, "schedule-sync: standings failed");
+  }
+  return run;
+}
+
 async function history(req: Request, res: Response, only: string | undefined): Promise<void> {
   const league = only === undefined ? undefined : registryLeague(only);
   if (!league) {

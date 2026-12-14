@@ -45,3 +45,4 @@ export * from "./assistant.ts";
 export * from "./decisions.ts";
 export * from "./league-seasons.ts";
 export * from "./schedule-changes.ts";
+export * from "./league-standings.ts";

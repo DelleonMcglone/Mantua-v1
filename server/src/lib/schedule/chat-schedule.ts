@@ -16,6 +16,8 @@ import type { DB } from "../../db/client.ts";
 import { easternDate, easternKickoffLabel } from "../sports/kickoff-context.ts";
 import { sanitizeProviderString } from "../sports/public-slate.ts";
 import { publicLeague } from "./leagues-read.ts";
+import { readStandings } from "./standings-store.ts";
+import type { LeagueStandings, StandingsGroup } from "./standings.ts";
 import { SCHEDULE_LEAGUES, isScheduleLeagueId, registryLeague } from "./registry.ts";
 import {
   readGameWindows,
@@ -195,6 +197,74 @@ export async function readLeagueScheduleForChat(
     from: window.from,
     to: window.to,
     ...chatGames(read.events, window, team, opponent),
+    note: CHAT_SCHEDULE_NOTE,
+  };
+}
+
+/** The most teams one standings answer carries. */
+export const CHAT_STANDINGS_MAX_ROWS = 40;
+
+export interface ChatStandings {
+  league: string;
+  leagueName: string;
+  season: string;
+  /** "Sun 2026-12-13 05:15 EST": when the table was last read from the feed. */
+  updatedEastern: string;
+  /** Every table the league has, by name. */
+  groupNames: string[];
+  /** The tables asked for; empty when the league has many and none was named. */
+  groups: StandingsGroup[];
+  truncated: boolean;
+  note: string;
+}
+
+/**
+ * The tool: a schedule league's stored standings. A league with a few
+ * tables returns them all; one with many (college) returns the names and
+ * needs `group` or `team` to narrow, so one answer stays small.
+ */
+export async function readLeagueStandingsForChat(
+  db: DB,
+  input: Record<string, unknown>,
+  read: (db: DB, leagueId: string) => Promise<LeagueStandings | null> = readStandings,
+): Promise<ChatStandings | { error: string; leagues?: readonly string[] }> {
+  const id = input["league"];
+  const league = isScheduleLeagueId(id) ? registryLeague(id) : undefined;
+  if (!league || league.fetch === "none") {
+    return {
+      error:
+        id === "nfl"
+          ? "The NFL has its own tool: use get_standings."
+          : "Unknown league. Pass one of the listed league ids.",
+      leagues: CHAT_SCHEDULE_LEAGUES,
+    };
+  }
+  const stored = await read(db, league.leagueId);
+  if (!stored) return { error: `No standings are stored for ${league.displayName} yet.` };
+  const group = typeof input["group"] === "string" ? norm(input["group"]) : "";
+  const team = typeof input["team"] === "string" ? norm(input["team"]) : "";
+  const teamIn = (g: StandingsGroup): boolean =>
+    g.rows.some((r) => norm(r.team).includes(team) || norm(r.abbreviation) === team);
+  let groups = stored.groups;
+  if (group !== "") groups = groups.filter((g) => norm(g.name).includes(group));
+  if (team !== "") groups = groups.filter(teamIn);
+  // Many tables and nothing to narrow by: the names only.
+  if (group === "" && team === "" && groups.length > 3) groups = [];
+  let left = CHAT_STANDINGS_MAX_ROWS;
+  const cut = groups.map((g) => {
+    const rows = g.rows.slice(0, Math.max(left, 0));
+    left -= rows.length;
+    return { name: g.name, rows };
+  });
+  return {
+    league: league.leagueId,
+    leagueName: league.displayName,
+    season: stored.season,
+    updatedEastern: easternKickoffLabel(new Date(stored.fetchedAt)),
+    groupNames: stored.groups.map((g) => g.name),
+    groups: cut.filter((g) => g.rows.length > 0),
+    truncated:
+      cut.reduce((n, g) => n + g.rows.length, 0) < groups.reduce((n, g) => n + g.rows.length, 0),
     note: CHAT_SCHEDULE_NOTE,
   };
 }

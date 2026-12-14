@@ -1,0 +1,272 @@
+/**
+ * Standings for the schedule leagues: the feed's table, cut down to the
+ * few columns a reader looks for, stored once a day and served from the
+ * database. Facts only. Nothing here is a price, a forecast or a
+ * probability, and the feed's own playoff odds are deliberately dropped.
+ *
+ * The feed nests groups (league, conference, sometimes division); the
+ * tables are the nodes that carry entries. Each entry's stats are a flat
+ * list in which college feeds repeat names for home, road and conference
+ * splits after the overall block, so a stat is always read at its FIRST
+ * occurrence.
+ */
+import { ResilientJson } from "../sports/resilience.ts";
+import { sanitizeProviderString } from "../sports/public-slate.ts";
+import { SCHEDULE_LEAGUES, type RegistryLeague } from "./registry.ts";
+
+export interface StandingsRow {
+  /** 1-based place in its group. */
+  rank: number;
+  team: string;
+  abbreviation: string;
+  /** The feed's own summary, e.g. "21-5" or "10-4-1". */
+  record: string | null;
+  played: number | null;
+  wins: number | null;
+  losses: number | null;
+  /** Draws (soccer) or ties. */
+  ties: number | null;
+  /** Hockey: overtime and shootout losses. */
+  otLosses: number | null;
+  /** League points, for hockey and soccer only. */
+  points: number | null;
+  /** Win percentage as the feed prints it, e.g. ".808". */
+  pct: string | null;
+  gamesBehind: string | null;
+  /** Point, run or goal difference, signed, e.g. "+63". */
+  diff: string | null;
+  streak: string | null;
+}
+
+export interface StandingsGroup {
+  name: string;
+  rows: StandingsRow[];
+}
+
+export interface LeagueStandings {
+  leagueId: string;
+  season: string;
+  groups: StandingsGroup[];
+  /** ms epoch. */
+  fetchedAt: number;
+}
+
+/** No table is longer than this; a feed that says otherwise is cut. */
+const MAX_ROWS = 64;
+const MAX_GROUPS = 48;
+
+function rec(v: unknown): Record<string, unknown> | null {
+  return typeof v === "object" && v !== null && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
+function text(v: unknown, max = 64): string {
+  return typeof v === "string" ? sanitizeProviderString(v).slice(0, max) : "";
+}
+
+function num(v: unknown): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string" && v.trim() !== "") {
+    const n = Number(v);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+/** An entry's stats by name, each at its first occurrence. */
+function statsOf(entry: Record<string, unknown>): Map<string, Record<string, unknown>> {
+  const out = new Map<string, Record<string, unknown>>();
+  const stats = entry["stats"];
+  for (const raw of Array.isArray(stats) ? stats : []) {
+    const s = rec(raw);
+    const name = typeof s?.["name"] === "string" ? s["name"] : "";
+    if (s && name !== "" && !out.has(name)) out.set(name, s);
+  }
+  return out;
+}
+
+const whole = (s: Record<string, unknown> | undefined): number | null => {
+  const n = num(s?.["value"]) ?? num(s?.["displayValue"]);
+  return n === null ? null : Math.round(n);
+};
+const shown = (s: Record<string, unknown> | undefined): string | null => {
+  const t = text(s?.["displayValue"], 16);
+  return t === "" ? null : t;
+};
+
+type Unranked = Omit<StandingsRow, "rank"> & { seed: number | null };
+
+function parseEntry(raw: unknown, league: RegistryLeague): Unranked | null {
+  const entry = rec(raw);
+  const team = rec(entry?.["team"]);
+  if (!entry || !team) return null;
+  const name = text(team["displayName"]) || text(team["name"]) || text(team["location"]);
+  if (name === "") return null;
+  const stats = statsOf(entry);
+  const record = shown(stats.get("overall"));
+  // College football's feed gives wins and no losses; the record has both.
+  // Only a plain "W-L" or "W-L-T" is read this way (soccer's is W-D-L and
+  // hockey's carries points, and both have their own stats).
+  const fromRecord =
+    league.sportId === "soccer" || league.sportId === "hockey"
+      ? null
+      : /^(\d+)-(\d+)(?:-(\d+))?$/.exec(record ?? "");
+  const wins = whole(stats.get("wins")) ?? num(fromRecord?.[1]);
+  const losses = whole(stats.get("losses")) ?? num(fromRecord?.[2]);
+  const ties = whole(stats.get("ties")) ?? num(fromRecord?.[3]);
+  const otLosses = whole(stats.get("otLosses"));
+  const counted = [wins, losses, ties, otLosses].filter((n): n is number => n !== null);
+  // The feed's "points" means league points only where a table is ranked
+  // by them; elsewhere it is an unrelated figure.
+  const byPoints = league.sportId === "soccer" || league.sportId === "hockey";
+  return {
+    team: name,
+    abbreviation: (text(team["abbreviation"], 8) || name.slice(0, 4)).toUpperCase(),
+    record,
+    played:
+      whole(stats.get("gamesPlayed")) ??
+      (counted.length > 0 ? counted.reduce((a, b) => a + b, 0) : null),
+    wins,
+    losses,
+    ties,
+    otLosses,
+    points: byPoints ? whole(stats.get("points")) : null,
+    pct: shown(stats.get("winPercent")),
+    gamesBehind: shown(stats.get("gamesBehind")),
+    diff: shown(stats.get("pointDifferential")),
+    streak: shown(stats.get("streak")),
+    seed: whole(stats.get("rank")) ?? whole(stats.get("playoffSeed")),
+  };
+}
+
+const share = (r: Unranked): number =>
+  r.wins === null || r.played === null || r.played === 0 ? -1 : r.wins / r.played;
+const signed = (s: string | null): number => num(s?.replace("+", "") ?? null) ?? 0;
+
+/**
+ * A group's rows in order. The feed's own place decides when every team
+ * has a different one; college feeds give every team the same seed, so
+ * there the table is ordered by points, else by share of games won.
+ */
+function ranked(rows: Unranked[]): StandingsRow[] {
+  const seeds = rows.map((r) => r.seed);
+  const distinct =
+    seeds.every((s): s is number => s !== null) && new Set(seeds).size === rows.length;
+  const sorted = [...rows].sort((a, b) =>
+    distinct
+      ? (a.seed ?? 0) - (b.seed ?? 0)
+      : (b.points ?? -1) - (a.points ?? -1) ||
+        share(b) - share(a) ||
+        (b.wins ?? 0) - (a.wins ?? 0) ||
+        signed(b.diff) - signed(a.diff) ||
+        a.team.localeCompare(b.team),
+  );
+  return sorted.map(({ seed: _seed, ...row }, i) => ({ rank: i + 1, ...row }));
+}
+
+/** The feed's standings payload as a league's tables; null when it has none. */
+export function parseStandings(
+  payload: unknown,
+  league: RegistryLeague,
+  fetchedAt: number,
+): LeagueStandings | null {
+  const groups: StandingsGroup[] = [];
+  let season = "";
+  const walk = (node: Record<string, unknown>, depth: number): void => {
+    if (depth > 4 || groups.length >= MAX_GROUPS) return;
+    const standings = rec(node["standings"]);
+    const entries = standings?.["entries"];
+    if (Array.isArray(entries) && entries.length > 0) {
+      const rows = entries
+        .slice(0, MAX_ROWS)
+        .map((e) => parseEntry(e, league))
+        .filter((r): r is Unranked => r !== null);
+      if (rows.length > 0) {
+        season ||= text(standings?.["seasonDisplayName"], 96);
+        groups.push({ name: text(node["name"], 96) || league.displayName, rows: ranked(rows) });
+      }
+    }
+    const children = node["children"];
+    for (const child of Array.isArray(children) ? children : []) {
+      const c = rec(child);
+      if (c) walk(c, depth + 1);
+    }
+  };
+  const root = rec(payload);
+  if (!root) return null;
+  walk(root, 0);
+  if (groups.length === 0) return null;
+  season ||= text(rec(root["season"])?.["displayName"], 96);
+  return { leagueId: league.leagueId, season, groups, fetchedAt };
+}
+
+/** The feed's standings path for a league. */
+export function standingsPath(league: RegistryLeague): string {
+  return `/apis/v2/sports/${league.providerKey}/standings`;
+}
+
+/** What the standings pass needs from a feed and a store; tests pass fakes. */
+export interface StandingsFeed {
+  read(league: RegistryLeague): Promise<LeagueStandings | null>;
+}
+export interface StandingsStore {
+  save(standings: LeagueStandings): Promise<void>;
+}
+
+const ESPN_HOSTS = ["https://site.api.espn.com", "https://site.web.api.espn.com"] as const;
+/** Asked once a run; this only collapses a retry. */
+const STANDINGS_TTL_MS = 60_000;
+
+export class EspnStandingsFeed implements StandingsFeed {
+  private readonly http: ResilientJson;
+
+  constructor(fetchImpl: typeof fetch = fetch) {
+    this.http = new ResilientJson(ESPN_HOSTS, fetchImpl);
+  }
+
+  async read(league: RegistryLeague): Promise<LeagueStandings | null> {
+    const path = standingsPath(league);
+    const res = await this.http.get<unknown>(path, path, STANDINGS_TTL_MS);
+    // An old copy served on failure is not written over a stored table.
+    if (res.delayed) throw new Error("standings feed is delayed");
+    return parseStandings(res.value, league, res.fetchedAt);
+  }
+}
+
+export interface StandingsRun {
+  mode: "standings";
+  /** League id to the number of teams stored. */
+  stored: Record<string, number>;
+  /** Leagues whose feed had no table (stored table left as it was). */
+  empty: string[];
+  errors: Record<string, string>;
+}
+
+/**
+ * Read and store every schedule league's standings, one feed call each.
+ * A league that fails or has no table leaves its stored table untouched
+ * and never stops the others.
+ */
+export async function runStandingsSync(
+  feed: StandingsFeed,
+  store: StandingsStore,
+  only?: string,
+): Promise<StandingsRun> {
+  const run: StandingsRun = { mode: "standings", stored: {}, empty: [], errors: {} };
+  for (const league of SCHEDULE_LEAGUES) {
+    if (league.fetch === "none" || (only !== undefined && league.leagueId !== only)) continue;
+    try {
+      const standings = await feed.read(league);
+      if (!standings) {
+        run.empty.push(league.leagueId);
+        continue;
+      }
+      await store.save(standings);
+      run.stored[league.leagueId] = standings.groups.reduce((n, g) => n + g.rows.length, 0);
+    } catch (err) {
+      run.errors[league.leagueId] = err instanceof Error ? err.message : String(err);
+    }
+  }
+  return run;
+}

@@ -4,7 +4,11 @@ import { logger } from "./logger.ts";
 import { checkNarrative } from "./agent/narrative-check.ts";
 import { getAnthropic, type AgentChatEvent } from "./agent-chat.ts";
 import { readSchedule } from "./sports/schedule-read.ts";
-import { CHAT_SCHEDULE_LEAGUES, readLeagueScheduleForChat } from "./schedule/chat-schedule.ts";
+import {
+  CHAT_SCHEDULE_LEAGUES,
+  readLeagueScheduleForChat,
+  readLeagueStandingsForChat,
+} from "./schedule/chat-schedule.ts";
 import { db } from "../db/client.ts";
 import { readCanonicalPublicSlate } from "./sports/store.ts";
 import { withLiveOdds } from "./sports/live-odds.ts";
@@ -41,7 +45,7 @@ Behaviour:
 - For a game in progress or how part of a game went ("analyze the first quarter", "what happened on that drive", "how is the game going", first downs, time of possession): the slate only carries the score, so call get_play_by_play (pass period for one quarter) and get_live_game_state before answering, and build the answer from the quarters, drives, plays and teamTotals they return. teamTotals covers the whole game so far, not one quarter: say so when asked about a single quarter. Never say play-by-play, first downs or time of possession are unavailable without having called these.
 - For schedule questions (when teams play, a team's remaining games, a week's games, past results): call get_nfl_schedule. It holds the whole NFL season. Never say the schedule is unavailable: answer from get_nfl_schedule and get_sports_slate.
 - A game that has finished ("last night", "yesterday", "on Sunday", a recap or postmortem): first call get_nfl_schedule with the team and from/to covering the days meant, counted from the current Eastern date, to find the final; the slate lists today's and coming games, so a team's next game is never the answer to a question about a past one. Then build the account from get_play_by_play, passing that game's providerEventId exactly as the schedule gives it (never a made-up id), and its teamTotals. Quote a game's day and time only from kickoffEastern, never from startsAt. Tell the scoring in the order the plays give it, with the score after each as the play records it. Place every score and turnover in its quarter from keyPlays (its period and clock), never from the teamTotals or the order of the story. Say how many turnovers or scores a quarter had only as keyPlayCounts gives it, and "one more" or "two more" only when that many keyPlays entries follow.
-- Other leagues (NBA, WNBA, MLB, NHL, college football, college basketball and the soccer competitions): Mantua stores their schedules and results but has no market and no model for them. For when a team plays, a day's games, a result, a team's recent results or whether a league is in season, call get_league_schedule and answer from it, quoting days and times only from startEastern. Count wins and losses only from the games it returns and say which dates they cover; never call that a season record. When seasonStatus is not ACTIVE, say so and give nextSeasonStartEastern as the opening, calling it expected unless nextSeasonDateConfirmed is true. When that is null, say the opening date is not known yet. Never give a probability, odds, a pick, a lean or an edge for a game in these leagues, and never use an NFL tool on one; if asked who will win, say Mantua has no market or model for that league yet and give the facts you have. Player news, injuries and standings for these leagues are not stored: say so.
+- Other leagues (NBA, WNBA, MLB, NHL, college football, college basketball and the soccer competitions): Mantua stores their schedules and results but has no market and no model for them. For when a team plays, a day's games, a result, a team's recent results or whether a league is in season, call get_league_schedule and answer from it, quoting days and times only from startEastern. Count wins and losses only from the games it returns and say which dates they cover; never call that a season record. When seasonStatus is not ACTIVE, say so and give nextSeasonStartEastern as the opening, calling it expected unless nextSeasonDateConfirmed is true. When that is null, say the opening date is not known yet. Never give a probability, odds, a pick, a lean or an edge for a game in these leagues, and never use an NFL tool on one; if asked who will win, say Mantua has no market or model for that league yet and give the facts you have. For a league's table, a team's place or its record, call get_league_standings: quote its figures as given, say which season the table is for and when it was last updated (updatedEastern, at most once a day), and for a league with many tables (college) pass group or team. A place in the table is a fact, never a forecast: do not turn it into a chance of winning a game, a title or a playoff place. Player news and injuries for these leagues are not stored: say so.
 - When Mantua's own tools cannot answer (live social data, breaking news, leagues Mantua does not store, general web search), say so plainly and say what you can answer instead. There are no paid or outside services here: never offer one.
 - Show findings, not your working. Write nothing before or between tool calls: no notes about which tool you will call, how you matched a team or game, internal keys or ids, or retries. Tool activity is shown to the user separately. Write only the answer, once you have what you need.
 - Be concise and direct — a few sentences. No preamble like "Sure, I can help". If a question is outside NFL markets, the stored schedules of the other leagues and Mantua, say briefly what you can analyze instead — there is no token, swap, liquidity or crypto-market research here.
@@ -117,6 +121,27 @@ const BASE_TOOLS: Anthropic.Tool[] = [
       required: ["league"],
     },
   },
+  {
+    name: "get_league_standings",
+    description:
+      "Stored standings for one league other than the NFL, from Mantua's own database (refreshed once a day): each table's teams in order with record, games played, wins, losses, draws or overtime losses, points where the league ranks by them, win percentage, games behind, point or goal difference and streak. Facts only: nothing here is a probability or a pick. Free and read-only. A league with many tables (college conferences) returns only groupNames until you pass group (a conference name) or team. At most 40 teams per call.",
+    input_schema: {
+      type: "object",
+      properties: {
+        league: {
+          type: "string",
+          enum: [...CHAT_SCHEDULE_LEAGUES],
+          description: "The league id, as for get_league_schedule.",
+        },
+        group: {
+          type: "string",
+          description: "A table's name or part of it, e.g. Eastern, Big Ten, American League.",
+        },
+        team: { type: "string", description: "A team: only the table it is in is returned." },
+      },
+      required: ["league"],
+    },
+  },
 ];
 
 /** The analyst's tools: its own, plus the free sports reads shared with the agent. */
@@ -142,6 +167,8 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
       return await readSchedule(db, input);
     case "get_league_schedule":
       return await readLeagueScheduleForChat(db, input);
+    case "get_league_standings":
+      return await readLeagueStandingsForChat(db, input);
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
