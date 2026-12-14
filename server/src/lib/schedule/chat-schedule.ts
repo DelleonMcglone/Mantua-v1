@@ -59,6 +59,9 @@ export interface ChatScheduleGame {
   /** The national networks showing a game that is not over, in the United
    *  States ("ESPN, ABC"). A listing, never a link. */
   shownOn?: string;
+  /** True when the game is at a neutral site, so "home" is only the side
+   *  the feed lists as home. */
+  neutralSite?: boolean;
 }
 
 export interface ChatSchedule {
@@ -230,6 +233,7 @@ export function chatGames(
       homeScore: scored(r.status) ? r.homeScore : null,
       awayScore: scored(r.status) ? r.awayScore : null,
       ...(r.eventNote ? { event: sanitizeProviderString(r.eventNote).slice(0, 96) } : {}),
+      ...(r.neutralSite === true ? { neutralSite: true } : {}),
       ...(r.broadcast && r.status !== "final"
         ? { shownOn: sanitizeProviderString(r.broadcast).slice(0, 64) }
         : {}),
