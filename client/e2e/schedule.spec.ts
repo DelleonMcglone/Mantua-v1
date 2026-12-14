@@ -203,3 +203,19 @@ test("a side with stored season results shows its count and the date it counts f
   await expect(facts).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
   await page.screenshot({ path: "test-results/schedule-record.png" });
 });
+
+test("a game with no time announced says so instead of a clock time", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "NHL", exact: true })
+    .click();
+  const games = page.getByTestId("schedule-game");
+  await expect(games.first()).toBeVisible();
+  const tbd = games.filter({ has: page.getByTestId("time-tbd") });
+  await expect(tbd).toHaveCount(1);
+  await expect(tbd).toContainText("Time to be announced");
+  await expect(tbd).toContainText("Dallas Stars");
+  await expect(tbd).not.toContainText(/\d{1,2}:\d{2}/);
+});

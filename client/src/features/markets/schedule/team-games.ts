@@ -7,6 +7,7 @@
  * Pure: no React, no fetch.
  */
 import type { TeamResult } from "./game-facts.ts";
+import { FEED_ZONE } from "./periods.ts";
 
 export interface UpcomingGame {
   providerEventId: string;
@@ -15,6 +16,9 @@ export interface UpcomingGame {
   opponent: string;
   home: boolean;
   status: "scheduled" | "in_progress" | "postponed";
+  /** True when only the day is known: `date` is then midnight US Eastern
+   *  of that day. */
+  timeTbd?: boolean;
 }
 
 /** A result with the game it is from. The id is absent from an answer
@@ -39,14 +43,25 @@ export function teamGamesPath(leagueId: string, team: string, abbreviation: stri
 /**
  * "vs New York Knicks, Dec 16, 7:30 PM" for a game with a set start,
  * "vs New York Knicks, being played now" for one in play, and
- * "vs New York Knicks, postponed" for one without a new date. The time
- * is the reader's own.
+ * "vs New York Knicks, postponed" for one without a new date, and
+ * "vs New York Knicks, Feb 20, time to be announced" for one with a day
+ * and no time yet. A time shown is the reader's own.
  */
 export function upcomingLine(game: UpcomingGame, locale?: string): string {
   const side = `${game.home ? "vs" : "at"} ${game.opponent}`;
   if (game.status === "in_progress") return `${side}, being played now`;
   if (game.status === "postponed") return `${side}, postponed`;
   const when = new Date(game.date);
+  if (game.timeTbd) {
+    // The day on the feed's clock: at midnight Eastern the reader's own
+    // clock can still be on the day before.
+    const feedDay = when.toLocaleDateString(locale, {
+      month: "short",
+      day: "numeric",
+      timeZone: FEED_ZONE,
+    });
+    return `${side}, ${feedDay}, time to be announced`;
+  }
   const day = when.toLocaleDateString(locale, { month: "short", day: "numeric" });
   const time = when.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
   return `${side}, ${day}, ${time}`;

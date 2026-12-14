@@ -12,6 +12,7 @@ import {
 import {
   buildPeriods,
   defaultPeriod,
+  FEED_ZONE,
   pastPeriods,
   periodAt,
   periodDates,
@@ -132,6 +133,9 @@ function Games({
       weekday: "short",
       month: "long",
       day: "numeric",
+      // A game with no time set is stamped at midnight on the feed's
+      // clock: read its day there, or it lands on the day before.
+      ...(event.timeTbd ? { timeZone: FEED_ZONE } : {}),
     });
     groups.set(day, [...(groups.get(day) ?? []), event]);
   }

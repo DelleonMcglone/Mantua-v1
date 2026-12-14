@@ -470,6 +470,13 @@
       "when": 1797465600000,
       "tag": "0066_notification_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1797552000000,
+      "tag": "0067_events_time_tbd",
+      "breakpoints": true
     }
   ]
 }

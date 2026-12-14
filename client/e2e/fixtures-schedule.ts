@@ -266,6 +266,8 @@ export function scheduleSlate(leagueId: string) {
           providerEventId: `${leagueId}-2`,
           startsAt: Math.floor((d.today + 9 * HOUR) / 1000),
           status: "scheduled",
+          // Hockey's second game has a day and no time announced yet.
+          ...(leagueId === "nhl" ? { timeTbd: true } : {}),
           home: team(leagueId, t[2], 2),
           away: team(leagueId, t[3], 3),
         },
