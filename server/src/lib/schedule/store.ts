@@ -261,6 +261,7 @@ export async function upsertScheduleGames(
             timeTbd: e.timeTbd === true,
             eventNote: e.note ?? null,
             broadcast: e.broadcast ?? null,
+            liveDetail: e.liveDetail ?? null,
             homeRank: e.homeRank ?? null,
             awayRank: e.awayRank ?? null,
             lastPolledAt: new Date(),
@@ -282,6 +283,8 @@ export async function upsertScheduleGames(
             eventNote: sql`coalesce(excluded.event_note, ${events.eventNote})`,
             // Kept once known: the feed drops the networks after the game.
             broadcast: sql`coalesce(excluded.broadcast, ${events.broadcast})`,
+            // Not kept: it is only true while the feed says so.
+            liveDetail: sql`excluded.live_detail`,
             homeRank: sql`excluded.home_rank`,
             awayRank: sql`excluded.away_rank`,
             homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
@@ -301,13 +304,14 @@ export async function upsertScheduleGames(
                  excluded.time_tbd, excluded.home_rank, excluded.away_rank,
                  coalesce(excluded.event_note, ${events.eventNote}),
                  coalesce(excluded.broadcast, ${events.broadcast}),
+                 excluded.live_detail,
                  coalesce(${events.homeTeamId}, excluded.home_team_id),
                  coalesce(${events.awayTeamId}, excluded.away_team_id))
               is distinct from
                 (${events.status}, ${events.startsAt}, ${events.homeScore}, ${events.awayScore},
                  ${events.seasonType}, ${events.venueName}, ${events.neutralSite},
                  ${events.timeTbd}, ${events.homeRank}, ${events.awayRank},
-                 ${events.eventNote}, ${events.broadcast},
+                 ${events.eventNote}, ${events.broadcast}, ${events.liveDetail},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
         .returning({ inserted: sql<boolean>`(xmax = 0)` });
@@ -604,6 +608,8 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   neutralSite?: boolean | null;
   /** The name of the place the game is played, when the feed gives one. */
   venueName?: string | null;
+  /** Where a game being played stands, in the feed's short words. */
+  liveDetail?: string | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -648,6 +654,7 @@ export async function readScheduleSlate(
       awayRank: events.awayRank,
       neutralSite: events.neutralSite,
       venueName: events.venueName,
+      liveDetail: events.liveDetail,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))

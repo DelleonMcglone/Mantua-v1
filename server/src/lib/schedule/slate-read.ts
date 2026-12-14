@@ -104,6 +104,10 @@ export function schedulePublicSlate(
         ...(row.broadcast && row.status !== "final"
           ? { broadcast: sanitizeProviderString(row.broadcast).slice(0, 64) }
           : {}),
+        // Where a game being played stands ("End of 2nd"), as last read.
+        ...(row.liveDetail && row.status === "in_progress"
+          ? { liveDetail: sanitizeProviderString(row.liveDetail).slice(0, 32) }
+          : {}),
         // Neither side's own ground: "home" is only how the feed lists them.
         ...(row.neutralSite === true ? { neutralSite: true } : {}),
         home: {

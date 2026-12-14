@@ -498,6 +498,13 @@
       "when": 1797811200000,
       "tag": "0070_events_broadcast",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797897600000,
+      "tag": "0071_events_live_detail",
+      "breakpoints": true
     }
   ]
 }

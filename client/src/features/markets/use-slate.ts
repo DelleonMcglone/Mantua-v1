@@ -40,6 +40,9 @@ export interface SlateEvent {
   broadcast?: string;
   /** True when the game is played at a neutral site. */
   neutralSite?: boolean;
+  /** Schedule leagues only: where a game being played stands, in the
+   *  feed's short words ("End of 2nd", "Top 7th"), as last read. */
+  liveDetail?: string;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;

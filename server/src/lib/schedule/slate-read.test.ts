@@ -174,3 +174,16 @@ void test("a game at a neutral site says so, finished or not; one at a side's ow
   assert.equal("neutralSite" in read({ neutralSite: null }), false);
   assert.equal("neutralSite" in read({}), false);
 });
+
+void test("a game being played says where it stands; a game that is not does not", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("nhl", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      liveDetail?: string;
+    };
+  assert.equal(read({ status: "in_progress", liveDetail: "End of 2nd" }).liveDetail, "End of 2nd");
+  // A stale value on a row that is no longer in play is not shown.
+  assert.equal("liveDetail" in read({ status: "final", liveDetail: "End of 3rd" }), false);
+  assert.equal("liveDetail" in read({ status: "scheduled", liveDetail: "x" }), false);
+  assert.equal("liveDetail" in read({ status: "in_progress", liveDetail: null }), false);
+  assert.equal("liveDetail" in read({ status: "in_progress" }), false);
+});

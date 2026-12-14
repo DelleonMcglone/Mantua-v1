@@ -371,3 +371,31 @@ void test("a game's networks are its national ones, in order, at most three", ()
     assert.equal("broadcast" in shown(none), false);
   }
 });
+
+void test("a game being played says where it stands, and no other game does", () => {
+  const stands = (type: Record<string, unknown>) => {
+    const g = game();
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    return parseScheduleEvents(
+      { events: [{ ...g, competitions: [{ ...c, status: { type } }] }] },
+      league("nhl"),
+    )[0];
+  };
+  const live = { name: "STATUS_IN_PROGRESS", state: "in", completed: false };
+  assert.equal(stands({ ...live, shortDetail: "  End of  2nd " }).liveDetail, "End of 2nd");
+  assert.equal(stands({ ...live, shortDetail: "x".repeat(60) }).liveDetail?.length, 32);
+  for (const none of [
+    live,
+    { ...live, shortDetail: " " },
+    { ...live, shortDetail: 7 },
+    {
+      name: "STATUS_SCHEDULED",
+      state: "pre",
+      completed: false,
+      shortDetail: "12/14 - 7:00 PM EST",
+    },
+    { name: "STATUS_FINAL", state: "post", completed: true, shortDetail: "Final/OT" },
+  ]) {
+    assert.equal("liveDetail" in stands(none), false);
+  }
+});

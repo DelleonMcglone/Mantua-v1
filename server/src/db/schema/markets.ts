@@ -259,6 +259,10 @@ export const events = pgTable(
      *  the schedule feed lists them ("ABC, ESPN"; migration 0070). Null
      *  when the feed names none. */
     broadcast: varchar("broadcast", { length: 64 }),
+    /** Where a game being played stands, in the schedule feed's own short
+     *  words ("End of 2nd", "Top 7th"; migration 0071). Null whenever the
+     *  game is not in play: each sync writes what the feed says now. */
+    liveDetail: varchar("live_detail", { length: 32 }),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */

@@ -349,3 +349,11 @@ test("a game at a neutral site says so, and the others do not", async ({ page })
   await expect(page.getByTestId("game-neutral")).toHaveCount(1);
   await expect(games.first().getByTestId("game-neutral")).toHaveText("Neutral site");
 });
+
+test("a game being played says where it stands, and the others do not", async ({ page }) => {
+  await openLeague(page, "NHL");
+  const games = page.getByTestId("schedule-game");
+  await expect(games.first()).toContainText("Live");
+  await expect(games.first().getByTestId("game-live-detail")).toHaveText("End of 2nd");
+  await expect(page.getByTestId("game-live-detail")).toHaveCount(1);
+});
