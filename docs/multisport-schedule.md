@@ -330,3 +330,11 @@ The feed lists some games before their time is set (spring training, late rounds
 ## Finding a team in the standings (P19)
 
 A league with at least twenty teams in its stored tables has a "Find a team" box above them (`findTeams` in `standings.ts`). It looks in every table, so a college team is found without knowing its conference. Each team found stays under its own table's name with its own place, and still opens its games. Matching is the same as the search on a day's games: every word typed must start a word of the team's name or be the start of its abbreviation. At most 25 teams are listed, and the page says when the list was cut. Client only: no new read.
+
+## Europa League (P21)
+
+The Europa League (`uel`, feed `soccer/uefa.europa`) is a sixteenth registry league, set up exactly like the Champions League: a soccer competition stepped by round, teams keyed by the feed's team id, schedule only. It is listed under Soccer after the Champions League.
+
+- Nothing else was needed: the daily and live passes, standings (one table of 36), a team's games, the facts card and the home chat's reads all work from the registry entry. Its `leagues` row is created on the first sync with `coverage = "schedule"`, so no market cron lists it.
+- No market, price or forecast. It is not in any market list.
+- The daily pass stores games from the current month on. Earlier rounds of a season already under way come from one hand-run history load (`mode=history`, `from` and `to` as `YYYYMM`).

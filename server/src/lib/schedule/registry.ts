@@ -69,7 +69,8 @@ export type ScheduleLeagueId =
   | "seriea"
   | "ligue1"
   | "ligamx"
-  | "ucl";
+  | "ucl"
+  | "uel";
 
 export interface RegistryLeague {
   leagueId: ScheduleLeagueId;
@@ -312,6 +313,18 @@ export const LEAGUE_REGISTRY: readonly RegistryLeague[] = [
     navigationType: "round",
     dataProvider: "espn",
     providerKey: "soccer/uefa.champions",
+    fetch: "month",
+    teamKeyBy: "providerId",
+    breakDays: 12,
+    marketsEnabled: false,
+  },
+  {
+    ...SOCCER,
+    leagueId: "uel",
+    displayName: "Europa League",
+    navigationType: "round",
+    dataProvider: "espn",
+    providerKey: "soccer/uefa.europa",
     fetch: "month",
     teamKeyBy: "providerId",
     breakDays: 12,
