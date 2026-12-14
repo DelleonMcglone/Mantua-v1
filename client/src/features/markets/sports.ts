@@ -4,6 +4,7 @@ import {
   BaseballIcon,
   FootballIcon,
   HockeyIcon,
+  SoccerIcon,
 } from "@/components/shell/sport-icons.tsx";
 
 /**
@@ -16,14 +17,7 @@ import {
  * market. Promoting one is flipping its `coverage` to `launch`, plus the
  * server's covered-league lists.
  */
-export type SportId =
-  | "nfl"
-  | "nba"
-  | "wnba"
-  | "mlb"
-  | "nhl"
-  | "ncaaf"
-  | "ncaab";
+export type SportId = "nfl" | "nba" | "wnba" | "mlb" | "nhl" | "soccer" | "ncaaf" | "ncaab";
 
 export interface Sport {
   id: SportId;
@@ -47,7 +41,8 @@ export interface Sport {
 }
 
 const LEAGUE_LOGOS = "https://a.espncdn.com/i/teamlogos/leagues/500";
-/** Marks the owner supplied (client/public/assets/leagues). */
+/** Marks kept in the app (client/public/assets/leagues): the owner's
+ *  college balls and the soccer ball drawn for Soccer. */
 const OWN_LOGOS = "/assets/leagues";
 
 export const SPORTS: Sport[] = [
@@ -91,6 +86,16 @@ export const SPORTS: Sport[] = [
     icon: HockeyIcon,
     coverage: "soon",
   },
+  // Soccer is one entry for the whole sport: its page lists the leagues
+  // (`SOCCER_LEAGUES`) and each league opens from there.
+  {
+    id: "soccer",
+    label: "Soccer",
+    blurb: "Coming soon.",
+    logo: `${OWN_LOGOS}/soccer.svg`,
+    icon: SoccerIcon,
+    coverage: "soon",
+  },
   // College: the owner supplied a football and a basketball as the marks.
   {
     id: "ncaaf",
@@ -107,6 +112,80 @@ export const SPORTS: Sport[] = [
     logo: `${OWN_LOGOS}/ncaab.png`,
     icon: BasketballIcon,
     coverage: "soon",
+  },
+];
+
+/** A soccer competition listed on the Soccer page. None is covered yet. */
+export interface SoccerLeague {
+  id: string;
+  label: string;
+  /** Where it is played, shown under the name. */
+  region: string;
+  logo: string;
+  /** The variant for the dark theme: several of these marks are dark. */
+  logoDark: string;
+}
+
+const SOCCER_LOGOS = "https://a.espncdn.com/i/leaguelogos/soccer";
+const soccerLogo = (id: number, dark = false): string =>
+  `${SOCCER_LOGOS}/${dark ? "500-dark" : "500"}/${String(id)}.png`;
+
+export const SOCCER_LEAGUES: SoccerLeague[] = [
+  {
+    id: "mls",
+    label: "MLS",
+    region: "United States and Canada",
+    logo: soccerLogo(19),
+    logoDark: soccerLogo(19, true),
+  },
+  {
+    id: "epl",
+    label: "Premier League",
+    region: "England",
+    logo: soccerLogo(23),
+    logoDark: soccerLogo(23, true),
+  },
+  {
+    id: "laliga",
+    label: "La Liga",
+    region: "Spain",
+    logo: soccerLogo(15),
+    logoDark: soccerLogo(15, true),
+  },
+  {
+    id: "bundesliga",
+    label: "Bundesliga",
+    region: "Germany",
+    logo: soccerLogo(10),
+    logoDark: soccerLogo(10, true),
+  },
+  {
+    id: "seriea",
+    label: "Serie A",
+    region: "Italy",
+    logo: soccerLogo(12),
+    logoDark: soccerLogo(12, true),
+  },
+  {
+    id: "ligue1",
+    label: "Ligue 1",
+    region: "France",
+    logo: soccerLogo(9),
+    logoDark: soccerLogo(9, true),
+  },
+  {
+    id: "ligamx",
+    label: "Liga MX",
+    region: "Mexico",
+    logo: soccerLogo(22),
+    logoDark: soccerLogo(22, true),
+  },
+  {
+    id: "ucl",
+    label: "Champions League",
+    region: "Europe",
+    logo: soccerLogo(2),
+    logoDark: soccerLogo(2, true),
   },
 ];
 

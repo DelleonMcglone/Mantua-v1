@@ -39,3 +39,37 @@ test("week arrows step through the weeks and the order toggle reverses the games
 
   await page.screenshot({ path: "test-results/league-controls.png" });
 });
+
+test("Soccer sits after NHL with a soccer ball, lists its leagues, and each opens from there", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await launchApp(page);
+  const bar = page.getByRole("navigation", { name: "Leagues" });
+  const labels = await bar.getByRole("button").allInnerTexts();
+  expect(labels.map((l) => l.trim())).toEqual([
+    "NFL",
+    "NBA",
+    "WNBA",
+    "MLB",
+    "NHL",
+    "Soccer",
+    "NCAAF",
+    "NCAAB",
+  ]);
+  const soccer = bar.getByRole("button", { name: "Soccer", exact: true });
+  await expect(soccer.locator("img")).toHaveAttribute("src", "/assets/leagues/soccer.svg");
+  await expect
+    .poll(() => soccer.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await soccer.click();
+  await expect(page.getByRole("heading", { name: "Soccer", exact: true })).toBeVisible();
+  const leagues = page.getByRole("list", { name: "Soccer leagues" });
+  await expect(leagues.getByRole("button")).toHaveCount(8);
+  await leagues.getByRole("button", { name: /Premier League/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Premier League markets coming soon" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Soccer leagues" }).click();
+  await expect(leagues.getByRole("button", { name: /MLS/ })).toBeVisible();
+});

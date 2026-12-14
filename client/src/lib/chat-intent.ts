@@ -42,7 +42,7 @@ export type Intent =
  * components. A type-only mirror keeps the boundary clean; TypeScript
  * checks the two unions against each other at the App.tsx seam.
  */
-export type SportLeague = "nfl" | "nba" | "wnba" | "mlb" | "nhl" | "ncaaf" | "ncaab";
+export type SportLeague = "nfl" | "nba" | "wnba" | "mlb" | "nhl" | "soccer" | "ncaaf" | "ncaab";
 
 /** The leagues the chat recognises — the covered set (NFL only). */
 const LEAGUE_WORDS: readonly SportLeague[] = ["nfl"];
