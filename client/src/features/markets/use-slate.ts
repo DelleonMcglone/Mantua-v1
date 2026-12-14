@@ -23,6 +23,14 @@ export interface SlateEvent {
   homeWinProbabilityBps?: number;
   /** True when the probability is the live on-chain pool price. */
   liveOdds?: boolean;
+  /** Schedule leagues only: the game's start moved, or it was postponed
+   *  and is back on. Seconds; `previousStartsAt` is absent when the start
+   *  did not move. */
+  scheduleChange?: {
+    kind: "rescheduled" | "resumed";
+    previousStartsAt?: number;
+    detectedAt: number;
+  };
 }
 
 export interface Slate {

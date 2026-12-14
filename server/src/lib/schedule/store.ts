@@ -528,6 +528,51 @@ export async function readScheduleSlate(
   };
 }
 
+/** How far back a logged change is still worth telling a reader about. */
+export const CHANGE_NOTE_WINDOW_MS = 30 * 86_400_000;
+
+/** One logged change, as the slate read needs it. */
+export interface RecentChange {
+  providerEventId: string;
+  kind: string;
+  oldStartsAt: Date;
+  newStartsAt: Date;
+  detectedAt: Date;
+}
+
+/**
+ * A league's logged schedule changes since `sinceMs`, oldest first. The
+ * log is a record, not a dependency (see `logScheduleChanges`): if the
+ * read fails the slate is served without its notes.
+ */
+export async function readRecentChanges(
+  db: DB,
+  league: RegistryLeague,
+  sinceMs: number,
+): Promise<RecentChange[]> {
+  try {
+    return await db
+      .select({
+        providerEventId: scheduleChanges.providerEventId,
+        kind: scheduleChanges.kind,
+        oldStartsAt: scheduleChanges.oldStartsAt,
+        newStartsAt: scheduleChanges.newStartsAt,
+        detectedAt: scheduleChanges.detectedAt,
+      })
+      .from(scheduleChanges)
+      .where(
+        and(
+          eq(scheduleChanges.leagueSlug, league.leagueId),
+          sql`${scheduleChanges.detectedAt} >= ${new Date(sinceMs)}`,
+        ),
+      )
+      .orderBy(asc(scheduleChanges.detectedAt), asc(scheduleChanges.id));
+  } catch (err) {
+    logger.warn({ err, league: league.leagueId }, "schedule: change log read failed");
+    return [];
+  }
+}
+
 /** The production store the sync writes through. */
 export function makeScheduleStore(db: DB): ScheduleStore {
   return {

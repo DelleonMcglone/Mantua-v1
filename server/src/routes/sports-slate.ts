@@ -8,7 +8,11 @@ import {
   registryLeague,
   type RegistryLeague,
 } from "../lib/schedule/registry.ts";
-import { readScheduleSlate } from "../lib/schedule/store.ts";
+import {
+  CHANGE_NOTE_WINDOW_MS,
+  readRecentChanges,
+  readScheduleSlate,
+} from "../lib/schedule/store.ts";
 import { readCanonicalPublicSlate } from "../lib/sports/store.ts";
 import { withLiveOdds } from "../lib/sports/live-odds.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
@@ -97,8 +101,11 @@ async function scheduleSlate(
       async () => {
         const now = Date.now();
         const window = range ?? { fromMs: now - 86_400_000, toMs: now + 7 * 86_400_000 };
-        const read = await readScheduleSlate(db, league, window.fromMs, window.toMs);
-        return schedulePublicSlate(league.leagueId, read, now);
+        const [read, changes] = await Promise.all([
+          readScheduleSlate(db, league, window.fromMs, window.toMs),
+          readRecentChanges(db, league, now - CHANGE_NOTE_WINDOW_MS),
+        ]);
+        return schedulePublicSlate(league.leagueId, read, now, changes);
       },
     );
   } catch (err) {

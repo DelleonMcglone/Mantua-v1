@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { schedulePublicSlate } from "./slate-read.ts";
-import type { ScheduleSlateRow } from "./store.ts";
+import { scheduleChangeNote, schedulePublicSlate } from "./slate-read.ts";
+import type { RecentChange, ScheduleSlateRow } from "./store.ts";
 
 const NOW = Date.parse("2026-12-14T02:00:00Z");
 
@@ -50,4 +50,68 @@ void test("a daily sync is fresh on a quiet day and stale during a game", () => 
   const live = row({ status: "in_progress", startsAt: new Date(NOW - 3_600_000) });
   assert.equal(schedulePublicSlate("epl", { events: [live], dataAsOf: dayOld }, NOW).delayed, true);
   assert.equal(schedulePublicSlate("epl", { events: [], dataAsOf: null }, NOW).delayed, true);
+});
+
+const SAT = Date.parse("2026-12-19T15:00:00Z");
+const SUN = Date.parse("2026-12-20T16:30:00Z");
+
+function change(over: Partial<RecentChange> = {}): RecentChange {
+  return {
+    providerEventId: "401878746",
+    kind: "rescheduled",
+    oldStartsAt: new Date(SAT),
+    newStartsAt: new Date(SUN),
+    detectedAt: new Date(NOW - 3_600_000),
+    ...over,
+  };
+}
+
+void test("a moved game says when it was first due", () => {
+  assert.deepEqual(scheduleChangeNote("scheduled", SUN, [change()]), {
+    kind: "rescheduled",
+    previousStartsAt: SAT / 1000,
+    detectedAt: (NOW - 3_600_000) / 1000,
+  });
+  // Two moves read as one: the start before the first of them.
+  const mon = SUN + 86_400_000;
+  const twice = [change(), change({ oldStartsAt: new Date(SUN), newStartsAt: new Date(mon) })];
+  assert.equal(scheduleChangeNote("scheduled", mon, twice)?.previousStartsAt, SAT / 1000);
+});
+
+void test("a game moved and moved back, or no longer to be played, has no note", () => {
+  const back = [change(), change({ oldStartsAt: new Date(SUN), newStartsAt: new Date(SAT) })];
+  assert.equal(scheduleChangeNote("scheduled", SAT, back), null);
+  assert.equal(scheduleChangeNote("scheduled", SAT, []), null);
+  for (const status of ["in_progress", "final", "postponed", "cancelled"]) {
+    assert.equal(scheduleChangeNote(status, SUN, [change()]), null, status);
+  }
+});
+
+void test("a postponed game that is back on says so, with its old start if it moved", () => {
+  const off = change({ kind: "postponed", newStartsAt: new Date(SAT) });
+  const on = change({ kind: "resumed", newStartsAt: new Date(SAT) });
+  assert.deepEqual(scheduleChangeNote("scheduled", SAT, [off, on]), {
+    kind: "resumed",
+    detectedAt: (NOW - 3_600_000) / 1000,
+  });
+  assert.equal(scheduleChangeNote("scheduled", SUN, [off, on])?.kind, "rescheduled");
+});
+
+void test("the slate carries the note on the game it belongs to, and only there", () => {
+  const moved = row({ startsAt: new Date(SUN) });
+  const other = row({ providerEventId: "2" });
+  const slate = schedulePublicSlate("epl", { events: [moved, other], dataAsOf: NOW }, NOW, [
+    change(),
+  ]);
+  const [a, b] = JSON.parse(JSON.stringify(slate.events)) as (
+    | Record<string, unknown>
+    | undefined
+  )[];
+  assert.deepEqual(a?.["scheduleChange"], {
+    kind: "rescheduled",
+    previousStartsAt: SAT / 1000,
+    detectedAt: (NOW - 3_600_000) / 1000,
+  });
+  assert.equal(b !== undefined && "scheduleChange" in b, false);
+  assert.equal(JSON.stringify(slate).includes("robab"), false);
 });

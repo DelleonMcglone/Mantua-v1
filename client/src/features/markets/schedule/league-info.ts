@@ -123,3 +123,25 @@ export function gameStateLabel(status: string): string | null {
       return null;
   }
 }
+
+/**
+ * What a card says about a game whose schedule changed: "Time changed.
+ * Was Sat, Dec 19, 10:00 AM." or "Back on." for a postponed game that is
+ * to be played at its first time after all.
+ */
+export function scheduleChangeLine(
+  change: { kind: "rescheduled" | "resumed"; previousStartsAt?: number },
+  locale?: string,
+  timeZone?: string,
+): string {
+  if (change.previousStartsAt === undefined) return "Back on.";
+  const was = new Date(change.previousStartsAt * 1000).toLocaleString(locale, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  });
+  return `Time changed. Was ${was}.`;
+}
