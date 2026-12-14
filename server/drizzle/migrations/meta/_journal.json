@@ -456,6 +456,13 @@
       "when": 1797292800000,
       "tag": "0064_schedule_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1797379200000,
+      "tag": "0065_league_standings",
+      "breakpoints": true
     }
   ]
 }

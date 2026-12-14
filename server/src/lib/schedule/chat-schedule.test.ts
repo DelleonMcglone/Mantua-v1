@@ -8,8 +8,10 @@ import {
   CHAT_SCHEDULE_NOTE,
   chatGames,
   chatTeamMatches,
+  CHAT_STANDINGS_MAX_ROWS,
   chatWindow,
   readLeagueScheduleForChat,
+  readLeagueStandingsForChat,
 } from "./chat-schedule.ts";
 import type { ScheduleSlateRow } from "./store.ts";
 
@@ -124,4 +126,97 @@ void test("nothing the tool returns is a probability, and the note says why", ()
   );
   assert.equal(/prob|odds|bps|line/i.test(JSON.stringify(out)), false);
   assert.match(CHAT_SCHEDULE_NOTE, /no market and no model/);
+});
+
+const standingsRow = (rank: number, team: string, abbreviation: string) => ({
+  rank,
+  team,
+  abbreviation,
+  record: "1-0",
+  played: 1,
+  wins: 1,
+  losses: 0,
+  ties: null,
+  otLosses: null,
+  points: null,
+  pct: "1.000",
+  gamesBehind: "-",
+  diff: "+1",
+  streak: "W1",
+});
+const stored = (groups: number, rowsEach: number) => () =>
+  Promise.resolve({
+    leagueId: "x",
+    season: "2026-27",
+    fetchedAt: Date.parse("2026-12-13T10:15:00Z"),
+    groups: Array.from({ length: groups }, (_, g) => ({
+      name: g === 0 ? "Big Ten Conference" : `Conference ${String(g)}`,
+      rows: Array.from({ length: rowsEach }, (_, r) =>
+        standingsRow(
+          r + 1,
+          g === 0 && r === 0 ? "Purdue Boilermakers" : `Team ${String(g)}-${String(r)}`,
+          `T${String(g)}${String(r)}`,
+        ),
+      ),
+    })),
+  });
+const noDb = {} as Parameters<typeof readLeagueStandingsForChat>[0];
+
+void test("standings: a league with a few tables returns them all, with the season and the facts-only note", async () => {
+  const out = await readLeagueStandingsForChat(noDb, { league: "nba" }, stored(2, 15));
+  assert.ok(!("error" in out));
+  assert.equal(out.season, "2026-27");
+  assert.equal(out.updatedEastern, "Sun 2026-12-13 05:15 EST");
+  assert.equal(out.groups.length, 2);
+  assert.equal(out.truncated, false);
+  assert.equal(out.note, CHAT_SCHEDULE_NOTE);
+});
+
+void test("standings: a league with many tables gives the names until a group or a team narrows it", async () => {
+  const all = await readLeagueStandingsForChat(noDb, { league: "ncaam" }, stored(32, 11));
+  assert.ok(!("error" in all));
+  assert.equal(all.groups.length, 0);
+  assert.equal(all.groupNames.length, 32);
+  const byGroup = await readLeagueStandingsForChat(
+    noDb,
+    { league: "ncaam", group: "big ten" },
+    stored(32, 11),
+  );
+  assert.ok(!("error" in byGroup));
+  assert.deepEqual(
+    byGroup.groups.map((g) => g.name),
+    ["Big Ten Conference"],
+  );
+  const byTeam = await readLeagueStandingsForChat(
+    noDb,
+    { league: "ncaam", team: "Purdue" },
+    stored(32, 11),
+  );
+  assert.ok(!("error" in byTeam));
+  assert.deepEqual(
+    byTeam.groups.map((g) => g.name),
+    ["Big Ten Conference"],
+  );
+  assert.equal(byTeam.groups[0]?.rows.length, 11);
+});
+
+void test("standings: a long answer is cut at the cap and says so; the NFL and an empty store are turned back", async () => {
+  const long = await readLeagueStandingsForChat(noDb, { league: "ucl" }, stored(1, 36));
+  assert.ok(!("error" in long));
+  assert.equal(long.groups[0]?.rows.length, 36);
+  const cut = await readLeagueStandingsForChat(noDb, { league: "nba" }, stored(3, 20));
+  assert.ok(!("error" in cut));
+  assert.equal(
+    cut.groups.reduce((n, g) => n + g.rows.length, 0),
+    CHAT_STANDINGS_MAX_ROWS,
+  );
+  assert.equal(cut.truncated, true);
+  const nfl = await readLeagueStandingsForChat(noDb, { league: "nfl" }, stored(1, 1));
+  assert.ok("error" in nfl);
+  assert.match(nfl.error, /get_standings/);
+  const none = await readLeagueStandingsForChat(noDb, { league: "nba" }, () =>
+    Promise.resolve(null),
+  );
+  assert.ok("error" in none);
+  assert.match(none.error, /No standings are stored for NBA yet/);
 });

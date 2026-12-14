@@ -1,0 +1,144 @@
+import { useState } from "react";
+import {
+  columnsFor,
+  filledColumns,
+  GROUPS_SHOWN_AT_ONCE,
+  updatedLine,
+  type Column,
+  type StandingsGroup,
+} from "./standings.ts";
+import { useStandings } from "./use-standings.ts";
+
+function Table({ group, columns }: { group: StandingsGroup; columns: readonly Column[] }) {
+  return (
+    <section data-testid="standings-group" className="mb-6">
+      <h2 className="mb-2 text-[16px] font-semibold">{group.name}</h2>
+      <div className="overflow-hidden rounded-md border border-border-soft">
+        <table className="w-full table-fixed border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-border-soft text-[11px] text-text-mute">
+              <th scope="col" className="w-9 px-2 py-2 text-right font-medium">
+                <span className="sr-only">Place</span>
+              </th>
+              <th scope="col" className="px-2 py-2 text-left font-medium">
+                Team
+              </th>
+              {columns.map((c) => (
+                <th
+                  key={c.key}
+                  scope="col"
+                  title={c.title}
+                  className={`w-11 px-1 py-2 text-right font-medium ${c.wide ? "hidden sm:table-cell" : ""}`}
+                >
+                  <abbr title={c.title} className="no-underline">
+                    {c.label}
+                  </abbr>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {group.rows.map((row) => (
+              <tr
+                key={`${String(row.rank)}-${row.abbreviation}`}
+                data-testid="standings-row"
+                className="border-b border-border-soft last:border-b-0"
+              >
+                <td className="px-2 py-2 text-right font-mono text-[12px] text-text-mute">
+                  {row.rank}
+                </td>
+                <th scope="row" className="truncate px-2 py-2 text-left font-medium">
+                  {row.team}
+                </th>
+                {columns.map((c) => (
+                  <td
+                    key={c.key}
+                    className={`px-1 py-2 text-right font-mono text-[12px] ${
+                      c.strong ? "font-semibold text-text" : "text-text-dim"
+                    } ${c.wide ? "hidden sm:table-cell" : ""}`}
+                  >
+                    {c.cell(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * A schedule league's standings: every table when there are a few, one at
+ * a time from a list when there are many (college conferences). Stored
+ * figures only, with the season they are for and the day they were read.
+ */
+export function StandingsPanel({
+  leagueId,
+  sportId,
+  label,
+}: {
+  leagueId: string;
+  sportId: string;
+  label: string;
+}) {
+  const { standings, loading, error } = useStandings(leagueId);
+  const [picked, setPicked] = useState<string | null>(null);
+  if (loading) {
+    return (
+      <p role="status" className="mt-6 text-[13px] text-text-dim">
+        Loading standings…
+      </p>
+    );
+  }
+  if (!standings || standings.groups.length === 0) {
+    return (
+      <div
+        data-testid="standings-empty"
+        className="mt-6 rounded-md border border-border-soft px-5 py-10 text-center"
+      >
+        <p className="text-[14px] font-medium">
+          {error ? "We could not load the standings" : `No ${label} standings yet`}
+        </p>
+        <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
+          {error ? "Please check back shortly." : "They appear here once the table is published."}
+        </p>
+      </div>
+    );
+  }
+  const many = standings.groups.length > GROUPS_SHOWN_AT_ONCE;
+  const active = standings.groups.find((g) => g.name === picked) ?? standings.groups[0];
+  const shown = many ? (active ? [active] : []) : standings.groups;
+  const columns = filledColumns(columnsFor(sportId), standings.groups);
+  return (
+    <div data-testid="standings" className="mt-5">
+      <p className="mb-3 text-[12px] text-text-mute">
+        <span data-testid="standings-season">{standings.season}</span>
+        {updatedLine(standings.updatedAt) && ` · ${updatedLine(standings.updatedAt)}`}
+      </p>
+      {many && (
+        <label className="mb-4 block">
+          <span className="sr-only">Conference</span>
+          <select
+            data-testid="standings-group-select"
+            value={active?.name ?? ""}
+            onChange={(e) => {
+              setPicked(e.target.value);
+            }}
+            className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text focus:border-accent focus:outline-none"
+          >
+            {standings.groups.map((g) => (
+              <option key={g.name} value={g.name}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {shown.map((g) => (
+        <Table key={g.name} group={g} columns={columns} />
+      ))}
+    </div>
+  );
+}

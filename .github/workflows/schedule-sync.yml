@@ -20,12 +20,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily: every league's schedule and season. live: only leagues with a game on."
+        description: "daily: every league's schedule, season and standings. live: only leagues with a game on. standings: the standings tables only."
         type: choice
-        options: [daily, live, history]
+        options: [daily, live, history, standings]
         default: daily
       league:
-        description: "League id (nba, epl, ncaam, ...). Optional for daily and live; required for history"
+        description: "League id (nba, epl, ncaam, ...). Optional for daily, live and standings; required for history"
         required: false
         default: ""
       from:
