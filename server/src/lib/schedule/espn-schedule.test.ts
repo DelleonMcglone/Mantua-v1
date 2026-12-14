@@ -335,3 +335,39 @@ void test("a game's event name is its first event note, trimmed and capped", () 
     assert.equal("note" in parse(noted(none)), false);
   }
 });
+
+void test("a game's networks are its national ones, in order, at most three", () => {
+  const shown = (broadcasts: unknown) => {
+    const g = game();
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    return parseScheduleEvents(
+      { events: [{ ...g, competitions: [{ ...c, broadcasts }] }] },
+      league("nhl"),
+    )[0];
+  };
+  assert.equal(
+    shown([
+      { market: "home", names: ["MSGSN"] },
+      { market: "national", names: ["ABC", " ESPN "] },
+      { market: "away", names: ["NESN"] },
+    ]).broadcast,
+    "ABC, ESPN",
+  );
+  assert.equal(
+    shown([
+      { market: "national", names: ["A", "B"] },
+      { market: "national", names: ["B", "C", "D"] },
+    ]).broadcast,
+    "A, B, C",
+  );
+  for (const none of [
+    undefined,
+    [],
+    [{ market: "home", names: ["MSGSN"] }],
+    [{ market: "national", names: [] }],
+    [{ market: "national" }],
+    "x",
+  ]) {
+    assert.equal("broadcast" in shown(none), false);
+  }
+});

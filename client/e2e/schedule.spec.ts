@@ -299,3 +299,13 @@ test("a game that belongs to an event shows its name, and an ordinary game shows
   await expect(games.first().getByTestId("game-note")).toHaveText("Rose Bowl Game");
   await page.screenshot({ path: "test-results/schedule-ncaaf-note.png" });
 });
+
+test("a game shown on national television names the networks, and others name none", async ({
+  page,
+}) => {
+  await openLeague(page, "NCAAF");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(3);
+  await expect(page.getByTestId("game-broadcast")).toHaveCount(1);
+  await expect(games.first().getByTestId("game-broadcast")).toHaveText("Shown on ABC, ESPN");
+});
