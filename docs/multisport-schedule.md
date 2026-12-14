@@ -163,6 +163,7 @@ A game that is not over names the national networks showing it in the United Sta
 - **Served** as `broadcast` on a game in `GET /api/sports/slate`, only until the game is final.
 - These are United States listings. For soccer the feed names the American rights holder where there is one and often nothing.
 - A listing, not a link: nothing here sells or streams a game.
+- **In a team's next games (P47).** `GET /api/sports/team-games` gives a coming game's listing as `shownOn` (not for a postponed game), and the line under a standings row ends with it: "vs New York Knicks, Dec 16, 7:30 PM, on ESPN".
 - **In the home chat (P46).** A game returned by `get_league_schedule` carries the same text as `shownOn`, under the same rule (not once the game is final). The prompt has the chat call it the United States listing and say there is none when it is missing, never guess a channel.
 
 ## Finding a team
@@ -414,3 +415,24 @@ On a long college day (12 games or more) with games from more than one conferenc
 - It works together with the team search and "Ranked teams", and the count line ("1 of 14 games") shows while any of them is on.
 - A league with fewer than four tables (the professional leagues) has no such list.
 - Client only: no server change and no migration.
+
+## Checking what the pages serve (P44)
+
+A read-only audit of the schedule leagues, for after a deploy or when something looks off:
+
+```
+npm run schedule:audit -w @mantua/server
+```
+
+or the `schedule-audit` workflow, which is started by hand. It reads the public answers the pages themselves use (`/api/sports/leagues`, `/slate` for the last four days and the next three, `/standings`), so it needs no secret and no database, and it writes nothing. `SCHEDULE_AUDIT_BASE` points it at another site; the default is production.
+
+It prints one line a league and exits 1 when it finds any of these (`server/src/lib/schedule/audit.ts`):
+
+- a league in season with no next game, or one whose next game is more than six hours in the past;
+- a league not updated for more than 30 hours;
+- a game that started more than eight hours ago and is still scheduled or in progress;
+- a final without a score;
+- a game listed twice (the same feed id, or the same two teams at the same start);
+- standings stored with no table, or with an empty table.
+
+A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.

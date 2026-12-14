@@ -1,0 +1,118 @@
+/**
+ * A read-only check of what the schedule pages serve (P44).
+ *
+ * Works on the public answers of `/api/sports/leagues`, `/slate` and
+ * `/standings`, so it needs no secret and no database, and it can be run
+ * against production from anywhere. It only reports: nothing here writes.
+ */
+
+/** A league as `/api/sports/leagues` gives it; only what the audit reads. */
+export interface AuditLeague {
+  leagueId: string;
+  seasonStatus: string;
+  nextGameAt: string | null;
+  lastUpdated: string | null;
+}
+
+/** A game as `/api/sports/slate` gives it; only what the audit reads. */
+export interface AuditGame {
+  providerEventId: string;
+  /** Epoch seconds. */
+  startsAt: number;
+  status: string;
+  home: { name: string };
+  away: { name: string };
+  homeScore?: number | null;
+  awayScore?: number | null;
+}
+
+/** Standings as `/api/sports/standings` gives them, or null when none. */
+export type AuditStandings = { groups: { name: string; rows: readonly unknown[] }[] } | null;
+
+const HOUR_MS = 60 * 60 * 1000;
+/** A league in season whose next game is this far in the past is not being read. */
+export const AUDIT_NEXT_GAME_GRACE_MS = 6 * HOUR_MS;
+/** The daily pass runs once a day; this allows one late run. */
+export const AUDIT_UPDATE_MAX_AGE_MS = 30 * HOUR_MS;
+/** A game that started this long ago is over, whatever the sport. */
+export const AUDIT_GAME_MAX_MS = 8 * HOUR_MS;
+
+/** How many games of one kind a finding names before it only counts. */
+const NAMED = 3;
+
+function listed(kind: string, games: readonly AuditGame[]): string[] {
+  if (games.length === 0) return [];
+  const names = games
+    .slice(0, NAMED)
+    .map((g) => `${g.away.name} at ${g.home.name}`)
+    .join("; ");
+  return [`${String(games.length)} ${kind}: ${names}${games.length > NAMED ? "; ..." : ""}`];
+}
+
+/**
+ * What looks wrong with one league, as plain sentences; empty when
+ * nothing does. `games` is the league's slate for a window around now.
+ */
+export function auditLeague(
+  league: AuditLeague,
+  games: readonly AuditGame[],
+  standings: AuditStandings,
+  nowMs: number,
+): string[] {
+  const out: string[] = [];
+  if (league.seasonStatus === "ACTIVE") {
+    const next = league.nextGameAt === null ? Number.NaN : Date.parse(league.nextGameAt);
+    if (Number.isNaN(next)) out.push("in season but no next game is known");
+    else if (next < nowMs - AUDIT_NEXT_GAME_GRACE_MS) {
+      out.push(`in season but its next game (${league.nextGameAt ?? ""}) is in the past`);
+    }
+  }
+  const updated = league.lastUpdated === null ? Number.NaN : Date.parse(league.lastUpdated);
+  if (Number.isNaN(updated)) out.push("never updated");
+  else if (updated < nowMs - AUDIT_UPDATE_MAX_AGE_MS) {
+    out.push(`last updated ${league.lastUpdated ?? ""}, more than a day ago`);
+  }
+
+  const old = (g: AuditGame): boolean => g.startsAt * 1000 < nowMs - AUDIT_GAME_MAX_MS;
+  out.push(
+    ...listed(
+      "past games still scheduled",
+      games.filter((g) => g.status === "scheduled" && old(g)),
+    ),
+    ...listed(
+      "games still in progress long after their start",
+      games.filter((g) => g.status === "in_progress" && old(g)),
+    ),
+    ...listed(
+      "finals without a score",
+      games.filter(
+        (g) =>
+          g.status === "final" &&
+          (typeof g.homeScore !== "number" || typeof g.awayScore !== "number"),
+      ),
+    ),
+  );
+  const seen = new Set<string>();
+  const twice: AuditGame[] = [];
+  for (const g of games) {
+    for (const key of [
+      `id:${g.providerEventId}`,
+      `at:${g.home.name}|${g.away.name}|${String(g.startsAt)}`,
+    ]) {
+      if (seen.has(key)) {
+        twice.push(g);
+        break;
+      }
+    }
+    seen.add(`id:${g.providerEventId}`);
+    seen.add(`at:${g.home.name}|${g.away.name}|${String(g.startsAt)}`);
+  }
+  out.push(...listed("games listed twice", twice));
+
+  if (standings) {
+    const empty = standings.groups.filter((g) => g.rows.length === 0).map((g) => g.name);
+    if (standings.groups.length === 0) out.push("standings stored with no table");
+    if (empty.length > 0) out.push(`empty standings tables: ${empty.slice(0, NAMED).join("; ")}`);
+  }
+  return out;
+}
