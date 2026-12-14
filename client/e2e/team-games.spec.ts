@@ -26,10 +26,10 @@ test("a team's name in the standings opens its results and next games", async ({
   await expect(games).toHaveCount(1);
   await expect(games.getByTestId("team-results").getByRole("listitem")).toHaveText([
     /^W 110-99 vs NY, \w+ \d+$/,
-    /^L 96-101 at MIA, \w+ \d+$/,
+    /^L 96-101 at MIA, \w+ \d+, neutral site at Mercedes-Benz Arena Berlin$/,
   ]);
   await expect(games.getByTestId("team-upcoming").getByRole("listitem")).toHaveText([
-    /^at Chicago Bulls, \w+ \d+, \d{1,2}:\d{2}/,
+    /^at No\. 12 Chicago Bulls, \w+ \d+, \d{1,2}:\d{2}.*, neutral site at Mercedes-Benz Arena Berlin, on ESPN, ABC, NBA TV$/,
     "vs Miami Heat, postponed",
   ]);
   await expect(games).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
@@ -61,7 +61,7 @@ test("a team's next game opens its card on the schedule, with its details", asyn
   // three days out, is past the stored dates and stays plain text.
   // The result from four days back is before them and stays plain text too.
   const links = page.getByTestId("team-game-open");
-  await expect(links).toHaveText([/^W 110-99 vs NY, /, /^at Chicago Bulls, /]);
+  await expect(links).toHaveText([/^W 110-99 vs NY, /, /^at No\. 12 Chicago Bulls, /]);
   await links.last().click();
 
   // The schedule is back, on that game's day, with that game picked out.

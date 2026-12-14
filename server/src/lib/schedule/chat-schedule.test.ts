@@ -464,3 +464,40 @@ void test("a neutral-site game names where it is played, and no other game does"
   assert.equal(games[0]?.venue, "PSD Bank Dome");
   for (const g of games.slice(1)) assert.equal("venue" in g, false);
 });
+
+void test("a game whose start moved says what it was, and one back on says so", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const change = (providerEventId: string, kind: string, old: string) => ({
+    providerEventId,
+    kind,
+    oldStartsAt: new Date(old),
+    newStartsAt: new Date("2026-12-15T00:30:00Z"),
+    detectedAt: new Date("2026-12-10T12:00:00Z"),
+  });
+  const games = chatGames(
+    [
+      row({ providerEventId: "moved" }),
+      row({ providerEventId: "back" }),
+      row({ providerEventId: "played", status: "final" }),
+      row({ providerEventId: "same" }),
+    ],
+    window,
+    "",
+    "",
+    false,
+    undefined,
+    [
+      change("moved", "rescheduled", "2026-12-13T00:30:00Z"),
+      change("back", "resumed", "2026-12-15T00:30:00Z"),
+      change("played", "rescheduled", "2026-12-13T00:30:00Z"),
+    ],
+  ).games;
+  assert.equal(games[0]?.previousStartEastern, "Sat 2026-12-12 19:30 EST");
+  assert.equal("backOn" in (games[0] ?? {}), false);
+  assert.equal(games[1]?.backOn, true);
+  assert.equal("previousStartEastern" in (games[1] ?? {}), false);
+  for (const g of games.slice(2)) {
+    assert.equal("previousStartEastern" in g, false);
+    assert.equal("backOn" in g, false);
+  }
+});

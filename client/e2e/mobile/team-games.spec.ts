@@ -25,6 +25,18 @@ test("a team's games open from the standings on a phone without a sideways scrol
   const nameWidth = (await team.boundingBox())?.width ?? 0;
   await team.click();
   await expect(page.getByTestId("team-upcoming")).toBeVisible();
+  // The longest lines (a ranked opponent, a neutral site with its place and
+  // a three-network listing) wrap inside the screen.
+  const width = page.viewportSize()?.width ?? 0;
+  for (const line of [
+    page.getByTestId("team-upcoming").getByRole("listitem").first(),
+    page.getByTestId("team-results").getByRole("listitem").last(),
+  ]) {
+    await expect(line).toContainText("neutral site at Mercedes-Benz Arena Berlin");
+    const box = await line.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+  }
   // Opening a row does not squeeze the team column.
   expect((await team.boundingBox())?.width).toBe(nameWidth);
   expect(

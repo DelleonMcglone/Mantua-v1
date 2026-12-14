@@ -71,3 +71,36 @@ void test("each kind of fault is named", () => {
     "never updated",
   ]);
 });
+
+void test("the marks on a game follow the page's rules", () => {
+  const over = { status: "final", startsAt: (NOW - 20 * HOUR) / 1000, homeScore: 1, awayScore: 0 };
+  // Fine: a listing and a change note on a coming game, rankings in range.
+  assert.deepEqual(
+    auditLeague(
+      league(),
+      [
+        game({ broadcast: "ESPN", scheduleChange: { kind: "rescheduled" } }),
+        game({ home: { name: "Home", rank: 1 }, away: { name: "Ranked", rank: 25 } }),
+        game(over),
+      ],
+      table,
+      NOW,
+    ),
+    [],
+  );
+  const found = auditLeague(
+    league(),
+    [
+      game({ ...over, broadcast: "ESPN" }),
+      game({ home: { name: "Home", rank: 0 } }),
+      game({ away: { name: "Half", rank: 2.5 } }),
+      game({ ...over, scheduleChange: { kind: "rescheduled" } }),
+    ],
+    table,
+    NOW,
+  );
+  assert.equal(found.length, 3);
+  assert.match(found[0] ?? "", /^1 finished games still showing a TV listing: /);
+  assert.match(found[1] ?? "", /^2 games with a ranking outside 1 to 25: /);
+  assert.match(found[2] ?? "", /^1 games marked as moved that are not still to be played: /);
+});

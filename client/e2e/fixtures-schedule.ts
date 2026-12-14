@@ -587,6 +587,9 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
             teamScore: 96,
             opponentScore: 101,
             outcome: "L",
+            // The longest a result line gets.
+            neutralSite: true,
+            venue: "Mercedes-Benz Arena Berlin",
           },
         ]
       : [],
@@ -599,6 +602,11 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
             opponent: "Chicago Bulls",
             home: false,
             status: "scheduled",
+            // The longest a coming game's line gets.
+            opponentRank: 12,
+            neutralSite: true,
+            venue: "Mercedes-Benz Arena Berlin",
+            shownOn: "ESPN, ABC, NBA TV",
           },
           {
             providerEventId: "t2",

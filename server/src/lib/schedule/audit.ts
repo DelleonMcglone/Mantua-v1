@@ -20,10 +20,22 @@ export interface AuditGame {
   /** Epoch seconds. */
   startsAt: number;
   status: string;
-  home: { name: string };
-  away: { name: string };
+  home: { name: string; rank?: unknown };
+  away: { name: string; rank?: unknown };
   homeScore?: number | null;
   awayScore?: number | null;
+  /** The TV listing; the page drops it once a game is over. */
+  broadcast?: unknown;
+  /** The "time changed" note; only a game still to be played has one. */
+  scheduleChange?: unknown;
+}
+
+/** A ranking the page would draw: absent, or a whole number from 1 to 25. */
+function rankOk(rank: unknown): boolean {
+  return (
+    rank === undefined ||
+    (typeof rank === "number" && Number.isInteger(rank) && rank >= 1 && rank <= 25)
+  );
 }
 
 /** Standings as `/api/sports/standings` gives them, or null when none. */
@@ -90,6 +102,21 @@ export function auditLeague(
           g.status === "final" &&
           (typeof g.homeScore !== "number" || typeof g.awayScore !== "number"),
       ),
+    ),
+  );
+  // The rules the page's own marks follow (P23, P30 and the change note).
+  out.push(
+    ...listed(
+      "finished games still showing a TV listing",
+      games.filter((g) => g.status === "final" && g.broadcast !== undefined),
+    ),
+    ...listed(
+      "games with a ranking outside 1 to 25",
+      games.filter((g) => !rankOk(g.home.rank) || !rankOk(g.away.rank)),
+    ),
+    ...listed(
+      "games marked as moved that are not still to be played",
+      games.filter((g) => g.status !== "scheduled" && g.scheduleChange !== undefined),
     ),
   );
   const seen = new Set<string>();

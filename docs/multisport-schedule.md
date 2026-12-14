@@ -170,6 +170,8 @@ A game that is not over names the national networks showing it in the United Sta
 - **Neutral site in the home chat (P56).** A game returned by `get_league_schedule` carries `neutralSite: true` too, and the prompt has the chat say the game is at a neutral site and not call the listed home side the host.
 - **Where a neutral-site game is played (P57).** A coming neutral-site game in `GET /api/sports/team-games` carries `venue` when the feed names the place, and its line reads "neutral site at PSD Bank Dome". The home chat's schedule read carries the same `venue`. Only for neutral-site games: elsewhere the facts card names the place.
 - **Where a neutral-site result was played (P58).** A result line does the same: "W 5-2 vs CHI, Dec 18, neutral site at PSD Bank Dome", in a team's latest results and on a facts card.
+- **A changed start in the home chat (P59).** The games page marks a game whose start moved ("Time changed. Was Sat ...") or that is back on after a postponement. `get_league_schedule` now reads the same change log over the same 30 days and gives such a game `previousStartEastern` or `backOn: true`, by the page's own rule (`scheduleChangeNote`), so the chat and the page agree.
+- **Longest lines on a phone (P60, tests only).** The team games fixture now carries the longest line of each kind (a ranked opponent, a neutral site with its place, a three-network listing; a neutral-site result with its place), and the phone suite checks both stay inside the screen at 360 and 430 px.
 - **In the home chat (P46).** A game returned by `get_league_schedule` carries the same text as `shownOn`, under the same rule (not once the game is final). The prompt has the chat call it the United States listing and say there is none when it is missing, never guess a channel.
 
 ## Finding a team
@@ -443,3 +445,5 @@ It prints one line a league and exits 1 when it finds any of these (`server/src/
 - standings stored with no table, or with an empty table.
 
 A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.
+
+Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played.
