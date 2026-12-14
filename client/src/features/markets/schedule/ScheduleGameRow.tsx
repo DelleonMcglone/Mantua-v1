@@ -78,6 +78,11 @@ export function ScheduleGameRow({
             {event.broadcast}
           </span>
         )}
+        {event.neutralSite && (
+          <span data-testid="game-neutral" className="shrink-0">
+            Neutral site
+          </span>
+        )}
         {event.scheduleChange && (
           <span data-testid="schedule-change" className="font-medium text-amber">
             {scheduleChangeLine(event.scheduleChange)}

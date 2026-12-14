@@ -162,3 +162,15 @@ void test("a game still to be played or under way says where it is shown; a fini
   assert.equal("broadcast" in read({ broadcast: "ABC", status: "final" }), false);
   assert.equal("broadcast" in read({ broadcast: null }), false);
 });
+
+void test("a game at a neutral site says so, finished or not; one at a side's own ground does not", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("ncaaf", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      neutralSite?: boolean;
+    };
+  assert.equal(read({ neutralSite: true }).neutralSite, true);
+  assert.equal(read({ neutralSite: true, status: "final" }).neutralSite, true);
+  assert.equal("neutralSite" in read({ neutralSite: false }), false);
+  assert.equal("neutralSite" in read({ neutralSite: null }), false);
+  assert.equal("neutralSite" in read({}), false);
+});

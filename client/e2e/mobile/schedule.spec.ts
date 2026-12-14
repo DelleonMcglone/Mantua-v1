@@ -99,6 +99,17 @@ test("the conference list on a long college day is a touch target and fits a pho
   await expect(games).toHaveCount(14);
 });
 
+test("a game row with a listing and a neutral site mark fits a phone", async ({ page }) => {
+  await openSport(page, "ncaaf");
+  const first = page.getByTestId("schedule-game").first();
+  await expect(first.getByTestId("game-broadcast")).toBeVisible();
+  const mark = first.getByTestId("game-neutral");
+  await expect(mark).toHaveText("Neutral site");
+  const box = await mark.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
 test("the soccer list, a league between seasons and the way back fit a phone", async ({ page }) => {
   await openSport(page, "soccer");
   const leagues = page.getByRole("list", { name: "Soccer leagues" });

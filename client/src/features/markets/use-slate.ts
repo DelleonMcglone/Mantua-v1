@@ -38,6 +38,8 @@ export interface SlateEvent {
   /** Schedule leagues only: the national networks showing the game in the
    *  United States ("ABC, ESPN"), for a game that is not over. */
   broadcast?: string;
+  /** True when the game is played at a neutral site. */
+  neutralSite?: boolean;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;
