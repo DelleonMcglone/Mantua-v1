@@ -278,6 +278,23 @@ export function scheduleSlate(leagueId: string) {
         },
       ]
     : [];
+  // Men's college basketball has a long day: twelve more games after the
+  // first two, enough for the page to offer its team search.
+  if (leagueId === "ncaam") {
+    for (let i = 0; i < 12; i++) {
+      events.push({
+        providerEventId: `ncaam-long-${String(i)}`,
+        startsAt: Math.floor((d.today + 10 * HOUR) / 1000) + i * 60,
+        status: "scheduled",
+        home: team(leagueId, [`State College ${String(i + 1)} Owls`, `SC${String(i + 1)}`], 20 + i),
+        away: team(
+          leagueId,
+          [`Tech Institute ${String(i + 1)} Bears`, `TI${String(i + 1)}`],
+          40 + i,
+        ),
+      });
+    }
+  }
   return {
     leagues: {
       [leagueId]: {
