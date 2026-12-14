@@ -13,24 +13,43 @@ const STEP_CLASS =
 /**
  * Steps through a schedule league's days, weeks, matchdays or rounds: one
  * back, one forward, or any of them from the list. `unit` names the step
- * for screen readers ("day", "week", "matchday", "round").
+ * for screen readers ("day", "week", "matchday", "round"). Away from the
+ * step the page opens on, a button leads back to it.
  */
 export function PeriodSelector({
   periods,
   active,
   unit,
   onSelect,
+  home,
+  homeLabel,
 }: {
   periods: readonly Period[];
   active: Period;
   unit: string;
   onSelect: (period: Period) => void;
+  /** The step the page opens on. When another one is shown, a button
+   *  labelled `homeLabel` leads back to it. */
+  home?: Period | null;
+  homeLabel?: string | undefined;
 }) {
   const index = periods.findIndex((p) => p.key === active.key);
   const previous = index > 0 ? periods[index - 1] : undefined;
   const next = index >= 0 && index < periods.length - 1 ? periods[index + 1] : undefined;
   return (
-    <div className="flex items-center gap-1.5 md:shrink-0 md:justify-end">
+    <div className="flex flex-wrap items-center gap-1.5 md:shrink-0 md:justify-end">
+      {home && homeLabel && home.key !== active.key && (
+        <button
+          type="button"
+          data-testid="period-home"
+          onClick={() => {
+            onSelect(home);
+          }}
+          className="inline-flex min-h-11 items-center rounded-full px-3 text-[13px] font-medium text-accent hover:underline cursor-pointer md:min-h-0"
+        >
+          {homeLabel}
+        </button>
+      )}
       <button
         type="button"
         aria-label={`Previous ${unit}`}

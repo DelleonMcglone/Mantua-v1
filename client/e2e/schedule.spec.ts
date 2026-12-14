@@ -236,6 +236,33 @@ test("a ranked college side shows its ranking beside its name, and no other side
   await expect(page.getByTestId("team-rank")).toHaveCount(0);
 });
 
+test("away from the step the page opens on, a button leads back to it", async ({ page }) => {
+  await openLeague(page, "NBA");
+  const current = page.getByTestId("period-current");
+  const opening = await current.textContent();
+  await expect(page.getByTestId("period-home")).toHaveCount(0);
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(current).not.toHaveText(opening ?? "");
+  const home = page.getByTestId("period-home");
+  await expect(home).toHaveText("Today");
+  await home.click();
+  await expect(current).toHaveText(opening ?? "");
+  await expect(page.getByTestId("period-home")).toHaveCount(0);
+
+  // A cup on a break opens where play resumes, so the way back says so.
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "Soccer", exact: true })
+    .click();
+  await page
+    .getByRole("list", { name: "Soccer leagues" })
+    .getByRole("button", { name: /Champions League/ })
+    .click();
+  await expect(page.getByTestId("period-current")).toHaveText("Knockout Round Playoffs");
+  await page.getByRole("button", { name: "Previous round" }).click();
+  await expect(page.getByTestId("period-home")).toHaveText("Next games");
+});
+
 test("a long college day can be cut to the games with a ranked side", async ({ page }) => {
   await openLeague(page, "NCAAB");
   const games = page.getByTestId("schedule-game");
