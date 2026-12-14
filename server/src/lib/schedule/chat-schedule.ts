@@ -74,6 +74,9 @@ export interface ChatScheduleGame {
   /** True for a game still to be played that was postponed and is back on
    *  at its original time. */
   backOn?: boolean;
+  /** For a game being played: where it stands, in the feed's short words
+   *  ("End of 2nd", "Top 7th"), as of the last live pass. */
+  liveDetail?: string;
 }
 
 export interface ChatSchedule {
@@ -266,6 +269,9 @@ export function chatGames(
       awayScore: scored(r.status) ? r.awayScore : null,
       ...(r.eventNote ? { event: sanitizeProviderString(r.eventNote).slice(0, 96) } : {}),
       ...moved(r),
+      ...(r.status === "in_progress" && r.liveDetail
+        ? { liveDetail: sanitizeProviderString(r.liveDetail).slice(0, 32) }
+        : {}),
       ...(r.neutralSite === true ? { neutralSite: true } : {}),
       ...(r.neutralSite === true && r.venueName
         ? { venue: sanitizeProviderString(r.venueName).slice(0, 64) }

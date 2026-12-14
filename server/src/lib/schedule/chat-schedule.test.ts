@@ -501,3 +501,19 @@ void test("a game whose start moved says what it was, and one back on says so", 
     assert.equal("backOn" in g, false);
   }
 });
+
+void test("a game being played says where it stands in the chat read; no other game does", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const games = chatGames(
+    [
+      row({ providerEventId: "l", status: "in_progress", liveDetail: "Top 7th" }),
+      row({ providerEventId: "f", status: "final", liveDetail: "Final" }),
+      row({ providerEventId: "n", status: "in_progress", liveDetail: null }),
+    ],
+    window,
+    "",
+    "",
+  ).games;
+  assert.equal(games[0]?.liveDetail, "Top 7th");
+  for (const g of games.slice(1)) assert.equal("liveDetail" in g, false);
+});
