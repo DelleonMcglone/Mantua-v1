@@ -100,6 +100,10 @@ export function schedulePublicSlate(
         ...(row.timeTbd === true && row.status === "scheduled" ? { timeTbd: true } : {}),
         // The bowl, playoff round or tournament the game belongs to.
         ...(row.eventNote ? { note: sanitizeProviderString(row.eventNote).slice(0, 96) } : {}),
+        // Where to watch, until the game is over.
+        ...(row.broadcast && row.status !== "final"
+          ? { broadcast: sanitizeProviderString(row.broadcast).slice(0, 64) }
+          : {}),
         home: {
           ...event.home,
           ...(home ? { abbreviation: sanitizeProviderString(home) } : {}),

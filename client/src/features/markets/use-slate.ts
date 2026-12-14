@@ -35,6 +35,9 @@ export interface SlateEvent {
   /** Schedule leagues only: the event the game belongs to, such as a
    *  bowl or a playoff round ("Rose Bowl Game"). */
   note?: string;
+  /** Schedule leagues only: the national networks showing the game in the
+   *  United States ("ABC, ESPN"), for a game that is not over. */
+  broadcast?: string;
   scheduleChange?: {
     kind: "rescheduled" | "resumed";
     previousStartsAt?: number;

@@ -50,6 +50,8 @@ export interface ScheduleEvent {
   awayRank?: number;
   /** The event the game belongs to ("Rose Bowl Game"), when it has one. */
   note?: string;
+  /** The national networks showing the game in the United States. */
+  broadcast?: string;
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -223,6 +225,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
   const awayScore = started ? asNumber(awayRaw["score"]) : undefined;
   const venue = parseVenue(competition);
   const note = parseNote(competition);
+  const broadcast = parseBroadcast(competition);
   const homeRank = parseRank(homeRaw, league);
   const awayRank = parseRank(awayRaw, league);
 
@@ -239,6 +242,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     // Only a game still to be played, and only when the feed says so.
     ...(status === "scheduled" && competition["timeValid"] === false ? { timeTbd: true } : {}),
     ...(note !== undefined ? { note } : {}),
+    ...(broadcast !== undefined ? { broadcast } : {}),
     ...(homeRank !== undefined ? { homeRank } : {}),
     ...(awayRank !== undefined ? { awayRank } : {}),
   };
@@ -261,6 +265,37 @@ function parseNote(competition: Record<string, unknown>): string | undefined {
     if (headline !== "") return headline;
   }
   return undefined;
+}
+
+/** The most networks listed for a game, and the longest list kept. */
+export const MAX_NETWORKS = 3;
+export const MAX_BROADCAST = 64;
+
+/**
+ * Where a game is shown nationally in the United States: the names in the
+ * feed's broadcasts whose market is "national", in the feed's order, at
+ * most three, joined with commas ("ABC, ESPN"). A team's own local
+ * channels are left out. Undefined when the feed names no national one.
+ */
+function parseBroadcast(competition: Record<string, unknown>): string | undefined {
+  const broadcasts = competition["broadcasts"];
+  const names: string[] = [];
+  for (const raw of Array.isArray(broadcasts) ? broadcasts : []) {
+    const entry = asRecord(raw);
+    if (entry?.["market"] !== "national" || !Array.isArray(entry["names"])) continue;
+    for (const n of entry["names"]) {
+      const name = asText(n).replace(/\s+/g, " ").trim().slice(0, 24);
+      if (name !== "" && !names.includes(name)) names.push(name);
+    }
+  }
+  if (names.length === 0) return undefined;
+  let out = "";
+  for (const name of names.slice(0, MAX_NETWORKS)) {
+    const next = out === "" ? name : `${out}, ${name}`;
+    if (next.length > MAX_BROADCAST) break;
+    out = next;
+  }
+  return out === "" ? undefined : out;
 }
 
 /** The most places a college poll has. */

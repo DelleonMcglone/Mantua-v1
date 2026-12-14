@@ -151,3 +151,14 @@ void test("a game that belongs to an event carries its name, and an ordinary gam
   assert.equal("note" in read({ eventNote: null }), false);
   assert.equal("note" in read({}), false);
 });
+
+void test("a game still to be played or under way says where it is shown; a finished one does not", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("ncaaf", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      broadcast?: string;
+    };
+  assert.equal(read({ broadcast: "ABC, ESPN" }).broadcast, "ABC, ESPN");
+  assert.equal(read({ broadcast: "ABC", status: "in_progress" }).broadcast, "ABC");
+  assert.equal("broadcast" in read({ broadcast: "ABC", status: "final" }), false);
+  assert.equal("broadcast" in read({ broadcast: null }), false);
+});

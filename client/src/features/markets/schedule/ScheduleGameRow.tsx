@@ -72,6 +72,12 @@ export function ScheduleGameRow({
         ) : (
           <span>{time}</span>
         )}
+        {event.broadcast && event.status !== "final" && (
+          <span data-testid="game-broadcast" className="min-w-0 truncate">
+            <span className="sr-only">Shown on </span>
+            {event.broadcast}
+          </span>
+        )}
         {event.scheduleChange && (
           <span data-testid="schedule-change" className="font-medium text-amber">
             {scheduleChangeLine(event.scheduleChange)}
