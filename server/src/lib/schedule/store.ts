@@ -14,9 +14,18 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
-import { events, leagueSeasons, leagues, sports, teams } from "../../db/schema/index.ts";
+import {
+  events,
+  leagueSeasons,
+  leagues,
+  scheduleChanges,
+  sports,
+  teams,
+} from "../../db/schema/index.ts";
 import type { LeagueSeasonRow } from "../../db/schema/league-seasons.ts";
+import { logger } from "../logger.ts";
 import type { CanonicalEventRow, CanonicalSlate } from "../sports/store.ts";
+import { diffSchedule, type ScheduleChange, type StoredGame } from "./changes.ts";
 import type { ScheduleEvent, ScheduleTeam } from "./espn-schedule.ts";
 import {
   LEAGUE_REGISTRY,
@@ -127,6 +136,66 @@ async function upsertScheduleTeams(
   return ids;
 }
 
+/** The batch's games as they stand, keyed by provider event id. */
+async function readStoredGames(
+  db: DB,
+  leagueId: string,
+  batch: readonly ScheduleEvent[],
+): Promise<Map<string, StoredGame>> {
+  const rows = await db
+    .select({
+      providerEventId: events.providerEventId,
+      startsAt: events.startsAt,
+      status: events.status,
+      homeTeamKey: events.homeTeamKey,
+      awayTeamKey: events.awayTeamKey,
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.leagueId, leagueId),
+        eq(events.provider, PROVIDER),
+        inArray(
+          events.providerEventId,
+          batch.map((e) => e.providerEventId),
+        ),
+      ),
+    );
+  return new Map(
+    rows.map((r) => [r.providerEventId, { ...r, startsAt: r.startsAt.getTime() }] as const),
+  );
+}
+
+/**
+ * Append the pass's schedule changes to the log. The log is a record, not
+ * a dependency: if writing it fails the games are still stored, and the
+ * failure is logged.
+ */
+async function logScheduleChanges(
+  db: DB,
+  league: RegistryLeague,
+  changes: readonly ScheduleChange[],
+): Promise<number> {
+  if (changes.length === 0) return 0;
+  try {
+    await db.insert(scheduleChanges).values(
+      changes.map((c) => ({
+        leagueSlug: league.leagueId,
+        providerEventId: c.providerEventId,
+        kind: c.kind,
+        oldStartsAt: new Date(c.oldStartsAt),
+        newStartsAt: new Date(c.newStartsAt),
+        oldStatus: c.oldStatus,
+        newStatus: c.newStatus,
+      })),
+    );
+    return changes.length;
+  } catch (err) {
+    logger.warn({ err, league: league.leagueId }, "schedule: change log write failed");
+    return 0;
+  }
+}
+
 /**
  * Upsert a schedule league's games.
  *
@@ -137,6 +206,9 @@ async function upsertScheduleTeams(
  * never blanked; and a row whose home and away sides differ from the
  * feed's is left untouched. The league check means a row of any other
  * league can never be written from here.
+ *
+ * A move, a postponement, a cancellation and a postponed game coming back
+ * are also appended to `schedule_changes` (changes.ts).
  */
 export async function upsertScheduleGames(
   db: DB,
@@ -160,6 +232,9 @@ export async function upsertScheduleGames(
   for (const group of groups) {
     for (const part of chunks(group.rows, CHUNK)) {
       const status = group.keepStatus ? sql`${events.status}` : sql`excluded.status`;
+      const changes = group.keepStatus
+        ? []
+        : diffSchedule(await readStoredGames(db, leagueId, part), part);
       const written = await db
         .insert(events)
         .values(
@@ -222,6 +297,7 @@ export async function upsertScheduleGames(
         if (row.inserted) counts.inserted += 1;
         else counts.updated += 1;
       }
+      counts.changes = (counts.changes ?? 0) + (await logScheduleChanges(db, league, changes));
     }
   }
   return counts;

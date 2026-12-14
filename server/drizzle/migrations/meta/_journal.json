@@ -449,6 +449,13 @@
       "when": 1797206400000,
       "tag": "0063_league_seasons",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1797292800000,
+      "tag": "0064_schedule_changes",
+      "breakpoints": true
     }
   ]
 }

@@ -44,3 +44,4 @@ export * from "./event-alerts.ts";
 export * from "./assistant.ts";
 export * from "./decisions.ts";
 export * from "./league-seasons.ts";
+export * from "./schedule-changes.ts";
