@@ -38,7 +38,7 @@ coverage too.
 | `ncaam`, `ncaaw`                                                   | day                | day (yesterday to seven days ahead)           |
 | `ncaaf`                                                            | week               | week (this one and the next)                  |
 | `mls`, `epl`, `laliga`, `bundesliga`, `seriea`, `ligue1`, `ligamx` | matchday (by date) | month                                         |
-| `ucl`                                                              | round              | month                                         |
+| `ucl`, `uel`                                                       | round              | month                                         |
 
 College basketball is two leagues. Each soccer competition is its own
 league with its own season.
