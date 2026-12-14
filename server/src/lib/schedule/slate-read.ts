@@ -61,6 +61,10 @@ export function scheduleChangeNote(
   };
 }
 
+/** A college side's national ranking for the game, when it has one. */
+const ranked = (rank: number | null | undefined): { rank?: number } =>
+  typeof rank === "number" && rank >= 1 && rank <= 25 ? { rank } : {};
+
 export function schedulePublicSlate(
   leagueId: string,
   read: ScheduleSlateRead,
@@ -94,8 +98,16 @@ export function schedulePublicSlate(
         ...(note ? { scheduleChange: note } : {}),
         // The start is a placeholder: the page says the time is not set.
         ...(row.timeTbd === true && row.status === "scheduled" ? { timeTbd: true } : {}),
-        home: home ? { ...event.home, abbreviation: sanitizeProviderString(home) } : event.home,
-        away: away ? { ...event.away, abbreviation: sanitizeProviderString(away) } : event.away,
+        home: {
+          ...event.home,
+          ...(home ? { abbreviation: sanitizeProviderString(home) } : {}),
+          ...ranked(row.homeRank),
+        },
+        away: {
+          ...event.away,
+          ...(away ? { abbreviation: sanitizeProviderString(away) } : {}),
+          ...ranked(row.awayRank),
+        },
       };
     }),
   };

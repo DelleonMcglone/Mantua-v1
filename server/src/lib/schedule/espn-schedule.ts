@@ -45,6 +45,9 @@ export interface ScheduleEvent {
   status: ProviderEventStatus;
   home: ScheduleTeam;
   away: ScheduleTeam;
+  /** College: the side's national ranking (1 to 25) for this game. */
+  homeRank?: number;
+  awayRank?: number;
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -217,6 +220,8 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
   const homeScore = started ? asNumber(homeRaw["score"]) : undefined;
   const awayScore = started ? asNumber(awayRaw["score"]) : undefined;
   const venue = parseVenue(competition);
+  const homeRank = parseRank(homeRaw, league);
+  const awayRank = parseRank(awayRaw, league);
 
   return {
     providerEventId,
@@ -230,7 +235,28 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(venue ? { venue } : {}),
     // Only a game still to be played, and only when the feed says so.
     ...(status === "scheduled" && competition["timeValid"] === false ? { timeTbd: true } : {}),
+    ...(homeRank !== undefined ? { homeRank } : {}),
+    ...(awayRank !== undefined ? { awayRank } : {}),
   };
+}
+
+/** The most places a college poll has. */
+export const MAX_RANK = 25;
+
+/**
+ * A college side's national ranking for this game, from the feed's
+ * `curatedRank`. The feed gives an unranked side 99 (or 0), so only a
+ * whole number from 1 to 25 counts. Other leagues have no ranking.
+ */
+function parseRank(
+  competitor: Record<string, unknown>,
+  league: RegistryLeague,
+): number | undefined {
+  if (!league.leagueId.startsWith("ncaa")) return undefined;
+  const rank = asRecord(competitor["curatedRank"])?.["current"];
+  return typeof rank === "number" && Number.isInteger(rank) && rank >= 1 && rank <= MAX_RANK
+    ? rank
+    : undefined;
 }
 
 /** Every usable game in a scoreboard payload. One malformed or placeholder

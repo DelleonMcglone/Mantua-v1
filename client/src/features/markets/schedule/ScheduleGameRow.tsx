@@ -90,7 +90,19 @@ export function ScheduleGameRow({
       {rows.map(({ team, score, key }) => (
         <div key={key} className="flex items-center gap-2.5 py-1">
           <TeamMark team={team} />
-          <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{team.name}</span>
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+            {team.rank !== undefined && (
+              <span
+                data-testid="team-rank"
+                title={`Ranked ${String(team.rank)} in the country for this game`}
+                className="mr-1.5 font-mono text-[12px] font-normal text-text-mute"
+              >
+                <span className="sr-only">Ranked </span>
+                {team.rank}
+              </span>
+            )}
+            {team.name}
+          </span>
           {showScore && typeof score === "number" && (
             <span className="w-8 text-right font-mono text-[14px]">{score}</span>
           )}

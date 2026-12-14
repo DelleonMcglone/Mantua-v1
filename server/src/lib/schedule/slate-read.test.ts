@@ -126,3 +126,18 @@ void test("a game with no time announced says so, and a started one never does",
   assert.equal("timeTbd" in read({}), false);
   assert.equal("timeTbd" in read({ timeTbd: true, status: "final" }), false);
 });
+
+void test("a ranked college side carries its ranking, and an unranked one carries none", () => {
+  const read = (over: Partial<ScheduleSlateRow>) =>
+    schedulePublicSlate("ncaam", { events: [row(over)], dataAsOf: NOW }, NOW).events[0] as {
+      home: { rank?: number; name: string };
+      away: { rank?: number };
+    };
+  const game = read({ homeRank: 4, awayRank: null });
+  assert.equal(game.home.rank, 4);
+  assert.equal("rank" in game.away, false);
+  assert.equal("rank" in read({}).home, false);
+  assert.equal("rank" in read({ homeRank: 99 }).home, false);
+  // Still a fact about the game, not a forecast.
+  assert.equal(JSON.stringify(game).includes("robab"), false);
+});

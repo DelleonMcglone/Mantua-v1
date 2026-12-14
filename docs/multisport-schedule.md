@@ -337,3 +337,13 @@ The feed lists some games before their time is set (spring training, late rounds
 ## Finding a team in the standings (P19)
 
 A league with at least twenty teams in its stored tables has a "Find a team" box above them (`findTeams` in `standings.ts`). It looks in every table, so a college team is found without knowing its conference. Each team found stays under its own table's name with its own place, and still opens its games. Matching is the same as the search on a day's games: every word typed must start a word of the team's name or be the start of its abbreviation. At most 25 teams are listed, and the page says when the list was cut. Client only: no new read.
+
+## College rankings on a game (P23)
+
+A college game's row shows each ranked side's national ranking before its name, as a small number ("4 Indiana Hoosiers"). It applies to `ncaaf`, `ncaam` and `ncaaw` only.
+
+- **Source.** The schedule feed's `curatedRank.current` on each side of a game. It is the feed's own choice of poll (the AP Top 25, and for football the playoff committee's ranking once that is published), so the page calls it a ranking and names no poll.
+- **Reading rule.** Only a whole number from 1 to 25 counts. The feed gives an unranked side 99, which is stored as no ranking.
+- **Stored** on the game: `events.home_rank` and `events.away_rank` (migration 0068, two nullable columns, no backfill). The sync writes what the feed says each time, so a game still to be played follows the weekly poll, and a finished game keeps the ranking the feed last gave for it.
+- **Served** as `rank` on a side in `GET /api/sports/slate`. Not on the facts card, the standings or the chat.
+- It is a fact about the game, not a forecast: no probability or pick is derived from it.

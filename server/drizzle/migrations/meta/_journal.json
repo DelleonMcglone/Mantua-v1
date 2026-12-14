@@ -477,6 +477,13 @@
       "when": 1797552000000,
       "tag": "0067_events_time_tbd",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1797638400000,
+      "tag": "0068_events_team_rank",
+      "breakpoints": true
     }
   ]
 }

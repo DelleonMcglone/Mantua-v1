@@ -246,6 +246,11 @@ export const events = pgTable(
      *  game's day, not a real start. Null on rows the schedule sync has not
      *  written since. */
     timeTbd: boolean("time_tbd"),
+    /** College games: each side's national ranking (1 to 25) as the
+     *  schedule feed gives it for this game (migration 0068). Null for an
+     *  unranked side and on rows the schedule sync does not write. */
+    homeRank: smallint("home_rank"),
+    awayRank: smallint("away_rank"),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */
