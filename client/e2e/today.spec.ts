@@ -20,7 +20,7 @@ test("the home page lists the other leagues playing today, and each opens its sc
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("NBA");
   await expect(rows.nth(0)).toContainText("6 games");
-  await expect(rows.nth(0)).toContainText("1 live now");
+  await expect(rows.nth(0)).toContainText(/1 live now, next at \d/);
   await expect(rows.nth(1)).toContainText("Soccer");
   await expect(rows.nth(1)).toContainText("12 games");
   await expect(rows.nth(1)).toContainText("Premier League, La Liga and 1 more");
