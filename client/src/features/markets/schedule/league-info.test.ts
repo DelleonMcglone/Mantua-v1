@@ -44,3 +44,18 @@ void test("a live game's short codes read in plain words; the rest is kept", () 
     assert.equal(liveWords(kept), kept);
   }
 });
+
+void test("endings as the feed wrote them on real games read in plain words", () => {
+  // Seen on ESPN's scoreboards: NHL and NBA overtime and shootouts (Dec
+  // 2026), a League Cup tie on penalties (Oct 28, 2026), MLB extra innings
+  // (Sep 15 and 16, 2026).
+  const seen: [string, string][] = [
+    ["Final/OT", "Final, overtime"],
+    ["Final/SO", "Final, shootout"],
+    ["FT-Pens", "Final, penalties"],
+    ["Final/10", "Final, 10 innings"],
+    ["Final/11", "Final, 11 innings"],
+    ["Final/13", "Final, 13 innings"],
+  ];
+  for (const [feed, plain] of seen) assert.equal(finalLabel(feed), plain);
+});
