@@ -498,7 +498,9 @@ export async function readDayCounts(
   toMs: number,
   now: number,
 ): Promise<DayCountRow[]> {
-  const slugs = SCHEDULE_LEAGUES.map((l) => l.leagueId);
+  // Every registry league, the NFL included: the home page's "Today's
+  // League Matches" lists all of them.
+  const slugs = LEAGUE_REGISTRY.map((l) => l.leagueId);
   const rows = await db
     .select({
       slug: leagues.slug,

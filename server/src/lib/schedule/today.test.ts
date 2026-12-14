@@ -53,12 +53,13 @@ void test("leagues come out in the registry's order, named, and empty ones are l
   ]);
   assert.deepEqual(
     out.map((l) => l.leagueId),
-    ["nba", "ncaam", "epl"],
+    ["nfl", "nba", "ncaam", "epl"],
   );
-  assert.equal(out[0]?.displayName, "NBA");
-  assert.equal(out[0]?.sportId, "basketball");
-  assert.equal(out[0]?.firstStartsAt, "2026-12-14T03:00:00.000Z");
-  assert.equal(out[1]?.nextStartsAt, null);
+  assert.equal(out[0]?.displayName, "NFL");
+  assert.equal(out[1]?.displayName, "NBA");
+  assert.equal(out[1]?.sportId, "basketball");
+  assert.equal(out[1]?.firstStartsAt, "2026-12-14T03:00:00.000Z");
+  assert.equal(out[2]?.nextStartsAt, null);
   // Counts and times only.
   assert.equal(/prob|odds|score|team/i.test(JSON.stringify(out)), false);
 });

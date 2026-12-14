@@ -8,20 +8,27 @@ import { useToday } from "./use-today.ts";
 const CATALOG = { sports: SPORTS, soccer: SOCCER_LEAGUES };
 
 /**
- * The home page's list of the other leagues playing today. Each row opens
- * that league's schedule. Renders nothing until there is something to
- * show: an empty day, a failed read or a first load leave the page as it
- * was. Counts and times only; these leagues have no market.
+ * "Today's League Matches": every league playing today, the NFL included,
+ * at the top of the home page. Each row opens that league's page (the
+ * NFL's markets, or another league's schedule). Renders nothing until
+ * there is something to show: an empty day, a failed read or a first load
+ * leave the page as it was. Counts and times only.
  */
 export function TodayOtherLeagues({ onOpenLeague }: { onOpenLeague: (sport: Sport) => void }) {
   const leagues = useToday();
   const rows = leagues ? todayRows(leagues, CATALOG) : [];
   if (rows.length === 0) return null;
   return (
-    <Card data-testid="today-other-leagues" className="p-4">
+    <Card data-testid="today-league-matches" className="p-4">
       <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
-        <h2 className="text-[14px] font-semibold">Today in other leagues</h2>
-        <p className="text-[11px] text-text-mute">Schedules only. No markets yet.</p>
+        <h2 className="text-[14px] font-semibold">Today&apos;s League Matches</h2>
+        {rows.some((r) => r.sport.coverage === "soon") && (
+          <p className="text-[11px] text-text-mute">
+            {rows.some((r) => r.sport.coverage === "launch")
+              ? "Markets on NFL games. Other leagues are schedules only."
+              : "Schedules only. No markets yet."}
+          </p>
+        )}
       </div>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {rows.map((row) => {

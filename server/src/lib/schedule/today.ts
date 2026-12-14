@@ -1,13 +1,13 @@
 /**
- * "Today in other leagues" for the home page: how many games each schedule
- * league has on the reader's day, how many are being played or finished,
+ * "Today's League Matches" for the home page: how many games each league,
+ * the NFL included, has on the reader's day, how many are being played or finished,
  * and when the next one starts. Counts and times only: no teams, no
  * scores, and nothing that reads as a price or a forecast.
  *
  * The day is the reader's, not the server's, so the page sends the start
  * of its local day and the read covers the 24 hours from it.
  */
-import { SCHEDULE_LEAGUES } from "./registry.ts";
+import { LEAGUE_REGISTRY } from "./registry.ts";
 import type { DayCountRow } from "./store.ts";
 
 const DAY_MS = 86_400_000;
@@ -50,7 +50,7 @@ export function dayEnd(from: number): number {
 export function todayLeagues(rows: readonly DayCountRow[]): TodayLeague[] {
   const byId = new Map(rows.map((r) => [r.leagueId, r]));
   const out: TodayLeague[] = [];
-  for (const league of SCHEDULE_LEAGUES) {
+  for (const league of LEAGUE_REGISTRY) {
     const row = byId.get(league.leagueId);
     if (!row || row.games <= 0) continue;
     out.push({

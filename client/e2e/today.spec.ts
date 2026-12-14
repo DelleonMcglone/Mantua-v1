@@ -2,22 +2,27 @@ import { expect, test } from "@playwright/test";
 import { launchApp, mockApi } from "./harness.ts";
 
 /**
- * The home page's "Today in other leagues" (multi-sport scheduling, P9):
- * the leagues with a schedule and no market that have a game today, as
- * counts, each opening its schedule. No price, and the NFL is not in it.
+ * The home page's "Today's League Matches": every league with a game
+ * today, the NFL included, as counts, at the top of the page. Each row
+ * opens its league. No price.
  */
-test("the home page lists the other leagues playing today, and each opens its schedule", async ({
+test("the home page lists every league playing today, the NFL first, and each opens its page", async ({
   page,
 }) => {
   await mockApi(page);
   await launchApp(page);
-  const section = page.getByTestId("today-other-leagues");
-  await expect(section).toContainText("Today in other leagues");
-  await expect(section).toContainText("Schedules only. No markets yet.");
+  const section = page.getByTestId("today-league-matches");
+  await expect(section).toContainText("Today's League Matches");
+  await expect(section).toContainText("Markets on NFL games. Other leagues are schedules only.");
 
-  const rows = section.getByTestId("today-league");
-  // College basketball is one row and soccer is one row, in the navigation's order.
-  await expect(rows).toHaveCount(3);
+  const all = section.getByTestId("today-league");
+  // The NFL first, then college basketball as one row and soccer as one
+  // row, in the navigation's order.
+  await expect(all).toHaveCount(4);
+  await expect(all.nth(0)).toContainText("NFL");
+  await expect(all.nth(0)).toContainText("2 games");
+  await expect(all.nth(0)).toHaveAttribute("data-sport", "nfl");
+  const rows = section.locator("[data-testid='today-league']:not([data-sport='nfl'])");
   await expect(rows.nth(0)).toContainText("NBA");
   await expect(rows.nth(0)).toContainText("6 games");
   await expect(rows.nth(0)).toContainText(/1 live now, next at \d/);
@@ -30,10 +35,13 @@ test("the home page lists the other leagues playing today, and each opens its sc
   await expect(rows.nth(2)).toContainText("Women, Men");
   await expect(rows.nth(2)).toContainText(/Next at \d/);
 
-  await expect(section.locator("[data-sport='nfl']")).toHaveCount(0);
+  // It is the first thing under the prompt cards, above the NFL board.
+  const sectionTop = (await section.boundingBox())?.y ?? Infinity;
+  const boardTop = (await page.getByText("View markets →").first().boundingBox())?.y ?? -1;
+  expect(sectionTop).toBeLessThan(boardTop);
   await expect(section.locator("[data-price-side]")).toHaveCount(0);
   await expect(section).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
-  await page.screenshot({ path: "test-results/today-other-leagues.png", fullPage: true });
+  await page.screenshot({ path: "test-results/today-league-matches.png", fullPage: true });
 
   await rows.nth(0).click();
   await expect(page.getByTestId("schedule-page")).toBeVisible();
@@ -50,11 +58,11 @@ test("with no other league playing, or the read failing, the home page shows no 
   const answered = page.waitForResponse("**/api/sports/today**");
   await launchApp(page);
   await answered;
-  await expect(page.getByTestId("today-other-leagues")).toHaveCount(0);
+  await expect(page.getByTestId("today-league-matches")).toHaveCount(0);
 
   await page.route("**/api/sports/today**", (route) => route.fulfill({ status: 503, body: "{}" }));
   const failed = page.waitForResponse("**/api/sports/today**");
   await page.reload();
   expect((await failed).status()).toBe(503);
-  await expect(page.getByTestId("today-other-leagues")).toHaveCount(0);
+  await expect(page.getByTestId("today-league-matches")).toHaveCount(0);
 });

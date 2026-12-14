@@ -470,6 +470,7 @@ export function scheduleToday() {
   return {
     from: at(-12),
     leagues: [
+      league("nfl", "NFL", 2, 0, 0, at(4)),
       league("nba", "NBA", 6, 1, 2, at(2)),
       league("ncaam", "NCAA Men's Basketball", 36, 0, 0, at(1)),
       league("ncaaw", "NCAA Women's Basketball", 82, 0, 0, at(3)),

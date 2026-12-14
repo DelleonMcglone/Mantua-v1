@@ -939,6 +939,11 @@ function HomeFullPage({ setRoute }: { setRoute: (r: Route) => void }) {
         }}
       />
       <div className="mt-5 grid items-start gap-5">
+        <TodayOtherLeagues
+          onOpenLeague={(sport) => {
+            setRoute({ kind: "market", sport: sport.id });
+          }}
+        />
         <Board
           onAnalyze={(question) => {
             setRoute({ kind: "analyze", question });
@@ -948,11 +953,6 @@ function HomeFullPage({ setRoute }: { setRoute: (r: Route) => void }) {
           }}
           onTrade={(sport, eventId) => {
             setRoute({ kind: "market", sport: sport.id, selectEventId: eventId });
-          }}
-        />
-        <TodayOtherLeagues
-          onOpenLeague={(sport) => {
-            setRoute({ kind: "market", sport: sport.id });
           }}
         />
       </div>

@@ -40,13 +40,13 @@ const league = (leagueId: string, over: Partial<TodayLeague> = {}): TodayLeague 
   ...over,
 });
 
-void test("each league maps to its navigation entry, and the NFL to none", () => {
+void test("each league maps to its navigation entry, the NFL included", () => {
   assert.equal(sportOfLeague("nba", CATALOG), "nba");
   assert.equal(sportOfLeague("ncaam", CATALOG), "ncaab");
   assert.equal(sportOfLeague("ncaaw", CATALOG), "ncaab");
   assert.equal(sportOfLeague("epl", CATALOG), "soccer");
   assert.equal(sportOfLeague("ucl", CATALOG), "soccer");
-  assert.equal(sportOfLeague("nfl", CATALOG), null);
+  assert.equal(sportOfLeague("nfl", CATALOG), "nfl");
   assert.equal(sportOfLeague("xfl", CATALOG), null);
 });
 
@@ -66,12 +66,13 @@ void test("rows follow the navigation's order and group college basketball and s
   assert.deepEqual(
     rows.map((r) => [r.sport.id, r.games]),
     [
+      ["nfl", 13],
       ["nba", 6],
       ["soccer", 9],
       ["ncaab", 118],
     ],
   );
-  const [nba, soccer, college] = rows;
+  const [, nba, soccer, college] = rows;
   assert.deepEqual(nba.leagues, []);
   assert.deepEqual(soccer.leagues, ["Premier League", "La Liga"]);
   assert.equal(soccer.nextStartsAt, Date.parse("2026-12-13T21:00:00.000Z"));
