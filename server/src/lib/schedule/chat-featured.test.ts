@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { easternDayStart, featuredForChat } from "./chat-featured.ts";
+import { easternDayStart, featuredForChat, todayForChat } from "./chat-featured.ts";
 import type { FeaturedMatchup } from "./featured.ts";
 
 /** P88: the home chat reads the same Featured Matchup the card shows. */
@@ -44,5 +44,56 @@ void describe("easternDayStart", () => {
     // 2027-01-16 03:30 UTC is 10:30 PM Eastern on Jan 15.
     const now = Date.UTC(2027, 0, 16, 3, 30, 12);
     assert.equal(new Date(easternDayStart(now)).toISOString(), "2027-01-15T05:00:00.000Z");
+  });
+});
+
+void describe("todayForChat (P90)", () => {
+  void it("counts each league's day, names the next start in Eastern time and which have markets", () => {
+    const out = todayForChat(
+      [
+        {
+          leagueId: "nfl",
+          displayName: "NFL",
+          sportId: "football",
+          games: 1,
+          live: 0,
+          finals: 0,
+          firstStartsAt: "2027-01-16T01:15:00.000Z",
+          nextStartsAt: "2027-01-16T01:15:00.000Z",
+        },
+        {
+          leagueId: "epl",
+          displayName: "Premier League",
+          sportId: "soccer",
+          games: 2,
+          live: 0,
+          finals: 2,
+          firstStartsAt: "2027-01-15T15:00:00.000Z",
+          nextStartsAt: null,
+        },
+      ],
+      new Set(["nfl"]),
+    );
+    assert.deepEqual(out.leagues, [
+      {
+        league: "NFL",
+        leagueId: "nfl",
+        games: 1,
+        live: 0,
+        finished: 0,
+        nextStartEastern: "Fri 2027-01-15 20:15 EST",
+        hasMarkets: true,
+      },
+      {
+        league: "Premier League",
+        leagueId: "epl",
+        games: 2,
+        live: 0,
+        finished: 2,
+        hasMarkets: false,
+      },
+    ]);
+    assert.equal(out.note, undefined);
+    assert.match(todayForChat([], new Set()).note ?? "", /No league/);
   });
 });

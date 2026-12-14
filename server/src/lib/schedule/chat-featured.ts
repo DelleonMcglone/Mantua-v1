@@ -8,6 +8,8 @@ import type { DB } from "../../db/client.ts";
 import { easternKickoffLabel, easternMinutesOfDay } from "../sports/kickoff-context.ts";
 import type { FeaturedMatchup, FeaturedReason, FeaturedSide } from "./featured.ts";
 import { readFeatured } from "./featured-store.ts";
+import { readDayCounts } from "./store.ts";
+import { todayLeagues, type TodayLeague } from "./today.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
@@ -108,4 +110,51 @@ export function easternDayStart(now: number): number {
 export async function readFeaturedForChat(db: DB, now: number): Promise<ChatFeatured> {
   const from = easternDayStart(now);
   return featuredForChat(await readFeatured(db, from, from + DAY_MS, now));
+}
+
+export interface ChatTodayLeague {
+  league: string;
+  /** "nfl", "nba" … as get_league_schedule takes it. */
+  leagueId: string;
+  games: number;
+  live: number;
+  finished: number;
+  /** Eastern time of the next start still to come, when there is one. */
+  nextStartEastern?: string;
+  /** Whether Mantua has markets on the league (the NFL today). */
+  hasMarkets: boolean;
+}
+
+/**
+ * P90: today's games across every league, as the home page's "Today's
+ * League Matches" counts them (Eastern day). Counts only: who plays comes
+ * from get_league_schedule or get_nfl_schedule.
+ */
+export function todayForChat(
+  rows: readonly TodayLeague[],
+  marketLeagues: ReadonlySet<string>,
+): { day: string; leagues: ChatTodayLeague[]; note?: string } {
+  return {
+    day: "today, Eastern time",
+    leagues: rows.map((r) => ({
+      league: r.displayName,
+      leagueId: r.leagueId,
+      games: r.games,
+      live: r.live,
+      finished: r.finals,
+      ...(r.nextStartsAt
+        ? { nextStartEastern: easternKickoffLabel(new Date(r.nextStartsAt)) }
+        : {}),
+      hasMarkets: marketLeagues.has(r.leagueId),
+    })),
+    ...(rows.length === 0 ? { note: "No league Mantua stores has a game today." } : {}),
+  };
+}
+
+export async function readTodayForChat(db: DB, now: number, marketLeagues: ReadonlySet<string>) {
+  const from = easternDayStart(now);
+  return todayForChat(
+    todayLeagues(await readDayCounts(db, from, from + DAY_MS, now)),
+    marketLeagues,
+  );
 }
