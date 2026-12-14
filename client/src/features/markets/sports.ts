@@ -4,6 +4,7 @@ import {
   BaseballIcon,
   FootballIcon,
   HockeyIcon,
+  SoccerIcon,
 } from "@/components/shell/sport-icons.tsx";
 
 /**
@@ -16,14 +17,7 @@ import {
  * market. Promoting one is flipping its `coverage` to `launch`, plus the
  * server's covered-league lists.
  */
-export type SportId =
-  | "nfl"
-  | "nba"
-  | "wnba"
-  | "mlb"
-  | "nhl"
-  | "ncaaf"
-  | "ncaab";
+export type SportId = "nfl" | "nba" | "wnba" | "mlb" | "nhl" | "mls" | "ncaaf" | "ncaab";
 
 export interface Sport {
   id: SportId;
@@ -47,7 +41,8 @@ export interface Sport {
 }
 
 const LEAGUE_LOGOS = "https://a.espncdn.com/i/teamlogos/leagues/500";
-/** Marks the owner supplied (client/public/assets/leagues). */
+/** Marks kept in the app (client/public/assets/leagues): the owner's
+ *  college balls and the soccer ball drawn for MLS. */
 const OWN_LOGOS = "/assets/leagues";
 
 export const SPORTS: Sport[] = [
@@ -89,6 +84,15 @@ export const SPORTS: Sport[] = [
     blurb: "Coming soon.",
     logo: `${LEAGUE_LOGOS}/nhl.png`,
     icon: HockeyIcon,
+    coverage: "soon",
+  },
+  // Major League Soccer: a soccer ball is the mark, like the college balls.
+  {
+    id: "mls",
+    label: "MLS",
+    blurb: "Coming soon.",
+    logo: `${OWN_LOGOS}/mls.svg`,
+    icon: SoccerIcon,
     coverage: "soon",
   },
   // College: the owner supplied a football and a basketball as the marks.

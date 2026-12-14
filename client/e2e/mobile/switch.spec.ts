@@ -32,7 +32,7 @@ test("switching sport is one tap on the league page, and every chip is a touch t
   }
   // Every listed league is a chip; NFL is live, the rest open the
   // coming-soon page rather than a market.
-  await expect(chips.getByRole("button")).toHaveCount(7);
+  await expect(chips.getByRole("button")).toHaveCount(8);
   await chips.locator("[data-sport-chip='nba']").click();
   await expect(page.getByRole("heading", { name: "NBA markets coming soon" })).toBeVisible();
 });

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <clipPath id="b"><circle cx="32" cy="32" r="29.5"/></clipPath>
+    <radialGradient id="s" cx="38%" cy="32%" r="75%">
+      <stop offset="0.55" stop-color="#fff"/>
+      <stop offset="1" stop-color="#d4d7dc"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="29.5" fill="url(#s)"/>
+  <g clip-path="url(#b)" stroke="#15171a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#15171a" d="M32.00 21.50 L41.99 28.76 L38.17 40.49 L25.83 40.49 L22.01 28.76ZM32.00 13.00 L39.16 8.57 L40.80 -0.84 L23.20 -0.84 L24.84 8.57ZM50.07 26.13 L56.50 31.57 L65.95 30.22 L60.51 13.48 L52.07 17.95ZM43.17 47.37 L39.98 55.17 L44.18 63.74 L58.42 53.40 L51.57 46.74ZM20.83 47.37 L12.43 46.74 L5.58 53.40 L19.82 63.74 L24.02 55.17ZM13.93 26.13 L11.93 17.95 L3.49 13.48 L-1.95 30.22 L7.50 31.57Z"/>
+    <path fill="none" d="M32.00 21.50 L32.00 13.00M39.16 8.57 L52.07 17.95M41.99 28.76 L50.07 26.13M56.50 31.57 L51.57 46.74M38.17 40.49 L43.17 47.37M39.98 55.17 L24.02 55.17M25.83 40.49 L20.83 47.37M12.43 46.74 L7.50 31.57M22.01 28.76 L13.93 26.13M11.93 17.95 L24.84 8.57"/>
+  </g>
+  <circle cx="32" cy="32" r="29.5" fill="none" stroke="#15171a" stroke-width="2.5"/>
+</svg>

@@ -39,3 +39,29 @@ test("week arrows step through the weeks and the order toggle reverses the games
 
   await page.screenshot({ path: "test-results/league-controls.png" });
 });
+
+test("MLS sits after NHL in the league bar with a soccer ball, and opens coming soon", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await launchApp(page);
+  const bar = page.getByRole("navigation", { name: "Leagues" });
+  const labels = await bar.getByRole("button").allInnerTexts();
+  expect(labels.map((l) => l.trim())).toEqual([
+    "NFL",
+    "NBA",
+    "WNBA",
+    "MLB",
+    "NHL",
+    "MLS",
+    "NCAAF",
+    "NCAAB",
+  ]);
+  const mls = bar.getByRole("button", { name: "MLS", exact: true });
+  await expect(mls.locator("img")).toHaveAttribute("src", "/assets/leagues/mls.svg");
+  await expect
+    .poll(() => mls.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await mls.click();
+  await expect(page.getByRole("heading", { name: "MLS markets coming soon" })).toBeVisible();
+});
