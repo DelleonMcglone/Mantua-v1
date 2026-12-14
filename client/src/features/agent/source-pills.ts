@@ -35,6 +35,7 @@ const MANTUA_SOURCES: Record<string, string> = {
   get_market_volume: "volume",
   get_market_liquidity: "liquidity",
   get_nfl_schedule: "schedule",
+  get_league_schedule: "schedule",
   // The logged-out analyst's reads.
   get_market_data: "market data",
   get_signals: "signals",

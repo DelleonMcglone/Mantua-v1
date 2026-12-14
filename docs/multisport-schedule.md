@@ -201,3 +201,28 @@ It needs no migration. It gets a schedule and no market.
 - **Trading rules.** The spec's "freeze at the scheduled start" conflicts
   with D-103 (trade in play, close on final). D-103 stands; no schedule
   league has a market for the question to apply to.
+
+## Asking the chat
+
+The home page chat ("Ask Mantua") can answer schedule questions about every
+league here except the NFL, which keeps its own tools. It has one read,
+`get_league_schedule`, served from the stored games (no feed call):
+
+- Input: a league id, and optionally a team, an opponent and Eastern
+  `from`/`to` days. With no dates it covers today and the next two days, or
+  for a team the last 30 days and the next 30. One call covers at most 120
+  days and returns at most 40 games (`truncated` says when more matched).
+- Output: each game's Eastern start, teams, status and score, plus the
+  league's season state, its next game and, between seasons, the next
+  opening and whether the league has confirmed it.
+- Facts only. Nothing in the result is a probability, and the chat's rules
+  tell it never to give a probability, odds, a pick, a lean or an edge for
+  these leagues. Asked who will win, it says Mantua has no market or model
+  for that league yet. This follows the owner's "facts only, no odds" call
+  of 2026-12-14; changing it needs a new decision.
+- Not stored, so the chat says so: player news, injuries and standings for
+  these leagues.
+
+The logged-in Sports Agent (`agent-chat.ts`) does not have this read yet.
+The code is `server/src/lib/schedule/chat-schedule.ts`; the rule is in the
+system prompt in `server/src/lib/research-chat.ts`.
