@@ -275,6 +275,12 @@ export function scheduleSlate(leagueId: string) {
           status: "scheduled",
           home: team(leagueId, t[1], 1),
           away: team(leagueId, t[2], 2),
+          // Moved: it was first due a day earlier.
+          scheduleChange: {
+            kind: "rescheduled",
+            previousStartsAt: Math.floor((d.today + 9 * HOUR) / 1000),
+            detectedAt: Math.floor((now - 3 * HOUR) / 1000),
+          },
         },
       ]
     : [];

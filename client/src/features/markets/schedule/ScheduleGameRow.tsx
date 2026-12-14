@@ -4,7 +4,7 @@ import { TeamMark } from "../GameRow.tsx";
 import { SOCCER_LEAGUES } from "../sports.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { GameFactsPanel } from "./GameFactsPanel.tsx";
-import { gameStateLabel } from "./league-info.ts";
+import { gameStateLabel, scheduleChangeLine } from "./league-info.ts";
 
 /**
  * Whether a league's games are written home side first. Soccer is
@@ -50,6 +50,11 @@ export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: 
           <span className="font-medium">{state}</span>
         ) : (
           <span>{time}</span>
+        )}
+        {event.scheduleChange && (
+          <span data-testid="schedule-change" className="font-medium text-amber">
+            {scheduleChangeLine(event.scheduleChange)}
+          </span>
         )}
         {/* A finished game will never have a market, so it is not "pending". */}
         {event.status !== "final" && (
