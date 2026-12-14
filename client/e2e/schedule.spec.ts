@@ -89,6 +89,26 @@ test("college basketball asks men's or women's, each with its own games", async 
   await expect(page.getByText("Duke Blue Devils")).toHaveCount(0);
 });
 
+test("soccer lists the home side first; the other sports list the visitors first", async ({
+  page,
+}) => {
+  await openLeague(page, "NBA");
+  // Boston is at home: the visitors come first.
+  await expect(page.getByTestId("schedule-game").first()).toHaveText(
+    /New York Knicks.*Boston Celtics/s,
+  );
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "Soccer", exact: true })
+    .click();
+  await page
+    .getByRole("list", { name: "Soccer leagues" })
+    .getByRole("button", { name: /Premier League/ })
+    .click();
+  // Arsenal is at home: the home side comes first.
+  await expect(page.getByTestId("schedule-game").first()).toHaveText(/Arsenal.*AFC Bournemouth/s);
+});
+
 test("a cup on a break opens where play resumes and says when", async ({ page }) => {
   await mockApi(page);
   await launchApp(page);
