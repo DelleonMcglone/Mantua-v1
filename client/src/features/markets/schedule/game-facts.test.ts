@@ -192,3 +192,16 @@ void test("a result past regular time says how it ended after the score", () => 
   assert.match(resultLine({ ...base, finalDetail: "Final" }, "en-US", now), /^W 3-2 vs BOS, /);
   assert.match(resultLine(base, "en-US", now), /^W 3-2 vs BOS, /);
 });
+
+void test("the form line says how many of the games went past regular time", () => {
+  assert.equal(
+    formLine([
+      result({ finalDetail: "Final/OT" }),
+      result({ outcome: "L", finalDetail: "Final/SO" }),
+      result({}),
+      result({ outcome: "L", finalDetail: "Final" }),
+    ]),
+    "2 wins, 2 losses (2 past regular time)",
+  );
+  assert.equal(formLine([result({}), result({ outcome: "L" })]), "1 win, 1 loss");
+});

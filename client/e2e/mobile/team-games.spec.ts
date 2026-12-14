@@ -28,6 +28,10 @@ test("a team's games open from the standings on a phone without a sideways scrol
   // The longest lines (a ranked opponent, a neutral site with its place and
   // a three-network listing) wrap inside the screen.
   const width = page.viewportSize()?.width ?? 0;
+  // The longest result also says it went to two overtimes.
+  await expect(page.getByTestId("team-results").getByRole("listitem").last()).toContainText(
+    "(2 overtimes)",
+  );
   for (const line of [
     page.getByTestId("team-upcoming").getByRole("listitem").first(),
     page.getByTestId("team-results").getByRole("listitem").last(),

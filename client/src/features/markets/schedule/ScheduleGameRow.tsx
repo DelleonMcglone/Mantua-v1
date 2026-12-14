@@ -62,7 +62,8 @@ export function ScheduleGameRow({
     >
       <div className="mb-2 flex items-center gap-2 text-[11px] text-text-dim">
         {live ? (
-          <span className="inline-flex items-center gap-1.5 font-medium text-green">
+          // Kept on one line: the network listing beside it shortens first.
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium text-green">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green" /> Live
             {event.liveDetail && (
               <span data-testid="game-live-detail" className="font-normal text-text-dim">

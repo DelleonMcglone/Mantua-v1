@@ -26,7 +26,7 @@ test("a team's name in the standings opens its results and next games", async ({
   await expect(games).toHaveCount(1);
   await expect(games.getByTestId("team-results").getByRole("listitem")).toHaveText([
     /^W 110-99 vs NY, \w+ \d+$/,
-    /^L 96-101 at MIA, \w+ \d+, neutral site at Mercedes-Benz Arena Berlin$/,
+    /^L 96-101 \(2 overtimes\) at MIA, \w+ \d+, neutral site at Mercedes-Benz Arena Berlin$/,
   ]);
   await expect(games.getByTestId("team-upcoming").getByRole("listitem")).toHaveText([
     /^at No\. 12 Chicago Bulls, \w+ \d+, \d{1,2}:\d{2}.*, neutral site at Mercedes-Benz Arena Berlin, on ESPN, ABC, NBA TV$/,
