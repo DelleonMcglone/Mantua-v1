@@ -300,6 +300,28 @@ export async function readLeagueScheduleForChat(
   };
 }
 
+/** A table's initials: "acc" for the Atlantic Coast Conference. */
+const tableInitials = (name: string): string =>
+  name
+    .split(/[^A-Za-z0-9]+/)
+    .map((w) => w.charAt(0))
+    .join("")
+    .toLowerCase();
+
+/** What people call a table when neither its name nor its initials say it. */
+const TABLE_SHORT: Readonly<Record<string, string>> = { sec: "southeastern" };
+
+/**
+ * Whether a standings table is the one asked for: its name contains the
+ * words, or its initials are the words ("ACC", "MAC"), or the words are a
+ * known short name ("SEC").
+ */
+export function tableMatches(name: string, query: string): boolean {
+  const typed = norm(query);
+  const q = TABLE_SHORT[typed] ?? typed;
+  return q !== "" && (norm(name).includes(q) || tableInitials(name) === q);
+}
+
 /** The most teams one standings answer carries. */
 export const CHAT_STANDINGS_MAX_ROWS = 40;
 
@@ -343,13 +365,14 @@ export async function readLeagueStandingsForChat(
   }
   const stored = await read(db, league.leagueId);
   if (!stored) return { error: `No standings are stored for ${league.displayName} yet.` };
-  const group = typeof input["group"] === "string" ? norm(input["group"]) : "";
+  const asked = typeof input["group"] === "string" ? input["group"] : "";
+  const group = norm(asked);
   const team = typeof input["team"] === "string" ? norm(input["team"]) : "";
   const isTeam = (r: StandingsGroup["rows"][number]): boolean =>
     norm(r.team).includes(team) || norm(r.abbreviation) === team;
   const teamIn = (g: StandingsGroup): boolean => g.rows.some(isTeam);
   let groups = stored.groups;
-  if (group !== "") groups = groups.filter((g) => norm(g.name).includes(group));
+  if (group !== "") groups = groups.filter((g) => tableMatches(g.name, asked));
   if (team !== "") {
     // The team's own line in a poll; the whole of its conference table.
     groups = groups
