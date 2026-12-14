@@ -5,6 +5,13 @@
   "installCommand": "npm ci",
   "framework": null,
   "regions": ["iad1"],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "*": false,
+      "**": false
+    }
+  },
   "functions": {
     "api/index.ts": {
       "maxDuration": 300
