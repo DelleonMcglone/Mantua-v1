@@ -20,7 +20,15 @@ import {
   type Period,
 } from "./periods.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
-import { FILTER_MIN_GAMES, hasRankedTeam, matchesTeam } from "./team-filter.ts";
+import {
+  conferencesOf,
+  conferencesPlaying,
+  FILTER_MIN_GAMES,
+  hasRankedTeam,
+  inConference,
+  matchesTeam,
+} from "./team-filter.ts";
+import { useStandings } from "./use-standings.ts";
 import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
 import { StandingsPanel } from "./StandingsPanel.tsx";
 import { useLeagueInfo, useScheduleSlate } from "./use-schedule.ts";
@@ -132,9 +140,25 @@ function Games({
   const canRank =
     events.length >= FILTER_MIN_GAMES && rankedGames > 0 && rankedGames < events.length;
   const ranked = rankedOnly && canRank;
+  // College: only one conference's games. The conferences come from the
+  // league's stored standings, read only for a college league.
+  const { standings } = useStandings(info.leagueId, info.leagueId.startsWith("ncaa"));
+  const conferences = useMemo(() => conferencesOf(standings?.groups ?? []), [standings]);
+  const playing = useMemo(() => conferencesPlaying(events, conferences), [events, conferences]);
+  const [picked, setPicked] = useState("");
+  // Offered on a long list with games from more than one conference.
+  const canPick = events.length >= FILTER_MIN_GAMES && playing.length > 1;
+  const conference = canPick && playing.includes(picked) ? picked : "";
+  const members = conference === "" ? undefined : conferences.get(conference);
   const shown = useMemo(
-    () => events.filter((e) => matchesTeam(e, query) && (!ranked || hasRankedTeam(e))),
-    [events, query, ranked],
+    () =>
+      events.filter(
+        (e) =>
+          matchesTeam(e, query) &&
+          (!ranked || hasRankedTeam(e)) &&
+          (!members || inConference(e, members)),
+      ),
+    [events, query, ranked, members],
   );
   // The box stays while a search is typed, even if the list it leaves is short.
   const searchable = events.length >= FILTER_MIN_GAMES || query !== "";
@@ -230,8 +254,28 @@ function Games({
                 Ranked teams
               </button>
             )}
+            {canPick && (
+              <label className="self-start">
+                <span className="sr-only">Conference</span>
+                <select
+                  data-testid="conference-filter"
+                  value={conference}
+                  onChange={(e) => {
+                    setPicked(e.target.value);
+                  }}
+                  className="h-11 max-w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[13px] text-text focus:border-accent focus:outline-none md:h-9"
+                >
+                  <option value="">All conferences</option>
+                  {playing.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
-          {(query.trim() !== "" || ranked) && (
+          {(query.trim() !== "" || ranked || conference !== "") && (
             <p
               role="status"
               data-testid="team-filter-count"

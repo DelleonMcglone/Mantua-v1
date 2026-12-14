@@ -502,7 +502,19 @@ export function scheduleStandings(leagueId: string | null) {
             ],
           },
           ...["America East", "Atlantic 10", "Big East", "Big Ten", "Big 12"].map((n) =>
-            table(`${n} Conference`, n === "Big Ten" ? "Purdue Boilermakers" : `${n} Leaders`),
+            table(
+              `${n} Conference`,
+              // Three conferences have a team playing on the long day.
+              n === "Big Ten"
+                ? "Purdue Boilermakers"
+                : n === "Big East"
+                  ? "State College 4 Owls"
+                  : n === "Big 12"
+                    ? "Tech Institute 9 Bears"
+                    : n === "Atlantic 10"
+                      ? "State College 5 Owls"
+                      : `${n} Leaders`,
+            ),
           ),
         ]
       : [
