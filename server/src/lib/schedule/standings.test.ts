@@ -556,3 +556,56 @@ void test("a college league stored without its poll is named in the run", async 
   );
   assert.deepEqual(nba.noRanking, []);
 });
+
+void test("a ranked team's record in the poll is its current one from its conference table", () => {
+  const poll = parseRanking(polls);
+  assert.ok(poll);
+  const conference: LeagueStandings = {
+    leagueId: "ncaam",
+    season: "2026-27",
+    fetchedAt: 1,
+    groups: [
+      {
+        name: "Big 12 Conference",
+        rows: [
+          {
+            ...lineRow(1, "Houston Cougars", "HOU"),
+            record: "11-1",
+            wins: 11,
+            losses: 1,
+            played: 12,
+          },
+        ],
+      },
+      { name: "Big Ten Conference", rows: [lineRow(1, "Somebody Else", "SE")] },
+    ],
+  };
+  const [first] = withRanking(conference, poll).groups;
+  assert.ok(first);
+  const byTeam = new Map(first.rows.map((r) => [r.team, r]));
+  // Houston has played since the poll: 10-0 there, 11-1 now.
+  const houston = byTeam.get("Houston Cougars");
+  assert.deepEqual(
+    [
+      houston?.rank,
+      houston?.record,
+      houston?.wins,
+      houston?.losses,
+      houston?.played,
+      houston?.previousRank,
+    ],
+    [1, "11-1", 11, 1, 12, 1],
+  );
+  // Still a poll row: nothing a conference table adds beyond the record.
+  assert.equal(houston?.pct, null);
+  assert.equal(houston.gamesBehind, null);
+  // Purdue is in no conference table here: the poll's own record stays.
+  assert.equal(byTeam.get("Purdue Boilermakers")?.record, "9-1");
+  // A name in two tables is not trusted.
+  const twice = {
+    ...conference,
+    groups: [...conference.groups, { name: "Other", rows: [lineRow(1, "Houston Cougars", "HOU")] }],
+  };
+  const again = withRanking(twice, poll).groups[0]?.rows.find((r) => r.team === "Houston Cougars");
+  assert.equal(again?.record, "10-0");
+});
