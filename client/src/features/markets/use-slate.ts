@@ -10,6 +10,9 @@ export interface SlateTeam {
   logo?: string;
   /** Season win–loss record ("31-7") from the provider, when published. */
   record?: string;
+  /** College schedule leagues: the side's national ranking for this
+   *  game, 1 to 25. Absent when it is unranked. */
+  rank?: number;
 }
 
 export interface SlateEvent {

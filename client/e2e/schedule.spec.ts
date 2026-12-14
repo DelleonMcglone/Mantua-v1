@@ -219,3 +219,19 @@ test("a game with no time announced says so instead of a clock time", async ({ p
   await expect(tbd).toContainText("Dallas Stars");
   await expect(tbd).not.toContainText(/\d{1,2}:\d{2}/);
 });
+
+test("a ranked college side shows its ranking beside its name, and no other side does", async ({
+  page,
+}) => {
+  await openLeague(page, "NCAAF");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(3);
+  await expect(page.getByTestId("team-rank")).toHaveCount(1);
+  await expect(games.first().getByTestId("team-rank")).toHaveText("Ranked 4");
+  await expect(games.first()).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
+  await page.screenshot({ path: "test-results/schedule-ncaaf-rank.png" });
+  // A league with no rankings shows none.
+  await openLeague(page, "NBA");
+  await expect(page.getByTestId("schedule-game").first()).toBeVisible();
+  await expect(page.getByTestId("team-rank")).toHaveCount(0);
+});
