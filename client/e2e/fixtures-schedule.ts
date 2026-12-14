@@ -475,7 +475,35 @@ export function scheduleStandings(leagueId: string | null) {
       : [
           table("Eastern Conference", "Boston Celtics"),
           table("Western Conference", "Denver Nuggets"),
-        ];
+        ].map((group, g) =>
+          // The NBA's stored tables carry each team's division.
+          leagueId === "nba"
+            ? {
+                ...group,
+                rows: [
+                  ...group.rows,
+                  row(
+                    3,
+                    g === 0 ? "New York Knicks" : "Utah Jazz",
+                    g === 0 ? "NY" : "UTAH",
+                    10,
+                    15,
+                  ),
+                ].map((r, i) => ({
+                  ...r,
+                  division:
+                    i === 1
+                      ? g === 0
+                        ? "Central"
+                        : "Pacific"
+                      : g === 0
+                        ? "Atlantic"
+                        : "Northwest",
+                  divisionGamesBehind: i === 0 || i === 1 ? "-" : "7",
+                })),
+              }
+            : group,
+        );
   return {
     league: leagueId,
     standings: { season: "2026-27", updatedAt: new Date().toISOString(), groups },

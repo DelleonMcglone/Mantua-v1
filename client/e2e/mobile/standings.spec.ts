@@ -47,3 +47,31 @@ test("a standings table fits a phone, and the switch and the conference list are
     path: `test-results/phone-standings-${String(page.viewportSize()?.width)}.png`,
   });
 });
+
+test("the conference or division switch is a touch target and division tables fit a phone", async ({
+  page,
+}) => {
+  await mockMobileApi(page);
+  await launchApp(page);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await page.getByRole("button", { name: "NFL", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Switch sport" })
+    .locator("[data-sport-chip='nba']")
+    .click();
+  await page
+    .getByRole("group", { name: "Games or standings" })
+    .getByRole("button", { name: "Standings" })
+    .click();
+  const tables = page.getByRole("group", { name: "Conference or division tables" });
+  for (const button of await tables.getByRole("button").all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  }
+  await page.getByTestId("standings-by-division").click();
+  await expect(page.getByTestId("standings-group")).toHaveCount(4);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+});
