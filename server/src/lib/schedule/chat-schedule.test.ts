@@ -14,6 +14,7 @@ import {
   conferenceNames,
   conferenceTeams,
   readLeagueStandingsForChat,
+  tableMatches,
 } from "./chat-schedule.ts";
 import type { ScheduleSlateRow } from "./store.ts";
 
@@ -380,4 +381,38 @@ void test("a conference cuts the games to those with a side in its table; the po
   assert.deepEqual(conferenceTeams(named, "ACC")?.conferences, ["Atlantic Coast Conference"]);
   assert.deepEqual(conferenceTeams(named, "SEC")?.conferences, ["Southeastern Conference"]);
   assert.deepEqual(conferenceTeams(named, "mac")?.conferences, ["Mid-American Conference"]);
+});
+
+void test("a standings table is found by its initials or a known short name, as well as by its name", async () => {
+  assert.equal(tableMatches("Atlantic Coast Conference", "ACC"), true);
+  assert.equal(tableMatches("Mid-American Conference", "mac"), true);
+  assert.equal(tableMatches("Southeastern Conference", "SEC"), true);
+  assert.equal(tableMatches("Big Ten Conference", "big ten"), true);
+  assert.equal(tableMatches("Eastern Conference", "east"), true);
+  assert.equal(tableMatches("Big Ten Conference", "ACC"), false);
+  assert.equal(tableMatches("Big Ten Conference", ""), false);
+  const named = async () => {
+    const base = await stored(32, 3)();
+    return {
+      ...base,
+      groups: base.groups.map((g, i) =>
+        i === 1
+          ? { ...g, name: "Atlantic Coast Conference" }
+          : i === 2
+            ? { ...g, name: "Southeastern Conference" }
+            : g,
+      ),
+    };
+  };
+  for (const [group, name] of [
+    ["ACC", "Atlantic Coast Conference"],
+    ["SEC", "Southeastern Conference"],
+  ] as const) {
+    const out = await readLeagueStandingsForChat(noDb, { league: "ncaam", group }, named);
+    assert.ok(!("error" in out));
+    assert.deepEqual(
+      out.groups.map((g) => g.name),
+      [name],
+    );
+  }
 });
