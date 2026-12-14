@@ -39,6 +39,9 @@ export interface UpcomingGame {
   /** The national networks showing the game in the United States ("ESPN,
    *  ABC"), when known and the game is not postponed. A listing, not a link. */
   shownOn?: string;
+  /** True when the feed marks the game as played at a neutral site, so
+   *  `home` is only the side the feed lists as home. */
+  neutralSite?: boolean;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -114,6 +117,7 @@ export function buildTeamGames(
       ...(typeof rank === "number" && Number.isInteger(rank) && rank >= 1 && rank <= 25
         ? { opponentRank: rank }
         : {}),
+      ...(g.neutralSite === true ? { neutralSite: true } : {}),
       ...(g.broadcast && g.status !== "postponed"
         ? { shownOn: sanitizeProviderString(g.broadcast).slice(0, 64) }
         : {}),

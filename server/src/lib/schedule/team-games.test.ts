@@ -189,3 +189,21 @@ describe("where a coming game is shown", () => {
     assert.equal("shownOn" in next({}), false);
   });
 });
+
+describe("a coming game at a neutral site", () => {
+  it("says so, and a game at one side's own ground does not", () => {
+    const next = (over: Partial<FactsGame>) => {
+      const [first] = buildTeamGames(
+        "nhl",
+        BOS,
+        [game({ id: "n", at: NOW + DAY, status: "scheduled", ...over })],
+        NOW,
+      ).upcoming;
+      assert.ok(first);
+      return first;
+    };
+    assert.equal(next({ neutralSite: true }).neutralSite, true);
+    assert.equal("neutralSite" in next({ neutralSite: false }), false);
+    assert.equal("neutralSite" in next({ neutralSite: null }), false);
+  });
+});
