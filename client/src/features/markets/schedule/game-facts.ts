@@ -33,6 +33,8 @@ export interface TeamStanding {
   season: string;
   /** ms epoch. */
   updatedAt: number;
+  /** College: the team's place in the national poll, and the poll's name. */
+  ranking?: { place: number; poll: string };
 }
 
 export interface GameFacts {
@@ -123,7 +125,9 @@ export function ordinal(n: number): string {
 /**
  * A side's place in the table: "2nd of 15 in Eastern Conference · 17-8",
  * "12th of 20 · 20 points", or for a college team, whose stored order is
- * not the conference's official one, "Big Ten Conference · 11-2".
+ * not the conference's official one, "Big Ten Conference · 11-2". A
+ * ranked college team's line opens with its place in the national poll:
+ * "No. 6 in AP Top 25 (Week 6) · Big Ten Conference · 11-2".
  */
 export function standingLine(standing: TeamStanding): string {
   const where =
@@ -140,7 +144,10 @@ export function standingLine(standing: TeamStanding): string {
     : standing.points !== null
       ? `${String(standing.points)} ${standing.points === 1 ? "point" : "points"}`
       : standing.record;
-  return [where, figure].filter((p): p is string => p !== null && p !== "").join(" · ");
+  const poll = standing.ranking
+    ? `No. ${String(standing.ranking.place)} in ${standing.ranking.poll}`
+    : null;
+  return [poll, where, figure].filter((p): p is string => p !== null && p !== "").join(" · ");
 }
 
 /** "Table places as of Dec 13." */
