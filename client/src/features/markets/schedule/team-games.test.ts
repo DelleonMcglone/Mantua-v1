@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { teamGamesPath, upcomingLine, type UpcomingGame } from "./team-games.ts";
+
+const game = (over: Partial<UpcomingGame> = {}): UpcomingGame => ({
+  providerEventId: "1",
+  date: "2026-12-16T12:30:00.000Z",
+  opponent: "New York Knicks",
+  home: true,
+  status: "scheduled",
+  ...over,
+});
+
+test("the request carries the team's name, and its abbreviation when it has one", () => {
+  assert.equal(
+    teamGamesPath("ncaaf", "Texas A&M Aggies", "TA&M"),
+    "/api/sports/team-games?league=ncaaf&team=Texas+A%26M+Aggies&abbr=TA%26M",
+  );
+  assert.equal(
+    teamGamesPath("epl", "Arsenal", ""),
+    "/api/sports/team-games?league=epl&team=Arsenal",
+  );
+});
+
+test("a game to come says the side, the opponent, the day and the time", () => {
+  assert.match(upcomingLine(game(), "en-US"), /^vs New York Knicks, Dec 16, \d{1,2}:\d{2}\s[AP]M$/);
+  assert.match(upcomingLine(game({ home: false }), "en-US"), /^at New York Knicks, Dec 16, /);
+});
+
+test("a game in play or postponed says so instead of a time", () => {
+  assert.equal(
+    upcomingLine(game({ status: "in_progress" })),
+    "vs New York Knicks, being played now",
+  );
+  assert.equal(
+    upcomingLine(game({ status: "postponed", home: false })),
+    "at New York Knicks, postponed",
+  );
+});

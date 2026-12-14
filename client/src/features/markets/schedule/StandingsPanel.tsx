@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import { resultLine } from "./game-facts.ts";
 import {
   columnsFor,
   filledColumns,
@@ -7,9 +8,82 @@ import {
   type Column,
   type StandingsGroup,
 } from "./standings.ts";
+import { upcomingLine } from "./team-games.ts";
 import { useStandings } from "./use-standings.ts";
+import { useTeamGames } from "./use-team-games.ts";
 
-function Table({ group, columns }: { group: StandingsGroup; columns: readonly Column[] }) {
+/** A team's latest results and next games, under its row of the table.
+ *  Stored games only: scores and dates, nothing about what will happen. */
+function TeamGamesPanel({
+  leagueId,
+  team,
+  abbreviation,
+}: {
+  leagueId: string;
+  team: string;
+  abbreviation: string;
+}) {
+  const { games, loading } = useTeamGames(leagueId, team, abbreviation);
+  if (loading) {
+    return (
+      <p role="status" className="text-[12px] text-text-dim">
+        Loading games…
+      </p>
+    );
+  }
+  if (!games || (games.results.length === 0 && games.upcoming.length === 0)) {
+    return (
+      <p data-testid="team-games-empty" className="text-[12px] text-text-dim">
+        No games are stored for {team} yet.
+      </p>
+    );
+  }
+  const list = "mt-1 flex flex-col gap-0.5 font-mono text-[11.5px] text-text-dim";
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <div className="min-w-0">
+        <h3 className="text-[12px] font-semibold text-text">Latest results</h3>
+        {games.results.length > 0 ? (
+          <ul data-testid="team-results" className={list}>
+            {games.results.map((r) => (
+              <li key={`${r.date}-${r.opponent}`}>{resultLine(r)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-0.5 text-[11.5px] text-text-mute">No results stored yet.</p>
+        )}
+      </div>
+      <div className="min-w-0">
+        <h3 className="text-[12px] font-semibold text-text">Next games</h3>
+        {games.upcoming.length > 0 ? (
+          <ul data-testid="team-upcoming" className={list}>
+            {games.upcoming.map((g) => (
+              <li key={g.providerEventId}>{upcomingLine(g)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-0.5 text-[11.5px] text-text-mute">No games scheduled yet.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Table({
+  group,
+  columns,
+  leagueId,
+  open,
+  onToggle,
+}: {
+  group: StandingsGroup;
+  columns: readonly Column[];
+  leagueId: string;
+  /** The opened row's key, or null. */
+  open: string | null;
+  onToggle: (key: string) => void;
+}) {
+  const wide = columns.filter((c) => c.wide).length;
   return (
     <section data-testid="standings-group" className="mb-6">
       <h2 className="mb-2 text-[16px] font-semibold">{group.name}</h2>
@@ -38,30 +112,62 @@ function Table({ group, columns }: { group: StandingsGroup; columns: readonly Co
             </tr>
           </thead>
           <tbody>
-            {group.rows.map((row) => (
-              <tr
-                key={`${String(row.rank)}-${row.abbreviation}`}
-                data-testid="standings-row"
-                className="border-b border-border-soft last:border-b-0"
-              >
-                <td className="px-2 py-2 text-right font-mono text-[12px] text-text-mute">
-                  {row.rank}
-                </td>
-                <th scope="row" className="truncate px-2 py-2 text-left font-medium">
-                  {row.team}
-                </th>
-                {columns.map((c) => (
-                  <td
-                    key={c.key}
-                    className={`px-1 py-2 text-right font-mono text-[12px] last:pr-3 ${
-                      c.strong ? "font-semibold text-text" : "text-text-dim"
-                    } ${c.wide ? "hidden sm:table-cell" : ""}`}
+            {group.rows.map((row) => {
+              const key = `${group.name}:${String(row.rank)}-${row.abbreviation}`;
+              const isOpen = open === key;
+              return (
+                <Fragment key={key}>
+                  <tr
+                    data-testid="standings-row"
+                    className={isOpen ? "" : "border-b border-border-soft last:border-b-0"}
                   >
-                    {c.cell(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
+                    <td className="px-2 py-2 text-right font-mono text-[12px] text-text-mute">
+                      {row.rank}
+                    </td>
+                    <th scope="row" className="p-0 text-left font-medium">
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        title={`${row.team}: results and next games`}
+                        onClick={() => {
+                          onToggle(key);
+                        }}
+                        className="block min-h-11 w-full truncate px-2 py-2 text-left font-medium hover:text-accent focus-visible:text-accent focus-visible:outline-none sm:min-h-0"
+                      >
+                        {row.team}
+                      </button>
+                    </th>
+                    {columns.map((c) => (
+                      <td
+                        key={c.key}
+                        className={`px-1 py-2 text-right font-mono text-[12px] last:pr-3 ${
+                          c.strong ? "font-semibold text-text" : "text-text-dim"
+                        } ${c.wide ? "hidden sm:table-cell" : ""}`}
+                      >
+                        {c.cell(row)}
+                      </td>
+                    ))}
+                  </tr>
+                  {isOpen && (
+                    <tr
+                      data-testid="team-games"
+                      className="border-b border-border-soft last:border-b-0"
+                    >
+                      {/* Spans the columns a phone shows; the ones it hides get
+                          their own hidden cell, so the row never adds a column. */}
+                      <td colSpan={columns.length - wide + 2} className="px-3 pb-3 pt-1">
+                        <TeamGamesPanel
+                          leagueId={leagueId}
+                          team={row.team}
+                          abbreviation={row.abbreviation}
+                        />
+                      </td>
+                      {wide > 0 && <td colSpan={wide} className="hidden sm:table-cell" />}
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -73,6 +179,7 @@ function Table({ group, columns }: { group: StandingsGroup; columns: readonly Co
  * A schedule league's standings: every table when there are a few, one at
  * a time from a list when there are many (college conferences). Stored
  * figures only, with the season they are for and the day they were read.
+ * A team's name opens its latest results and next games under its row.
  */
 export function StandingsPanel({
   leagueId,
@@ -85,6 +192,7 @@ export function StandingsPanel({
 }) {
   const { standings, loading, error } = useStandings(leagueId);
   const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   if (loading) {
     return (
       <p role="status" className="mt-6 text-[13px] text-text-dim">
@@ -137,7 +245,16 @@ export function StandingsPanel({
         </label>
       )}
       {shown.map((g) => (
-        <Table key={g.name} group={g} columns={columns} />
+        <Table
+          key={g.name}
+          group={g}
+          columns={columns}
+          leagueId={leagueId}
+          open={open}
+          onToggle={(key) => {
+            setOpen((was) => (was === key ? null : key));
+          }}
+        />
       ))}
     </div>
   );

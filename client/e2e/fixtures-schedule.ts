@@ -464,3 +464,53 @@ export function scheduleStandings(leagueId: string | null) {
     standings: { season: "2026-27", updatedAt: new Date().toISOString(), groups },
   };
 }
+
+/** `GET /api/sports/team-games`: two results and two games to come, or
+ *  nothing stored for the second-place club. */
+export function scheduleTeamGames(leagueId: string | null, team: string | null) {
+  const stored = team !== "Second Place Club";
+  const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  return {
+    league: leagueId,
+    team,
+    abbreviation: null,
+    results: stored
+      ? [
+          {
+            date: at(-2),
+            opponent: "NY",
+            home: true,
+            teamScore: 110,
+            opponentScore: 99,
+            outcome: "W",
+          },
+          {
+            date: at(-4),
+            opponent: "MIA",
+            home: false,
+            teamScore: 96,
+            opponentScore: 101,
+            outcome: "L",
+          },
+        ]
+      : [],
+    upcoming: stored
+      ? [
+          {
+            providerEventId: "t1",
+            date: at(1),
+            opponent: "Chicago Bulls",
+            home: false,
+            status: "scheduled",
+          },
+          {
+            providerEventId: "t2",
+            date: at(3),
+            opponent: "Miami Heat",
+            home: true,
+            status: "postponed",
+          },
+        ]
+      : [],
+  };
+}
