@@ -446,4 +446,4 @@ It prints one line a league and exits 1 when it finds any of these (`server/src/
 
 A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.
 
-Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played. Since P62 it checks each standings table's rows as well: every row names a team, no team is in one table twice, and every row has a place.
+Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played. Since P62 it checks each standings table's rows as well: every row names a team, no team is in one table twice, and every row has a place. Since P63 it checks a season's dates against its status: a league in season whose season end has passed, and a league between seasons still showing an opening date that has passed. A league between seasons with no opening announced is not a finding.

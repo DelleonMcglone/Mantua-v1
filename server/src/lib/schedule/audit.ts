@@ -12,6 +12,15 @@ export interface AuditLeague {
   seasonStatus: string;
   nextGameAt: string | null;
   lastUpdated: string | null;
+  /** When the season's last game is due; the status is worked out from it. */
+  seasonEndDate?: string | null;
+  /** The opening the page shows for a league between seasons. */
+  nextSeasonStartDate?: string | null;
+}
+
+/** A date the answer may carry, as a time; NaN when absent or unreadable. */
+function when(date: string | null | undefined): number {
+  return typeof date === "string" ? Date.parse(date) : Number.NaN;
 }
 
 /** A game as `/api/sports/slate` gives it; only what the audit reads. */
@@ -78,6 +87,16 @@ export function auditLeague(
     else if (next < nowMs - AUDIT_NEXT_GAME_GRACE_MS) {
       out.push(`in season but its next game (${league.nextGameAt ?? ""}) is in the past`);
     }
+  }
+  // The season's own dates against its status (P63).
+  const playing = league.seasonStatus === "ACTIVE" || league.seasonStatus === "POSTSEASON";
+  if (playing && when(league.seasonEndDate) < nowMs - AUDIT_NEXT_GAME_GRACE_MS) {
+    out.push(`in season but its season end (${league.seasonEndDate ?? ""}) has passed`);
+  }
+  if (!playing && when(league.nextSeasonStartDate) < nowMs - AUDIT_NEXT_GAME_GRACE_MS) {
+    out.push(
+      `between seasons but the opening it shows (${league.nextSeasonStartDate ?? ""}) has passed`,
+    );
   }
   const updated = league.lastUpdated === null ? Number.NaN : Date.parse(league.lastUpdated);
   if (Number.isNaN(updated)) out.push("never updated");

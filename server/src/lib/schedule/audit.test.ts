@@ -142,3 +142,28 @@ void test("a standings table's rows each name a team once and have a place", () 
     ],
   );
 });
+
+void test("a season's dates agree with its status", () => {
+  const ago = new Date(NOW - 10 * HOUR).toISOString();
+  const ahead = new Date(NOW + 30 * 24 * HOUR).toISOString();
+  const off = { seasonStatus: "OFFSEASON", nextGameAt: null };
+  // Fine: in season before its end, between seasons before its opening, or
+  // between seasons with no opening announced.
+  assert.deepEqual(auditLeague(league({ seasonEndDate: ahead }), [], null, NOW), []);
+  assert.deepEqual(
+    auditLeague(league({ ...off, seasonEndDate: ago, nextSeasonStartDate: ahead }), [], null, NOW),
+    [],
+  );
+  assert.deepEqual(auditLeague(league({ ...off, nextSeasonStartDate: null }), [], null, NOW), []);
+  for (const seasonStatus of ["ACTIVE", "POSTSEASON"]) {
+    assert.deepEqual(auditLeague(league({ seasonStatus, seasonEndDate: ago }), [], null, NOW), [
+      `in season but its season end (${ago}) has passed`,
+    ]);
+  }
+  for (const seasonStatus of ["OFFSEASON", "SEASON_BREAK"]) {
+    assert.deepEqual(
+      auditLeague(league({ ...off, seasonStatus, nextSeasonStartDate: ago }), [], null, NOW),
+      [`between seasons but the opening it shows (${ago}) has passed`],
+    );
+  }
+});
