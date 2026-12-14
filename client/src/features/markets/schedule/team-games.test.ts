@@ -44,3 +44,15 @@ test("a game with a day and no time says so, on the feed's day", () => {
   const tbd = game({ date: "2027-02-20T05:00:00.000Z", timeTbd: true });
   assert.equal(upcomingLine(tbd, "en-US"), "vs New York Knicks, Feb 20, time to be announced");
 });
+
+test("a ranked opponent is named with its ranking, and an unranked one without", () => {
+  assert.match(
+    upcomingLine(game({ opponent: "Duke Blue Devils", opponentRank: 6 }), "en-US"),
+    /^vs No\. 6 Duke Blue Devils, Dec 16, /,
+  );
+  assert.equal(
+    upcomingLine(game({ opponentRank: 21, home: false, status: "in_progress" })),
+    "at No. 21 New York Knicks, being played now",
+  );
+  assert.doesNotMatch(upcomingLine(game(), "en-US"), /No\./);
+});
