@@ -156,3 +156,9 @@ export function comboDaysApart(legs: readonly Pick<BuilderLeg, "kickoffAt">[]): 
   if (days.length < 2) return [];
   return days.sort((a, b) => a.at - b.at).map((d) => d.label);
 }
+
+/** Legs whose game has started by `nowMs`: a combo takes games not yet
+ *  started (owner, 2026-12-14), so a saved draft can go stale. */
+export function legStarted(leg: Pick<BuilderLeg, "kickoffAt">, nowMs: number): boolean {
+  return leg.kickoffAt * 1000 <= nowMs;
+}

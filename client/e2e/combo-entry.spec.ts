@@ -71,3 +71,38 @@ test("the builder says when the legs are on different days", async ({ page }) =>
   await page.getByRole("button", { name: "Remove Buffalo Bills from the combo" }).click();
   await expect(page.getByTestId("combo-days-apart")).toHaveCount(0);
 });
+
+test("the builder marks a saved leg whose game has started", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const now = Math.floor(Date.now() / 1000);
+  const legs = [
+    {
+      providerEventId: "e1",
+      outcomeIndex: 0,
+      teamName: "Kansas City Chiefs",
+      opponentName: "Las Vegas Raiders",
+      league: "nfl",
+      kickoffAt: now - 600,
+    },
+    {
+      providerEventId: "e2",
+      outcomeIndex: 1,
+      teamName: "Buffalo Bills",
+      opponentName: "New York Jets",
+      league: "nfl",
+      kickoffAt: now + 3600,
+    },
+  ];
+  await page.addInitScript((draft) => {
+    sessionStorage.setItem("mantua:combo-draft", draft);
+  }, JSON.stringify(legs));
+  await mockApi(page);
+  await launchApp(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("mantua:open-combos")));
+  await expect(page.getByTestId("combo-legs-started")).toContainText(
+    "Kansas City Chiefs has started",
+  );
+  await expect(page.getByTestId("combo-leg-started")).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove Kansas City Chiefs from the combo" }).click();
+  await expect(page.getByTestId("combo-legs-started")).toHaveCount(0);
+});

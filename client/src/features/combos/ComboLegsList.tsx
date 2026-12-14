@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import {
   comboDaysApart,
+  legStarted,
   oddsLabel,
   pctLabel,
   type BuilderLeg,
@@ -21,6 +23,7 @@ export function ComboLegsList({
   quoted: readonly ComboLegWire[];
   onRemove: (leg: BuilderLeg) => void;
 }) {
+  const nowMs = useClock();
   if (legs.length === 0) {
     return (
       <p className="mt-3 rounded-md border border-border-soft px-4 py-5 text-center text-[12.5px] leading-relaxed text-text-dim">
@@ -30,12 +33,20 @@ export function ComboLegsList({
     );
   }
   const days = comboDaysApart(legs);
+  const started = legs.filter((l) => legStarted(l, nowMs));
   return (
     <>
       {days.length > 0 && (
         <p data-testid="combo-days-apart" role="status" className="mt-3 text-[12px] text-yellow">
           Every game in a combo must be on the same day. These are on {days.join(" and ")}. Remove
           the legs on the other day to price it.
+        </p>
+      )}
+      {started.length > 0 && (
+        <p data-testid="combo-legs-started" role="status" className="mt-3 text-[12px] text-yellow">
+          A combo takes games not yet started. {started.map((l) => l.teamName).join(" and ")}{" "}
+          {started.length === 1 ? "has" : "have"} started: remove{" "}
+          {started.length === 1 ? "it" : "them"} to price the rest.
         </p>
       )}
       <ul data-testid="combo-legs" className="mt-3 flex flex-col gap-1.5">
@@ -52,6 +63,14 @@ export function ComboLegsList({
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{leg.teamName}</span>
                 <span className="text-text-dim"> to beat {leg.opponentName}</span>
+                {legStarted(leg, nowMs) && (
+                  <span
+                    data-testid="combo-leg-started"
+                    className="ml-1 text-[10px] uppercase tracking-wider text-yellow"
+                  >
+                    started
+                  </span>
+                )}
                 {q?.result && q.result !== "pending" && (
                   <span className="ml-1 text-[10px] uppercase tracking-wider text-text-mute">
                     {q.result}
@@ -77,4 +96,18 @@ export function ComboLegsList({
       </ul>
     </>
   );
+}
+
+/** The time now, moved on every 30 seconds so a leg turns "started" at kickoff. */
+function useClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setNow(Date.now());
+    }, 30_000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, []);
+  return now;
 }

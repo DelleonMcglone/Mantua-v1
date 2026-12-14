@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   comboDaysApart,
+  legStarted,
   comboFeeLines,
   oddsLabel,
   payoutLine,
@@ -157,5 +158,13 @@ void describe("combo legs on one day (owner, 2026-12-14)", () => {
       ]),
       ["Fri, Jan 15", "Sat, Jan 16"],
     );
+  });
+});
+
+void describe("a leg whose game has started", () => {
+  void it("is started at and after kickoff, not before", () => {
+    const at = 1_800_000_000;
+    assert.equal(legStarted({ kickoffAt: at }, at * 1000 - 1), false);
+    assert.equal(legStarted({ kickoffAt: at }, at * 1000), true);
   });
 });
