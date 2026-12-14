@@ -79,6 +79,26 @@ test("college basketball's men's and women's switch is a touch target on a phone
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
+test("the conference list on a long college day is a touch target and fits a phone", async ({
+  page,
+}) => {
+  await openSport(page, "ncaab");
+  const games = page.getByTestId("schedule-game");
+  await expect(games).toHaveCount(14);
+  const conference = page.getByTestId("conference-filter");
+  const box = await conference.boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  // The longest name still leaves the list inside the screen.
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await conference.selectOption("Atlantic 10 Conference");
+  await expect(games).toHaveCount(1);
+  await expect(page.getByTestId("team-filter-count")).toHaveText("1 of 14 games");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await conference.selectOption("");
+  await expect(games).toHaveCount(14);
+});
+
 test("the soccer list, a league between seasons and the way back fit a phone", async ({ page }) => {
   await openSport(page, "soccer");
   const leagues = page.getByRole("list", { name: "Soccer leagues" });
