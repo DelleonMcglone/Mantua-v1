@@ -26,6 +26,9 @@ export interface StandingsRow {
   division?: string;
   /** Games behind the division's leader. */
   divisionGamesBehind?: string | null;
+  /** In a poll: the team's place in the poll before; null when it was
+   *  not ranked then. */
+  previousRank?: number | null;
 }
 
 export interface StandingsGroup {
@@ -100,6 +103,25 @@ export function columnsFor(sportId: string): Column[] {
   ];
 }
 
+/** What the "Last" column says for a team that was not in the poll before. */
+export const NOT_RANKED = "NR";
+
+/**
+ * A poll's columns: the record, then the place the team held in the poll
+ * before ("NR" when it was not ranked). A poll stored before that place
+ * was kept has no such column.
+ */
+export function rankingColumns(group: StandingsGroup): Column[] {
+  const known = group.rows.some((r) => r.previousRank !== undefined);
+  const last: Column = {
+    key: "last",
+    label: "Last",
+    title: "Place in the poll before",
+    cell: (r) => (r.previousRank == null ? NOT_RANKED : String(r.previousRank)),
+  };
+  return filledColumns(known ? [WINS, LOSSES, last] : [WINS, LOSSES], [group]);
+}
+
 /** Columns that have a value in at least one row: college football's feed
  *  has no win share, so its table does not show an empty column. */
 export function filledColumns(
@@ -151,7 +173,8 @@ export function findTeams(
     const room = SEARCH_MAX_TEAMS - count;
     if (rows.length > room) more = true;
     const kept = rows.slice(0, Math.max(room, 0));
-    if (kept.length > 0) out.push({ name: group.name, rows: kept });
+    // A found table stays what it was: a poll keeps its own columns.
+    if (kept.length > 0) out.push({ ...group, rows: kept });
     count += kept.length;
   }
   return { groups: out, count, more };

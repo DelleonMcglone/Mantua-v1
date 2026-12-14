@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { resultLine } from "./game-facts.ts";
 import {
   columnsFor,
+  rankingColumns,
   divisionGroups,
   filledColumns,
   findTeams,
@@ -295,8 +296,11 @@ export function StandingsPanel({
   const found = findTeams(groups, query);
   // A search lists its teams from every table; otherwise the tables as usual.
   const shown = searching ? found.groups : many ? [active] : groups;
-  // From the tables on the page: a poll has no win share or games behind.
-  const columns = filledColumns(columnsFor(sportId), shown);
+  // From the conference tables on the page; a poll has its own columns.
+  const columns = filledColumns(
+    columnsFor(sportId),
+    shown.filter((g) => g.kind !== "ranking"),
+  );
   // Baseball's two halves are leagues, not conferences.
   const top = sportId === "baseball" ? "League" : "Conference";
   return (
@@ -382,7 +386,7 @@ export function StandingsPanel({
         <Table
           key={g.name}
           group={g}
-          columns={columns}
+          columns={g.kind === "ranking" ? rankingColumns(g) : columns}
           leagueId={leagueId}
           open={open}
           onToggle={(key) => {
