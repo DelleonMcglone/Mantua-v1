@@ -13,6 +13,8 @@ export interface TeamResult {
   outcome: "W" | "L" | "D";
   /** True when the game was at a neutral site. */
   neutralSite?: boolean;
+  /** Where a neutral-site game was played, when known. */
+  venue?: string;
 }
 
 /** A side's stored results this season, counted from `since`. */
@@ -68,7 +70,9 @@ export function resultLine(result: TeamResult, locale?: string, now: number = Da
   });
   return `${result.outcome} ${String(result.teamScore)}-${String(result.opponentScore)} ${
     result.home ? "vs" : "at"
-  } ${result.opponent}, ${date}${result.neutralSite ? ", neutral site" : ""}`;
+  } ${result.opponent}, ${date}${
+    result.neutralSite ? `, neutral site${result.venue ? ` at ${result.venue}` : ""}` : ""
+  }`;
 }
 
 /** "2 wins, 1 loss, 1 draw" for a run of results; null when there are none. */

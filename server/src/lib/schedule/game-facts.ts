@@ -53,6 +53,8 @@ export interface TeamResult {
   /** True when the game was at a neutral site, so `home` is only the side
    *  the feed listed as home. */
   neutralSite?: boolean;
+  /** Where a neutral-site game was played, when the feed names the place. */
+  venue?: string;
 }
 
 export interface GameFacts {
@@ -155,6 +157,9 @@ export function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
     opponentScore,
     outcome: teamScore > opponentScore ? "W" : teamScore < opponentScore ? "L" : "D",
     ...(game.neutralSite === true ? { neutralSite: true } : {}),
+    ...(game.neutralSite === true && game.venueName
+      ? { venue: sanitizeProviderString(game.venueName).slice(0, 64) }
+      : {}),
   };
 }
 

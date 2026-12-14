@@ -162,3 +162,11 @@ test("a result at a neutral site says so, and one at a side's own ground does no
   );
   assert.doesNotMatch(resultLine(result({ neutralSite: false }), "en-US", NOW), /neutral/);
 });
+
+test("a neutral-site result names where it was played when that is known", () => {
+  assert.equal(
+    resultLine(result({ neutralSite: true, venue: "PSD Bank Dome" }), "en-US", NOW),
+    "W 110-99 vs NY, Dec 10, neutral site at PSD Bank Dome",
+  );
+  assert.doesNotMatch(resultLine(result({ venue: "TD Garden" }), "en-US", NOW), /TD Garden/);
+});
