@@ -2,9 +2,11 @@ import { Fragment, useState } from "react";
 import { resultLine } from "./game-facts.ts";
 import {
   columnsFor,
+  divisionGroups,
   filledColumns,
   findTeams,
   GROUPS_SHOWN_AT_ONCE,
+  hasDivisions,
   SEARCH_MIN_TEAMS,
   updatedLine,
   type Column,
@@ -240,6 +242,7 @@ function Table({
  * a time from a list when there are many (college conferences). Stored
  * figures only, with the season they are for and the day they were read.
  * A league with many teams has a search that finds a team in any table.
+ * A league with divisions can show its tables by conference or by division.
  * A team's name opens its latest results and next games under its row,
  * and a game the schedule has a step for opens its card there.
  */
@@ -258,6 +261,7 @@ export function StandingsPanel({
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [byDivision, setByDivision] = useState(false);
   if (loading) {
     return (
       <p role="status" className="mt-6 text-[13px] text-text-dim">
@@ -280,20 +284,51 @@ export function StandingsPanel({
       </div>
     );
   }
-  const many = standings.groups.length > GROUPS_SHOWN_AT_ONCE;
-  const active = standings.groups.find((g) => g.name === picked) ?? standings.groups[0];
-  const teams = standings.groups.reduce((n, g) => n + g.rows.length, 0);
+  const divisions = hasDivisions(standings.groups);
+  const groups = divisions && byDivision ? divisionGroups(standings.groups) : standings.groups;
+  // Division tables are short, so they are all shown; many conferences
+  // (college) are shown one at a time.
+  const many = groups.length > GROUPS_SHOWN_AT_ONCE && !(divisions && byDivision);
+  const active = groups.find((g) => g.name === picked) ?? groups[0];
+  const teams = groups.reduce((n, g) => n + g.rows.length, 0);
   const searching = query.trim() !== "";
-  const found = findTeams(standings.groups, query);
+  const found = findTeams(groups, query);
   // A search lists its teams from every table; otherwise the tables as usual.
-  const shown = searching ? found.groups : many ? [active] : standings.groups;
-  const columns = filledColumns(columnsFor(sportId), standings.groups);
+  const shown = searching ? found.groups : many ? [active] : groups;
+  const columns = filledColumns(columnsFor(sportId), groups);
+  // Baseball's two halves are leagues, not conferences.
+  const top = sportId === "baseball" ? "League" : "Conference";
   return (
     <div data-testid="standings" className="mt-5">
       <p className="mb-3 text-[12px] text-text-mute">
         <span data-testid="standings-season">{standings.season}</span>
         {updatedLine(standings.updatedAt) && ` · ${updatedLine(standings.updatedAt)}`}
       </p>
+      {divisions && (
+        <div
+          role="group"
+          aria-label={`${top} or division tables`}
+          className="mb-4 flex w-fit rounded-full bg-chip p-1"
+        >
+          {[false, true].map((division) => (
+            <button
+              key={String(division)}
+              type="button"
+              data-testid={division ? "standings-by-division" : "standings-by-conference"}
+              aria-pressed={byDivision === division}
+              onClick={() => {
+                setByDivision(division);
+                setOpen(null);
+              }}
+              className={`min-h-11 rounded-full px-4 text-[13px] font-medium transition-colors cursor-pointer md:min-h-8 ${
+                byDivision === division ? "bg-accent text-white" : "text-text-dim hover:text-text"
+              }`}
+            >
+              {division ? "Division" : top}
+            </button>
+          ))}
+        </div>
+      )}
       {teams >= SEARCH_MIN_TEAMS && (
         <div className="mb-4">
           <input
@@ -334,7 +369,7 @@ export function StandingsPanel({
             }}
             className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text focus:border-accent focus:outline-none"
           >
-            {standings.groups.map((g) => (
+            {groups.map((g) => (
               <option key={g.name} value={g.name}>
                 {g.name}
               </option>

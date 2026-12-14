@@ -22,6 +22,10 @@ export interface StandingsRow {
   gamesBehind: string | null;
   diff: string | null;
   streak: string | null;
+  /** The team's division, in a league whose conferences have divisions. */
+  division?: string;
+  /** Games behind the division's leader. */
+  divisionGamesBehind?: string | null;
 }
 
 export interface StandingsGroup {
@@ -148,4 +152,32 @@ export function findTeams(
     count += kept.length;
   }
   return { groups: out, count, more };
+}
+
+/** Whether the stored tables can also be shown by division: every team
+ *  has one. */
+export function hasDivisions(groups: readonly StandingsGroup[]): boolean {
+  return groups.length > 0 && groups.every((g) => g.rows.every((r) => r.division !== undefined));
+}
+
+/**
+ * The same teams as one table per division. Conferences stay in their
+ * order and each one's divisions follow by name. A division's order is
+ * its teams' order in the conference table, numbered from 1, and games
+ * behind are counted from the division's leader.
+ */
+export function divisionGroups(groups: readonly StandingsGroup[]): StandingsGroup[] {
+  const out: StandingsGroup[] = [];
+  for (const group of groups) {
+    const names = [...new Set(group.rows.map((r) => r.division ?? ""))]
+      .filter((d) => d !== "")
+      .sort((a, b) => a.localeCompare(b));
+    for (const name of names) {
+      const rows = group.rows
+        .filter((r) => r.division === name)
+        .map((r, i) => ({ ...r, rank: i + 1, gamesBehind: r.divisionGamesBehind ?? null }));
+      out.push({ name, rows });
+    }
+  }
+  return out;
 }

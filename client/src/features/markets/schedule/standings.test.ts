@@ -3,8 +3,10 @@ import { test } from "node:test";
 
 import {
   columnsFor,
+  divisionGroups,
   filledColumns,
   findTeams,
+  hasDivisions,
   SEARCH_MAX_TEAMS,
   updatedLine,
   type StandingsRow,
@@ -114,4 +116,50 @@ test("a search that finds too many teams is cut and says so", () => {
   const found = findTeams([{ name: "All", rows }], "state");
   assert.equal(found.count, SEARCH_MAX_TEAMS);
   assert.equal(found.more, true);
+});
+
+test("division tables keep the conference order, number from 1 and count games behind the division leader", () => {
+  const team = (rank: number, name: string, division: string, behind: string) =>
+    row({ rank, team: name, division, gamesBehind: String(rank), divisionGamesBehind: behind });
+  const groups = [
+    {
+      name: "Eastern Conference",
+      rows: [
+        team(1, "Detroit Pistons", "Central", "-"),
+        team(2, "New York Knicks", "Atlantic", "-"),
+        team(3, "Boston Celtics", "Atlantic", "2"),
+        team(4, "Cleveland Cavaliers", "Central", "5.5"),
+      ],
+    },
+    { name: "Western Conference", rows: [team(1, "Denver Nuggets", "Northwest", "-")] },
+  ];
+  assert.equal(hasDivisions(groups), true);
+  const tables = divisionGroups(groups);
+  assert.deepEqual(
+    tables.map((g) => g.name),
+    ["Atlantic", "Central", "Northwest"],
+  );
+  assert.deepEqual(
+    tables[0]?.rows.map((r) => [r.rank, r.team, r.gamesBehind]),
+    [
+      [1, "New York Knicks", "-"],
+      [2, "Boston Celtics", "2"],
+    ],
+  );
+  assert.deepEqual(
+    tables[1]?.rows.map((r) => [r.rank, r.team, r.gamesBehind]),
+    [
+      [1, "Detroit Pistons", "-"],
+      [2, "Cleveland Cavaliers", "5.5"],
+    ],
+  );
+});
+
+test("a league where a team has no division has no division tables", () => {
+  assert.equal(hasDivisions([{ name: "Table", rows: [row()] }]), false);
+  assert.equal(
+    hasDivisions([{ name: "East", rows: [row({ division: "Atlantic" }), row({ team: "X" })] }]),
+    false,
+  );
+  assert.equal(hasDivisions([]), false);
 });

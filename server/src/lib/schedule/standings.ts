@@ -36,6 +36,10 @@ export interface StandingsRow {
   /** Point, run or goal difference, signed, e.g. "+63". */
   diff: string | null;
   streak: string | null;
+  /** The team's division, in a league whose conferences have divisions. */
+  division?: string;
+  /** Games behind the division's leader, where the sport counts them. */
+  divisionGamesBehind?: string | null;
 }
 
 export interface StandingsGroup {
@@ -206,6 +210,81 @@ export function standingsPath(league: RegistryLeague): string {
   return `/apis/v2/sports/${league.providerKey}/standings`;
 }
 
+/** Leagues whose conferences are split into divisions. */
+const DIVISION_LEAGUES: ReadonlySet<string> = new Set(["nba", "nhl", "mlb"]);
+export const hasDivisions = (league: RegistryLeague): boolean =>
+  DIVISION_LEAGUES.has(league.leagueId);
+
+/** The same feed one level down: a table per division. */
+export function divisionsPath(league: RegistryLeague): string {
+  return `${standingsPath(league)}?level=3`;
+}
+
+export interface TeamDivision {
+  division: string;
+  gamesBehind: string | null;
+}
+
+/**
+ * The division-level payload as each team's division, by team name. A
+ * division is a table that sits under a conference, so a table directly
+ * under the league (a conference with no divisions) names none.
+ */
+export function parseDivisions(payload: unknown): Map<string, TeamDivision> {
+  const out = new Map<string, TeamDivision>();
+  const walk = (node: Record<string, unknown>, depth: number): void => {
+    if (depth > 4) return;
+    const entries = rec(node["standings"])?.["entries"];
+    const division = text(node["name"], 96);
+    if (depth >= 2 && division !== "" && Array.isArray(entries)) {
+      for (const raw of entries.slice(0, MAX_ROWS)) {
+        const entry = rec(raw);
+        const team = rec(entry?.["team"]);
+        const name = team
+          ? text(team["displayName"]) || text(team["name"]) || text(team["location"])
+          : "";
+        if (!entry || name === "" || out.has(name)) continue;
+        out.set(name, { division, gamesBehind: shown(statsOf(entry).get("gamesBehind")) });
+      }
+    }
+    const children = node["children"];
+    for (const child of Array.isArray(children) ? children : []) {
+      const c = rec(child);
+      if (c) walk(c, depth + 1);
+    }
+  };
+  const root = rec(payload);
+  if (root) walk(root, 0);
+  return out;
+}
+
+/**
+ * `standings` with each team's division on its row. All or nothing: the
+ * divisions are added only when every team has one and every conference
+ * holds at least two, so a page never shows half a set of division tables.
+ */
+export function withDivisions(
+  standings: LeagueStandings,
+  divisions: ReadonlyMap<string, TeamDivision>,
+): LeagueStandings {
+  const complete = standings.groups.every(
+    (g) =>
+      g.rows.every((r) => divisions.has(r.team)) &&
+      new Set(g.rows.map((r) => divisions.get(r.team)?.division)).size >= 2,
+  );
+  if (!complete) return standings;
+  return {
+    ...standings,
+    groups: standings.groups.map((g) => ({
+      ...g,
+      rows: g.rows.map((r) => {
+        const d = divisions.get(r.team);
+        return d ? { ...r, division: d.division, divisionGamesBehind: d.gamesBehind } : r;
+      }),
+    })),
+  };
+}
+
 /** What the standings pass needs from a feed and a store; tests pass fakes. */
 export interface StandingsFeed {
   read(league: RegistryLeague): Promise<LeagueStandings | null>;
@@ -230,7 +309,17 @@ export class EspnStandingsFeed implements StandingsFeed {
     const res = await this.http.get<unknown>(path, path, STANDINGS_TTL_MS);
     // An old copy served on failure is not written over a stored table.
     if (res.delayed) throw new Error("standings feed is delayed");
-    return parseStandings(res.value, league, res.fetchedAt);
+    const standings = parseStandings(res.value, league, res.fetchedAt);
+    if (!standings || !hasDivisions(league)) return standings;
+    // A second call for the divisions. When it fails the conference tables
+    // are still stored, without divisions, and the next run adds them back.
+    try {
+      const below = divisionsPath(league);
+      const div = await this.http.get<unknown>(below, below, STANDINGS_TTL_MS);
+      return div.delayed ? standings : withDivisions(standings, parseDivisions(div.value));
+    } catch {
+      return standings;
+    }
   }
 }
 
@@ -240,6 +329,8 @@ export interface StandingsRun {
   stored: Record<string, number>;
   /** Leagues whose feed had no table (stored table left as it was). */
   empty: string[];
+  /** Leagues with divisions whose table was stored without them this run. */
+  noDivisions: string[];
   errors: Record<string, string>;
 }
 
@@ -253,7 +344,13 @@ export async function runStandingsSync(
   store: StandingsStore,
   only?: string,
 ): Promise<StandingsRun> {
-  const run: StandingsRun = { mode: "standings", stored: {}, empty: [], errors: {} };
+  const run: StandingsRun = {
+    mode: "standings",
+    stored: {},
+    empty: [],
+    noDivisions: [],
+    errors: {},
+  };
   for (const league of SCHEDULE_LEAGUES) {
     if (league.fetch === "none" || (only !== undefined && league.leagueId !== only)) continue;
     try {
@@ -263,6 +360,9 @@ export async function runStandingsSync(
         continue;
       }
       await store.save(standings);
+      if (hasDivisions(league) && !standings.groups.some((g) => g.rows.some((r) => r.division))) {
+        run.noDivisions.push(league.leagueId);
+      }
       run.stored[league.leagueId] = standings.groups.reduce((n, g) => n + g.rows.length, 0);
     } catch (err) {
       run.errors[league.leagueId] = err instanceof Error ? err.message : String(err);
