@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formLine, recordLine, resultLine, sinceLine, type TeamResult } from "./game-facts.ts";
+import {
+  formLine,
+  recordLine,
+  resultLine,
+  sinceLine,
+  type TeamResult,
+  ordinal,
+  standingLine,
+  standingsAsOf,
+  type TeamStanding,
+} from "./game-facts.ts";
 
 const NOW = Date.parse("2026-12-14T03:00:00Z");
 
@@ -70,5 +80,64 @@ void test("a stored record names the date it counts from", () => {
   assert.equal(
     recordLine({ wins: 1, losses: 0, draws: 3, since }, "en-US", "America/New_York"),
     "Since Oct 22: 1 win, 3 draws",
+  );
+});
+
+const standing = (over: Partial<TeamStanding> = {}): TeamStanding => ({
+  place: 2,
+  of: 15,
+  group: "Eastern Conference",
+  record: "17-8",
+  points: null,
+  season: "2026-27",
+  updatedAt: Date.parse("2026-12-13T15:15:00Z"),
+  ...over,
+});
+
+void test("ordinals", () => {
+  assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 36, 111].map(ordinal), [
+    "1st",
+    "2nd",
+    "3rd",
+    "4th",
+    "11th",
+    "12th",
+    "13th",
+    "21st",
+    "22nd",
+    "23rd",
+    "36th",
+    "111th",
+  ]);
+});
+
+void test("a side's place in the table reads the way its sport does", () => {
+  assert.equal(standingLine(standing()), "2nd of 15 in Eastern Conference · 17-8");
+  // Soccer: one table, ranked by points; its W-D-L record is left out.
+  assert.equal(
+    standingLine(standing({ place: 12, of: 20, group: null, record: "5-5-4", points: 20 })),
+    "12th of 20 · 20 points",
+  );
+  assert.equal(
+    standingLine(standing({ place: 1, of: 36, group: null, record: "0-1-0", points: 1 })),
+    "1st of 36 · 1 point",
+  );
+  // Hockey's record already carries the points.
+  assert.equal(
+    standingLine(standing({ place: 3, of: 16, record: "22-9-4, 48 PTS", points: 48 })),
+    "3rd of 16 in Eastern Conference · 22-9-4, 48 PTS",
+  );
+  // College: the conference and the record, no place.
+  assert.equal(
+    standingLine(standing({ place: null, of: 14, group: "American Conference", record: "7-5" })),
+    "American Conference · 7-5",
+  );
+  assert.equal(standingLine(standing({ record: null })), "2nd of 15 in Eastern Conference");
+});
+
+void test("the card says which day the table is from", () => {
+  assert.equal(
+    standingsAsOf(Date.parse("2026-12-13T15:15:00Z"), "en-US", "UTC"),
+    "Table places as of Dec 13.",
   );
 });

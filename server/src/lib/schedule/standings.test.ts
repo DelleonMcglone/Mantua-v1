@@ -5,7 +5,9 @@ import { registryLeague, type RegistryLeague } from "./registry.ts";
 import {
   parseStandings,
   runStandingsSync,
+  standingApplies,
   standingsPath,
+  teamStanding,
   type LeagueStandings,
 } from "./standings.ts";
 
@@ -235,4 +237,84 @@ void test("the pass stores what answers, and a failure or an empty table leaves 
     "epl",
   );
   assert.deepEqual(Object.keys(one.stored), ["epl"]);
+});
+
+const lineRow = (rank: number, team: string, abbreviation: string) => ({
+  rank,
+  team,
+  abbreviation,
+  record: "17-8",
+  played: 25,
+  wins: 17,
+  losses: 8,
+  ties: null,
+  otLosses: null,
+  points: null,
+  pct: ".680",
+  gamesBehind: "-",
+  diff: "+216",
+  streak: "W5",
+});
+
+void test("a team's line: by name, by a unique abbreviation, with no place for college and no group for a single table", () => {
+  const nba: LeagueStandings = {
+    leagueId: "nba",
+    season: "2026-27",
+    fetchedAt: 5,
+    groups: [
+      {
+        name: "Eastern Conference",
+        rows: [lineRow(1, "Philadelphia 76ers", "PHI"), lineRow(2, "Boston Celtics", "BOS")],
+      },
+      { name: "Western Conference", rows: [lineRow(1, "Denver Nuggets", "DEN")] },
+    ],
+  };
+  assert.deepEqual(teamStanding(nba, { name: " boston  celtics", abbreviation: null }), {
+    place: 2,
+    of: 2,
+    group: "Eastern Conference",
+    record: "17-8",
+    points: null,
+    season: "2026-27",
+    updatedAt: 5,
+  });
+  assert.equal(teamStanding(nba, { name: "Nuggets", abbreviation: "den" })?.place, 1);
+  assert.equal(teamStanding(nba, { name: "Seattle SuperSonics", abbreviation: "SEA" }), null);
+
+  const college: LeagueStandings = {
+    ...nba,
+    leagueId: "ncaam",
+    groups: [
+      { name: "Big Ten Conference", rows: [lineRow(1, "Miami RedHawks", "MIA")] },
+      { name: "ACC", rows: [lineRow(1, "Miami Hurricanes", "MIA")] },
+    ],
+  };
+  // The abbreviation is shared, so it cannot pick a team.
+  assert.equal(teamStanding(college, { name: "Miami", abbreviation: "MIA" }), null);
+  const canes = teamStanding(college, { name: "Miami Hurricanes", abbreviation: "MIA" });
+  assert.deepEqual([canes?.place, canes?.group], [null, "ACC"]);
+
+  const epl: LeagueStandings = {
+    ...nba,
+    leagueId: "epl",
+    groups: [nba.groups[0] ?? { name: "", rows: [] }],
+  };
+  assert.equal(teamStanding(epl, { name: "Boston Celtics", abbreviation: null })?.group, null);
+});
+
+void test("a table is quoted only for a game still to finish, inside the season the table is for, while it is fresh", () => {
+  const day = 86_400_000;
+  const now = 100 * day;
+  const table = { season: "2026-27", fetchedAt: now - day };
+  const season = { label: "2026-27", startsAt: 10 * day, endsAt: 300 * day };
+  const game = { startsAt: now + day, status: "scheduled" };
+  assert.equal(standingApplies(table, game, season, now), true);
+  assert.equal(standingApplies(table, { ...game, status: "in_progress" }, season, now), true);
+  assert.equal(standingApplies(table, { ...game, status: "final" }, season, now), false);
+  assert.equal(standingApplies({ ...table, fetchedAt: now - 4 * day }, game, season, now), false);
+  // Between seasons: the league's row moved on, the table has not.
+  assert.equal(standingApplies(table, game, { ...season, label: "2027-28" }, now), false);
+  assert.equal(standingApplies(table, { ...game, startsAt: 301 * day }, season, now), false);
+  assert.equal(standingApplies(table, game, { ...season, endsAt: null }, now), false);
+  assert.equal(standingApplies(table, game, null, now), false);
 });

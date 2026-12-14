@@ -270,3 +270,75 @@ export async function runStandingsSync(
   }
   return run;
 }
+
+/** A team's line in its league's stored table, for a game's facts card. */
+export interface TeamStanding {
+  /** Place in its table; null where the stored order is not the league's
+   *  official one (college conferences, see `ranked`). */
+  place: number | null;
+  /** Teams in that table. */
+  of: number;
+  /** The table's name; null when the league has a single table. */
+  group: string | null;
+  record: string | null;
+  points: number | null;
+  /** The season the table is for, as the feed names it. */
+  season: string;
+  /** ms epoch: when the table was read from the feed. */
+  updatedAt: number;
+}
+
+/** A stored table older than this is not quoted on a card. */
+export const STANDING_MAX_AGE_MS = 3 * 86_400_000;
+
+const plain = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * `team`'s line in `standings`, found by its full name, or by its
+ * abbreviation when exactly one team in the league has it (college
+ * abbreviations repeat). Null when it is not in the table.
+ */
+export function teamStanding(
+  standings: LeagueStandings,
+  team: { name: string; abbreviation: string | null },
+): TeamStanding | null {
+  const name = plain(team.name);
+  const abbreviation = plain(team.abbreviation ?? "");
+  const hits = (match: (r: StandingsRow) => boolean) =>
+    standings.groups.flatMap((g) => g.rows.filter(match).map((row) => ({ g, row })));
+  let found = hits((r) => plain(r.team) === name);
+  if (found.length !== 1 && abbreviation !== "") {
+    found = hits((r) => plain(r.abbreviation) === abbreviation);
+  }
+  const hit = found.length === 1 ? found[0] : undefined;
+  if (!hit) return null;
+  return {
+    place: standings.leagueId.startsWith("ncaa") ? null : hit.row.rank,
+    of: hit.g.rows.length,
+    group: standings.groups.length > 1 ? hit.g.name : null,
+    record: hit.row.record,
+    points: hit.row.points,
+    season: standings.season,
+    updatedAt: standings.fetchedAt,
+  };
+}
+
+/**
+ * Whether a stored table may be quoted on `game`'s card: the game is not
+ * over, the table is recent, it is for the season the league's row
+ * describes, and the game falls inside that season. Between seasons the
+ * stored table is last season's, so a card for next season's opener
+ * shows none.
+ */
+export function standingApplies(
+  standings: Pick<LeagueStandings, "season" | "fetchedAt">,
+  game: { startsAt: number; status: string },
+  season: { label: string; startsAt: number | null; endsAt: number | null } | null,
+  now: number,
+): boolean {
+  if (game.status === "final" || season === null) return false;
+  if (now - standings.fetchedAt > STANDING_MAX_AGE_MS) return false;
+  if (plain(standings.season) !== plain(season.label)) return false;
+  if (season.startsAt === null || season.endsAt === null) return false;
+  return game.startsAt >= season.startsAt && game.startsAt <= season.endsAt;
+}
