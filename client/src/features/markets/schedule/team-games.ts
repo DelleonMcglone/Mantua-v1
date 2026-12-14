@@ -17,11 +17,15 @@ export interface UpcomingGame {
   status: "scheduled" | "in_progress" | "postponed";
 }
 
+/** A result with the game it is from. The id is absent from an answer
+ *  cached before the server sent it. */
+export type TeamGameResult = TeamResult & { providerEventId?: string };
+
 export interface TeamGames {
   league: string;
   team: string;
   abbreviation: string | null;
-  results: TeamResult[];
+  results: TeamGameResult[];
   upcoming: UpcomingGame[];
 }
 

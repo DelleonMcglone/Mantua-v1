@@ -477,7 +477,9 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
     results: stored
       ? [
           {
-            date: at(-2),
+            // Today's first game on the schedule fixture.
+            providerEventId: `${leagueId ?? ""}-1`,
+            date: new Date(days(Date.now()).today + 5 * HOUR).toISOString(),
             opponent: "NY",
             home: true,
             teamScore: 110,
@@ -485,6 +487,8 @@ export function scheduleTeamGames(leagueId: string | null, team: string | null) 
             outcome: "W",
           },
           {
+            // Before the stored dates: no step on the schedule covers it.
+            providerEventId: "old-1",
             date: at(-4),
             opponent: "MIA",
             home: false,

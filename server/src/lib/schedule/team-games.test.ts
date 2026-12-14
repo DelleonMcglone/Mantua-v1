@@ -73,6 +73,10 @@ describe("buildTeamGames", () => {
         ["W", 110, 99, true, "NY"],
       ],
     );
+    assert.deepEqual(
+      out.results.map((r) => r.providerEventId),
+      ["b", "a"],
+    );
     assert.equal(out.team, "Boston Celtics");
     assert.deepEqual(out.upcoming, []);
   });

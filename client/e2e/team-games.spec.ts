@@ -59,10 +59,10 @@ test("a team's next game opens its card on the schedule, with its details", asyn
 
   // Only a game on a step the schedule has is a button: the postponed one,
   // three days out, is past the stored dates and stays plain text.
+  // The result from four days back is before them and stays plain text too.
   const links = page.getByTestId("team-game-open");
-  await expect(links).toHaveCount(1);
-  await expect(links).toHaveText(/^at Chicago Bulls, /);
-  await links.click();
+  await expect(links).toHaveText([/^W 110-99 vs NY, /, /^at Chicago Bulls, /]);
+  await links.last().click();
 
   // The schedule is back, on that game's day, with that game picked out.
   await expect(view.getByRole("button", { name: "Games" })).toHaveAttribute("aria-pressed", "true");
@@ -78,4 +78,24 @@ test("a team's next game opens its card on the schedule, with its details", asyn
   await page.getByRole("button", { name: /previous/i }).click();
   await expect(page.getByTestId("schedule-game").first()).toBeVisible();
   await expect(page.locator("[data-focused='true']")).toHaveCount(0);
+});
+
+test("a team's result opens the card of the game it is from", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "NBA", exact: true })
+    .click();
+  const view = page.getByRole("group", { name: "Games or standings" });
+  await view.getByRole("button", { name: "Standings" }).click();
+  await page.getByRole("button", { name: "Boston Celtics" }).click();
+  await page.getByTestId("team-results").getByTestId("team-game-open").click();
+
+  await expect(view.getByRole("button", { name: "Games" })).toHaveAttribute("aria-pressed", "true");
+  const focused = page.locator("[data-testid='schedule-game'][data-focused='true']");
+  await expect(focused).toHaveCount(1);
+  await expect(focused).toContainText("Boston Celtics");
+  await expect(focused).toContainText("New York Knicks");
+  await expect(focused.getByTestId("game-facts")).toBeVisible();
 });
