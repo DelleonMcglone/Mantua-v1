@@ -36,6 +36,8 @@ export interface FactsGame {
   /** College: each side's national ranking for this game, 1 to 25. */
   homeRank?: number | null;
   awayRank?: number | null;
+  /** The national networks showing the game in the United States. */
+  broadcast?: string | null;
 }
 
 export interface TeamResult {

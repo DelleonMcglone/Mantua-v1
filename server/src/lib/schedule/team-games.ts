@@ -36,6 +36,9 @@ export interface UpcomingGame {
   /** College: the opponent's national ranking for this game, 1 to 25.
    *  Absent when the opponent is unranked. A fact, not a forecast. */
   opponentRank?: number;
+  /** The national networks showing the game in the United States ("ESPN,
+   *  ABC"), when known and the game is not postponed. A listing, not a link. */
+  shownOn?: string;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -110,6 +113,9 @@ export function buildTeamGames(
       ...(g.timeTbd === true && g.status === "scheduled" ? { timeTbd: true } : {}),
       ...(typeof rank === "number" && Number.isInteger(rank) && rank >= 1 && rank <= 25
         ? { opponentRank: rank }
+        : {}),
+      ...(g.broadcast && g.status !== "postponed"
+        ? { shownOn: sanitizeProviderString(g.broadcast).slice(0, 64) }
         : {}),
     });
     if (upcoming.length === TEAM_UPCOMING) break;

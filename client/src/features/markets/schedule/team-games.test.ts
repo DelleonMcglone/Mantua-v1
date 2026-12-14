@@ -56,3 +56,19 @@ test("a ranked opponent is named with its ranking, and an unranked one without",
   );
   assert.doesNotMatch(upcomingLine(game(), "en-US"), /No\./);
 });
+
+test("a coming game with a national listing ends with it, and one without does not", () => {
+  assert.match(upcomingLine(game({ shownOn: "ESPN, ABC" }), "en-US"), /, on ESPN, ABC$/);
+  assert.equal(
+    upcomingLine(game({ shownOn: "TNT", status: "in_progress" })),
+    "vs New York Knicks, being played now, on TNT",
+  );
+  assert.equal(
+    upcomingLine(
+      game({ date: "2027-02-20T05:00:00.000Z", timeTbd: true, shownOn: "FOX" }),
+      "en-US",
+    ),
+    "vs New York Knicks, Feb 20, time to be announced, on FOX",
+  );
+  assert.doesNotMatch(upcomingLine(game(), "en-US"), /, on /);
+});

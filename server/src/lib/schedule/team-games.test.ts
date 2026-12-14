@@ -169,3 +169,23 @@ describe("a ranked opponent", () => {
     assert.equal("opponentRank" in next({}), false);
   });
 });
+
+describe("where a coming game is shown", () => {
+  it("is the stored listing, for a game that is still to be played or on now", () => {
+    const next = (over: Partial<FactsGame>) => {
+      const [first] = buildTeamGames(
+        "nba",
+        BOS,
+        [game({ id: "n", at: NOW + DAY, status: "scheduled", ...over })],
+        NOW,
+      ).upcoming;
+      assert.ok(first);
+      return first;
+    };
+    assert.equal(next({ broadcast: "  ESPN, ABC" }).shownOn, "ESPN, ABC");
+    assert.equal(next({ broadcast: "TNT", status: "in_progress" }).shownOn, "TNT");
+    assert.equal("shownOn" in next({ broadcast: "TNT", status: "postponed" }), false);
+    assert.equal("shownOn" in next({ broadcast: null }), false);
+    assert.equal("shownOn" in next({}), false);
+  });
+});
