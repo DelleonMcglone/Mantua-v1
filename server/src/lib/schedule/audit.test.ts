@@ -20,7 +20,7 @@ const game = (over: Partial<AuditGame> = {}): AuditGame => ({
   away: { name: `Away ${String(id)}` },
   ...over,
 });
-const table = { groups: [{ name: "East", rows: [{}] }] };
+const table = { groups: [{ name: "East", rows: [{ team: "Boston Celtics", rank: 1 }] }] };
 
 void test("a healthy league has nothing to report", () => {
   const games = [
@@ -103,4 +103,42 @@ void test("the marks on a game follow the page's rules", () => {
   assert.match(found[0] ?? "", /^1 finished games still showing a TV listing: /);
   assert.match(found[1] ?? "", /^2 games with a ranking outside 1 to 25: /);
   assert.match(found[2] ?? "", /^1 games marked as moved that are not still to be played: /);
+});
+
+void test("a standings table's rows each name a team once and have a place", () => {
+  const rows = (...list: { team?: string; rank?: number }[]) => ({
+    groups: [{ name: "East", rows: list }],
+  });
+  assert.deepEqual(
+    auditLeague(league(), [], rows({ team: "A", rank: 1 }, { team: "B", rank: 2 }), NOW),
+    [],
+  );
+  // Two tables may name the same team (a poll and a conference): not a fault.
+  assert.deepEqual(
+    auditLeague(
+      league(),
+      [],
+      {
+        groups: [
+          { name: "AP Top 25", rows: [{ team: "A", rank: 1 }] },
+          { name: "Big 12", rows: [{ team: "A", rank: 3 }] },
+        ],
+      },
+      NOW,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    auditLeague(
+      league(),
+      [],
+      rows({ team: "A", rank: 1 }, { team: "A", rank: 2 }, { team: " ", rank: 3 }, { team: "C" }),
+      NOW,
+    ),
+    [
+      "East: 1 rows without a team name",
+      "East: teams listed twice: A",
+      "East: 1 rows without a place",
+    ],
+  );
 });

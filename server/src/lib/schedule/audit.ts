@@ -137,6 +137,21 @@ export function auditLeague(
   out.push(...listed("games listed twice", twice));
 
   if (standings) {
+    // A table's rows (P62): every row names a team once and has a place.
+    for (const group of standings.groups) {
+      const rows = group.rows as readonly { team?: unknown; rank?: unknown }[];
+      const names = rows.map((r) => (typeof r.team === "string" ? r.team.trim() : ""));
+      const unnamed = names.filter((n) => n === "").length;
+      const twice = [...new Set(names.filter((n, i) => n !== "" && names.indexOf(n) !== i))];
+      const unplaced = rows.filter(
+        (r) => !(typeof r.rank === "number" && Number.isInteger(r.rank) && r.rank >= 1),
+      ).length;
+      if (unnamed > 0) out.push(`${group.name}: ${String(unnamed)} rows without a team name`);
+      if (twice.length > 0) {
+        out.push(`${group.name}: teams listed twice: ${twice.slice(0, NAMED).join("; ")}`);
+      }
+      if (unplaced > 0) out.push(`${group.name}: ${String(unplaced)} rows without a place`);
+    }
     const empty = standings.groups.filter((g) => g.rows.length === 0).map((g) => g.name);
     if (standings.groups.length === 0) out.push("standings stored with no table");
     if (empty.length > 0) out.push(`empty standings tables: ${empty.slice(0, NAMED).join("; ")}`);
