@@ -93,6 +93,27 @@ Until this exists, scores for the schedule leagues update once a day.
 cron-job.org disables a job after repeated failures. This endpoint answers
 200 when no game is on, so a quiet day does not count as a failure.
 
+## Past games
+
+The daily pass stores only the dates around today. Earlier games are
+loaded by hand with the `schedule-sync` workflow's `history` mode, which
+calls `GET /api/cron/schedule-sync?mode=history&league=<id>` with:
+
+- `from=YYYYMM` and optionally `to=YYYYMM` for every league but college
+  football. Pro leagues and soccer take one feed call per month. College
+  basketball takes one per day, so the route accepts one month per call
+  and the workflow loops month by month.
+- `season=YYYY` for college football, which the feed serves by season,
+  season type and week.
+
+A history run stores games and nothing else: it never changes a league's
+season dates, state or next opening. It can be repeated safely. One call
+makes at most 45 feed calls; the workflow allows 36 months per run.
+Nothing schedules it.
+
+Once a league's season is loaded, its page can step back through it, and
+each card's recent results reach further back.
+
 ## Opening dates
 
 Between seasons the daily pass looks up to seven months ahead in the feed
@@ -142,8 +163,10 @@ It needs no migration. It gets a schedule and no market.
   league on 2026-12-13. This sync uses months and single days. The NFL
   live-sync's `?dates=` backfill passes a range and may be affected; it
   has not been changed.
-- **History.** Only the fetched window is stored, so pages offer only
-  those dates. Past seasons are a later phase.
+- **History.** Only what has been fetched is stored, so pages offer only
+  those dates. Earlier dates need a history run (see Past games).
+- **College football page size.** That feed answers a request for more
+  than about 500 games with 25, so its registry entry asks for 400.
 - **Matchweek numbers.** The feed does not carry them for domestic
   soccer, so matchdays are named by their dates.
 - **Trading rules.** The spec's "freeze at the scheduled start" conflicts
