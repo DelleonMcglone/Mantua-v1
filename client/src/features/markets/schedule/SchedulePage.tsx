@@ -19,7 +19,7 @@ import {
   type Period,
 } from "./periods.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
-import { FILTER_MIN_GAMES, matchesTeam } from "./team-filter.ts";
+import { FILTER_MIN_GAMES, hasRankedTeam, matchesTeam } from "./team-filter.ts";
 import { ScheduleGameRow } from "./ScheduleGameRow.tsx";
 import { StandingsPanel } from "./StandingsPanel.tsx";
 import { useLeagueInfo, useScheduleSlate } from "./use-schedule.ts";
@@ -124,7 +124,17 @@ function Games({
     [slate, period],
   );
   const [query, setQuery] = useState("");
-  const shown = useMemo(() => events.filter((e) => matchesTeam(e, query)), [events, query]);
+  // College: only the games with a ranked side.
+  const [rankedOnly, setRankedOnly] = useState(false);
+  const rankedGames = useMemo(() => events.filter(hasRankedTeam).length, [events]);
+  // Offered on a long list that has ranked games and unranked ones.
+  const canRank =
+    events.length >= FILTER_MIN_GAMES && rankedGames > 0 && rankedGames < events.length;
+  const ranked = rankedOnly && canRank;
+  const shown = useMemo(
+    () => events.filter((e) => matchesTeam(e, query) && (!ranked || hasRankedTeam(e))),
+    [events, query, ranked],
+  );
   // The box stays while a search is typed, even if the list it leaves is short.
   const searchable = events.length >= FILTER_MIN_GAMES || query !== "";
   const groups = new Map<string, typeof events>();
@@ -192,18 +202,35 @@ function Games({
       )}
       {!loading && !error && searchable && events.length > 0 && (
         <div className="mb-4">
-          <input
-            type="search"
-            data-testid="team-filter"
-            aria-label={`Find a team in these ${mark.label} games`}
-            placeholder="Find a team"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-            }}
-            className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text placeholder:text-text-mute focus:border-accent focus:outline-none md:h-9 md:max-w-xs md:text-[13px]"
-          />
-          {query.trim() !== "" && (
+          <div className="flex flex-col gap-2 md:flex-row md:items-center">
+            <input
+              type="search"
+              data-testid="team-filter"
+              aria-label={`Find a team in these ${mark.label} games`}
+              placeholder="Find a team"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
+              className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text placeholder:text-text-mute focus:border-accent focus:outline-none md:h-9 md:max-w-xs md:text-[13px]"
+            />
+            {canRank && (
+              <button
+                type="button"
+                data-testid="ranked-filter"
+                aria-pressed={ranked}
+                onClick={() => {
+                  setRankedOnly((was) => !was);
+                }}
+                className={`h-11 shrink-0 self-start rounded-full px-4 text-[13px] font-medium transition-colors cursor-pointer md:h-9 ${
+                  ranked ? "bg-accent text-white" : "bg-chip text-text-dim hover:text-text"
+                }`}
+              >
+                Ranked teams
+              </button>
+            )}
+          </div>
+          {(query.trim() !== "" || ranked) && (
             <p
               role="status"
               data-testid="team-filter-count"
