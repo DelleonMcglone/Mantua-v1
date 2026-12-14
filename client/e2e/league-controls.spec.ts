@@ -65,7 +65,8 @@ test("Soccer sits after NHL with a soccer ball, lists its leagues, and each open
   await soccer.click();
   await expect(page.getByRole("heading", { name: "Soccer", exact: true })).toBeVisible();
   const leagues = page.getByRole("list", { name: "Soccer leagues" });
-  await expect(leagues.getByRole("button")).toHaveCount(8);
+  await expect(leagues.getByRole("button")).toHaveCount(9);
+  await expect(leagues.getByRole("button", { name: /Europa League/ })).toContainText("Europe");
   // Each competition says where its season stands and opens its own schedule.
   await expect(leagues.getByRole("button", { name: /MLS/ })).toContainText("Offseason");
   await leagues.getByRole("button", { name: /Premier League/ }).click();

@@ -38,7 +38,7 @@ coverage too.
 | `ncaam`, `ncaaw`                                                   | day                | day (yesterday to seven days ahead)           |
 | `ncaaf`                                                            | week               | week (this one and the next)                  |
 | `mls`, `epl`, `laliga`, `bundesliga`, `seriea`, `ligue1`, `ligamx` | matchday (by date) | month                                         |
-| `ucl`                                                              | round              | month                                         |
+| `ucl`, `uel`                                                       | round              | month                                         |
 
 College basketball is two leagues. Each soccer competition is its own
 league with its own season.
@@ -315,7 +315,7 @@ The owner chose this on 2026-12-14: store each schedule league's standings, show
 - On the page a league with stored divisions has a Conference or Division switch (League or Division for baseball). Division shows every division table at once, conferences in their order and each one's divisions by name. A division's order is its teams' order in the conference table, numbered from 1, and the games behind column counts from the division's leader. The team search, a team's games under its row and the jump to a game's card work the same in both views.
 - The home chat's standings read returns the two new fields with each row; its groups are still the conferences.
 
-**Not done.** Official tiebreak order for college conferences, and Europa League.
+**Not done.** Official tiebreak order for college conferences.
 
 **A team's games from the table (P14).** A team's name in the standings is a button. It opens, under the team's row, its five latest stored results and its next five stored games ("vs New York Knicks, Dec 16, 7:30 PM", in the reader's own time; a game in play or postponed says so instead of a time). One row is open at a time. The read is `GET /api/sports/team-games?league=<id>&team=<name>&abbr=<abbr>` (`lib/schedule/team-games.ts`, `team-games-store.ts`): database only, schedule leagues only, cached at the edge for five minutes. The team is matched the same way as on the facts card: by its full name, or by its abbreviation only when one team in the league has it. A team with no stored games (for example a club whose league's past games were never loaded) reads "No games are stored for this team yet". A scheduled game more than twelve hours past its start is left out, because the feed never closed it. Scores and dates only: no price, no forecast.
 
@@ -337,3 +337,11 @@ The feed lists some games before their time is set (spring training, late rounds
 ## Finding a team in the standings (P19)
 
 A league with at least twenty teams in its stored tables has a "Find a team" box above them (`findTeams` in `standings.ts`). It looks in every table, so a college team is found without knowing its conference. Each team found stays under its own table's name with its own place, and still opens its games. Matching is the same as the search on a day's games: every word typed must start a word of the team's name or be the start of its abbreviation. At most 25 teams are listed, and the page says when the list was cut. Client only: no new read.
+
+## Europa League (P21)
+
+The Europa League (`uel`, feed `soccer/uefa.europa`) is a sixteenth registry league, set up exactly like the Champions League: a soccer competition stepped by round, teams keyed by the feed's team id, schedule only. It is listed under Soccer after the Champions League.
+
+- Nothing else was needed: the daily and live passes, standings (one table of 36), a team's games, the facts card and the home chat's reads all work from the registry entry. Its `leagues` row is created on the first sync with `coverage = "schedule"`, so no market cron lists it.
+- No market, price or forecast. It is not in any market list.
+- The daily pass stores games from the current month on. Earlier rounds of a season already under way come from one hand-run history load (`mode=history`, `from` and `to` as `YYYYMM`).

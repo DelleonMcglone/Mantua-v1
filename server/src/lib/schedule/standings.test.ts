@@ -232,7 +232,7 @@ void test("the pass stores what answers, and a failure or an empty table leaves 
   assert.equal(saved.includes("nhl"), false);
   assert.deepEqual(run.empty, ["mlb"]);
   assert.deepEqual(run.errors, { nhl: "feed down" });
-  assert.equal(saved.length, 13);
+  assert.equal(saved.length, 14);
 
   const one = await runStandingsSync(
     { read: (l) => Promise.resolve(table(l.leagueId)) },

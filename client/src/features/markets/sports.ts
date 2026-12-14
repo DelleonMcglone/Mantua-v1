@@ -188,6 +188,13 @@ export const SOCCER_LEAGUES: SoccerLeague[] = [
     logo: soccerLogo(2),
     logoDark: soccerLogo(2, true),
   },
+  {
+    id: "uel",
+    label: "Europa League",
+    region: "Europe",
+    logo: soccerLogo(2310),
+    logoDark: soccerLogo(2310, true),
+  },
 ];
 
 export function getSport(id: SportId): Sport {
