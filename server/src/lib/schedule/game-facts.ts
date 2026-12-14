@@ -1,0 +1,134 @@
+/**
+ * What is known about a schedule league's game, from the games already
+ * stored: where it is played, each side's recent results, and the two
+ * sides' recent meetings.
+ *
+ * Facts only. There is no probability, no forecast and no opinion here:
+ * no model is approved for any sport but the NFL, so the card says what
+ * happened and nothing about what will. The results come from the stored
+ * window (the dates the schedule sync has fetched), which is weeks, not a
+ * season: `resultsSince` says how far back they go, and nothing here is a
+ * season record.
+ *
+ * Pure: the store reads the rows, this arranges them.
+ */
+import { sanitizeProviderString } from "../sports/public-slate.ts";
+
+/** A stored game, as the facts need it. Times are ms epoch. */
+export interface FactsGame {
+  providerEventId: string;
+  startsAt: number;
+  status: string;
+  homeTeamKey: string | null;
+  awayTeamKey: string | null;
+  homeTeam: string;
+  awayTeam: string;
+  homeAbbreviation: string | null;
+  awayAbbreviation: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  venueName: string | null;
+  neutralSite: boolean | null;
+}
+
+export interface TeamResult {
+  /** ISO 8601 UTC. */
+  date: string;
+  /** The opponent's abbreviation, or its name when it has none. */
+  opponent: string;
+  /** True when the team was the home side. */
+  home: boolean;
+  teamScore: number;
+  opponentScore: number;
+  outcome: "W" | "L" | "D";
+}
+
+export interface GameFacts {
+  league: string;
+  providerEventId: string;
+  venue: string | null;
+  neutralSite: boolean;
+  /** Most recent first, at most `RECENT_RESULTS` each. */
+  home: { recent: TeamResult[] };
+  away: { recent: TeamResult[] };
+  /** The two sides' stored meetings, most recent first, from the home
+   *  side's point of view. */
+  meetings: TeamResult[];
+  /** The earliest stored result considered, ISO UTC; null when none. */
+  resultsSince: string | null;
+}
+
+export const RECENT_RESULTS = 5;
+
+function resultFor(game: FactsGame, teamKey: string): TeamResult | null {
+  if (game.homeScore === null || game.awayScore === null) return null;
+  const home = game.homeTeamKey === teamKey;
+  if (!home && game.awayTeamKey !== teamKey) return null;
+  const teamScore = home ? game.homeScore : game.awayScore;
+  const opponentScore = home ? game.awayScore : game.homeScore;
+  const opponent = home
+    ? (game.awayAbbreviation ?? game.awayTeam)
+    : (game.homeAbbreviation ?? game.homeTeam);
+  return {
+    date: new Date(game.startsAt).toISOString(),
+    opponent: sanitizeProviderString(opponent),
+    home,
+    teamScore,
+    opponentScore,
+    outcome: teamScore > opponentScore ? "W" : teamScore < opponentScore ? "L" : "D",
+  };
+}
+
+/**
+ * The facts for `game`, from `finals`: finished games of the same league.
+ * Only finals that started before `game` count, so a card never shows a
+ * result from after its own game.
+ */
+export function buildGameFacts(
+  league: string,
+  game: FactsGame,
+  finals: readonly FactsGame[],
+): GameFacts {
+  const earlier = finals
+    .filter(
+      (f) =>
+        f.status === "final" &&
+        f.startsAt < game.startsAt &&
+        f.providerEventId !== game.providerEventId,
+    )
+    .sort((a, b) => b.startsAt - a.startsAt);
+  const recent = (teamKey: string | null): TeamResult[] => {
+    if (teamKey === null) return [];
+    const out: TeamResult[] = [];
+    for (const f of earlier) {
+      const r = resultFor(f, teamKey);
+      if (r) out.push(r);
+      if (out.length === RECENT_RESULTS) break;
+    }
+    return out;
+  };
+  const homeKey = game.homeTeamKey;
+  const awayKey = game.awayTeamKey;
+  const meetings: TeamResult[] = [];
+  if (homeKey !== null && awayKey !== null) {
+    for (const f of earlier) {
+      const same =
+        (f.homeTeamKey === homeKey && f.awayTeamKey === awayKey) ||
+        (f.homeTeamKey === awayKey && f.awayTeamKey === homeKey);
+      const r = same ? resultFor(f, homeKey) : null;
+      if (r) meetings.push(r);
+      if (meetings.length === RECENT_RESULTS) break;
+    }
+  }
+  const oldest = earlier.at(-1);
+  return {
+    league,
+    providerEventId: game.providerEventId,
+    venue: game.venueName ? sanitizeProviderString(game.venueName) : null,
+    neutralSite: game.neutralSite === true,
+    home: { recent: recent(homeKey) },
+    away: { recent: recent(awayKey) },
+    meetings,
+    resultsSince: oldest ? new Date(oldest.startsAt).toISOString() : null,
+  };
+}

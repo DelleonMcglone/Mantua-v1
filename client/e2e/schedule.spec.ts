@@ -113,3 +113,20 @@ test("a cup on a break opens where play resumes and says when", async ({ page })
   await expect(page.getByTestId("opening-line")).toContainText("Opens ");
   await expect(page.getByTestId("opening-line")).not.toContainText("not confirmed");
 });
+
+test("a card opens what is known about the game, and predicts nothing", async ({ page }) => {
+  await openLeague(page, "NBA");
+  const card = page.getByTestId("schedule-game").first();
+  await card.getByTestId("game-details").click();
+  const facts = card.getByTestId("game-facts");
+  await expect(facts).toContainText("TD Garden");
+  await expect(facts).toContainText("New York Knicks: recent results");
+  await expect(facts).toContainText("1 win, 1 loss");
+  await expect(facts).toContainText("L 95-101 at MIA");
+  await expect(facts).toContainText("No recent results stored yet.");
+  await expect(facts).toContainText("This is not a season record.");
+  await expect(facts).not.toContainText(/%|probab|odds|chance|forecast|pick/i);
+  await page.screenshot({ path: "test-results/schedule-facts.png" });
+  await card.getByTestId("game-details").click();
+  await expect(facts).toHaveCount(0);
+});

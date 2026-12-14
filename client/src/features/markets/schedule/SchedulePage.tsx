@@ -165,7 +165,7 @@ function Games({
           <h2 className="mb-2 text-[16px] font-semibold">{day}</h2>
           <div className="flex flex-col gap-2.5">
             {dayEvents.map((event) => (
-              <ScheduleGameRow key={event.providerEventId} event={event} />
+              <ScheduleGameRow key={event.providerEventId} event={event} league={info.leagueId} />
             ))}
           </div>
         </section>

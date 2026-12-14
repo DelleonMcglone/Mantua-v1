@@ -1,13 +1,18 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
 import type { SlateEvent } from "../use-slate.ts";
+import { GameFactsPanel } from "./GameFactsPanel.tsx";
 import { gameStateLabel } from "./league-info.ts";
 
 /**
  * One game of a schedule league: when it starts, who plays, the score once
- * there is one. It has no price and nothing to tap: the league has no
- * market yet, and the card says so.
+ * there is one, and on request what is known about it (recent results,
+ * the venue). It has no price and no prediction: the league has no market
+ * yet, and the card says so.
  */
-export function ScheduleGameRow({ event }: { event: SlateEvent }) {
+export function ScheduleGameRow({ event, league }: { event: SlateEvent; league: string }) {
+  const [open, setOpen] = useState(false);
   const live = event.status === "in_progress";
   const state = gameStateLabel(event.status);
   const showScore = live || event.status === "final";
@@ -51,6 +56,19 @@ export function ScheduleGameRow({ event }: { event: SlateEvent }) {
           )}
         </div>
       ))}
+      <button
+        type="button"
+        data-testid="game-details"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((v) => !v);
+        }}
+        className="mt-1 inline-flex min-h-11 items-center gap-1 text-[12.5px] font-medium text-accent hover:underline cursor-pointer md:min-h-0 md:py-1"
+      >
+        {open ? "Hide details" : "Details"}
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && <GameFactsPanel league={league} event={event} />}
     </div>
   );
 }

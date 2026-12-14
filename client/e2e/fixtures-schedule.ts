@@ -291,3 +291,37 @@ export function scheduleSlate(leagueId: string) {
     },
   };
 }
+
+/** A game's facts: two results for the away side, none for the home side. */
+export function scheduleGameFacts(leagueId: string, eventId: string) {
+  const now = Date.now();
+  return {
+    league: leagueId,
+    providerEventId: eventId,
+    venue: "TD Garden",
+    neutralSite: false,
+    home: { recent: [] },
+    away: {
+      recent: [
+        {
+          date: new Date(now - 2 * DAY).toISOString(),
+          opponent: "MIA",
+          home: false,
+          teamScore: 95,
+          opponentScore: 101,
+          outcome: "L",
+        },
+        {
+          date: new Date(now - 4 * DAY).toISOString(),
+          opponent: "DEN",
+          home: true,
+          teamScore: 110,
+          opponentScore: 99,
+          outcome: "W",
+        },
+      ],
+    },
+    meetings: [],
+    resultsSince: new Date(now - 12 * DAY).toISOString(),
+  };
+}

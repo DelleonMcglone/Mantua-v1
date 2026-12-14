@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { buildGameFacts, RECENT_RESULTS, type FactsGame } from "./game-facts.ts";
+
+const at = (iso: string): number => Date.parse(iso);
+
+function game(over: Partial<FactsGame>): FactsGame {
+  return {
+    providerEventId: "g",
+    startsAt: at("2026-12-20T00:00Z"),
+    status: "final",
+    homeTeamKey: "nba:BOS",
+    awayTeamKey: "nba:NY",
+    homeTeam: "Boston Celtics",
+    awayTeam: "New York Knicks",
+    homeAbbreviation: "BOS",
+    awayAbbreviation: "NY",
+    homeScore: null,
+    awayScore: null,
+    venueName: "TD Garden",
+    neutralSite: false,
+    ...over,
+  };
+}
+
+const UPCOMING = game({ providerEventId: "next", status: "scheduled" });
+
+void test("each side's recent results are its own, most recent first, from its point of view", () => {
+  const finals = [
+    game({
+      providerEventId: "a",
+      startsAt: at("2026-12-10T00:00Z"),
+      homeScore: 110,
+      awayScore: 99,
+    }),
+    game({
+      providerEventId: "b",
+      startsAt: at("2026-12-12T00:00Z"),
+      homeTeamKey: "nba:MIA",
+      homeTeam: "Miami Heat",
+      homeAbbreviation: "MIA",
+      awayTeamKey: "nba:BOS",
+      awayTeam: "Boston Celtics",
+      awayAbbreviation: "BOS",
+      homeScore: 101,
+      awayScore: 95,
+    }),
+  ];
+  const facts = buildGameFacts("nba", UPCOMING, finals);
+  assert.deepEqual(
+    facts.home.recent.map(
+      (r) =>
+        `${r.outcome} ${String(r.teamScore)}-${String(r.opponentScore)} ${r.home ? "vs" : "at"} ${r.opponent}`,
+    ),
+    ["L 95-101 at MIA", "W 110-99 vs NY"],
+  );
+  assert.deepEqual(
+    facts.away.recent.map((r) => `${r.outcome} ${r.opponent}`),
+    ["L BOS"],
+  );
+  // The one stored meeting, from the home side's point of view.
+  assert.equal(facts.meetings.length, 1);
+  assert.equal(facts.meetings[0].outcome, "W");
+  assert.equal(facts.venue, "TD Garden");
+  assert.equal(facts.resultsSince, "2026-12-10T00:00:00.000Z");
+});
+
+void test("a level game is a draw, and a meeting with sides swapped still counts", () => {
+  const facts = buildGameFacts(
+    "epl",
+    game({
+      providerEventId: "next",
+      status: "scheduled",
+      homeTeamKey: "epl:359",
+      awayTeamKey: "epl:349",
+    }),
+    [
+      game({
+        providerEventId: "a",
+        startsAt: at("2026-12-05T15:00Z"),
+        homeTeamKey: "epl:349",
+        awayTeamKey: "epl:359",
+        homeAbbreviation: "BOU",
+        awayAbbreviation: "ARS",
+        homeScore: 1,
+        awayScore: 1,
+      }),
+    ],
+  );
+  assert.equal(facts.home.recent[0].outcome, "D");
+  assert.equal(facts.home.recent[0].home, false);
+  assert.equal(facts.home.recent[0].opponent, "BOU");
+  assert.equal(facts.meetings.length, 1);
+});
+
+void test("nothing from the game itself, from later games, or from unfinished ones", () => {
+  const finals = [
+    game({ providerEventId: "next", homeScore: 1, awayScore: 0 }),
+    game({
+      providerEventId: "later",
+      startsAt: at("2026-12-25T00:00Z"),
+      homeScore: 100,
+      awayScore: 90,
+    }),
+    game({
+      providerEventId: "live",
+      startsAt: at("2026-12-18T00:00Z"),
+      status: "in_progress",
+      homeScore: 50,
+      awayScore: 40,
+    }),
+    game({ providerEventId: "noscore", startsAt: at("2026-12-17T00:00Z") }),
+  ];
+  const facts = buildGameFacts("nba", UPCOMING, finals);
+  assert.deepEqual(facts.home.recent, []);
+  assert.deepEqual(facts.away.recent, []);
+  assert.deepEqual(facts.meetings, []);
+});
+
+void test("at most five results a side, and no probability anywhere", () => {
+  const finals = Array.from({ length: 9 }, (_, i) =>
+    game({
+      providerEventId: `f${String(i)}`,
+      startsAt: at("2026-12-01T00:00Z") + i * 86_400_000,
+      homeScore: 100 + i,
+      awayScore: 90,
+    }),
+  );
+  const facts = buildGameFacts("nba", UPCOMING, finals);
+  assert.equal(facts.home.recent.length, RECENT_RESULTS);
+  assert.equal(facts.home.recent[0].teamScore, 108);
+  assert.doesNotMatch(JSON.stringify(facts), /probab|odds|bps|forecast|edge/i);
+  // With no stored result there is no "since" date to show.
+  assert.equal(buildGameFacts("nba", UPCOMING, []).resultsSince, null);
+});
+
+void test("a team with no key gets no results instead of someone else's", () => {
+  const facts = buildGameFacts(
+    "ncaam",
+    game({ providerEventId: "next", status: "scheduled", homeTeamKey: null }),
+    [
+      game({
+        providerEventId: "a",
+        startsAt: at("2026-12-10T00:00Z"),
+        homeTeamKey: null,
+        homeScore: 70,
+        awayScore: 60,
+      }),
+    ],
+  );
+  assert.deepEqual(facts.home.recent, []);
+  assert.equal(facts.away.recent.length, 1);
+  assert.deepEqual(facts.meetings, []);
+});

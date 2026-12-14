@@ -1,5 +1,5 @@
 import type { Page, Route } from "@playwright/test";
-import { scheduleLeagues, scheduleSlate } from "./fixtures-schedule.ts";
+import { scheduleGameFacts, scheduleLeagues, scheduleSlate } from "./fixtures-schedule.ts";
 import { TERMS_VERSION, discover, livePrices, portfolio, slate, status } from "./fixtures.ts";
 import { calldata, quote } from "./fixtures-trade.ts";
 import {
@@ -61,6 +61,10 @@ export async function mockApi(
     // A league named in the request that is not NFL is a schedule league.
     const league = new URL(route.request().url()).searchParams.get("league");
     return json(route, league && league !== "nfl" ? scheduleSlate(league) : slate(opts.liveGame));
+  });
+  await page.route("**/api/sports/game-facts**", (route) => {
+    const q = new URL(route.request().url()).searchParams;
+    return json(route, scheduleGameFacts(q.get("league") ?? "", q.get("event") ?? ""));
   });
   await page.route("**/api/sports/leagues**", (route) =>
     json(route, scheduleLeagues(new URL(route.request().url()).searchParams.get("league"))),
