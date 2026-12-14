@@ -14,7 +14,8 @@
  * Feed behavior measured on 2026-12-13:
  *  - `dates=YYYYMM` returns a whole month, `dates=YYYYMMDD` one day;
  *  - `dates=YYYYMMDD-YYYYMMDD` ranges were refused (400) on every league;
- *  - `limit` above 1,000 silently falls back to a small default;
+ *  - `limit` above 1,000 silently falls back to a small default, and for
+ *    college football above about 500 (its registry entry asks for 400);
  *  - college feeds return a featured subset unless `groups` is given.
  */
 import { mapEspnSeasonType, parseVenue } from "../sports/espn.ts";
@@ -342,7 +343,8 @@ export function parseSeasonFacts(
  *  so the same question always has the same cache key. */
 export function scoreboardPath(league: RegistryLeague, query: ScheduleQuery): string {
   const params = new URLSearchParams();
-  const merged: Record<string, string> = { ...league.params, ...query, limit: "1000" };
+  // A league whose feed needs a smaller page says so in its own params.
+  const merged: Record<string, string> = { limit: "1000", ...league.params, ...query };
   for (const key of Object.keys(merged).sort()) params.set(key, merged[key] ?? "");
   return `/apis/site/v2/sports/${league.providerKey}/scoreboard?${params.toString()}`;
 }

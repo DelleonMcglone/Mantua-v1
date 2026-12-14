@@ -1,18 +1,41 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import type { SlateEvent } from "../use-slate.ts";
-import { formLine, resultLine, sinceLine, type GameFacts, type TeamResult } from "./game-facts.ts";
+import {
+  formLine,
+  recordLine,
+  resultLine,
+  sinceLine,
+  type GameFacts,
+  type TeamRecord,
+  type TeamResult,
+} from "./game-facts.ts";
 
 type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; facts: GameFacts };
 
-function Results({ title, results }: { title: string; results: readonly TeamResult[] }) {
-  const form = formLine(results);
+function Results({
+  title,
+  results,
+  record,
+}: {
+  title: string;
+  results: readonly TeamResult[];
+  record?: TeamRecord | null;
+}) {
+  // The stored record this season when there is one; otherwise a count of
+  // the results listed.
+  const form = record ? recordLine(record) : formLine(results);
   return (
     <div className="min-w-0">
       <h3 className="text-[12px] font-semibold text-text">{title}</h3>
       {form ? (
         <>
-          <p className="mt-0.5 text-[11.5px] text-text-dim">{form}</p>
+          <p
+            data-testid={record ? "team-record" : undefined}
+            className="mt-0.5 text-[11.5px] text-text-dim"
+          >
+            {form}
+          </p>
           <ul className="mt-1 flex flex-col gap-0.5 font-mono text-[11.5px] text-text-dim">
             {results.map((r) => (
               <li key={`${r.date}-${r.opponent}`}>{resultLine(r)}</li>
@@ -66,7 +89,12 @@ export function GameFactsPanel({ league, event }: { league: string; event: Slate
     );
   }
   const { facts } = state;
-  const since = sinceLine(facts);
+  // With a record on the card the caveat is about the counts; without
+  // one it is about how far back the listed results go.
+  const since =
+    facts.home.record || facts.away.record
+      ? "Counts cover stored games only and may not be the full season."
+      : sinceLine(facts);
   return (
     <div data-testid="game-facts" className="mt-3 border-t border-border-soft pt-3">
       {facts.venue && (
@@ -76,8 +104,16 @@ export function GameFactsPanel({ league, event }: { league: string; event: Slate
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Results title={`${event.away.name}: recent results`} results={facts.away.recent} />
-        <Results title={`${event.home.name}: recent results`} results={facts.home.recent} />
+        <Results
+          title={`${event.away.name}: recent results`}
+          results={facts.away.recent}
+          record={facts.away.record ?? null}
+        />
+        <Results
+          title={`${event.home.name}: recent results`}
+          results={facts.home.recent}
+          record={facts.home.record ?? null}
+        />
       </div>
       {facts.meetings.length > 0 && (
         <div className="mt-3">

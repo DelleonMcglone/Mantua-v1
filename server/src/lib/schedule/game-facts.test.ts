@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { buildGameFacts, RECENT_RESULTS, type FactsGame } from "./game-facts.ts";
+import {
+  buildGameFacts,
+  buildRecord,
+  RECENT_RESULTS,
+  type FactsGame,
+  type RecordGame,
+} from "./game-facts.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 
@@ -152,4 +158,77 @@ void test("a team with no key gets no results instead of someone else's", () => 
   assert.deepEqual(facts.home.recent, []);
   assert.equal(facts.away.recent.length, 1);
   assert.deepEqual(facts.meetings, []);
+});
+
+const rec = (
+  startsAt: string,
+  homeScore: number | null,
+  awayScore: number | null,
+  over: Partial<RecordGame> = {},
+): RecordGame => ({
+  startsAt: at(startsAt),
+  homeTeamKey: "nba:BOS",
+  awayTeamKey: "nba:NY",
+  homeScore,
+  awayScore,
+  seasonType: "regular",
+  ...over,
+});
+
+void test("a side's record counts its stored season results and says from when", () => {
+  const finals = [
+    rec("2026-10-22T00:00Z", 100, 90),
+    rec("2026-11-02T00:00Z", 95, 101),
+    rec("2026-11-09T00:00Z", 88, 80, { homeTeamKey: "nba:NY", awayTeamKey: "nba:BOS" }),
+    rec("2026-11-10T00:00Z", 120, 100, { homeTeamKey: "nba:MIA", awayTeamKey: "nba:DEN" }),
+  ];
+  const from = at("2026-09-30T00:00Z");
+  const before = at("2026-12-20T00:00Z");
+  assert.deepEqual(buildRecord("nba:BOS", finals, from, before), {
+    wins: 1,
+    losses: 2,
+    draws: 0,
+    since: "2026-10-22T00:00:00.000Z",
+  });
+  assert.deepEqual(buildRecord("nba:NY", finals, from, before), {
+    wins: 2,
+    losses: 1,
+    draws: 0,
+    since: "2026-10-22T00:00:00.000Z",
+  });
+  assert.equal(buildRecord("nba:LAL", finals, from, before), null);
+  assert.equal(buildRecord(null, finals, from, before), null);
+});
+
+void test("the record leaves out exhibitions, playoffs, last season and later games", () => {
+  const from = at("2026-09-30T00:00Z");
+  const before = at("2026-12-20T00:00Z");
+  const finals = [
+    rec("2026-10-05T00:00Z", 100, 90, { seasonType: "preseason" }),
+    rec("2026-05-05T00:00Z", 100, 90, { seasonType: "postseason" }),
+    rec("2026-03-01T00:00Z", 100, 90),
+    rec("2026-12-21T00:00Z", 100, 90),
+    rec("2026-11-01T00:00Z", null, null),
+    rec("2026-11-02T00:00Z", 1, 1, { seasonType: null }),
+  ];
+  // Only the unlabeled draw is counted: soccer's feed does not label games.
+  assert.deepEqual(buildRecord("nba:BOS", finals, from, before), {
+    wins: 0,
+    losses: 0,
+    draws: 1,
+    since: "2026-11-02T00:00:00.000Z",
+  });
+});
+
+void test("the facts carry each side's record, and none without season games", () => {
+  const withSeason = buildGameFacts("nba", UPCOMING, [], {
+    finals: [rec("2026-10-22T00:00Z", 100, 90)],
+    startsAt: at("2026-09-30T00:00Z"),
+  });
+  assert.equal(withSeason.home.record?.wins, 1);
+  assert.equal(withSeason.away.record?.losses, 1);
+  const without = buildGameFacts("nba", UPCOMING, []);
+  assert.equal(without.home.record, null);
+  assert.equal(without.away.record, null);
+  assert.equal(JSON.stringify(withSeason).includes("robab"), false);
 });
