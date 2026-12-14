@@ -111,7 +111,7 @@ const BASE_TOOLS: Anthropic.Tool[] = [
           type: "string",
           enum: [...CHAT_SCHEDULE_LEAGUES],
           description:
-            "nba, wnba, mlb, nhl, ncaaf (college football), ncaam and ncaaw (men's and women's college basketball), mls, epl (Premier League), ucl (Champions League), and the other soccer ids listed.",
+            "nba, wnba, mlb, nhl, ncaaf (college football), ncaam and ncaaw (men's and women's college basketball), mls, epl (Premier League), ucl (Champions League), uel (Europa League), and the other soccer ids listed.",
         },
         team: { type: "string", description: "A team: city, club, nickname or abbreviation." },
         opponent: { type: "string", description: "A second team, for the games between the two." },
