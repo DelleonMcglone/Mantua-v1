@@ -266,3 +266,38 @@ void test("a game the feed gives no time for is marked, and only while it is to 
   assert.equal(parse(upcoming(undefined)).timeTbd, undefined);
   assert.equal(parse(upcoming(false, "STATUS_FINAL", "post")).timeTbd, undefined);
 });
+
+void test("a college side's ranking is read when it is 1 to 25, and never for another league", () => {
+  const ranked = (home: unknown, away: unknown) => {
+    const g = game();
+    const [c] = g["competitions"] as Record<string, unknown>[];
+    const competitors = c["competitors"] as Record<string, unknown>[];
+    return {
+      ...g,
+      competitions: [
+        {
+          ...c,
+          competitors: competitors.map((t) => ({
+            ...t,
+            curatedRank: { current: t["homeAway"] === "home" ? home : away },
+          })),
+        },
+      ],
+    };
+  };
+  const parse = (g: Record<string, unknown>, id = "ncaam") =>
+    parseScheduleEvents({ events: [g] }, league(id))[0];
+  const both = parse(ranked(4, 25));
+  assert.equal(both.homeRank, 4);
+  assert.equal(both.awayRank, 25);
+  // The feed gives an unranked side 99.
+  const one = parse(ranked(99, 1));
+  assert.equal("homeRank" in one, false);
+  assert.equal(one.awayRank, 1);
+  for (const bad of [0, 26, 3.5, "4", null, undefined]) {
+    assert.equal("homeRank" in parse(ranked(bad, 99)), false, String(bad));
+  }
+  assert.equal("homeRank" in parse(game()), false);
+  assert.equal("homeRank" in parse(ranked(4, 5), "nba"), false);
+  assert.equal(parse(ranked(4, 5), "ncaaf").awayRank, 5);
+});

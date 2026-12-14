@@ -349,3 +349,13 @@ The Europa League (`uel`, feed `soccer/uefa.europa`) is a sixteenth registry lea
 - Nothing else was needed: the daily and live passes, standings (one table of 36), a team's games, the facts card and the home chat's reads all work from the registry entry. Its `leagues` row is created on the first sync with `coverage = "schedule"`, so no market cron lists it.
 - No market, price or forecast. It is not in any market list.
 - The daily pass stores games from the current month on. Earlier rounds of a season already under way come from one hand-run history load (`mode=history`, `from` and `to` as `YYYYMM`).
+
+## College rankings on a game (P23)
+
+A college game's row shows each ranked side's national ranking before its name, as a small number ("4 Indiana Hoosiers"). It applies to `ncaaf`, `ncaam` and `ncaaw` only.
+
+- **Source.** The schedule feed's `curatedRank.current` on each side of a game. It is the feed's own choice of poll (the AP Top 25, and for football the playoff committee's ranking once that is published), so the page calls it a ranking and names no poll.
+- **Reading rule.** Only a whole number from 1 to 25 counts. The feed gives an unranked side 99, which is stored as no ranking.
+- **Stored** on the game: `events.home_rank` and `events.away_rank` (migration 0068, two nullable columns, no backfill). The sync writes what the feed says each time, so a game still to be played follows the weekly poll, and a finished game keeps the ranking the feed last gave for it.
+- **Served** as `rank` on a side in `GET /api/sports/slate`. Not on the facts card, the standings or the chat.
+- It is a fact about the game, not a forecast: no probability or pick is derived from it.
