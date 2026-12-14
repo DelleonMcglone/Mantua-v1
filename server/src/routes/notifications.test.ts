@@ -35,7 +35,14 @@ const row = (id: string, read: boolean): InboxView => ({
 async function serve(authed: boolean) {
   const rows = [row(ID_A, false), row(ID_B, false)];
   const asked: string[] = [];
-  let prefs = { trades: true, agent: true, positions: true, games: true, settlement: true };
+  let prefs = {
+    trades: true,
+    agent: true,
+    positions: true,
+    games: true,
+    settlement: true,
+    summary: true,
+  };
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -113,7 +120,14 @@ void describe("notification inbox routes", () => {
   });
   void it("read and save which categories the user keeps", async () => {
     const { base, putPrefs } = await serve(true);
-    const all = { trades: true, agent: true, positions: true, games: true, settlement: true };
+    const all = {
+      trades: true,
+      agent: true,
+      positions: true,
+      games: true,
+      settlement: true,
+      summary: true,
+    };
     const before = (await (await fetch(`${base}/api/notifications/preferences`)).json()) as {
       topics: Record<string, boolean>;
     };
@@ -123,8 +137,13 @@ void describe("notification inbox routes", () => {
       topics: Record<string, boolean>;
     };
     assert.equal(after.topics["games"], false);
-    // Every switch is required, and each must be a yes or a no.
-    assert.equal((await putPrefs({ topics: { trades: false } })).status, 400);
+    // One switch on its own is saved over the rest; an unknown one is refused.
+    const one = (await (await putPrefs({ topics: { summary: false } })).json()) as {
+      topics: Record<string, boolean>;
+    };
+    assert.deepEqual(one.topics, { ...all, games: false, summary: false });
+    assert.equal((await putPrefs({ topics: { email: true } })).status, 400);
+    assert.equal((await putPrefs({ topics: {} })).status, 400);
     assert.equal((await putPrefs({ topics: { ...all, agent: "no" } })).status, 400);
   });
   void it("keep the switches behind sign-in", async () => {
