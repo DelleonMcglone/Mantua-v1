@@ -383,6 +383,8 @@ A college game's row shows each ranked side's national ranking before its name, 
 - **Served** as `rank` on a side in `GET /api/sports/slate`. Not on the facts card, the standings or the chat.
 - It is a fact about the game, not a forecast: no probability or pick is derived from it.
 
+**In a team's next games (P34).** The list a standings row opens names a ranked opponent with its ranking for that game: "vs No. 6 Duke Blue Devils, Dec 16, 7:30 PM". `GET /api/sports/team-games` sends it as `opponentRank` on an upcoming game, from the same stored columns, only when it is 1 to 25. Results are unchanged.
+
 ## Ranked teams only (P24)
 
 On a college league's long list of games (twelve or more, the same length that brings the team search), a "Ranked teams" button cuts the list to the games where either side is ranked. It is offered only when the list has both ranked and unranked games, it works together with the team search, and the count line says how many of the games are shown. It filters what the page already has: no extra request.

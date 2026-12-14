@@ -33,6 +33,9 @@ export interface FactsGame {
   neutralSite: boolean | null;
   /** True while the start time is not announced. */
   timeTbd?: boolean | null;
+  /** College: each side's national ranking for this game, 1 to 25. */
+  homeRank?: number | null;
+  awayRank?: number | null;
 }
 
 export interface TeamResult {

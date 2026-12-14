@@ -33,6 +33,9 @@ export interface UpcomingGame {
   /** True when only the day is known: `date` is then midnight US Eastern
    *  of that day, not a start time. */
   timeTbd?: boolean;
+  /** College: the opponent's national ranking for this game, 1 to 25.
+   *  Absent when the opponent is unranked. A fact, not a forecast. */
+  opponentRank?: number;
 }
 
 /** A result with the game it is from, so the page can open that game. */
@@ -97,6 +100,7 @@ export function buildTeamGames(
     if (g.status === "scheduled" && g.startsAt < now - staleAfterMs) continue;
     if (g.status === "postponed" && g.startsAt < now) continue;
     const home = g.homeTeamKey === team.key;
+    const rank = home ? g.awayRank : g.homeRank;
     upcoming.push({
       providerEventId: g.providerEventId,
       date: new Date(g.startsAt).toISOString(),
@@ -104,6 +108,9 @@ export function buildTeamGames(
       home,
       status: g.status as UpcomingGame["status"],
       ...(g.timeTbd === true && g.status === "scheduled" ? { timeTbd: true } : {}),
+      ...(typeof rank === "number" && Number.isInteger(rank) && rank >= 1 && rank <= 25
+        ? { opponentRank: rank }
+        : {}),
     });
     if (upcoming.length === TEAM_UPCOMING) break;
   }

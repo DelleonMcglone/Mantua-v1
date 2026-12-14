@@ -143,3 +143,29 @@ describe("buildTeamGames", () => {
     assert.equal("timeTbd" in (out.upcoming[1] ?? {}), false);
   });
 });
+
+describe("a ranked opponent", () => {
+  it("is the other side's ranking, only when it is a real one", () => {
+    const next = (over: Partial<FactsGame>) => {
+      const [first] = buildTeamGames(
+        "ncaam",
+        BOS,
+        [game({ id: "n", at: NOW + DAY, status: "scheduled", ...over })],
+        NOW,
+      ).upcoming;
+      assert.ok(first);
+      return first;
+    };
+    // The team is at home: the opponent is the away side.
+    assert.equal(next({ homeRank: 3, awayRank: 6 }).opponentRank, 6);
+    assert.equal(
+      next({ homeTeamKey: "nba:NY", awayTeamKey: "nba:BOS", homeRank: 3, awayRank: 6 })
+        .opponentRank,
+      3,
+    );
+    for (const none of [null, 0, 26, 99, 2.5]) {
+      assert.equal("opponentRank" in next({ awayRank: none }), false, String(none));
+    }
+    assert.equal("opponentRank" in next({}), false);
+  });
+});
