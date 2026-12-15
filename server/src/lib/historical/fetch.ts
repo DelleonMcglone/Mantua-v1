@@ -168,7 +168,8 @@ export async function downloadUrl(
       updatedAt: Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt,
       url,
     },
-    text: body.toString("latin1"),
+    // Retrosheet's zipped text is Latin-1; everything else here is UTF-8.
+    text: body.toString(name.endsWith(".zip") ? "latin1" : "utf8"),
     sha256: createHash("sha256").update(buf).digest("hex"),
     bytes: buf.length,
   };
