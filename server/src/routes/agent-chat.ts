@@ -22,6 +22,8 @@ const chatSchema = z.object({
    * Omitted means typed, which is the safe default for an older client.
    */
   source: z.enum(["text", "voice"]).optional(),
+  /** SEC-011 — set by a preview card's Confirm button: the preview it confirms. */
+  confirmPreviewId: z.uuid().optional(),
 });
 
 /**
@@ -91,6 +93,7 @@ agentChatRouter.post(
         message: parsed.data.message,
         chainId: parsed.data.chainId,
         spoken: parsed.data.source === "voice",
+        confirmPreviewId: parsed.data.confirmPreviewId,
       })) {
         if (res.closed) break;
         write(event);

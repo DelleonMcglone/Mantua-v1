@@ -47,7 +47,13 @@ const analyzeWithVenues = (...args: Parameters<typeof analyzeMarket>) =>
 import { sizePosition } from "./sports/position-sizing.ts";
 import { armExit, listExits } from "./sports/agent-exits.ts";
 import { compareMarkets, type ScheduleReadForSummary } from "./sports/market-summary.ts";
-import { basketExecutionArgs, executeBasket, planBasket } from "./agent/basket.ts";
+import {
+  approvedLegSimulation,
+  basketExecutionArgs,
+  basketLegRefusal,
+  executeBasket,
+  planBasket,
+} from "./agent/basket.ts";
 import { TOKEN_SYMBOLS, getToken, type TokenSymbol } from "./tokens.ts";
 import { ARC_CHAIN_ID, getChainInfo, type SupportedChainId } from "./chains.ts";
 import { getRpcClient } from "./rpc-client.ts";
@@ -108,7 +114,7 @@ import { boundaryForTool } from "./agent/untrusted.ts";
 import { readAgentPerformance } from "./agent/performance.ts";
 import { recordActivity } from "./activity.ts";
 import { counters } from "./metrics.ts";
-import { checkSpendingCap, recordSpending } from "./spending-cap.ts";
+import { reservedSpend } from "./spending-cap.ts";
 import { getAgentPortfolio } from "./agent-portfolio.ts";
 import { waitUntil } from "@vercel/functions";
 import {
@@ -1178,6 +1184,9 @@ export function toolDefinitions(names: readonly string[]): Anthropic.Tool[] {
   return RAW_TOOLS.filter((t) => names.includes(t.name));
 }
 
+/** SEC-013 — every Sports Agent tool, for the untrusted-boundary classification test. */
+export const AGENT_TOOL_NAMES: readonly string[] = RAW_TOOLS.map((t) => t.name);
+
 const TOOLS: Anthropic.Tool[] = RAW_TOOLS.map((t) =>
   MONEY_TOOLS.has(t.name) ? withConfirmationId(t) : t,
 );
@@ -1506,6 +1515,8 @@ async function executeTool(
   // A-035 — the gate runs before any money-moving tool body. Market
   // executions also pass a fresh simulation for the drift check (A-030).
   let confirmedSimulation: TradeSimulation | null = null;
+  /** SEC-012 — the basket legs' simulations as the user approved them. */
+  let confirmedBasket: TradeSimulation[] | null = null;
   if (turn && isMoneyCall(name, input)) {
     const isMarket = name === "mantua_execute_trade" || name === "mantua_sell_position";
     const isCombo = name === "mantua_execute_combo";
@@ -1533,6 +1544,7 @@ async function executeTool(
           }
         : undefined,
     );
+    if (name === "mantua_execute_basket") confirmedBasket = consumed?.preview.basket ?? null;
     if (isMarket) {
       confirmedSimulation = consumed?.preview.simulation ?? null;
       if (consumed && confirmedSimulation) {
@@ -1588,7 +1600,7 @@ async function executeTool(
           await forecastSink(privyUserId, turn, "proposal", "proposed", name),
         );
       }
-      await confirmationStore.savePreview({
+      const savedTrade = await confirmationStore.savePreview({
         sessionId: turn.sessionId,
         kind: "market_trade",
         tool: args.direction === "buy" ? "mantua_execute_trade" : "mantua_sell_position",
@@ -1598,6 +1610,9 @@ async function executeTool(
       });
       return {
         ...sim,
+        // SEC-011 — the card's Confirm button sends this back, so the
+        // confirmation is bound to the preview the user is looking at.
+        previewId: savedTrade.previewId,
         next: sim.executable
           ? 'Show the user these numbers and ask them to reply "confirm". Do not execute yet.'
           : "Not executable — explain the blockers to the user. Do not ask them to confirm.",
@@ -1807,7 +1822,7 @@ async function executeTool(
       if (typeof args !== "object" || args === null) throw new Error("args (object) is required");
       const previewArgs = args as Record<string, unknown>;
       const summary = previewActionSummary(tool, previewArgs);
-      await confirmationStore.savePreview({
+      const savedAction = await confirmationStore.savePreview({
         sessionId: turn.sessionId,
         kind: "action",
         tool,
@@ -1819,6 +1834,7 @@ async function executeTool(
         tool,
         args: previewArgs,
         summary,
+        previewId: savedAction.previewId,
         next: 'Show the user this preview and ask them to reply "confirm". Execute with the identical arguments plus the confirmationId once it is present.',
       };
     }
@@ -1827,6 +1843,7 @@ async function executeTool(
       counters.inc("agent.funnel.simulate");
       const plan = planBasket(input);
       const sims = [];
+      const approvedSims: TradeSimulation[] = [];
       const proposalSink = await forecastSink(privyUserId, turn, "proposal", "proposed", name);
       for (const leg of plan.legs) {
         const args = parseSimulationArgs({ ...leg, direction: "buy" });
@@ -1841,6 +1858,7 @@ async function executeTool(
           args,
           chainId,
         );
+        approvedSims.push(sim);
         sims.push({
           providerEventId: leg.providerEventId,
           outcomeIndex: leg.outcomeIndex,
@@ -1860,15 +1878,18 @@ async function executeTool(
         ...basketExecutionArgs(plan.legs),
         ...(plan.budgetUsdc !== null ? { budgetUsdc: plan.budgetUsdc } : {}),
       };
+      let basketPreviewId: string | null = null;
       if (executable) {
-        await confirmationStore.savePreview({
+        const savedBasket = await confirmationStore.savePreview({
           sessionId: turn.sessionId,
           kind: "action",
           tool: "mantua_execute_basket",
           argsHash: argsHash("mantua_execute_basket", execArgs),
           simulation: null,
+          basket: approvedSims,
           summary: `basket of ${String(plan.legs.length)} legs, ${plan.totalUsdc.toFixed(2)} USDC`,
         });
+        basketPreviewId = savedBasket.previewId;
       }
       return {
         legs: sims,
@@ -1876,6 +1897,7 @@ async function executeTool(
         budgetUsdc: plan.budgetUsdc,
         executable,
         executionArgs: execArgs,
+        previewId: basketPreviewId,
         next: executable
           ? "The UI shows the preview with an Approve button. Ask the user to approve; on their confirmation call mantua_execute_basket with exactly executionArgs plus the confirmationId."
           : "Not executable — explain each blocked leg. Do not ask for approval.",
@@ -1888,16 +1910,33 @@ async function executeTool(
       const userId = await resolveUserId(privyUserId);
       const outcome = await executeBasket(plan.legs, plan.budgetUsdc, async (leg) => {
         await requireAgentBalance(privyUserId, "USDC", String(leg.amount), chainId);
-        await checkSpendingCap(wallet.address, leg.amount);
-        const result = await agentMarketTrade({
-          walletId: wallet.circleWalletId,
-          providerEventId: leg.providerEventId,
-          outcomeIndex: leg.outcomeIndex,
-          direction: "buy",
-          amountRaw: BigInt(Math.round(leg.amount * 1e6)),
+        // SEC-012 — simulate the leg again now, against the user's current
+        // policy and the market as it is, and refuse it on material drift.
+        const legArgs = parseSimulationArgs({ ...leg, direction: "buy" });
+        const fresh = await simulateMarketTrade(
+          buildSimulationDeps(privyUserId, chainId),
+          legArgs,
           chainId,
-        });
-        await recordSpending(wallet.address, leg.amount);
+        );
+        const refusal = basketLegRefusal(approvedLegSimulation(confirmedBasket, legArgs), fresh);
+        if (refusal) throw new Error(refusal);
+        // SEC-010b — reserve the leg's spend before it is sent, so parallel
+        // baskets cannot each pass the cap. No ledger row here: a revert
+        // hands it back; a receipt timeout keeps it (fails closed).
+        const result = await reservedSpend(
+          wallet.address,
+          leg.amount,
+          () =>
+            agentMarketTrade({
+              walletId: wallet.circleWalletId,
+              providerEventId: leg.providerEventId,
+              outcomeIndex: leg.outcomeIndex,
+              direction: "buy",
+              amountRaw: BigInt(Math.round(leg.amount * 1e6)),
+              chainId,
+            }),
+          { finalizerSettles: false },
+        );
         counters.inc("agent.funnel.execute_ok");
         await recordActivity(db, {
           kind: "market_buy",
@@ -2032,7 +2071,7 @@ async function executeTool(
         };
       }
       const execArgs = comboExecutionArgs(quote.marketId, preview.legs, preview.stakeUsd);
-      await confirmationStore.savePreview({
+      const savedCombo = await confirmationStore.savePreview({
         sessionId: turn.sessionId,
         kind: "combo",
         tool: "mantua_execute_combo",
@@ -2045,6 +2084,7 @@ async function executeTool(
         ...quote,
         rationale: preview.rationale,
         execute: execArgs,
+        previewId: savedCombo.previewId,
         next: quote.gate.ok
           ? 'Show the user the legs, the combined odds, the payout and the fee, and ask them to reply "confirm". Do not execute yet.'
           : "The policy gate refused — explain the reasons. Do not ask the user to confirm.",
@@ -2082,7 +2122,6 @@ async function executeTool(
       }
       const wallet = await getAgentWallet(privyUserId, chainId);
       if (!wallet) throw new Error("No agent wallet provisioned — call manage_wallet first.");
-      if (direction === "buy") await checkSpendingCap(wallet.address, amountNum);
       const userId = await resolveUserId(privyUserId);
       const confirmationId =
         typeof input["confirmationId"] === "string" ? input["confirmationId"] : null;
@@ -2095,10 +2134,17 @@ async function executeTool(
       // Recovery (2026-10-29): the same trade submitted in the last ten
       // minutes and still pending or already confirmed is never sent again.
       await refuseDuplicateAgentTrade(db, wallet.circleWalletId, identity);
-      const payload = { agentAddress: wallet.address, ...identity, chainId, confirmationId };
-      let result: AgentTradeResult;
-      try {
-        result = await agentMarketTrade({
+      const payload = {
+        agentAddress: wallet.address,
+        ...identity,
+        chainId,
+        confirmationId,
+        // SEC-010b — a buy reserves the cap before it is sent; the finalizer
+        // keeps the reservation on success and reverses it on a revert.
+        ...(direction === "buy" ? { provisionalSpendingUsd: amountNum } : {}),
+      };
+      const trade = (onSubmitted?: () => void) =>
+        agentMarketTrade({
           walletId: wallet.circleWalletId,
           providerEventId: args.providerEventId,
           outcomeIndex: args.outcomeIndex,
@@ -2115,7 +2161,14 @@ async function executeTool(
             circleWalletId: wallet.circleWalletId,
             payload,
           },
+          ...(onSubmitted ? { onSubmitted } : {}),
         });
+      let result: AgentTradeResult;
+      try {
+        result =
+          direction === "buy"
+            ? await reservedSpend(wallet.address, amountNum, trade, { finalizerSettles: true })
+            : await trade();
       } catch (err) {
         if (!(err instanceof CircleReceiptTimeoutError)) throw err;
         // Submitted, outcome unknown: not a success, not a failure. The
@@ -2135,7 +2188,7 @@ async function executeTool(
       // Exactly once: when the webhook finalized first it already wrote the
       // spend, the timeline entry and the forecast row.
       if (result.finalizedBy === "poll") {
-        if (direction === "buy") await recordSpending(wallet.address, amountNum);
+        // SEC-010b — a buy's spend was reserved before it was sent.
         await recordAgentTradeFill(
           db,
           { ...payload, marketId: result.marketId, expectedOutRaw: result.quote.amountOut },
@@ -2598,6 +2651,12 @@ export async function* runAgentChat(
      * turn never mints a confirmation and never executes autonomously.
      */
     spoken?: boolean | undefined;
+    /**
+     * SEC-011 — the preview whose Confirm button the user pressed. When
+     * present, a confirmation is minted only if it is still the pending
+     * preview; a stale card confirms nothing.
+     */
+    confirmPreviewId?: string | undefined;
   },
   deps: AgentLoopDeps = {},
 ): AsyncGenerator<AgentChatEvent> {
@@ -2655,6 +2714,7 @@ export async function* runAgentChat(
     message,
     autoTradeEnabled: policy.autoTradeEnabled && policy.status !== "paused",
     spoken: params.spoken ?? false,
+    ...(params.confirmPreviewId ? { previewId: params.confirmPreviewId } : {}),
   });
   // A-044 — the user-testing funnel, per instance: turns → analyses →
   // simulations/previews → confirmations minted → executions / refusals.

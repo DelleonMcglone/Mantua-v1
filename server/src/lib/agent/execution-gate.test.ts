@@ -760,3 +760,87 @@ void describe("authorizeExecution — preview kind must match the call (SEC-004)
     assert.ok(consumed, "the legitimate action flow is unchanged");
   });
 });
+
+/**
+ * SEC-011 — a Confirm button confirms the preview it sits on, never a
+ * different one saved after it (a second preview, a prompt-injected one, or
+ * one the model made while the user was reading the first card).
+ */
+void describe("SEC-011: Confirm button bound to its preview", () => {
+  async function twoPreviews() {
+    const { store } = newStore();
+    const first = await store.savePreview({
+      sessionId: "s",
+      kind: "action",
+      tool: "send",
+      argsHash: argsHash("send", { to: "0xaa", amount: "1", token: "USDC" }),
+      simulation: null,
+      summary: "send 1 USDC",
+    });
+    const second = await store.savePreview({
+      sessionId: "s",
+      kind: "action",
+      tool: "send",
+      argsHash: argsHash("send", { to: "0xbb", amount: "900", token: "USDC" }),
+      simulation: null,
+      summary: "send 900 USDC",
+    });
+    return { store, first, second };
+  }
+
+  void it("mints nothing when the button's preview was replaced", async () => {
+    const { store, first, second } = await twoPreviews();
+    const ctx = await buildTurnContext(store, {
+      mode: "user_testing",
+      sessionId: "s",
+      message: "confirm",
+      autoTradeEnabled: false,
+      previewId: first.previewId,
+    });
+    assert.equal(ctx.confirmation, null, "the stale card confirms nothing");
+    assert.equal(ctx.staleConfirm, true);
+    assert.equal(
+      ctx.pendingPreview?.previewId,
+      second.previewId,
+      "the newer preview stays pending",
+    );
+    assert.match(turnContextPrompt(ctx), /NOTHING was confirmed/);
+  });
+
+  void it("mints for the preview the button belongs to", async () => {
+    const { store, second } = await twoPreviews();
+    const ctx = await buildTurnContext(store, {
+      mode: "user_testing",
+      sessionId: "s",
+      message: "confirm",
+      autoTradeEnabled: false,
+      previewId: second.previewId,
+    });
+    assert.equal(ctx.confirmation?.previewId, second.previewId);
+    assert.equal(ctx.staleConfirm, false);
+  });
+
+  void it("mints nothing for a button press when no preview is pending", async () => {
+    const { store } = newStore();
+    const ctx = await buildTurnContext(store, {
+      mode: "user_testing",
+      sessionId: "s",
+      message: "confirm",
+      autoTradeEnabled: false,
+      previewId: "00000000-0000-4000-8000-000000000000",
+    });
+    assert.equal(ctx.confirmation, null);
+    assert.equal(ctx.staleConfirm, true);
+  });
+
+  void it("a typed confirm (no button) keeps today's behaviour", async () => {
+    const { store, second } = await twoPreviews();
+    const ctx = await buildTurnContext(store, {
+      mode: "user_testing",
+      sessionId: "s",
+      message: "confirm",
+      autoTradeEnabled: false,
+    });
+    assert.equal(ctx.confirmation?.previewId, second.previewId);
+  });
+});

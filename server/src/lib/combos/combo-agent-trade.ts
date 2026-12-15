@@ -36,6 +36,8 @@ export interface ComboExecutionPayload {
   legs?: LegRef[];
   /** Hedge of one leg in its own market — never a ticket. */
   hedge?: boolean;
+  /** SEC-010b — spend already reserved: the finalizer keeps it or reverses it. */
+  provisionalSpendingUsd?: number;
 }
 
 export interface AgentComboTradeResult {
@@ -54,6 +56,10 @@ export async function agentComboTrade(args: {
   comboId: string | null;
   legs?: readonly LegRef[];
   trade: ComboTradeArgs;
+  /** SEC-010b — the cap was reserved for this buy before it was built. */
+  provisionalSpendingUsd?: number;
+  /** SEC-010b — called once the pending execution is on the ledger. */
+  onSubmitted?: () => void;
 }): Promise<AgentComboTradeResult> {
   const built = await buildComboTrade(args.trade);
   registerDynamicTargets([built.inputToken, built.yesToken, built.marketAddress]);
@@ -79,6 +85,9 @@ export async function agentComboTrade(args: {
     expectedOutRaw: built.quote.amountOut,
     agentAddress: args.walletAddress,
     ...(args.legs ? { legs: args.legs.map((l) => ({ ...l })) } : {}),
+    ...(args.provisionalSpendingUsd !== undefined
+      ? { provisionalSpendingUsd: args.provisionalSpendingUsd }
+      : {}),
   };
   await recordPendingExecution({
     circleTxId: created.id,
@@ -88,6 +97,7 @@ export async function agentComboTrade(args: {
     walletAddress: args.walletAddress,
     payload,
   });
+  args.onSubmitted?.();
   const receipt = await awaitReceipt(created.id);
   const claim = await claimExecutionFinalization(created.id, "poll", receipt.state);
   return {

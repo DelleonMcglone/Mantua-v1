@@ -59,6 +59,11 @@ export async function agentMarketTrade(args: {
   chainId?: SupportedChainId;
   /** Record the swap as a pending execution before the receipt wait. */
   ledger?: AgentTradeLedger;
+  /**
+   * SEC-010b — called once the swap's pending execution is on the ledger:
+   * from here the webhook finalizer settles any provisional spend.
+   */
+  onSubmitted?: () => void;
 }): Promise<AgentTradeResult> {
   const built = await buildMarketTrade({
     providerEventId: args.providerEventId,
@@ -105,6 +110,7 @@ export async function agentMarketTrade(args: {
         expectedOutRaw: built.quote.amountOut,
       },
     });
+    args.onSubmitted?.();
   }
   const receipt = await awaitReceipt(created.id);
 

@@ -9,6 +9,7 @@
  * does not stop the others, and the totals count only what filled.
  */
 import { z } from "zod";
+import { materialDrift, type TradeSimulation } from "./trade-simulation.ts";
 
 export const MAX_LEGS = 8;
 
@@ -101,6 +102,44 @@ export function summarizeFills(legs: readonly LegFill[], budgetUsdc: number | nu
     filled: legs.filter((l) => l.status === "filled").length,
     failed: legs.filter((l) => l.status === "failed").length,
   };
+}
+
+/**
+ * SEC-012 — why a leg must not execute now, or null. Every leg is
+ * simulated again immediately before it is sent (the user's policy, the
+ * market's state and its price can all change after approval). With the
+ * approved simulation, any material drift refuses the leg (the same rule a
+ * single trade uses); without one (autonomous mode) the fresh simulation
+ * must simply be executable. A refused leg fails alone, like any leg.
+ */
+export function basketLegRefusal(
+  approved: TradeSimulation | null,
+  fresh: TradeSimulation,
+): string | null {
+  const reasons = approved
+    ? materialDrift(approved, fresh)
+    : fresh.executable
+      ? []
+      : fresh.blockers.map((b) => `not executable: ${b}`);
+  return reasons.length > 0
+    ? `Not placed — this leg changed since it was approved: ${reasons.join("; ")}.`
+    : null;
+}
+
+/** The approved simulation for one leg (matched on its parameters, not its position). */
+export function approvedLegSimulation(
+  approved: readonly TradeSimulation[] | null,
+  leg: { providerEventId: string; outcomeIndex: number; amountRaw: bigint },
+): TradeSimulation | null {
+  return (
+    approved?.find(
+      (s) =>
+        s.direction === "buy" &&
+        s.providerEventId === leg.providerEventId &&
+        s.outcomeIndex === leg.outcomeIndex &&
+        s.amountRaw === leg.amountRaw.toString(),
+    ) ?? null
+  );
 }
 
 /** Run the legs in order; one failure never stops the rest. */

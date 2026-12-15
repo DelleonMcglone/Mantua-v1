@@ -232,6 +232,46 @@ export async function reverseSpending(address: string, usdAmount: number): Promi
 }
 
 /**
+ * SEC-010b — reserve the cap, run one agent spend, and settle the
+ * reservation by what is known when `run` returns or throws:
+ *
+ *   - returns → the reservation stays (the spend happened);
+ *   - throws before `markSubmitted()` → nothing was sent: reversed;
+ *   - throws after `markSubmitted()` with `finalizerSettles` → a pending
+ *     execution carrying `provisionalSpendingUsd` is on the ledger, so the
+ *     webhook finalizer keeps or reverses it once Circle reports; reversing
+ *     here too would count the refund twice;
+ *   - throws a receipt timeout (outcome unknown) → kept, so a trade that
+ *     later confirms is never missing from the cap (fails closed);
+ *   - any other throw (a revert, a failed build) → reversed.
+ */
+export interface ReservedSpendIo {
+  reserve: (address: string, usdAmount: number) => Promise<void>;
+  reverse: (address: string, usdAmount: number) => Promise<void>;
+}
+
+export async function reservedSpend<T>(
+  address: string,
+  usdAmount: number,
+  run: (markSubmitted: () => void) => Promise<T>,
+  opts: { finalizerSettles: boolean },
+  io: ReservedSpendIo = { reserve: reserveSpending, reverse: reverseSpending },
+): Promise<T> {
+  await io.reserve(address, usdAmount);
+  const progress = { submitted: false };
+  try {
+    return await run(() => {
+      progress.submitted = true;
+    });
+  } catch (err) {
+    const outcomeUnknown = err instanceof Error && err.name === "CircleReceiptTimeoutError";
+    const finalizerOwnsIt = progress.submitted && opts.finalizerSettles;
+    if (!outcomeUnknown && !finalizerOwnsIt) await io.reverse(address, usdAmount);
+    throw err;
+  }
+}
+
+/**
  * IO seam for `guardSpend` — defaults to the real daily-ledger functions;
  * tests inject fakes to assert the check-then-issue-then-record order.
  */

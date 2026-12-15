@@ -268,3 +268,36 @@ void describe("beta session 2026-12-06 — working notes stay out of the chat", 
     assert.equal(assistant.content, text);
   });
 });
+
+void describe("SEC-011 — the Confirm button's preview id reaches the gate", () => {
+  void it("a button press on a replaced card confirms nothing and the model is told so", async () => {
+    const store = new ConfirmationStore({ client: null });
+    const stale = await store.savePreview({
+      sessionId: "sess_1",
+      kind: "action",
+      tool: "send",
+      argsHash: argsHash("send", { to: "0xaa", token: "USDC", amount: "1" }),
+      simulation: null,
+      summary: "send 1 USDC",
+    });
+    await store.savePreview({
+      sessionId: "sess_1",
+      kind: "action",
+      tool: "send",
+      argsHash: argsHash("send", { to: "0xbb", token: "USDC", amount: "900" }),
+      simulation: null,
+      summary: "send 900 USDC",
+    });
+    const model = scriptedModel([{ reply: () => ({ text: "Nothing was confirmed." }) }]);
+    await collect(
+      runAgentChat(
+        { privyUserId: "did:privy:u1", message: "confirm", confirmPreviewId: stale.previewId },
+        baseDeps({ client: model.client, store }),
+      ),
+    );
+    const sys = systemText(model.requests[0]);
+    assert.doesNotMatch(sys, /EXPLICITLY CONFIRMED/);
+    assert.match(sys, /NOTHING was confirmed/);
+    assert.ok(await store.pendingPreview("sess_1"), "the newer preview is still pending, unspent");
+  });
+});

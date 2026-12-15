@@ -88,6 +88,8 @@ export const comboTradePayloadSchema = z.object({
     )
     .optional(),
   hedge: z.boolean().optional(),
+  /** SEC-010b — the buy reserved the cap before it was sent: keep on success, reverse on failure. */
+  provisionalSpendingUsd: z.number().nonnegative().optional(),
 });
 export type ComboTradePayload = z.infer<typeof comboTradePayloadSchema>;
 
@@ -231,7 +233,7 @@ export function buildFinalizationPlan(input: FinalizationInput): FinalizationPla
       const effects: FinalizationEffect[] = [];
       // A buy (a ticket or a hedge) spent USDC: the cap ledger is inked at
       // confirmation, exactly once, by whoever wins the finalization claim.
-      if (p.direction === "buy") {
+      if (p.direction === "buy" && (p.provisionalSpendingUsd ?? 0) <= 0) {
         effects.push({
           type: "record_spend",
           walletAddress: p.agentAddress,
@@ -322,11 +324,18 @@ export function buildFinalizationPlan(input: FinalizationInput): FinalizationPla
     if (input.kind === "combo_trade") {
       const parsed = comboTradePayloadSchema.safeParse(input.payload);
       if (!parsed.success) return null;
-      return {
-        outcome: "failed",
-        source: input.source,
-        effects: [comboAuditEffect(parsed.data, input, "failure", reason)],
-      };
+      const p = parsed.data;
+      const effects: FinalizationEffect[] = [];
+      // SEC-010b — a reverted buy spent nothing: hand the reservation back.
+      if ((p.provisionalSpendingUsd ?? 0) > 0) {
+        effects.push({
+          type: "reverse_spend",
+          walletAddress: p.agentAddress,
+          usdValue: p.provisionalSpendingUsd as number,
+        });
+      }
+      effects.push(comboAuditEffect(p, input, "failure", reason));
+      return { outcome: "failed", source: input.source, effects };
     }
     if (input.kind === "strategy_close") {
       const parsed = strategyClosePayloadSchema.safeParse(input.payload);
