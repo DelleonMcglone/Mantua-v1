@@ -154,6 +154,29 @@ These seasons are not blocked: they would be stored with status
 `incomplete` and the finding in the log, and per-team totals for those four
 teams are one game short.
 
+Dry run on the men's college basketball files for 2016 to 2024 (same day):
+every row valid, every game paired, all nine complete. With no fixed game
+count per team, the season shapes were checked against known events:
+
+| Season | Teams with 10+ games | Games each | Postseason games | Last game (UTC) |
+| ------ | -------------------: | ---------- | ---------------: | --------------- |
+| 2016   |                  351 | 27–35      |              147 | 2016-04-05      |
+| 2017   |                  350 | 27–36      |              125 | 2017-04-04      |
+| 2018   |                  351 | 27–35      |              134 | 2018-04-03      |
+| 2019   |                  353 | 28–35      |              140 | 2019-04-09      |
+| 2020   |                  353 | 26–35      |                0 | 2020-03-12      |
+| 2021   |                  348 | 10–30      |               89 | 2021-04-06      |
+| 2022   |                  360 | 10–35      |              130 | 2022-04-05      |
+| 2023   |                  363 | 24–35      |              113 | 2023-04-04      |
+| 2024   |                  362 | 27–36      |              120 | 2024-04-09      |
+
+Team counts follow Division I membership (about 350 to 363), 2020 stops on
+12 March with no postseason (the tournaments were cancelled), 2021 is the
+shortened pandemic season, and each season ends on the national final.
+`lead_changes` is empty in every college row of every season. A Division I
+team with fewer than 10 games (possible in 2021) would be counted as an
+exhibition team; that affects only the report, not what is stored.
+
 ### 3.4 Not done here, on purpose
 
 - No production run. Migration 0077 runs on merge; the backfill is a
