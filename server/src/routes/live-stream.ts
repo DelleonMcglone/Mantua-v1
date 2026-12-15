@@ -6,12 +6,12 @@ import type { PlatformStatus } from "../lib/platform-status.ts";
 import type { PublicSlate } from "../lib/sports/public-slate.ts";
 import { readCanonicalPublicSlate } from "../lib/sports/store.ts";
 import { withLiveOdds } from "../lib/sports/live-odds.ts";
-import type { LeagueSlug } from "../lib/sports/provider.ts";
+import { isScheduleLeagueId, registryLeague } from "../lib/schedule/registry.ts";
 import { platformStatusReader } from "./platform-status.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../lib/chains.ts";
 import { readMarketPositions, type MarketPositionRow } from "../lib/sports/market-positions.ts";
 import { readWalletBalances, type UserBalance } from "../lib/user-portfolio.ts";
-import { datesToRangeMs, parseDates } from "./sports-slate.ts";
+import { datesToRangeMs, parseDates, scheduleSlate } from "./sports-slate.ts";
 
 /**
  * Phase 7 / R-001 — the live market stream: `GET /api/stream/live` is one
@@ -70,15 +70,34 @@ export const MAX_CONNECTIONS = 200;
  *  always sees data at most one tick old. */
 const READ_CACHE_MS = 2_000;
 
-const LEAGUES: readonly LeagueSlug[] = ["nfl"];
+/** The stream with no league asked for: the NFL's. */
+const LEAGUES: readonly string[] = ["nfl"];
 
-function isLeague(value: unknown): value is LeagueSlug {
-  return typeof value === "string" && (LEAGUES as readonly string[]).includes(value);
+/** D-183 — any league can be asked for: the NFL, or a schedule league. */
+function isLeague(value: unknown): value is string {
+  return value === "nfl" || isScheduleLeagueId(value);
+}
+
+/**
+ * A league's slate as the stream serves it: the NFL's from the canonical
+ * tables with live pool odds; any other league's from its stored schedule,
+ * each game with a market priced from its own pools (sports-slate.ts).
+ */
+async function readLeagueSlate(
+  league: string,
+  range: { fromMs: number; toMs: number } | undefined,
+): Promise<PublicSlate> {
+  if (league === "nfl") return withLiveOdds(await readCanonicalPublicSlate(db, "nfl", range));
+  const entry = registryLeague(league);
+  if (!entry) throw new Error(`unknown league ${league}`);
+  const slate = await scheduleSlate(entry, range);
+  if ("error" in slate) throw new Error(slate.error);
+  return slate;
 }
 
 export interface LiveStreamDeps {
   readSlate: (
-    league: LeagueSlug,
+    league: string,
     range: { fromMs: number; toMs: number } | undefined,
   ) => Promise<PublicSlate>;
   readStatus: () => Promise<PlatformStatus>;
@@ -101,7 +120,7 @@ function defaultDeps(): LiveStreamDeps {
     readSlate: (league, range) =>
       cache.get(
         `${league}|${range ? `${String(range.fromMs)}-${String(range.toMs)}` : "default"}`,
-        async () => withLiveOdds(await readCanonicalPublicSlate(db, league, range)),
+        () => readLeagueSlate(league, range),
         READ_CACHE_MS,
       ),
     readStatus: platformStatusReader,
@@ -201,7 +220,7 @@ export function createLiveStreamRouter(overrides: Partial<LiveStreamDeps> = {}):
       res.write(`id: ${String(seq)}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
 
-    const readLeague = async (league: LeagueSlug): Promise<LeagueFrame> => {
+    const readLeague = async (league: string): Promise<LeagueFrame> => {
       try {
         const slate = await deps.readSlate(league, range);
         if (slate.events.length === 0 && slate.dataAsOf === undefined) {

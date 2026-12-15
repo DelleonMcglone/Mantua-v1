@@ -46,7 +46,7 @@ const analyzeWithVenues = (...args: Parameters<typeof analyzeMarket>) =>
   });
 import { sizePosition } from "./sports/position-sizing.ts";
 import { armExit, listExits } from "./sports/agent-exits.ts";
-import { compareMarkets } from "./sports/market-summary.ts";
+import { compareMarkets, type ScheduleReadForSummary } from "./sports/market-summary.ts";
 import { basketExecutionArgs, executeBasket, planBasket } from "./agent/basket.ts";
 import { TOKEN_SYMBOLS, getToken, type TokenSymbol } from "./tokens.ts";
 import { ARC_CHAIN_ID, getChainInfo, type SupportedChainId } from "./chains.ts";
@@ -81,9 +81,6 @@ import { resolvePaperSide } from "./paper/paper-side.ts";
 import { findScheduleTeamGame } from "./schedule/team-game.ts";
 import { CircleReceiptTimeoutError } from "./circle/execute.ts";
 import { recordAgentTradeFill } from "./circle/finalize-agent-trade.ts";
-import { readCanonicalPublicSlate } from "./sports/store.ts";
-import type { PublicSlate } from "./sports/public-slate.ts";
-import { withLiveOdds } from "./sports/live-odds.ts";
 import {
   makeSportsToolsDb,
   getGame,
@@ -104,15 +101,13 @@ import {
 } from "./sports/agent-sports-tools.ts";
 import { readMarketPositions } from "./sports/market-positions.ts";
 import { searchMarkets, summarizeMarketPositions } from "./agent/read-tools.ts";
-import { isScheduleLeagueId, SCHEDULE_LEAGUES } from "./schedule/registry.ts";
 import { scheduleGameLeague } from "./schedule/research-store.ts";
-import { scheduleAnalysisFor } from "./schedule/research-dispatch.ts";
-import { scheduleMarketSlates } from "../routes/sports-slate.ts";
+import { readScheduleSummaryGames, scheduleAnalysisFor } from "./schedule/research-dispatch.ts";
+import { MARKET_READ_LEAGUES, marketSlates } from "./schedule/market-slates.ts";
 import { boundaryForTool } from "./agent/untrusted.ts";
 import { readAgentPerformance } from "./agent/performance.ts";
 import { recordActivity } from "./activity.ts";
 import { counters } from "./metrics.ts";
-import type { LeagueSlug } from "./sports/provider.ts";
 import { checkSpendingCap, recordSpending } from "./spending-cap.ts";
 import { getAgentPortfolio } from "./agent-portfolio.ts";
 import { waitUntil } from "@vercel/functions";
@@ -301,7 +296,7 @@ Conventions:
 const sportsToolsDb = makeSportsToolsDb(db);
 
 /** D-183 — every league with markets: the NFL and the schedule leagues. */
-const MARKET_LEAGUES: string[] = ["nfl", ...SCHEDULE_LEAGUES.map((l) => l.leagueId)];
+const MARKET_LEAGUES: string[] = MARKET_READ_LEAGUES;
 const DRAW_NOTE = "A soccer game has three markets: 0 the home side, 1 the away side, 2 the Draw.";
 
 const RAW_TOOLS: Anthropic.Tool[] = [
@@ -858,7 +853,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_compare_markets",
     description:
-      "The Summary card for a research turn: one row per game and side — YES price, move today in points, a rating (Lean YES / Lean NO / Fair / Thin), confidence, liquidity and a one-line rationale — for the teams the user named, or the next window's games when none were named. Pass budgetUsdc when the user stated how much they want to put to work; the card shows it. Read-only; the UI renders the result as a card, so do not repeat its rows in prose.",
+      "The Summary card for a research turn: one row per game and side — YES price, move today in points, a rating (Lean YES / Lean NO / Fair / Thin), confidence, liquidity and a one-line rationale — for the teams the user named, or the next window's games when none were named. Every league: pass league (e.g. nba, epl) for another league's next games; named teams not found in the NFL are looked for in every league. Another league has no Mantua model, so its rows are rated Market only (or Thin / No price) and carry the sportsbook line in the rationale; never present them as a lean. Pass budgetUsdc when the user stated how much they want to put to work; the card shows it. Read-only; the UI renders the result as a card, so do not repeat its rows in prose.",
     input_schema: {
       type: "object",
       properties: {
@@ -870,6 +865,11 @@ const RAW_TOOLS: Anthropic.Tool[] = [
         budgetUsdc: { type: "number", description: "The budget the user stated, in USDC, if any." },
         limit: { type: "number", description: "Rows when no teams are named (1–10, default 5)." },
         windowHours: { type: "number", description: "How far ahead to look (default 36)." },
+        league: {
+          type: "string",
+          description:
+            "A league id (nfl, nba, wnba, mlb, nhl, ncaaf, ncaam, ncaaw, mls, epl, laliga, bundesliga, seriea, ligue1, ligamx, ucl, uel). Default: the NFL.",
+        },
       },
     },
   },
@@ -1368,31 +1368,6 @@ function paperTradeNext(source: string | null): string {
     return `${base} Say there is no active Mantua market for this game and no usable Polymarket or Kalshi market (give each row's reason when comparableMarkets has rows), and that the price is the sportsbook consensus line with the vig removed: indicative only, not a price anyone can trade at. Then the simulated position: stake, entry price, potential net profit, maximum loss. Close with: Illustrative simulation. No real funds are used.`;
   }
   return base;
-}
-
-/**
- * D-183 — the slates the agent's market reads search: the NFL's, and every
- * other league's games that have a market. A named league reads only its
- * own; none reads them all. A schedule league whose read fails is left
- * out, as Discover leaves it out.
- */
-async function marketSlates(league: unknown): Promise<PublicSlate[]> {
-  const nfl = league === undefined || league === "nfl";
-  const [nflSlates, schedule] = await Promise.all([
-    nfl
-      ? Promise.all(
-          (["nfl"] as LeagueSlug[]).map(async (l) =>
-            withLiveOdds(await readCanonicalPublicSlate(db, l)),
-          ),
-        )
-      : Promise.resolve([]),
-    league === undefined
-      ? scheduleMarketSlates("all")
-      : isScheduleLeagueId(league)
-        ? scheduleMarketSlates([league])
-        : Promise.resolve({ slates: [], failed: [] }),
-  ]);
-  return [...nflSlates, ...schedule.slates];
 }
 
 /**
@@ -1955,6 +1930,15 @@ async function executeTool(
         input,
         new Date(),
         await forecastSink(privyUserId, turn, "scan", "no_trade", name),
+        {
+          scheduleGames: readScheduleSummaryGames,
+          scheduleRead: async (providerEventId, outcomeIndex) =>
+            // A ScheduleResearch (research.ts) or a not-found answer.
+            (await scheduleAnalysisFor(sportsToolsDb, {
+              providerEventId,
+              outcomeIndex,
+            })) as ScheduleReadForSummary | null,
+        },
       );
     case "mantua_slate_intelligence":
       return await scanSlateIntelligence(

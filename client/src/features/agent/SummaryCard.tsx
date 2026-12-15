@@ -16,6 +16,8 @@ const RATING_CLASS: Record<string, string> = {
   Fair: FAIR_CLASS,
   Thin: "bg-yellow/10 border-yellow/40 text-yellow",
   "No price": "bg-chip border-border-soft text-text-mute",
+  // D-183 — another league's priced side: there is no Mantua model to lean.
+  "Market only": FAIR_CLASS,
 };
 
 /**

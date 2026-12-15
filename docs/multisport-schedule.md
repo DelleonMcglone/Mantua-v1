@@ -866,15 +866,28 @@ The audit checked the spec's ten acceptance criteria, every remaining NFL-only b
   - Now: every league's abbreviation and name ("premier league", "college football", "champions league"…) opens its league page, or filters Discover by league (`leagueNamed` in `discovery-query.ts`, `extractLeague` in `chat-intent.ts`).
 - **Polymarket page cap.** Polymarket listed about 500 open college basketball games, and the reader stopped at 400, so games about a week out went unmatched. The cap is now 800 (`POLY_PAGES` in `venue-prices.ts`).
 
-**Still NFL only (each would be its own phase)**
+**Closed after the audit (2026-12-15).** Seven of the eight NFL-only spots the audit found now cover every league:
 
-1. **The Sports Agent's Summary card** (`mantua_compare_markets`, `lib/sports/market-summary.ts`) lists NFL games only. Other leagues' games reach the agent through its search, analysis and price tools.
-2. **Armed strategies** (Profile → Strategies; `routes/strategies.ts`, `cron-strategies.ts`) offer and run NFL markets only. This is dormant outside the NFL until markets open there.
-3. **The live push stream** (`routes/live-stream.ts`) carries the NFL only. Other leagues' pages poll every 60 seconds.
-4. **The home chat's slate tool** (`get_sports_slate` in `research-chat.ts`) lists the NFL only. Other leagues reach the home chat through its schedule read and analysis.
-5. **A position command with no league named** ("bet on the Celtics") opens the NFL page. Naming the league ("bet on the Celtics in the nba") opens the NBA's.
-6. **Platform status** counts the NFL's feed only. A stale feed in another league does not show there.
-7. **Combo playoff labels** come from the NFL's slate only (`combo-season.ts`). This is a label with no fee effect since task 076.
-8. **Social posts** are NFL only, as the owner set them aside on 2026-11-29.
+1. **The Sports Agent's Summary card** (`mantua_compare_markets`, `lib/sports/market-summary.ts`) takes a `league`, and looks for named teams that are not in the NFL in every other league.
+   - Another league has no Mantua model, so its rows are rated **Market only**, Thin or No price, never Lean YES or Lean NO.
+   - The price column is Mantua's market only. The sportsbook line goes in the rationale.
+   - With no league and no team named, the card reads the NFL, as before.
+2. **Armed strategies** list and run every league's markets (`lib/schedule/strategy-games.ts`).
+   - Each outcome is its own market, priced from its own pool. A soccer game's Draw is never treated as the complement of another side.
+   - A price that could not be read is null, so nothing fires on it.
+   - Ticks freeze on final or void, or at the 12-hour backstop, as the NFL's do.
+   - The close executor now sells a Draw position as the Draw: before, it would have sold outcome 1.
+3. **The live push stream** (`/api/stream/live`) accepts any league and reads others from their stored schedule, with pool prices.
+   - A schedule page opens the stream only once a game in view has a Mantua market, and polls every 60 seconds otherwise.
+   - With `SCHEDULE_MARKET_LEAGUES` off, no extra connections open.
+4. **The home chat's slate tool** (`get_sports_slate`) reads every league through the agent's own read (`lib/schedule/market-slates.ts`): the NFL's whole slate, and another league's games that have a market.
+5. **A position command with only a team** ("bet on the Celtics") asks `GET /api/sports/team-league`, which reads the database only.
+   - The NFL wins when it has a team of that name; otherwise the league whose team plays soonest.
+   - The NFL page is still the fallback when nothing is found.
+   - Naming a competition ("bet on Arsenal in the champions league") opens that competition inside the sport's page.
+6. **Platform status** watches every league that has a Mantua market. A league with no market cannot halt a buy, so it is not watched.
+7. **Combo playoff labels** also read other leagues' stored postseason games (`events.season_type`).
+
+Still NFL only: **social posts**, as the owner set them aside on 2026-11-29.
 
 **Not applicable.** Mantua's forecast, calibration, probability gaps, the Mantua score and the slate intelligence rest on the NFL model (D-163).
