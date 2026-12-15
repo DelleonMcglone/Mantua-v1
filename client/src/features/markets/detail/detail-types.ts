@@ -52,6 +52,9 @@ export interface PositionRow {
   label: string;
   state: string;
   side: "yes" | "no";
+  /** 0 home, 1 away, 2 Draw. */
+  outcomeIndex?: number;
+  startsAt?: number;
   balance: string;
   impliedProbBps: number | null;
   valueRaw: string;

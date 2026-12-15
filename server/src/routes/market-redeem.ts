@@ -1,3 +1,4 @@
+import { marketLabel } from "../lib/sports/market-label.ts";
 import { activityUserId, recordActivity } from "../lib/activity.ts";
 import { resolveUserId } from "../lib/sports/strategy-store.ts";
 import { Router, type Request, type Response } from "express";
@@ -150,9 +151,7 @@ marketRedeemRouter.get(
           });
           if (sides.length === 0) return;
 
-          const winner = row.outcomeIndex === 0 ? row.homeTeam : row.awayTeam;
-          const opponent = row.outcomeIndex === 0 ? row.awayTeam : row.homeTeam;
-          const label = `${winner} to beat ${opponent}`;
+          const label = marketLabel(row.outcomeIndex, row.homeTeam, row.awayTeam);
           for (const s of sides) {
             redeemable.push({
               marketId: row.marketId,

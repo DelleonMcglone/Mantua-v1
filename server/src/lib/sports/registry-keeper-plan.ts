@@ -92,7 +92,14 @@ export function yesProbabilityBps(
   input: Pick<KeeperInput, "outcomeIndex" | "homeWinProbabilityBps" | "openingProbability">,
 ): { bps: number; source: "live" | "opening" } | null {
   const clamp = (v: number) => Math.min(MAX_BPS, Math.max(0, Math.round(v)));
-  if (input.homeWinProbabilityBps !== null && Number.isFinite(input.homeWinProbabilityBps)) {
+  // A Draw market (D-183) is neither the home number nor its complement:
+  // it has only its own opening probability to go by.
+  const twoSided = input.outcomeIndex === 0 || input.outcomeIndex === 1;
+  if (
+    twoSided &&
+    input.homeWinProbabilityBps !== null &&
+    Number.isFinite(input.homeWinProbabilityBps)
+  ) {
     const home = clamp(input.homeWinProbabilityBps);
     return { bps: input.outcomeIndex === 0 ? home : MAX_BPS - home, source: "live" };
   }

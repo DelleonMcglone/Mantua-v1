@@ -31,8 +31,10 @@ export function MarketTabs({
 }: {
   event: SlateEvent;
   detail: DetailResponse | null;
-  onAgent: (message: string) => void;
+  /** Absent where the agent does not cover the league: no Agent tab. */
+  onAgent?: ((message: string) => void) | undefined;
 }) {
+  const tabs = onAgent ? TABS : TABS.filter((t) => t.id !== "agent");
   const [more, setMore] = useState(false);
   const [tab, setTab] = useState<Tab>("positions");
   return (
@@ -58,7 +60,7 @@ export function MarketTabs({
           }}
         >
           <TabsList className="mt-3 flex gap-4 border-b border-border-soft text-[13px]">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <TabsTrigger
                 key={t.id}
                 value={t.id}
@@ -80,9 +82,11 @@ export function MarketTabs({
           <TabsContent value="holders" className="mt-4">
             <HoldersTab event={event} detail={detail} />
           </TabsContent>
-          <TabsContent value="agent" className="mt-4">
-            <AgentTab event={event} onAgent={onAgent} />
-          </TabsContent>
+          {onAgent && (
+            <TabsContent value="agent" className="mt-4">
+              <AgentTab event={event} onAgent={onAgent} />
+            </TabsContent>
+          )}
         </Tabs>
       )}
     </>

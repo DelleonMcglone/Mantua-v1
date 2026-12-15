@@ -111,13 +111,37 @@ own parts.
 - A game with no market keeps "Market pending". A finished game shows no
   price. Last season's results cannot be tapped.
 
+## The market page and positions (D-183, phase 4b)
+
+- **Market page.** A game with a market has a "Market page" link on its
+  row. It opens the NFL's market page in place of the list, with the
+  ticket still beside it: summary, chart, depth, fees, past markets,
+  positions, comments, activity and holders. A soccer game shows three
+  sides in the summary, three lines on the chart and three holder lists.
+- **Left unavailable on purpose.** Research keeps its "appears once this
+  game is in the data layer" note, and the venue comparison and the Agent
+  tab are not offered, because none of the three covers these leagues yet.
+- **Depth** is read from the home side's pool, as on the NFL page. For a
+  soccer game that is one pool of three.
+- **Names.** `lib/sports/market-label.ts` names a market in one place:
+  "Liverpool to beat Everton", or for outcome 2, "Draw, Liverpool v
+  Everton". Positions, claims, the portfolio and market metrics read it.
+- **Close.** The Close link from any positions list carries the side that
+  is held and the game's start, so the league's page opens on that game's
+  day with the ticket on Sell, on the right side, with the amount filled.
+  This also corrects the NFL: an away position used to open on the home
+  side.
+- **Keeper.** The registry keeper covers every market on the chain, so it
+  writes these markets' live and final states too. A Draw market is given
+  its own opening probability, never the home number's complement.
+- **Alerts.** Price and probability alerts skip a Draw position for now:
+  they name a team, and a draw has none.
+
 **Not done.** On these leagues the ticket offers real trades only: there
-is no Paper choice and no Combo button, because those do not work for
-these leagues yet. The matchup page (chart, depth, research) is still the
-NFL's alone; a schedule game opens its facts panel. The agents still skip
-these leagues. The switch should stay off until those land, because other
-screens (positions, history, discovery) still assume a market is either
-the home side or the away side.
+is no Paper choice and no Combo button. The agents skip these leagues.
+Discovery, the history browser and the live glance still assume two sides.
+A finished game shows no price on its row, so a winning position is
+claimed from the portfolio. The switch should stay off until those land.
 
 ## The leagues
 

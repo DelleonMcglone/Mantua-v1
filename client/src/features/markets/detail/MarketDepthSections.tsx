@@ -30,11 +30,13 @@ export function MarketDepthSections({
   event: SlateEvent;
   league: string;
   depth: MarketDepthRead | null;
-  onBrowseHistory: () => void;
+  onBrowseHistory?: (() => void) | undefined;
 }) {
   const sections = sectionsFor({
     hasMarkets: depth?.hasMarkets ?? false,
-    hasResearch: depth !== null,
+    // The analyst reads NFL games; other leagues keep the section's
+    // unavailable note until it covers them (D-183).
+    hasResearch: depth !== null && league === "nfl",
   });
   const [open, setOpen] = useState(ALL_CLOSED);
   const body = (id: SectionId) => {

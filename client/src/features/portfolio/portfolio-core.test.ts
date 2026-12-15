@@ -53,6 +53,7 @@ void describe("market positions", () => {
     assert.equal(groups[0]?.valueUsd, 11.92);
     assert.equal(groups[0]?.potentialPayoutUsd, 20);
     assert.equal(gameLabel("Giants to beat Jets"), "Giants vs Jets");
+    assert.equal(gameLabel("Draw, Liverpool v Everton"), "Liverpool vs Everton");
     assert.equal(gameLabel("Custom market"), "Custom market");
   });
 

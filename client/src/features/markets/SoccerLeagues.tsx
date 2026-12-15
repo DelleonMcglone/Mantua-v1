@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronRight } from "lucide-react";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { SoccerIcon } from "@/components/shell/sport-icons.tsx";
 import { statusLabel } from "./schedule/league-info.ts";
-import { SchedulePage } from "./schedule/SchedulePage.tsx";
+import { SchedulePage, type TicketLink } from "./schedule/SchedulePage.tsx";
 import { useAllLeagueInfo } from "./schedule/use-schedule.ts";
 import { SOCCER_LEAGUES, getSport, type SoccerLeague } from "./sports.ts";
 
@@ -20,7 +20,10 @@ export function SoccerLeagues({
   initialLeague,
   focus,
   onViewPositions,
+  link,
 }: {
+  /** A deep link onto a game's ticket (a Close from a positions list). */
+  link?: TicketLink | undefined;
   onViewPositions?: (() => void) | undefined;
   onBack: () => void;
   /** A competition to open on (the home page's Featured Matchup). */
@@ -46,6 +49,7 @@ export function SoccerLeagues({
         }}
         initialFocus={league.id === initialLeague ? focus : undefined}
         onViewPositions={onViewPositions}
+        link={league.id === initialLeague ? link : undefined}
       />
     );
   }

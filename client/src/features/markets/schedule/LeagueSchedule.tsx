@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { SportChips } from "../SportChips.tsx";
 import { getSport, type SportId } from "../sports.ts";
-import { SchedulePage } from "./SchedulePage.tsx";
+import { SchedulePage, type TicketLink } from "./SchedulePage.tsx";
 
 /** College basketball is two leagues with separate schedules and seasons. */
 const COLLEGE_BASKETBALL = [
@@ -21,7 +21,10 @@ export function LeagueSchedule({
   initialLeague,
   focus,
   onViewPositions,
+  link,
 }: {
+  /** A deep link onto a game's ticket (a Close from a positions list). */
+  link?: TicketLink | undefined;
   onViewPositions?: (() => void) | undefined;
   sport: Exclude<SportId, "nfl" | "soccer">;
   onBack: () => void;
@@ -46,6 +49,7 @@ export function LeagueSchedule({
         footer={chips}
         initialFocus={focus}
         onViewPositions={onViewPositions}
+        link={link}
       />
     );
   }
@@ -58,6 +62,7 @@ export function LeagueSchedule({
       footer={chips}
       initialFocus={division === initialLeague ? focus : undefined}
       onViewPositions={onViewPositions}
+      link={division === initialLeague ? link : undefined}
       selector={
         <div
           role="group"

@@ -63,6 +63,17 @@ void describe("yesProbabilityBps", () => {
     );
   });
 
+  void it("gives a Draw market its own opening probability, never the home number's complement", () => {
+    assert.deepEqual(
+      yesProbabilityBps({ outcomeIndex: 2, homeWinProbabilityBps: 6200, openingProbability: 0.27 }),
+      { bps: 2700, source: "opening" },
+    );
+    assert.equal(
+      yesProbabilityBps({ outcomeIndex: 2, homeWinProbabilityBps: 6200, openingProbability: null }),
+      null,
+    );
+  });
+
   void it("falls back to the opening probability, clamps, and reports nothing when neither exists", () => {
     assert.deepEqual(
       yesProbabilityBps({ outcomeIndex: 0, homeWinProbabilityBps: null, openingProbability: 0.55 }),

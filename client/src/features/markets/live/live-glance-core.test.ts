@@ -72,6 +72,8 @@ void describe("live glance (MX-003)", () => {
       league: "nfl",
       eventId: "4015",
       balance: "200000000",
+      // The side held, so the sell opens on the right contract.
+      outcomeIndex: 0,
     });
     const { homeScore: _hs, homeWinProbabilityBps: _p, ...noScore } = live;
     void _hs;

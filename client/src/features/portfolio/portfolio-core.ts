@@ -28,7 +28,10 @@ const fmtUsd = (n: number): string =>
 /** "Falcons to beat Saints" → "Falcons vs Saints" (the game the market belongs to). */
 export function gameLabel(marketLabel: string): string {
   const m = /^(.+?) to beat (.+)$/.exec(marketLabel);
-  return m ? `${m[1]} vs ${m[2]}` : marketLabel;
+  if (m) return `${m[1]} vs ${m[2]}`;
+  // A Draw market (D-183): "Draw, Liverpool v Everton".
+  const d = /^Draw, (.+?) v (.+)$/.exec(marketLabel);
+  return d ? `${d[1]} vs ${d[2]}` : marketLabel;
 }
 
 export interface GameGroup {

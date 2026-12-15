@@ -1,3 +1,4 @@
+import { marketLabel } from "../lib/sports/market-label.ts";
 import { Router, type Request, type Response } from "express";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "../db/client.ts";
@@ -49,11 +50,9 @@ async function labelsFor(ids: readonly string[]): Promise<Map<string, MarketLabe
     .innerJoin(leagues, eq(events.leagueId, leagues.id))
     .where(inArray(markets.marketId, [...ids]));
   for (const r of rows) {
-    const winner = r.outcomeIndex === 0 ? r.homeTeam : r.awayTeam;
-    const opponent = r.outcomeIndex === 0 ? r.awayTeam : r.homeTeam;
     out.set(r.marketId.toLowerCase(), {
       marketId: r.marketId,
-      label: `${winner} to beat ${opponent}`,
+      label: marketLabel(r.outcomeIndex, r.homeTeam, r.awayTeam),
       league: r.league,
       providerEventId: r.providerEventId,
       state: r.state,

@@ -41,7 +41,9 @@ interface Props {
   /** Deep-links: preselect this game / this team's side, open the ticket
    *  on this direction, pre-fill the amount (one-click Close). */
   initialEventId?: string | undefined;
-  initialSide?: 0 | 1 | undefined;
+  initialSide?: 0 | 1 | 2 | undefined;
+  /** When the linked game starts (unix seconds), for a page that steps by day. */
+  initialStartsAt?: number | undefined;
   initialTeam?: string | undefined;
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
@@ -66,6 +68,7 @@ export function LeaguePage({
   onFocusGame,
   initialEventId,
   initialSide,
+  initialStartsAt,
   initialTeam,
   initialDirection,
   initialAmount,
@@ -100,7 +103,14 @@ export function LeaguePage({
   );
 
   const effective = useMemo<Selection | null>(
-    () => selection ?? defaultSelection(events, { initialEventId, initialSide, initialTeam }),
+    () =>
+      selection ??
+      defaultSelection(events, {
+        initialEventId,
+        // The NFL has no Draw market.
+        initialSide: initialSide === 2 ? undefined : initialSide,
+        initialTeam,
+      }),
     [selection, events, initialEventId, initialSide, initialTeam],
   );
 
@@ -116,6 +126,18 @@ export function LeaguePage({
   const detailEvent = detailId
     ? (events.find((e) => e.providerEventId === detailId) ?? null)
     : null;
+  // A deep link that carries a side or a direction is for the ticket (a
+  // Close); one that carries only the game is for its details.
+  const link =
+    initialEventId && (initialSide !== undefined || initialDirection !== undefined)
+      ? {
+          eventId: initialEventId,
+          side: initialSide,
+          direction: initialDirection,
+          amount: initialAmount,
+          startsAt: initialStartsAt,
+        }
+      : undefined;
   if (sport === "soccer") {
     return (
       <SoccerLeagues
@@ -123,6 +145,7 @@ export function LeaguePage({
         initialLeague={initialScheduleLeague}
         focus={initialEventId}
         onViewPositions={onViewPositions}
+        link={link}
       />
     );
   }
@@ -136,6 +159,7 @@ export function LeaguePage({
         initialLeague={initialScheduleLeague}
         focus={initialEventId}
         onViewPositions={onViewPositions}
+        link={link}
       />
     );
   }

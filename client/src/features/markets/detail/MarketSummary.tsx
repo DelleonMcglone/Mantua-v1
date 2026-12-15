@@ -1,8 +1,8 @@
 import { FeeExplainer } from "../FeeExplainer.tsx";
 import { Freshness } from "../Freshness.tsx";
 import { priceMovement } from "../market-movement.ts";
-import { formatProbability } from "../probability-source.ts";
 import { ProbabilityTag } from "../ProbabilityTag.tsx";
+import { formatSidePrice, hasDrawMarket, marketSides, sideName } from "../side-price.ts";
 import type { Slate, SlateEvent } from "../use-slate.ts";
 import type { DetailResponse } from "./detail-types.ts";
 
@@ -15,10 +15,12 @@ export function MarketSummary({
   event,
   slate,
   detail,
+  league = "nfl",
 }: {
   event: SlateEvent;
   slate: Slate;
   detail: DetailResponse | null;
+  league?: string;
 }) {
   const live = event.status === "in_progress";
   const final = event.status === "final";
@@ -29,10 +31,8 @@ export function MarketSummary({
     hour: "numeric",
     minute: "2-digit",
   });
-  const sides = [
-    { team: event.home, side: 0 as const },
-    { team: event.away, side: 1 as const },
-  ];
+  // Two sides, or three where the game has a Draw market (D-183).
+  const sides = marketSides(event);
   const hasPrice = typeof event.homeWinProbabilityBps === "number";
   return (
     <section
@@ -53,7 +53,9 @@ export function MarketSummary({
         ) : final ? (
           <span className="font-medium">Final</span>
         ) : (
-          <span>Kickoff {kickoff}</span>
+          <span>
+            {league === "nfl" ? "Kickoff" : "Starts"} {kickoff}
+          </span>
         )}
         {event.home.record && event.away.record && (
           <span>
@@ -64,13 +66,17 @@ export function MarketSummary({
         <Freshness source={slate} className="ml-auto" />
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        {sides.map(({ team, side }) => {
-          const p = formatProbability(event.homeWinProbabilityBps, side);
+      <div className={`mt-3 grid gap-3 ${hasDrawMarket(event) ? "grid-cols-3" : "grid-cols-2"}`}>
+        {sides.map((side) => {
+          const p = formatSidePrice(event, side);
           const move = priceMovement(detail?.prices ?? [], side);
           return (
-            <div key={side} className="rounded-md border border-border-soft px-3 py-2.5">
-              <div className="text-[12px] text-text-dim">{team.name}</div>
+            <div
+              key={side}
+              data-summary-side={side}
+              className="rounded-md border border-border-soft px-3 py-2.5"
+            >
+              <div className="text-[12px] text-text-dim">{sideName(event, side)}</div>
               <div className="mt-0.5 flex items-baseline gap-2">
                 <span className="font-mono text-[24px] font-semibold text-text">{p.cents}</span>
                 <span className="text-[12px] text-text-dim">{p.percent} chance</span>

@@ -10,7 +10,8 @@ export function PastMarkets({
   onBrowseHistory,
 }: {
   league: string;
-  onBrowseHistory: () => void;
+  /** Absent where the full browser is not offered from this page. */
+  onBrowseHistory?: (() => void) | undefined;
 }) {
   const h = useMarketHistory(league, 5);
   return (
@@ -31,14 +32,16 @@ export function PastMarkets({
       {h.rows.map((row) => (
         <HistoryRowCard key={`${row.league}:${row.providerEventId}`} row={row} />
       ))}
-      <button
-        type="button"
-        data-testid="browse-history"
-        onClick={onBrowseHistory}
-        className="self-start text-[12.5px] font-medium text-accent hover:underline cursor-pointer"
-      >
-        Browse all past markets →
-      </button>
+      {onBrowseHistory && (
+        <button
+          type="button"
+          data-testid="browse-history"
+          onClick={onBrowseHistory}
+          className="self-start text-[12.5px] font-medium text-accent hover:underline cursor-pointer"
+        >
+          Browse all past markets →
+        </button>
+      )}
     </div>
   );
 }
