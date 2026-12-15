@@ -66,6 +66,10 @@ export interface VenueGame {
   acceptingOrders: boolean;
   spread: VenueSpread | null;
   total: VenueTotal | null;
+  /** D-183 — a soccer game's draw market, where the venue lists one. */
+  drawBps?: number;
+  drawBidBps?: number | null;
+  drawAskBps?: number | null;
 }
 
 /** The slice a row carries: the venue's view of the row's team. */
@@ -313,7 +317,20 @@ export interface PredictionMarketRow {
   venueGapPoints: number | null;
   /** The state the two venues were compared in. */
   venueComparison: "pregame" | "live" | "mixed" | "single" | "none";
+  /** D-183 — a soccer game's Draw, priced the same way as the favourite. */
+  draw?: {
+    bookBps: number | null;
+    polymarket: { bps: number; comparison: VenueComparison; gapVsBookPoints: number | null } | null;
+    kalshi: { bps: number; comparison: VenueComparison; gapVsBookPoints: number | null } | null;
+  };
 }
+
+/** The event fields a row needs; a schedule league's game adds its stored
+ *  Draw line and is named home first (D-183). */
+export type PredictionMarketEvent = Pick<
+  EventRow,
+  "providerEventId" | "homeTeam" | "awayTeam" | "startsAt" | "status" | "homeWinProbabilityBps"
+> & { drawBps?: number | null; homeFirst?: boolean };
 
 function rowQuote(
   g: VenueGame,
@@ -344,7 +361,7 @@ function rowQuote(
 }
 
 export function predictionMarketRowFor(
-  event: EventRow,
+  event: PredictionMarketEvent,
   m: Pick<VenueMatches, "polymarket" | "kalshi">,
   nowMs: number,
 ): PredictionMarketRow | null {
@@ -353,17 +370,20 @@ export function predictionMarketRowFor(
   const hours = (event.startsAt.getTime() - nowMs) / 3_600_000;
   const phase = phaseOf(event.status, hours);
   const bookHome = event.homeWinProbabilityBps ?? null;
+  // A three-way game's away line is what the home and the draw leave.
+  const bookDraw = bookHome === null ? null : (event.drawBps ?? null);
+  const bookAway = bookHome === null ? null : 10_000 - bookHome - (bookDraw ?? 0);
   // Same team everywhere: the book's favourite when the feed has a line,
   // else the first venue's.
   const favoriteSide: "home" | "away" =
-    bookHome !== null
-      ? bookHome >= 5000
+    bookHome !== null && bookAway !== null
+      ? bookHome >= bookAway
         ? "home"
         : "away"
-      : first.homeBps >= 5000
+      : (first.drawBps === undefined ? first.homeBps >= 5000 : first.homeBps >= first.awayBps)
         ? "home"
         : "away";
-  const bookBps = bookHome === null ? null : favoriteSide === "home" ? bookHome : 10_000 - bookHome;
+  const bookBps = bookHome === null ? null : favoriteSide === "home" ? bookHome : bookAway;
   const poly = m.polymarket ? rowQuote(m.polymarket, favoriteSide, bookBps, phase) : null;
   const kalshi = m.kalshi ? rowQuote(m.kalshi, favoriteSide, bookBps, phase) : null;
   // Venue against venue, only in the same state.
@@ -381,9 +401,23 @@ export function predictionMarketRowFor(
     poly && kalshi && (venueComparison === "pregame" || venueComparison === "live")
       ? Math.round((poly.bps - kalshi.bps) / 10) / 10
       : null;
+  const drawQuote = (g: VenueGame | null) => {
+    if (!g || g.drawBps === undefined) return null;
+    const q = rowQuote(
+      { ...g, homeBps: g.drawBps, homeBidBps: null, homeAskBps: null },
+      "home",
+      bookDraw,
+      phase,
+    );
+    return { bps: q.bps, comparison: q.comparison, gapVsBookPoints: q.gapVsBookPoints };
+  };
+  const polyDraw = drawQuote(m.polymarket);
+  const kalshiDraw = drawQuote(m.kalshi);
   return {
     providerEventId: event.providerEventId,
-    matchup: `${event.awayTeam} @ ${event.homeTeam}`,
+    matchup: event.homeFirst
+      ? `${event.homeTeam} v ${event.awayTeam}`
+      : `${event.awayTeam} @ ${event.homeTeam}`,
     kickoffUtc: event.startsAt.toISOString(),
     kickoffEastern: easternKickoffLabel(event.startsAt),
     phase,
@@ -394,6 +428,9 @@ export function predictionMarketRowFor(
     kalshi,
     venueGapPoints,
     venueComparison,
+    ...(polyDraw || kalshiDraw
+      ? { draw: { bookBps: bookDraw, polymarket: polyDraw, kalshi: kalshiDraw } }
+      : {}),
   };
 }
 

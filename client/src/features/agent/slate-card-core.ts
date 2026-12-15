@@ -148,6 +148,18 @@ export interface PredictionMarketRow {
   /** Task 113 — Polymarket − Kalshi when both are in the same state. */
   venueGapPoints: number | null;
   venueComparison: "pregame" | "live" | "mixed" | "single" | "none";
+  /** D-183 — a soccer game's Draw beside its own book line. */
+  draw?: {
+    bookBps: number | null;
+    polymarket: DrawVenueQuote | null;
+    kalshi: DrawVenueQuote | null;
+  };
+}
+
+export interface DrawVenueQuote {
+  bps: number;
+  comparison: string;
+  gapVsBookPoints: number | null;
 }
 
 export interface PredictionMarketResult {

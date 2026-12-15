@@ -21,6 +21,7 @@ import { onlyDisplayed } from "./display-symbols.ts";
 import { scanProbabilityGaps } from "./sports/probability-gaps.ts";
 import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
 import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
+import { scheduleVenueLeague, scheduleVenuePrices } from "./schedule/venue-prices.ts";
 import { researchFurther } from "./sports/research-further.ts";
 import { productionSeasonRows, productionSeasonToolDeps } from "./season/production.ts";
 import { seasonAnalysisTool } from "./season/season-tool.ts";
@@ -940,12 +941,20 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_prediction_market_prices",
     description:
-      "Task 111 / 112 — Polymarket and Kalshi NFL prices for Mantua's games, read FREE from their public APIs. Matches each game by teams and date/kickoff and returns, per game and per venue: the mid for the favourite (the SAME team on every side), bid–ask spread, liquidity or volume, last update, whether the venue marks it in play (an in-play price is compared with the other venue's in-play price and with Mantua's in-play estimate, never with the pregame line), the venue's spread and total nearest even money, the sportsbook reference line from Mantua's feed for the same team and the gap. Use for 'what does Polymarket / Kalshi say about …'; for Mantua's own estimate beside them use mantua_slate_intelligence with includePolymarket / includeKalshi, or mantua_analyze_market (its brief's snapshot now carries both venues' moneyline, spread and total). Read-only; a venue price is a comparison reference, not an executable Mantua price.",
+      "Task 111 / 112 — Polymarket and Kalshi prices for Mantua's games in any league, read FREE from their public APIs. Matches each game by teams and date/kickoff (outside the NFL by both teams' names and the game's time; a game whose names do not both fit is listed as unmatched) and returns, per game and per venue: the mid for the favourite (the SAME team on every side), bid–ask spread, liquidity or volume, last update, whether the venue marks it in play (an in-play price is compared with the other venue's in-play price and with Mantua's in-play estimate, never with the pregame line), the venue's spread and total nearest even money, the sportsbook reference line from Mantua's feed for the same team and the gap. Use for 'what does Polymarket / Kalshi say about …'; for Mantua's own estimate beside them use mantua_slate_intelligence with includePolymarket / includeKalshi, or mantua_analyze_market (its brief's snapshot now carries both venues' moneyline, spread and total). Read-only; a venue price is a comparison reference, not an executable Mantua price.",
     input_schema: {
       type: "object",
       properties: {
-        league: { type: "string", description: "League slug; default nfl." },
-        windowHours: { type: "number", description: "How far ahead to look (default 36)." },
+        league: {
+          type: "string",
+          enum: MARKET_LEAGUES,
+          description:
+            "League; default nfl. A soccer game also carries its Draw on each venue, with the stored sportsbook Draw line.",
+        },
+        windowHours: {
+          type: "number",
+          description: "How far ahead to look (default 36 for the NFL, 48 elsewhere).",
+        },
         kickoffAfter: {
           type: "string",
           description: "Eastern clock lower bound ('16:00', '4pm').",
@@ -1939,8 +1948,13 @@ async function executeTool(
         await forecastSink(privyUserId, turn, "scan", "no_trade", name),
         { roster: readProductionRoster },
       );
-    case "mantua_prediction_market_prices":
-      return await predictionMarketPrices(sportsToolsDb, input, new Date());
+    case "mantua_prediction_market_prices": {
+      // Every other league is read from its own venue series (D-183).
+      const scheduleLeague = scheduleVenueLeague(input);
+      return scheduleLeague
+        ? await scheduleVenuePrices(db, { ...input, league: scheduleLeague }, new Date())
+        : await predictionMarketPrices(sportsToolsDb, input, new Date());
+    }
     case "mantua_compare_platforms":
       return await comparePlatforms(productionAggregatorDeps(), input, new Date());
     case "mantua_social_posts":
