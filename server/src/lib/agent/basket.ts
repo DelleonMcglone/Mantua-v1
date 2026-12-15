@@ -14,7 +14,8 @@ export const MAX_LEGS = 8;
 
 export const basketLegInput = z.object({
   providerEventId: z.string().regex(/^\d{1,32}$/),
-  outcomeIndex: z.union([z.literal(0), z.literal(1)]),
+  /** 0 home, 1 away, 2 a soccer game's Draw (D-183). */
+  outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   /** USDC to spend on this leg, decimal. */
   amount: z.number().positive().max(10_000),
   /** Shown on the card; the server never trusts it for identity. */
@@ -65,7 +66,7 @@ export function basketExecutionArgs(legs: readonly BasketLegInput[]): Record<str
 
 export interface LegFill {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   label: string | null;
   amountUsdc: number;
   status: "filled" | "failed";

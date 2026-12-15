@@ -13,7 +13,8 @@ import { validateLegs, type LegCandidate } from "./combo-rules.ts";
  */
 
 export interface EdgeCandidate extends LegCandidate {
-  /** The consensus (provider) probability of this team winning, bps; null when unknown. */
+  /** The consensus probability of this leg paying (a team winning, or a
+   *  soccer game's Draw), bps; null when unknown. */
   consensusBps: number | null;
 }
 
@@ -83,9 +84,9 @@ export function proposeCombo(input: ProposalInput): ComboProposal {
     policy.combo.maxLegs,
     platform.maxLegs,
   );
+  // A Draw leg is ranked like a team's (D-183): its edge is its own
+  // sportsbook number against its own pool price.
   const ranked = input.candidates
-    // The agent proposes team legs only: it has no read on a Draw (D-183).
-    .filter((leg) => leg.outcomeIndex !== 2)
     .map((leg) => ({ leg, edge: edgeBps(leg) }))
     .filter(
       (c): c is { leg: EdgeCandidate; edge: number } => c.edge !== null && c.edge >= MIN_EDGE_BPS,
