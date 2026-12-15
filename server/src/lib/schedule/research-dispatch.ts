@@ -11,11 +11,12 @@
  * schedule league (its live or next game with a market).
  */
 import { db } from "../../db/client.ts";
-import { scheduleMarketSlates } from "../../routes/sports-slate.ts";
+import { scheduleMarketSlates, scheduleSlate } from "../../routes/sports-slate.ts";
 import { querySide, searchMarkets } from "../agent/read-tools.ts";
 import { getMarketOverview, type SportsToolsDb } from "../sports/agent-sports-tools.ts";
 import { readProductionWeather } from "../weather/game-weather.ts";
-import { isScheduleLeagueId } from "./registry.ts";
+import type { ScheduleSummaryGame } from "../sports/market-summary.ts";
+import { isScheduleLeagueId, registryLeague, SCHEDULE_LEAGUES } from "./registry.ts";
 import { marketEvent, scheduleResearchFor } from "./research-store.ts";
 
 const EVENT_ID = /^\d{1,32}$/;
@@ -71,4 +72,37 @@ export async function scheduleAnalysisFor(
     return { status: "not_found", note: "Only a soccer game has a Draw market (outcomeIndex 2)." };
   }
   return null;
+}
+
+/**
+ * D-183 — the Summary card's games outside the NFL (market-summary.ts):
+ * every stored game of the leagues asked for that starts in the window,
+ * with or without a market. A league whose read fails is left out.
+ */
+export async function readScheduleSummaryGames(
+  leagues: "all" | readonly string[],
+  from: Date,
+  to: Date,
+): Promise<ScheduleSummaryGame[]> {
+  const ids = leagues === "all" ? SCHEDULE_LEAGUES.map((l) => l.leagueId) : leagues;
+  const out: ScheduleSummaryGame[] = [];
+  await Promise.all(
+    ids.map(async (id) => {
+      const league = registryLeague(id);
+      if (!league) return;
+      const slate = await scheduleSlate(league, { fromMs: from.getTime(), toMs: to.getTime() });
+      if ("error" in slate) return;
+      for (const e of slate.events) {
+        out.push({
+          league: id,
+          providerEventId: e.providerEventId,
+          homeTeam: e.home.name,
+          awayTeam: e.away.name,
+          startsAt: new Date(e.startsAt * 1000),
+          status: e.status,
+        });
+      }
+    }),
+  );
+  return out;
 }

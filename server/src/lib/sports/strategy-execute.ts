@@ -79,6 +79,9 @@ export type ExecuteOutcome =
     }
   | { kind: "failed"; error: string };
 
+/** A soccer game's Draw market (lib/schedule/market-plan.ts). */
+const DRAW_OUTCOME = 2;
+
 export async function executeTriggeredClose(
   db: DB,
   row: HedgeStrategy,
@@ -184,7 +187,9 @@ export async function executeTriggeredClose(
     const result = await executeTrade({
       walletId: wallet.circleWalletId,
       providerEventId: market.providerEventId,
-      outcomeIndex: market.outcomeIndex === 0 ? 0 : 1,
+      // D-183 — a soccer game's Draw (2) is its own market, never the away side.
+      outcomeIndex:
+        market.outcomeIndex === 0 ? 0 : market.outcomeIndex === DRAW_OUTCOME ? DRAW_OUTCOME : 1,
       direction: "sell",
       amountRaw: amount,
       // C-015 — persist the pending close so the webhook finalizer can

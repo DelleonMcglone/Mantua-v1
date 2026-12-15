@@ -269,10 +269,24 @@ void describe("GET /api/stream/live (R-001 wire protocol)", () => {
     assert.equal(freed, true, "a disconnected stream releases its connection slot");
   });
 
+  void it("serves another league's slate when it is asked for (D-183)", async () => {
+    const w = world();
+    const origin = await serve(w.deps);
+    const res = await fetch(`${origin}/api/stream/live?league=wnba`);
+    assert.equal(res.status, 200);
+    const frames = await readStream(res, (fs) => fs.some((f) => f.event === "snapshot"));
+    const snap = frames.find((f) => f.event === "snapshot")?.data as {
+      leagues: Record<string, PublicSlate>;
+    };
+    assert.deepEqual(Object.keys(snap.leagues), ["wnba"]);
+    assert.equal(snap.leagues["wnba"].league, "wnba");
+  });
+
   void it("validates league and dates like the slate route", async () => {
     const w = world();
     const origin = await serve(w.deps);
-    const badLeague = await fetch(`${origin}/api/stream/live?league=nhl`);
+    // D-183 — every league is served (nhl included); an unknown one is not.
+    const badLeague = await fetch(`${origin}/api/stream/live?league=cricket`);
     assert.equal(badLeague.status, 400);
     assert.equal(((await badLeague.json()) as { code?: string }).code, "BAD_LEAGUE");
     const badDates = await fetch(`${origin}/api/stream/live?dates=nope`);
