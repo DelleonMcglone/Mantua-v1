@@ -152,6 +152,22 @@ export const writeRateLimiter: RequestHandler = rateLimit(
 );
 
 /**
+ * Anonymous usage counts (routes/usage.ts): 60 a minute per IP. A person
+ * using the assistant sends a handful; a loop trying to pad the counts
+ * does not get far.
+ */
+export const usageRateLimiter: RequestHandler = rateLimit(
+  withSharedStore("mantua:rl:usage:", ONE_MIN_MS, {
+    windowMs: ONE_MIN_MS,
+    limit: 60,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    skip: skipLimiter,
+    message: { error: "Too many usage events.", code: "RATE_LIMITED" },
+  }),
+);
+
+/**
  * The landing page's private-beta access code (routes/beta-access.ts):
  * 10 tries / 15 minutes per IP, so the six-digit code cannot be walked
  * from one address in any useful time.

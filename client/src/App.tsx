@@ -50,6 +50,8 @@ import { AskMantua } from "./features/ask/AskMantua.tsx";
 import { MantuaIntelligence } from "./features/ask/MantuaIntelligence.tsx";
 import { dropWaiting, sendToAsk } from "./features/ask/ask-bus.ts";
 import { askContext } from "./features/ask/ask-context.ts";
+import { usage } from "./lib/usage.ts";
+import type { OpenSource } from "./lib/usage-core.ts";
 import {
   ASK_STORAGE_KEY,
   START_RESEARCH_PROMPT,
@@ -609,13 +611,24 @@ export default function App() {
   };
 
   /** Open Ask Mantua on a conversation, optionally sending it a message. */
-  const openAssistant = (view: AskView, message?: string, spoken = false) => {
+  const openAssistant = (
+    view: AskView,
+    message?: string,
+    spoken = false,
+    source: OpenSource = "other",
+  ) => {
     if (view === "agent" && !authenticated) {
       setShowLogin(true);
       return;
     }
+    if (!ask.open) usage.opened(source);
     setAsk((s) => openAsk(s, view));
-    if (message) sendToAsk(view, message, spoken);
+    if (message) say(view, message, spoken);
+  };
+  /** Send a conversation a message, and count it (the count, never the text). */
+  const say = (view: AskView, text: string, spoken = false) => {
+    usage.message(view);
+    sendToAsk(view, text, spoken);
   };
 
   /** Every navigation goes through here: the two conversations open the
@@ -643,7 +656,7 @@ export default function App() {
     // One continuous thread, signed in or not: a question asked while the
     // analyst is in front is appended to it, never routed anew.
     if (continuesAnalystThread(ask.view, intent)) {
-      sendToAsk("analyze", text);
+      say("analyze", text);
       return;
     }
     if (!authenticated) {
@@ -656,7 +669,7 @@ export default function App() {
       return;
     }
     if (ask.view === "agent") {
-      sendToAsk("agent", text, spoken);
+      say("agent", text, spoken);
       return;
     }
     if (intent?.kind === "agent") {
@@ -671,7 +684,7 @@ export default function App() {
   };
 
   const startResearch = () => {
-    openAssistant("analyze", START_RESEARCH_PROMPT);
+    openAssistant("analyze", START_RESEARCH_PROMPT, false, "research_cta");
   };
   /** Agent management lives in the portfolio: open its Agent tab. */
   const manageAgent = () => {
@@ -683,9 +696,13 @@ export default function App() {
     onStartResearch: startResearch,
     onLogin: handleConnect,
     onCreateAgent: () => {
-      openAssistant("agent");
+      usage.agentCreate();
+      openAssistant("agent", undefined, false, "agent_card");
     },
-    onManageAgent: manageAgent,
+    onManageAgent: () => {
+      usage.agentManage();
+      manageAgent();
+    },
   };
 
   return (
@@ -744,6 +761,7 @@ export default function App() {
       <AskMantua
         state={ask}
         onOpen={() => {
+          usage.opened("launcher");
           setAsk((s) => openAsk(s));
         }}
         onClose={() => {
@@ -760,7 +778,9 @@ export default function App() {
         onSubmit={handleCommand}
         context={pageContext}
         onContext={() => {
-          if (pageContext) openAssistant(pageContext.view, pageContext.prompt);
+          if (!pageContext) return;
+          usage.contextUsed();
+          openAssistant(pageContext.view, pageContext.prompt);
         }}
         placeholder={
           authenticated
