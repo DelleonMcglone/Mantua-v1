@@ -8,6 +8,7 @@ import {
   scheduleFeatured,
   scheduleLeagues,
   scheduleSlate,
+  TEAMS,
 } from "./fixtures-schedule.ts";
 import { TERMS_VERSION, discover, livePrices, portfolio, slate, status } from "./fixtures.ts";
 import { calldata, quote } from "./fixtures-trade.ts";
@@ -58,8 +59,20 @@ const SOCCER = new Set([
 ]);
 
 /** The schedule slate with a market on every game still open. */
+/** A league with no schedule fixture of its own gets four plain teams, so
+ *  every league can be traded in the parity tests (D-183). */
+export function marketTeams(league: string): [string, string][] {
+  return (
+    TEAMS[league] ??
+    ["One", "Two", "Three", "Four"].map((n, i): [string, string] => [
+      `${league.toUpperCase()} ${n}`,
+      `${league.slice(0, 2).toUpperCase()}${String(i + 1)}`,
+    ])
+  );
+}
+
 function withMarkets(league: string) {
-  const body = scheduleSlate(league);
+  const body = scheduleSlate(league, marketTeams(league));
   const slate = body.leagues[league];
   return {
     leagues: {

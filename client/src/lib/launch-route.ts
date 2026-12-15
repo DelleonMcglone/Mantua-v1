@@ -8,16 +8,45 @@
  * query is stripped from the address bar once read so a refresh does not
  * replay it. Pure; App.tsx maps the target onto its Route.
  */
-import type { SportId } from "../features/markets/sports.ts";
-
-// Type-only import above: `sports.ts` carries icon components, and this
-// module runs under node:test. The list is checked against the union.
-const LEAGUES = ["nfl"] as const satisfies readonly SportId[];
-const isSportId = (v: string | null): v is SportId =>
-  v !== null && (LEAGUES as readonly string[]).includes(v);
+/**
+ * Every league with markets (D-183): the NFL and the schedule registry's
+ * leagues (server/src/lib/schedule/registry.ts). Kept here as a plain list
+ * because `sports.ts` carries icon components and this module runs under
+ * node:test; App.tsx maps a league onto its page.
+ */
+export const LAUNCH_LEAGUES = [
+  "nfl",
+  "nba",
+  "wnba",
+  "mlb",
+  "nhl",
+  "ncaaf",
+  "ncaam",
+  "ncaaw",
+  "mls",
+  "epl",
+  "laliga",
+  "bundesliga",
+  "seriea",
+  "ligue1",
+  "ligamx",
+  "ucl",
+  "uel",
+] as const;
+export type LaunchLeague = (typeof LAUNCH_LEAGUES)[number];
+const isLaunchLeague = (v: string | null): v is LaunchLeague =>
+  v !== null && (LAUNCH_LEAGUES as readonly string[]).includes(v);
 
 export type LaunchTarget =
-  | { kind: "market"; league: SportId; eventId?: string; side?: 0 | 1 }
+  | {
+      kind: "market";
+      league: LaunchLeague;
+      eventId?: string;
+      /** 0 home, 1 away, 2 a soccer game's Draw. */
+      side?: 0 | 1 | 2;
+      /** The game's start, unix seconds: a schedule league opens on its day. */
+      startsAt?: number;
+    }
   | { kind: "profile" }
   | { kind: "agent" }
   | { kind: "discover" }
@@ -25,7 +54,7 @@ export type LaunchTarget =
   | { kind: "compare"; query?: string }
   | { kind: "home" };
 
-const LAUNCH_KEYS = ["open", "league", "event", "side", "source", "q"] as const;
+const LAUNCH_KEYS = ["open", "league", "event", "side", "starts", "source", "q"] as const;
 
 export function parseLaunchParams(search: string): LaunchTarget | null {
   const params = new URLSearchParams(search);
@@ -33,14 +62,18 @@ export function parseLaunchParams(search: string): LaunchTarget | null {
   switch (open) {
     case "market": {
       const league = params.get("league");
-      if (!isSportId(league)) return null;
+      if (!isLaunchLeague(league)) return null;
       const eventId = params.get("event")?.trim();
       const side = params.get("side");
+      const starts = params.get("starts") ?? "";
       return {
         kind: "market",
         league,
         ...(eventId && /^[\w:-]{1,64}$/.test(eventId) ? { eventId } : {}),
-        ...(side === "0" || side === "1" ? { side: side === "0" ? 0 : 1 } : {}),
+        ...(side === "0" || side === "1" || side === "2"
+          ? { side: Number(side) as 0 | 1 | 2 }
+          : {}),
+        ...(/^\d{9,11}$/.test(starts) ? { startsAt: Number(starts) } : {}),
       };
     }
     case "compare": {

@@ -134,8 +134,8 @@ own parts.
 - **Keeper.** The registry keeper covers every market on the chain, so it
   writes these markets' live and final states too. A Draw market is given
   its own opening probability, never the home number's complement.
-- **Alerts.** Price and probability alerts skip a Draw position for now:
-  they name a team, and a draw has none.
+- **Alerts.** See "Alerts for every league" below: a Draw position has
+  its own price alerts.
 
 ## Paper trading and combos (D-183, phase 5)
 
@@ -195,7 +195,7 @@ first. A Draw position is shown as the Draw. A NO position on a
 three-way game is left out of the glance, since it is long two outcomes.
 
 **Not done.** Discover's depth figure is the home pool's, as on the
-market page. Alerts skip Draw positions.
+market page.
 
 ## Research and the Sports Agent (D-183, phase 6)
 
@@ -238,9 +238,35 @@ this change, as the owner accepted (D-183, decision 4).
 and away sides, as phase 5a left them. Paper trading "by team name" still
 finds NFL games only;
 for another league the agent passes the game's id from a search.
-Polymarket and Kalshi comparison stays NFL only. Alerts skip Draw
-positions. The switch should stay off until the per-league browser tests
-land.
+Polymarket and Kalshi comparison stays NFL only.
+
+## Alerts for every league (D-183, phase 7)
+
+- **Price alerts.** A held side that moves 10¢ from entry is alerted in
+  every league. A soccer game's Draw is named with its game ("Draw
+  (Liverpool v Everton) up 12¢ since you bought"). On a three-way game,
+  NO on a market is long the other two outcomes, so it is named as that
+  market's NO ("No draw", "Liverpool not to win") and opens that market,
+  as the Close link does; it is never named as the other team.
+- **Kickoff and final.** The schedule sync now sends the game events the
+  NFL's live-sync tick sends: it reads the stored statuses before it
+  writes, and alerts everyone holding a position in a game that kicked off
+  or went final (`lib/push/schedule-game-alerts.ts`). A soccer game is
+  named home first. An alert failing never fails the write.
+- **Links.** A notification opens any league with markets
+  (`client/src/lib/launch-route.ts`, which used to open only the NFL): a
+  soccer competition or college basketball inside its sport's page, on the
+  game's day (`starts=`), on the held side, the Draw included.
+
+**Per-league browser tests.** `client/e2e/parity-leagues.spec.ts` opens
+every league in season in the fixtures (NBA, NHL, NCAAF, both college
+basketball leagues and seven soccer competitions), taps a price, and
+executes a trade built for that league's game, on the Draw for soccer;
+and opens a Draw alert's link. WNBA, MLB and MLS are between seasons in
+the fixtures and the Champions League between rounds, so they have no
+game to trade there.
+
+The switch (`SCHEDULE_MARKET_LEAGUES`) stays the owner's to turn on.
 
 ## The leagues
 

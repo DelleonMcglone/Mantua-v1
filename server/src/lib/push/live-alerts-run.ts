@@ -7,12 +7,12 @@
  * deployment without push keys still shows them under the bell.
  */
 import type { DB } from "../../db/client.ts";
-import type { ProviderEvent } from "../sports/provider.ts";
 import { notifyUserOf, type DispatchDeps } from "./dispatch.ts";
 import {
   gameEventFor,
   gameTransitions,
   positionAlerts,
+  type GameSnapshot,
   type StatusSnapshot,
 } from "./live-alerts.ts";
 import { heldPositions, holdersOf, latestPoolPrices } from "./live-alerts-db.ts";
@@ -22,7 +22,8 @@ export async function runGameEventAlerts(
   deps: DispatchDeps,
   league: string,
   before: readonly StatusSnapshot[],
-  after: readonly ProviderEvent[],
+  after: readonly GameSnapshot[],
+  schedule?: { homeFirst: boolean },
 ): Promise<number> {
   const transitions = gameTransitions(before, after);
   if (transitions.length === 0) return 0;
@@ -33,7 +34,7 @@ export async function runGameEventAlerts(
   let sent = 0;
   for (const t of transitions) {
     for (const userId of holders.get(t.event.providerEventId) ?? []) {
-      const r = await notifyUserOf(deps, userId, gameEventFor(t, league));
+      const r = await notifyUserOf(deps, userId, gameEventFor(t, league, schedule));
       sent += r.sent;
     }
   }

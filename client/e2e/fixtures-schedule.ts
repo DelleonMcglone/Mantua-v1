@@ -198,7 +198,7 @@ export function scheduleLeagues(only: string | null) {
   return { leagues };
 }
 
-const TEAMS: Partial<Record<string, [string, string][]>> = {
+export const TEAMS: Partial<Record<string, [string, string][]>> = {
   nba: [
     ["Boston Celtics", "BOS"],
     ["New York Knicks", "NY"],
@@ -248,10 +248,10 @@ function team(leagueId: string, [name, abbreviation]: [string, string], i: numbe
 }
 
 /** Two games on the run's day (one live, one upcoming) and one tomorrow. */
-export function scheduleSlate(leagueId: string) {
+export function scheduleSlate(leagueId: string, teams?: [string, string][]) {
   const now = Date.now();
   const d = days(now);
-  const t = TEAMS[leagueId];
+  const t = TEAMS[leagueId] ?? teams;
   const events = t
     ? [
         {

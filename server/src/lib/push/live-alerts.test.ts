@@ -84,4 +84,70 @@ void describe("live-sync push rules (MX-004)", () => {
     assert.deepEqual(positionAlerts([{ ...yesHome, entryPrice: null }], price(0.9)), []);
     assert.deepEqual(positionAlerts([yesHome], new Map()), [], "no pool price → no alert");
   });
+
+  void it("names and opens a soccer game's Draw and NO positions (D-183)", () => {
+    const draw: HeldPosition = {
+      userId: "u2",
+      marketId: "0xd",
+      side: "yes",
+      outcomeIndex: 2,
+      entryPrice: 0.29,
+      league: "epl",
+      providerEventId: "740001",
+      homeTeam: "Liverpool",
+      awayTeam: "Everton",
+      threeWay: true,
+      startsAt: 1_800_000_000,
+    };
+    const price = (p: number) => new Map([["0xd", p]]);
+    const [yes] = positionAlerts([draw], price(0.41));
+    assert.ok(yes);
+    assert.deepEqual(yes.event, {
+      kind: "position_alert",
+      league: "epl",
+      eventId: "740001",
+      marketId: "0xd",
+      side: 2,
+      team: "Draw (Liverpool v Everton)",
+      entryCents: 29,
+      priceCents: 41,
+      bucket: 1,
+      startsAt: 1_800_000_000,
+    });
+
+    // NO on the Draw is long both teams: named as the Draw's NO, priced
+    // from NO and opened on the Draw market, as the Close link is.
+    const [no] = positionAlerts([{ ...draw, side: "no" }], price(0.41));
+    if (no.event.kind === "position_alert") {
+      assert.equal(no.event.team, "No draw (Liverpool v Everton)");
+      assert.equal(no.event.side, 2);
+      assert.equal(no.event.entryCents, 71);
+      assert.equal(no.event.priceCents, 59);
+      assert.equal(no.event.bucket, -1);
+    } else assert.fail("expected an alert");
+
+    // NO on a team in a three-way game is not the other team.
+    const noHome: HeldPosition = { ...draw, outcomeIndex: 0, side: "no", entryPrice: 0.47 };
+    const [nh] = positionAlerts([noHome], price(0.3));
+    if (nh.event.kind === "position_alert") {
+      assert.equal(nh.event.team, "Liverpool not to win");
+      assert.equal(nh.event.side, 0);
+    } else assert.fail("expected an alert");
+
+    // A Draw outcome on a game that is not three-way is never alerted.
+    assert.deepEqual(positionAlerts([{ ...draw, threeWay: false }], price(0.9)), []);
+  });
+
+  void it("a schedule league's game event carries its start, and soccer reads home first", () => {
+    const before = [{ providerEventId: "4015", status: "scheduled" }];
+    const [kick] = gameTransitions(before, [game("in_progress")]);
+    assert.ok(kick);
+    const e = gameEventFor(kick, "epl", { homeFirst: true });
+    assert.equal(e.kind === "game_event" && e.startsAt, 1_800_000_000);
+    assert.equal(e.kind === "game_event" && e.homeFirst, true);
+    const nba = gameEventFor(kick, "nba", { homeFirst: false });
+    assert.equal(nba.kind === "game_event" && nba.homeFirst, undefined);
+    const nfl = gameEventFor(kick, "nfl");
+    assert.equal(nfl.kind === "game_event" && nfl.startsAt, undefined);
+  });
 });
