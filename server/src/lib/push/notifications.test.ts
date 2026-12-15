@@ -90,6 +90,45 @@ void describe("push notification catalogue (MX-004)", () => {
     assert.equal(messageFor(EVENTS[10]).tag, "position:0xm:down1");
   });
 
+  void it("names a soccer game home first and links every league to the game's day (D-183)", () => {
+    const kickoff: PushEvent = {
+      kind: "game_event",
+      phase: "kickoff",
+      league: "epl",
+      eventId: "740001",
+      home: "Liverpool",
+      away: "Everton",
+      homeFirst: true,
+      startsAt: 1_800_000_000,
+    };
+    assert.equal(messageFor(kickoff).title, "Kickoff: Liverpool v Everton");
+    assert.equal(
+      messageFor(kickoff).url,
+      "/?open=market&league=epl&event=740001&starts=1800000000",
+    );
+    assert.equal(
+      messageFor({ ...kickoff, phase: "final", homeScore: 1, awayScore: 1 }).title,
+      "Final: Liverpool 1 · Everton 1",
+    );
+    const draw: PushEvent = {
+      kind: "position_alert",
+      league: "epl",
+      eventId: "740001",
+      marketId: "0xd",
+      side: 2,
+      team: "Draw (Liverpool v Everton)",
+      entryCents: 29,
+      priceCents: 41,
+      bucket: 1,
+      startsAt: 1_800_000_000,
+    };
+    assert.equal(messageFor(draw).title, "Draw (Liverpool v Everton) up 12¢ since you bought");
+    assert.equal(
+      messageFor(draw).url,
+      "/?open=market&league=epl&event=740001&side=2&starts=1800000000",
+    );
+  });
+
   void it("treats an unset topic as on and a false one as off", () => {
     assert.equal(PUSH_TOPICS.length, 5);
     assert.equal(topicEnabled(null, "trades"), true);

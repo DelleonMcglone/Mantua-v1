@@ -36,7 +36,8 @@ import {
 import type { SeasonFacts } from "./season-state.ts";
 import type { GameWindow, NextSeason, ScheduleStore, UpsertCounts } from "./sync.ts";
 
-const PROVIDER = "espn";
+/** The provider a schedule league's games are stored under. */
+export const PROVIDER = "espn";
 /** Rows per statement: well inside Postgres's parameter limit. */
 const CHUNK = 400;
 /** A game counts as possibly on from this long before its start... */

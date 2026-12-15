@@ -7,6 +7,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { events, leagues, marketPositions, marketPrices, markets } from "../../db/schema/index.ts";
+import { registryLeague, SCHEDULE_COVERAGE } from "../schedule/registry.ts";
 import type { HeldPosition, StatusSnapshot } from "./live-alerts.ts";
 
 export async function eventStatuses(
@@ -59,7 +60,9 @@ export async function heldPositions(db: DB): Promise<HeldPosition[]> {
       providerEventId: markets.providerEventId,
       homeTeam: events.homeTeam,
       awayTeam: events.awayTeam,
+      startsAt: events.startsAt,
       league: leagues.slug,
+      coverage: leagues.coverage,
     })
     .from(marketPositions)
     .innerJoin(markets, eq(markets.marketId, marketPositions.marketId))
@@ -87,6 +90,14 @@ export async function heldPositions(db: DB): Promise<HeldPosition[]> {
             providerEventId: r.providerEventId,
             homeTeam: r.homeTeam,
             awayTeam: r.awayTeam,
+            // A schedule league's game (D-183): its link opens on the
+            // game's day, and a soccer game has three markets.
+            ...(r.coverage === SCHEDULE_COVERAGE
+              ? {
+                  threeWay: registryLeague(r.league)?.sportId === "soccer",
+                  startsAt: Math.floor(r.startsAt.getTime() / 1000),
+                }
+              : {}),
           },
         ]
       : [],
