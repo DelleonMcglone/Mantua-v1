@@ -386,6 +386,11 @@ function scheduleResearch(side: 0 | 1 | 2) {
       "Liverpool's last 2 stored results, latest first: W D (since 29 Nov 2026).",
       "Their last stored meetings: Liverpool 2-2 Everton (12 Apr 2026). 1 of the 1 ended level.",
     ],
+    weather: {
+      status: "not_available",
+      text: "Played in Liverpool, England: Mantua's forecast source covers games in the United States only.",
+      source: null,
+    },
     note: "No Mantua model covers the Premier League, so there is no Mantua probability here. The price is the market's and the line is the sportsbook's; the rest is what the stored games show.",
   };
 }

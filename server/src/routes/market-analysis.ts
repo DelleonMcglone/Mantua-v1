@@ -50,6 +50,7 @@ export function createMarketAnalysisRouter(overrides: Partial<MarketAnalysisDeps
           const sportsDb = makeSportsToolsDb(db);
           const schedule = await scheduleResearchFor(db, id, outcomeIndex, {
             overview: (pe) => getMarketOverview(sportsDb, { providerEventId: pe }),
+            weather: readProductionWeather,
           });
           if (schedule) return schedule as AnalysisResult;
           if (outcomeIndex === 2) {

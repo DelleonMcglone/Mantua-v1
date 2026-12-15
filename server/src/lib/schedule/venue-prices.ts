@@ -33,7 +33,8 @@ import {
 const GAMMA_EVENTS_URL = "https://gamma-api.polymarket.com/events";
 const KALSHI_MARKETS_URL = "https://api.elections.kalshi.com/trade-api/v2/markets";
 const POLY_PAGE = 100;
-const POLY_PAGES = 4;
+/** Enough for a college basketball week: about 500 games were open on 2026-12-15. */
+const POLY_PAGES = 8;
 const KALSHI_PAGE = 1000;
 const KALSHI_PAGES = 3;
 const TIMEOUT_MS = 12_000;

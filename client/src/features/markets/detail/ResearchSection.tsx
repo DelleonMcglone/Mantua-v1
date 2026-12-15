@@ -68,6 +68,11 @@ export function ResearchSection({ event }: { event: SlateEvent }) {
               Sportsbook line {sv.book}
             </p>
           )}
+          {sv.weather && (
+            <p data-testid="research-weather" className="text-[12px] text-text-dim">
+              Weather: {sv.weather}
+            </p>
+          )}
           {sv.facts.length > 0 ? (
             <ul
               data-testid="research-facts"

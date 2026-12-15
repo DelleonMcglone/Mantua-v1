@@ -16,7 +16,7 @@
  * then research openers. Each branch documents the phrases it covers.
  */
 import type { DiscoverFilters } from "../features/markets/discovery.ts";
-import { parseDiscoverQuery } from "../features/markets/discovery-query.ts";
+import { leagueNamed, parseDiscoverQuery } from "../features/markets/discovery-query.ts";
 
 export type Intent =
   | { kind: "home" }
@@ -44,8 +44,30 @@ export type Intent =
  */
 export type SportLeague = "nfl" | "nba" | "wnba" | "mlb" | "nhl" | "soccer" | "ncaaf" | "ncaab";
 
-/** The leagues the chat recognises — the covered set (NFL only). */
-const LEAGUE_WORDS: readonly SportLeague[] = ["nfl"];
+/**
+ * D-183 — the league page a named league opens: each league's own sport
+ * entry; both college basketball leagues sit under one entry, and every
+ * soccer competition under the soccer entry.
+ */
+const NAV_SPORT: Readonly<Record<string, SportLeague>> = {
+  nfl: "nfl",
+  nba: "nba",
+  wnba: "wnba",
+  mlb: "mlb",
+  nhl: "nhl",
+  ncaaf: "ncaaf",
+  ncaam: "ncaab",
+  ncaaw: "ncaab",
+  mls: "soccer",
+  epl: "soccer",
+  laliga: "soccer",
+  bundesliga: "soccer",
+  seriea: "soccer",
+  ligue1: "soccer",
+  ligamx: "soccer",
+  ucl: "soccer",
+  uel: "soccer",
+};
 
 /** Research phrasing — never discovery, never league nav. */
 const RESEARCH_RE = /\b(analy[sz]e|research|explain|why|how|compare|should)\b/;
@@ -86,18 +108,15 @@ export function extractTeamHint(text: string): string | null {
   if (!m) return null;
   const candidate = m[1].trim();
   if (candidate.length === 0) return null;
-  if (LEAGUE_WORDS.some((l) => new RegExp(`\\b${l}\\b`).test(candidate))) return null;
+  if (leagueNamed(candidate) !== null) return null;
   if (/^(my|a|an|this|that|it|them)$/.test(candidate)) return null;
   return candidate;
 }
 
-/** First covered league named in the text, if any. */
+/** The league page for the first league named in the text, if any. */
 export function extractLeague(text: string): SportLeague | null {
-  const t = text.toLowerCase();
-  for (const league of LEAGUE_WORDS) {
-    if (new RegExp(`\\b${league}\\b`).test(t)) return league;
-  }
-  return null;
+  const id = leagueNamed(text);
+  return id === null ? null : (NAV_SPORT[id] ?? null);
 }
 
 export function detectIntent(text: string): Intent | null {
