@@ -61,31 +61,31 @@ not being kept.
 
 ### 2.1 Data assets (strategy section 6)
 
-| Strategy asset | Today | State |
-|---|---|---|
-| Sports Historical Dataset | `events`, `league_seasons`, `league_standings`, `teams`, `players`, `injuries`, `team_records`, `game_plays`, `canonical_games`; `schedule_changes` logs start and status changes | Partial. Current state only, overwritten in place; play-by-play and injuries keep history |
-| Market Intelligence Dataset | `raw_odds_snapshots`, `no_vig_probabilities`, `consensus_probabilities`, `odds_snapshot_fetches` (The Odds API); `market_observations` (ESPN book); `venue_*` (Polymarket, flag off); `market_prices`, `market_fills` (Mantua's own) | Strong for NFL moneylines; nothing for other leagues |
-| Feature Store | None. Features are recomputed from nflverse files each run | Missing |
-| Forecast Registry | `forecasts`, `forecast_outcomes`, `live_model_forecasts`, `live_model_outcomes` | In place, NFL only |
-| Model Registry | `model_lifecycle_events`, `shadow_runs`, `docs/vault/frozen.json`, `docs/synthesis/registry.json`; weights are committed source files | In place; weights are versioned by code hash, not stored as registry artifacts |
-| Calibration Dataset | Live ledger plus hourly scorecards and weekly reports; run records in `docs/benchmarks/` | In place |
-| Agent Intelligence Dataset | `decisions`, `trade_calls`, `theses`, `trade_previews`, `assistant_turns`, research tables, `chat_messages` | In place; `chat_messages` has no model or prompt version |
-| Execution Dataset | `market_fills`, `ledger_events`, `pnl_records`, `paper_sim_*`, `exposure_snapshots` | In place; small, since the paper and live pilots are owner-gated |
-| Research Dataset | `research_runs`, `research_records` (hash and short excerpt, never full text), `research_findings`; `usage_events` (anonymous counts) | In place; "consented user research" has no consent record because nothing per-user is collected |
+| Strategy asset              | Today                                                                                                                                                                                                                                | State                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Sports Historical Dataset   | `events`, `league_seasons`, `league_standings`, `teams`, `players`, `injuries`, `team_records`, `game_plays`, `canonical_games`; `schedule_changes` logs start and status changes                                                    | Partial. Current state only, overwritten in place; play-by-play and injuries keep history       |
+| Market Intelligence Dataset | `raw_odds_snapshots`, `no_vig_probabilities`, `consensus_probabilities`, `odds_snapshot_fetches` (The Odds API); `market_observations` (ESPN book); `venue_*` (Polymarket, flag off); `market_prices`, `market_fills` (Mantua's own) | Strong for NFL moneylines; nothing for other leagues                                            |
+| Feature Store               | None. Features are recomputed from nflverse files each run                                                                                                                                                                           | Missing                                                                                         |
+| Forecast Registry           | `forecasts`, `forecast_outcomes`, `live_model_forecasts`, `live_model_outcomes`                                                                                                                                                      | In place, NFL only                                                                              |
+| Model Registry              | `model_lifecycle_events`, `shadow_runs`, `docs/vault/frozen.json`, `docs/synthesis/registry.json`; weights are committed source files                                                                                                | In place; weights are versioned by code hash, not stored as registry artifacts                  |
+| Calibration Dataset         | Live ledger plus hourly scorecards and weekly reports; run records in `docs/benchmarks/`                                                                                                                                             | In place                                                                                        |
+| Agent Intelligence Dataset  | `decisions`, `trade_calls`, `theses`, `trade_previews`, `assistant_turns`, research tables, `chat_messages`                                                                                                                          | In place; `chat_messages` has no model or prompt version                                        |
+| Execution Dataset           | `market_fills`, `ledger_events`, `pnl_records`, `paper_sim_*`, `exposure_snapshots`                                                                                                                                                  | In place; small, since the paper and live pilots are owner-gated                                |
+| Research Dataset            | `research_runs`, `research_records` (hash and short excerpt, never full text), `research_findings`; `usage_events` (anonymous counts)                                                                                                | In place; "consented user research" has no consent record because nothing per-user is collected |
 
 ### 2.2 Collection cadence (strategy section 4)
 
-| Data | Strategy | Today | Gap |
-|---|---|---|---|
-| Schedules | Daily | Daily for every league, plus a five-minute live pass | None |
-| Team and player statistics | After each game | NFL play-by-play on the live pass; team records daily; no per-game player box scores stored | Player and team game stats |
-| Injury reports | 30 to 60 minutes | Once a day (`sports-sync`); the two-hourly research run is a separate, switched job | Cadence |
-| Market prices | 1 to 5 minutes | One ESPN book every 5 minutes; multi-book odds hourly; Polymarket only in switched game windows; Kalshi not recorded | Multi-book cadence; depends on rights and cost |
-| Mantua forecasts | Every model execution | Chat forecasts on every run; model forecasts at kickoff minus 24 h and minus 1 h | By design (two predeclared decision times); see 4, decision 5 |
-| Outcomes | On confirmation | Daily resolution sweep, hourly calibration outcomes | Minor |
-| Calibration metrics | Daily and weekly | Hourly scorecards, weekly reports | None |
-| Candidate training | Weekly | None scheduled; fits are hand-run npm scripts | Missing |
-| Model evaluation | After each resolved event | Weekly shadow report | Cadence |
+| Data                       | Strategy                  | Today                                                                                                                | Gap                                                           |
+| -------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Schedules                  | Daily                     | Daily for every league, plus a five-minute live pass                                                                 | None                                                          |
+| Team and player statistics | After each game           | NFL play-by-play on the live pass; team records daily; no per-game player box scores stored                          | Player and team game stats                                    |
+| Injury reports             | 30 to 60 minutes          | Once a day (`sports-sync`); the two-hourly research run is a separate, switched job                                  | Cadence                                                       |
+| Market prices              | 1 to 5 minutes            | One ESPN book every 5 minutes; multi-book odds hourly; Polymarket only in switched game windows; Kalshi not recorded | Multi-book cadence; depends on rights and cost                |
+| Mantua forecasts           | Every model execution     | Chat forecasts on every run; model forecasts at kickoff minus 24 h and minus 1 h                                     | By design (two predeclared decision times); see 4, decision 5 |
+| Outcomes                   | On confirmation           | Daily resolution sweep, hourly calibration outcomes                                                                  | Minor                                                         |
+| Calibration metrics        | Daily and weekly          | Hourly scorecards, weekly reports                                                                                    | None                                                          |
+| Candidate training         | Weekly                    | None scheduled; fits are hand-run npm scripts                                                                        | Missing                                                       |
+| Model evaluation           | After each resolved event | Weekly shadow report                                                                                                 | Cadence                                                       |
 
 Request-driven reads that never reach storage: depth charts and rosters in
 chat (30-minute cache), weather, Polymarket and Kalshi prices shown in chat
@@ -106,17 +106,17 @@ and the comparison page (60-second cache), token prices.
 
 ### 2.4 Model learning loop (strategy section 5)
 
-| Step | Today |
-|---|---|
-| Record pre-event forecasts | Done; the database refuses a model forecast at or after kickoff |
-| Resolve and evaluate | Done; weekly, not per event |
-| Train candidates | Hand-run; no schedule |
-| Validate against production and market | Done (`benchmark/harness.ts`, paired log loss against both) |
-| Predefined promotion criteria | Done; at least 849 games per decision time and a full season |
-| Rollback | Done |
-| Point-in-time joins | Done for odds; nflverse inputs rely on file contents at fetch time |
-| Isolated test set | Done; the 2006 to 2009 holdout has been evaluated once and is spent |
-| Reproducible runs | Partial: seeded and hashed, but the nflverse input is a moving file, so a run can be re-verified only while the file is unchanged |
+| Step                                   | Today                                                                                                                             |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Record pre-event forecasts             | Done; the database refuses a model forecast at or after kickoff                                                                   |
+| Resolve and evaluate                   | Done; weekly, not per event                                                                                                       |
+| Train candidates                       | Hand-run; no schedule                                                                                                             |
+| Validate against production and market | Done (`benchmark/harness.ts`, paired log loss against both)                                                                       |
+| Predefined promotion criteria          | Done; at least 849 games per decision time and a full season                                                                      |
+| Rollback                               | Done                                                                                                                              |
+| Point-in-time joins                    | Done for odds; nflverse inputs rely on file contents at fetch time                                                                |
+| Isolated test set                      | Done; the 2006 to 2009 holdout has been evaluated once and is spent                                                               |
+| Reproducible runs                      | Partial: seeded and hashed, but the nflverse input is a moving file, so a run can be re-verified only while the file is unchanged |
 
 Standing result to carry into any plan: on the evidence so far no Mantua
 model adds information beyond the closing line (Tasks 002 to 007), and the
@@ -125,30 +125,30 @@ that "market consensus remains the benchmark" is already the operating rule.
 
 ### 2.5 Rights and IP (strategy sections 7 and 11)
 
-| Item | Today |
-|---|---|
-| Per-source rights register | None. Closest: `docs/sources/research-sources.md` (enforced by `lib/research/approved.ts`), `docs/venues/README.md`, the Kalshi gate file, four terms readings in `docs/audits/` |
-| Terms recorded on rows | Only venue rows (`terms_effective_date`, `quarantined_at`) |
-| Licence file, package licence fields | None; all three packages are `private` |
-| Open-source dependency licence inventory | None |
-| Contributor IP assignment | Not in the repository |
-| Privacy and terms | Drafts only in `docs/legal/` |
-| Infrastructure ownership and recovery records | Runbooks exist; no account inventory |
+| Item                                          | Today                                                                                                                                                                            |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Per-source rights register                    | None. Closest: `docs/sources/research-sources.md` (enforced by `lib/research/approved.ts`), `docs/venues/README.md`, the Kalshi gate file, four terms readings in `docs/audits/` |
+| Terms recorded on rows                        | Only venue rows (`terms_effective_date`, `quarantined_at`)                                                                                                                       |
+| Licence file, package licence fields          | None; all three packages are `private`                                                                                                                                           |
+| Open-source dependency licence inventory      | None                                                                                                                                                                             |
+| Contributor IP assignment                     | Not in the repository                                                                                                                                                            |
+| Privacy and terms                             | Drafts only in `docs/legal/`                                                                                                                                                     |
+| Infrastructure ownership and recovery records | Runbooks exist; no account inventory                                                                                                                                             |
 
 ## 3. Findings that need a decision before any build
 
 ### 3.1 Source rights, as the repository records them
 
-| Source | Used for | Recorded position | Open point |
-|---|---|---|---|
-| The Odds API | Historical and hourly sportsbook moneylines | D-152: terms permit indefinite storage and model training | Redistribution and transfer on acquisition are not recorded |
-| nflverse | Schedule spine, closing lines, every model's training inputs | D-129: "licence terms unverified, internal evaluation only until the owner confirms". `research-sources.md` says "open licence" | The two entries conflict. Everything in the model pipeline sits on this source |
-| ESPN site API | All non-NFL schedules and standings; NFL fallback; one book's odds | D-168: approved for production by the owner, "no contract"; D-102 earlier: "no contract, no SLA, no licence" | No written terms. It is the only source for seven league families |
-| Sportradar | NFL primary when configured | D-102: chosen as licensed primary; contract unsigned; the trial key failed 2026-11-23 | No licence in force |
-| Polymarket | Recorded books (switched off), prices in chat | D-139, D-164, D-166: internal only, operator only | Display of venue prices to users is flagged as an open question in `docs/venues/README.md` |
-| Kalshi | Prices in chat; one price per paper fill | D-139, D-164: no storing, caching or benchmarking without written authorization; D-182 allows one price per paper fill | Authorization file says `false` |
-| National Weather Service | Stadium weather | Public domain | None |
-| X, Reddit | Posts in chat, nothing stored | Reddit needs written approval for commercial use | Owner paused social 2026-11-29 |
+| Source                   | Used for                                                           | Recorded position                                                                                                               | Open point                                                                                 |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| The Odds API             | Historical and hourly sportsbook moneylines                        | D-152: terms permit indefinite storage and model training                                                                       | Redistribution and transfer on acquisition are not recorded                                |
+| nflverse                 | Schedule spine, closing lines, every model's training inputs       | D-129: "licence terms unverified, internal evaluation only until the owner confirms". `research-sources.md` says "open licence" | The two entries conflict. Everything in the model pipeline sits on this source             |
+| ESPN site API            | All non-NFL schedules and standings; NFL fallback; one book's odds | D-168: approved for production by the owner, "no contract"; D-102 earlier: "no contract, no SLA, no licence"                    | No written terms. It is the only source for seven league families                          |
+| Sportradar               | NFL primary when configured                                        | D-102: chosen as licensed primary; contract unsigned; the trial key failed 2026-11-23                                           | No licence in force                                                                        |
+| Polymarket               | Recorded books (switched off), prices in chat                      | D-139, D-164, D-166: internal only, operator only                                                                               | Display of venue prices to users is flagged as an open question in `docs/venues/README.md` |
+| Kalshi                   | Prices in chat; one price per paper fill                           | D-139, D-164: no storing, caching or benchmarking without written authorization; D-182 allows one price per paper fill          | Authorization file says `false`                                                            |
+| National Weather Service | Stadium weather                                                    | Public domain                                                                                                                   | None                                                                                       |
+| X, Reddit                | Posts in chat, nothing stored                                      | Reddit needs written approval for commercial use                                                                                | Owner paused social 2026-11-29                                                             |
 
 The strategy's line "storing third-party data internally does not confer
 ownership" applies most sharply to ESPN and nflverse: they are the two
@@ -216,32 +216,32 @@ first thing built.
 
 ### Phase 1: accumulation (strategy P0)
 
-| # | Task | Reuses | Done when |
-|---|---|---|---|
+| #   | Task                                                                                                                                                                                                                                                                                                                                                      | Reuses                                                                      | Done when                                                                                    |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | 1.1 | **Data rights and IP register**: `docs/data-rights/register.json`, one entry per source with the strategy's eight questions (commercial use, collection, permanent storage, training, derived data, redistribution, retention after termination, transfer), terms version, review date and the decision that recorded it; unknowns are written as unknown | `docs/sources/research-sources.md`, `docs/venues/`, the four terms readings | Every provider in 3.1 has an entry; a test fails when code references a source with no entry |
-| 1.2 | **Rights gate in code**: one function every ingestion path calls with (source, use); refuses a use the register does not allow | `lib/research/approved.ts`, the Kalshi gate | Kalshi and Polymarket gates read from the register; no behaviour change |
-| 1.3 | **Fetch log for every provider call**: one append-only table with source, endpoint, requested and received times, status, row counts, payload hash, error | `odds_snapshot_fetches` (add status and error) | ESPN, Sportradar and nflverse reads each leave a row, including failures |
-| 1.4 | **Preserve corrections in sports history**: an append-only `event_observations` table written on every change to score, status or start time, with source and fetch id; `events` stays the current view | `schedule_changes`, `lib/schedule/store.ts`, `lib/sports/store.ts` | A corrected final score leaves both values; no existing read changes |
-| 1.5 | **Standings and roster history**: append a dated row when the content hash changes, instead of only rewriting | `league_standings`, `standings-store.ts` | Yesterday's table can be read back |
-| 1.6 | **Raw payload retention**, where the register allows storage: content-addressed files in object storage, referenced from the fetch log | 1.1, 1.3 | A stored game can be rebuilt from its raw payloads |
-| 1.7 | **Pinned training inputs**: store each nflverse file the recorder reads, by hash, with a manifest row; training and replay read by hash | `scripts/input-snapshot.ts`, `.nflverse-cache` | A past benchmark run reproduces from stored inputs alone |
-| 1.8 | **Triggers on the convention-only tables** listed in 2.3 | Migration pattern from 0033 and 0040 | Update and delete are refused by the database |
-| 1.9 | **Coverage measurement**: a read-only report of rows per expected interval for each scheduled feed | `schedule-audit` workflow pattern | Baselines exist for the strategy's KPIs in section 9 |
+| 1.2 | **Rights gate in code**: one function every ingestion path calls with (source, use); refuses a use the register does not allow                                                                                                                                                                                                                            | `lib/research/approved.ts`, the Kalshi gate                                 | Kalshi and Polymarket gates read from the register; no behaviour change                      |
+| 1.3 | **Fetch log for every provider call**: one append-only table with source, endpoint, requested and received times, status, row counts, payload hash, error                                                                                                                                                                                                 | `odds_snapshot_fetches` (add status and error)                              | ESPN, Sportradar and nflverse reads each leave a row, including failures                     |
+| 1.4 | **Preserve corrections in sports history**: an append-only `event_observations` table written on every change to score, status or start time, with source and fetch id; `events` stays the current view                                                                                                                                                   | `schedule_changes`, `lib/schedule/store.ts`, `lib/sports/store.ts`          | A corrected final score leaves both values; no existing read changes                         |
+| 1.5 | **Standings and roster history**: append a dated row when the content hash changes, instead of only rewriting                                                                                                                                                                                                                                             | `league_standings`, `standings-store.ts`                                    | Yesterday's table can be read back                                                           |
+| 1.6 | **Raw payload retention**, where the register allows storage: content-addressed files in object storage, referenced from the fetch log                                                                                                                                                                                                                    | 1.1, 1.3                                                                    | A stored game can be rebuilt from its raw payloads                                           |
+| 1.7 | **Pinned training inputs**: store each nflverse file the recorder reads, by hash, with a manifest row; training and replay read by hash                                                                                                                                                                                                                   | `scripts/input-snapshot.ts`, `.nflverse-cache`                              | A past benchmark run reproduces from stored inputs alone                                     |
+| 1.8 | **Triggers on the convention-only tables** listed in 2.3                                                                                                                                                                                                                                                                                                  | Migration pattern from 0033 and 0040                                        | Update and delete are refused by the database                                                |
+| 1.9 | **Coverage measurement**: a read-only report of rows per expected interval for each scheduled feed                                                                                                                                                                                                                                                        | `schedule-audit` workflow pattern                                           | Baselines exist for the strategy's KPIs in section 9                                         |
 
 Already complete for this phase: every forecast and resolved outcome is
 recorded, and timestamped market snapshots exist for NFL moneylines.
 
 ### Phase 2: proprietary intelligence (strategy P1)
 
-| # | Task | Reuses | Done when |
-|---|---|---|---|
-| 2.1 | **Stored feature rows**: write the features each model actually consumed, per game and decision time, with the input snapshot hash | `lib/adjust/features.ts`, `lib/models/indep-rows.ts`, `inputs` on the live ledger | Features for a past forecast can be read, not recomputed |
-| 2.2 | **Model artifacts in the registry**: store fitted parameters as hashed artifacts referenced from `model_lifecycle_events` | `docs/vault/frozen.json`, `docs/synthesis/registry.json` | A registered version resolves to exact parameters without a checkout |
-| 2.3 | **Scheduled candidate training**: a weekly workflow that fits candidates on pinned inputs and writes a benchmark run; it never promotes | `adjust:run`, `models:run`, `benchmark/run-artifact.ts` | A run record appears weekly; promotion stays the owner's typed command |
-| 2.4 | **Per-event evaluation**: score each game when it settles | `calibration-live`, `shadow-report` | Scores update at settlement, not weekly |
-| 2.5 | **Injury cadence** to hourly in season, as history | `injuries`, `research-agents` | Status changes are timestamped within the hour |
-| 2.6 | **Per-game team and player statistics** stored after each final | `game_plays`, `events.team_totals` | Box scores exist as rows for every final |
-| 2.7 | **Model and prompt version on chat rows** | `forecasts.modelVersion` | New `chat_messages` rows are attributable |
+| #   | Task                                                                                                                                    | Reuses                                                                            | Done when                                                              |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 2.1 | **Stored feature rows**: write the features each model actually consumed, per game and decision time, with the input snapshot hash      | `lib/adjust/features.ts`, `lib/models/indep-rows.ts`, `inputs` on the live ledger | Features for a past forecast can be read, not recomputed               |
+| 2.2 | **Model artifacts in the registry**: store fitted parameters as hashed artifacts referenced from `model_lifecycle_events`               | `docs/vault/frozen.json`, `docs/synthesis/registry.json`                          | A registered version resolves to exact parameters without a checkout   |
+| 2.3 | **Scheduled candidate training**: a weekly workflow that fits candidates on pinned inputs and writes a benchmark run; it never promotes | `adjust:run`, `models:run`, `benchmark/run-artifact.ts`                           | A run record appears weekly; promotion stays the owner's typed command |
+| 2.4 | **Per-event evaluation**: score each game when it settles                                                                               | `calibration-live`, `shadow-report`                                               | Scores update at settlement, not weekly                                |
+| 2.5 | **Injury cadence** to hourly in season, as history                                                                                      | `injuries`, `research-agents`                                                     | Status changes are timestamped within the hour                         |
+| 2.6 | **Per-game team and player statistics** stored after each final                                                                         | `game_plays`, `events.team_totals`                                                | Box scores exist as rows for every final                               |
+| 2.7 | **Model and prompt version on chat rows**                                                                                               | `forecasts.modelVersion`                                                          | New `chat_messages` rows are attributable                              |
 
 A fresh holdout is needed before any new model family is judged: the
 2006 to 2009 vault is spent. The prospective live ledger is the only
@@ -249,13 +249,13 @@ untouched evidence, and it grows by one NFL season a year.
 
 ### Phase 3: data independence (strategy P2)
 
-| # | Task | Depends on |
-|---|---|---|
-| 3.1 | Serve chat's depth charts, rosters and injuries from storage instead of live calls | 1.4 to 1.6, rights for ESPN |
-| 3.2 | A second source for non-NFL schedules and scores, with a comparison report | Decision 2 |
-| 3.3 | Multi-book prices at the strategy's cadence for the leagues chosen | Decisions 5 and 6, provider credits |
-| 3.4 | Forecast and outcome ledger for a second league | Decision 6, a market or reference price to score against |
-| 3.5 | Sovereignty monitoring: the section 9 KPIs computed weekly from 1.3 and 1.9 | 1.9 |
+| #   | Task                                                                               | Depends on                                               |
+| --- | ---------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 3.1 | Serve chat's depth charts, rosters and injuries from storage instead of live calls | 1.4 to 1.6, rights for ESPN                              |
+| 3.2 | A second source for non-NFL schedules and scores, with a comparison report         | Decision 2                                               |
+| 3.3 | Multi-book prices at the strategy's cadence for the leagues chosen                 | Decisions 5 and 6, provider credits                      |
+| 3.4 | Forecast and outcome ledger for a second league                                    | Decision 6, a market or reference price to score against |
+| 3.5 | Sovereignty monitoring: the section 9 KPIs computed weekly from 1.3 and 1.9        | 1.9                                                      |
 
 ### Phase 4: commercialization (strategy P3)
 
@@ -279,16 +279,16 @@ can be generated from the lockfiles as a small task.
 None of the strategy's targets has a measured baseline today. What can be
 said from the code:
 
-| KPI | Position today |
-|---|---|
-| Historical queries served internally | Sports pages: yes. Chat depth charts, rosters, weather, venue prices: live calls. Not measured |
-| Forecasts permanently recorded | All NFL forecasts, in trigger-protected tables |
-| Sources with documented usage rights | Every source in 3.1 has a recorded position, none answers all eight questions, one conflicts; no register |
-| Resolved events with complete training records | Not measurable until 1.7 and 2.1 |
-| Critical feeds with redundant sources | NFL slate: two. Non-NFL: one. Odds history: one |
-| Reproducible training runs | Seeded and hashed; inputs not pinned |
-| External API cost per analysed event | Not tracked; odds credits are logged per fetch |
-| Company ownership of original platform IP | Not evidenced in the repository |
+| KPI                                            | Position today                                                                                            |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Historical queries served internally           | Sports pages: yes. Chat depth charts, rosters, weather, venue prices: live calls. Not measured            |
+| Forecasts permanently recorded                 | All NFL forecasts, in trigger-protected tables                                                            |
+| Sources with documented usage rights           | Every source in 3.1 has a recorded position, none answers all eight questions, one conflicts; no register |
+| Resolved events with complete training records | Not measurable until 1.7 and 2.1                                                                          |
+| Critical feeds with redundant sources          | NFL slate: two. Non-NFL: one. Odds history: one                                                           |
+| Reproducible training runs                     | Seeded and hashed; inputs not pinned                                                                      |
+| External API cost per analysed event           | Not tracked; odds credits are logged per fetch                                                            |
+| Company ownership of original platform IP      | Not evidenced in the repository                                                                           |
 
 Task 1.9 produces the first baselines.
 
