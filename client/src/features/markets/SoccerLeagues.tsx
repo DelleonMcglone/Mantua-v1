@@ -20,11 +20,14 @@ export function SoccerLeagues({
   initialLeague,
   focus,
   onViewPositions,
+  onBrowseHistory,
   link,
 }: {
   /** A deep link onto a game's ticket (a Close from a positions list). */
   link?: TicketLink | undefined;
   onViewPositions?: (() => void) | undefined;
+  /** "Past markets" on a game's market page: the browser for this league. */
+  onBrowseHistory?: ((league: string) => void) | undefined;
   onBack: () => void;
   /** A competition to open on (the home page's Featured Matchup). */
   initialLeague?: string | undefined;
@@ -49,6 +52,7 @@ export function SoccerLeagues({
         }}
         initialFocus={league.id === initialLeague ? focus : undefined}
         onViewPositions={onViewPositions}
+        onBrowseHistory={onBrowseHistory}
         link={league.id === initialLeague ? link : undefined}
       />
     );

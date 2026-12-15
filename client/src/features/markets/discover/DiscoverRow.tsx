@@ -1,8 +1,9 @@
 import { compact } from "@/lib/format.ts";
 import type { DiscoverMarket } from "../discovery.ts";
-import { formatProbability } from "../probability-source.ts";
 import { ProbabilityTag } from "../ProbabilityTag.tsx";
-import { getSport, isSportId } from "../sports.ts";
+import { DRAW_SIDE, formatSidePrice, hasDrawMarket } from "../side-price.ts";
+import { leagueLabel } from "../sports.ts";
+import type { Side } from "../trade-ticket-core.ts";
 
 function kickoff(startsAt: number): string {
   const d = new Date(startsAt * 1000);
@@ -23,17 +24,22 @@ export function DiscoverRow({
   onOpen,
 }: {
   market: DiscoverMarket;
-  onOpen: (side: 0 | 1 | null) => void;
+  onOpen: (side: Side | null) => void;
 }) {
   const live = market.status === "in_progress";
   const final = !(market.status === "scheduled" || market.status === "in_progress");
-  const league = isSportId(market.league)
-    ? getSport(market.league).label
-    : market.league.toUpperCase();
-  const sides = [
-    { team: market.away, side: 1 as const, score: market.awayScore },
-    { team: market.home, side: 0 as const, score: market.homeScore },
-  ];
+  const league = leagueLabel(market.league);
+  // D-183 — soccer lists the home side first and adds its Draw, as its
+  // league page does; every other league reads as the NFL does.
+  const threeWay = hasDrawMarket(market);
+  const away = { team: market.away, side: 1 as const, score: market.awayScore };
+  const home = { team: market.home, side: 0 as const, score: market.homeScore };
+  const sides = threeWay ? [home, away] : [away, home];
+  const priceClass = `w-[96px] rounded-md px-3 py-1.5 text-center font-mono text-[13px] font-semibold transition-colors ${
+    market.tradeable
+      ? "bg-chip text-text hover:bg-accent/25 cursor-pointer"
+      : "bg-chip/50 text-text-mute"
+  }`;
   return (
     <div
       role="button"
@@ -58,7 +64,7 @@ export function DiscoverRow({
         ) : (
           <span>{kickoff(market.startsAt)}</span>
         )}
-        {typeof market.homeWinProbabilityBps === "number" && (
+        {typeof market.homeWinProbabilityBps === "number" && !market.marketPrices && (
           <ProbabilityTag liveOdds={market.liveOdds} />
         )}
         <span className="ml-auto flex gap-3 font-mono text-[10.5px] text-text-mute">
@@ -85,16 +91,30 @@ export function DiscoverRow({
               e.stopPropagation();
               onOpen(side);
             }}
-            className={`w-[96px] rounded-md px-3 py-1.5 text-center font-mono text-[13px] font-semibold transition-colors ${
-              market.tradeable
-                ? "bg-chip text-text hover:bg-accent/25 cursor-pointer"
-                : "bg-chip/50 text-text-mute"
-            }`}
+            className={priceClass}
           >
-            {team.abbreviation} {formatProbability(market.homeWinProbabilityBps, side).cents}
+            {team.abbreviation} {formatSidePrice(market, side).cents}
           </button>
         </div>
       ))}
+      {threeWay && (
+        <div data-testid="discover-draw" className="flex items-center gap-2.5 py-1">
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium">Draw</span>
+          <button
+            type="button"
+            data-price-side={DRAW_SIDE}
+            disabled={!market.tradeable}
+            aria-label={`${market.tradeable ? "Trade" : "Price for"} the draw`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpen(DRAW_SIDE);
+            }}
+            className={priceClass}
+          >
+            Draw {formatSidePrice(market, DRAW_SIDE).cents}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

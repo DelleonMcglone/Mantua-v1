@@ -7,7 +7,14 @@ import type { PublicSlate } from "../lib/sports/public-slate.ts";
 import type { LeagueSlug } from "../lib/sports/provider.ts";
 import { readCanonicalPublicSlate } from "../lib/sports/store.ts";
 import { withLiveOdds } from "../lib/sports/live-odds.ts";
-import { datesToRangeMs, parseDates } from "./sports-slate.ts";
+import { ARC_CHAIN_ID } from "../lib/chains.ts";
+import { isScheduleLeagueId, registryLeague } from "../lib/schedule/registry.ts";
+import {
+  readMarketLeagues,
+  readMarketOutcomes,
+  withMarketsOnly,
+} from "../lib/schedule/slate-prices.ts";
+import { datesToRangeMs, parseDates, scheduleSlate } from "./sports-slate.ts";
 
 export const marketDiscoverRouter = Router();
 
@@ -28,11 +35,11 @@ function isLeague(value: unknown): value is LeagueSlug {
  */
 marketDiscoverRouter.get("/api/markets/discover", async (req: Request, res: Response) => {
   const requested = req.query.league;
-  if (requested !== undefined && !isLeague(requested)) {
+  if (requested !== undefined && !isLeague(requested) && !isScheduleLeagueId(requested)) {
     res.status(400).json({ error: "Unknown league", code: "BAD_LEAGUE" });
     return;
   }
-  const leagues = isLeague(requested) ? [requested] : LEAGUES;
+  const leagues = isLeague(requested) ? [requested] : requested === undefined ? LEAGUES : [];
   const dates = parseDates(req.query.dates);
   if (dates !== null && typeof dates === "object") {
     res.status(400).json({ error: dates.error, code: "BAD_DATES" });
@@ -52,6 +59,38 @@ marketDiscoverRouter.get("/api/markets/discover", async (req: Request, res: Resp
       }
     }),
   );
+  // D-183 — the schedule leagues' games that have markets, priced from
+  // their own pools as on their league pages. A league with no market
+  // adds nothing.
+  try {
+    const marketLeagues =
+      requested === undefined
+        ? await readMarketLeagues(db, ARC_CHAIN_ID)
+        : isScheduleLeagueId(requested)
+          ? [requested]
+          : [];
+    await Promise.all(
+      marketLeagues.map(async (id) => {
+        const league = registryLeague(id);
+        if (!league) return;
+        const slate = await scheduleSlate(league, range);
+        if ("error" in slate) {
+          failed.push(id);
+          return;
+        }
+        const outcomes = await readMarketOutcomes(
+          db,
+          slate.events.map((e) => e.providerEventId),
+          ARC_CHAIN_ID,
+        );
+        slates.push(withMarketsOnly(slate, outcomes));
+      }),
+    );
+  } catch (err) {
+    logger.warn({ err }, "market-discover: schedule league read failed");
+    failed.push("schedule");
+  }
+
   try {
     const ids = slates.flatMap((s) => s.events.map((e) => e.providerEventId));
     const aggregates = await loadDiscoverAggregates(db, ids);

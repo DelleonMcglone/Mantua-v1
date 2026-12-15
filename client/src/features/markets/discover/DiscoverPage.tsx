@@ -3,7 +3,8 @@ import { ArrowLeft } from "lucide-react";
 import { applyDiscoverFilters, type DiscoverFilters } from "../discovery.ts";
 import { describeDiscoverFilters } from "../discovery-query.ts";
 import { Freshness } from "../Freshness.tsx";
-import { isSportId, type SportId } from "../sports.ts";
+import { leagueLabel } from "../sports.ts";
+import type { Side } from "../trade-ticket-core.ts";
 import { DiscoverFilterBar } from "./DiscoverFilterBar.tsx";
 import { DiscoverRow } from "./DiscoverRow.tsx";
 import { useDiscover } from "./use-discover.ts";
@@ -11,8 +12,9 @@ import { useDiscover } from "./use-discover.ts";
 interface Props {
   filters: DiscoverFilters;
   onChangeFilters: (next: DiscoverFilters) => void;
-  /** A game (and optionally a side) → the league page with the ticket set. */
-  onOpenGame: (sport: SportId, eventId: string, side: 0 | 1 | null) => void;
+  /** A game (and optionally a side) → its league page with the ticket set.
+   *  `league` is the game's league id: a sport, or a schedule league. */
+  onOpenGame: (league: string, eventId: string, side: Side | null, startsAt: number) => void;
   onBack: () => void;
   /** Phase 11 — the historical market browser. */
   onBrowseHistory?: (() => void) | undefined;
@@ -32,6 +34,15 @@ export function DiscoverPage({
 }: Props) {
   const data = useDiscover();
   const rows = useMemo(() => applyDiscoverFilters(data.markets, filters), [data.markets, filters]);
+  // The leagues the list holds, for the filter chips (D-183).
+  const leagues = useMemo(
+    () =>
+      [...new Set(data.markets.map((m) => m.league))].map((id) => ({
+        id,
+        label: leagueLabel(id),
+      })),
+    [data.markets],
+  );
   return (
     <div className="mx-auto w-full max-w-4xl px-3 py-4 md:px-6 md:py-6">
       <div className="flex items-start gap-3">
@@ -60,7 +71,7 @@ export function DiscoverPage({
       </div>
 
       <div className="mt-5 flex flex-wrap items-start justify-between gap-3">
-        <DiscoverFilterBar filters={filters} onChange={onChangeFilters} />
+        <DiscoverFilterBar filters={filters} onChange={onChangeFilters} leagues={leagues} />
         {onBrowseHistory && (
           <button
             type="button"
@@ -97,7 +108,7 @@ export function DiscoverPage({
             key={`${m.league}-${m.providerEventId}`}
             market={m}
             onOpen={(side) => {
-              if (isSportId(m.league)) onOpenGame(m.league, m.providerEventId, side);
+              onOpenGame(m.league, m.providerEventId, side, m.startsAt);
             }}
           />
         ))}

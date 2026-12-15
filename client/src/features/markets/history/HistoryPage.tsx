@@ -1,13 +1,14 @@
+import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Chip } from "../discover/FilterChip.tsx";
 import { Freshness } from "../Freshness.tsx";
-import { SPORTS, type SportId } from "../sports.ts";
+import { SPORTS, leagueLabel } from "../sports.ts";
 import { HistoryRowCard } from "./HistoryRowCard.tsx";
 import { useMarketHistory } from "./use-market-history.ts";
 
 interface Props {
-  league: SportId | null;
-  onChangeLeague: (league: SportId | null) => void;
+  league: string | null;
+  onChangeLeague: (league: string | null) => void;
   onBack: () => void;
 }
 
@@ -19,7 +20,19 @@ interface Props {
  */
 export function HistoryPage({ league, onChangeLeague, onBack }: Props) {
   const h = useMarketHistory(league, 50);
-  const leagues = SPORTS.filter((s) => s.coverage === "launch");
+  // D-183 — the launch leagues, then every league a resolved market has
+  // come from, so a league appears once it has a past market to show.
+  const [seen, setSeen] = useState<string[]>(() =>
+    league && !SPORTS.some((s) => s.coverage === "launch" && s.id === league) ? [league] : [],
+  );
+  // Adjusted while rendering: only a league not seen before sets state,
+  // so this settles after one pass.
+  const unseen = [...new Set(h.rows.map((r) => r.league))].filter((id) => !seen.includes(id));
+  if (unseen.length > 0) setSeen([...seen, ...unseen]);
+  const leagues = [
+    ...SPORTS.filter((s) => s.coverage === "launch").map((s) => s.id as string),
+    ...seen,
+  ].filter((id, i, all) => all.indexOf(id) === i);
   return (
     <div data-testid="history-page" className="mx-auto w-full max-w-4xl px-6 py-6">
       <div className="flex items-start gap-3">
@@ -53,12 +66,12 @@ export function HistoryPage({ league, onChangeLeague, onBack }: Props) {
             onChangeLeague(null);
           }}
         />
-        {leagues.map((s) => (
+        {leagues.map((id) => (
           <Chip
-            key={s.id}
-            value={s.id}
-            active={league === s.id}
-            label={s.label}
+            key={id}
+            value={id}
+            active={league === id}
+            label={leagueLabel(id)}
             onPick={(id) => {
               onChangeLeague(id);
             }}

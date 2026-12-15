@@ -44,6 +44,22 @@ export async function readMarketHistory(
     .limit(q.limit);
   if (rows.length === 0) return [];
 
+  // D-183 — the Draw market of each game that has one, so a level soccer
+  // game reads "Draw", not as a win for the away side.
+  const drawRows = await db
+    .select({ eventId: markets.eventId, marketId: markets.marketId })
+    .from(markets)
+    .where(
+      and(
+        eq(markets.marketType, "moneyline"),
+        eq(markets.outcomeIndex, 2),
+        inArray(
+          markets.eventId,
+          rows.map((r) => r.event.id),
+        ),
+      ),
+    );
+  const drawMarketOf = new Map(drawRows.map((d) => [d.eventId, d.marketId]));
   const marketIds = rows.map((r) => r.market.marketId);
   const teamIds = [
     ...new Set(rows.flatMap((r) => [r.event.homeTeamId, r.event.awayTeamId])),
@@ -52,7 +68,7 @@ export async function readMarketHistory(
     db
       .select()
       .from(resolutions)
-      .where(inArray(resolutions.marketId, marketIds))
+      .where(inArray(resolutions.marketId, [...marketIds, ...drawRows.map((d) => d.marketId)]))
       .orderBy(desc(resolutions.createdAt)),
     db
       .select({
@@ -89,6 +105,8 @@ export async function readMarketHistory(
 
   return rows.map((r) => {
     const res = latestResolution.get(r.market.marketId);
+    const drawMarket = drawMarketOf.get(r.event.id);
+    const drawRes = drawMarket === undefined ? undefined : latestResolution.get(drawMarket);
     const input: HistoryRowInput = {
       league: r.league,
       providerEventId: r.event.providerEventId,
@@ -110,6 +128,15 @@ export async function readMarketHistory(
       winningOutcomeIndex: res?.winningOutcomeIndex ?? null,
       method: res?.method ?? null,
       path: paths.get(r.market.marketId) ?? [],
+      // A Draw market's YES (outcome 0) pays when the game ends level.
+      ...(drawMarket === undefined
+        ? {}
+        : {
+            drawWon:
+              drawRes === undefined || drawRes.method === "void"
+                ? null
+                : drawRes.winningOutcomeIndex === 0,
+          }),
     };
     return toHistoryRow(input);
   });

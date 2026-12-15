@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, openAsk, signIn } from "./harness.ts";
 
 /**
  * D-183 — a schedule league's game that has open markets is traded the way
@@ -119,6 +119,14 @@ test("a finished game shows no price, and last season's results cannot be tapped
   await expect(finals.first()).toContainText("Final");
   await expect(page.locator("[data-price-side]")).toHaveCount(0);
 });
+
+/** Discover, the way a person reaches it: a phrase in the dock. */
+async function openDiscover(page: Page) {
+  const dock = await openAsk(page);
+  await dock.fill("What can I trade this week?");
+  await dock.press("Enter");
+  await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();
+}
 
 async function openPremierLeague(page: Page) {
   await leagues(page).getByRole("button", { name: "Soccer", exact: true }).click();
@@ -386,4 +394,45 @@ test("a combo takes legs from two leagues, and names a Draw leg for its game", a
   await expect(legs.nth(1)).toContainText("Draw (Liverpool v Everton)");
   await expect(legs.nth(1)).not.toContainText("to beat");
   await expect(legs.nth(0)).toContainText("to beat");
+});
+
+test("Discover lists other leagues' market games, a soccer game with its Draw, and opens the Draw", async ({
+  page,
+}) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  await launchApp(page);
+  await openDiscover(page);
+
+  // Chips for the leagues the list holds, by name.
+  await expect(page.getByRole("button", { name: "Premier League", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "NBA", exact: true }).first()).toBeVisible();
+
+  const soccer = page.getByTestId("discover-row").filter({ hasText: "Liverpool" }).first();
+  await expect(soccer).toContainText("Premier League");
+  // Home first, then away, then the Draw, each at its own pool's price.
+  await expect(soccer.locator("[data-price-side]")).toHaveText(["LIV 47¢", "EVE 25¢", "Draw 29¢"]);
+
+  await soccer.getByRole("button", { name: "Trade the draw" }).click();
+  await expect(page.getByTestId("schedule-page")).toBeVisible();
+  const ticket = page.getByTestId("trade-ticket");
+  await expect(ticket).toContainText("Liverpool v Everton");
+  await expect(ticket.locator("[data-side='2']")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Past markets name a drawn soccer game Draw, home side first, with its league chip", async ({
+  page,
+}) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  await launchApp(page);
+  await openDiscover(page);
+  await page.getByTestId("browse-history-discover").click();
+  await expect(page.getByTestId("history-page")).toBeVisible();
+
+  const draw = page.getByTestId("history-row").first();
+  await expect(draw).toHaveAttribute("data-tone", "draw");
+  await expect(draw).toContainText("Liverpool v Everton");
+  await expect(draw).toContainText("LIV 1 · EVE 1");
+  await expect(page.getByTestId("history-outcome").first()).toHaveText("Draw");
+  await expect(draw).toContainText("Draw contracts paid $1.00");
+  await expect(page.getByRole("button", { name: "Premier League", exact: true })).toBeVisible();
 });

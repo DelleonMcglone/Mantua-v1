@@ -103,4 +103,12 @@ void describe("composeDiscoverMarkets", () => {
     const out = composeDiscoverMarkets([s], new Map());
     assert.equal(out.markets[0].tradeable, false);
   });
+  void it("a soccer game carries its three prices and its league id (D-183)", () => {
+    const s = slate("epl");
+    s.events[0].marketPrices = { homeBps: 4500, awayBps: 2800, drawBps: 2700 };
+    const out = composeDiscoverMarkets([s], new Map());
+    assert.equal(out.markets[0].league, "epl");
+    assert.equal(out.markets[0].tradeable, true);
+    assert.deepEqual(out.markets[0].marketPrices, { homeBps: 4500, awayBps: 2800, drawBps: 2700 });
+  });
 });

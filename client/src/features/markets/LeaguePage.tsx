@@ -33,7 +33,8 @@ interface Props {
   /** "View position" from the executed card. */
   onViewPositions: () => void;
   /** Phase 11 — the historical market browser for this league. */
-  onBrowseHistory: () => void;
+  /** Past markets; a schedule league names itself. */
+  onBrowseHistory: (league?: string) => void;
   /** Beta iteration 1 — the same game on Mantua, Polymarket and Kalshi; no query opens the empty search. */
   onCompare: (query?: string) => void;
   /** The game in view, for the dock's contextual quick actions (T-016). */
@@ -145,6 +146,7 @@ export function LeaguePage({
         initialLeague={initialScheduleLeague}
         focus={initialEventId}
         onViewPositions={onViewPositions}
+        onBrowseHistory={onBrowseHistory}
         link={link}
       />
     );
@@ -159,6 +161,7 @@ export function LeaguePage({
         initialLeague={initialScheduleLeague}
         focus={initialEventId}
         onViewPositions={onViewPositions}
+        onBrowseHistory={onBrowseHistory}
         link={link}
       />
     );
@@ -236,7 +239,9 @@ export function LeaguePage({
                 setDetailId(null);
               }}
               onAgent={onAgent}
-              onBrowseHistory={onBrowseHistory}
+              onBrowseHistory={() => {
+                onBrowseHistory();
+              }}
               onCompare={onCompare}
             />
           )}

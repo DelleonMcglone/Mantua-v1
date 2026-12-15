@@ -5,6 +5,7 @@ import { Sparkline } from "./Sparkline.tsx";
 const TONE = {
   home: "text-green",
   away: "text-yellow",
+  draw: "text-accent",
   void: "text-text-mute",
   pending: "text-text-dim",
 } as const;

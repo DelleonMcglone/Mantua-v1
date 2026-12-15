@@ -206,3 +206,17 @@ export function getSport(id: SportId): Sport {
 export function isSportId(value: unknown): value is SportId {
   return typeof value === "string" && SPORTS.some((s) => s.id === value);
 }
+
+const COLLEGE_BASKETBALL_NAMES: Record<string, string> = {
+  ncaam: "NCAA Men's Basketball",
+  ncaaw: "NCAA Women's Basketball",
+};
+
+/** A league's name for a list that mixes leagues (Discover, Past markets):
+ *  a sport's label, a soccer competition's name, or the id as a last resort. */
+export function leagueLabel(id: string): string {
+  if (isSportId(id)) return getSport(id).label;
+  const soccer = SOCCER_LEAGUES.find((l) => l.id === id);
+  if (soccer) return soccer.label;
+  return COLLEGE_BASKETBALL_NAMES[id] ?? id.toUpperCase();
+}

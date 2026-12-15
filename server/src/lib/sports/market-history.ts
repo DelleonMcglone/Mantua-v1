@@ -24,6 +24,12 @@ export interface HistoryRowInput {
   method: string | null;
   /** Implied probability of the home side, oldest first. */
   path: { t: number; priceBps: number }[];
+  /**
+   * D-183 — a game that can end level (soccer) has a Draw market. True
+   * when its Draw market paid, false when it did not, null while it is
+   * unresolved. Absent for a game with no Draw market (the NFL).
+   */
+  drawWon?: boolean | null;
 }
 
 export interface HistoryRow {
@@ -36,7 +42,10 @@ export interface HistoryRow {
   awayScore: number | null;
   state: string;
   resolvedAt: number | null;
-  outcome: { winningOutcomeIndex: 0 | 1 | null; method: string | null; label: string };
+  /** 2 is the Draw of a soccer game (D-183). */
+  outcome: { winningOutcomeIndex: 0 | 1 | 2 | null; method: string | null; label: string };
+  /** True for a game with a Draw market: it reads "Home v Away". */
+  threeWay?: boolean;
   /** What a home-side contract settled at, in cents × 100; null until resolved. */
   settlementPriceBps: number | null;
   path: { t: number; priceBps: number }[];
@@ -58,9 +67,13 @@ export function samplePath<T>(points: readonly T[], max: number = PATH_POINTS): 
 
 /** "Chiefs won" / "Voided — both sides settled at 50¢" / "Awaiting resolution". */
 export function outcomeLabel(
-  r: Pick<HistoryRowInput, "winningOutcomeIndex" | "method" | "home" | "away" | "state">,
+  r: Pick<
+    HistoryRowInput,
+    "winningOutcomeIndex" | "method" | "home" | "away" | "state" | "drawWon"
+  >,
 ): string {
   if (r.method === "void" || r.state === "INVALID") return "Voided — both sides settled at 50¢";
+  if (r.drawWon === true) return "Draw";
   if (r.winningOutcomeIndex === 0) return `${r.home.name} won`;
   if (r.winningOutcomeIndex === 1) return `${r.away.name} won`;
   return "Awaiting resolution";
@@ -68,9 +81,11 @@ export function outcomeLabel(
 
 /** Home-side settlement: $1 on a home win, $0 on an away win, 50¢ voided. */
 export function settlementPriceBps(
-  r: Pick<HistoryRowInput, "winningOutcomeIndex" | "method" | "state">,
+  r: Pick<HistoryRowInput, "winningOutcomeIndex" | "method" | "state" | "drawWon">,
 ): number | null {
   if (r.method === "void" || r.state === "INVALID") return 5000;
+  // A level game: the home contract did not pay.
+  if (r.drawWon === true) return 0;
   if (r.winningOutcomeIndex === 0) return 10_000;
   if (r.winningOutcomeIndex === 1) return 0;
   return null;
@@ -78,7 +93,11 @@ export function settlementPriceBps(
 
 export function toHistoryRow(r: HistoryRowInput): HistoryRow {
   const winning =
-    r.winningOutcomeIndex === 0 || r.winningOutcomeIndex === 1 ? r.winningOutcomeIndex : null;
+    r.drawWon === true
+      ? 2
+      : r.winningOutcomeIndex === 0 || r.winningOutcomeIndex === 1
+        ? r.winningOutcomeIndex
+        : null;
   return {
     league: r.league,
     providerEventId: r.providerEventId,
@@ -92,5 +111,6 @@ export function toHistoryRow(r: HistoryRowInput): HistoryRow {
     outcome: { winningOutcomeIndex: winning, method: r.method, label: outcomeLabel(r) },
     settlementPriceBps: settlementPriceBps(r),
     path: samplePath(r.path),
+    ...(r.drawWon !== undefined ? { threeWay: true } : {}),
   };
 }

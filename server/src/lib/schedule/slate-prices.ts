@@ -19,7 +19,7 @@
  */
 import { and, eq, inArray } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
-import { events, markets } from "../../db/schema/markets.ts";
+import { events, leagues, markets } from "../../db/schema/index.ts";
 import type { PublicEvent, PublicSlate } from "../sports/public-slate.ts";
 import { DRAW_OUTCOME_INDEX } from "./market-plan.ts";
 import { SCHEDULE_PROVIDER } from "./market-resolution.ts";
@@ -55,6 +55,41 @@ export async function readMarketOutcomes(
     else out.set(r.providerEventId, [r.outcomeIndex]);
   }
   return out;
+}
+
+/**
+ * The schedule leagues that have at least one market on the chain: the
+ * ones Discover lists (D-183). None while no market has ever been
+ * created, so a league that is facts only costs one empty query.
+ */
+export async function readMarketLeagues(db: DB, chainId: number): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ league: leagues.slug })
+    .from(markets)
+    .innerJoin(events, eq(markets.eventId, events.id))
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(
+      and(
+        eq(markets.chainId, chainId),
+        eq(markets.marketType, "moneyline"),
+        eq(events.provider, SCHEDULE_PROVIDER),
+      ),
+    );
+  return rows.map((r) => r.league);
+}
+
+/** Only the games that have a market: Discover lists markets, not schedules. */
+export function withMarketsOnly(
+  slate: PublicSlate,
+  outcomesByGame: ReadonlyMap<string, readonly number[]>,
+): PublicSlate {
+  return {
+    ...slate,
+    events: slate.events.filter((e) => {
+      const o = outcomesByGame.get(e.providerEventId);
+      return o !== undefined && o.includes(0) && o.includes(1);
+    }),
+  };
 }
 
 async function priced(

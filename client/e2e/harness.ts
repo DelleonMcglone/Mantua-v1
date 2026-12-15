@@ -82,6 +82,49 @@ function withMarkets(league: string) {
   };
 }
 
+/** Discover with the NBA's and the Premier League's market games added (D-183). */
+function withScheduleDiscover() {
+  const base = discover();
+  const added = ["nba", "epl"].flatMap((league) =>
+    withMarkets(league)
+      .leagues[league].events.filter((e) => "liveOdds" in e)
+      .map((e) => ({
+        ...e,
+        league,
+        tradeable: true,
+        liquidityUsdc: 500,
+        volume24hUsdc: 0,
+        fills24h: 0,
+      })),
+  );
+  return { ...base, markets: [...base.markets, ...added] };
+}
+
+/** Past markets with a drawn Premier League game first (D-183). */
+function withScheduleHistory() {
+  const base = historyRows();
+  const draw = {
+    league: "epl",
+    providerEventId: "epl-past",
+    home: { key: "epl:LIV", name: "Liverpool", abbreviation: "LIV" },
+    away: { key: "epl:EVE", name: "Everton", abbreviation: "EVE" },
+    startsAt: Math.floor(Date.now() / 1000) - 3 * 86_400,
+    homeScore: 1,
+    awayScore: 1,
+    state: "RESOLVED",
+    resolvedAt: Math.floor(Date.now() / 1000) - 3 * 86_400 + 9000,
+    outcome: { winningOutcomeIndex: 2, method: "auto", label: "Draw" },
+    settlementPriceBps: 0,
+    threeWay: true,
+    path: [
+      { t: 1, priceBps: 4600 },
+      { t: 2, priceBps: 3000 },
+      { t: 3, priceBps: 100 },
+    ],
+  };
+  return { ...base, rows: [draw, ...base.rows] };
+}
+
 interface TradeBody {
   amountRaw: string;
   direction: "buy" | "sell";
@@ -167,7 +210,9 @@ export async function mockApi(
   await page.route("**/api/sports/leagues**", (route) =>
     json(route, scheduleLeagues(new URL(route.request().url()).searchParams.get("league"))),
   );
-  await page.route("**/api/markets/discover**", (route) => json(route, discover()));
+  await page.route("**/api/markets/discover**", (route) =>
+    json(route, opts.scheduleMarkets ? withScheduleDiscover() : discover()),
+  );
   await page.route("**/api/markets/positions**", (route) => json(route, { positions: [] }));
   await page.route("**/api/markets/detail**", (route) =>
     json(route, {
@@ -185,7 +230,9 @@ export async function mockApi(
     const side = new URL(route.request().url()).searchParams.get("outcomeIndex") === "1" ? 1 : 0;
     return json(route, analysisRead(side));
   });
-  await page.route("**/api/markets/history**", (route) => json(route, historyRows()));
+  await page.route("**/api/markets/history**", (route) =>
+    json(route, opts.scheduleMarkets ? withScheduleHistory() : historyRows()),
+  );
   await page.route("**/api/portfolio**", (route) => json(route, portfolio()));
   await page.route("**/api/legal/acceptance", (route) => {
     if (route.request().method() === "POST") {
