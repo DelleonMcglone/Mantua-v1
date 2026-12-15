@@ -72,9 +72,10 @@ void describe("MarketErrors mirror", () => {
       MarketFrozen: "0xb2ce2a93",
       TradeExceedsCap: "0x15866bde",
       PoolNotRegistered: "0x739f4185",
+      SwapExpired: "0x4e26543a",
     };
     for (const [name, selector] of Object.entries(expected)) {
-      const args = name === "TradeExceedsCap" ? [1n, 2n] : undefined;
+      const args = name === "TradeExceedsCap" || name === "SwapExpired" ? [1n, 2n] : undefined;
       assert.equal(hookError(name, args).slice(0, 10), selector, name);
     }
   });
@@ -148,6 +149,7 @@ void describe("marketHookRevertResponse", () => {
       [new MarketHookRevertError("resolved"), 409, "MARKET_RESOLVED"],
       [new MarketHookRevertError("voided"), 409, "MARKET_VOIDED"],
       [new MarketHookRevertError("frozen"), 409, "MARKET_FROZEN"],
+      [new MarketHookRevertError("expired"), 409, "SWAP_EXPIRED"],
     ];
     for (const [err, status, code] of cases) {
       const res = marketHookRevertResponse(err);

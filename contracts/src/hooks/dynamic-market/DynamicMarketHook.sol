@@ -85,12 +85,18 @@ contract DynamicMarketHook {
     }
 
     /// @notice Price the swap and enforce the size cap. Spec §19, §20, §28.2.
-    function beforeSwap(address, PoolKey calldata key, SwapParams calldata params, bytes calldata)
+    /// @param hookData Empty, or one abi-encoded uint256: a unix-seconds
+    ///        deadline after which the swap reverts (SEC-016). The router
+    ///        (PoolSwapTest) carries no deadline of its own, so the trader's
+    ///        signed transaction carries it here. Empty keeps the old
+    ///        behaviour for quoters and the operator's seeding swaps.
+    function beforeSwap(address, PoolKey calldata key, SwapParams calldata params, bytes calldata hookData)
         external
         onlyPoolManager
         nonReentrant
         returns (bytes4, BeforeSwapDelta, uint24)
     {
+        _checkDeadline(hookData);
         PoolId id = key.toId();
         (uint24 fee, Calc.Breakdown memory b, uint256 notional, uint256 cap) = _price(id, params);
         if (notional > cap) revert MarketErrors.TradeExceedsCap(notional, cap);
@@ -125,8 +131,16 @@ contract DynamicMarketHook {
         uint256 notional = MarketMath.usdcNotional(
             params.amountSpecified, params.zeroForOne, s.yesIsToken0, probBps, s.outcomeDecimals
         );
-        flowOf[id].record(params, notional, sqrtPriceX96, uint64(block.timestamp));
+        flowOf[id].record(params, s.yesIsToken0, notional, sqrtPriceX96, uint64(block.timestamp));
         return (IHooks.afterSwap.selector, int128(0));
+    }
+
+    /// @dev SEC-016 — enforce the optional deadline in `hookData`.
+    function _checkDeadline(bytes calldata hookData) private view {
+        if (hookData.length == 0) return;
+        if (hookData.length != 32) revert MarketErrors.InvalidHookData();
+        uint256 deadline = abi.decode(hookData, (uint256));
+        if (block.timestamp > deadline) revert MarketErrors.SwapExpired(deadline, block.timestamp);
     }
 
     /// @dev The single pricing path: halt check, conditions from pool + block,

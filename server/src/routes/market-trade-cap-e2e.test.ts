@@ -146,6 +146,7 @@ const build: BuildMarketTrade = (args) => {
     marketAddress: "0x00000000000000000000000000000000000000e1",
     yesToken: "0x00000000000000000000000000000000000000e2",
     sqrtPriceLimitX96: "79228162514264337593543950336",
+    deadline: "1700000600",
     quote: {
       amountIn: args.amountRaw.toString(),
       amountOut: amountOut.toString(),
