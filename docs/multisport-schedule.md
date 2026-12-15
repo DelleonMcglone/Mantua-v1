@@ -46,6 +46,56 @@ exists for the game. The first step stores that line.
 
 No market opens in this step. The rule below still describes the code.
 
+## Opening and settling markets (D-183, phases 2 and 3)
+
+Built and off. No market exists on any of these leagues until the owner
+sets `SCHEDULE_MARKET_LEAGUES`.
+
+**The switch.** `SCHEDULE_MARKET_LEAGUES` is unset by default, which
+creates nothing. A comma list of league ids (`nba,epl`) opens those
+leagues; `all` opens every one. The NFL is never part of it. Each market
+seeds its pool with `MARKET_SEED_USDC` of the operator's money.
+
+**Opening** (`GET /api/cron/schedule-markets`, cron secret, optional
+`?league=`). For each league it plans from the stored games
+(`market-plan.ts`) and creates what is missing through the NFL's on-chain
+path.
+
+- A game gets markets only with a sportsbook line read in the last 36
+  hours, an announced start, and a start inside three days.
+- Two markets a game; three for soccer (home wins, away wins, Draw as
+  outcome 2). They open at the line's own shares.
+- One pass opens at most `SCHEDULE_MARKETS_PER_RUN` new markets (default
+  24), soonest games first, whole games only.
+- With the switch off, or with no signer, the answer still lists what
+  each league would get. That is the check to run before turning it on.
+- Nothing calls this route on a schedule yet. That is part of turning it
+  on.
+
+**Settling** (inside `GET /api/cron/resolution`, after the NFL pass). It
+does not read the switch: a market that exists settles either way. It
+reads nothing from the feed when no such market is unsettled.
+
+- The feed is read fresh for the day of each game with an unsettled
+  market, and the stored game must already be final with the same score
+  and the same ending. Two reads at different times have to agree.
+- Soccer settles on regular time. A level game pays the Draw market and
+  settles both sides as NO.
+- A soccer game that went to extra time or penalties is **held for a
+  person**: the stored score includes the extra goals and the 90-minute
+  score is not stored. The ops override route settles it.
+- Every other sport settles on the final score, including overtime, a
+  shootout and extra innings. A level score there is held as bad data.
+- A cancelled or postponed game voids its markets, as the NFL's does.
+- Everything else is the NFL's: the criteria gate (which now knows the
+  draw and checks the ending, for these games only), the confidence
+  record, the dispute window, the resolution log.
+
+**Not done.** No page shows these markets, and paper trading, combos and
+the agents still skip these leagues. The switch should stay off until
+those phases land, because parts of the app still assume a market is
+either the home side or the away side.
+
 ## The leagues
 
 `server/src/lib/schedule/registry.ts` is the one list.

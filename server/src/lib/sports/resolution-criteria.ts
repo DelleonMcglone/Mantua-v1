@@ -57,7 +57,25 @@ export type CriterionName =
   | "corroborated"
   | "confidence_verified"
   | "store_reconciled"
-  | "market_frozen";
+  | "market_frozen"
+  | "result_basis";
+
+/**
+ * D-183 — what a game outside the NFL settles on. Absent for the NFL,
+ * whose gate is unchanged: two outcomes, a tie never resolves.
+ */
+export interface SettlementRules {
+  /** The game has a Draw market (soccer): a level final is a result, and
+   *  it is game outcome 2. */
+  drawOutcome: boolean;
+  /** How the game ended when not in regular time ("Final/OT", "AET"). */
+  finalDetail: string | null;
+}
+
+/** Endings that leave the final score as the result where there is no
+ *  draw: overtime periods, a shootout, extra innings. Kept here as well as
+ *  in the planner on purpose, so the gate re-derives it. */
+const SCORE_STANDS = /^Final\/(\d*OT|SO|\d{1,2})$/i;
 
 export interface CriteriaResult {
   name: CriterionName;
@@ -74,10 +92,13 @@ export interface SlateMeta {
 
 export interface CriteriaInput {
   marketId: `0x${string}`;
-  /** Which side of the game this market's YES names: 0 home, 1 away. */
+  /** Which side of the game this market's YES names: 0 home, 1 away, and
+   *  2 the draw where the rules carry one. */
   marketOutcomeIndex: number;
   /** The outcome about to be submitted: 0 = this market's YES won, 1 = NO. */
   outcome: number;
+  /** D-183 — set for a game outside the NFL. */
+  rules?: SettlementRules;
   event: ProviderEvent;
   secondaryEvent: ProviderEvent | null;
   corroboration: Corroboration | null;
@@ -405,7 +426,9 @@ export function assertResolutionCriteria(input: CriteriaInput): CriteriaVerdict 
     Number.isInteger(e.awayScore) &&
     (e.homeScore as number) >= 0 &&
     (e.awayScore as number) >= 0;
-  const decisive = scoresSane && e.homeScore !== e.awayScore;
+  const level = scoresSane && e.homeScore === e.awayScore;
+  const drawPays = input.rules?.drawOutcome === true;
+  const decisive = scoresSane && (!level || drawPays);
   add(
     "scores_consistent",
     decisive,
@@ -415,12 +438,20 @@ export function assertResolutionCriteria(input: CriteriaInput): CriteriaVerdict 
         ? `scores are not non-negative integers (${String(e.homeScore)}-${String(e.awayScore)})`
         : !decisive
           ? "scores are tied — ties void, they never resolve"
-          : `decisive scoreline ${String(e.homeScore)}-${String(e.awayScore)}`,
+          : level
+            ? `level scoreline ${String(e.homeScore)}-${String(e.awayScore)}, which pays the draw`
+            : `decisive scoreline ${String(e.homeScore)}-${String(e.awayScore)}`,
   );
 
   // Re-derive the two-vocabulary mapping (game winner → this market's
   // YES/NO) independently of the planner that proposed the submission.
-  const gameWinner = decisive ? ((e.homeScore as number) > (e.awayScore as number) ? 0 : 1) : null;
+  const gameWinner = !decisive
+    ? null
+    : level
+      ? 2
+      : (e.homeScore as number) > (e.awayScore as number)
+        ? 0
+        : 1;
   const expectedOutcome =
     gameWinner === null ? null : gameWinner === input.marketOutcomeIndex ? 0 : 1;
   add(
@@ -473,6 +504,28 @@ export function assertResolutionCriteria(input: CriteriaInput): CriteriaVerdict 
       ? "freeze sweep completed before resolve"
       : "resolve requested without a completed freeze sweep",
   );
+
+  // D-183 — outside the NFL the score is only the result when the game
+  // ended the way its market settles. A game with a Draw market settles on
+  // regular time, and the stored score of one that went further includes
+  // the extra goals. Not added for the NFL, whose evidence is unchanged.
+  if (input.rules) {
+    const ending = (input.rules.finalDetail ?? "").trim();
+    const pass = input.rules.drawOutcome
+      ? ending === ""
+      : ending === "" || SCORE_STANDS.test(ending);
+    add(
+      "result_basis",
+      pass,
+      ending === ""
+        ? "ended in regular time"
+        : pass
+          ? `ended "${ending}": the final score is the result`
+          : input.rules.drawOutcome
+            ? `ended "${ending}": this market settles on regular time, which the score no longer shows`
+            : `ended "${ending}": not an ending the score can settle`,
+    );
+  }
 
   const failed = criteria.filter((c) => !c.pass);
   if (failed.length > 0) return { ok: false, failed, criteria };

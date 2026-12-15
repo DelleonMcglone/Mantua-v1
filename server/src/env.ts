@@ -30,6 +30,17 @@ const schema = z.object({
    *  conversation text). Unset/"0" = off (the default): events are
    *  accepted and dropped. The owner's switch. */
   USAGE_EVENTS: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** D-183 — which schedule leagues open real markets. Unset or empty =
+   *  off (the default): no market is created on any of them. A comma list
+   *  of league ids ("nba,epl") opens those; "all" opens every one. Each
+   *  market seeds its pool with MARKET_SEED_USDC of the operator's money,
+   *  so this is the owner's switch. Settlement does not read it: a market
+   *  that exists settles either way. */
+  SCHEDULE_MARKET_LEAGUES: z.string().max(400).optional(),
+  /** D-183 — the most new schedule-league markets one creation pass may
+   *  open, soonest games first; the rest wait for the next pass. Bounds
+   *  both the pass's running time and how fast seed float goes out. */
+  SCHEDULE_MARKETS_PER_RUN: z.coerce.number().int().min(1).max(200).default(24),
   /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
    *  concept. "1": the live tick reads the venue's public game-winner quote
    *  at the 24 h and 1 h checkpoints into `venue_observations`, internal

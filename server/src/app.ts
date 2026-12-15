@@ -68,6 +68,7 @@ import { paperRouter } from "./routes/paper.ts";
 import { platformStatusRouter } from "./routes/platform-status.ts";
 import { liveStreamRouter } from "./routes/live-stream.ts";
 import { cronLiveSyncRouter } from "./routes/cron-live-sync.ts";
+import { cronScheduleMarketsRouter } from "./routes/cron-schedule-markets.ts";
 import { cronScheduleSyncRouter } from "./routes/cron-schedule-sync.ts";
 import { sportsLeaguesRouter } from "./routes/sports-leagues.ts";
 import { sportsGameFactsRouter } from "./routes/sports-game-facts.ts";
@@ -126,6 +127,7 @@ app.use(cronSportsSyncRouter);
 app.use(cronLiveSyncRouter);
 // Multi-sport schedules: the read-only schedule sync and the league registry.
 app.use(cronScheduleSyncRouter);
+app.use(cronScheduleMarketsRouter);
 app.use(sportsLeaguesRouter);
 app.use(sportsGameFactsRouter);
 app.use(sportsTodayRouter);

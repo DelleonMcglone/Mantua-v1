@@ -3668,9 +3668,12 @@ and the owner turns it on.
    feed, stored and served as a labelled reference (migration 0075). No
    market opens. _(this change)_
 2. Market planning from stored games with a line: two markets a game,
-   three for soccer, behind the creation switch.
+   three for soccer, behind the creation switch. _(built, off:
+   `SCHEDULE_MARKET_LEAGUES`, `GET /api/cron/schedule-markets`)_
 3. Settlement by each sport's rules, from the stored final: overtime and
-   shootouts, and for soccer the result the 013 rules name.
+   shootouts, and for soccer the result the 013 rules name. _(built: a
+   soccer game past regular time is held for a person, because the
+   90-minute score is not stored)_
 4. The NFL page and matchup layout for every league, with the existing
    unavailable states where a game has no market.
 5. Paper trading, combos, discovery and deep links for every league.
