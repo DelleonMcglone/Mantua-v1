@@ -229,6 +229,12 @@ re-publisher's CC BY licence cannot grant more, so the source is recorded
 as not permitted and the registry refuses even a dry run (OD-13). College
 baseball is not a Mantua league; ESPN, already approved, carries it.
 
+College softball (asked for the same day, not dry-run): SportsDataverse
+publishes no softball games at all, only reference tables of conference
+membership (`ncaa_softball_groups`, 1982–2025), partly drawn from
+stats.ncaa.org. Any game history would come from the NCAA under the same
+terms as baseball, so OD-13 covers both. Not a Mantua league either.
+
 NFL (added on request the same day): nflverse is already in production
 use (`in_use`, D-129; commercial status still OD-1), so its team stats by
 game (`stats_team_week_{season}.csv`, about 140 stats from passing EPA to
@@ -367,7 +373,7 @@ Ten seasons of both are about 90 MB of downloads and roughly 145,000 rows.
 | OD-10 | Upstream reads for the other SportsDataverse candidates: fastRhockey (NHL API; profiled 2026-12-15, 15 of 18 seasons complete, NHL ids and dates only), cfbfastR's CollegeFootballData-based data (play-by-play with EPA; its ESPN-only team box and schedules are approved under OD-4)                                                                                                                                                                        | Rights                                              | Read the NHL and CFBD terms before the other two                                                                               |
 | OD-11 | MLB history: approve Retrosheet game logs for storing and research, with its required statement shown prominently wherever the data or a product built on it appears. MLB's own Stats API (and re-publications of it, such as SportsDataverse's `mlb_schedules`) allows only individual, non-commercial, non-bulk use without MLBAM's written authorization; seeking that authorization is the other route                                                     |
 | OD-12 | Soccer history: approve openfootball (CC0, public domain, no conditions) for storing and research for the big five leagues, where every finished season checks complete; Liga MX, the Champions League and MLS are too patchy to rely on, the Europa League is covered from 2020-21 only, and no free source with a read licence covers soccer box stats yet (football-data.co.uk publishes no licence, only a disclaimer; Transfermarkt's terms are doubtful) |
-| OD-13 | College baseball: not a Mantua league, and the only free history (SportsDataverse's `ncaa_baseball_*` releases) comes from stats.ncaa.org, whose terms bar commercial use of statistics and scores without the NCAA's permission. To add the league, choose between asking the NCAA, or reading ESPN's college baseball (approved under D-168) and building its history going forward                                                                          |
+| OD-13 | College baseball (and softball, which has no free game history at all): not a Mantua league, and the only free history (SportsDataverse's `ncaa_baseball_*` releases) comes from stats.ncaa.org, whose terms bar commercial use of statistics and scores without the NCAA's permission. To add the league, choose between asking the NCAA, or reading ESPN's college baseball (approved under D-168) and building its history going forward                    |
 
 ## 6. Next P0 pieces that need no approval
 
