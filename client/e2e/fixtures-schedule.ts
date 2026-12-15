@@ -690,10 +690,11 @@ export function scheduleFeatured(league = "nba") {
   const now = Date.now();
   const d = days(now);
   const t = TEAMS[league] ?? TEAMS["nba"];
-  const side = (i: number) => ({
+  const side = (i: number, record: string) => ({
     name: t?.[i]?.[0] ?? "Team",
     abbreviation: t?.[i]?.[1] ?? null,
     logo: null,
+    record,
   });
   return {
     from: new Date(d.today).toISOString(),
@@ -704,8 +705,8 @@ export function scheduleFeatured(league = "nba") {
       providerEventId: `${league}-2`,
       startsAt: new Date(d.today + 9 * HOUR).toISOString(),
       status: "scheduled",
-      home: side(2),
-      away: side(3),
+      home: side(2, "21-5"),
+      away: side(3, "19-8"),
       broadcast: "ESPN",
       reasons: ["primetime", "top_of_table"],
     },

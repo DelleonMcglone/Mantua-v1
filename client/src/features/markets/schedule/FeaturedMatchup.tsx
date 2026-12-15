@@ -84,6 +84,14 @@ export function FeaturedMatchup({
                 </span>
               )}
               {side.name}
+              {side.record && (
+                <span
+                  data-testid="featured-record"
+                  className="ml-2 text-[12px] font-normal text-text-mute"
+                >
+                  {side.record}
+                </span>
+              )}
             </span>
             {live && side.score !== undefined && (
               <span className="font-mono text-[15px]">{side.score}</span>

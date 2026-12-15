@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MIN_FILLS_FOR_TRADING, pickFeatured, type FeaturedCandidate } from "./featured.ts";
-import type { LeagueStandings } from "./standings.ts";
+import {
+  MIN_FILLS_FOR_TRADING,
+  pickFeatured,
+  readerWeekday,
+  type FeaturedCandidate,
+} from "./featured.ts";
+import type { LeagueStandings, StandingsRow } from "./standings.ts";
 
 /** 2026-12-14 at the given Eastern hour (EST is UTC-5). */
 const eastern = (hour: number) => new Date(Date.UTC(2026, 11, 14, hour + 5, 0));
@@ -111,7 +116,7 @@ void test("ranked teams and a shared division count; a one-table league says not
         rank: i + 1,
         team,
         abbreviation: team.slice(0, 3),
-        record: null,
+        record: team === "A4" ? "4-1" : null,
         played: null,
         wins: null,
         losses: null,
@@ -147,6 +152,9 @@ void test("ranked teams and a shared division count; a one-table league says not
   assert.equal(picked.providerEventId, "inside");
   assert.equal(picked.group, "Atlantic");
   assert.deepEqual(picked.reasons, ["same_group"]);
+  // Each side carries its record from the stored table, when it has one.
+  assert.equal(picked.home.record, "4-1");
+  assert.equal("record" in picked.away, false);
 
   const top = must(
     pickFeatured(
@@ -167,6 +175,54 @@ void test("ranked teams and a shared division count; a one-table league says not
     ),
     false,
   );
+});
+
+void test("a conference table counts only by division where its rows carry one (P89)", () => {
+  const row = (team: string, rank: number, division: string): StandingsRow => ({
+    rank,
+    team,
+    abbreviation: team,
+    record: null,
+    played: null,
+    wins: null,
+    losses: null,
+    ties: null,
+    otLosses: null,
+    points: null,
+    pct: null,
+    gamesBehind: null,
+    diff: null,
+    streak: null,
+    division,
+  });
+  const west: LeagueStandings = {
+    leagueId: "nhl",
+    season: "2026-27",
+    fetchedAt: 0,
+    groups: [
+      { name: "Eastern Conference", rows: [row("E1", 1, "Atlantic Division")] },
+      {
+        name: "Western Conference",
+        rows: [
+          row("P1", 4, "Pacific Division"),
+          row("P2", 5, "Pacific Division"),
+          row("C1", 6, "Central Division"),
+        ],
+      },
+    ],
+  };
+  const tables = new Map([["nhl", west]]);
+  const inDivision = must(
+    pickFeatured([game({ leagueId: "nhl", homeTeam: "P1", awayTeam: "P2" })], tables, noTrading),
+  );
+  assert.deepEqual(inDivision.reasons, ["same_group"]);
+  assert.equal(inDivision.group, "Pacific Division");
+  // Same conference, different divisions: not a reason.
+  const across = must(
+    pickFeatured([game({ leagueId: "nhl", homeTeam: "P1", awayTeam: "C1" })], tables, noTrading),
+  );
+  assert.deepEqual(across.reasons, []);
+  assert.equal(across.group, undefined);
 });
 
 void test("trading counts only with enough of it, and only as a later reason", () => {
@@ -237,4 +293,38 @@ void test("ties go to more networks, then the later start", () => {
     ),
   );
   assert.equal(picked.providerEventId, "late");
+});
+
+void test("the owner's league order: the NFL on Sunday, Monday and Thursday, then the NBA", () => {
+  // Midnight Eastern on Mon 2026-12-14, Tue 12-15 and Thu 12-17.
+  const day = (d: number) => Date.UTC(2026, 11, d, 5);
+  assert.equal(readerWeekday(day(14)), 1);
+  assert.equal(readerWeekday(day(15)), 2);
+  const at = (d: number, h: number) => new Date(Date.UTC(2026, 11, d, h + 5));
+  const slate = (d: number) => [
+    // A primetime national NHL game would win on the old rules alone.
+    game({
+      leagueId: "nhl",
+      providerEventId: "nhl",
+      startsAt: at(d, 20),
+      broadcast: "ESPN",
+    }),
+    game({ leagueId: "nba", providerEventId: "nba-early", startsAt: at(d, 13) }),
+    game({ leagueId: "nba", providerEventId: "nba-tv", startsAt: at(d, 21), broadcast: "TNT" }),
+    game({ leagueId: "nfl", providerEventId: "nfl", startsAt: at(d, 20) }),
+  ];
+  // Monday: the NFL game, though the NHL game is primetime on national TV.
+  assert.equal(pickFeatured(slate(14), none, noTrading, day(14))?.providerEventId, "nfl");
+  assert.equal(pickFeatured(slate(17), none, noTrading, day(17))?.providerEventId, "nfl");
+  // Tuesday: an NFL game does not lead; the NBA does, its best game by the usual scoring.
+  assert.equal(pickFeatured(slate(15), none, noTrading, day(15))?.providerEventId, "nba-tv");
+  // Monday with no NFL game left to play: the NBA.
+  const noNfl = slate(14).filter((g) => g.leagueId !== "nfl");
+  assert.equal(pickFeatured(noNfl, none, noTrading, day(14))?.providerEventId, "nba-tv");
+  // A finished NFL game does not count.
+  const nflOver = slate(14).map((g) => (g.leagueId === "nfl" ? { ...g, status: "final" } : g));
+  assert.equal(pickFeatured(nflOver, none, noTrading, day(14))?.providerEventId, "nba-tv");
+  // Neither league plays: every league, as before.
+  const neither = slate(14).filter((g) => g.leagueId === "nhl");
+  assert.equal(pickFeatured(neither, none, noTrading, day(14))?.providerEventId, "nhl");
 });

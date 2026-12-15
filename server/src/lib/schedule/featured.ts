@@ -1,7 +1,8 @@
 /**
  * The home page's Featured Matchup: one game a day, chosen from every
  * league with a game on the reader's day, the NFL included, by what the
- * stored data says about each game. No league is preferred by name and no
+ * stored data says about each game. Apart from the owner's league order
+ * (LEAGUE_FIRST, 2026-12-14), no league is preferred by name and no
  * matchup is written in: a game is chosen only for what it carries.
  *
  * The order, as the owner set it (2026-12-14):
@@ -67,6 +68,8 @@ export interface FeaturedSide {
   logo: string | null;
   rank?: number;
   score?: number;
+  /** The team's record in its stored table ("21-5", "10-4-1"), when stored. */
+  record?: string;
 }
 
 export interface FeaturedMatchup {
@@ -88,6 +91,47 @@ export interface FeaturedMatchup {
   /** The group both teams share, when that is a reason. */
   group?: string;
   reasons: FeaturedReason[];
+}
+
+/**
+ * The owner's league order (2026-12-14, verbatim: "If its Sunday, Monday or
+ * Thursday a NFL should always be the individual matchup shown during
+ * football season, and then a NBA game should be the individual matchup
+ * shown during basketbal season"). The first entry with a game still to
+ * come or being played on the reader's day, on one of its weekdays, is the
+ * only league considered; the usual scoring picks the game inside it. A
+ * game on the day is what "in season" means here. With none, every league
+ * is considered as before. Weekdays: 0 Sunday … 6 Saturday, Eastern.
+ */
+export const LEAGUE_FIRST: readonly { league: string; weekdays: readonly number[] }[] = [
+  { league: "nfl", weekdays: [0, 1, 4] },
+  { league: "nba", weekdays: [0, 1, 2, 3, 4, 5, 6] },
+];
+
+const WEEKDAY: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+/** The reader's weekday, read at midday of their day on the Eastern clock,
+ *  so any reader within twelve hours of New York gets their own day. */
+export function readerWeekday(dayStart: number): number {
+  const name = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    weekday: "short",
+  }).format(new Date(dayStart + 12 * 60 * 60 * 1000));
+  return WEEKDAY[name] ?? 0;
+}
+
+function leagueFirst(
+  games: readonly FeaturedCandidate[],
+  dayStart: number | undefined,
+): readonly FeaturedCandidate[] {
+  if (dayStart === undefined) return games;
+  const weekday = readerWeekday(dayStart);
+  for (const rule of LEAGUE_FIRST) {
+    if (!rule.weekdays.includes(weekday)) continue;
+    const inLeague = games.filter((g) => g.leagueId === rule.league);
+    if (inLeague.length > 0) return inLeague;
+  }
+  return games;
 }
 
 /** Fills in a day before a market's trading counts as a reason. */
@@ -112,6 +156,26 @@ function easternHour(at: Date): number {
     hourCycle: "h23",
   }).format(at);
   return Number(hour);
+}
+
+/**
+ * P89: a shared conference table (NBA, NHL, MLB) is too wide to stand for a
+ * rivalry; their rows carry a division, and only the same division counts.
+ * A table whose rows carry none (a college conference) counts as itself.
+ */
+function divisionOf(
+  standings: LeagueStandings | undefined,
+  table: string,
+  game: Pick<FeaturedCandidate, "homeTeam" | "awayTeam">,
+): { name: string; size: number } | null {
+  const rows = standings?.groups.find((g) => g.name === table)?.rows ?? [];
+  const home = rows.find((r) => r.team === game.homeTeam);
+  const away = rows.find((r) => r.team === game.awayTeam);
+  const hd = home?.division ?? undefined;
+  const ad = away?.division ?? undefined;
+  if (hd === undefined && ad === undefined) return { name: table, size: rows.length };
+  if (hd === undefined || hd !== ad) return null;
+  return { name: hd, size: rows.filter((r) => r.division === hd).length };
 }
 
 /** The groups a team sits in across a league's stored tables (not polls). */
@@ -177,7 +241,9 @@ function scoreGame(
   }
   // Every team in a one-table league shares it: that says nothing.
   const tables = standings?.groups.filter((g) => g.kind !== "ranking").length ?? 0;
-  if (shared && tables > 1) {
+  shared =
+    shared && tables > 1 ? (divisionOf(standings, shared.name, game) ?? undefined) : undefined;
+  if (shared) {
     reasons.push("same_group");
     score += 15;
   }
@@ -206,7 +272,7 @@ function scoreGame(
     score,
     primetime,
     networks,
-    ...(shared && tables > 1 ? { group: shared.name } : {}),
+    ...(shared ? { group: shared.name } : {}),
   };
 }
 
@@ -220,9 +286,12 @@ export function pickFeatured(
   candidates: readonly FeaturedCandidate[],
   standings: ReadonlyMap<string, LeagueStandings>,
   trading: ReadonlyMap<string, FeaturedTrading>,
+  /** Start of the reader's day (ms); its weekday decides the league order. */
+  dayStart?: number,
 ): FeaturedMatchup | null {
-  const open = candidates.filter((g) => g.status === "scheduled" || g.status === "in_progress");
-  if (open.length === 0) return null;
+  const all = candidates.filter((g) => g.status === "scheduled" || g.status === "in_progress");
+  if (all.length === 0) return null;
+  const open = leagueFirst(all, dayStart);
   const traded = open
     .filter((g) => (trading.get(g.providerEventId)?.fills24h ?? 0) >= MIN_FILLS_FOR_TRADING)
     .sort((a, b) => {
@@ -251,7 +320,17 @@ export function pickFeatured(
   );
   const best = pool.at(0);
   if (!best) return null;
-  return toMatchup(best);
+  return toMatchup(best, standings.get(best.game.leagueId));
+}
+
+/** A team's record from its league's stored tables (never the poll). */
+function recordOf(standings: LeagueStandings | undefined, team: string): string | null {
+  for (const g of standings?.groups ?? []) {
+    if (g.kind === "ranking") continue;
+    const row = g.rows.find((r) => r.team === team);
+    if (row?.record) return sanitizeProviderString(row.record).slice(0, 16);
+  }
+  return null;
 }
 
 function side(
@@ -261,6 +340,7 @@ function side(
   rank: number | null,
   score: number | null,
   live: boolean,
+  record: string | null,
 ): FeaturedSide {
   return {
     name: sanitizeProviderString(name).slice(0, 64),
@@ -268,10 +348,14 @@ function side(
     logo,
     ...(rank !== null && rank >= 1 && rank <= 25 ? { rank } : {}),
     ...(live && score !== null ? { score } : {}),
+    ...(record ? { record } : {}),
   };
 }
 
-function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
+function toMatchup(
+  { game, reasons, group }: Scored,
+  standings: LeagueStandings | undefined,
+): FeaturedMatchup {
   const league = LEAGUE_REGISTRY.find((l) => l.leagueId === game.leagueId);
   const live = game.status === "in_progress";
   return {
@@ -288,6 +372,7 @@ function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
       game.homeRank,
       game.homeScore,
       live,
+      recordOf(standings, game.homeTeam),
     ),
     away: side(
       game.awayTeam,
@@ -296,6 +381,7 @@ function toMatchup({ game, reasons, group }: Scored): FeaturedMatchup {
       game.awayRank,
       game.awayScore,
       live,
+      recordOf(standings, game.awayTeam),
     ),
     ...(game.broadcast ? { broadcast: sanitizeProviderString(game.broadcast).slice(0, 64) } : {}),
     ...(game.eventNote ? { event: sanitizeProviderString(game.eventNote).slice(0, 96) } : {}),

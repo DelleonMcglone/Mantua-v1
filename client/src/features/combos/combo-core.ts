@@ -133,3 +133,32 @@ export function premiumLine(
   if (q.premiumBps <= 0) return `${fair} · at or below fair`;
   return `${fair} · pool ${(q.premiumBps / 100).toFixed(1)} pts above fair`;
 }
+
+const EASTERN_DAY = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+});
+
+/**
+ * Owner, 2026-12-14: every leg of a combo is on one calendar day (Eastern,
+ * as the server checks it). The days the legs are on, in order, when there
+ * is more than one; empty when the combo is on one day. Said before any
+ * quote so the reader can fix it; the server refuses it either way.
+ */
+export function comboDaysApart(legs: readonly Pick<BuilderLeg, "kickoffAt">[]): string[] {
+  const days: { label: string; at: number }[] = [];
+  for (const leg of legs) {
+    const label = EASTERN_DAY.format(new Date(leg.kickoffAt * 1000));
+    if (!days.some((d) => d.label === label)) days.push({ label, at: leg.kickoffAt });
+  }
+  if (days.length < 2) return [];
+  return days.sort((a, b) => a.at - b.at).map((d) => d.label);
+}
+
+/** Legs whose game has started by `nowMs`: a combo takes games not yet
+ *  started (owner, 2026-12-14), so a saved draft can go stale. */
+export function legStarted(leg: Pick<BuilderLeg, "kickoffAt">, nowMs: number): boolean {
+  return leg.kickoffAt * 1000 <= nowMs;
+}

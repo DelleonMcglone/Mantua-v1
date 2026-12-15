@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  comboDaysApart,
+  legStarted,
   comboFeeLines,
   oddsLabel,
   payoutLine,
@@ -138,5 +140,31 @@ void describe("ticket lines", () => {
       "1 of 3 won · 1 lost · 1 void",
     );
     assert.equal(sumComboValueUsd([t, { ...t, status: "won" }, { ...t, valueRaw: null }]), 25);
+  });
+});
+
+void describe("combo legs on one day (owner, 2026-12-14)", () => {
+  // 2027-01-15 17:00 UTC is noon Eastern; 11:30 PM Eastern is the next UTC day.
+  const noon = Date.UTC(2027, 0, 15, 17) / 1000;
+  void it("one Eastern day, even past midnight UTC, is fine", () => {
+    assert.deepEqual(comboDaysApart([{ kickoffAt: noon }, { kickoffAt: noon + 11.5 * 3600 }]), []);
+  });
+  void it("names the days in order when they differ", () => {
+    assert.deepEqual(
+      comboDaysApart([
+        { kickoffAt: noon + 24 * 3600 },
+        { kickoffAt: noon },
+        { kickoffAt: noon + 3600 },
+      ]),
+      ["Fri, Jan 15", "Sat, Jan 16"],
+    );
+  });
+});
+
+void describe("a leg whose game has started", () => {
+  void it("is started at and after kickoff, not before", () => {
+    const at = 1_800_000_000;
+    assert.equal(legStarted({ kickoffAt: at }, at * 1000 - 1), false);
+    assert.equal(legStarted({ kickoffAt: at }, at * 1000), true);
   });
 });
