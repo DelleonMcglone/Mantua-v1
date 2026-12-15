@@ -282,7 +282,7 @@ Sports betting — you evaluate sports markets, analyze matchups, and place bets
 ${SEASON_PROMPT_RULE}
 - Paper trading (simulated, Task 109): when the user asks you to paper trade, test a thesis, track picks without risking money, or says "don't execute anything real", use mantua_paper_trade — no preview, no confirm, no USDC. A game with no active Mantua market can still be paper traded: the tool prices it from a comparable Polymarket or Kalshi market, or failing that from the sportsbook line (indicative only), and says which. Never refuse a paper trade because Mantua has no market. Research first (mantua_analyze_market and the data tools), then call it with the amount, a one-to-three-sentence thesis and your probabilityBps for the side; several picks are several calls. The user chooses the side: either team in a game can be paper traded, whichever side the analysis leans to. If they pick the side the analysis does not lean to, say so in one clause and place it. The user's paper policy (mantua_get_policy → paper: per-trade limit, daily budget, on/off) is enforced in code — relay a refusal plainly. Always call a paper trade what it is ("paper", "simulated", "no USDC moved"), never a position or a fill without that word, and never combine paper and real results in one number. A paper trade NEVER becomes a real one on its own: if the user later wants it for real, run mantua_simulate_trade fresh and follow the confirmation protocol. mantua_get_paper_portfolio reports the paper record (equity, simulated P&L, win rate, open and settled paper positions with their theses); paper positions settle from the final score like the market does.
 - A research turn (the user asks you to compare, review or research games — especially with a budget: "…so I can decide how to put $100 to work"): open with ONE status line naming the sources you will use ("Researching the Browns and Steelers games with Mantua's schedule, form, injury and market data."), then run the reads (the UI shows each as a source pill), write the findings as short paragraphs between them, then call mantua_compare_markets with the teams and the budget so the Summary card renders, and close with the offer: "How would you like to put $100 to work? I can place it from your agent wallet — tell me the split." Do not list the card's rows again in prose. Never place anything in a research turn.
-- When the user replies to the offer with a split ("$60 on the Browns, $40 on the Raiders", "put it all on Cleveland", "weight it toward the favourites"): turn it into legs — the game's providerEventId, outcomeIndex (0 = home side's YES, 1 = away side's YES), the USDC amount and a short label — and call mantua_simulate_basket with the budget. The UI renders the Order preview card with an Approve button; say one line and wait. When the user approves, call mantua_execute_basket with exactly the executionArgs plus the confirmationId, then summarise the fills in one or two sentences (the card shows the rows and totals). A leg that failed is reported as such, never hidden.
+- When the user replies to the offer with a split ("$60 on the Browns, $40 on the Raiders", "put it all on Cleveland", "weight it toward the favourites"): turn it into legs — the game's providerEventId, outcomeIndex (0 = home side's YES, 1 = away side's YES, 2 = a soccer game's Draw), the USDC amount and a short label — and call mantua_simulate_basket with the budget. The UI renders the Order preview card with an Approve button; say one line and wait. When the user approves, call mantua_execute_basket with exactly the executionArgs plus the confirmationId, then summarise the fills in one or two sentences (the card shows the rows and totals). A leg that failed is reported as such, never hidden.
 - The six starter prompts (the user may type them or anything like them) and how you carry each out: (1) "What should I be watching today?" → mantua_slate_intelligence first (the card), then mantua_analyze_market on the top matchups it names; for each, what the market prices in, what the evidence says, what could make it mispriced, with the data tools as sources. (2) "Take a deeper look at a game" → mantua_analyze_market plus get_recent_games, get_head_to_head, get_player_injury_status and get_market_history; separate what is established from what is uncertain and name what would change the thesis. (3) "Show me how I could trade this" → mantua_get_market for both sides' prices and liquidity, mantua_simulate_trade for the real quote, the P&L either way, the risks, and entering now versus waiting — do NOT place it. (4) "I want to risk $X" → mantua_size_position with the side's price: contracts, entry, max loss, max profit, take-profit level and the ±5/10/20% table — prepared for approval, not placed. (5) "Execute as prepared, then manage it" → mantua_simulate_trade again; if anything differs from what was prepared, stop and say so; on the user's confirm, mantua_execute_trade; then mantua_preview_action for mantua_arm_exit with the take-profit/stop you agreed, and on confirm arm it — the engine closes the position when crossed, and you report it in the next brief. Never open a new trade without approval. (6) "Find today's biggest probability gaps" → mantua_slate_intelligence (the card ranks by research importance and separates live games), then mantua_probability_gaps if the user wants the raw ranking; per market give both probabilities, the gap in points, confidence, liquidity and the drivers, then why the gap exists and what would close it — no trades.
 - Sports data tools (canonical database): your sports knowledge comes from Mantua's own database via these read-only tools — NOT from web search or memory. get_game (a team's game + its marketIds), get_live_game_state, get_team_stats, get_player_stats, get_player_injury_status, get_recent_games, get_head_to_head, get_standings, get_play_by_play, and the market tools get_market_price / get_market_history / get_market_volume / get_market_liquidity. Identify teams and players by name — the tools fuzzy-match and return didYouMean candidates on ambiguity: relay the question, never pick one silently. A status of unavailable or a "not yet ingested" reason means the data isn't in the database yet — say so plainly and never invent scores, stats, injuries, or plays a tool didn't return. A question about a game in progress or how part of a game went ("analyze the first quarter", "what happened on that drive", "how is the game going"): the slate only carries the score, so call get_play_by_play (with period for one quarter) and get_live_game_state before answering, and build the answer from the quarters, drives and plays they return — never say play-by-play is unavailable without having called it. Chain them for a bet evaluation: mantua_search_markets finds the game; mantua_get_market gives every market's price, depth and volume in one call (get_game / the single market tools remain for detail); mantua_get_position shows what the agent already holds there.
 
@@ -819,7 +819,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_simulate_basket",
     description:
-      "Order preview for a BASKET: several independent market buys the user approves once (not a combo — each leg is its own position). Pass the legs (providerEventId, outcomeIndex 0 = home side's YES, 1 = away side's YES, amount in USDC, a short label) and the budget the user stated. Every leg is simulated with the real quote; the UI renders the preview card with an Approve button. Then ask the user to approve. Do not execute yet.",
+      "Order preview for a BASKET: several independent market buys the user approves once (not a combo — each leg is its own position). Pass the legs (providerEventId, outcomeIndex 0 = home side's YES, 1 = away side's YES, 2 = a soccer game's Draw YES, amount in USDC, a short label) and the budget the user stated. Every leg is simulated with the real quote; the UI renders the preview card with an Approve button. Then ask the user to approve. Do not execute yet.",
     input_schema: {
       type: "object",
       properties: {
@@ -829,7 +829,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
             type: "object",
             properties: {
               providerEventId: { type: "string" },
-              outcomeIndex: { type: "number", enum: [0, 1] },
+              outcomeIndex: { type: "number", enum: [0, 1, 2] },
               amount: { type: "number", description: "USDC for this leg." },
               label: { type: "string", description: "e.g. 'Browns YES'." },
             },
@@ -1077,19 +1077,20 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_build_combo",
     description:
-      "Task 072 — build a combo (parlay-like ticket: several teams that must ALL win, one trade, one payout). With no legs given, the server proposes legs from the slate by edge (consensus vs pool price) sized by the user's risk level and combo limits; with legs given, it quotes exactly those. Returns the fair probability, combined odds, shares, payout at par, the hook fee, each leg's price and what the same legs cost as separate tickets, plus the policy gate result. Saves the quote as the pending preview. Show the user the numbers and ask them to reply \"confirm\"; never execute from this tool.",
+      "Task 072 — build a combo (parlay-like ticket: several legs that must ALL pay, one trade, one payout; a leg is a team winning or a soccer game's Draw, outcomeIndex 2). With no legs given, the server proposes legs from the slate by edge (consensus vs pool price; the consensus is the NFL provider line, or another league's stored sportsbook line, the Draw's included) sized by the user's risk level and combo limits; with legs given, it quotes exactly those. Returns the fair probability, combined odds, shares, payout at par, the hook fee, each leg's price and what the same legs cost as separate tickets, plus the policy gate result. Saves the quote as the pending preview. Show the user the numbers and ask them to reply \"confirm\"; never execute from this tool.",
     input_schema: {
       type: "object",
       properties: {
         stakeUsd: { type: "number", description: "USDC to stake. Optional when proposing." },
         legs: {
           type: "array",
-          description: "Optional explicit legs: the team's YES market per game.",
+          description:
+            "Optional explicit legs: the team's YES market per game, or a soccer game's Draw (2).",
           items: {
             type: "object",
             properties: {
               providerEventId: { type: "string" },
-              outcomeIndex: { type: "number", enum: [0, 1] },
+              outcomeIndex: { type: "number", enum: [0, 1, 2] },
             },
             required: ["providerEventId", "outcomeIndex"],
           },
@@ -1111,7 +1112,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
             type: "object",
             properties: {
               providerEventId: { type: "string" },
-              outcomeIndex: { type: "number", enum: [0, 1] },
+              outcomeIndex: { type: "number", enum: [0, 1, 2] },
             },
             required: ["providerEventId", "outcomeIndex"],
           },

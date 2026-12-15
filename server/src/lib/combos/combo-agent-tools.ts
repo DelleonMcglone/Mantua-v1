@@ -27,7 +27,7 @@ export const comboToolLegsSchema = z
   .array(
     z.object({
       providerEventId: z.string().regex(/^\d{1,32}$/),
-      outcomeIndex: z.union([z.literal(0), z.literal(1)]),
+      outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     }),
   )
   .min(2)
@@ -38,7 +38,7 @@ export const buildComboInputSchema = z.object({
   legs: comboToolLegsSchema.optional(),
 });
 
-/** A leg as the agent's tools take it: a team side, never a Draw. */
+/** A leg as the agent's tools take it: a team side, or a soccer game's Draw. */
 type AgentLegRef = z.infer<typeof comboToolLegsSchema>[number];
 
 export const executeComboInputSchema = z.object({
@@ -108,8 +108,7 @@ export async function buildComboPreview(
     if (!proposal.ok) return { refused: proposal.reasons };
     legs = proposal.legs.map((p) => ({
       providerEventId: p.leg.providerEventId,
-      // proposeCombo leaves Draw legs out.
-      outcomeIndex: p.leg.outcomeIndex === 1 ? 1 : 0,
+      outcomeIndex: p.leg.outcomeIndex,
     }));
     stakeUsd = input.stakeUsd ?? proposal.stakeUsd;
     rationale = proposal.rationale;

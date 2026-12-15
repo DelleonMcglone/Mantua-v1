@@ -117,3 +117,29 @@ void describe("proposeCombo", () => {
     assert.equal(proposalStakeUsd({ ...policy, riskLevel: "aggressive" }, platform, 90), 10);
   });
 });
+
+void describe("Draw legs in a proposal (D-183)", () => {
+  void it("ranks a soccer Draw by its own edge, one leg per game", () => {
+    const draw = cand("x", "Draw (Liverpool v Everton)", 2_500, 3_500, {
+      outcomeIndex: 2,
+      league: "epl",
+      opponentName: "",
+      providerEventId: "g740001",
+    });
+    const home = cand("y", "Liverpool", 4_700, 4_900, {
+      league: "epl",
+      providerEventId: "g740001",
+    });
+    const p = proposeCombo({
+      candidates: [draw, home, ...candidates],
+      policy,
+      platform,
+      openExposureUsd: 0,
+      nowSeconds: NOW,
+    });
+    assert.equal(p.ok, true);
+    const names = p.legs.map((l) => l.leg.teamName);
+    assert.equal(names[0], "Draw (Liverpool v Everton)", "+1000 is the best edge");
+    assert.ok(!names.includes("Liverpool"), "the same game is not picked twice");
+  });
+});
