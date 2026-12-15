@@ -6,7 +6,8 @@
  *   npm run history:ingest -w @mantua/server -- --league ncaam --seasons 2025
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
- * Leagues: nba, ncaam, wnba, ncaaw, nhl, mlb (Retrosheet), ncaaf. Storing needs the data-source
+ * Leagues: nba, ncaam, wnba, ncaaw, nhl, mlb (Retrosheet), ncaaf, and soccer from
+ * openfootball: epl, laliga, bundesliga, seriea, ligue1, ligamx, ucl, mls. Storing needs the data-source
  * registry to allow `ingest_store` for the league's source; a dry run needs
  * only a read licence that does not forbid commercial use (assertProfile),
  * or nothing is fetched. `--dry-run` fetches, parses and checks
@@ -130,6 +131,7 @@ async function main(): Promise<void> {
         dataset,
         season,
         new Date(),
+        dataset.format === "openfootball" ? (parsed.skipped ?? 0) : 0,
       );
       const faults = blockingFaults(completeness, parsed.rowsRead);
       const stored = store
@@ -142,9 +144,9 @@ async function main(): Promise<void> {
       );
       for (const f of completeness.findings) console.log(`   - ${f}`);
       if (parsed.skipped)
-        console.log(`   skipped ${String(parsed.skipped)} rows of cancelled or postponed games`);
+        console.log(`   skipped ${String(parsed.skipped)} (unplayed, cancelled or postponed)`);
       const range = completeness.regularGamesPerTeam;
-      if (range && dataset.regularSeasonGames(season) === null) {
+      if (range && dataset.regularSeasonGames(season) === null && !dataset.doubleRoundRobin) {
         console.log(
           `   regular-season games per team ${String(range.min)} to ${String(range.max)} (${String(range.teams)} teams; no fixed count checked)`,
         );
