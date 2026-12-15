@@ -1,6 +1,6 @@
 /**
  * Task 067 — `POST /api/csp-report`: where the browser sends violations of
- * the report-only Content-Security-Policy (lib/security/csp.ts). Browsers
+ * the Content-Security-Policy (lib/security/csp.ts; enforced since SEC-014). Browsers
  * post these without credentials and with their own content types, so the
  * route parses `application/csp-report` and `application/reports+json`
  * itself, caps the body, logs one bounded line per violation, and always

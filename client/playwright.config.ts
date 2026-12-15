@@ -16,7 +16,8 @@ export default defineConfig({
   testDir: "./e2e",
   // Task 071 — the phone suite has its own config (production build, two
   // mobile projects): playwright.mobile.config.ts.
-  testIgnore: /e2e[\\/]mobile[\\/]/,
+  // SEC-014 — e2e/csp runs only under playwright.csp.config.ts.
+  testIgnore: /e2e[\\/](mobile|csp)[\\/]/,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

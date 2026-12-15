@@ -31,7 +31,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [ ] Optional: set `CIRCLE_WEBHOOK_KEY_ID` and allow enforcing it (SEC-006 residual).
 - [ ] Optional: list stored push subscriptions whose endpoint host is not FCM, Mozilla, Apple or WNS, and delete them (SEC-008 residual). This is read-only first; delete only on the owner's decision.
 - [ ] Neon: review role grants and backups. The app uses one role and no RLS.
-- [ ] Decide on enforcing the CSP (SEC-014, D-117).
+- [x] Decide on enforcing the CSP (SEC-014, D-117). Enforced (report §5.9). After deploy, watch the `csp violation reported` log line; rollback is renaming the header back to `Content-Security-Policy-Report-Only`.
 - [ ] Engage an independent smart-contract audit before material funds are at risk (sign-off D2). Include SEC-018.
 
 ## Follow-up engineering (separate PRs)
