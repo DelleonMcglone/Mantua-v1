@@ -160,7 +160,7 @@ const BASE_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_featured_matchup",
     description:
-      "Today's Featured Matchup: the one game Mantua's home page features today, from any league, chosen from stored data (national TV in the evening first, then championship and playoff games, teams in one division, ranked teams, and trading on Mantua's own market). Returns the league, the teams (ranking and record where stored, score while it is played), startEastern, the national networks, the event name and why it was chosen. Facts only: no probability, odds or pick. Free and read-only. Takes no input.",
+      "Today's Featured Matchup: the one game Mantua's home page features today, from any league, chosen from stored data (an NFL game on a Sunday, Monday or Thursday that has one, otherwise an NBA game when there is one, by the owner's rule; inside that, national TV in the evening first, then championship and playoff games, teams in one division, ranked teams, and trading on Mantua's own market). Returns the league, the teams (ranking and record where stored, score while it is played), startEastern, the national networks, the event name and why it was chosen. Facts only: no probability, odds or pick. Free and read-only. Takes no input.",
     input_schema: { type: "object", properties: {} },
   },
   {

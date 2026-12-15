@@ -79,5 +79,5 @@ export async function readFeatured(
     .filter((c) => LEAGUE_REGISTRY.find((l) => l.leagueId === c.leagueId)?.marketsEnabled)
     .map((c) => c.providerEventId);
   const trading = await loadDiscoverAggregates(db, withMarkets, now);
-  return pickFeatured(candidates, standings, trading);
+  return pickFeatured(candidates, standings, trading, fromMs);
 }
