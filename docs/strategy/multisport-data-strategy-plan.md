@@ -143,6 +143,17 @@ appear in fewer and are counted as exhibition teams. `lead_changes` is
 empty for every college row and `largest_lead` for 20, so features must not
 rely on them.
 
+Dry run on the NBA files for 2016 to 2024 (same day): every row valid and
+every game paired in all nine seasons. Seven check complete (2020 and 2021
+skip the per-team count as shortened seasons). Two are incomplete, each
+missing one regular-season game between division rivals, who meet four
+times: 2017 has three Atlanta–New York games, 2018 three Brooklyn–Boston
+games. The missing game is not in the file under another season type. No
+cancellation is known for either, so it is taken to be a gap in the source.
+These seasons are not blocked: they would be stored with status
+`incomplete` and the finding in the log, and per-team totals for those four
+teams are one game short.
+
 ### 3.4 Not done here, on purpose
 
 - No production run. Migration 0077 runs on merge; the backfill is a
