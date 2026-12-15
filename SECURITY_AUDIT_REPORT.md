@@ -16,7 +16,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - **Medium:** 5 (SEC-001, SEC-003, SEC-004; SEC-011 and SEC-010b in a follow-up PR)
   - **Low:** 5 (SEC-005 to SEC-008, SEC-010)
   - **Test infrastructure:** 3 items (the shared receipt fixture and the updated fill tests)
-- Open findings are listed in §5.2 with owners and fixes. None is Critical. SEC-011 (confirm bound to the clicked card) and SEC-010b (atomic cap on the remaining agent money paths) were fixed in a follow-up PR (§5.3); the open Medium items are now SEC-014 (CSP, owner decision) and SEC-015 (dependencies).
+- Open findings are listed in §5.2 with owners and fixes. None is Critical. SEC-011 (confirm bound to the clicked card) and SEC-010b (atomic cap on the remaining agent money paths) were fixed in a follow-up PR (§5.3); the open Medium item is now SEC-014 (CSP, owner decision). SEC-015 (dependencies) and SEC-017 (`/api/rpc`) were fixed in a fourth PR (§5.5); the SEC-015 residual is the deprecated Privy server SDK, an owner decision.
 - **Test suite:** 3,643 tests passed before the fixes and 3,671 after (28 new). There are 0 failures and 1 skip (pre-existing), and the server typecheck and lint are clean.
 - **Launch recommendation: Conditional** (see §10). Two things must happen before more real money is at risk:
   1. The operator rotates the credentials that request logs may have captured (SEC-009).
@@ -81,12 +81,12 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | Atomic money and order changes              | Fixed for agent sends (SEC-002). Open for the other agent check-then-record paths (SEC-010 partial, §5.2).                                                                 |
 | HTTPS / HSTS                                | HSTS on the SPA and on secure API requests. No `preload` (Info).                                                                                                           |
 | CSRF                                        | Not applicable to the API: bearer-token auth, no ambient cookie credentials.                                                                                               |
-| CORS                                        | No CORS on the API (same origin). `/api/rpc` is `*`, read-only and IP-limited (Info, SEC-017).                                                                             |
+| CORS                                        | No CORS on the API (same origin). `/api/rpc` was `*`; now own host, Privy and dev localhost only, batches capped (SEC-017, §5.5).                                          |
 | CSP and headers                             | CSP is report-only (SEC-014). Other headers are present.                                                                                                                   |
 | Rate limits                                 | Present (V09). They fail open on a Redis outage (documented in the runbook).                                                                                               |
 | SSRF                                        | Fixed for push endpoints (SEC-008) and the Circle key id (SEC-006). Research fetches use `assertApprovedUrl`; venue and provider hosts are fixed.                          |
 | Debug and verbose errors                    | Errors map to generic codes; the dev rate-limit skip applies only when `NODE_ENV=development`.                                                                             |
-| Dependencies                                | §7: 51 advisories (2 critical, 30 high), all transitive or SDK-related. Owner-gated SDK bumps (SEC-015).                                                                   |
+| Dependencies                                | §7: 51 advisories at audit; 28 (0 critical) after the fourth PR. Residual is the Privy SDKs' nested zod 3 (SEC-015, §5.5).                                                 |
 | Logging without secrets                     | Fixed (SEC-009). Audit log (`logAudit`) records material trade and withdrawal events.                                                                                      |
 
 ## 4. Findings fixed on this branch
@@ -248,7 +248,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-011  | Medium   | Fixed (follow-up PR)                          | "confirm" not bound to the clicked preview                      |
 | SEC-014  | Medium   | **Open** (owner decision D-117)               | CSP is report-only                                              |
 | SEC-010b | Medium   | Fixed (follow-up PR)                          | Check-then-record cap race in other agent money paths           |
-| SEC-015  | Medium   | **Open**                                      | 51 dependency advisories (2 critical, 30 high)                  |
+| SEC-015  | Medium   | Fixed (fourth PR), residual                   | 51 dependency advisories (2 critical, 30 high)                  |
 | SEC-005  | Low      | Fixed                                         | Redemption report binding                                       |
 | SEC-006  | Low      | Fixed (partial)                               | Circle key id                                                   |
 | SEC-007  | Low      | Fixed                                         | Constant-time cron secret                                       |
@@ -257,7 +257,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-013  | Low      | Fixed (third PR)                              | Untrusted-data envelope does not cover every provider-text tool |
 | SEC-016  | Low      | Fixed in code (fifth PR); needs hook redeploy | User-signed calldata has no deadline                            |
 | SEC-018  | Low      | Fixed in code (fifth PR); needs hook redeploy | Hook directional premium reversed when YES is token0            |
-| SEC-017  | Info     | Open                                          | `/api/rpc` CORS `*`, unbounded batch length                     |
+| SEC-017  | Info     | Fixed (fourth PR)                             | `/api/rpc` CORS `*`, unbounded batch length                     |
 | SEC-019  | Info     | Open                                          | Misc. (below)                                                   |
 
 ### 5.2 Open findings
@@ -282,7 +282,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Exposure:** no injection sink was found, so this is missing defence in depth.
 - **Fix:** once `/api/csp-report` shows no violations, switch to the enforced `Content-Security-Policy` and add `frame-ancestors 'none'`. This is the owner's call (D-117).
 
-**SEC-015 (Medium): dependency advisories.**
+**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR, with a residual; see §5.5.
 
 - **Where:** `npm audit --package-lock-only` reports 51: 2 critical, 30 high, 19 moderate.
 - **Critical:**
@@ -320,7 +320,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - rate-limit the webhook route;
 - cache negative key lookups.
 
-**SEC-017 (Info):** `/api/rpc` sends `Access-Control-Allow-Origin: *` and allows unbounded JSON-RPC batch arrays. Its upstream URLs are fixed and its methods allowlisted (it does relay `eth_sendRawTransaction`, which is signed client-side). The risk is quota abuse.
+**SEC-017 (Info):** Fixed in the fourth PR; see §5.5. `/api/rpc` sends `Access-Control-Allow-Origin: *` and allows unbounded JSON-RPC batch arrays. Its upstream URLs are fixed and its methods allowlisted (it does relay `eth_sendRawTransaction`, which is signed client-side). The risk is quota abuse.
 
 **SEC-019 (Info):**
 
@@ -416,6 +416,48 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - The home-chat boundary test now asserts that a 150-play log is wrapped and kept whole.
   - The existing `untrusted.test.ts` assertion that `mantua_get_portfolio` passes raw was moved: positions carry feed-written labels, so that read is wrapped now.
 - **Residual:** the envelope only labels and flags text; whether the model follows the rule is untested without a live red-team. Tool results that are internal by classification are judged by reading their code; the classification test makes each addition a reviewed decision.
+
+### 5.5 Follow-up fixes (2026-12-15, fourth PR)
+
+**SEC-015: dependency upgrades.**
+
+- **Measured:** by the time of this PR, `npm audit` on `main` reported 72 advisories: 2 critical, 36 high, 33 moderate, 1 low. That is more than the 51 at audit time, because advisories were published since.
+- **After:** 28 advisories, 0 critical, 13 high, 15 moderate. 44 packages are no longer flagged. No new package is flagged.
+- **Change:**
+  - `npm audit fix` (non-breaking only) across the lockfile. This clears `proxy-addr`, `cross-spawn`, `body-parser`, `axios`, `follow-redirects` and `ws` among others.
+  - Direct bumps, all within their major version:
+    - server: `zod` 4.3.6 → 4.6.7, `viem` 2.48.4 → 2.58.13, `@vercel/functions` ^3.7.5 → ^3.13.0;
+    - client: `@privy-io/react-auth` 3.22.2 → 3.53.1 (latest), `viem` 2.48.4 → 2.58.13, `vite` 8.0.10 → 8.4.4;
+    - root: `eslint` 10.2.1 → 10.17.0.
+  - `@stripe/stripe-js` 1.54.2 is added to the client. The new Privy SDK imports `@stripe/crypto`, whose peer is `@stripe/stripe-js`. `.npmrc` sets `legacy-peer-deps`, so npm does not install that peer, and without it the client build fails. Nothing in Mantua calls Stripe.
+  - A root `overrides` entry pins the `ws` nested under the hoisted `viem` (2.57.17, which Privy pins) to 8.23.2. That clears the `ws` pong-flood advisory on that copy.
+  - `typescript-eslint` stays at 8.59.0. 8.76.0 adds rules that flag 40 existing lines across about 30 files, some of them near the frozen model closure. That is lint tooling only, not shipped code.
+- **Residual, 13 high:** all are one advisory, `zod <4.6.6` (memory use when validating oversized constrained collections). It applies to zod 3.x copies nested in:
+  - `@privy-io/server-auth` (through `@privy-io/public-api` and `api-base`). This SDK is deprecated. npm's only "fix" is a downgrade to 1.19.3. The real fix is moving to `@privy-io/node`, a different server auth SDK. That needs the owner's approval, because it is a new auth integration.
+  - `@reown/appkit-wallet`, under `@privy-io/react-auth` → WalletConnect. 3.53.1 is already the latest; npm's "fix" is a downgrade.
+  - In both, zod validates the SDK's own API responses or wallet messages, not request bodies that Mantua parses. Mantua's own zod is 4.6.7.
+- **Residual, 15 moderate:**
+  - `drizzle-kit` (esbuild dev server; a dev-only CLI, and npm's "fix" is a downgrade);
+  - `typescript-eslint`'s nested `minimatch` (lint only);
+  - `@solana/web3.js` → `jayson` → `uuid`/`stream-json`, through `@privy-io/server-auth`.
+- **Verified:** `npm ci` from the new lockfile; server and client typecheck; `npm run lint` on the whole repo; the full server suite; the client unit tests; the client production build; the chromium e2e suite. See §9.
+
+**SEC-017: `/api/rpc` checks the origin and caps batches.**
+
+- **Change** (`routes/rpc-proxy.ts`):
+  - A JSON-RPC batch over 100 calls, or an empty batch, is refused with 400 (`-32600`) before anything is forwarded. The browser transport sets `batchSize: 100` (`client/src/lib/chains.ts`), so the app never sends more.
+  - `Access-Control-Allow-Origin: *` is gone. `rpcOriginAllowed` admits:
+    - the app's own host, over https (compared with the forwarded host, so every preview works);
+    - Privy's iframe (`https://*.privy.io`);
+    - localhost, outside production only.
+  - An allowed origin is echoed with `Vary: Origin`. A refused origin gets no CORS headers, and its POST gets 403.
+  - A request with no `Origin` header (curl, a server) is unaffected. CORS only limits browsers; the per-IP rate limit still bounds everything else.
+- **Tests:** `security-audit.test.ts`, 4 new (38 total):
+  - 101-call and empty batches are refused;
+  - a third-party origin gets no CORS and a 403;
+  - the Privy iframe preflight echoes its origin, never `*`;
+  - the origin rules, including look-alike hosts such as `privy.io.evil.example`.
+- **Residual:** if Privy moves its iframe off `privy.io`, wallet RPC from the iframe would fail CORS. The check is one regular expression in `rpc-proxy.ts`.
 
 ### 5.6 Follow-up fixes (2026-12-15, fifth PR)
 
@@ -580,34 +622,40 @@ Not touched:
 
 ## 9. Commands run and actual results
 
-| Command (from the worktree)                                                                                                                      | Result                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                                                                                    | tests 3644, pass 3643, fail 0, skipped 1                                                                               |
-| `npm test -w @mantua/server` after the fixes, before SEC-009                                                                                     | tests 3671, pass 3670, fail 0, skipped 1                                                                               |
-| `npm test -w @mantua/server` final (all fixes, including SEC-009)                                                                                | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)                                          |
-| `npx tsx --test src/security-audit.test.ts`                                                                                                      | pass 25, fail 0                                                                                                        |
-| Follow-up PR (SEC-011, SEC-010b): `npm test -w @mantua/server`                                                                                   | tests 3686, pass 3685, fail 0, skipped 1 (14 new)                                                                      |
-| Follow-up PR: `security-audit.test.ts` / `execution-gate.test.ts` / `agent-loop.test.ts`                                                         | 34/34, 24/24, 5/5 pass                                                                                                 |
-| Follow-up PR: `npx playwright test e2e/agent-basket.spec.ts`                                                                                     | 1 passed                                                                                                               |
-| Follow-up PR: typecheck server and client, eslint and prettier on changed files                                                                  | clean                                                                                                                  |
-| Third PR (SEC-012, SEC-013): `npm test -w @mantua/server`                                                                                        | tests 3700, pass 3699, fail 0, skipped 1 (14 new; one existing assertion moved: `mantua_get_portfolio` is wrapped now) |
-| Third PR: `basket-recheck.test.ts`, `untrusted-default.test.ts`, `analyst-tool-boundary.test.ts`, `untrusted.test.ts`, `frozen-versions.test.ts` | all pass                                                                                                               |
-| Third PR: server typecheck, eslint and prettier on changed files                                                                                 | clean                                                                                                                  |
-| Fifth PR (SEC-016, SEC-018): `forge test --offline` (main checkout's `lib`)                                                                      | 249 passed, 0 failed (7 new; 4 existing flow tests corrected)                                                          |
-| Fifth PR: the same suite with the old `record` rule                                                                                              | 6 failed, including the new directional-premium test (1500 vs 900 pips)                                                |
-| Fifth PR: `npm test -w @mantua/server`                                                                                                           | tests 3727, pass 3727, fail 0 (includes `frozen-versions.test.ts`)                                                     |
-| Fifth PR: server typecheck; eslint and prettier on changed files; `forge fmt`                                                                    | clean                                                                                                                  |
-| `npx tsx --test src/lib/agent/execution-gate.test.ts`                                                                                            | pass 20, fail 0                                                                                                        |
-| `npm run typecheck -w @mantua/server`                                                                                                            | clean                                                                                                                  |
-| `eslint --max-warnings 0` and `prettier --check` on changed files                                                                                | clean                                                                                                                  |
-| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist`                                                                    | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                                                |
-| `forge test --offline` in the worktree                                                                                                           | does not compile: `contracts/lib` is missing                                                                           |
-| `forge test` with the main checkout's pinned `lib`                                                                                               | 242 passed, 0 failed, 0 skipped                                                                                        |
-| `which slither gitleaks trufflehog`                                                                                                              | none installed; not run                                                                                                |
-| `npm audit --package-lock-only`                                                                                                                  | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                                                   |
-| git history pattern scan                                                                                                                         | §8                                                                                                                     |
-| Local pino-http reproduction (synthetic values)                                                                                                  | before the fix: authorization logged = true, cookie logged = true; after: redacted (test)                              |
-| Runtime route enumeration of the Express stack                                                                                                   | 158 routes, §2                                                                                                         |
+| Command (from the worktree)                                                                                                                      | Result                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                                                                                    | tests 3644, pass 3643, fail 0, skipped 1                                                                                     |
+| `npm test -w @mantua/server` after the fixes, before SEC-009                                                                                     | tests 3671, pass 3670, fail 0, skipped 1                                                                                     |
+| `npm test -w @mantua/server` final (all fixes, including SEC-009)                                                                                | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)                                                |
+| `npx tsx --test src/security-audit.test.ts`                                                                                                      | pass 25, fail 0                                                                                                              |
+| Follow-up PR (SEC-011, SEC-010b): `npm test -w @mantua/server`                                                                                   | tests 3686, pass 3685, fail 0, skipped 1 (14 new)                                                                            |
+| Follow-up PR: `security-audit.test.ts` / `execution-gate.test.ts` / `agent-loop.test.ts`                                                         | 34/34, 24/24, 5/5 pass                                                                                                       |
+| Follow-up PR: `npx playwright test e2e/agent-basket.spec.ts`                                                                                     | 1 passed                                                                                                                     |
+| Follow-up PR: typecheck server and client, eslint and prettier on changed files                                                                  | clean                                                                                                                        |
+| Third PR (SEC-012, SEC-013): `npm test -w @mantua/server`                                                                                        | tests 3700, pass 3699, fail 0, skipped 1 (14 new; one existing assertion moved: `mantua_get_portfolio` is wrapped now)       |
+| Third PR: `basket-recheck.test.ts`, `untrusted-default.test.ts`, `analyst-tool-boundary.test.ts`, `untrusted.test.ts`, `frozen-versions.test.ts` | all pass                                                                                                                     |
+| Third PR: server typecheck, eslint and prettier on changed files                                                                                 | clean                                                                                                                        |
+| Fourth PR (SEC-015, SEC-017): `npm audit` before / after                                                                                         | 72 (2 critical, 36 high, 33 moderate, 1 low) / 28 (0 critical, 13 high, 15 moderate)                                         |
+| Fourth PR: `npm ci` from the new lockfile; lockfile re-resolved by `npm install --package-lock-only`                                             | installs; lockfile unchanged (stable)                                                                                        |
+| Fourth PR: `npm test -w @mantua/server`                                                                                                          | tests 3726, pass 3725, fail 0, skipped 1 (4 new; includes `frozen-versions.test.ts`)                                         |
+| Fourth PR: client unit tests; `npm run lint` (whole repo); typecheck server and client                                                           | 641/641 pass; clean; clean                                                                                                   |
+| Fourth PR: `npm run build -w @mantua/client`                                                                                                     | built (fails without `@stripe/stripe-js`, see §5.5)                                                                          |
+| Fourth PR: `npx playwright test` (chromium, `CI=1`)                                                                                              | 165 passed. The e2e suite uses a Privy shim, so the new Privy SDK is covered by the typecheck and build, not by a real login |
+| `npx tsx --test src/lib/agent/execution-gate.test.ts`                                                                                            | pass 20, fail 0                                                                                                              |
+| `npm run typecheck -w @mantua/server`                                                                                                            | clean                                                                                                                        |
+| `eslint --max-warnings 0` and `prettier --check` on changed files                                                                                | clean                                                                                                                        |
+| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist`                                                                    | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                                                      |
+| `forge test --offline` in the worktree                                                                                                           | does not compile: `contracts/lib` is missing                                                                                 |
+| `forge test` with the main checkout's pinned `lib`                                                                                               | 242 passed, 0 failed, 0 skipped                                                                                              |
+| `which slither gitleaks trufflehog`                                                                                                              | none installed; not run                                                                                                      |
+| `npm audit --package-lock-only`                                                                                                                  | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                                                         |
+| git history pattern scan                                                                                                                         | §8                                                                                                                           |
+| Local pino-http reproduction (synthetic values)                                                                                                  | before the fix: authorization logged = true, cookie logged = true; after: redacted (test)                                    |
+| Fifth PR (SEC-016, SEC-018): `forge test --offline` (main checkout's `lib`)                                                                      | 249 passed, 0 failed (7 new; 4 existing flow tests corrected)                                                                |
+| Fifth PR: the same suite with the old `record` rule                                                                                              | 6 failed, including the new directional-premium test (1500 vs 900 pips)                                                      |
+| Fifth PR: `npm test -w @mantua/server`                                                                                                           | tests 3727, pass 3727, fail 0 (includes `frozen-versions.test.ts`)                                                           |
+| Fifth PR: server typecheck; eslint and prettier on changed files; `forge fmt`                                                                    | clean                                                                                                                        |
+| Runtime route enumeration of the Express stack                                                                                                   | 158 routes, §2                                                                                                               |
 
 ### Not tested (marked, not claimed)
 
@@ -620,6 +668,7 @@ Not touched:
 - A client bundle built with production `VITE_*` values.
 - Slither.
 - Push delivery from a real browser after SEC-008.
+- A real Privy login on `@privy-io/react-auth` 3.53.1 (e2e uses a shim); check sign-in and the embedded wallet on a preview after the fourth PR deploys.
 
 ## 10. Launch recommendation: **Conditional**
 
@@ -633,7 +682,7 @@ Conditions before more real funds are at risk:
 
 1. **Operator:** rotate `CRON_SECRET`, `MANTUA_OPS_KEY` and `LOAD_TEST_SECRET` (SEC-009) after this PR deploys.
 2. ~~Schedule SEC-011 and SEC-010b.~~ Fixed in the follow-up PR (§5.3).
-3. A dependency upgrade PR (SEC-015) and a decision on enforcing the CSP (SEC-014).
+3. ~~A dependency upgrade PR (SEC-015)~~ (fourth PR, §5.5; the Privy server SDK migration is the owner's decision) and a decision on enforcing the CSP (SEC-014).
 4. An independent external smart-contract audit. None has been done (sign-off D2). Include the SEC-016 and SEC-018 hook changes (§5.6) before they are deployed.
 
 This audit does not replace an independent security review.

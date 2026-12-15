@@ -540,6 +540,13 @@
       "when": 1798329600000,
       "tag": "0076_events_venue_place",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798416000000,
+      "tag": "0077_historical_team_game_stats",
+      "breakpoints": true
     }
   ]
 }

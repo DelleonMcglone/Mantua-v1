@@ -801,3 +801,74 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
     }
   });
 });
+
+/**
+ * SEC-017 — /api/rpc: a batch is capped, and only the app's own host, the
+ * Privy iframe and (outside production) localhost get CORS. Nothing here
+ * reaches an upstream: every request is refused, or is a preflight.
+ */
+void describe("SEC-017 — /api/rpc batch cap and origin check", () => {
+  async function proxy(): Promise<string> {
+    const { rpcProxyRouter } = await import("./routes/rpc-proxy.ts");
+    const app = express();
+    app.use(express.json({ limit: "1mb" }));
+    app.use(rpcProxyRouter);
+    return listen(app);
+  }
+  const call = (i: number) => ({ jsonrpc: "2.0", id: i, method: "eth_chainId" });
+
+  void it("refuses a batch over the cap and an empty batch, before forwarding", async () => {
+    const base = await proxy();
+    for (const body of [Array.from({ length: 101 }, (_, i) => call(i)), []]) {
+      const res = await fetch(`${base}/api/rpc`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      assert.equal(res.status, 400);
+      const json = (await res.json()) as { error: { code: number } };
+      assert.equal(json.error.code, -32600);
+    }
+  });
+
+  void it("a third-party site gets no CORS and its POST is refused", async () => {
+    const base = await proxy();
+    const pre = await fetch(`${base}/api/rpc`, {
+      method: "OPTIONS",
+      headers: { origin: "https://evil.example" },
+    });
+    assert.equal(pre.headers.get("access-control-allow-origin"), null);
+    const res = await fetch(`${base}/api/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify(call(1)),
+    });
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get("access-control-allow-origin"), null);
+  });
+
+  void it("the Privy iframe is allowed (preflight echoes its origin, never *)", async () => {
+    const base = await proxy();
+    const pre = await fetch(`${base}/api/rpc`, {
+      method: "OPTIONS",
+      headers: { origin: "https://auth.privy.io" },
+    });
+    assert.equal(pre.headers.get("access-control-allow-origin"), "https://auth.privy.io");
+    assert.match(pre.headers.get("vary") ?? "", /Origin/);
+  });
+
+  void it("origin rules", async () => {
+    const { rpcOriginAllowed, rpcBatchRefusal, MAX_RPC_BATCH } =
+      await import("./routes/rpc-proxy.ts");
+    assert.equal(rpcOriginAllowed("https://mantua.app", "mantua.app", true), true);
+    assert.equal(rpcOriginAllowed("http://mantua.app", "mantua.app", true), false);
+    assert.equal(rpcOriginAllowed("https://auth.privy.io", "mantua.app", true), true);
+    assert.equal(rpcOriginAllowed("https://privy.io.evil.example", "mantua.app", true), false);
+    assert.equal(rpcOriginAllowed("https://evilprivy.io", "mantua.app", true), false);
+    assert.equal(rpcOriginAllowed("http://localhost:5173", "localhost:3001", false), true);
+    assert.equal(rpcOriginAllowed("http://localhost:5173", "mantua.app", true), false);
+    assert.equal(rpcOriginAllowed("null", "mantua.app", true), false);
+    assert.equal(rpcBatchRefusal({ method: "eth_chainId" }), null);
+    assert.equal(rpcBatchRefusal(Array.from({ length: MAX_RPC_BATCH }, (_, i) => i)), null);
+  });
+});
