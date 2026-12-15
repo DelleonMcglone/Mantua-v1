@@ -757,3 +757,19 @@ in the one league the agent passes as `league`.
 - A Kalshi book wider than ten cents with no trades is a placeholder, not a price. A game with such a side is left out.
 
 Checked live on 2026-12-15 with the real readers: NBA, NHL, men's college basketball, the Premier League, Serie A and La Liga all came back priced on both venues, and the soccer leagues carried the Draw on both. Leagues between seasons (WNBA, MLB) list no games.
+
+## Parity audit (D-183, after phase 10)
+
+Checked on 2026-12-15 against the spec's acceptance list (`mantua_multisport_market_parity.md`), with every user-facing place that still names the NFL alone.
+
+**Done in every league.** The league page and the matchup page reuse the NFL's, with the same layout and controls (phases 4a and 4b). Real trades are ready behind the owner's switch (phases 1 to 4a). Paper trades, including by team name, came in phases 5a and 8. Combos and the agent's baskets, with the Draw, came in phases 5a and 9. Discover, past markets and the live glance came in phase 5b. Research and the Sports Agent came in phase 6. Alerts came in phase 7. Polymarket and Kalshi prices in the agent and the home chat came in phase 10. Settlement and positions use each market's own outcome (phases 2, 3 and 4b). Unavailable, closed and offseason games keep the existing states, since a market opens only from a sportsbook line. Per-league browser tests are in `client/e2e/parity-leagues.spec.ts`. The NFL suites pass unchanged.
+
+**Not applicable.** Mantua's forecast, calibration, probability gaps, the Mantua score and the slate intelligence rest on the NFL model. No other league has one (D-163), so none of them is offered there. That is by design, not a gap.
+
+**Still NFL only:**
+
+1. **The Compare page** (`/api/markets/aggregate`, `lib/aggregator/aggregate.ts`, `AGGREGATOR_LEAGUES`). It shows Mantua, Polymarket and Kalshi side by side with fees and a price history. The matchup page's "Compare this game on Polymarket and Kalshi" link is offered only on the NFL. Phase 10's readers give the venue prices for every league. Mantua's own quote, the fees, the Draw side and the history chart still need extending.
+2. **Paper trading in play** (`VENUE_LEAGUES` in `lib/paper/paper-store.ts`). Off the NFL, a paper trade prices from the stored sportsbook line, which exists only before the game. The NFL falls back to Polymarket or Kalshi when it has no Mantua market (D-182). Other leagues have no such fallback, so they cannot be paper traded once the game starts. Phase 10's readers could supply it. It changes how paper fills price, so it is left for a decision.
+3. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
+
+Social posts are NFL only as well, and the owner set social aside on 2026-11-29. Soccer settled past regular time still waits for a person (phase 3), because the 90-minute score is not stored.
