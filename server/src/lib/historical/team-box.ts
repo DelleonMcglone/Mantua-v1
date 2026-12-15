@@ -24,7 +24,18 @@ export interface TeamBoxDataset {
   regularSeasonGamesPerTeam: number | null;
   /** Seasons whose regular season was cut short or changed. */
   irregularSeasons: readonly number[];
+  /** First season (ending year) whose in-season cup final is coded as a
+   *  regular-season game, giving its two finalists one game more. */
+  cupFinalFromSeason: number | null;
 }
+
+/**
+ * A team with fewer regular-season games than this in a file is not a
+ * league team: the NBA's All-Star teams are coded as regular season
+ * (team ids 1305xx in the 2025 file, read 2026-12-15), and college
+ * opponents outside Division I play one or two covered games.
+ */
+export const MIN_LEAGUE_TEAM_GAMES = 10;
 
 export const TEAM_BOX_DATASETS: Readonly<Record<"nba" | "ncaam", TeamBoxDataset>> = {
   nba: {
@@ -35,6 +46,9 @@ export const TEAM_BOX_DATASETS: Readonly<Record<"nba" | "ncaam", TeamBoxDataset>
     regularSeasonGamesPerTeam: 82,
     // 1999 and 2012 lockouts, 2020 and 2021 pandemic seasons.
     irregularSeasons: [1999, 2012, 2020, 2021],
+    // The NBA Cup (In-Season Tournament) final, first played December 2023:
+    // ESPN codes it as a regular-season game that standings do not count.
+    cupFinalFromSeason: 2024,
   },
   ncaam: {
     sourceId: "sdv-hoopr-mbb",
@@ -43,6 +57,7 @@ export const TEAM_BOX_DATASETS: Readonly<Record<"nba" | "ncaam", TeamBoxDataset>
     fileName: (s) => `team_box_${String(s)}.csv`,
     regularSeasonGamesPerTeam: null,
     irregularSeasons: [],
+    cupFinalFromSeason: null,
   },
 };
 
@@ -276,8 +291,11 @@ export interface Completeness {
   duplicateRows: number;
   rejectedRows: number;
   bySeasonType: Record<SeasonType, number>;
-  /** Regular-season games per team: fewest and most. */
+  /** Regular-season games per league team: fewest and most. */
   regularGamesPerTeam: { min: number; max: number; teams: number } | null;
+  /** Teams with fewer than MIN_LEAGUE_TEAM_GAMES regular-season games
+   *  (All-Star teams, opponents outside the league), left out above. */
+  exhibitionTeams: number;
   firstGame: string | null;
   lastGame: string | null;
   findings: string[];
@@ -349,7 +367,9 @@ export function checkCompleteness(
         regularByTeam.set(r.providerTeamId, (regularByTeam.get(r.providerTeamId) ?? 0) + 1);
     }
   }
-  const counts = [...regularByTeam.values()];
+  const allCounts = [...regularByTeam.values()];
+  const counts = allCounts.filter((c) => c >= MIN_LEAGUE_TEAM_GAMES);
+  const exhibitionTeams = allCounts.length - counts.length;
   const regularGamesPerTeam =
     counts.length > 0
       ? { min: Math.min(...counts), max: Math.max(...counts), teams: counts.length }
@@ -376,9 +396,16 @@ export function checkCompleteness(
     !ongoing &&
     !dataset.irregularSeasons.includes(season)
   ) {
-    if (regularGamesPerTeam.min !== want || regularGamesPerTeam.max !== want) {
+    // The cup final adds one game for exactly its two finalists.
+    const cup = dataset.cupFinalFromSeason !== null && season >= dataset.cupFinalFromSeason;
+    const over = counts.filter((c) => c > want).length;
+    const ok =
+      regularGamesPerTeam.min === want &&
+      (regularGamesPerTeam.max === want ||
+        (cup && regularGamesPerTeam.max === want + 1 && over === 2));
+    if (!ok) {
       findings.push(
-        `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}`,
+        `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}${cup ? " (83 for the two cup finalists)" : ""}`,
       );
     }
   }
@@ -392,6 +419,7 @@ export function checkCompleteness(
     rejectedRows,
     bySeasonType,
     regularGamesPerTeam,
+    exhibitionTeams,
     firstGame: first === null ? null : new Date(first).toISOString(),
     lastGame: last === null ? null : new Date(last).toISOString(),
     findings,

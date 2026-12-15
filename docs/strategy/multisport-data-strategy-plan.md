@@ -119,7 +119,22 @@ SportsDataverse (sportsdataverse.org), licensed under CC BY 4.0;
 originally from ESPN." Nothing is shown yet; display is not an approved
 use.
 
-### 3.3 Not done here, on purpose
+### 3.3 Checked on real data
+
+Dry run on the published NBA 2025 file (`team_box_2025.csv`, 2026-12-15):
+2,648 rows read, 2,648 valid, none rejected; 1,324 games, every one with two
+agreeing rows; complete. The first run found two things the check now
+knows about:
+
+- The NBA Cup final is coded as a regular-season game, so its two
+  finalists (Milwaukee and Oklahoma City in 2025) show 83. From season
+  2024 on, 83 is allowed for exactly two teams.
+- The All-Star tournament's four teams (ESPN ids 1305xx) are coded as
+  regular season. Teams with fewer than 10 regular-season games are left
+  out of the per-team count and reported as exhibition teams. Their rows
+  are stored as the source codes them, so research must drop them.
+
+### 3.4 Not done here, on purpose
 
 - No production run. Migration 0077 runs on merge; the backfill is a
   command for whoever runs it, with the database of their choice.

@@ -144,19 +144,69 @@ void test("completeness: a finished season of paired, agreeing games is complete
   assert.equal(c.status, "complete");
   assert.equal(c.games, 2);
   assert.equal(c.pairedGames, 2);
-  assert.deepEqual(c.regularGamesPerTeam, { min: 2, max: 2, teams: 2 });
+  assert.equal(c.regularGamesPerTeam, null);
+  assert.equal(c.exhibitionTeams, 2);
   assert.deepEqual(blockingFaults(c, p.rowsRead), []);
 });
 
-void test("completeness: NBA flags teams short of 82 regular-season games, but not in an irregular season", () => {
-  const csv = [HEADER, ...game("1", "10", "20", 100, 90)].join("\n");
-  const p = parseTeamBoxCsv(csv, 2025);
-  const c = checkCompleteness(p.rows, 0, TEAM_BOX_DATASETS.nba, 2025, LATER);
+/** A season of `n` games between two teams, ids starting at `from`. */
+function series(home: string, away: string, n: number, from: number, season = 2025): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < n; i += 1)
+    out.push(...game(String(from + i), home, away, 100, 90, { season }));
+  return out;
+}
+
+void test("completeness: NBA flags league teams short of 82 regular-season games, but not in an irregular season", () => {
+  const csv = [HEADER, ...series("10", "20", 12, 1)].join("\n");
+  const c = checkCompleteness(
+    parseTeamBoxCsv(csv, 2025).rows,
+    0,
+    TEAM_BOX_DATASETS.nba,
+    2025,
+    LATER,
+  );
   assert.equal(c.status, "incomplete");
   assert.match(c.findings.join(), /expected 82/);
-  const p2 = parseTeamBoxCsv(csv.replaceAll(",2025,", ",2020,"), 2020);
-  const c2 = checkCompleteness(p2.rows, 0, TEAM_BOX_DATASETS.nba, 2020, LATER);
+  const csv2 = [HEADER, ...series("10", "20", 12, 1, 2020)].join("\n");
+  const c2 = checkCompleteness(
+    parseTeamBoxCsv(csv2, 2020).rows,
+    0,
+    TEAM_BOX_DATASETS.nba,
+    2020,
+    LATER,
+  );
   assert.equal(c2.status, "complete");
+});
+
+void test("completeness: NBA allows the cup final's 83rd game for two teams and leaves All-Star teams out", () => {
+  const lines = (season: number) => [
+    ...series("10", "20", 82, 1, season),
+    ...series("30", "40", 82, 1000, season),
+    // Cup final between 10 and 30.
+    ...game("5000", "10", "30", 100, 95, { season }),
+    // All-Star tournament teams, coded as regular season.
+    ...game("6000", "130579", "130581", 40, 38, { season }),
+  ];
+  const c = checkCompleteness(
+    parseTeamBoxCsv([HEADER, ...lines(2025)].join("\n"), 2025).rows,
+    0,
+    TEAM_BOX_DATASETS.nba,
+    2025,
+    LATER,
+  );
+  assert.equal(c.status, "complete", c.findings.join());
+  assert.deepEqual(c.regularGamesPerTeam, { min: 82, max: 83, teams: 4 });
+  assert.equal(c.exhibitionTeams, 2);
+  // Before the cup existed, an 83rd game is a finding.
+  const c2 = checkCompleteness(
+    parseTeamBoxCsv([HEADER, ...lines(2023)].join("\n"), 2023).rows,
+    0,
+    TEAM_BOX_DATASETS.nba,
+    2023,
+    LATER,
+  );
+  assert.equal(c2.status, "incomplete");
 });
 
 void test("completeness: disagreeing rows, duplicates and one-sided NBA games are found", () => {
