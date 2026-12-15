@@ -1,8 +1,14 @@
+import { useEffect } from "react";
 import { Card } from "@/components/shell/Card.tsx";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { SOCCER_LEAGUES, SPORTS, getSport, type Sport } from "../sports.ts";
 import { liveWords } from "./league-info.ts";
-import { reasonWords, sidesInOrder, type FeaturedSide } from "./featured.ts";
+import {
+  reasonWords,
+  sidesInOrder,
+  type FeaturedMatchup as Featured,
+  type FeaturedSide,
+} from "./featured.ts";
 import { sportOfLeague } from "./today.ts";
 import { useFeatured } from "./use-featured.ts";
 
@@ -27,12 +33,23 @@ function Mark({ side }: { side: FeaturedSide }) {
  */
 export function FeaturedMatchup({
   onOpenGame,
+  onFeatured,
 }: {
+  /** Told which game is on the card (null when none), so the assistant
+   *  can offer it; and told null when the card leaves the page. */
+  onFeatured?: ((featured: Featured | null) => void) | undefined;
   /** Open the game: its market for a league with markets, otherwise its
    *  league's schedule with the game in view. */
   onOpenGame: (sport: Sport, eventId: string, scheduleLeague: string | null) => void;
 }) {
   const featured = useFeatured();
+  const shown = featured ?? null;
+  useEffect(() => {
+    onFeatured?.(shown);
+    return () => {
+      onFeatured?.(null);
+    };
+  }, [shown, onFeatured]);
   if (!featured) return null;
   const sportId = sportOfLeague(featured.league, CATALOG);
   if (!sportId) return null;

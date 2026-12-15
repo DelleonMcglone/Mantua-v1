@@ -16,6 +16,77 @@ test("a market page offers the game in view to the research analyst", () => {
   assert.equal(askContext({ routeKind: "home", game, authenticated: true }), null);
 });
 
+test("a league with no market offers its day's schedule, never an analysis", () => {
+  const offered = askContext({
+    routeKind: "market",
+    game: null,
+    league: { label: "NBA", tradable: false },
+    authenticated: false,
+  });
+  assert.deepEqual(offered, {
+    label: "NBA schedule",
+    cta: "What's on today?",
+    prompt: "What NBA games are on today?",
+    view: "analyze",
+  });
+  // A league with markets and no game in view offers nothing.
+  assert.equal(
+    askContext({
+      routeKind: "market",
+      game: null,
+      league: { label: "NFL", tradable: true },
+      authenticated: false,
+    }),
+    null,
+  );
+  // The game in view comes first on a league with markets.
+  assert.equal(
+    askContext({
+      routeKind: "market",
+      game,
+      league: { label: "NFL", tradable: true },
+      authenticated: false,
+    })?.cta,
+    "Analyze this game",
+  );
+});
+
+test("the home page offers the Featured Matchup: analysis only where there is a market", () => {
+  const facts = askContext({
+    routeKind: "home",
+    game: null,
+    featured: { matchup: "Miami Heat at Denver Nuggets", league: "NBA", tradable: false },
+    authenticated: false,
+  });
+  assert.deepEqual(facts, {
+    label: "Miami Heat at Denver Nuggets",
+    cta: "About this game",
+    prompt: "Tell me about today's NBA game, Miami Heat at Denver Nuggets",
+    view: "analyze",
+  });
+  const market = askContext({
+    routeKind: "home",
+    game: null,
+    featured: { matchup: "Kansas City Chiefs at Las Vegas Raiders", league: "NFL", tradable: true },
+    authenticated: false,
+  });
+  assert.equal(market?.prompt, "Analyze Kansas City Chiefs at Las Vegas Raiders");
+  // Not offered away from the home page, or with no game featured.
+  assert.equal(
+    askContext({
+      routeKind: "discover",
+      game: null,
+      featured: { matchup: "A at B", league: "NBA", tradable: false },
+      authenticated: false,
+    }),
+    null,
+  );
+  assert.equal(
+    askContext({ routeKind: "home", game: null, featured: null, authenticated: true }),
+    null,
+  );
+});
+
 test("the portfolio is offered to the agent only when signed in", () => {
   for (const routeKind of ["profile", "asset"]) {
     const offered = askContext({ routeKind, game: null, authenticated: true });

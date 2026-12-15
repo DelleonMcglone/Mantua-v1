@@ -2,14 +2,23 @@ import type { AskView } from "./ask-state.ts";
 
 /**
  * What the page behind the assistant offers it: the game in view on a
- * market page, or the signed-in user's portfolio on the profile. Pure.
+ * market page, a schedule-only league's day, the home page's Featured
+ * Matchup, or the signed-in user's portfolio on the profile. Pure.
  * The offer is one button in the panel; nothing is sent until it is pressed,
  * and portfolio context is never offered signed out.
+ *
+ * A league with no market is never offered as something to analyze or
+ * trade: its game or schedule is asked about as facts.
  */
 export interface AskContextInput {
   routeKind: string;
   /** The game selected on a league's market page, if any. */
   game: { away: string; home: string } | null;
+  /** The league a market route shows, and whether it has markets. */
+  league?: { label: string; tradable: boolean } | null;
+  /** The home page's Featured Matchup, its two sides already in the card's
+   *  order and joined the card's way ("A at B", or "A vs B" in soccer). */
+  featured?: { matchup: string; league: string; tradable: boolean } | null;
   authenticated: boolean;
 }
 
@@ -33,6 +42,25 @@ export function askContext(input: AskContextInput): AskContext | null {
       prompt: `Analyze ${matchup}`,
       view: "analyze",
     };
+  }
+  if (input.routeKind === "market" && input.league && !input.league.tradable) {
+    return {
+      label: `${input.league.label} schedule`,
+      cta: "What's on today?",
+      prompt: `What ${input.league.label} games are on today?`,
+      view: "analyze",
+    };
+  }
+  if (input.routeKind === "home" && input.featured) {
+    const { matchup, league, tradable } = input.featured;
+    return tradable
+      ? { label: matchup, cta: "Analyze this game", prompt: `Analyze ${matchup}`, view: "analyze" }
+      : {
+          label: matchup,
+          cta: "About this game",
+          prompt: `Tell me about today's ${league} game, ${matchup}`,
+          view: "analyze",
+        };
   }
   if ((input.routeKind === "profile" || input.routeKind === "asset") && input.authenticated) {
     return {
