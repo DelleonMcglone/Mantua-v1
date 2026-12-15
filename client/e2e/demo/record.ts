@@ -85,11 +85,13 @@ async function record(name: string, turn: { prompt: string; frames: Frame[] }) {
   await page.goto("http://localhost:5173/");
   await signIn(page);
   await page.addStyleTag({ content: `* { caret-color: transparent !important; } ${ZOOM}` });
-  await page.getByText("Create / Manage Sports Agent").first().click();
+  // The agent conversation opens inside the floating Ask Mantua panel.
+  await page.getByTestId("ask-mantua-launcher").click();
+  await page.getByTestId("ask-view-agent").click();
   await page.getByText("Create / Manage Agent").first().waitFor();
   await sleep(1200);
 
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = page.getByTestId("ask-mantua-panel").getByRole("textbox", { name: /ask mantua/i });
   await dock.click();
   // Where the typing starts, relative to the recording: the cut-in point.
   const typingAtMs = Date.now() - t0;

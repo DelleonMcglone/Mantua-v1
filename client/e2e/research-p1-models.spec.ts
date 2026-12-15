@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 import { CALIBRATION_FRAMES } from "./fixtures-calibration.ts";
 import { sseBody } from "./fixtures-visualizations.ts";
 
@@ -18,7 +18,7 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("how accurate is Mantua?");
   await dock.press("Enter");
   await expect(page.getByText("still too small to compare")).toBeVisible();

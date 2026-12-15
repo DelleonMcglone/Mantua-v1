@@ -1,0 +1,240 @@
+import { expect, test, type Page } from "@playwright/test";
+import { launchApp, mockApi, minimizeAsk, openAsk, signIn } from "./harness.ts";
+
+/**
+ * Owner, 2026-12-14 (homepage and agent UX): testers missed the input bar
+ * at the bottom of the page. Chat now opens from a labeled floating Ask
+ * Mantua button; the home page's two tall cards are a compact Mantua
+ * Intelligence section; and the Sports Agent card says what the account's
+ * own data says. The analyst stream is scripted.
+ */
+const sse = (text: string) =>
+  `data: ${JSON.stringify({ type: "text", delta: text })}\n\ndata: ${JSON.stringify({ type: "done" })}\n\n`;
+
+async function scriptAnalyst(page: Page): Promise<{ asked: string[] }> {
+  const seen = { asked: [] as string[] };
+  await page.route("**/api/analyze/chat", (route) => {
+    const body = route.request().postDataJSON() as { message: string };
+    seen.asked.push(body.message);
+    return route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: sse("Three games stand out today."),
+    });
+  });
+  return seen;
+}
+
+const agentWallet = (page: Page, status: number, body: unknown) =>
+  page.route("**/api/agent/portfolio**", (route) =>
+    route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }),
+  );
+
+test("no input bar sits at the bottom of the page; a labeled button opens the assistant", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await launchApp(page);
+  await expect(page.getByTestId("command-input")).toHaveCount(0);
+  const launcher = page.getByTestId("ask-mantua-launcher");
+  await expect(launcher).toBeVisible();
+  await expect(launcher).toHaveText("Ask Mantua");
+  // Not opened on its own.
+  await expect(page.getByTestId("ask-mantua-panel")).toHaveCount(0);
+
+  // Keyboard: Enter on the button opens the panel with the cursor in the
+  // input; Escape minimizes it and hands focus back.
+  await launcher.focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Ask Mantua" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByTestId("command-input")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(launcher).toBeFocused();
+});
+
+test("minimizing and moving between pages keeps the conversation and the draft", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const analyst = await scriptAnalyst(page);
+  await launchApp(page);
+  const input = await openAsk(page);
+  await input.fill("what should I watch today");
+  await input.press("Enter");
+  const panel = page.getByTestId("ask-mantua-panel");
+  await expect(panel.getByText("Three games stand out today.")).toBeVisible();
+  await input.fill("half a thought");
+
+  await minimizeAsk(page);
+  await expect(panel).toBeHidden();
+  // Another page: the header's league bar.
+  await page.getByRole("button", { name: "NFL", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "NFL" })).toBeVisible();
+
+  await page.getByTestId("ask-mantua-launcher").click();
+  await expect(panel.getByText("Three games stand out today.")).toBeVisible();
+  await expect(input).toHaveValue("half a thought");
+  expect(analyst.asked).toEqual(["what should I watch today"]);
+
+  // A reload restores the open panel and the thread.
+  await page.reload();
+  await expect(panel.getByText("Three games stand out today.")).toBeVisible();
+});
+
+test("Start Research opens the same assistant and asks the day's prompt once", async ({ page }) => {
+  await mockApi(page);
+  const analyst = await scriptAnalyst(page);
+  await launchApp(page);
+  const section = page.getByTestId("mantua-intelligence");
+  await expect(section.getByRole("heading", { name: "Mantua Intelligence" })).toBeVisible();
+  // Schedule-only leagues are not offered as markets.
+  await expect(page.getByTestId("research-coverage")).toHaveText(
+    "Markets you can trade: NFL. Other leagues are schedules and facts only.",
+  );
+  await section.getByRole("button", { name: "Start Research" }).click();
+  const panel = page.getByTestId("ask-mantua-panel");
+  await expect(panel.getByText("Three games stand out today.")).toBeVisible();
+  await expect(panel.getByText("Analyze today's games, matchups and markets")).toHaveCount(1);
+  expect(analyst.asked).toEqual(["Analyze today's games, matchups and markets"]);
+  // No second chat surface: the page behind is still the home page.
+  await expect(page.getByTestId("panel-page")).toHaveCount(0);
+  await expect(section).toBeVisible();
+});
+
+test("signed out, the agent card offers Create Agent and asks for login", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  const card = page.getByTestId("agent-card");
+  await expect(card).toContainText("Create Your Sports Agent");
+  await card.getByRole("button", { name: "Create Agent" }).click();
+  await expect(page.getByText("Log in or sign up")).toBeVisible();
+  // Signed out there is no Sports Agent conversation to switch to.
+  await page.keyboard.press("Escape");
+  await openAsk(page);
+  await expect(page.getByTestId("ask-view-agent")).toHaveCount(0);
+});
+
+test("signed in with no agent, Create Agent opens the agent's own conversation", async ({
+  page,
+}) => {
+  await mockApi(page, { termsAccepted: true });
+  await agentWallet(page, 404, { error: "No agent wallet", code: "AGENT_WALLET_NOT_FOUND" });
+  await launchApp(page);
+  await signIn(page);
+  const card = page.getByTestId("agent-card");
+  await expect(card).toHaveAttribute("data-state", "create");
+  await expect(card.getByTestId("agent-card-facts")).toHaveCount(0);
+  await card.getByRole("button", { name: "Create Agent" }).click();
+  const panel = page.getByTestId("ask-mantua-panel");
+  await expect(panel.getByText("Your Sports Agent")).toBeVisible();
+  await expect(page.getByTestId("ask-view-agent")).toHaveAttribute("aria-selected", "true");
+  await expect(panel.getByTestId("agent-starter-prompt")).toHaveCount(6);
+
+  // Signing out drops the account's conversation.
+  await page.evaluate(() => {
+    window.__mantuaE2E?.logout();
+  });
+  await expect(page.getByTestId("ask-view-agent")).toHaveCount(0);
+  await expect(panel.getByTestId("agent-starter-prompt")).toHaveCount(0);
+});
+
+test("with an agent, the card shows its real status and balance and Manage Agent opens the Agent tab", async ({
+  page,
+}) => {
+  await mockApi(page, { termsAccepted: true });
+  await agentWallet(page, 200, {
+    address: "0x0eea000000000000000000000000000000009c03",
+    balances: [
+      {
+        symbol: "USDC",
+        address: "0x3600000000000000000000000000000000000000",
+        decimals: 6,
+        balanceRaw: "42500000",
+        usdValue: 42.5,
+      },
+    ],
+    positions: [],
+    transactions: [],
+  });
+  await page.route("**/api/agent/policy", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "paused",
+        autoTradeEnabled: false,
+        maxStakePerTradeUsd: 25,
+        riskLevel: "conservative",
+        allowedLeagues: [],
+        hedge: {
+          maxSizeUsd: 10,
+          maxExposureUsd: 50,
+          minConfidenceBps: 6000,
+          cooldownMinutes: 0,
+          dailyBudgetUsd: 25,
+          allowedMarketTypes: ["moneyline"],
+        },
+        persisted: true,
+      }),
+    }),
+  );
+  await launchApp(page);
+  await signIn(page);
+  const card = page.getByTestId("agent-card");
+  await expect(card).toContainText("Your Sports Agent");
+  await expect(card.getByTestId("agent-card-facts")).toContainText("Paused");
+  await expect(card.getByTestId("agent-card-facts")).toContainText("$42.50");
+  await card.getByRole("button", { name: "Manage Agent" }).click();
+  await expect(page.getByTestId("portfolio-tab-agent")).toHaveAttribute("data-state", "active");
+  // The existing page, not a new one, and no panel was opened for it.
+  await expect(page.getByTestId("ask-mantua-panel")).toHaveCount(0);
+});
+
+test("when the agent read fails the card offers a retry, never 'Create Agent'", async ({
+  page,
+}) => {
+  await mockApi(page, { termsAccepted: true });
+  let fail = true;
+  await page.route("**/api/agent/portfolio**", (route) =>
+    fail
+      ? route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Upstream unavailable" }),
+        })
+      : route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            address: "0x0eea000000000000000000000000000000009c03",
+            balances: [],
+            positions: [],
+            transactions: [],
+          }),
+        }),
+  );
+  await launchApp(page);
+  await signIn(page);
+  const card = page.getByTestId("agent-card");
+  await expect(card).toHaveAttribute("data-state", "retry");
+  await expect(card).toContainText("Your Sports Agent");
+  await expect(card.getByRole("button", { name: "Create Agent" })).toHaveCount(0);
+  fail = false;
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect(card).toHaveAttribute("data-state", "manage");
+});
+
+test("a command that names a page goes there and gets the panel out of the way", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await launchApp(page);
+  const input = await openAsk(page);
+  await input.fill("What can I trade this week?");
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();
+  await expect(page.getByTestId("ask-mantua-panel")).toBeHidden();
+  await expect(page.getByTestId("ask-mantua-launcher")).toBeVisible();
+});

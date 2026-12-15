@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, openAgentChat, signIn } from "./harness.ts";
 import { read, sseBody, type Frame } from "./fixtures-visualizations.ts";
 
 /**
@@ -157,7 +157,7 @@ async function play(page: import("@playwright/test").Page, frames: Frame[]): Pro
   );
   await launchApp(page);
   await signIn(page);
-  await page.getByText("Create / Manage Sports Agent").first().click();
+  await openAgentChat(page);
   // Any complete prompt sends; the scripted stream plays the paper trade.
   await page.getByTestId("agent-starter-prompt").first().click();
 }

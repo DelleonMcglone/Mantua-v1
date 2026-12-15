@@ -29,12 +29,11 @@ interface AppShellProps {
   /** When set, replaces the two-column grid with a full-width page
    *  (league pages, trading, agent — the Polymarket-style surfaces). */
   full?: ReactNode | undefined;
-  /** Persistent chat dock, rendered at the bottom of every page. */
-  dock?: ReactNode | undefined;
-  /** Page footer (the home page only). Rendered BELOW the dock: the page
-   *  scrolls as a whole, the dock sticks to the bottom of the viewport
-   *  while the content is in view, and the footer follows once the user
-   *  scrolls past the end of the page. */
+  /** A one-line offer shown under the header (the phone install banner). */
+  banner?: ReactNode | undefined;
+  /** Page footer (the home page only): the page scrolls as a whole and the
+   *  footer follows its content. Chat is the floating Ask Mantua button,
+   *  which `App` renders beside this shell. */
   footer?: ReactNode | undefined;
 }
 
@@ -59,7 +58,7 @@ export function AppShell({
   left,
   right,
   full,
-  dock,
+  banner,
   footer,
 }: AppShellProps) {
   return (
@@ -80,10 +79,12 @@ export function AppShell({
       {/* Phase 7 / R-005 — the platform status banner: rendered only while
           degraded, paused, unreachable or offline. */}
       <StatusBanner className="px-4 pt-3 md:px-8" />
+      {banner && <div className="shrink-0 pt-2 empty:hidden">{banner}</div>}
       {full ? (
-        // With a footer the document scrolls (so the footer can sit under
-        // the sticky dock); otherwise the page owns its scroll region.
-        <main className={footer ? "flex-1" : "flex-1 min-h-0 overflow-auto"}>
+        // With a footer the document scrolls; otherwise the page owns its
+        // scroll region. The bottom padding keeps the last row clear of the
+        // floating Ask Mantua button; with a footer that space goes under it.
+        <main className={footer ? "flex-1" : "flex-1 min-h-0 overflow-auto pb-20"}>
           <Suspense fallback={<PanelLoading />}>{full}</Suspense>
         </main>
       ) : (
@@ -91,7 +92,7 @@ export function AppShell({
           className="grid flex-1 min-h-0 items-stretch"
           style={{
             gridTemplateColumns: "1fr",
-            padding: "calc(20px * var(--density)) calc(32px * var(--density))",
+            padding: "calc(20px * var(--density)) calc(32px * var(--density)) 80px",
             gap: "calc(20px * var(--density))",
           }}
         >
@@ -121,12 +122,8 @@ export function AppShell({
           </div>
         </main>
       )}
-      {dock && (
-        <div className={footer ? "sticky bottom-0 z-20 shrink-0 bg-bg" : "shrink-0 bg-bg"}>
-          {dock}
-        </div>
-      )}
-      {footer}
+      {/* On a phone the footer's legal links end above the Ask Mantua button. */}
+      {footer && <div className="pb-20 md:pb-0">{footer}</div>}
     </div>
   );
 }

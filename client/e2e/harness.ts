@@ -1,4 +1,4 @@
-import type { Page, Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import {
   scheduleGameFacts,
   scheduleGameFactsWithRecord,
@@ -184,6 +184,29 @@ export async function launchApp(page: Page): Promise<void> {
     });
   }
   await page.goto("/");
+}
+
+/**
+ * Chat starts from the floating Ask Mantua button: open the panel and
+ * return its one input. A panel a reload restored open is left as it is.
+ */
+export async function openAsk(page: Page): Promise<Locator> {
+  const panel = page.getByTestId("ask-mantua-panel");
+  const launcher = page.getByTestId("ask-mantua-launcher");
+  await expect(panel.or(launcher).first()).toBeVisible();
+  if (!(await panel.isVisible())) await launcher.click();
+  return panel.getByRole("textbox", { name: /ask mantua/i });
+}
+
+/** Minimize Ask Mantua to its button (each conversation has the control). */
+export async function minimizeAsk(page: Page): Promise<void> {
+  await page.getByTestId("ask-minimize").filter({ visible: true }).click();
+}
+
+/** The signed-in Sports Agent conversation, inside Ask Mantua. */
+export async function openAgentChat(page: Page): Promise<void> {
+  await openAsk(page);
+  await page.getByTestId("ask-view-agent").click();
 }
 
 declare global {

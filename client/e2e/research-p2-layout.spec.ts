@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 import { ANALYSIS, inReadingOrder, read, sseBody } from "./fixtures-visualizations.ts";
 
 /**
@@ -7,7 +7,7 @@ import { ANALYSIS, inReadingOrder, read, sseBody } from "./fixtures-visualizatio
  * a row when the chat is wide enough, wide charts keep the full width,
  * and the reading order never changes. The analyst stream is scripted.
  */
-async function analysis(page: Page, width: number) {
+async function analysis(page: Page, width: number, maximized = false) {
   await page.setViewportSize({ width, height: 900 });
   await mockApi(page);
   await page.route("**/api/analyze/chat", (route) =>
@@ -22,7 +22,9 @@ async function analysis(page: Page, width: number) {
     }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
+  // The panel is 440 px wide until it is maximized.
+  if (maximized) await page.getByTestId("ask-maximize").click();
   await dock.fill("analyze the Eagles and Cowboys");
   await dock.press("Enter");
   await expect(page.getByText("The Eagles are the favourite.")).toBeVisible();
@@ -43,10 +45,10 @@ async function analysis(page: Page, width: number) {
   return boxes;
 }
 
-test("on a wide panel the probability bars and the team comparison share a row", async ({
+test("on a maximized panel the probability bars and the team comparison share a row", async ({
   page,
 }) => {
-  const { probability, teams, history, step } = await analysis(page, 1440);
+  const { probability, teams, history, step } = await analysis(page, 1440, true);
   // Side by side: same top, same height, the comparison to the right.
   expect(Math.abs(probability.y - teams.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(probability.height - teams.height)).toBeLessThanOrEqual(1);
@@ -68,8 +70,10 @@ test("on a wide panel the probability bars and the team comparison share a row",
   await expect(page.locator("[data-viz-id]")).toHaveCount(4);
 });
 
-test("on a narrow panel the same charts stack, each at full width", async ({ page }) => {
-  const { probability, teams, step } = await analysis(page, 640);
+test("on the panel at its usual width the same charts stack, each at full width", async ({
+  page,
+}) => {
+  const { probability, teams, step } = await analysis(page, 1440);
   expect(teams.y).toBeGreaterThanOrEqual(probability.y + probability.height);
   expect(Math.abs(probability.width - step.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(teams.width - step.width)).toBeLessThanOrEqual(1);

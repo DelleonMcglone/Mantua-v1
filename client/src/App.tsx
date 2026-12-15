@@ -8,8 +8,6 @@ import {
 } from "./lib/launch-route.ts";
 import { InstallBanner } from "./features/pwa/InstallBanner.tsx";
 import {
-  AgentPanel,
-  AnalyzePanel,
   AssetDetailPanel,
   AssetsCard,
   CalibrationPage,
@@ -28,13 +26,11 @@ import {
   LandingPage,
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
-import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
 import { detectIntent as detectIntentImpl, type Intent } from "./lib/chat-intent.ts";
-import { agentInputEvent } from "./features/voice/spoken-command.ts";
 import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
@@ -49,7 +45,23 @@ import { isSportId, type SportId } from "./features/markets/sports.ts";
 import { rawToHuman6 } from "./features/markets/market-trade-core.ts";
 import { AppShell } from "./components/shell/AppShell.tsx";
 import { Card } from "./components/shell/Card.tsx";
-import { HomePromptRow, type HomePromptId } from "./components/shell/HomeMenu.tsx";
+import { type HomePromptId } from "./components/shell/HomeMenu.tsx";
+import { AskMantua } from "./features/ask/AskMantua.tsx";
+import { MantuaIntelligence } from "./features/ask/MantuaIntelligence.tsx";
+import { dropWaiting, sendToAsk } from "./features/ask/ask-bus.ts";
+import {
+  ASK_STORAGE_KEY,
+  START_RESEARCH_PROMPT,
+  closeAsk,
+  openAsk,
+  parseAsk,
+  serializeAsk,
+  toggleMaximized,
+  withoutAgent,
+  type AskState,
+  type AskView,
+} from "./features/ask/ask-state.ts";
+import { requestPortfolioTab } from "./features/portfolio/portfolio-tab-request.ts";
 import { InputBar } from "./components/shell/InputBar.tsx";
 // Task 070 (Phase 13) — the public performance page, the agent's voice, support.
 import { PublicAgentPage } from "./features/reputation/PublicAgentPage.tsx";
@@ -202,18 +214,45 @@ export default function App() {
   // shortcut names its surface in the query.
   // Task 075 (Phase 19) — `/` is the one front door: no landing page, no
   // stored/launch route falls back to anything but `home`.
-  const [route, setRoute] = useState<Route>(() => {
-    const handle = agentHandleFromPath(window.location.pathname);
-    if (handle) return { kind: "agent-public", handle };
-    // The old landing URL opens home (behind the private-beta gate).
-    if (isWaitlistPath(window.location.pathname)) return { kind: "home" };
-    if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
-    if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
-    if (isEventsPath(window.location.pathname)) return { kind: "events" };
-    if (isAssistantPath(window.location.pathname)) return { kind: "assistant" };
-    if (isFlowPath(window.location.pathname)) return { kind: "flow" };
-    return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
+  const [boot] = useState(() => {
+    const first = ((): Route => {
+      const handle = agentHandleFromPath(window.location.pathname);
+      if (handle) return { kind: "agent-public", handle };
+      // The old landing URL opens home (behind the private-beta gate).
+      if (isWaitlistPath(window.location.pathname)) return { kind: "home" };
+      if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
+      if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
+      if (isEventsPath(window.location.pathname)) return { kind: "events" };
+      if (isAssistantPath(window.location.pathname)) return { kind: "assistant" };
+      if (isFlowPath(window.location.pathname)) return { kind: "flow" };
+      return launchRoute(window.location.search) ?? loadStoredRoute() ?? { kind: "home" };
+    })();
+    // The two conversations are no longer pages: a link or a stored route
+    // that names one opens the home page with the assistant on it.
+    const view: AskView | null =
+      first.kind === "analyze" || first.kind === "agent" ? first.kind : null;
+    const route: Route = view ? { kind: "home" } : first;
+    return { route, view };
   });
+  const [route, setRoute] = useState<Route>(boot.route);
+  // The floating Ask Mantua assistant: open or not, and which conversation.
+  const [askStored, setAsk] = useState<AskState>(() => {
+    let stored: string | null = null;
+    try {
+      stored = sessionStorage.getItem(ASK_STORAGE_KEY);
+    } catch {
+      // No storage: the assistant simply starts closed.
+    }
+    const state = parseAsk(stored);
+    return boot.view ? openAsk(state, boot.view) : state;
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(ASK_STORAGE_KEY, serializeAsk(askStored));
+    } catch {
+      // Storage unavailable: a reload starts with the assistant closed.
+    }
+  }, [askStored]);
   const isMobile = useIsMobile();
   useEffect(() => {
     const clean = stripLaunchParams(window.location.href);
@@ -350,7 +389,11 @@ export default function App() {
       const url = (e as CustomEvent<string>).detail;
       const query = typeof url === "string" && url.includes("?") ? url.slice(url.indexOf("?")) : "";
       const target = launchRoute(query);
-      if (target) setRoute(target);
+      if (!target) return;
+      if (target.kind === "agent" || target.kind === "analyze") {
+        const view = target.kind;
+        setAsk((s) => openAsk(s, view));
+      } else setRoute(target);
     };
     window.addEventListener("mantua:open-launch-url", handler);
     return () => {
@@ -550,57 +593,95 @@ export default function App() {
   const handleConnect = () => {
     setShowLogin(true);
   };
+  // Signed out there is no Sports Agent conversation: it belongs to an
+  // account, so it is neither shown nor kept for the next one.
+  const ask = authenticated ? askStored : withoutAgent(askStored);
+
   const handleDisconnect = () => {
     // Signing out keeps the user on the home page, not the landing page.
     markBeenIn();
+    dropWaiting("agent");
+    setAsk(withoutAgent);
     void logout();
   };
 
-  // The universal command router — the dock at the bottom of every page
-  // feeds this. A command only starts a mode, it never locks it: every
-  // submission re-detects intent and routes to the right surface.
-  const handleCommand = (text: string, spoken = false) => {
-    // There is one chatbot: while the support panel is open, the dock is
-    // its input (signed in or not — support answers everyone).
-    if (route.kind === "support") {
-      window.dispatchEvent(new CustomEvent("mantua:support-input", { detail: text }));
-      return;
-    }
-    // Freemium chat (owner decision 2026-08-18): logged-out users may ask
-    // the ANALYST — three free questions, enforced server-side — but any
-    // actionable command (trade, agent, portfolio…) demands login here.
-    const intent = detectIntent(text);
-    // One continuous thread, signed in or not: a question asked while the
-    // analyst is open is appended to it, never routed anew.
-    if (continuesAnalystThread(route.kind, intent)) {
-      window.dispatchEvent(new CustomEvent("mantua:analyze-input", { detail: text }));
-      return;
-    }
-    if (!authenticated) {
-      const guest = intent;
-      // Browsing is free (B5-007): research, discovery, and league pages
-      // open logged-out; anything that moves money asks for login.
-      const browsing = new Set<Intent["kind"]>(["analyze", "discover", "market", "home"]);
-      if (!guest || browsing.has(guest.kind)) {
-        setRoute(guest ? intentToRoute(guest) : { kind: "analyze", question: text });
-        return;
-      }
+  /** Open Ask Mantua on a conversation, optionally sending it a message. */
+  const openAssistant = (view: AskView, message?: string, spoken = false) => {
+    if (view === "agent" && !authenticated) {
       setShowLogin(true);
       return;
     }
-    if (route.kind === "agent") {
-      window.dispatchEvent(agentInputEvent({ text, spoken }));
+    setAsk((s) => openAsk(s, view));
+    if (message) sendToAsk(view, message, spoken);
+  };
+
+  /** Every navigation goes through here: the two conversations open the
+   *  assistant over the current page instead of replacing it. */
+  const go = (next: Route) => {
+    if (next.kind === "analyze") openAssistant("analyze", next.question);
+    else if (next.kind === "agent") openAssistant("agent", next.message, next.spoken === true);
+    else setRoute(next);
+  };
+
+  /** A command that names a page: go there and get the panel out of the way. */
+  const leaveChatFor = (next: Route) => {
+    go(next);
+    if (next.kind !== "analyze" && next.kind !== "agent") setAsk(closeAsk);
+  };
+
+  // The universal command router, fed by the assistant's one input. A
+  // command only starts a mode, it never locks it: every submission
+  // re-detects intent and reaches the right conversation or page.
+  const handleCommand = (text: string, spoken = false) => {
+    // Freemium chat (owner decision 2026-08-18): logged-out users may ask
+    // the ANALYST, three free questions enforced server-side, but any
+    // actionable command (trade, agent, portfolio…) demands login here.
+    const intent = detectIntent(text);
+    // One continuous thread, signed in or not: a question asked while the
+    // analyst is in front is appended to it, never routed anew.
+    if (continuesAnalystThread(ask.view, intent)) {
+      sendToAsk("analyze", text);
+      return;
+    }
+    if (!authenticated) {
+      // Browsing is free (B5-007): research, discovery, and league pages
+      // open logged-out; anything that moves money asks for login.
+      const browsing = new Set<Intent["kind"]>(["analyze", "discover", "market", "home"]);
+      if (!intent) openAssistant("analyze", text);
+      else if (browsing.has(intent.kind)) leaveChatFor(intentToRoute(intent));
+      else setShowLogin(true);
+      return;
+    }
+    if (ask.view === "agent") {
+      sendToAsk("agent", text, spoken);
       return;
     }
     if (intent?.kind === "agent") {
-      setRoute({ kind: "agent", message: text, spoken });
+      openAssistant("agent", text, spoken);
       return;
     }
     if (intent) {
-      setRoute(intentToRoute(intent));
+      leaveChatFor(intentToRoute(intent));
       return;
     }
-    setRoute({ kind: "analyze", question: text });
+    openAssistant("analyze", text);
+  };
+
+  const startResearch = () => {
+    openAssistant("analyze", START_RESEARCH_PROMPT);
+  };
+  /** Agent management lives in the portfolio: open its Agent tab. */
+  const manageAgent = () => {
+    requestPortfolioTab("agent");
+    setRoute({ kind: "profile" });
+  };
+  const homeActions: HomeActions = {
+    onStartResearch: startResearch,
+    onLogin: handleConnect,
+    onCreateAgent: () => {
+      openAssistant("agent");
+    },
+    onManageAgent: manageAgent,
   };
 
   return (
@@ -624,37 +705,23 @@ export default function App() {
         onOpenProfile={() => {
           setRoute({ kind: "profile" });
         }}
-        onOpenAgent={() => {
-          setRoute({ kind: "agent" });
-        }}
+        // The wallet menu's "Agent & spending cap": management, in the portfolio.
+        onOpenAgent={manageAgent}
         onLogoClick={() => {
           setRoute({ kind: "home" });
         }}
         onNavigate={(destination) => {
-          setRoute(navDestinationToRoute(destination));
+          go(navDestinationToRoute(destination));
         }}
         onQuickAction={(id) => {
-          setRoute(promptToRoute(id));
+          if (id === "analyze") startResearch();
+          else if (id === "agent" && authenticated) manageAgent();
+          else go(promptToRoute(id));
         }}
         activeSport={route.kind === "market" ? route.sport : null}
-        full={fullPage(route, setRoute, isMobile)}
-        dock={
-          <>
-            <InstallBanner />
-            <InputBar
-              onSubmit={handleCommand}
-              placeholder={
-                route.kind === "support"
-                  ? "Ask support a question or describe the problem"
-                  : authenticated
-                    ? undefined
-                    : "Ask the analyst — 3 free questions. Log in to trade and do more"
-              }
-            />
-          </>
-        }
-        // Task 075 — the home page's footer sits under the dock, at the very
-        // bottom of the page, so it never separates the board from the chat.
+        full={fullPage(route, go, isMobile, homeActions)}
+        banner={<InstallBanner />}
+        // Task 075 — the home page's footer sits at the very bottom of the page.
         footer={
           route.kind === "home" ? (
             <Footer
@@ -667,8 +734,31 @@ export default function App() {
             />
           ) : undefined
         }
-        left={<LeftColumn route={route} setRoute={setRoute} />}
-        right={<RightColumn route={route} setRoute={setRoute} />}
+        left={<LeftColumn route={route} setRoute={go} />}
+        right={<RightColumn route={route} setRoute={go} />}
+      />
+      <AskMantua
+        state={ask}
+        onOpen={() => {
+          setAsk((s) => openAsk(s));
+        }}
+        onClose={() => {
+          setAsk(closeAsk);
+        }}
+        onToggleMaximized={() => {
+          setAsk(toggleMaximized);
+        }}
+        onView={(view) => {
+          setAsk((s) => openAsk(s, view));
+        }}
+        showAgent={authenticated}
+        accountKey={user?.id ?? "signed-out"}
+        onSubmit={handleCommand}
+        placeholder={
+          authenticated
+            ? undefined
+            : "Ask the analyst — 3 free questions. Log in to trade and do more"
+        }
       />
     </>
   );
@@ -766,13 +856,14 @@ function fullPage(
   route: Route,
   setRoute: (r: Route) => void,
   mobile: boolean,
+  homeActions: HomeActions,
 ): React.ReactNode | undefined {
   const home = () => {
     setRoute({ kind: "home" });
   };
   switch (route.kind) {
     case "home":
-      return <HomeFullPage setRoute={setRoute} />;
+      return <HomeFullPage setRoute={setRoute} actions={homeActions} />;
     case "profile":
       // Task 071 (MX-008) — on phones the profile is one tabbed page rather
       // than a stacked portfolio column above the account panel.
@@ -853,18 +944,6 @@ function fullPage(
           }}
         />
       );
-    case "agent":
-      return (
-        <PanelPage>
-          <ErrorBoundary onClose={home} label="Your agent">
-            <AgentPanel
-              {...(route.message ? { initialMessage: route.message } : {})}
-              {...(route.spoken ? { initialSpoken: true } : {})}
-              onClose={home}
-            />
-          </ErrorBoundary>
-        </PanelPage>
-      );
     case "public-page":
       return (
         <PanelPage>
@@ -878,8 +957,16 @@ function fullPage(
       );
     case "support":
       return (
+        // Support keeps its own input on its page: its conversation is not
+        // one of the assistant's two.
         <PanelPage>
           <SupportPanel onClose={home} />
+          <InputBar
+            onSubmit={(text) => {
+              window.dispatchEvent(new CustomEvent("mantua:support-input", { detail: text }));
+            }}
+            placeholder="Ask support a question or describe the problem"
+          />
         </PanelPage>
       );
     case "combos":
@@ -893,19 +980,6 @@ function fullPage(
               }}
             />
           </Suspense>
-        </PanelPage>
-      );
-    case "analyze":
-      // No remount key: the panel is a persistent conversation thread. The
-      // first query seeds turn 1 from these props; later input arrives via
-      // the `mantua:analyze-input` event (see InputBar above) and appends.
-      return (
-        <PanelPage>
-          <AnalyzePanel
-            {...(route.question ? { initialQuestion: route.question } : {})}
-            onBack={home}
-            onClose={home}
-          />
         </PanelPage>
       );
     default:
@@ -930,21 +1004,30 @@ function PanelPage({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Home page — the prompt cards across the top, then Today's League
+/** What the home page's two intelligence cards do. */
+interface HomeActions {
+  onStartResearch: () => void;
+  onLogin: () => void;
+  onCreateAgent: () => void;
+  onManageAgent: () => void;
+}
+
+/** Home page — the Mantua Intelligence cards across the top, then Today's League
  *  Matches (every league playing today, the NFL included) and the day's
  *  Featured Matchup, one game from any league. The footer (task 075 — the one front
  *  door: docs, social and the legal links the Terms gate depends on, none
- *  of it behind login) renders under the dock via `AppShell`'s `footer`
- *  slot, at the very bottom of the page. Chat starts from the dock. */
-function HomeFullPage({ setRoute }: { setRoute: (r: Route) => void }) {
+ *  of it behind login) renders via `AppShell`'s `footer` slot, at the very
+ *  bottom of the page. Chat starts from the floating Ask Mantua button. */
+function HomeFullPage({
+  setRoute,
+  actions,
+}: {
+  setRoute: (r: Route) => void;
+  actions: HomeActions;
+}) {
   return (
     <div className="mx-auto w-full max-w-6xl px-3 py-4 md:px-6 md:py-6">
-      <HomePromptRow
-        omit={["combos"]}
-        onPromptSelect={(id) => {
-          setRoute(promptToRoute(id));
-        }}
-      />
+      <MantuaIntelligence {...actions} />
       <div className="mt-5 grid items-start gap-5">
         <TodayOtherLeagues
           onOpenLeague={(sport) => {

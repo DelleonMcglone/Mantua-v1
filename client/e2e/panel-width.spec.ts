@@ -1,44 +1,26 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 
 /**
- * Owner, 2026-12-10: every panel (analysis, agent, combo builder,
- * support, public page) must be as wide as the home page's row of cards,
- * not a slimmer column. Since 2026-12-14 the row is the agent and analyze
- * cards (Combos moved to the market page). The stream is scripted.
+ * Owner, 2026-12-10: every full-page panel (combo builder, support, public
+ * page) is as wide as the home page's row of cards, not a slimmer column.
+ * The row is now the two Mantua Intelligence cards. The two conversations
+ * are no longer pages: they open in the floating Ask Mantua panel, which
+ * has its own width and can be maximized.
  */
-const CARDS = {
-  agent: "Create / Manage Sports Agent",
-  analyze: "Analyze today's games, matchups and markets",
-} as const;
-
-for (const opened of ["analyze", "agent", "combos", "support"] as const) {
+for (const opened of ["combos", "support"] as const) {
   test(`the ${opened} panel is as wide as the home page's card row`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockApi(page);
-    await page.route("**/api/analyze/chat", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/event-stream",
-        body: `data: ${JSON.stringify({ type: "text", delta: "Here is the slate." })}\n\ndata: ${JSON.stringify({ type: "done" })}\n\n`,
-      }),
-    );
     await launchApp(page);
-    const agentCard = page.getByRole("button", { name: CARDS.agent });
-    const lastCard = page.getByRole("button", { name: CARDS.analyze });
-    const left = (await agentCard.boundingBox())?.x ?? Number.NaN;
-    const lastBox = await lastCard.boundingBox();
-    const right = (lastBox?.x ?? Number.NaN) + (lastBox?.width ?? Number.NaN);
+    const first = await page.getByTestId("research-card").boundingBox();
+    const last = await page.getByTestId("agent-card").boundingBox();
+    const left = first?.x ?? Number.NaN;
+    const right = (last?.x ?? Number.NaN) + (last?.width ?? Number.NaN);
 
-    // Support and Combos have no home card: they open from anywhere by
-    // these events. The public-page panel sits in the same wrapper.
-    if (opened === "support") {
-      await page.evaluate(() => window.dispatchEvent(new Event("mantua:open-support")));
-    } else if (opened === "combos") {
-      await page.evaluate(() => window.dispatchEvent(new Event("mantua:open-combos")));
-    } else {
-      await page.getByRole("button", { name: CARDS[opened] }).click();
-    }
+    // Neither has a home card: they open from anywhere by these events.
+    const event = opened === "support" ? "mantua:open-support" : "mantua:open-combos";
+    await page.evaluate((name) => window.dispatchEvent(new Event(name)), event);
     const card = page.getByTestId("panel-page").locator("> *").first();
     await expect(card).toBeVisible();
     const box = await card.boundingBox();
@@ -47,3 +29,22 @@ for (const opened of ["analyze", "agent", "combos", "support"] as const) {
     expect(Math.abs(x + (box?.width ?? Number.NaN) - right)).toBeLessThanOrEqual(1);
   });
 }
+
+test("Ask Mantua opens as a 440 px panel in the corner and can be maximized", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  await launchApp(page);
+  await openAsk(page);
+  const panel = page.getByTestId("ask-mantua-panel");
+  const box = await panel.boundingBox();
+  expect(box?.width).toBe(440);
+  expect(box?.height).toBe(720); // 80% of the viewport
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBe(1440 - 16);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBe(900 - 16);
+
+  await page.getByTestId("ask-maximize").click();
+  await expect(panel).toHaveAttribute("data-maximized", "true");
+  const big = await panel.boundingBox();
+  expect(big?.width).toBe(1440 - 32);
+  expect(big?.height).toBe(900 - 32);
+});

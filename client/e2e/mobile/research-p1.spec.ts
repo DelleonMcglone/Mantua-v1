@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp } from "../harness.ts";
+import { launchApp, openAsk } from "../harness.ts";
 import { mockMobileApi } from "./fixtures-mobile.ts";
 import { LIVE_FRAMES, sseBody } from "../fixtures-visualizations.ts";
 import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
@@ -15,7 +15,7 @@ test("the scoreboard and the calculator fit a phone", async ({ page }) => {
     route.fulfill({ status: 200, contentType: "text/event-stream", body: sseBody(LIVE_FRAMES) }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("how is the Seahawks game going?");
   await dock.press("Enter");
   await expect(page.getByText("turned it over three times")).toBeVisible();

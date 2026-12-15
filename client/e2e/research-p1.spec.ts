@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchApp, mockApi, sendAgentPrompt, signIn } from "./harness.ts";
+import { launchApp, mockApi, openAgentChat, openAsk, sendAgentPrompt, signIn } from "./harness.ts";
 import { LIVE_FRAMES, PORTFOLIO_FRAMES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
@@ -13,7 +13,7 @@ async function askAnalyst(page: Page) {
     route.fulfill({ status: 200, contentType: "text/event-stream", body: sseBody(LIVE_FRAMES) }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("how is the Seahawks game going?");
   await dock.press("Enter");
   await expect(page.getByText("turned it over three times")).toBeVisible();
@@ -97,7 +97,7 @@ test("the agent's portfolio draws real and simulated positions apart", async ({ 
   );
   await launchApp(page);
   await signIn(page);
-  await page.getByText("Create / Manage Sports Agent").first().click();
+  await openAgentChat(page);
   await sendAgentPrompt(page);
   await expect(page.getByText("Most of the real money is on the Eagles.")).toBeVisible();
 

@@ -21,6 +21,7 @@ import { MarketPositionsSection } from "./MarketPositionsSection.tsx";
 import { PaperPortfolioSection } from "./PaperPortfolioSection.tsx";
 import {
   onPortfolioTabRequest,
+  peekPortfolioTab,
   takePortfolioTab,
   type PortfolioTab,
 } from "./portfolio-tab-request.ts";
@@ -44,8 +45,14 @@ interface AssetsCardProps {
 
 export function AssetsCard({ onSelectAsset }: AssetsCardProps = {}) {
   const chainId = ARC_CHAIN_ID;
-  const [tab, setTab] = useState<PortfolioTab>(() => takePortfolioTab() ?? "assets");
-  useEffect(() => onPortfolioTabRequest(setTab), []);
+  // The requested tab is read here and only cleared once the card is on
+  // screen: a render React throws away (the card is loaded on demand) must
+  // not use the request up.
+  const [tab, setTab] = useState<PortfolioTab>(() => peekPortfolioTab() ?? "assets");
+  useEffect(() => {
+    takePortfolioTab();
+    return onPortfolioTabRequest(setTab);
+  }, []);
   const portfolio = usePortfolio();
   const agent = useAgentPortfolio();
   // Phase 9 — the settled history and both wallets' market positions feed

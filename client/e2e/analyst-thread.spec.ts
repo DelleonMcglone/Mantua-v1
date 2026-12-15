@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, openAgentChat, openAsk, signIn } from "./harness.ts";
 
 /**
  * Owner, 2026-12-13: a visitor who uses the free questions and then signs
@@ -37,7 +37,7 @@ test("the thread survives the sign-in wall, a reload and the sign-in", async ({ 
     });
   });
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("what should I watch today");
   await dock.press("Enter");
   await expect(page.getByText("Three games stand out today.")).toBeVisible();
@@ -74,7 +74,7 @@ test("signed in, 'which team should I bet on' is answered in the chat", async ({
   );
   await launchApp(page);
   await signIn(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill(
     "based on your analysis, which team do you think I should bet on for this game -- Bears vs Dolphins",
   );
@@ -86,7 +86,7 @@ test("the agent page offers exactly six starter prompts", async ({ page }) => {
   await mockApi(page);
   await launchApp(page);
   await signIn(page);
-  await page.getByText("Create / Manage Sports Agent").first().click();
+  await openAgentChat(page);
   const starters = page.getByTestId("agent-starter-prompt");
   await expect(starters).toHaveCount(6);
   await expect(starters).toHaveText([
@@ -97,12 +97,15 @@ test("the agent page offers exactly six starter prompts", async ({ page }) => {
     "Build a thesis",
     "Hedge my exposure",
   ]);
-  await expect(page.getByText(/Start Trading With Your First/)).toHaveCount(0);
+  // The research conversation is kept behind this one, not shown with it.
+  await expect(
+    page.getByText(/Start Trading With Your First/).filter({ visible: true }),
+  ).toHaveCount(0);
 
   // "Build a thesis" needs a game: it lands in the dock to complete, unsent.
   await starters.filter({ hasText: "Build a thesis" }).click();
-  await expect(page.getByRole("textbox", { name: /ask mantua/i })).toHaveValue(
-    /Take a deeper look at \[GAME\]\./,
-  );
+  await expect(
+    page.getByTestId("ask-mantua-panel").getByRole("textbox", { name: /ask mantua/i }),
+  ).toHaveValue(/Take a deeper look at \[GAME\]\./);
   await expect(starters).toHaveCount(6);
 });

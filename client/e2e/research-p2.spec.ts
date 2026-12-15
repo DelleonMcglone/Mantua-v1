@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 import { ANALYSIS, read, sseBody, type Frame } from "./fixtures-visualizations.ts";
 
 /**
@@ -27,7 +27,7 @@ async function ask(page: Page, question: string, bodies: string[] = [sseBody(FRA
     });
   });
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill(question);
   await dock.press("Enter");
   await expect(page.getByText("three points toward the Eagles").first()).toBeVisible();
