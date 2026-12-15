@@ -255,9 +255,10 @@ test("a game under way reads the hours that are left, from now", async () => {
   );
 });
 
-test("nothing for a finished game or another league", async () => {
+test("nothing for a finished game or a league no reader covers", async () => {
   assert.equal(await gameWeather(game({ status: "final" }), NOW, deps([hour(0)])), null);
-  assert.equal(await gameWeather(game({ league: "nba" }), NOW, deps([hour(0)])), null);
+  // Every schedule league is read now (schedule-weather.test.ts); an unknown one is not.
+  assert.equal(await gameWeather(game({ league: "cricket" }), NOW, deps([hour(0)])), null);
 });
 
 test("the production reads are cached and shared", async () => {

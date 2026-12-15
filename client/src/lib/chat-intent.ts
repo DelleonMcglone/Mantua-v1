@@ -16,18 +16,26 @@
  * then research openers. Each branch documents the phrases it covers.
  */
 import type { DiscoverFilters } from "../features/markets/discovery.ts";
-import { parseDiscoverQuery } from "../features/markets/discovery-query.ts";
+import { leagueNamed, parseDiscoverQuery } from "../features/markets/discovery-query.ts";
 
 export type Intent =
   | { kind: "home" }
   | { kind: "portfolio" }
   | { kind: "agent"; message?: string }
   /** B8-003 — league nav: "nfl markets", "show nfl games", bare "nfl". */
-  | { kind: "market"; sport: SportLeague }
+  | { kind: "market"; sport: SportLeague; league?: string }
   /** B8-003 — position verbs: open / close / hedge a sports position.
    *  The route lands on the league's market page; a `team` hint (task
    *  050, T-017: "bet on the Chiefs") preselects that team's game. */
-  | { kind: "position"; action: "open" | "close" | "hedge"; sport?: SportLeague; team?: string }
+  | {
+      kind: "position";
+      action: "open" | "close" | "hedge";
+      sport?: SportLeague;
+      /** D-183 — the competition inside the sport's page (a soccer league,
+       *  men's or women's college basketball), when one was named. */
+      league?: string;
+      team?: string;
+    }
   /** Task 050 (T-019) — natural-language market discovery: "Show me
    *  today's NFL markets", "Find the most liquid NFL markets", "What can I
    *  trade right now?". The filters are the same object the Discover page
@@ -44,8 +52,30 @@ export type Intent =
  */
 export type SportLeague = "nfl" | "nba" | "wnba" | "mlb" | "nhl" | "soccer" | "ncaaf" | "ncaab";
 
-/** The leagues the chat recognises — the covered set (NFL only). */
-const LEAGUE_WORDS: readonly SportLeague[] = ["nfl"];
+/**
+ * D-183 — the league page a named league opens: each league's own sport
+ * entry; both college basketball leagues sit under one entry, and every
+ * soccer competition under the soccer entry.
+ */
+const NAV_SPORT: Readonly<Partial<Record<string, SportLeague>>> = {
+  nfl: "nfl",
+  nba: "nba",
+  wnba: "wnba",
+  mlb: "mlb",
+  nhl: "nhl",
+  ncaaf: "ncaaf",
+  ncaam: "ncaab",
+  ncaaw: "ncaab",
+  mls: "soccer",
+  epl: "soccer",
+  laliga: "soccer",
+  bundesliga: "soccer",
+  seriea: "soccer",
+  ligue1: "soccer",
+  ligamx: "soccer",
+  ucl: "soccer",
+  uel: "soccer",
+};
 
 /** Research phrasing — never discovery, never league nav. */
 const RESEARCH_RE = /\b(analy[sz]e|research|explain|why|how|compare|should)\b/;
@@ -80,24 +110,36 @@ function detectDiscover(text: string): DiscoverFilters | null {
 export function extractTeamHint(text: string): string | null {
   const t = text.toLowerCase();
   const m =
-    /\b(?:on|for|against)\s+(?:the\s+)?([a-z][a-z .'-]*?)(?=\s+(?:to|at|vs|versus|game|matchup|position|bet|market|tonight|today)\b|[?.!,]|$)/.exec(
+    /\b(?:on|for|against)\s+(?:the\s+)?([a-z][a-z .'-]*?)(?=\s+(?:to|at|vs|versus|game|matchup|position|bet|market|tonight|today|in)\b|[?.!,]|$)/.exec(
       t,
     );
   if (!m) return null;
   const candidate = m[1].trim();
   if (candidate.length === 0) return null;
-  if (LEAGUE_WORDS.some((l) => new RegExp(`\\b${l}\\b`).test(candidate))) return null;
+  if (leagueNamed(candidate) !== null) return null;
   if (/^(my|a|an|this|that|it|them)$/.test(candidate)) return null;
   return candidate;
 }
 
-/** First covered league named in the text, if any. */
+/** The league page for the first league named in the text, if any. */
 export function extractLeague(text: string): SportLeague | null {
-  const t = text.toLowerCase();
-  for (const league of LEAGUE_WORDS) {
-    if (new RegExp(`\\b${league}\\b`).test(t)) return league;
-  }
-  return null;
+  return leagueNav(leagueNamed(text))?.sport ?? null;
+}
+
+/**
+ * D-183 — where a league id opens: its sport's page, and the competition
+ * inside it when the page holds several (soccer, college basketball).
+ */
+export function leagueNav(id: string | null): { sport: SportLeague; league?: string } | null {
+  if (id === null) return null;
+  const sport = NAV_SPORT[id];
+  if (!sport) return null;
+  return sport === id ? { sport } : { sport, league: id };
+}
+
+/** The league page fields for the league named in the text, spread into an intent. */
+function navFields(text: string): { sport?: SportLeague; league?: string } {
+  return leagueNav(leagueNamed(text)) ?? {};
 }
 
 export function detectIntent(text: string): Intent | null {
@@ -136,32 +178,29 @@ export function detectIntent(text: string): Intent | null {
   const teamHint = extractTeamHint(text);
   const team = teamHint ? { team: teamHint } : {};
   if (positionNoun && /\b(close|exit|sell|unwind)\b/.test(t)) {
-    const sport = extractLeague(text);
-    return { kind: "position", action: "close", ...(sport ? { sport } : {}), ...team };
+    return { kind: "position", action: "close", ...navFields(text), ...team };
   }
   if (positionNoun && /\bhedge\b/.test(t)) {
-    const sport = extractLeague(text);
-    return { kind: "position", action: "hedge", ...(sport ? { sport } : {}), ...team };
+    return { kind: "position", action: "hedge", ...navFields(text), ...team };
   }
   if (
     (positionNoun && /\b(open|take|place|buy|put)\b/.test(t)) ||
     /\bbet\s+(on|against)\b/.test(t)
   ) {
-    const sport = extractLeague(text);
-    return { kind: "position", action: "open", ...(sport ? { sport } : {}), ...team };
+    return { kind: "position", action: "open", ...navFields(text), ...team };
   }
 
   // League nav: a league name plus a browsing cue — or the bare league name —
   // opens that league's market page. Analysis phrasing falls through to the
   // research path instead ("analyze the NFL matchup…" belongs to the analyst).
-  const league = extractLeague(text);
-  if (league && !RESEARCH_RE.test(t)) {
+  const nav = navFields(text);
+  if (nav.sport && !RESEARCH_RE.test(t)) {
     const browseCue =
       /\b(market|markets|game|games|matchup|matchups|odds|scores?|slate|schedule|open|show|view|go\s+to)\b/.test(
         t,
       );
     const bareNav = t.trim().split(/\s+/).length <= 3;
-    if (browseCue || bareNav) return { kind: "market", sport: league };
+    if (browseCue || bareNav) return { kind: "market", ...nav, sport: nav.sport };
   }
 
   // Portfolio surface — `show me my portfolio` / `my positions`. Keyed on

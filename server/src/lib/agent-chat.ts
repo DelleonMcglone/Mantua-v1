@@ -46,7 +46,7 @@ const analyzeWithVenues = (...args: Parameters<typeof analyzeMarket>) =>
   });
 import { sizePosition } from "./sports/position-sizing.ts";
 import { armExit, listExits } from "./sports/agent-exits.ts";
-import { compareMarkets } from "./sports/market-summary.ts";
+import { compareMarkets, type ScheduleReadForSummary } from "./sports/market-summary.ts";
 import { basketExecutionArgs, executeBasket, planBasket } from "./agent/basket.ts";
 import { TOKEN_SYMBOLS, getToken, type TokenSymbol } from "./tokens.ts";
 import { ARC_CHAIN_ID, getChainInfo, type SupportedChainId } from "./chains.ts";
@@ -81,9 +81,6 @@ import { resolvePaperSide } from "./paper/paper-side.ts";
 import { findScheduleTeamGame } from "./schedule/team-game.ts";
 import { CircleReceiptTimeoutError } from "./circle/execute.ts";
 import { recordAgentTradeFill } from "./circle/finalize-agent-trade.ts";
-import { readCanonicalPublicSlate } from "./sports/store.ts";
-import type { PublicSlate } from "./sports/public-slate.ts";
-import { withLiveOdds } from "./sports/live-odds.ts";
 import {
   makeSportsToolsDb,
   getGame,
@@ -104,15 +101,13 @@ import {
 } from "./sports/agent-sports-tools.ts";
 import { readMarketPositions } from "./sports/market-positions.ts";
 import { searchMarkets, summarizeMarketPositions } from "./agent/read-tools.ts";
-import { isScheduleLeagueId, SCHEDULE_LEAGUES } from "./schedule/registry.ts";
 import { scheduleGameLeague } from "./schedule/research-store.ts";
-import { scheduleAnalysisFor } from "./schedule/research-dispatch.ts";
-import { scheduleMarketSlates } from "../routes/sports-slate.ts";
+import { readScheduleSummaryGames, scheduleAnalysisFor } from "./schedule/research-dispatch.ts";
+import { MARKET_READ_LEAGUES, marketSlates } from "./schedule/market-slates.ts";
 import { boundaryForTool } from "./agent/untrusted.ts";
 import { readAgentPerformance } from "./agent/performance.ts";
 import { recordActivity } from "./activity.ts";
 import { counters } from "./metrics.ts";
-import type { LeagueSlug } from "./sports/provider.ts";
 import { reservedSpend } from "./spending-cap.ts";
 import { getAgentPortfolio } from "./agent-portfolio.ts";
 import { waitUntil } from "@vercel/functions";
@@ -259,7 +254,7 @@ Capabilities: manage the agent wallet (view info, set the daily cap), send USDC,
 - Other leagues (D-183): Mantua's own model covers the NFL only. For a game in any other league (NBA, WNBA, MLB, NHL, college, soccer), mantua_analyze_market returns kind "schedule": the side's market price, the sportsbook line and the stored facts. Relay those, say plainly that no Mantua model covers the league, and never form, state or imply a probability of your own or call a side value. A soccer game has three markets: home (outcomeIndex 0), away (1) and the Draw (2); a draw pays the Draw and both sides lose. Trading, selling, paper trades and positions work the same way as on the NFL, with the same confirmation.
 
 Decision logic — ground every action in real signals, never assumptions:
-- Weather: an NFL analysis carries a "weather" block (the US National Weather Service forecast for the stadium over the game's hours, or that the game is indoors). In every game analysis say what it shows in one short sentence, quoting only its figures: when weather.material is true, name the flags and say which side of the game they bear on in plain football terms (strong wind and heavy rain or snow make passing and kicking harder and scoring lower); when the game is indoors or nothing unusual is forecast, say so in a clause and move on. Never put a number on the weather's effect on the win probability and never present it as an edge: the market price already reflects public forecasts. When status is "not_available", give the block's reason and do not guess the conditions. A retractable roof is the home team's game-day call; say so.
+- Weather: a game analysis carries a "weather" block (the US National Weather Service forecast for the venue over the game's hours, or that the game is indoors). In the NFL it is the stadium's; in another league (kind "schedule") it is the venue city's, for US games only, and arena sports are always indoors. In every game analysis say what it shows in one short sentence, quoting only its figures: when weather.material is true, name the flags and, in the NFL, say which side of the game they bear on in plain football terms (strong wind and heavy rain or snow make passing and kicking harder and scoring lower); in another league name the flags without saying how they bear on the result. When the game is indoors or nothing unusual is forecast, say so in a clause and move on. Never put a number on the weather's effect on the win probability and never present it as an edge: the market price already reflects public forecasts. When status is "not_available", give the block's reason and do not guess the conditions. A retractable roof is the home team's game-day call; say so.
 - One source of facts per game: the snapshot block of mantua_analyze_market, and the brief and the research dossier built on it, is the only source for a team's record, point differential, recent form, head-to-head, injuries, starting quarterbacks and line movement. Quote the point differential as the snapshot words it (the total, then per game, from the official standings) and never work one out from scores or from another read. A game marked seasonType preseason is never a meeting, a result or evidence: do not cite it. Say which way a line or price moved only in the tool's words ("moved toward <team>"): a fall in a team's probability is a move toward the other team. Name a player only when a tool result for that team names him, and never add a player, an injury or a starter from memory; a report marked withheld could not be checked against the roster, so say it is unavailable. If mantua_research_further answers inconsistent_outputs, say the research is unavailable for that game right now and state none of its figures.
 - Known facts: brief.keyFactors carries who starts at quarterback for each team and who backs him up (quarterbacks), every meeting on record between the two franchises, relocated teams included (headToHead), and how the sportsbook line has moved, including since each injury was reported (marketMovement, marketReaction). When one of these has state "confirmed", state it in the analysis and never list it under what is unknown or uncertain. Quote only its figures. A line move after an injury report is not proof the report caused it, and none of these is an edge.
 - Mantua score: when an analysis carries a "score" block with status "ok", it is Mantua's single number for that game. State Mantua's probability, the market's probability for the same team and the edge (score.edgePoints, signed, in points) in one sentence, quoting only those figures, and say in a clause that the edge is the model's difference from the price, not a guarantee and not advice. That number is the only thing you call the edge; every other gap stays a research priority. It is calculated the same way for every game, so you may rank games by it. When score.status is "unavailable", give its reason in a clause and do not state an edge.
@@ -301,7 +296,7 @@ Conventions:
 const sportsToolsDb = makeSportsToolsDb(db);
 
 /** D-183 — every league with markets: the NFL and the schedule leagues. */
-const MARKET_LEAGUES: string[] = ["nfl", ...SCHEDULE_LEAGUES.map((l) => l.leagueId)];
+const MARKET_LEAGUES: string[] = MARKET_READ_LEAGUES;
 const DRAW_NOTE = "A soccer game has three markets: 0 the home side, 1 the away side, 2 the Draw.";
 
 const RAW_TOOLS: Anthropic.Tool[] = [
@@ -858,7 +853,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
   {
     name: "mantua_compare_markets",
     description:
-      "The Summary card for a research turn: one row per game and side — YES price, move today in points, a rating (Lean YES / Lean NO / Fair / Thin), confidence, liquidity and a one-line rationale — for the teams the user named, or the next window's games when none were named. Pass budgetUsdc when the user stated how much they want to put to work; the card shows it. Read-only; the UI renders the result as a card, so do not repeat its rows in prose.",
+      "The Summary card for a research turn: one row per game and side — YES price, move today in points, a rating (Lean YES / Lean NO / Fair / Thin), confidence, liquidity and a one-line rationale — for the teams the user named, or the next window's games when none were named. Every league: pass league (e.g. nba, epl) for another league's next games; named teams not found in the NFL are looked for in every league. Another league has no Mantua model, so its rows are rated Market only (or Thin / No price) and carry the sportsbook line in the rationale; never present them as a lean. Pass budgetUsdc when the user stated how much they want to put to work; the card shows it. Read-only; the UI renders the result as a card, so do not repeat its rows in prose.",
     input_schema: {
       type: "object",
       properties: {
@@ -870,6 +865,11 @@ const RAW_TOOLS: Anthropic.Tool[] = [
         budgetUsdc: { type: "number", description: "The budget the user stated, in USDC, if any." },
         limit: { type: "number", description: "Rows when no teams are named (1–10, default 5)." },
         windowHours: { type: "number", description: "How far ahead to look (default 36)." },
+        league: {
+          type: "string",
+          description:
+            "A league id (nfl, nba, wnba, mlb, nhl, ncaaf, ncaam, ncaaw, mls, epl, laliga, bundesliga, seriea, ligue1, ligamx, ucl, uel). Default: the NFL.",
+        },
       },
     },
   },
@@ -1368,31 +1368,6 @@ function paperTradeNext(source: string | null): string {
     return `${base} Say there is no active Mantua market for this game and no usable Polymarket or Kalshi market (give each row's reason when comparableMarkets has rows), and that the price is the sportsbook consensus line with the vig removed: indicative only, not a price anyone can trade at. Then the simulated position: stake, entry price, potential net profit, maximum loss. Close with: Illustrative simulation. No real funds are used.`;
   }
   return base;
-}
-
-/**
- * D-183 — the slates the agent's market reads search: the NFL's, and every
- * other league's games that have a market. A named league reads only its
- * own; none reads them all. A schedule league whose read fails is left
- * out, as Discover leaves it out.
- */
-async function marketSlates(league: unknown): Promise<PublicSlate[]> {
-  const nfl = league === undefined || league === "nfl";
-  const [nflSlates, schedule] = await Promise.all([
-    nfl
-      ? Promise.all(
-          (["nfl"] as LeagueSlug[]).map(async (l) =>
-            withLiveOdds(await readCanonicalPublicSlate(db, l)),
-          ),
-        )
-      : Promise.resolve([]),
-    league === undefined
-      ? scheduleMarketSlates("all")
-      : isScheduleLeagueId(league)
-        ? scheduleMarketSlates([league])
-        : Promise.resolve({ slates: [], failed: [] }),
-  ]);
-  return [...nflSlates, ...schedule.slates];
 }
 
 /**
@@ -1977,6 +1952,15 @@ async function executeTool(
         input,
         new Date(),
         await forecastSink(privyUserId, turn, "scan", "no_trade", name),
+        {
+          scheduleGames: readScheduleSummaryGames,
+          scheduleRead: async (providerEventId, outcomeIndex) =>
+            // A ScheduleResearch (research.ts) or a not-found answer.
+            (await scheduleAnalysisFor(sportsToolsDb, {
+              providerEventId,
+              outcomeIndex,
+            })) as ScheduleReadForSummary | null,
+        },
       );
     case "mantua_slate_intelligence":
       return await scanSlateIntelligence(

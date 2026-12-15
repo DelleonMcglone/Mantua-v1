@@ -241,6 +241,12 @@ export const events = pgTable(
     venueName: varchar("venue_name", { length: 120 }),
     venueIndoor: boolean("venue_indoor"),
     neutralSite: boolean("neutral_site"),
+    /** Schedule leagues (migration 0076): the venue's city, state and
+     *  country as the feed gives them (weather reader). Null on NFL rows
+     *  and on rows the schedule sync has not written since. */
+    venueCity: varchar("venue_city", { length: 64 }),
+    venueState: varchar("venue_state", { length: 32 }),
+    venueCountry: varchar("venue_country", { length: 32 }),
     /** Schedule leagues (migration 0067): true while the feed says the start
      *  time is not announced; `startsAt` is then midnight US Eastern of the
      *  game's day, not a real start. Null on rows the schedule sync has not

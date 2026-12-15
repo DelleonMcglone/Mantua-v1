@@ -104,6 +104,8 @@ export interface ScheduleResearchView {
   /** "46% at DraftKings", the sportsbook's line for the side, vig removed. */
   book: string | null;
   facts: string[];
+  /** One sentence: the forecast with its source, indoors, or why there is none. */
+  weather: string | null;
   note: string;
 }
 
@@ -118,6 +120,9 @@ export function scheduleResearchView(read: ResearchRead | null): ScheduleResearc
         ? null
         : `${String(Math.round(read.book.probabilityBps / 100))}%${read.book.name ? ` at ${read.book.name}` : ""}`,
     facts: read.facts,
+    weather: read.weather
+      ? `${read.weather.text}${read.weather.status === "forecast" && read.weather.source ? ` (${read.weather.source})` : ""}`
+      : null,
     note: read.note,
   };
 }

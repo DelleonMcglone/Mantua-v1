@@ -4,6 +4,8 @@ import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { EspnProvider } from "../lib/sports/espn.ts";
 import { marketIdsFor } from "../lib/sports/resolution.ts";
+import { scheduleStrategyCandidates } from "../lib/schedule/strategy-games.ts";
+import { scheduleMarketSlates } from "./sports-slate.ts";
 import type { LeagueSlug } from "../lib/sports/provider.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { writeRateLimiter } from "../middleware/rate-limit.ts";
@@ -19,6 +21,8 @@ import {
 export const strategiesRouter = Router();
 
 const espn = new EspnProvider();
+/** The NFL's games come from its provider slate; every other league's
+ *  from the stored schedule below (D-183). */
 const LEAGUES: readonly LeagueSlug[] = ["nfl"];
 
 interface MarketCandidate {
@@ -63,6 +67,14 @@ async function resolveCandidates(teamQuery: string | undefined): Promise<MarketC
     } catch {
       // A league's slate being down narrows candidates; it must not 500 the preview.
     }
+  }
+  // D-183 — every other league's games that have a market, each outcome
+  // (a soccer game's Draw included) as its own market.
+  try {
+    const { slates } = await scheduleMarketSlates("all");
+    candidates.push(...scheduleStrategyCandidates(slates, q, Math.floor(Date.now() / 1000)));
+  } catch {
+    // As above: the other leagues being down narrows candidates.
   }
   return candidates.slice(0, 10);
 }
