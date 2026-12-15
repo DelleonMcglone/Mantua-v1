@@ -325,6 +325,8 @@ export interface BuiltMarketTrade {
   yesToken: `0x${string}`;
   /** The price bound encoded in `data` — on-chain slippage protection. */
   sqrtPriceLimitX96: string;
+  /** SEC-016 — unix-seconds deadline encoded in `data` as hookData. */
+  deadline: string;
   quote: {
     amountIn: string;
     amountOut: string;
@@ -463,6 +465,15 @@ export async function buildMarketTrade(
   });
 }
 
+/**
+ * SEC-016 — how long a built market swap stays executable. Long enough for
+ * the approval plus the swap to be signed and included; short enough that a
+ * signed transaction someone holds back cannot fill much later inside its
+ * price band. Enforced on-chain by the hook once it is redeployed with the
+ * deadline check (the live hook ignores hookData).
+ */
+export const MARKET_SWAP_DEADLINE_SECONDS = 10 * 60;
+
 /** What `buildMarketSwap` needs once the market is resolved and its gate passed. */
 export interface MarketSwapArgs {
   chainId: SupportedChainId;
@@ -474,6 +485,8 @@ export interface MarketSwapArgs {
   amountRaw: bigint;
   /** For error text: "game 4016…" or "combo 0xab…". */
   subject: string;
+  /** Unix-seconds clock for the deadline; injected by tests. */
+  nowSeconds?: number;
 }
 
 /**
@@ -535,12 +548,15 @@ export async function buildMarketSwap(a: MarketSwapArgs): Promise<BuiltMarketTra
     quoteMarketFee(client, dm.hook, plan.key, zeroForOne, args.amountRaw, inputIsYes),
   );
 
+  const nowSeconds = a.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const deadline = BigInt(nowSeconds + MARKET_SWAP_DEADLINE_SECONDS);
   const calldata = buildPoolSwapTestCalldata({
     poolKey: plan.key,
     zeroForOne,
     amountInRaw: args.amountRaw,
     chainId,
     sqrtPriceLimitX96,
+    deadline,
   });
 
   const usdc = args.direction === "buy" ? args.amountRaw : amountOut;
@@ -554,6 +570,7 @@ export async function buildMarketSwap(a: MarketSwapArgs): Promise<BuiltMarketTra
     marketAddress,
     yesToken,
     sqrtPriceLimitX96: sqrtPriceLimitX96.toString(),
+    deadline: deadline.toString(),
     quote: {
       amountIn: args.amountRaw.toString(),
       amountOut: amountOut.toString(),
