@@ -21,14 +21,23 @@ export interface TeamBoxDataset {
   releaseTag: string;
   /** `espn`: hoopR/wehoop layout, ESPN ids. `nhl`: fastRhockey layout,
    *  NHL ids, one row per team with no opponent columns, dates only. */
-  format: "espn" | "nhl" | "retrosheet" | "espn_cfb" | "openfootball" | "openfootball_txt";
+  format:
+    | "espn"
+    | "nhl"
+    | "retrosheet"
+    | "espn_cfb"
+    | "openfootball"
+    | "openfootball_txt"
+    | "nflverse";
+  /** GitHub repository of the release (default: SportsDataverse's). */
+  repo?: string;
   /** Every team plays every other home and away: the expected regular
    *  season is 2 x (teams - 1) games per team (European leagues, Liga MX
    *  across Apertura and Clausura). */
   doubleRoundRobin?: boolean;
   /** A second file the parser joins to (college football: the schedule,
    *  which has the dates, season types and scores the box file lacks). */
-  scheduleFile?: { releaseTag: string; fileName: (season: number) => string };
+  scheduleFile?: { releaseTag: string; fileName: (season: number) => string; repo?: string };
   /** Where the file is, when it is on the source's own site rather than a
    *  SportsDataverse GitHub release. */
   fileUrl?: (season: number) => string;
@@ -62,7 +71,8 @@ export type TeamBoxLeague =
   | "mlb"
   | "ncaaf"
   | SoccerLeague
-  | "uel";
+  | "uel"
+  | "nfl";
 
 /** Soccer leagues profiled from openfootball, with its file code. */
 const SOCCER_CODES = {
@@ -207,6 +217,23 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     fileUrl: (s) =>
       `https://raw.githubusercontent.com/openfootball/champions-league/master/${soccerFolder("ucl", s)}/el.txt`,
     regularSeasonGames: () => null,
+    cupFinalFromSeason: null,
+    minLeagueTeams: null,
+  },
+  nfl: {
+    sourceId: "nflverse",
+    leagueSlug: "nfl",
+    releaseTag: "stats_team",
+    repo: "nflverse/nflverse-data",
+    format: "nflverse",
+    fileName: (s) => `stats_team_week_${String(s)}.csv`,
+    // One file for every season (games.csv); cached per run by the script.
+    scheduleFile: {
+      releaseTag: "schedules",
+      fileName: () => "games.csv",
+      repo: "nflverse/nflverse-data",
+    },
+    regularSeasonGames: (s) => (s <= 2020 ? 16 : 17),
     cupFinalFromSeason: null,
     minLeagueTeams: null,
   },
@@ -1052,6 +1079,156 @@ export function parseFootballTxt(
   return { rows, rejected, rowsRead: seen - skipped, skipped, declaredMatches };
 }
 
+/** Minutes east of UTC in New York at an instant (-240 or -300). */
+function newYorkOffsetMinutes(at: Date): number {
+  const part = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    timeZoneName: "longOffset",
+  })
+    .formatToParts(at)
+    .find((p) => p.type === "timeZoneName")?.value;
+  const m = /GMT([+-])(\d{2}):(\d{2})/.exec(part ?? "");
+  if (!m) return -300;
+  return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+}
+
+/** A New York wall-clock date and time ("2024-09-08", "13:00") in UTC. */
+export function easternToUtc(date: string, time: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  const t = /^(\d{1,2}):(\d{2})$/.exec(time);
+  if (!d || !t) return null;
+  const wall = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
+  // The offset at the instant itself: first guess Eastern Standard Time.
+  const offset = newYorkOffsetMinutes(new Date(wall + 300 * 60_000));
+  return new Date(wall - offset * 60_000);
+}
+
+/** Relocated franchises: the code of the day to the current one. */
+const NFL_FRANCHISE: Record<string, string> = { OAK: "LV", SD: "LAC", STL: "LA" };
+const nflFranchise = (code: string): string => NFL_FRANCHISE[code] ?? code;
+
+const NFL_ID_COLUMNS = new Set([
+  "season",
+  "week",
+  "team",
+  "season_type",
+  "game_id",
+  "opponent_team",
+]);
+
+/**
+ * nflverse team stats by game (`stats_team_week_{season}.csv`, read
+ * 2026-12-15): one row per team per game with about 140 stats, joined on
+ * the nflverse game id to the schedule (`games.csv`) for the score, the
+ * start (New York time, converted to UTC) and the game type. Ids are
+ * nflverse's (game `2024_01_ARI_BUF`, team `ARI`). A row whose game is not
+ * in the schedule, or whose team and opponent are not the game's two
+ * teams (relocated franchises compared by their current code), is
+ * rejected; a game with no score yet is skipped.
+ */
+export function parseNflverseTeamWeek(
+  weekText: string,
+  gamesText: string,
+  expectedSeason: number,
+): ParseResult {
+  const sched = csvRecords(gamesText);
+  const sh = (sched.at(0)?.fields ?? []).map((h) => h.trim());
+  const sc = new Map(sh.map((h, i) => [h, i] as const));
+  const need = [
+    "game_id",
+    "season",
+    "game_type",
+    "gameday",
+    "gametime",
+    "home_team",
+    "away_team",
+    "home_score",
+    "away_score",
+  ];
+  const sMissing = need.filter((c) => !sc.has(c));
+  if (sMissing.length > 0) throw new Error(`games file is missing columns: ${sMissing.join(", ")}`);
+  const sget = (f: string[], c: string): string => (f[sc.get(c) ?? -1] ?? "").trim();
+  const games = new Map<string, string[]>();
+  for (const { fields } of sched.slice(1)) {
+    const id = sget(fields, "game_id");
+    if (id) games.set(id, fields);
+  }
+
+  const week = csvRecords(weekText);
+  const header = (week.at(0)?.fields ?? []).map((h) => h.trim());
+  const wMissing = ["season", "team", "game_id", "opponent_team"].filter(
+    (c) => !header.includes(c),
+  );
+  if (wMissing.length > 0)
+    throw new Error(`team stats file is missing columns: ${wMissing.join(", ")}`);
+  const statCols = header
+    .map((h, i) => [h, i] as const)
+    .filter(([h]) => !NFL_ID_COLUMNS.has(h) && !h.endsWith("_list") && !h.endsWith("_distance"));
+  const col = new Map(header.map((h, i) => [h, i] as const));
+  const rows: TeamGameRow[] = [];
+  const rejected: RejectedRow[] = [];
+  let rowsRead = 0;
+  let skipped = 0;
+  for (const { line, fields } of week.slice(1)) {
+    rowsRead += 1;
+    const get = (c: string): string => (fields[col.get(c) ?? -1] ?? "").trim();
+    const gameId = get("game_id");
+    const team = get("team");
+    const opp = get("opponent_team");
+    const g = games.get(gameId);
+    if (!g) {
+      rejected.push({ line, reason: `game ${gameId || "(none)"} is not in the schedule` });
+      continue;
+    }
+    if (intOf(get("season")) !== expectedSeason || intOf(sget(g, "season")) !== expectedSeason) {
+      rejected.push({ line, reason: `season is not the file's ${String(expectedSeason)}` });
+      continue;
+    }
+    // The schedule keeps the code of the day (OAK, SD, STL); the stats use
+    // the franchise's current one, which is kept as the id.
+    const home = nflFranchise(sget(g, "home_team"));
+    const away = nflFranchise(sget(g, "away_team"));
+    if (!((team === home && opp === away) || (team === away && opp === home))) {
+      rejected.push({ line, reason: `${team} v ${opp} is not the schedule's ${away} at ${home}` });
+      continue;
+    }
+    const isHome = team === home;
+    const hs = intOf(sget(g, "home_score"));
+    const as = intOf(sget(g, "away_score"));
+    if (hs === null || as === null) {
+      skipped += 1;
+      continue;
+    }
+    const exact = easternToUtc(sget(g, "gameday"), sget(g, "gametime"));
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(sget(g, "gameday"))
+      ? new Date(`${sget(g, "gameday")}T00:00:00-05:00`)
+      : null;
+    const start = exact ?? dateOnly;
+    if (!start) {
+      rejected.push({ line, reason: `game day ${sget(g, "gameday")} is not a date` });
+      continue;
+    }
+    const stats: Record<string, number | null> = {};
+    for (const [h, i] of statCols) stats[h] = statOf(fields[i]);
+    const base = {
+      season: expectedSeason,
+      seasonType: sget(g, "game_type") === "REG" ? ("regular" as const) : ("postseason" as const),
+      providerGameId: gameId,
+      providerTeamId: team,
+      providerOpponentId: opp,
+      teamAbbreviation: team,
+      isHome,
+      teamScore: isHome ? hs : as,
+      opponentScore: isHome ? as : hs,
+      stats,
+      gameStartsAt: start,
+      startTimeKnown: exact !== null,
+    };
+    rows.push({ ...base, contentHash: hashRow(base) });
+  }
+  return { rows, rejected, rowsRead: rowsRead - skipped, skipped };
+}
+
 /** The dataset's parser. */
 export function parseDatasetCsv(
   dataset: TeamBoxDataset,
@@ -1059,9 +1236,12 @@ export function parseDatasetCsv(
   season: number,
   scheduleText?: string,
 ): ParseResult {
-  if (dataset.format === "espn_cfb") {
-    if (scheduleText === undefined) throw new Error("college football needs its schedule file");
-    return parseCfbTeamBoxCsv(text, scheduleText, season);
+  if (dataset.format === "espn_cfb" || dataset.format === "nflverse") {
+    if (scheduleText === undefined)
+      throw new Error(`${dataset.leagueSlug} needs its schedule file`);
+    return dataset.format === "nflverse"
+      ? parseNflverseTeamWeek(text, scheduleText, season)
+      : parseCfbTeamBoxCsv(text, scheduleText, season);
   }
   if (dataset.format === "openfootball") return parseOpenfootballJson(text, season);
   if (dataset.format === "openfootball_txt") return parseFootballTxt(text, season);
