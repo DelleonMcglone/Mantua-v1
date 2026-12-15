@@ -277,3 +277,35 @@ void test("both datasets point at sources the registry approves for storing", as
   for (const d of Object.values(TEAM_BOX_DATASETS))
     assert.equal(assertUse(d.sourceId, "ingest_store").id, d.sourceId);
 });
+
+void test("WNBA: per-season game counts, the Commissioner's Cup from 2021, and no check where the league fixed none", () => {
+  const d = TEAM_BOX_DATASETS.wnba;
+  assert.equal(d.regularSeasonGames(2018), 34);
+  assert.equal(d.regularSeasonGames(2020), null);
+  assert.equal(d.regularSeasonGames(2025), 44);
+  assert.equal(d.regularSeasonGames(2010), null);
+  const lines = (season: number) => [
+    ...series("10", "20", 22, 1, season),
+    ...series("30", "40", 22, 1000, season),
+    // Commissioner's Cup final between 10 and 30.
+    ...game("5000", "10", "30", 80, 75, { season }),
+  ];
+  // 2021: 32 games expected, so 22 or 23 a team is short.
+  const short = checkCompleteness(
+    parseTeamBoxCsv([HEADER, ...lines(2021)].join("\n"), 2021).rows,
+    0,
+    d,
+    2021,
+    LATER,
+  );
+  assert.match(short.findings.join(), /expected 32 \(33 for the two cup finalists\)/);
+  // 2020 has no fixed count: the same shape is complete.
+  const bubble = checkCompleteness(
+    parseTeamBoxCsv([HEADER, ...lines(2020)].join("\n"), 2020).rows,
+    0,
+    d,
+    2020,
+    LATER,
+  );
+  assert.equal(bubble.status, "complete", bubble.findings.join());
+});

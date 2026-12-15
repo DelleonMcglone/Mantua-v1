@@ -16,14 +16,13 @@ export interface TeamBoxDataset {
   /** Data-source registry id. */
   sourceId: string;
   /** League registry id. */
-  leagueSlug: "nba" | "ncaam";
+  leagueSlug: TeamBoxLeague;
   /** GitHub release tag in sportsdataverse/sportsdataverse-data. */
   releaseTag: string;
   fileName: (season: number) => string;
-  /** Regular-season games per team, when the league has a fixed number. */
-  regularSeasonGamesPerTeam: number | null;
-  /** Seasons whose regular season was cut short or changed. */
-  irregularSeasons: readonly number[];
+  /** Regular-season games per team in a season, when the league fixed
+   *  one; null where it has none or the season was cut short. */
+  regularSeasonGames: (season: number) => number | null;
   /** First season (ending year) whose in-season cup final is coded as a
    *  regular-season game, giving its two finalists one game more. */
   cupFinalFromSeason: number | null;
@@ -37,15 +36,30 @@ export interface TeamBoxDataset {
  */
 export const MIN_LEAGUE_TEAM_GAMES = 10;
 
-export const TEAM_BOX_DATASETS: Readonly<Record<"nba" | "ncaam", TeamBoxDataset>> = {
+export type TeamBoxLeague = "nba" | "ncaam" | "wnba";
+
+/** WNBA regular-season games per team, by season (calendar year). */
+const WNBA_GAMES: Readonly<Record<number, number>> = {
+  2016: 34,
+  2017: 34,
+  2018: 34,
+  2019: 34,
+  2021: 32,
+  2022: 36,
+  2023: 40,
+  2024: 40,
+  2025: 44,
+  2026: 44,
+};
+
+export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> = {
   nba: {
     sourceId: "sdv-hoopr-nba",
     leagueSlug: "nba",
     releaseTag: "espn_nba_team_boxscores",
     fileName: (s) => `team_box_${String(s)}.csv`,
-    regularSeasonGamesPerTeam: 82,
-    // 1999 and 2012 lockouts, 2020 and 2021 pandemic seasons.
-    irregularSeasons: [1999, 2012, 2020, 2021],
+    // Not checked: 1999 and 2012 lockouts, 2020 and 2021 pandemic seasons.
+    regularSeasonGames: (s) => ([1999, 2012, 2020, 2021].includes(s) ? null : 82),
     // The NBA Cup (In-Season Tournament) final, first played December 2023:
     // ESPN codes it as a regular-season game that standings do not count.
     cupFinalFromSeason: 2024,
@@ -55,9 +69,20 @@ export const TEAM_BOX_DATASETS: Readonly<Record<"nba" | "ncaam", TeamBoxDataset>
     leagueSlug: "ncaam",
     releaseTag: "espn_mens_college_basketball_team_boxscores",
     fileName: (s) => `team_box_${String(s)}.csv`,
-    regularSeasonGamesPerTeam: null,
-    irregularSeasons: [],
+    regularSeasonGames: () => null,
     cupFinalFromSeason: null,
+  },
+  wnba: {
+    sourceId: "sdv-wehoop-wnba",
+    leagueSlug: "wnba",
+    releaseTag: "espn_wnba_team_boxscores",
+    fileName: (s) => `team_box_${String(s)}.csv`,
+    // 2020 (the 22-game bubble) and seasons not listed are not checked.
+    regularSeasonGames: (s) => WNBA_GAMES[s] ?? null,
+    // The Commissioner's Cup final, first played 2021, is coded as a
+    // regular-season game (its finalists show one extra game in the 2021
+    // to 2026 files, read 2026-12-15).
+    cupFinalFromSeason: 2021,
   },
 };
 
@@ -389,13 +414,8 @@ export function checkCompleteness(
     findings.push(`${String(unpaired)} games with one row`);
   const ongoing = last !== null && now.getTime() - last < 30 * 24 * 60 * 60 * 1000;
   if (ongoing) findings.push("season may still be in play (last game within 30 days)");
-  const want = dataset.regularSeasonGamesPerTeam;
-  if (
-    want !== null &&
-    regularGamesPerTeam &&
-    !ongoing &&
-    !dataset.irregularSeasons.includes(season)
-  ) {
+  const want = dataset.regularSeasonGames(season);
+  if (want !== null && regularGamesPerTeam && !ongoing) {
     // The cup final adds one game for exactly its two finalists.
     const cup = dataset.cupFinalFromSeason !== null && season >= dataset.cupFinalFromSeason;
     const over = counts.filter((c) => c > want).length;
@@ -405,7 +425,7 @@ export function checkCompleteness(
         (cup && regularGamesPerTeam.max === want + 1 && over === 2));
     if (!ok) {
       findings.push(
-        `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}${cup ? " (83 for the two cup finalists)" : ""}`,
+        `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}${cup ? ` (${String(want + 1)} for the two cup finalists)` : ""}`,
       );
     }
   }

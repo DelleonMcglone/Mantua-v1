@@ -6,7 +6,7 @@
  *   npm run history:ingest -w @mantua/server -- --league ncaam --seasons 2025
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
- * Leagues: nba, ncaam. The data-source registry must allow `ingest_store`
+ * Leagues: nba, ncaam, wnba. The data-source registry must allow `ingest_store`
  * for the league's source, or nothing is fetched. `--dry-run` fetches,
  * parses and checks completeness, prints the report and writes nothing
  * (no database needed). Without it, new rows are inserted, stored rows are
@@ -36,7 +36,9 @@ const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 async function main(): Promise<void> {
   const league = arg("league");
-  if (league !== "nba" && league !== "ncaam") throw new Error("--league must be nba or ncaam");
+  if (league !== "nba" && league !== "ncaam" && league !== "wnba") {
+    throw new Error("--league must be nba, ncaam or wnba");
+  }
   const seasons = (arg("seasons") ?? "")
     .split(",")
     .map((s) => Number(s.trim()))
