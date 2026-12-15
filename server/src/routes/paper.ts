@@ -45,9 +45,23 @@ const tradeArgsSchema = z.object({
   // 2 is the Draw of a soccer game (D-183); the quote refuses it elsewhere.
   outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   direction: z.enum(["buy", "sell"]).default("buy"),
-  /** Human units: USDC for buys, contracts for sells. */
-  amount: z.coerce.number().positive().max(1_000_000),
+  /** Human units: USDC for buys, contracts for sells. SEC-019: at most 6
+   *  decimal places (the token precision), so a sub-unit amount cannot
+   *  round to zero or carry float noise into the paper ledger. */
+  amount: z.coerce
+    .number()
+    .positive()
+    .max(1_000_000)
+    .refine(hasAtMostSixDecimals, "amount has more than 6 decimal places"),
 });
+
+/** SEC-019 — true when `n` is a whole number of micro-units (6 dp). */
+export function hasAtMostSixDecimals(n: number): boolean {
+  const micro = n * 1e6;
+  // 1e-3 micro-units absorbs float noise (about 1e-4 at a million dollars)
+  // while a real seventh decimal (at least 0.1 micro-units) still fails.
+  return Math.abs(micro - Math.round(micro)) < 1e-3 && Math.round(micro) >= 1;
+}
 
 const tradeBodySchema = tradeArgsSchema.extend({
   thesis: z.string().trim().max(2000).optional(),

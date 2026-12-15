@@ -66,7 +66,10 @@ agentsPublicRouter.get("/api/agents/:handle", async (req: Request, res: Response
         };
       },
     );
-    res.setHeader("Cache-Control", "public, max-age=60");
+    // SEC-019 — never let a browser or shared proxy keep the page: a profile
+    // made private must 404 on the next request. Visibility is read fresh
+    // above; only the ledger computation is shared for a minute.
+    res.setHeader("Cache-Control", "no-store");
     res.json(body);
   } catch (err) {
     logger.error({ err, handle: handle.data }, "public agent page failed");
