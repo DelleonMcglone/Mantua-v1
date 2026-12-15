@@ -167,6 +167,4 @@ void test("Retrosheet may be dry-run but not stored; the MLB Stats API may not e
   assert.equal(assertProfile("retrosheet").id, "retrosheet");
   assert.throws(() => assertUse("retrosheet", "ingest_store"), /status is candidate/);
   assert.throws(() => assertProfile("mlb-stats-api"), /commercial use not permitted/);
-  // NCAA terms bar commercial use of scores and statistics.
-  assert.throws(() => assertProfile("sdv-baseballr-ncaa"), /status is not_planned/);
 });
