@@ -21,7 +21,7 @@ export interface TeamBoxDataset {
   releaseTag: string;
   /** `espn`: hoopR/wehoop layout, ESPN ids. `nhl`: fastRhockey layout,
    *  NHL ids, one row per team with no opponent columns, dates only. */
-  format: "espn" | "nhl" | "retrosheet" | "espn_cfb" | "openfootball";
+  format: "espn" | "nhl" | "retrosheet" | "espn_cfb" | "openfootball" | "openfootball_txt";
   /** Every team plays every other home and away: the expected regular
    *  season is 2 x (teams - 1) games per team (European leagues, Liga MX
    *  across Apertura and Clausura). */
@@ -61,7 +61,8 @@ export type TeamBoxLeague =
   | "nhl"
   | "mlb"
   | "ncaaf"
-  | SoccerLeague;
+  | SoccerLeague
+  | "uel";
 
 /** Soccer leagues profiled from openfootball, with its file code. */
 const SOCCER_CODES = {
@@ -196,6 +197,19 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     minLeagueTeams: 110,
   },
   ...soccerDatasets(),
+  // The Europa League is only in openfootball's text format (2020-21 on).
+  uel: {
+    sourceId: "openfootball",
+    leagueSlug: "uel",
+    releaseTag: "openfootball_el",
+    format: "openfootball_txt",
+    fileName: (s) => `${soccerFolder("ucl", s)}/el.txt`,
+    fileUrl: (s) =>
+      `https://raw.githubusercontent.com/openfootball/champions-league/master/${soccerFolder("ucl", s)}/el.txt`,
+    regularSeasonGames: () => null,
+    cupFinalFromSeason: null,
+    minLeagueTeams: null,
+  },
   mlb: {
     sourceId: "retrosheet",
     leagueSlug: "mlb",
@@ -880,6 +894,164 @@ export function parseOpenfootballJson(text: string, expectedSeason: number): Par
   return { rows, rejected, rowsRead: matches.length - skipped, skipped };
 }
 
+const TXT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const TXT_PAIR = /^(\d+)-(\d+)$/;
+
+/**
+ * openfootball's Football.TXT (champions-league repo, el.txt; read
+ * 2026-12-15): a header with `# Matches N`, round headings ("▪ Round of
+ * 16"), date lines ("Thu Sep 26", the year given on the first and carried
+ * forward), and match lines `[HH:MM] Team1 v Team2  score`, the time
+ * carried forward too. Scores, as found in every file: `F`, `F (H)`,
+ * `E a.e.t. (F, H)`, `P pen. E a.e.t. (F, H)`, `F [awarded]`, and
+ * `[cancelled]` (skipped). Rows are built as for football.json; the
+ * header's match count is returned so a missing match is caught.
+ */
+export function parseFootballTxt(
+  text: string,
+  expectedSeason: number,
+): ParseResult & { declaredMatches: number | null } {
+  const rows: TeamGameRow[] = [];
+  const rejected: RejectedRow[] = [];
+  let skipped = 0;
+  let seen = 0;
+  let declaredMatches: number | null = null;
+  let round = "";
+  let date: string | null = null;
+  let kickoff: number | null = null;
+  for (const [idx, raw] of text.split(/\r?\n/).entries()) {
+    const line = idx + 1;
+    const t = raw.trim();
+    if (!t) continue;
+    const declared = /^#\s*Matches\s+(\d+)/.exec(t);
+    if (declared) {
+      declaredMatches = Number(declared[1]);
+      continue;
+    }
+    if (t.startsWith("#") || t.startsWith("=")) continue;
+    if (t.startsWith("▪")) {
+      round = t.slice(1).trim();
+      continue;
+    }
+    const d = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) ([A-Z][a-z]{2}) (\d{1,2})(?: (\d{4}))?$/.exec(t);
+    if (d) {
+      // Group sections each restart their dates, so the year is not carried
+      // forward: a stated year is used, else July to December is the
+      // season's first year and January to June its second.
+      const mo = TXT_MONTHS.indexOf(d[1]);
+      const year = d[3] ? Number(d[3]) : mo >= 6 ? expectedSeason : expectedSeason + 1;
+      date =
+        mo < 0
+          ? null
+          : `${String(year)}-${String(mo + 1).padStart(2, "0")}-${d[2].padStart(2, "0")}`;
+      continue;
+    }
+    const m = /^(?:(\d{1,2}):(\d{2})\s+)?(.+?)\s+v\s+(.+?)\s+(\[cancelled\]|\d+-\d+.*)$/.exec(t);
+    if (!m) {
+      rejected.push({ line, reason: "not a heading, date or match line" });
+      continue;
+    }
+    seen += 1;
+    // The time group is absent when the line carries the previous time.
+    if (m[1]) kickoff = Number(m[1]) * 60 + Number(m[2]);
+    const t1 = m[3].trim();
+    const t2 = m[4].trim();
+    const tail = m[5].trim();
+    if (tail === "[cancelled]") {
+      skipped += 1;
+      continue;
+    }
+    if (!date) {
+      rejected.push({ line, reason: "match before any dated line" });
+      continue;
+    }
+    const sm =
+      /^(\d+-\d+)(?:\s+pen\.\s+(\d+-\d+))?(\s+a\.e\.t\.)?(?:\s+\((\d+-\d+)(?:,\s*(\d+-\d+))?\))?(\s+\[awarded\])?$/.exec(
+        tail,
+      );
+    if (!sm) {
+      rejected.push({ line, reason: `score "${tail}" is not a form seen in these files` });
+      continue;
+    }
+    const pairOfText = (v: string | undefined): ScorePair | null => {
+      const p = v === undefined ? null : TXT_PAIR.exec(v);
+      return p ? [Number(p[1]), Number(p[2])] : null;
+    };
+    const first = pairOfText(sm[1]);
+    const pens = sm[2] ? pairOfText(sm[1]) : null;
+    // With "pen.", the first pair is the shootout and the second the score
+    // after extra time; with "a.e.t." the bracket holds full and half time.
+    const afterEt = sm[2] ? pairOfText(sm[2]) : sm[3] ? first : null;
+    const ft = sm[3] ? pairOfText(sm[4]) : first;
+    const ht = sm[3] ? pairOfText(sm[5]) : pairOfText(sm[4]);
+    if (!ft) {
+      rejected.push({ line, reason: "full-time score missing" });
+      continue;
+    }
+    if (
+      date.slice(0, 4) !== String(expectedSeason) &&
+      date.slice(0, 4) !== String(expectedSeason + 1)
+    ) {
+      rejected.push({
+        line,
+        reason: `date ${date} is outside the ${String(expectedSeason)} season`,
+      });
+      continue;
+    }
+    const start = new Date(`${date}T00:00:00-05:00`);
+    const gameId = `${date}-${createHash("sha256").update(`${t1}|${t2}`).digest("hex").slice(0, 12)}`;
+    for (const isHome of [true, false]) {
+      const k = isHome ? 0 : 1;
+      const o = 1 - k;
+      const stats: Record<string, number | null> = {
+        half_time_for: ht ? ht[k] : null,
+        half_time_against: ht ? ht[o] : null,
+        extra_time_for: afterEt ? afterEt[k] : null,
+        extra_time_against: afterEt ? afterEt[o] : null,
+        penalties_for: pens ? pens[k] : null,
+        penalties_against: pens ? pens[o] : null,
+        local_kickoff_minutes: kickoff,
+        awarded: sm[6] ? 1 : 0,
+      };
+      const base = {
+        season: expectedSeason,
+        seasonType: soccerSeasonType(round),
+        providerGameId: gameId,
+        providerTeamId: shortId(isHome ? t1 : t2),
+        providerOpponentId: shortId(isHome ? t2 : t1),
+        teamAbbreviation: null,
+        isHome,
+        teamScore: ft[k],
+        opponentScore: ft[o],
+        stats,
+        gameStartsAt: start,
+        startTimeKnown: false,
+      };
+      rows.push({ ...base, contentHash: hashRow(base) });
+    }
+  }
+  if (declaredMatches !== null && declaredMatches !== seen) {
+    rejected.push({
+      line: 0,
+      reason: `header lists ${String(declaredMatches)} matches, the file has ${String(seen)}`,
+    });
+  }
+  return { rows, rejected, rowsRead: seen - skipped, skipped, declaredMatches };
+}
+
 /** The dataset's parser. */
 export function parseDatasetCsv(
   dataset: TeamBoxDataset,
@@ -892,6 +1064,7 @@ export function parseDatasetCsv(
     return parseCfbTeamBoxCsv(text, scheduleText, season);
   }
   if (dataset.format === "openfootball") return parseOpenfootballJson(text, season);
+  if (dataset.format === "openfootball_txt") return parseFootballTxt(text, season);
   if (dataset.format === "nhl") return parseNhlTeamBoxCsv(text, season);
   if (dataset.format === "retrosheet") return parseRetrosheetGameLog(text, season);
   return parseTeamBoxCsv(text, season);
@@ -1169,7 +1342,10 @@ export function checkCompleteness(
   }
   // A soccer file lists the whole fixture list: a match with no score is
   // one not yet played (or missing), so the season is not complete.
-  if (dataset.format === "openfootball" && unscored > 0) {
+  if (
+    (dataset.format === "openfootball" || dataset.format === "openfootball_txt") &&
+    unscored > 0
+  ) {
     findings.push(`${String(unscored)} matches without a score (not yet played, or missing)`);
   }
   if (dataset.format === "retrosheet") {

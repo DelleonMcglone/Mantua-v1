@@ -719,14 +719,14 @@ export const DATA_SOURCES: readonly DataSource[] = [
   },
   {
     id: "openfootball",
-    name: "openfootball football.json",
+    name: "openfootball (football.json and champions-league)",
     kind: "historical_dataset",
     url: "https://github.com/openfootball/football.json",
-    leagues: ["epl", "laliga", "bundesliga", "seriea", "ligue1", "ligamx", "ucl", "mls"],
+    leagues: ["epl", "laliga", "bundesliga", "seriea", "ligue1", "ligamx", "ucl", "uel", "mls"],
     licence: 'CC0-1.0 (public domain: "use as you please with no restrictions whatsoever")',
     licenceCheck: {
       on: "2026-12-15",
-      how: "GitHub licence and README of openfootball/football.json",
+      how: "GitHub licences (CC0-1.0) of openfootball/football.json and openfootball/champions-league, and the football.json README",
     },
     attribution: null,
     commercial: "permitted",
@@ -735,7 +735,7 @@ export const DATA_SOURCES: readonly DataSource[] = [
     cost: "free",
     ownerDecision: ["OD-12"],
     notes:
-      "Community-maintained fixtures and results, one file per league-season: date, local kick-off time with no zone, team names (no ids), half-time, full-time, extra-time and penalty scores; no stats. Big five from 2010-2014 on; Liga MX, Champions League and MLS patchy (MLS 2025 mostly unscored). No accuracy guarantee: a 2024-25 Champions League shootout is recorded 4-4. Dry runs may profile it; storing waits on the owner (OD-12).",
+      "Community-maintained fixtures and results, one file per league-season: date, local kick-off time with no zone, team names (no ids), half-time, full-time, extra-time and penalty scores; no stats. Big five from 2010-2014 on; Europa League 2020-21 on (champions-league repo, Football.TXT text, each file stating its match count); Liga MX, Champions League and MLS patchy (MLS 2025 mostly unscored). No accuracy guarantee: a 2024-25 Champions League shootout is recorded 4-4. Dry runs may profile it; storing waits on the owner (OD-12).",
   },
   {
     id: "retrosheet",
