@@ -833,3 +833,48 @@ The owner chose the US-only source on 2026-12-15: the US National Weather Servic
 - **Agent and app.** The agent relays the weather in one sentence and names any flags. Off the NFL it does not say how they bear on the result. The market page's Research shows "Weather: …". As in the NFL it is context only, never a number on the game.
 
 Checked live on 2026-12-15: the feed's addresses parsed for college football, MLS and the Premier League, and forecasts were read for Montgomery, Alabama and Chicago.
+
+## Final parity audit (D-183, 2026-12-15, after phase 13)
+
+The audit checked the spec's ten acceptance criteria, every remaining NFL-only branch in the server and client code, and live data. The live checks covered production's slate for all 17 leagues, Polymarket's and Kalshi's lists for the 16 other leagues, and ESPN's venue addresses. It covers phases 1 to 13, including the open PRs #445 to #447.
+
+**Acceptance criteria**
+
+| Criterion                                   | State                                                                                                                                                                                                             |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any sport shows the NFL's market experience | Yes. The same league and matchup pages (phases 4a and 4b). Production serves all 17 leagues.                                                                                                                      |
+| Matchup layout and controls                 | Yes. Per-league browser tests in `parity-leagues.spec.ts`.                                                                                                                                                        |
+| Real trades                                 | **Built, off.** No Mantua market exists outside the NFL until the owner sets `SCHEDULE_MARKET_LEAGUES`. Each market seeds `MARKET_SEED_USDC` of the operator's money. Not yet exercised on chain outside the NFL. |
+| Paper trades                                | Yes in every league: Mantua's pool, then Polymarket or Kalshi (before and during a game), then the sportsbook line (phases 5a, 8 and 12).                                                                         |
+| Combos                                      | Yes, the Draw included (phases 5a and 9).                                                                                                                                                                         |
+| Other NFL features                          | Yes, except the gaps below.                                                                                                                                                                                       |
+| Trades, positions and settlement            | Yes, on each market's own outcome. A soccer game that goes past regular time waits for a person, because the 90-minute score is not stored (phase 3).                                                             |
+| Unavailable, closed and off-season          | Yes. Off-season and on-break leagues (WNBA, MLB, Ligue 1, Liga MX, Champions League and Europa League on 2026-12-15) show no games, and their venue lists are empty.                                              |
+| NFL regression                              | Every suite passes.                                                                                                                                                                                               |
+| End-to-end tests per league                 | `parity-leagues.spec.ts`, `parity-markets.spec.ts`, `compare-parity.spec.ts`.                                                                                                                                     |
+
+**Live data on 2026-12-15**
+
+- **Sportsbook lines.** A line, and so a market or a pregame paper price from it, exists only for games ESPN has posted odds for, which is mostly the next day or two. Upcoming games with a line: NBA 2 of 54, NHL 11 of 54, men's college basketball 26 of 373, women's college basketball 1 of 374. Soccer and college football: every listed game.
+- **Venue series.** Every Polymarket series id matches Polymarket's own `/sports` list, and every Kalshi series resolves to its league.
+- **Venue addresses.** ESPN gave one for every game read in every league.
+
+**Fixed in this audit**
+
+- **League names in the chat and on Discover.**
+  - Before: only "nfl" was recognised. "show me nba games" searched Discover for a team called "nba", and "nhl markets" did nothing.
+  - Now: every league's abbreviation and name ("premier league", "college football", "champions league"…) opens its league page, or filters Discover by league (`leagueNamed` in `discovery-query.ts`, `extractLeague` in `chat-intent.ts`).
+- **Polymarket page cap.** Polymarket listed about 500 open college basketball games, and the reader stopped at 400, so games about a week out went unmatched. The cap is now 800 (`POLY_PAGES` in `venue-prices.ts`).
+
+**Still NFL only (each would be its own phase)**
+
+1. **The Sports Agent's Summary card** (`mantua_compare_markets`, `lib/sports/market-summary.ts`) lists NFL games only. Other leagues' games reach the agent through its search, analysis and price tools.
+2. **Armed strategies** (Profile → Strategies; `routes/strategies.ts`, `cron-strategies.ts`) offer and run NFL markets only. This is dormant outside the NFL until markets open there.
+3. **The live push stream** (`routes/live-stream.ts`) carries the NFL only. Other leagues' pages poll every 60 seconds.
+4. **The home chat's slate tool** (`get_sports_slate` in `research-chat.ts`) lists the NFL only. Other leagues reach the home chat through its schedule read and analysis.
+5. **A position command with no league named** ("bet on the Celtics") opens the NFL page. Naming the league ("bet on the Celtics in the nba") opens the NBA's.
+6. **Platform status** counts the NFL's feed only. A stale feed in another league does not show there.
+7. **Combo playoff labels** come from the NFL's slate only (`combo-season.ts`). This is a label with no fee effect since task 076.
+8. **Social posts** are NFL only, as the owner set them aside on 2026-11-29.
+
+**Not applicable.** Mantua's forecast, calibration, probability gaps, the Mantua score and the slate intelligence rest on the NFL model (D-163).
