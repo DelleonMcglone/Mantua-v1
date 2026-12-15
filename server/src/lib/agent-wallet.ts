@@ -230,6 +230,16 @@ export function messageAttestsCapRaise(message: string, newCapUsd: number): bool
 }
 
 /**
+ * SEC-019 — a cap raise needs a TYPED message that states the new amount.
+ * A spoken message is transcribed speech, which can never carry a
+ * confirmation (V-009); the same rule covers widening the spending cap.
+ */
+export function capRaiseAttested(message: string, newCapUsd: number, spoken: boolean): boolean {
+  if (spoken) return false;
+  return messageAttestsCapRaise(message, newCapUsd);
+}
+
+/**
  * P6-011 — set the agent wallet's daily USD spending cap.
  *
  * The spending-cap infrastructure in `server/src/lib/spending-cap.ts`

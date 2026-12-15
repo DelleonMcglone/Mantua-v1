@@ -159,6 +159,33 @@ export const writeRateLimiter: RequestHandler = rateLimit(
 );
 
 /**
+ * SEC-006 residual — the Circle webhook is mounted before `ipRateLimiter`
+ * (it needs the raw body), so it had no limit. This counts only REFUSED
+ * deliveries (status >= 400: bad signature, unknown key, malformed body)
+ * per IP, 30 a minute. Circle's signed deliveries answer 200 and are never
+ * counted, so a burst of real notifications is not throttled, while a flood
+ * of unsigned posts stops reaching signature checks and key fetches.
+ * A factory so a test can build one that does not skip in development.
+ */
+export function makeWebhookFailureRateLimiter(
+  opts: { skip?: (req: Request) => boolean; limit?: number } = {},
+): RequestHandler {
+  return rateLimit(
+    withSharedStore("mantua:rl:circle-webhook:", ONE_MIN_MS, {
+      windowMs: ONE_MIN_MS,
+      limit: opts.limit ?? 30,
+      skipSuccessfulRequests: true,
+      standardHeaders: "draft-7",
+      legacyHeaders: false,
+      skip: opts.skip ?? skipLimiter,
+      message: { error: "Too many rejected webhook deliveries.", code: "RATE_LIMITED" },
+    }),
+  );
+}
+
+export const webhookFailureRateLimiter: RequestHandler = makeWebhookFailureRateLimiter();
+
+/**
  * Anonymous usage counts (routes/usage.ts): 60 a minute per IP. A person
  * using the assistant sends a handful; a loop trying to pad the counts
  * does not get far.

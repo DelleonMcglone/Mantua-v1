@@ -1,0 +1,15 @@
+# SEC-019 — never upload local secrets or build artifacts in a CLI deploy.
+# Git deploys contain only tracked files already; this guards `vercel deploy`
+# from a working copy. Do NOT add docs/ here: the server reads docs/*.json
+# at runtime (risk policy, fee schedules, settings).
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+contracts/out/
+contracts/cache/
+contracts/lib/
+contracts/broadcast/
+demo-video/

@@ -28,7 +28,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [ ] Rotate `LOAD_TEST_SECRET` if it was ever set in production (SEC-009).
 - [ ] Review Vercel log retention and any log drains. Purge or limit access to logs written before the deploy.
 - [ ] Confirm the Circle console policy (wallet set policy) enforces an independent per-day limit as a second layer to SEC-002.
-- [ ] Optional: set `CIRCLE_WEBHOOK_KEY_ID` and allow enforcing it (SEC-006 residual).
+- [ ] Optional: set `CIRCLE_WEBHOOK_KEY_ID` (enforced since report §5.7). Confirm the value against a real delivery's `X-Circle-Key-Id` header first: a wrong value refuses every webhook.
 - [ ] Optional: list stored push subscriptions whose endpoint host is not FCM, Mozilla, Apple or WNS, and delete them (SEC-008 residual). This is read-only first; delete only on the owner's decision.
 - [ ] Neon: review role grants and backups. The app uses one role and no RLS.
 - [ ] Decide on enforcing the CSP (SEC-014, D-117).
@@ -45,7 +45,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [ ] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e.
 - [ ] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner).
 - [ ] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test (redeploy, owner).
-- [ ] SEC-006 residual: rate-limit `/api/circle/webhook`, cache negative key lookups.
+- [x] SEC-006 residual: key id pin, rate limit on refused deliveries, negative key cache (report §5.7).
 - [ ] SEC-017: bound JSON-RPC batch length in `/api/rpc`; consider restricting CORS.
-- [ ] Info items in report §5.2 SEC-019.
-- [ ] CI: install gitleaks (history scan) and slither. Add a `VITE_CANARY` build check that fails if a canary value appears in `client/dist`.
+- [x] Info items in report §5.2 SEC-019: fixed or accepted (report §5.7). HSTS `preload` is the owner's decision.
+- [ ] CI: install gitleaks (history scan) and slither. Add a `VITE_CANARY` build check that fails if a canary value appears in `client/dist` (the source-level guard `vite-env-reads.test.ts` is in since §5.7).
