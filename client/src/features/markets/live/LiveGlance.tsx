@@ -1,6 +1,7 @@
 import { usePrivy } from "@privy-io/react-auth";
 import { useMemo } from "react";
 import { useMarketPositions } from "@/features/portfolio/use-market-positions.ts";
+import { matchupLine } from "../side-price.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { glanceRows, usd, type GlanceRow } from "./live-glance-core.ts";
 
@@ -37,6 +38,25 @@ export function LiveGlance({
   );
 }
 
+/** "LV 62¢ · KC 38¢"; soccer: "LIV 45¢ · EVE 28¢ · Draw 27¢". */
+function glancePrices(row: GlanceRow): string {
+  const { event, priceCents } = row;
+  const parts: [string, number | null | undefined][] = row.threeWay
+    ? [
+        [event.home.abbreviation, priceCents.home],
+        [event.away.abbreviation, priceCents.away],
+        ["Draw", priceCents.draw],
+      ]
+    : [
+        [event.away.abbreviation, priceCents.away],
+        [event.home.abbreviation, priceCents.home],
+      ];
+  return parts
+    .filter((p): p is [string, number] => typeof p[1] === "number")
+    .map(([label, cents]) => `${label} ${String(cents)}¢`)
+    .join(" · ");
+}
+
 function GlanceCard({ row, onOpen }: { row: GlanceRow; onOpen: (eventId: string) => void }) {
   const { event } = row;
   return (
@@ -49,21 +69,20 @@ function GlanceCard({ row, onOpen }: { row: GlanceRow; onOpen: (eventId: string)
         onClick={() => {
           onOpen(row.eventId);
         }}
-        aria-label={`Open ${event.away.name} at ${event.home.name}`}
+        aria-label={`Open ${matchupLine(event)}`}
         className="flex min-h-11 w-full items-center gap-2 bg-transparent text-left cursor-pointer"
       >
         <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-green">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green" /> Live
         </span>
         <span data-testid="glance-score" className="font-mono text-[16px] font-semibold text-text">
-          {row.score ?? `${event.away.abbreviation} at ${event.home.abbreviation}`}
+          {row.score ??
+            (row.threeWay
+              ? `${event.home.abbreviation} v ${event.away.abbreviation}`
+              : `${event.away.abbreviation} at ${event.home.abbreviation}`)}
         </span>
         <span data-testid="glance-prices" className="ml-auto font-mono text-[12px] text-text-dim">
-          {row.priceCents.away !== null &&
-            `${event.away.abbreviation} ${String(row.priceCents.away)}¢`}
-          {row.priceCents.away !== null && row.priceCents.home !== null && " · "}
-          {row.priceCents.home !== null &&
-            `${event.home.abbreviation} ${String(row.priceCents.home)}¢`}
+          {glancePrices(row)}
         </span>
       </button>
       {row.positions.map((p) => (

@@ -94,3 +94,53 @@ void describe("live glance (MX-003)", () => {
     assert.equal(usd(-3), "−$3.00");
   });
 });
+
+void describe("live glance on a game with a Draw market (D-183)", () => {
+  const LIV = { key: "epl:LIV", name: "Liverpool", abbreviation: "LIV" };
+  const EVE = { key: "epl:EVE", name: "Everton", abbreviation: "EVE" };
+  const soccer: SlateEvent = {
+    providerEventId: "700",
+    startsAt: 1_800_000_000,
+    status: "in_progress",
+    home: LIV,
+    away: EVE,
+    homeScore: 1,
+    awayScore: 1,
+    homeWinProbabilityBps: 4000,
+    liveOdds: true,
+    marketPrices: { homeBps: 4000, awayBps: 2500, drawBps: 3500 },
+  };
+  const held = (over: Partial<MarketPositionRow>): MarketPositionRow => ({
+    ...position,
+    providerEventId: "700",
+    league: "epl",
+    side: "yes",
+    ...over,
+  });
+
+  void it("shows the home side first and all three prices, each from its own pool", () => {
+    const [row] = glanceRows([soccer], []);
+    assert.ok(row);
+    assert.equal(row.score, "LIV 1 · EVE 1");
+    assert.equal(row.threeWay, true);
+    assert.deepEqual(row.priceCents, { home: 40, away: 25, draw: 35 });
+  });
+
+  void it("a Draw position is the Draw, priced from the Draw pool", () => {
+    const [row] = glanceRows([soccer], [held({ outcomeIndex: 2 })]);
+    const p = row.positions[0];
+    assert.ok(p);
+    assert.equal(p.side, 2);
+    assert.equal(p.team, "Draw");
+    assert.equal(p.abbreviation, "Draw");
+    assert.equal(p.priceCents, 35);
+  });
+
+  void it("a NO on a three-way game has no one side, so it is left out", () => {
+    const [row] = glanceRows([soccer], [held({ side: "no", outcomeIndex: 0 })]);
+    assert.deepEqual(row.positions, []);
+    assert.equal(positionSide({ side: "no", outcomeIndex: 0 }, true), null);
+    assert.equal(positionSide({ side: "no", outcomeIndex: 2 }), null);
+    assert.equal(positionSide({ side: "yes", outcomeIndex: 2 }, true), 2);
+  });
+});

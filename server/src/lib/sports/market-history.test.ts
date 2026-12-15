@@ -80,3 +80,25 @@ void describe("toHistoryRow", () => {
     assert.equal(row.outcome.winningOutcomeIndex, null);
   });
 });
+
+void describe("toHistoryRow — a game with a Draw market (D-183)", () => {
+  void it("a level game reads Draw, the home contract paid nothing, and the row is three-way", () => {
+    // The home market's NO (1) won, as it does on a draw.
+    const row = toHistoryRow(input({ league: "epl", winningOutcomeIndex: 1, drawWon: true }));
+    assert.equal(row.outcome.label, "Draw");
+    assert.equal(row.outcome.winningOutcomeIndex, 2);
+    assert.equal(row.settlementPriceBps, 0);
+    assert.equal(row.threeWay, true);
+  });
+  void it("a win reads as a win when the Draw market did not pay", () => {
+    const row = toHistoryRow(input({ league: "epl", winningOutcomeIndex: 1, drawWon: false }));
+    assert.equal(row.outcome.label, "Kansas City Chiefs won");
+    assert.equal(row.outcome.winningOutcomeIndex, 1);
+    assert.equal(row.threeWay, true);
+  });
+  void it("a game with no Draw market is unchanged", () => {
+    const row = toHistoryRow(input({ winningOutcomeIndex: 1 }));
+    assert.equal(row.threeWay, undefined);
+    assert.equal(row.outcome.label, "Kansas City Chiefs won");
+  });
+});

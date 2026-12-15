@@ -34,9 +34,12 @@ const SORT: { v: DiscoverSort; label: string }[] = [
 export function DiscoverFilterBar({
   filters,
   onChange,
+  leagues = [],
 }: {
   filters: DiscoverFilters;
   onChange: (next: DiscoverFilters) => void;
+  /** Leagues with markets in the list, beyond the launch ones (D-183). */
+  leagues?: readonly { id: string; label: string }[];
 }) {
   // `undefined` in a patch removes the key, so a cleared filter is absent
   // (and the page title reads "All markets"), not present-but-empty.
@@ -47,7 +50,13 @@ export function DiscoverFilterBar({
     ) as DiscoverFilters;
     onChange(next);
   };
-  const launch = SPORTS.filter((s) => s.coverage === "launch");
+  const launch = [
+    ...SPORTS.filter((s) => s.coverage === "launch").map((s) => ({
+      id: s.id,
+      label: s.label,
+    })),
+    ...leagues,
+  ].filter((l, i, all) => all.findIndex((x) => x.id === l.id) === i);
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-1.5">

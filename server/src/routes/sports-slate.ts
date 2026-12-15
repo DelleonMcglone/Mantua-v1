@@ -93,7 +93,7 @@ export function datesToRangeMs(dates: string): { fromMs: number; toMs: number } 
  * is not open. Same canonical-only rule as the NFL read: no feed call
  * from here.
  */
-async function scheduleSlate(
+export async function scheduleSlate(
   league: RegistryLeague,
   range: { fromMs: number; toMs: number } | undefined,
 ): Promise<PublicSlate | { error: string }> {

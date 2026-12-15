@@ -43,6 +43,8 @@ export interface DiscoverMarket {
   awayScore?: number;
   homeWinProbabilityBps?: number;
   liveOdds?: boolean;
+  /** D-183 — each side's own pool price; with drawBps on a soccer game. */
+  marketPrices?: { homeBps: number; awayBps: number; drawBps?: number };
   /** Open market with a live pool and a tradeable status. */
   tradeable: boolean;
   /** Approximate pool depth in dollars; 0 with no on-chain leg. */

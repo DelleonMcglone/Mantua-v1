@@ -17,8 +17,10 @@ export interface HistoryRowView {
   settlement: string | null;
   /** The home side's closing implied probability, "42¢", or null. */
   closingPrice: string | null;
-  tone: "home" | "away" | "void" | "pending";
+  tone: HistoryTone;
 }
+
+export type HistoryTone = "home" | "away" | "draw" | "void" | "pending";
 
 const name = (t: HistoryRow["home"]): string => t.abbreviation ?? t.name;
 
@@ -30,21 +32,28 @@ export function historyRowView(r: HistoryRow): HistoryRowView {
         ? "home"
         : r.outcome.winningOutcomeIndex === 1
           ? "away"
-          : "pending";
+          : r.outcome.winningOutcomeIndex === 2
+            ? "draw"
+            : "pending";
   const settlement =
     r.settlementPriceBps === null
       ? null
       : r.settlementPriceBps === 5000
         ? "Both sides settled at 50¢"
-        : `${r.home.name} contracts paid ${r.settlementPriceBps === 10_000 ? "$1.00" : "$0.00"}`;
+        : tone === "draw"
+          ? "Draw contracts paid $1.00"
+          : `${r.home.name} contracts paid ${r.settlementPriceBps === 10_000 ? "$1.00" : "$0.00"}`;
   const last = r.path.at(-1);
   return {
     key: `${r.league}:${r.providerEventId}`,
-    title: `${r.away.name} at ${r.home.name}`,
+    // Soccer writes the home side first, as its league page does.
+    title: r.threeWay ? `${r.home.name} v ${r.away.name}` : `${r.away.name} at ${r.home.name}`,
     finalScore:
       r.homeScore === null || r.awayScore === null
         ? null
-        : `${name(r.away)} ${String(r.awayScore)} · ${name(r.home)} ${String(r.homeScore)}`,
+        : r.threeWay
+          ? `${name(r.home)} ${String(r.homeScore)} · ${name(r.away)} ${String(r.awayScore)}`
+          : `${name(r.away)} ${String(r.awayScore)} · ${name(r.home)} ${String(r.homeScore)}`,
     date: new Date(r.startsAt * 1000).toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",

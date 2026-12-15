@@ -171,10 +171,32 @@ choice. Each side of a game with a market has a "+ Combo" button, enabled
 until the game starts, and the "Build a combo" button sits above the
 ticket.
 
-**Not done.** The agents skip these leagues. Discovery, the history
-browser and the live glance still assume two sides. A finished game shows
-no price on its row, so a winning position is claimed from the portfolio.
-The switch should stay off until those land.
+## Discovery, past markets and the live glance (D-183, phase 5b)
+
+**Markets (Discover).** `GET /api/markets/discover` adds every schedule
+league that has a market on the chain (`readMarketLeagues`), and lists
+only that league's games with markets (`withMarketsOnly`), priced from
+their own pools as on the league page. A league with no market adds
+nothing, so with the switch off the list is the NFL's alone. A soccer row
+lists the home side first and a Draw price. A price tap opens the game's
+league page on the day it is played, with that side in the ticket. The
+league chips are the leagues the list holds.
+
+**Past markets.** A game with a Draw market reads its result from that
+market too: a level game reads "Draw", the home contract paid nothing and
+the Draw contracts paid $1.00, never a win for the away side. The row
+reads "Home v Away". A schedule league's market page has the "Past
+markets" link, which opens the browser on that league. A league's chip
+appears once it has a past market.
+
+**Live glance.** On a phone a league's page shows the live glance above
+its games, as the NFL page does. A soccer card shows three prices, home
+first. A Draw position is shown as the Draw. A NO position on a
+three-way game is left out of the glance, since it is long two outcomes.
+
+**Not done.** The agents skip these leagues. Discover's depth figure is
+the home pool's, as on the market page. Alerts skip Draw positions. The
+switch should stay off until the agents land.
 
 ## The leagues
 

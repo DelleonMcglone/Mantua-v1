@@ -6,11 +6,13 @@
  */
 import type { MarketPositionRow } from "../../portfolio/portfolio-core.ts";
 import { closePositionDetail, type ClosePositionDetail } from "../market-trade-core.ts";
+import { hasDrawMarket, sideName, sidePriceBps, sideShort } from "../side-price.ts";
+import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
 
 export interface GlancePosition {
-  /** 0 = home, 1 = away — the side the user is long. */
-  side: 0 | 1;
+  /** 0 = home, 1 = away, 2 = the Draw — the side the user is long. */
+  side: Side;
   team: string;
   abbreviation: string;
   contracts: number;
@@ -25,7 +27,10 @@ export interface GlanceRow {
   event: SlateEvent;
   /** "KC 14 · LV 10", or null before the feed carries a score. */
   score: string | null;
-  priceCents: { home: number | null; away: number | null };
+  /** `draw` only on a game with a Draw market (D-183). */
+  priceCents: { home: number | null; away: number | null; draw?: number | null };
+  /** A game with a Draw market: home side first, and a Draw price. */
+  threeWay: boolean;
   positions: GlancePosition[];
 }
 
@@ -35,10 +40,25 @@ export function sideCents(homeWinProbabilityBps: number | undefined, side: 0 | 1
   return Math.round(bps / 100);
 }
 
-/** The 0/1 side a position row is long: YES on the market's outcome, NO on the other. */
-export function positionSide(row: Pick<MarketPositionRow, "side" | "outcomeIndex">): 0 | 1 {
-  const yesSide: 0 | 1 = row.outcomeIndex === 1 ? 1 : 0;
+/** A side's price in cents from the game's own prices (D-183): each
+ *  side's pool on a game that has them, else the home line. */
+function priceOf(event: SlateEvent, side: Side): number | null {
+  const bps = sidePriceBps(event, side);
+  return typeof bps === "number" ? Math.round(bps / 100) : null;
+}
+
+/**
+ * The side a position row is long: YES on the market's outcome, NO on the
+ * other. On a game with three outcomes a NO is long two of them, so it has
+ * no one side: null, and the glance leaves it out.
+ */
+export function positionSide(
+  row: Pick<MarketPositionRow, "side" | "outcomeIndex">,
+  threeWay = false,
+): Side | null {
+  const yesSide: Side = row.outcomeIndex === 2 ? 2 : row.outcomeIndex === 1 ? 1 : 0;
   if (row.side === "yes") return yesSide;
+  if (threeWay || yesSide === 2) return null;
   return yesSide === 0 ? 1 : 0;
 }
 
@@ -54,32 +74,43 @@ export function glanceRows(
   const rows = events
     .filter((e) => e.status === "in_progress")
     .map((event): GlanceRow => {
+      const threeWay = hasDrawMarket(event);
+      const away = `${event.away.abbreviation} ${String(event.awayScore)}`;
+      const home = `${event.home.abbreviation} ${String(event.homeScore)}`;
       const score =
         typeof event.awayScore === "number" && typeof event.homeScore === "number"
-          ? `${event.away.abbreviation} ${String(event.awayScore)} · ${event.home.abbreviation} ${String(event.homeScore)}`
+          ? threeWay
+            ? `${home} · ${away}`
+            : `${away} · ${home}`
           : null;
-      const glancePositions = (held.get(event.providerEventId) ?? []).map((row): GlancePosition => {
-        const side = positionSide(row);
-        const team = side === 0 ? event.home : event.away;
-        return {
-          side,
-          team: team.name,
-          abbreviation: team.abbreviation,
-          contracts: Number(row.balance) / 1e6,
-          valueUsd: Number(row.valueRaw) / 1e6,
-          pnlUsd: row.pnlRaw === null ? null : Number(row.pnlRaw) / 1e6,
-          priceCents: sideCents(event.homeWinProbabilityBps, side),
-          close: closePositionDetail(row),
-        };
-      });
+      const glancePositions = (held.get(event.providerEventId) ?? []).flatMap(
+        (row): GlancePosition[] => {
+          const side = positionSide(row, threeWay);
+          if (side === null) return [];
+          return [
+            {
+              side,
+              team: sideName(event, side),
+              abbreviation: sideShort(event, side),
+              contracts: Number(row.balance) / 1e6,
+              valueUsd: Number(row.valueRaw) / 1e6,
+              pnlUsd: row.pnlRaw === null ? null : Number(row.pnlRaw) / 1e6,
+              priceCents: priceOf(event, side),
+              close: closePositionDetail(row),
+            },
+          ];
+        },
+      );
       return {
         eventId: event.providerEventId,
         event,
         score,
         priceCents: {
-          home: sideCents(event.homeWinProbabilityBps, 0),
-          away: sideCents(event.homeWinProbabilityBps, 1),
+          home: priceOf(event, 0),
+          away: priceOf(event, 1),
+          ...(threeWay ? { draw: priceOf(event, 2) } : {}),
         },
+        threeWay,
         positions: glancePositions,
       };
     });

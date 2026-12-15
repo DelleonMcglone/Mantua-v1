@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { PublicEvent, PublicSlate } from "../sports/public-slate.ts";
-import { withSchedulePrices, type PriceReader } from "./slate-prices.ts";
+import { withMarketsOnly, withSchedulePrices, type PriceReader } from "./slate-prices.ts";
 
 const event = (id: string, status = "scheduled"): PublicEvent => ({
   providerEventId: id,
@@ -103,4 +103,21 @@ void test("a finished or called-off game is not read", async () => {
     s.events.map((e) => e.liveOdds ?? false),
     [false, false, true],
   );
+});
+
+void test("Discover keeps only the games with both side markets, finished ones included", () => {
+  const s = slate(event("a"), event("b", "final"), event("c"), event("d"));
+  const kept = withMarketsOnly(
+    s,
+    new Map([
+      ["a", [0, 1, 2]],
+      ["b", [0, 1]],
+      ["c", [0]],
+    ]),
+  );
+  assert.deepEqual(
+    kept.events.map((e) => e.providerEventId),
+    ["a", "b"],
+  );
+  assert.equal(kept.league, "epl");
 });

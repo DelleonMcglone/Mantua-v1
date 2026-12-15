@@ -3679,8 +3679,8 @@ and the owner turns it on.
    the NFL ticket and the NFL market page on every league's page, and
    positions that name and close a Draw)_
 5. Paper trading, combos, discovery and deep links for every league.
-   _(part built: paper trading and combos, with the Draw; discovery is
-   still to do)_
+   _(built: paper trading, combos, discovery, past markets and the live
+   glance, with the Draw)_
 6. The Research tab and the Sports Agent for every league (new model
    version).
 7. Browser tests of parity for each league, and the NFL regression run.

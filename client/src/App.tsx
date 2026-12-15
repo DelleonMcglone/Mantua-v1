@@ -123,7 +123,7 @@ type Route =
     }
   /** Task 050 — cross-league market discovery with filters (T-001/T-018). */
   | { kind: "discover"; filters?: DiscoverFilters }
-  | { kind: "history"; league?: SportId }
+  | { kind: "history"; league?: string }
   /** Beta iteration 1 — one search, the same market on Mantua, Polymarket and Kalshi. */
   | { kind: "compare"; query?: string }
   | { kind: "profile" }
@@ -947,8 +947,10 @@ function fullPage(
           onViewPositions={() => {
             setRoute({ kind: "profile" });
           }}
-          onBrowseHistory={() => {
-            setRoute({ kind: "history", league: route.sport });
+          onBrowseHistory={(league?: string) => {
+            // A schedule league names itself (a soccer competition, men's or
+            // women's college basketball); the NFL is its sport.
+            setRoute({ kind: "history", league: league ?? route.sport });
           }}
           onCompare={(query) => {
             setRoute({ kind: "compare", ...(query ? { query } : {}) });
@@ -988,12 +990,16 @@ function fullPage(
           onChangeFilters={(filters) => {
             setRoute({ kind: "discover", filters });
           }}
-          onOpenGame={(sport, eventId, side) => {
+          onOpenGame={(league, eventId, side, startsAt) => {
+            const place = leagueRoute(league);
+            if (!place) return;
             setRoute({
               kind: "market",
-              sport,
+              ...place,
               selectEventId: eventId,
               ...(side !== null ? { selectSide: side } : {}),
+              // A schedule league opens on the day the game is played.
+              ...(league === "nfl" ? {} : { selectStartsAt: startsAt }),
             });
           }}
           onBack={home}

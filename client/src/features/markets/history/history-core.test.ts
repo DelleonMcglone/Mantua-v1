@@ -80,3 +80,23 @@ test("the league filter keeps everything for null and one league otherwise", () 
     ["2"],
   );
 });
+
+test("a drawn soccer game reads home first, as Draw, and the Draw contracts paid (D-183)", () => {
+  const v = historyRowView(
+    row({
+      league: "epl",
+      home: { key: "epl:LIV", name: "Liverpool", abbreviation: "LIV" },
+      away: { key: "epl:EVE", name: "Everton", abbreviation: "EVE" },
+      homeScore: 1,
+      awayScore: 1,
+      threeWay: true,
+      outcome: { winningOutcomeIndex: 2, method: "auto", label: "Draw" },
+      settlementPriceBps: 0,
+    }),
+  );
+  assert.equal(v.title, "Liverpool v Everton");
+  assert.equal(v.finalScore, "LIV 1 · EVE 1");
+  assert.equal(v.outcome, "Draw");
+  assert.equal(v.tone, "draw");
+  assert.equal(v.settlement, "Draw contracts paid $1.00");
+});

@@ -1,4 +1,4 @@
-import { sparklinePoints } from "./history-core.ts";
+import { sparklinePoints, type HistoryTone } from "./history-core.ts";
 
 const W = 120;
 const H = 32;
@@ -9,7 +9,7 @@ export function Sparkline({
   tone,
 }: {
   path: readonly { t: number; priceBps: number }[];
-  tone: "home" | "away" | "void" | "pending";
+  tone: HistoryTone;
 }) {
   const points = sparklinePoints(path, W, H);
   if (!points) return <span className="text-[10.5px] text-text-mute">no price path</span>;
@@ -18,9 +18,11 @@ export function Sparkline({
       ? "var(--green)"
       : tone === "away"
         ? "var(--yellow)"
-        : tone === "void"
-          ? "var(--text-mute)"
-          : "var(--text-dim)";
+        : tone === "draw"
+          ? "var(--accent)"
+          : tone === "void"
+            ? "var(--text-mute)"
+            : "var(--text-dim)";
   return (
     <svg
       data-testid="history-sparkline"

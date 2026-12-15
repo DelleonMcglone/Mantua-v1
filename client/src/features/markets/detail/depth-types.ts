@@ -124,8 +124,11 @@ export interface HistoryRow {
   awayScore: number | null;
   state: string;
   resolvedAt: number | null;
-  outcome: { winningOutcomeIndex: 0 | 1 | null; method: string | null; label: string };
+  /** 2 is the Draw of a soccer game (D-183). */
+  outcome: { winningOutcomeIndex: 0 | 1 | 2 | null; method: string | null; label: string };
   settlementPriceBps: number | null;
+  /** A game with a Draw market: it reads "Home v Away". */
+  threeWay?: boolean;
   path: { t: number; priceBps: number }[];
 }
 

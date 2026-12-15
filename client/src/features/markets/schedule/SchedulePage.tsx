@@ -1,3 +1,4 @@
+import { LiveGlance } from "../live/LiveGlance.tsx";
 import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTicketInSheet } from "@/hooks/use-media-query.ts";
@@ -135,6 +136,7 @@ function Games({
   focus = null,
   onMarkets,
   onViewPositions,
+  onBrowseHistory,
   link,
 }: {
   /** The side, direction and amount the ticket opens on, for one game. */
@@ -144,6 +146,8 @@ function Games({
    *  never tradable. */
   onMarkets?: ((open: boolean) => void) | undefined;
   onViewPositions?: (() => void) | undefined;
+  /** "Past markets" on a game's market page: the browser for this league. */
+  onBrowseHistory?: ((league: string) => void) | undefined;
   info: LeagueInfo;
   mark: ScheduleMark;
   periods: readonly Period[];
@@ -263,10 +267,28 @@ function Games({
             onBack={() => {
               setDetailId(null);
             }}
+            onBrowseHistory={
+              onBrowseHistory
+                ? () => {
+                    onBrowseHistory(info.leagueId);
+                  }
+                : undefined
+            }
           />
         </div>
       )}
       <div className={`min-w-0 flex-1 ${detail ? "hidden" : ""}`}>
+        {/* As on the NFL page: on a phone, the games in play with a
+            market, your position in each and its exit, above the list. */}
+        {hasMarkets && (
+          <LiveGlance
+            events={events}
+            onOpen={(id) => {
+              setDetailId(id);
+            }}
+            className="mb-4 md:hidden"
+          />
+        )}
         {resumes && (
           <p
             data-testid="season-break"
@@ -441,12 +463,15 @@ export function SchedulePage({
   footer,
   initialFocus,
   onViewPositions,
+  onBrowseHistory,
   link,
 }: {
   /** A deep link onto a game's ticket (a Close from a positions list). */
   link?: TicketLink | undefined;
   /** "View position" from the ticket's executed card. */
   onViewPositions?: (() => void) | undefined;
+  /** "Past markets" on a game's market page: the browser for this league. */
+  onBrowseHistory?: ((league: string) => void) | undefined;
   leagueId: string;
   mark: ScheduleMark;
   onBack: () => void;
@@ -597,6 +622,7 @@ export function SchedulePage({
           focus={focus}
           onMarkets={setMarkets}
           onViewPositions={onViewPositions}
+          onBrowseHistory={onBrowseHistory}
           link={link}
         />
       )}
