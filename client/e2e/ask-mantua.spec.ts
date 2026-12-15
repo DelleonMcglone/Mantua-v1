@@ -238,3 +238,94 @@ test("a command that names a page goes there and gets the panel out of the way",
   await expect(page.getByTestId("ask-mantua-panel")).toBeHidden();
   await expect(page.getByTestId("ask-mantua-launcher")).toBeVisible();
 });
+
+// P1 — the one-time introduction and what the page offers the assistant.
+test("a first visit is shown where Ask Mantua lives, once", async ({ page }) => {
+  await mockApi(page, { askIntro: true });
+  await launchApp(page);
+  const intro = page.getByTestId("ask-mantua-intro");
+  await expect(intro).toContainText("Ask Mantua lives here");
+  await expect(page.getByTestId("ask-mantua-launcher")).toHaveAttribute(
+    "aria-describedby",
+    "ask-mantua-intro",
+  );
+  // It never opens the assistant itself.
+  await expect(page.getByTestId("ask-mantua-panel")).toBeHidden();
+  await intro.getByRole("button", { name: "Dismiss" }).click();
+  await expect(intro).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("ask-mantua-launcher")).toBeVisible();
+  await expect(intro).toHaveCount(0);
+});
+
+test("opening the assistant is the introduction's other way out", async ({ page }) => {
+  await mockApi(page, { askIntro: true });
+  await launchApp(page);
+  await expect(page.getByTestId("ask-mantua-intro")).toBeVisible();
+  await openAsk(page);
+  await minimizeAsk(page);
+  await expect(page.getByTestId("ask-mantua-launcher")).toBeVisible();
+  await expect(page.getByTestId("ask-mantua-intro")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("ask-mantua-launcher")).toBeVisible();
+  await expect(page.getByTestId("ask-mantua-intro")).toHaveCount(0);
+});
+
+test("on a market page the assistant offers the game in view, and asks it once", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const seen = await scriptAnalyst(page);
+  await launchApp(page);
+  await openAsk(page);
+  // The home page is about no one game.
+  await expect(page.getByTestId("ask-context")).toHaveCount(0);
+  await minimizeAsk(page);
+
+  await page.goto("/?open=market&league=nfl");
+  await openAsk(page);
+  const offer = page.getByTestId("ask-context");
+  await expect(offer).toContainText("Kansas City Chiefs at Las Vegas Raiders");
+  // Nothing is asked until the button is pressed.
+  expect(seen.asked).toEqual([]);
+  await offer.getByRole("button", { name: "Analyze this game" }).click();
+  await expect(page.getByTestId("ask-mantua-panel")).toContainText("Three games stand out today.");
+  expect(seen.asked).toEqual(["Analyze Kansas City Chiefs at Las Vegas Raiders"]);
+});
+
+test("on the profile the assistant offers a review of the signed-in user's positions", async ({
+  page,
+}) => {
+  await mockApi(page, { termsAccepted: true });
+  await agentWallet(page, 200, {
+    address: "0x0eea000000000000000000000000000000009c03",
+    balances: [],
+    positions: [],
+    transactions: [],
+  });
+  const asked: string[] = [];
+  await page.route("**/api/agent/chat", (route) => {
+    asked.push((route.request().postDataJSON() as { message: string }).message);
+    return route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: sse("You hold no positions."),
+    });
+  });
+  await launchApp(page);
+  await signIn(page);
+  await page.getByTestId("agent-card").getByRole("button", { name: "Manage Agent" }).click();
+  await expect(page.getByTestId("portfolio-tab-agent")).toBeVisible();
+  await openAsk(page);
+  const offer = page.getByTestId("ask-context");
+  await expect(offer).toContainText("Your portfolio");
+  await offer.getByRole("button", { name: "Review my positions" }).click();
+  await expect(page.getByTestId("ask-view-agent")).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => asked).toEqual(["Review my positions and P&L"]);
+
+  // Signed out, the account's portfolio is not offered.
+  await page.evaluate(() => {
+    window.__mantuaE2E?.logout();
+  });
+  await expect(page.getByTestId("ask-context")).toHaveCount(0);
+});
