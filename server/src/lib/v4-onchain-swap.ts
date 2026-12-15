@@ -1,4 +1,10 @@
-import { BaseError, decodeAbiParameters, decodeErrorResult, encodeFunctionData } from "viem";
+import {
+  BaseError,
+  decodeAbiParameters,
+  decodeErrorResult,
+  encodeAbiParameters,
+  encodeFunctionData,
+} from "viem";
 import { buildPoolKey, type PoolKey } from "./pool-key.ts";
 import { logger } from "./logger.ts";
 import { getRpcClient, isTransientRpcError } from "./rpc-client.ts";
@@ -642,6 +648,22 @@ export interface SwapCalldataArgs {
    * caller enforces slippage some other way).
    */
   sqrtPriceLimitX96?: bigint;
+  /**
+   * SEC-016 — unix-seconds deadline, sent to the hook as `hookData`
+   * (one abi-encoded uint256). PoolSwapTest has no deadline of its own;
+   * a Dynamic Market Hook built after SEC-016 reverts the swap with
+   * `SwapExpired` once it has passed, so a held-back signed transaction
+   * cannot execute later. Hooks that ignore hookData (the live one until
+   * the owner redeploys) are unaffected. Omitted → empty hookData.
+   */
+  deadline?: bigint;
+}
+
+/** SEC-016 — the hookData a deadline-aware market hook reads. */
+export function swapDeadlineHookData(deadline: bigint | undefined): `0x${string}` {
+  if (deadline === undefined) return "0x";
+  if (deadline <= 0n) throw new Error("deadline must be positive");
+  return encodeAbiParameters([{ type: "uint256" }], [deadline]);
 }
 
 export interface SwapCalldataResult {
@@ -703,7 +725,7 @@ export function buildPoolSwapTestCalldata(args: SwapCalldataArgs): SwapCalldataR
         takeClaims: false,
         settleUsingBurn: false,
       },
-      "0x",
+      swapDeadlineHookData(args.deadline),
     ],
   });
 

@@ -33,6 +33,8 @@ contract MarketErrorsTest is Test {
 
     function test_boundsErrorsExist() public pure {
         assertTrue(MarketErrors.TradeExceedsCap.selector != bytes4(0));
+        assertTrue(MarketErrors.SwapExpired.selector != bytes4(0));
+        assertTrue(MarketErrors.InvalidHookData.selector != bytes4(0));
         assertTrue(MarketErrors.ProbabilityOutOfRange.selector != bytes4(0));
         assertTrue(MarketErrors.ConfidenceOutOfRange.selector != bytes4(0));
         assertTrue(MarketErrors.ZeroAddress.selector != bytes4(0));
@@ -45,7 +47,7 @@ contract MarketErrorsTest is Test {
     /// @dev Every selector must be distinct. Two errors colliding would make a
     ///      revert reason ambiguous — a halt could be reported as a cap breach.
     function test_allSelectorsAreDistinct() public pure {
-        bytes4[17] memory selectors = [
+        bytes4[19] memory selectors = [
             MarketErrors.NotPoolManager.selector,
             MarketErrors.NotKeeper.selector,
             MarketErrors.NotOperator.selector,
@@ -59,6 +61,8 @@ contract MarketErrorsTest is Test {
             MarketErrors.MarketVoided.selector,
             MarketErrors.MarketPaused.selector,
             MarketErrors.TradeExceedsCap.selector,
+            MarketErrors.SwapExpired.selector,
+            MarketErrors.InvalidHookData.selector,
             MarketErrors.ProbabilityOutOfRange.selector,
             MarketErrors.ConfidenceOutOfRange.selector,
             MarketErrors.ZeroAddress.selector,

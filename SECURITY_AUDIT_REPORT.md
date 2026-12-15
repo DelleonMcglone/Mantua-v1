@@ -54,7 +54,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | V01 | Exposed admin routes           | **No open issue.** Admin, operator and cron routes are deny-by-default. Fixed a non-constant-time secret comparison (SEC-007). | New runtime sweep: every `/api/ops/*` and `/api/cron/*` route answers 401 with no key and with a wrong key (`security-audit.test.ts`, "V01"). The existing static guard test `routes/route-guards.test.ts` covers mutating routes. `/api/ops/alerts/probe` is anonymous by design and returns only alert ids and counts.                                                                                                                                                                                        |
 | V02 | IDOR / object authorization    | **Fixed (SEC-001, SEC-003, SEC-005).** Other objects are scoped.                                                               | Fills and redemptions are bound to the caller's wallet; chat sessions to their owner. Checked as scoped: notifications (`inbox-store.ts:147`), strategies disarm (`strategy-store.ts:82-101`), institution members, withdrawals and destinations (scoped by `institutionId`, dual control, `custody-withdrawals.ts:37-120`), paper portfolio (`routes/paper.ts`), push topics. Residual: `GET /api/markets/positions?address=` reads any address's on-chain positions (public chain data, auth required; Info). |
 | V03 | API keys in frontend           | **No issue found.** One Info item (F-2).                                                                                       | Every client `VITE_*` variable is intentionally public (Privy app id, WalletConnect id, RPC URL, gasless flag and policy id). The built `client/dist` has 0 hits for `sk-ant`, `sk_live`, `-----BEGIN`, `AKIA`, `xox[bp]`, `ghp_`, and none of the server secret names. Source maps are off. Caveat: the build was made without production `VITE_*` values.                                                                                                                                                     |
-| V04 | Client-side price trust        | **Fixed (SEC-001).** Trades are already priced on the server.                                                                  | Market and combo trades are quoted on the server; the client sends only the amount, direction and slippage (at most 500 bps). Paper trades are quoted on the server; the client sends only the amount. `/api/markets/fills` used to store client-reported amounts and market: fixed. Open: no deadline is encoded in user-signed calldata (SEC-016).                                                                                                                                                            |
+| V04 | Client-side price trust        | **Fixed (SEC-001).** Trades are already priced on the server.                                                                  | Market and combo trades are quoted on the server; the client sends only the amount, direction and slippage (at most 500 bps). Paper trades are quoted on the server; the client sends only the amount. `/api/markets/fills` used to store client-reported amounts and market: fixed. User-signed calldata now carries a deadline for the hook (SEC-016, §5.6); it is enforced once the owner redeploys the hook.                                                                                                |
 | V05 | Negative or invalid quantities | **No issue found** on the server routes reviewed.                                                                              | zod schemas: fills `^\d{1,30}$`; paper `positive().max(1e6)` (rejects NaN, Infinity, negatives); agent trade `0 < amount <= 10000`; agent send must parse to a positive value; cap at most $50k. Money ledger uses `numeric`; token amounts are bigint. Negative test: fills reject `-1`, `1.5`, `NaN`, `Infinity`, `1e30`, 31 digits and empty. Open Info: paper amounts have no decimal-precision bound.                                                                                                      |
 | V06 | Payment webhooks               | **Fixed (SEC-006, Low).** The core is sound.                                                                                   | Circle webhook: signature over the raw body before `express.json`; fails closed; dedup on `notificationId`; exactly-once pending→final claim; ledger effects come from the server-stored payload, never from the webhook body. Fixed: the unauthenticated key-id header reached an API-key-authenticated URL; since §5.7 the key id can be pinned, misses are cached and refused deliveries are rate-limited. No fiat or card webhooks exist.                                                                   |
 | V07 | Coupon reuse                   | **Not applicable.**                                                                                                            | No coupons, promotions, referrals or rewards exist (searched client and server). The beta access code is a static gate (10 tries per 15 minutes per IP, HttpOnly cookie) that grants no value.                                                                                                                                                                                                                                                                                                                  |
@@ -238,27 +238,27 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 
 ### 5.1 Summary
 
-| ID       | Severity | Status                          | Title                                                           |
-| -------- | -------- | ------------------------------- | --------------------------------------------------------------- |
-| SEC-002  | High     | Fixed (send)                    | Agent-wallet cap race                                           |
-| SEC-009  | High     | Fixed + operator rotation       | Credentials in request logs                                     |
-| SEC-001  | Medium   | Fixed                           | Fill reports trusted the client                                 |
-| SEC-003  | Medium   | Fixed                           | Chat session ownership                                          |
-| SEC-004  | Medium   | Fixed                           | Trade confirmed via action preview                              |
-| SEC-011  | Medium   | Fixed (follow-up PR)            | "confirm" not bound to the clicked preview                      |
-| SEC-014  | Medium   | **Open** (owner decision D-117) | CSP is report-only                                              |
-| SEC-010b | Medium   | Fixed (follow-up PR)            | Check-then-record cap race in other agent money paths           |
-| SEC-015  | Medium   | Fixed (fourth PR), residual     | 51 dependency advisories (2 critical, 30 high)                  |
-| SEC-005  | Low      | Fixed                           | Redemption report binding                                       |
-| SEC-006  | Low      | Fixed (§5.7 residual)           | Circle key id                                                   |
-| SEC-007  | Low      | Fixed                           | Constant-time cron secret                                       |
-| SEC-008  | Low      | Fixed                           | Push endpoint SSRF                                              |
-| SEC-012  | Low      | Fixed (third PR)                | Basket executes without re-simulation or policy re-check        |
-| SEC-013  | Low      | Fixed (third PR)                | Untrusted-data envelope does not cover every provider-text tool |
-| SEC-016  | Low      | **Open**                        | User-signed calldata has no deadline                            |
-| SEC-018  | Low      | **Open** (contract)             | Hook directional premium reversed when YES is token0            |
-| SEC-017  | Info     | Fixed (fourth PR)               | `/api/rpc` CORS `*`, unbounded batch length                     |
-| SEC-019  | Info     | Fixed or accepted (§5.7)        | Misc. (below)                                                   |
+| ID       | Severity | Status                                        | Title                                                           |
+| -------- | -------- | --------------------------------------------- | --------------------------------------------------------------- |
+| SEC-002  | High     | Fixed (send)                                  | Agent-wallet cap race                                           |
+| SEC-009  | High     | Fixed + operator rotation                     | Credentials in request logs                                     |
+| SEC-001  | Medium   | Fixed                                         | Fill reports trusted the client                                 |
+| SEC-003  | Medium   | Fixed                                         | Chat session ownership                                          |
+| SEC-004  | Medium   | Fixed                                         | Trade confirmed via action preview                              |
+| SEC-011  | Medium   | Fixed (follow-up PR)                          | "confirm" not bound to the clicked preview                      |
+| SEC-014  | Medium   | **Open** (owner decision D-117)               | CSP is report-only                                              |
+| SEC-010b | Medium   | Fixed (follow-up PR)                          | Check-then-record cap race in other agent money paths           |
+| SEC-015  | Medium   | Fixed (fourth PR), residual                   | 51 dependency advisories (2 critical, 30 high)                  |
+| SEC-005  | Low      | Fixed                                         | Redemption report binding                                       |
+| SEC-006  | Low      | Fixed (§5.7 residual)                         | Circle key id                                                   |
+| SEC-007  | Low      | Fixed                                         | Constant-time cron secret                                       |
+| SEC-008  | Low      | Fixed                                         | Push endpoint SSRF                                              |
+| SEC-012  | Low      | Fixed (third PR)                              | Basket executes without re-simulation or policy re-check        |
+| SEC-013  | Low      | Fixed (third PR)                              | Untrusted-data envelope does not cover every provider-text tool |
+| SEC-016  | Low      | Fixed in code (fifth PR); needs hook redeploy | User-signed calldata has no deadline                            |
+| SEC-018  | Low      | Fixed in code (fifth PR); needs hook redeploy | Hook directional premium reversed when YES is token0            |
+| SEC-017  | Info     | Fixed (fourth PR)                             | `/api/rpc` CORS `*`, unbounded batch length                     |
+| SEC-019  | Info     | Fixed or accepted (§5.7)                      | Misc. (below)                                                   |
 
 ### 5.2 Open findings
 
@@ -303,12 +303,12 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Where:** `lib/agent/untrusted.ts:27` (`EXTERNAL_DATA_TOOLS`) omits `mantua_analyze_market` (ESPN roster, injury and depth text), `mantua_daily_brief`, `mantua_slate_intelligence`, `mantua_probability_gaps`, `mantua_build_combo`, `mantua_simulate_basket` and `mantua_get_paper_portfolio`. The home chat wraps only 2 tools.
 - **Fix:** wrap by default and allowlist the trusted tools.
 
-**SEC-016 (Low): no deadline on user-signed swaps.**
+**SEC-016 (Low): no deadline on user-signed swaps.** Fixed in code in the fifth PR; enforced after the hook redeploy. See §5.6.
 
 - **Where:** PoolSwapTest calldata has no deadline or `amountOutMinimum`; it is bounded by `sqrtPriceLimitX96` (slippage at most 500 bps). A signed transaction held back can execute later inside that price band.
 - **Fix:** needs a router with a deadline, which means a contract or periphery change.
 
-**SEC-018 (Low, contract): the hook's directional premium is reversed when YES is token0.**
+**SEC-018 (Low, contract): the hook's directional premium is reversed when YES is token0.** Fixed in code in the fifth PR; live after the hook redeploy. See §5.6.
 
 - **Where:** `contracts/src/hooks/dynamic-market/MarketFlow.sol:131` records `buy` on `zeroForOne`, while `:83` defines `buysYes = zeroForOne != yesIsToken0`. In pools where YES sorts below USDC, the imbalance premium charges the wrong side.
 - **Impact:** the fee stays inside the clamped band, so no funds are at risk.
@@ -459,6 +459,58 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - the origin rules, including look-alike hosts such as `privy.io.evil.example`.
 - **Residual:** if Privy moves its iframe off `privy.io`, wallet RPC from the iframe would fail CORS. The check is one regular expression in `rpc-proxy.ts`.
 
+### 5.6 Follow-up fixes (2026-12-15, fifth PR)
+
+Both fixes change the Dynamic Market Hook. **Neither is live until the owner deploys the new hook.** A pool is bound to its hook, so existing markets keep the old hook. Only pools created on the new hook get the fixes. No contract was deployed here.
+
+**SEC-018: flow is recorded on the side that buys YES.**
+
+- **Change:**
+  - `MarketFlow.record` takes the pool's `yesIsToken0` and counts a swap as buy flow when `zeroForOne != yesIsToken0`. That is the same `buysYes` rule `conditions` uses to decide whether a swap increases risk.
+  - Before, `record` used `zeroForOne` alone. In pools where YES is token0, selling YES was counted as buying, so the directional premium charged the side that relieves the imbalance.
+  - `DynamicMarketHook.afterSwap` passes the registry's `yesIsToken0`.
+- **Tests** (`DynamicMarketHook.t.sol`):
+  - buy and sell flow land on the right side in both token orderings;
+  - after heavy selling, a further sell pays a higher activity premium than a buy, in both orderings. On the old code the side relieving the imbalance paid more: 1500 versus 900 pips.
+  - Four existing flow tests had asserted the reversed side (they sell YES in a YES-as-token0 pool and read `buy`). They now read `sell`, with a comment.
+  - On the old code, 6 tests fail.
+- **Impact unchanged:** the fee stayed inside its clamped band, so no funds were at risk.
+
+**SEC-016: market swaps carry a signed deadline.**
+
+- **Options considered:**
+  - Arc has no UniversalRouter (`UNIVERSAL_ROUTER = null`), and the market pools are on Mantua's own PoolManager. So any router with a deadline would be a new deployment.
+  - The owner chose to put the deadline in the hook, so it ships with the SEC-018 redeploy.
+- **Contract:**
+  - `beforeSwap` reads `hookData`. If it is empty, nothing changes; that is what quoters and the operator's seeding swaps send.
+  - If it is one abi-encoded `uint256`, the swap reverts with `SwapExpired(deadline, now)` once `block.timestamp > deadline`.
+  - Any other length reverts with `InvalidHookData()`.
+  - PoolSwapTest passes `hookData` through unchanged, so no router changes.
+- **Server:**
+  - `buildMarketSwap` sets a deadline of now + 10 minutes (`MARKET_SWAP_DEADLINE_SECONDS`) and `buildPoolSwapTestCalldata` encodes it as `hookData`.
+  - This covers every market buy and sell, combo legs, and the agent paths, which all pass the built calldata through verbatim.
+  - The built trade returns `deadline`.
+  - The live hook ignores `hookData`, so sending it now changes nothing on-chain until the redeploy.
+  - Nothing stores calldata for later execution, so no current path can hit the deadline in normal use.
+  - A `SwapExpired` revert decodes to `SWAP_EXPIRED` (409) with a "get a fresh quote" message.
+  - The C-024 reverted-buy release decoder still reads the calldata.
+- **Tests:**
+  - Foundry:
+    - within the deadline, the fee is unchanged;
+    - after it, the swap reverts with the exact error;
+    - malformed `hookData` reverts;
+    - `FullLifecycle.t.sol` proves an expired swap reverts and a valid one fills through the real PoolManager and PoolSwapTest;
+    - the error selectors stay distinct.
+  - Server: `lib/sports/swap-deadline.test.ts` (5 tests) covers the encoding, the calldata, the release decoder and the revert message. The `SwapExpired` selector (`0x4e26543a`, from `cast sig`) is pinned in `market-hook-errors.test.ts`.
+- **Residual:** no `amountOutMinimum`. The price bound (`sqrtPriceLimitX96`) still limits a fill to the slippage band, and the deadline now limits when it can happen.
+
+**Owner actions:**
+
+1. Have the hook changes reviewed (the external audit, condition 4 in §10).
+2. Mine and deploy the new hook.
+3. Point `DYNAMIC_MARKET_BY_CHAIN` at it.
+4. Create new markets on it.
+
 ### 5.7 Follow-up fixes (2026-12-15, SEC-019 and the SEC-006 residual)
 
 **SEC-006 residual: the Circle webhook.**
@@ -523,7 +575,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - freeze never before kickoff, with the permissionless 12 h backstop;
   - fee clamps;
   - no upgradeability, signatures or initializers.
-- **New:** SEC-018 (Low). **Known and accepted:** see §5.2 SEC-019.
+- **New:** SEC-018 (Low), fixed in code in the fifth PR (§5.6), live after the hook redeploy. **Known and accepted:** see §5.2 SEC-019.
 - **No independent external audit has been done** (`docs/security/sign-off.md` D2, F1–F3). That remains a requirement before material funds are at risk.
 - **Server wallet boundary:**
   - Circle webhook sound (§3 V06);
@@ -625,10 +677,14 @@ Not touched:
 | `npm audit --package-lock-only`                                                                                                                  | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                                                         |
 | git history pattern scan                                                                                                                         | §8                                                                                                                           |
 | Local pino-http reproduction (synthetic values)                                                                                                  | before the fix: authorization logged = true, cookie logged = true; after: redacted (test)                                    |
+| Fifth PR (SEC-016, SEC-018): `forge test --offline` (main checkout's `lib`)                                                                      | 249 passed, 0 failed (7 new; 4 existing flow tests corrected)                                                                |
+| Fifth PR: the same suite with the old `record` rule                                                                                              | 6 failed, including the new directional-premium test (1500 vs 900 pips)                                                      |
+| Fifth PR: `npm test -w @mantua/server`                                                                                                           | tests 3727, pass 3727, fail 0 (includes `frozen-versions.test.ts`)                                                           |
 | SEC-019 PR: `npm test -w @mantua/server`                                                                                                         | tests 3735, pass 3735, fail 0, skipped 0 (12 new)                                                                            |
 | SEC-019 PR: `npm test -w @mantua/client`                                                                                                         | tests 646, pass 646, fail 0 (5 new); 13 related e2e tests pass                                                               |
 | SEC-019 PR: client build with `VITE_ZZ_AUDIT_CANARY` set, grep of `dist`                                                                         | before: 2 chunks; after: 0                                                                                                   |
 | SEC-019 PR: typecheck server and client, `npm run lint`                                                                                          | clean                                                                                                                        |
+| Fifth PR: server typecheck; eslint and prettier on changed files; `forge fmt`                                                                    | clean                                                                                                                        |
 | Runtime route enumeration of the Express stack                                                                                                   | 158 routes, §2                                                                                                               |
 
 ### Not tested (marked, not claimed)
@@ -657,6 +713,6 @@ Conditions before more real funds are at risk:
 1. **Operator:** rotate `CRON_SECRET`, `MANTUA_OPS_KEY` and `LOAD_TEST_SECRET` (SEC-009) after this PR deploys.
 2. ~~Schedule SEC-011 and SEC-010b.~~ Fixed in the follow-up PR (§5.3).
 3. ~~A dependency upgrade PR (SEC-015)~~ (fourth PR, §5.5; the Privy server SDK migration is the owner's decision) and a decision on enforcing the CSP (SEC-014).
-4. An independent external smart-contract audit. None has been done (sign-off D2). Include SEC-018.
+4. An independent external smart-contract audit. None has been done (sign-off D2). Include the SEC-016 and SEC-018 hook changes (§5.6) before they are deployed.
 
 This audit does not replace an independent security review.

@@ -98,6 +98,10 @@ library MarketFlow {
     }
 
     /// @notice Fold a completed swap into the accumulators.
+    /// @param yesIsToken0 The pool's token ordering, from the registry. `buy`
+    ///        is flow that buys YES, the same side `conditions` calls
+    ///        `buysYes`; `zeroForOne` alone means buying YES only when YES
+    ///        is token1 (SEC-018).
     /// @param usdcNotional The swap's size **in USDC**, from
     ///        `MarketMath.usdcNotional`.
     /// @dev The notional is passed in rather than derived from
@@ -114,6 +118,7 @@ library MarketFlow {
     function record(
         Data storage d,
         SwapParams calldata params,
+        bool yesIsToken0,
         uint256 usdcNotional,
         uint160 sqrtPriceX96,
         uint64 nowTs
@@ -128,7 +133,9 @@ library MarketFlow {
             move = ((hi - lo) * MarketMath.BPS) / hi;
         }
 
-        if (params.zeroForOne) buy = _capAdd(buy, usdcNotional);
+        // SEC-018: classify by YES direction, exactly as `conditions` reads
+        // it, so the premium lands on the side that is actually heavy.
+        if (params.zeroForOne != yesIsToken0) buy = _capAdd(buy, usdcNotional);
         else sell = _capAdd(sell, usdcNotional);
 
         d.buy = uint128(buy);

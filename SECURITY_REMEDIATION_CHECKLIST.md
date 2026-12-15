@@ -45,8 +45,9 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e. Done in the fourth PR (report §5.5): 72 → 28 advisories, 0 critical.
 - [ ] SEC-015 residual (owner): move `@privy-io/server-auth` (deprecated, nested zod 3) to `@privy-io/node`; a new auth SDK needs approval.
 - [ ] SEC-015 residual: `typescript-eslint` 8.76 (fixes lint-only `minimatch`) after fixing the 40 lines its new rules flag.
-- [ ] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner).
-- [ ] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test (redeploy, owner).
+- [x] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner). Fifth PR: a deadline in hookData, enforced by the hook (report §5.6).
+- [x] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test. Fifth PR (report §5.6).
+- [ ] Owner: review, mine and deploy the new Dynamic Market Hook (SEC-016 + SEC-018), point `DYNAMIC_MARKET_BY_CHAIN` at it, create new markets on it. Until then both fixes are not live.
 - [x] SEC-006 residual: key id pin, rate limit on refused deliveries, negative key cache (report §5.7).
 - [x] SEC-017: bound JSON-RPC batch length in `/api/rpc`; consider restricting CORS. Done in the fourth PR (report §5.5).
 - [x] Info items in report §5.2 SEC-019: fixed or accepted (report §5.7). HSTS `preload` is the owner's decision.
