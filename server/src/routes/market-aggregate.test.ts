@@ -135,7 +135,7 @@ void describe("GET /api/markets/aggregate", () => {
       "q=bears&stake=0",
       "q=bears&stake=1e9",
       "q=bears&side=both",
-      "q=bears&league=nba",
+      "q=bears&league=cricket",
     ]) {
       const res = await fetch(`${origin}/api/markets/aggregate?${qs}`);
       assert.equal(res.status, 400, qs);

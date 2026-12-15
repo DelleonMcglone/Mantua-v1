@@ -66,6 +66,9 @@ export interface VenueGame {
   acceptingOrders: boolean;
   spread: VenueSpread | null;
   total: VenueTotal | null;
+  /** D-183 — each side's own history key off the NFL: Polymarket's
+   *  outcome token, Kalshi's market ticker; null where none was given. */
+  sideKeys?: { home: string | null; away: string | null; draw: string | null };
   /** D-183 — a soccer game's draw market, where the venue lists one. */
   drawBps?: number;
   drawBidBps?: number | null;

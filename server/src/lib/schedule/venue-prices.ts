@@ -48,6 +48,8 @@ export interface ScheduleVenueSet {
   polymarket: RawVenueGame[] | null;
   kalshi: RawVenueGame[] | null;
   notes: Partial<Record<Venue, string>>;
+  /** When this read began, unix ms: the age of every price in it. */
+  readAtMs?: number;
 }
 
 export async function fetchPolymarketSchedule(
@@ -104,7 +106,7 @@ export async function readScheduleVenues(
   const hit = cache.get(league);
   if (hit && nowMs - hit.at < CACHE_MS) return hit.set;
   const source = VENUE_SOURCES[league];
-  const set: ScheduleVenueSet = { polymarket: null, kalshi: null, notes: {} };
+  const set: ScheduleVenueSet = { polymarket: null, kalshi: null, notes: {}, readAtMs: nowMs };
   if (!source) {
     set.notes = { polymarket: "league not listed", kalshi: "league not listed" };
     return set;

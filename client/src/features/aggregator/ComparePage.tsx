@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import {
   DEFAULT_STAKE_USD,
-  flippedQuery,
   MAX_STAKE_USD,
   MIN_QUERY_CHARS,
   MIN_STAKE_USD,
+  otherSideQuery,
+  outcomeOf,
   parseStake,
   type GameComparison,
 } from "./aggregator-core.ts";
@@ -20,9 +21,16 @@ import { useAggregate, useAggregateHistory } from "./use-aggregator.ts";
 interface Props {
   /** A search to run on arrival (from a market page, a league page or a chat link). */
   initialQuery?: string | undefined;
+  /** D-183 — the league a market page's search is for; a search typed here reads every league. */
+  initialLeague?: string | undefined;
   onBack: () => void;
-  /** Open Mantua's own market for a result. */
-  onOpenGame: (providerEventId: string, side: 0 | 1) => void;
+  /** Open Mantua's own market for a result (on its own league's page off the NFL). */
+  onOpenGame: (
+    providerEventId: string,
+    side: 0 | 1 | 2,
+    league?: string,
+    startsAtSec?: number,
+  ) => void;
 }
 
 /**
@@ -32,14 +40,23 @@ interface Props {
  * price history of each, overlaid, with a CSV to backtest on. Read-only:
  * the other platforms open in their own sites.
  */
-export function ComparePage({ initialQuery, onBack, onOpenGame }: Props) {
+export function ComparePage({ initialQuery, initialLeague, onBack, onOpenGame }: Props) {
   const [draft, setDraft] = useState(initialQuery ?? "");
   const [stakeDraft, setStakeDraft] = useState(String(DEFAULT_STAKE_USD));
-  const [submitted, setSubmitted] = useState({
+  const [submitted, setSubmitted] = useState<{
+    query: string;
+    stakeUsd: number;
+    league?: string | undefined;
+  }>({
     query: initialQuery ?? "",
     stakeUsd: DEFAULT_STAKE_USD,
+    league: initialLeague,
   });
-  const { loading, failed, result } = useAggregate(submitted.query, submitted.stakeUsd);
+  const { loading, failed, result } = useAggregate(
+    submitted.query,
+    submitted.stakeUsd,
+    submitted.league,
+  );
   // One clock reading per response, so "updated 2 min ago" does not need a render-time clock.
   const now = result?.status === "ok" ? Date.parse(result.checkedAt) : 0;
 
@@ -47,6 +64,7 @@ export function ComparePage({ initialQuery, onBack, onOpenGame }: Props) {
     e.preventDefault();
     const stakeUsd = parseStake(stakeDraft);
     setStakeDraft(String(stakeUsd));
+    // A search typed here reads every league.
     setSubmitted({ query: draft.trim(), stakeUsd });
   };
 
@@ -146,13 +164,18 @@ export function ComparePage({ initialQuery, onBack, onOpenGame }: Props) {
               stakeUsd={result.stakeUsd}
               now={now}
               openHistory={i === 0}
-              onFlip={() => {
-                const query = flippedQuery(game);
+              onSearch={(query) => {
                 setDraft(query);
-                setSubmitted((s) => ({ ...s, query }));
+                // The same game: stay in its league.
+                setSubmitted((s) => ({ ...s, query, league: game.league ?? s.league }));
               }}
               onOpenMantua={() => {
-                onOpenGame(game.providerEventId, game.side === "home" ? 0 : 1);
+                onOpenGame(
+                  game.providerEventId,
+                  outcomeOf(game.side),
+                  game.league,
+                  game.startsAtSec,
+                );
               }}
             />
           ))}
@@ -173,14 +196,15 @@ function GameCard({
   stakeUsd,
   now,
   openHistory,
-  onFlip,
+  onSearch,
   onOpenMantua,
 }: {
   game: GameComparison;
   stakeUsd: number;
   now: number;
   openHistory: boolean;
-  onFlip: () => void;
+  /** Run another search for the same game: its other team or its Draw. */
+  onSearch: (query: string) => void;
   onOpenMantua: () => void;
 }) {
   const [showHistory, setShowHistory] = useState(openHistory);
@@ -189,7 +213,7 @@ function GameCard({
   // platform's price. Pregame only; absent while the score is off.
   const scoreHomeBps = useMantuaScores().get(game.providerEventId);
   const scoreBps =
-    typeof scoreHomeBps === "number" && game.phase === "pregame"
+    typeof scoreHomeBps === "number" && game.phase === "pregame" && game.side !== "draw"
       ? game.side === "home"
         ? scoreHomeBps
         : 10_000 - scoreHomeBps
@@ -210,20 +234,36 @@ function GameCard({
             {game.kickoffEastern}
             {game.phase === "live" ? " · in play" : ""} · every row is{" "}
             <span data-testid="compare-team" className="font-medium text-text">
-              {game.team}
-            </span>{" "}
-            to win
+              {game.side === "draw" ? "the Draw" : game.team}
+            </span>
+            {game.side === "draw" ? "" : " to win"}
           </p>
         </div>
-        <button
-          type="button"
-          data-testid="compare-flip"
-          onClick={onFlip}
-          className="inline-flex items-center gap-1.5 rounded-sm border border-border px-2.5 py-1.5 text-[12px] font-medium text-text-dim transition-colors hover:text-text cursor-pointer"
-        >
-          <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
-          Price {game.opponent} instead
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            data-testid="compare-flip"
+            onClick={() => {
+              onSearch(otherSideQuery(game));
+            }}
+            className="inline-flex items-center gap-1.5 rounded-sm border border-border px-2.5 py-1.5 text-[12px] font-medium text-text-dim transition-colors hover:text-text cursor-pointer"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden />
+            Price {game.opponent} instead
+          </button>
+          {game.drawQuery !== undefined && (
+            <button
+              type="button"
+              data-testid="compare-draw"
+              onClick={() => {
+                if (game.drawQuery !== undefined) onSearch(game.drawQuery);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-sm border border-border px-2.5 py-1.5 text-[12px] font-medium text-text-dim transition-colors hover:text-text cursor-pointer"
+            >
+              Price the Draw
+            </button>
+          )}
+        </div>
       </header>
       <ComparisonTable game={game} stakeUsd={stakeUsd} now={now} onOpenMantua={onOpenMantua} />
       {scoreBps !== null && (

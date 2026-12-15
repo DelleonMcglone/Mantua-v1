@@ -32,9 +32,14 @@ export function HistoryChart({
 }) {
   const csvHref = `${API_BASE}${historyPath}&format=csv`;
   return (
-    <section data-testid="history-chart" aria-label={`Price history, ${team} to win`}>
+    <section
+      data-testid="history-chart"
+      aria-label={`Price history, ${team === "Draw" ? "the Draw" : `${team} to win`}`}
+    >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-text">Price history, {team} to win</h3>
+        <h3 className="text-[13px] font-semibold text-text">
+          Price history, {team === "Draw" ? "the Draw" : `${team} to win`}
+        </h3>
         <a
           data-testid="download-csv"
           href={csvHref}

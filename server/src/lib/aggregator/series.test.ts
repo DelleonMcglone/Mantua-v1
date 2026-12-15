@@ -142,3 +142,24 @@ void describe("CSV export", () => {
     assert.equal(seriesSummary(SERIES[2])["status"], "no_market");
   });
 });
+
+void describe("Polymarket's data API history (the CLOB endpoint was retired)", () => {
+  void it("reads `data: [{timestamp, price}]` as it reads the old `history: [{t, p}]`", () => {
+    const now = normalisePolymarketHistory({
+      data: [
+        { timestamp: 1796101200, price: 0.49, resolution_seconds: 3600 },
+        { timestamp: 1796104800, price: 0.665, resolution_seconds: 3600 },
+      ],
+      pagination: { has_more: false },
+    });
+    const old = normalisePolymarketHistory({
+      history: [
+        { t: 1796101200, p: 0.49 },
+        { t: 1796104800, p: 0.665 },
+      ],
+    });
+    assert.deepEqual(now, old);
+    assert.equal(now.length, 2);
+    assert.deepEqual(normalisePolymarketHistory({ error: "retired" }), []);
+  });
+});

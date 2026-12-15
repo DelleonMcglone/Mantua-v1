@@ -1,3 +1,4 @@
+import { leagueLabel } from "@/features/markets/sports.ts";
 import { ExternalLink } from "lucide-react";
 import {
   bookLabel,
@@ -50,7 +51,8 @@ export function ComparisonTable({
     <div className="overflow-x-auto rounded-md border border-border-soft bg-panel-solid">
       <table data-testid="comparison-table" className="w-full min-w-[980px] border-collapse">
         <caption className="sr-only">
-          {game.team} to win, compared across Mantua, Polymarket and Kalshi
+          {game.side === "draw" ? "The Draw" : `${game.team} to win`}, compared across Mantua,
+          Polymarket and Kalshi
         </caption>
         <thead>
           <tr className="border-b border-border-soft">
@@ -160,7 +162,7 @@ export function ComparisonTable({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-medium text-accent hover:underline"
                     >
-                      {marketLinkLabel(p)}
+                      {marketLinkLabel(p, leagueLabel(game.league ?? "nfl"))}
                       <ExternalLink className="h-3 w-3" aria-hidden />
                     </a>
                   )}

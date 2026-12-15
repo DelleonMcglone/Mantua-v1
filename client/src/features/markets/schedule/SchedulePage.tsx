@@ -138,6 +138,7 @@ function Games({
   onViewPositions,
   onBrowseHistory,
   onAgent,
+  onCompare,
   link,
 }: {
   /** The side, direction and amount the ticket opens on, for one game. */
@@ -151,6 +152,8 @@ function Games({
   onBrowseHistory?: ((league: string) => void) | undefined;
   /** Hand a game to the Sports Agent (the market page's Agent tab). */
   onAgent?: ((message: string) => void) | undefined;
+  /** D-183 — open the comparison page on a game of this league. */
+  onCompare?: ((query: string, league: string) => void) | undefined;
   info: LeagueInfo;
   mark: ScheduleMark;
   periods: readonly Period[];
@@ -271,6 +274,13 @@ function Games({
               setDetailId(null);
             }}
             onAgent={onAgent}
+            onCompare={
+              onCompare
+                ? (query: string) => {
+                    onCompare(query, info.leagueId);
+                  }
+                : undefined
+            }
             onBrowseHistory={
               onBrowseHistory
                 ? () => {
@@ -469,6 +479,7 @@ export function SchedulePage({
   onViewPositions,
   onBrowseHistory,
   onAgent,
+  onCompare,
   link,
 }: {
   /** A deep link onto a game's ticket (a Close from a positions list). */
@@ -479,6 +490,8 @@ export function SchedulePage({
   onBrowseHistory?: ((league: string) => void) | undefined;
   /** Hand a game to the Sports Agent (the market page's Agent tab). */
   onAgent?: ((message: string) => void) | undefined;
+  /** D-183 — open the comparison page on a game of this league. */
+  onCompare?: ((query: string, league: string) => void) | undefined;
   leagueId: string;
   mark: ScheduleMark;
   onBack: () => void;
@@ -631,6 +644,7 @@ export function SchedulePage({
           onViewPositions={onViewPositions}
           onBrowseHistory={onBrowseHistory}
           onAgent={onAgent}
+          onCompare={onCompare}
           link={link}
         />
       )}

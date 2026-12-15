@@ -48,6 +48,9 @@ export interface RawSide {
   bps: number;
   bidBps: number | null;
   askBps: number | null;
+  /** This side's price history key: Polymarket's outcome token, Kalshi's
+   *  market ticker; null when the venue gave none. */
+  historyKey?: string | null;
 }
 
 /** One venue game before its sides are known as home and away. */
@@ -61,6 +64,8 @@ export interface RawVenueGame {
   dateEastern: string | null;
   teams: [RawSide, RawSide];
   draw: RawSide | null;
+  /** Polymarket two-way: its one book is quoted on the first team. */
+  bookOnFirst?: boolean;
   liquidityUsd: number | null;
   volumeUsd: number | null;
   updatedAt: string | null;
@@ -80,6 +85,8 @@ const clean = (v: string, max: number): string => v.replace(UNSAFE_RE, "").trim(
 const toBps = (p: number): number => Math.round(p * 10_000);
 const SLUG_RE = /^[a-z0-9-]{3,100}$/;
 const TICKER_RE = /^[A-Z0-9-]{3,64}$/;
+const TOKEN_RE = /^\d{6,90}$/;
+const token = (v: string | undefined): string | null => (v && TOKEN_RE.test(v) ? v : null);
 const prob = (v: unknown): number | null => {
   const n = num(v);
   return n !== null && n >= 0 && n <= 1 ? n : null;
@@ -142,8 +149,10 @@ export function parsePolymarketGame(e: Json): RawVenueGame | null {
     if (p0 === null || p1 === null) return null;
     const bid = prob(first["bestBid"]);
     const ask = prob(first["bestAsk"]);
+    const tokens = jsonArray(first["clobTokenIds"]);
     return {
       ...common,
+      bookOnFirst: true,
       teams: [
         {
           label: outcomes[0] ?? "",
@@ -156,6 +165,7 @@ export function parsePolymarketGame(e: Json): RawVenueGame | null {
           bps: toBps(p1),
           bidBps: ask === null ? null : toBps(1 - ask),
           askBps: bid === null ? null : toBps(1 - bid),
+          historyKey: token(tokens?.[1]),
         },
       ],
       draw: null,
@@ -181,6 +191,8 @@ export function parsePolymarketGame(e: Json): RawVenueGame | null {
       bps: toBps(yes),
       bidBps: bid === null ? null : toBps(bid),
       askBps: ask === null ? null : toBps(ask),
+      // The Yes token is the first.
+      historyKey: token(jsonArray(m["clobTokenIds"])?.[0]),
     };
     if (/^draw\b/i.test(name)) draw = side;
     else sides.push(side);
@@ -204,6 +216,7 @@ const MAX_BOOK_WIDTH = 0.1;
 
 function kalshiSide(m: Json): RawSide | null {
   const label = str(m["yes_sub_title"]);
+  const ticker = str(m["ticker"]);
   if (!label) return null;
   const bid = num(m["yes_bid_dollars"]);
   const ask = num(m["yes_ask_dollars"]);
@@ -221,6 +234,7 @@ function kalshiSide(m: Json): RawSide | null {
     bps,
     bidBps: bid === null ? null : toBps(bid),
     askBps: ask === null ? null : toBps(ask),
+    historyKey: ticker && TICKER_RE.test(ticker) ? ticker : null,
   };
 }
 
@@ -396,7 +410,8 @@ export function matchScheduleVenueGame(
       homeAskBps: home.askBps,
       awayBidBps: away.bidBps,
       awayAskBps: away.askBps,
-      bookSide: "both",
+      // A Polymarket two-way game quotes one book, on its first team.
+      bookSide: r.bookOnFirst ? (aHome ? "home" : "away") : "both",
       liquidityUsd: r.liquidityUsd,
       volumeUsd: r.volumeUsd,
       updatedAt: r.updatedAt,
@@ -404,6 +419,11 @@ export function matchScheduleVenueGame(
       acceptingOrders: r.acceptingOrders,
       spread: null,
       total: null,
+      sideKeys: {
+        home: home.historyKey ?? null,
+        away: away.historyKey ?? null,
+        draw: r.draw?.historyKey ?? null,
+      },
       ...(r.draw
         ? { drawBps: r.draw.bps, drawBidBps: r.draw.bidBps, drawAskBps: r.draw.askBps }
         : {}),

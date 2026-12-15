@@ -29,8 +29,10 @@ import { logger } from "../lib/logger.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
 import { aggregateRateLimiter } from "../middleware/rate-limit.ts";
 
-const side = z.enum(["home", "away"]).optional();
-const league = z.enum(AGGREGATOR_LEAGUES).default("nfl");
+// D-183 — "draw" is a soccer game's Draw; a league other than the NFL is
+// read from its stored games. No league: the NFL, then every other league.
+const side = z.enum(["home", "away", "draw"]).optional();
+const league = z.enum(AGGREGATOR_LEAGUES).optional();
 
 const searchSchema = z.object({
   q: z.string().trim().min(2).max(80),
@@ -77,7 +79,7 @@ export function createMarketAggregateRouter(
       const body = await aggregateMarkets(deps(), {
         query: q,
         stakeUsd: stake,
-        league: l,
+        ...(l ? { league: l } : {}),
         ...(s ? { side: s } : {}),
       });
       res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
@@ -97,9 +99,14 @@ export function createMarketAggregateRouter(
     const { providerEventId, side: s, league: l, format } = parsed.data;
     try {
       const body = await cache<HistoryResult>(
-        `aggregate-history:${l}:${providerEventId}:${s ?? "auto"}`,
+        `aggregate-history:${l ?? "nfl"}:${providerEventId}:${s ?? "auto"}`,
         HISTORY_TTL_MS,
-        () => aggregateHistory(deps(), { providerEventId, league: l, ...(s ? { side: s } : {}) }),
+        () =>
+          aggregateHistory(deps(), {
+            providerEventId,
+            ...(l ? { league: l } : {}),
+            ...(s ? { side: s } : {}),
+          }),
       );
       if (body.status !== "ok") {
         res.status(404).json({ error: body.note, code: "NOT_FOUND" });

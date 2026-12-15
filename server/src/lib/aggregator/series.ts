@@ -42,12 +42,15 @@ export function tidySeries(points: readonly { ms: number; price: number }[]): Se
  * the team's own outcome token (no flip needed).
  */
 export function normalisePolymarketHistory(body: unknown): SeriesPoint[] {
-  const history = (body as { history?: unknown } | null)?.history;
-  if (!Array.isArray(history)) return [];
+  const b = body as { history?: unknown; data?: unknown } | null;
+  // The data API's `data: [{timestamp, price}]`; the retired CLOB endpoint's
+  // `history: [{t, p}]` is still read, for stored bodies and tests.
+  const rows = Array.isArray(b?.data) ? b.data : Array.isArray(b?.history) ? b.history : null;
+  if (!rows) return [];
   const out: { ms: number; price: number }[] = [];
-  for (const h of history as Json[]) {
-    const t = num(h["t"]);
-    const p = num(h["p"]);
+  for (const h of rows as Json[]) {
+    const t = num(h["timestamp"]) ?? num(h["t"]);
+    const p = num(h["price"]) ?? num(h["p"]);
     if (t !== null && p !== null) out.push({ ms: t * 1000, price: p });
   }
   return tidySeries(out);

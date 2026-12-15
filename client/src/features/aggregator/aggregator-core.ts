@@ -7,7 +7,8 @@
  */
 
 export type Platform = "mantua" | "polymarket" | "kalshi";
-export type Side = "home" | "away";
+/** D-183 — "draw" is a soccer game's Draw. */
+export type Side = "home" | "away" | "draw";
 
 export interface FeeSummary {
   rule: string;
@@ -82,6 +83,14 @@ export interface GameComparison {
   sideReason: string;
   platforms: PlatformMarket[];
   historyPath: string;
+  /** D-183 — the game's league; absent on the NFL. */
+  league?: string;
+  /** D-183 — the search that prices this game's Draw (soccer only). */
+  drawQuery?: string;
+  /** D-183 — the search that prices a team, from the Draw's result. */
+  teamQuery?: string;
+  /** D-183 — the game's start, unix seconds, to open it on its league page. */
+  startsAtSec?: number;
 }
 
 export type AggregateResult =
@@ -137,9 +146,20 @@ export function parseStake(input: string): number {
   return Math.min(MAX_STAKE_USD, Math.max(MIN_STAKE_USD, Math.round(n)));
 }
 
-export function aggregatePath(query: string, stakeUsd: number): string {
-  return `/api/markets/aggregate?q=${encodeURIComponent(query.trim())}&stake=${String(stakeUsd)}`;
+export function aggregatePath(query: string, stakeUsd: number, league?: string): string {
+  return `/api/markets/aggregate?q=${encodeURIComponent(query.trim())}&stake=${String(stakeUsd)}${
+    league ? `&league=${encodeURIComponent(league)}` : ""
+  }`;
 }
+
+/** The search that prices the other side of a result: the other team, or
+ *  from the Draw, the home team. */
+export function otherSideQuery(g: Pick<GameComparison, "team" | "opponent" | "teamQuery">): string {
+  return g.teamQuery ?? flippedQuery(g);
+}
+
+/** The outcome a result's side opens on its market page. */
+export const outcomeOf = (side: Side): 0 | 1 | 2 => (side === "home" ? 0 : side === "away" ? 1 : 2);
 
 /** The search that prices the other team of a result (the team named first sets the side). */
 export function flippedQuery(g: Pick<GameComparison, "team" | "opponent">): string {
@@ -233,8 +253,11 @@ export function feeSourceLinks(fee: FeeSummary): { href: string; text: string }[
 }
 
 /** The link to a platform's market, named for what it opens. */
-export function marketLinkLabel(p: Pick<PlatformMarketOk, "label" | "urlKind">): string {
-  return p.urlKind === "listing" ? `${p.label}'s NFL games` : `Open on ${p.label}`;
+export function marketLinkLabel(
+  p: Pick<PlatformMarketOk, "label" | "urlKind">,
+  leagueName = "NFL",
+): string {
+  return p.urlKind === "listing" ? `${p.label}'s ${leagueName} games` : `Open on ${p.label}`;
 }
 
 /** "2 min ago", "3 h ago", "5 d ago"; null in → "unavailable". */

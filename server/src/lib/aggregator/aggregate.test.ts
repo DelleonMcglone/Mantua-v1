@@ -569,7 +569,7 @@ void describe("the public history reads", () => {
     await fetchPolymarketHistory("nfl-jax-chi-2026-12-13", "home", fetchImpl);
     assert.deepEqual(urls, [
       "https://gamma-api.polymarket.com/events?slug=nfl-jax-chi-2026-12-13",
-      "https://clob.polymarket.com/prices-history?market=4444444&interval=max&fidelity=60",
+      "https://data-api.polymarket.com/v2/prices-history?token_id=4444444&interval=max&bucket_seconds=3600",
     ]);
     await assert.rejects(fetchPolymarketHistory("../etc", "home", fetchImpl));
   });
