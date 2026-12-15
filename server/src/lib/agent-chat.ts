@@ -60,7 +60,7 @@ import { getRpcClient } from "./rpc-client.ts";
 import {
   getOrCreateAgentWallet,
   getAgentWallet,
-  messageAttestsCapRaise,
+  capRaiseAttested,
   updateAgentWalletCap,
 } from "./agent-wallet.ts";
 import { sendFromAgentWallet } from "./agent-send.ts";
@@ -1644,7 +1644,10 @@ async function executeTool(
           : input,
       );
       const amount = Number(args.amountRaw) / 1e6;
-      const thesis = typeof input["thesis"] === "string" ? input["thesis"].trim() : "";
+      // SEC-019 — the same 2000-character bound the paper route and the
+      // store apply, before the thesis is echoed back to the model.
+      const thesis =
+        typeof input["thesis"] === "string" ? input["thesis"].trim().slice(0, 2000) : "";
       const probabilityBps =
         typeof input["probabilityBps"] === "number" &&
         Number.isInteger(input["probabilityBps"]) &&
@@ -2237,12 +2240,19 @@ async function executeTool(
         // (finite, > 0, ≤ $50k hard ceiling) as defense in depth.
         const existing = await getAgentWallet(privyUserId, chainId);
         const currentCap = existing ? Number(existing.dailyCapUsd) : null;
-        if (currentCap !== null && cap > currentCap && !messageAttestsCapRaise(userMessage, cap)) {
+        // SEC-019 — a spoken message never attests a raise (V-009).
+        if (
+          currentCap !== null &&
+          cap > currentCap &&
+          !capRaiseAttested(userMessage, cap, turn?.spoken ?? false)
+        ) {
           return {
             status: "cap_raise_rejected",
             currentDailyCapUsd: currentCap,
             requestedDailyCapUsd: cap,
-            error: `Cap raise rejected: raising the daily cap from $${String(currentCap)} to $${String(cap)} is only honored when the user's own message states the new amount. Ask the user to confirm in their own words (e.g. "raise my daily cap to $${String(cap)}"), then retry.`,
+            error: turn?.spoken
+              ? `Cap raise rejected: a spoken message cannot raise the daily cap. Ask the user to type it, then retry.`
+              : `Cap raise rejected: raising the daily cap from $${String(currentCap)} to $${String(cap)} is only honored when the user's own message states the new amount. Ask the user to confirm in their own words (e.g. "raise my daily cap to $${String(cap)}"), then retry.`,
           };
         }
         const w = await updateAgentWalletCap(privyUserId, cap);

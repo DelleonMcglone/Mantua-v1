@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { Tag } from "./SlateCard.tsx";
+import { VENUE_HOSTS, safeLink } from "@/lib/link-policy.ts";
 import {
   gapLabel,
   kickoffShort,
@@ -21,16 +22,22 @@ import {
  */
 function VenueCell({ q }: { q: VenueRowQuote | null }) {
   if (!q) return <span className="text-text-mute">—</span>;
+  // SEC-019 — the link must be https on the venue itself.
+  const href = safeLink(q.url, VENUE_HOSTS);
   return (
     <span className="inline-flex flex-col items-end">
-      <a
-        href={q.url}
-        target="_blank"
-        rel="noreferrer"
-        className="font-mono underline decoration-border-soft underline-offset-2 hover:decoration-text-dim"
-      >
-        {pctOf(q.bps)}
-      </a>
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="font-mono underline decoration-border-soft underline-offset-2 hover:decoration-text-dim"
+        >
+          {pctOf(q.bps)}
+        </a>
+      ) : (
+        <span className="font-mono">{pctOf(q.bps)}</span>
+      )}
       <span className="font-mono text-[10.5px] text-text-mute">
         {q.comparison.startsWith("live")
           ? "live · vs live only"
@@ -45,11 +52,13 @@ function VenueCell({ q }: { q: VenueRowQuote | null }) {
 /** D-183 — a soccer game's Draw on one venue, linked to that venue's game. */
 function DrawCell({ q, url }: { q: DrawVenueQuote | null; url: string | undefined }) {
   if (!q) return <span className="text-text-mute">—</span>;
+  // SEC-019 — the link must be https on the venue itself.
+  const href = url ? safeLink(url, VENUE_HOSTS) : null;
   return (
     <span className="inline-flex flex-col items-end">
-      {url ? (
+      {href ? (
         <a
-          href={url}
+          href={href}
           target="_blank"
           rel="noreferrer"
           className="font-mono underline decoration-border-soft underline-offset-2 hover:decoration-text-dim"

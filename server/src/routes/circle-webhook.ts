@@ -15,6 +15,7 @@ import {
 import { verifyCircleWebhookSignature } from "../lib/circle/webhook-verify.ts";
 import type { TransactionState } from "@circle-fin/developer-controlled-wallets";
 import { logger } from "../lib/logger.ts";
+import { webhookFailureRateLimiter } from "../middleware/rate-limit.ts";
 
 /**
  * C-015 — durable Circle webhook finalizer.
@@ -56,6 +57,9 @@ const notificationEnvelopeSchema = z.looseObject({
 
 circleWebhookRouter.post(
   "/api/circle/webhook",
+  // SEC-006 residual — refused deliveries are rate-limited per IP; signed
+  // ones (200) are never counted.
+  webhookFailureRateLimiter,
   // Raw body ONLY — the signature is over the exact bytes Circle sent.
   // Parsing and re-serializing the JSON would break verification.
   express.raw({ type: "*/*", limit: "1mb" }),

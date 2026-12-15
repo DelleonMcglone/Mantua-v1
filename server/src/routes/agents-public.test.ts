@@ -17,6 +17,7 @@ process.env.PRIVY_APP_SECRET ??= "test-stub";
 
 const { agentsPublicRouter } = await import("./agents-public.ts");
 const { db } = await import("../db/client.ts");
+const { sharedCache } = await import("../lib/shared-cache.ts");
 
 const servers: Server[] = [];
 const realSelect = db.select.bind(db);
@@ -86,5 +87,22 @@ void describe("/api/agents/:handle", () => {
     assert.equal(res.status, 404);
     // A handle that failed validation never reaches the database; this one did.
     assert.equal(seen.queried, true);
+  });
+  void it("SEC-019: a public page is never stored by a browser or proxy", async () => {
+    const origin = await serve();
+    stubProfiles([
+      { id: "p2", handle: "open_one", isPublic: true, walletAddress: "0xabc", userId: "u2" },
+    ]);
+    const realGet = sharedCache.getOrCompute.bind(sharedCache);
+    (sharedCache as { getOrCompute: unknown }).getOrCompute = () =>
+      Promise.resolve({ handle: "open_one" });
+    try {
+      const res = await fetch(`${origin}/api/agents/open_one`);
+      assert.equal(res.status, 200);
+      // Made private, the next request must 404 — no cached copy may answer.
+      assert.equal(res.headers.get("cache-control"), "no-store");
+    } finally {
+      (sharedCache as { getOrCompute: unknown }).getOrCompute = realGet;
+    }
   });
 });
