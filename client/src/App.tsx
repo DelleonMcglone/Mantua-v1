@@ -1178,13 +1178,21 @@ function launchRoute(search: string): Route | null {
   const target: LaunchTarget | null = parseLaunchParams(search);
   if (!target) return launchedFromInstalledApp(search) ? { kind: "home" } : null;
   switch (target.kind) {
-    case "market":
+    case "market": {
+      // Every league with markets (D-183): a soccer competition or college
+      // basketball opens inside its sport's page, on the game's day.
+      const place = leagueRoute(target.league);
+      if (!place) return null;
       return {
         kind: "market",
-        sport: target.league,
+        ...place,
         ...(target.eventId ? { selectEventId: target.eventId } : {}),
         ...(target.side !== undefined ? { selectSide: target.side } : {}),
+        ...(target.startsAt !== undefined && target.league !== "nfl"
+          ? { selectStartsAt: target.startsAt }
+          : {}),
       };
+    }
     case "discover":
       return { kind: "discover", filters: { status: "open" } };
     case "compare":

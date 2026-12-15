@@ -9,8 +9,20 @@
  * 10¢ step away from entry, in either direction, earns one alert (the tag
  * carries the step, so the dispatcher's delivery log dedupes the rest).
  */
-import type { ProviderEvent } from "../sports/provider.ts";
 import type { PushEvent } from "./notifications.ts";
+
+/** What a transition needs of a game: the NFL feed's events and a schedule
+ *  league's (lib/schedule/espn-schedule.ts) both have this shape. */
+export interface GameSnapshot {
+  providerEventId: string;
+  status: string;
+  /** Unix seconds. */
+  startsAt: number;
+  home: { name: string };
+  away: { name: string };
+  homeScore?: number;
+  awayScore?: number;
+}
 
 export interface StatusSnapshot {
   providerEventId: string;
@@ -19,12 +31,12 @@ export interface StatusSnapshot {
 
 export interface GameTransition {
   phase: "kickoff" | "final";
-  event: ProviderEvent;
+  event: GameSnapshot;
 }
 
 export function gameTransitions(
   before: readonly StatusSnapshot[],
-  after: readonly ProviderEvent[],
+  after: readonly GameSnapshot[],
 ): GameTransition[] {
   const prev = new Map(before.map((s) => [s.providerEventId, s.status]));
   const out: GameTransition[] = [];
@@ -38,7 +50,13 @@ export function gameTransitions(
   return out;
 }
 
-export function gameEventFor(t: GameTransition, league: string): PushEvent {
+/** `schedule`: a schedule league's game (D-183), whose page opens on the
+ *  game's day and, for soccer, names the home side first. */
+export function gameEventFor(
+  t: GameTransition,
+  league: string,
+  schedule?: { homeFirst: boolean },
+): PushEvent {
   const e = t.event;
   return {
     kind: "game_event",
@@ -49,6 +67,9 @@ export function gameEventFor(t: GameTransition, league: string): PushEvent {
     home: e.home.name,
     ...(typeof e.awayScore === "number" ? { awayScore: e.awayScore } : {}),
     ...(typeof e.homeScore === "number" ? { homeScore: e.homeScore } : {}),
+    ...(schedule
+      ? { startsAt: e.startsAt, ...(schedule.homeFirst ? { homeFirst: true } : {}) }
+      : {}),
   };
 }
 
@@ -58,7 +79,7 @@ export interface HeldPosition {
   userId: string;
   marketId: string;
   side: "yes" | "no";
-  /** The market's YES outcome index — 0 home, 1 away. */
+  /** The market's YES outcome index: 0 home, 1 away, 2 a soccer Draw. */
   outcomeIndex: number;
   /** Average entry as YES-side implied probability, 0–1. */
   entryPrice: number | null;
@@ -66,6 +87,35 @@ export interface HeldPosition {
   providerEventId: string;
   homeTeam: string;
   awayTeam: string;
+  /** A soccer game (D-183): three markets, so NO on one is not the other. */
+  threeWay?: boolean;
+  /** A schedule league's game start, unix seconds, for the link's day. */
+  startsAt?: number;
+}
+
+/**
+ * The side a held position opens on and what its alert calls it.
+ *
+ * A two-way game: NO on one team is YES on the other, so the alert names
+ * that team and opens its side. A three-way game (D-183): NO on a market is
+ * long the other two outcomes, so it is named as the market's NO ("No
+ * draw", "Liverpool not to win") and opens that market's own side, as the
+ * Close link does. A Draw is named with its game, since it has no team.
+ */
+export function heldSide(p: HeldPosition): { side: 0 | 1 | 2; name: string } | null {
+  const game = `${p.homeTeam} v ${p.awayTeam}`;
+  if (p.outcomeIndex === 2) {
+    if (!p.threeWay) return null;
+    return { side: 2, name: p.side === "yes" ? `Draw (${game})` : `No draw (${game})` };
+  }
+  if (p.outcomeIndex !== 0 && p.outcomeIndex !== 1) return null;
+  const own: 0 | 1 = p.outcomeIndex === 0 ? 0 : 1;
+  const team = own === 0 ? p.homeTeam : p.awayTeam;
+  if (p.threeWay) {
+    return { side: own, name: p.side === "yes" ? team : `${team} not to win` };
+  }
+  const side: 0 | 1 = p.side === "yes" ? own : own === 0 ? 1 : 0;
+  return { side, name: side === 0 ? p.homeTeam : p.awayTeam };
 }
 
 export interface PositionAlert {
@@ -83,16 +133,12 @@ export function positionAlerts(
   for (const p of positions) {
     const yesNow = priceByMarket.get(p.marketId);
     if (p.entryPrice === null || yesNow === undefined) continue;
-    // A Draw position (D-183) has no team to name; no alert for it yet.
-    if (p.outcomeIndex !== 0 && p.outcomeIndex !== 1) continue;
+    const held = heldSide(p);
+    if (!held) continue;
     const entry = Math.round((p.side === "yes" ? p.entryPrice : 1 - p.entryPrice) * 100);
     const now = Math.round((p.side === "yes" ? yesNow : 1 - yesNow) * 100);
     const steps = Math.trunc((now - entry) / stepCents);
     if (steps === 0) continue;
-    // The side the user holds, as the market page's 0/1 outcome index.
-    const yesSide = p.outcomeIndex === 1 ? 1 : 0;
-    const side: 0 | 1 = p.side === "yes" ? yesSide : yesSide === 0 ? 1 : 0;
-    const team = side === 0 ? p.homeTeam : p.awayTeam;
     out.push({
       userId: p.userId,
       event: {
@@ -100,11 +146,12 @@ export function positionAlerts(
         league: p.league,
         eventId: p.providerEventId,
         marketId: p.marketId,
-        side,
-        team,
+        side: held.side,
+        team: held.name,
         entryCents: entry,
         priceCents: now,
         bucket: steps,
+        ...(p.startsAt !== undefined ? { startsAt: p.startsAt } : {}),
       },
     });
   }

@@ -23,14 +23,22 @@ export type PushEvent =
       home: string;
       awayScore?: number;
       homeScore?: number;
+      /** A soccer game is named home first ("Liverpool v Everton"). */
+      homeFirst?: boolean;
+      /** Start, unix seconds: a schedule league's page opens on that day. */
+      startsAt?: number;
     }
   | {
       kind: "position_alert";
       league: string;
       eventId: string;
       marketId: string;
-      side: 0 | 1;
+      /** The side to open: 0 home, 1 away, 2 a soccer game's Draw. */
+      side: 0 | 1 | 2;
+      /** What the held side pays on, as the title names it. */
       team: string;
+      /** Start, unix seconds: a schedule league's page opens on that day. */
+      startsAt?: number;
       entryCents: number;
       priceCents: number;
       /** Which 10¢ step from entry this alert marks; signed by direction. */

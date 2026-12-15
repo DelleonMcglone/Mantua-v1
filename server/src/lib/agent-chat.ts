@@ -78,6 +78,7 @@ import { createNoteFilter } from "./agent/working-notes.ts";
 import { clockPrompt } from "./agent/clock-prompt.ts";
 import { checkNarrative, type NarrativeViolation } from "./agent/narrative-check.ts";
 import { resolvePaperSide } from "./paper/paper-side.ts";
+import { findScheduleTeamGame } from "./schedule/team-game.ts";
 import { CircleReceiptTimeoutError } from "./circle/execute.ts";
 import { recordAgentTradeFill } from "./circle/finalize-agent-trade.ts";
 import { readCanonicalPublicSlate } from "./sports/store.ts";
@@ -498,7 +499,13 @@ const RAW_TOOLS: Anthropic.Tool[] = [
         team: {
           type: "string",
           description:
-            "The team to paper trade, by name (e.g. \"Bills\"). Use this when you do not already hold the numeric event id from a tool result: the team's live or next game is found and the side is that team's. Never guess an event id.",
+            'The team to paper trade, by name (e.g. "Bills", "Liverpool", "Celtics"). Use this when you do not already hold the numeric event id from a tool result: the team\'s live or next game is found, in any league, and the side is that team\'s. A name that fits several teams is refused with the teams it fits: ask the user which, or pass league. Never guess an event id.',
+        },
+        league: {
+          type: "string",
+          enum: MARKET_LEAGUES,
+          description:
+            "Optional, with team: the league to look the team up in, when the name alone could be another league's team.",
         },
         providerEventId: {
           type: "string",
@@ -508,7 +515,7 @@ const RAW_TOOLS: Anthropic.Tool[] = [
         outcomeIndex: {
           type: "number",
           enum: [0, 1, 2],
-          description: `0 = home team's YES market, 1 = away team's. ${DRAW_NOTE} Not needed with team.`,
+          description: `0 = home team's YES market, 1 = away team's. ${DRAW_NOTE} Not needed with team, except 2 with team for the Draw of that team's soccer game.`,
         },
         direction: { type: "string", enum: ["buy", "sell"] },
         amount: {
@@ -1618,8 +1625,11 @@ async function executeTool(
     case "mantua_paper_trade": {
       counters.inc("agent.funnel.paper_trade");
       // "Paper trade the Bills": the team's name is enough to find the game.
-      const paperSide = await resolvePaperSide(input, (team) =>
-        getGame(sportsToolsDb, { team }, new Date()),
+      // Every other league's team is found in its stored games (D-183).
+      const paperSide = await resolvePaperSide(
+        input,
+        (team) => getGame(sportsToolsDb, { team }, new Date()),
+        (team, league) => findScheduleTeamGame(db, team, Date.now(), league),
       );
       if (paperSide && !paperSide.ok) {
         return {
