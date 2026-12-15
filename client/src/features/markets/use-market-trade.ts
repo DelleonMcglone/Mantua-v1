@@ -1,3 +1,4 @@
+import { usage } from "@/lib/usage.ts";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { useChainWalletClient } from "@/lib/privy/wallet-client.ts";
@@ -251,6 +252,7 @@ export function useMarketTrade({ eventId, outcomeIndex, direction, amount, enabl
         recorded = false;
       }
       setPhase({ kind: "done", txHash, calldata, recorded });
+      usage.tradeSubmitted();
       window.dispatchEvent(new Event("mantua:refresh-portfolio"));
     } catch (err) {
       const e = classifyTradeError(err, "Trade failed");

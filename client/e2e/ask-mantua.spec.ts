@@ -330,6 +330,60 @@ test("on the profile the assistant offers a review of the signed-in user's posit
   await expect(page.getByTestId("ask-context")).toHaveCount(0);
 });
 
+// P2 — anonymous usage counts: names from a fixed list, never the words.
+test("usage events name what happened and carry no text, wallet or account", async ({ page }) => {
+  await mockApi(page, { termsAccepted: true });
+  await scriptAnalyst(page);
+  await agentWallet(page, 200, {
+    address: "0x0eea000000000000000000000000000000009c03",
+    balances: [],
+    positions: [],
+    transactions: [],
+  });
+  const events: Record<string, unknown>[] = [];
+  const headers: Record<string, string>[] = [];
+  await page.route("**/api/usage", (route) => {
+    events.push(route.request().postDataJSON() as Record<string, unknown>);
+    headers.push(route.request().headers());
+    return route.fulfill({ status: 204, body: "" });
+  });
+  const names = () => events.map((e) => e.name);
+  await launchApp(page);
+
+  await page.getByTestId("ask-mantua-launcher").click();
+  await expect.poll(names).toEqual(["ask_first_open", "ask_open_launcher"]);
+  expect(typeof events[0]?.elapsedMs).toBe("number");
+  const input = page.getByTestId("ask-mantua-panel").getByRole("textbox");
+  await input.fill("analyze the Eagles and Cowboys");
+  await input.press("Enter");
+  await expect.poll(names).toContain("ask_message_research");
+  await minimizeAsk(page);
+  await page.getByTestId("ask-mantua-launcher").click();
+  await expect.poll(() => names().slice(-2)).toEqual(["ask_open_launcher", "ask_return"]);
+  await minimizeAsk(page);
+
+  await page.getByTestId("research-card").getByRole("button", { name: "Start Research" }).click();
+  await expect
+    .poll(() => names().slice(-3))
+    .toEqual(["ask_open_research_cta", "ask_return", "ask_message_research"]);
+  await minimizeAsk(page);
+
+  await signIn(page);
+  await page.getByTestId("agent-card").getByRole("button", { name: "Manage Agent" }).click();
+  await expect.poll(() => names().at(-1)).toBe("agent_manage");
+
+  // Every event is a name, phone or desktop, and at most a time.
+  for (const event of events) {
+    expect(Object.keys(event).filter((k) => !["name", "surface", "elapsedMs"].includes(k))).toEqual(
+      [],
+    );
+    expect(event.surface).toBe("desktop");
+  }
+  expect(JSON.stringify(events)).not.toContain("Eagles");
+  // Sent without the sign-in token.
+  expect(headers.every((h) => !("authorization" in h) && !("cookie" in h))).toBe(true);
+});
+
 test("the home page offers the Featured Matchup as facts when its league has no market", async ({
   page,
 }) => {

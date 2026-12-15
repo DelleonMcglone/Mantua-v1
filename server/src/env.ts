@@ -23,6 +23,13 @@ const schema = z.object({
    *  promotes a model, lifts the kill switch or approves a trading signal.
    *  The hourly job needs the same switch as a repository variable. */
   MANTUA_SCORE: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Homepage and agent UX spec, P2 — anonymous usage counts for the Ask
+   *  Mantua assistant and the home cards (`usage_events`). "1": the public
+   *  `POST /api/usage` stores each event (a name from a fixed list, phone
+   *  or desktop, an optional elapsed time; never a user, wallet, IP or
+   *  conversation text). Unset/"0" = off (the default): events are
+   *  accepted and dropped. The owner's switch. */
+  USAGE_EVENTS: z.union([z.literal("0"), z.literal("1")]).optional(),
   /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
    *  concept. "1": the live tick reads the venue's public game-winner quote
    *  at the 24 h and 1 h checkpoints into `venue_observations`, internal

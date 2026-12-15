@@ -43,6 +43,12 @@ const ALLOWLIST: { file: string; path: string; reason: string }[] = [
       "pre-launch email sign-up; anonymous by design; per-IP write limiter; one validated email per row, nothing else stored",
   },
   {
+    file: "usage.ts",
+    path: "/api/usage",
+    reason:
+      "anonymous usage counts; anonymous by design (no identity may be attached); per-IP usage limiter; stores only a name from a fixed list, phone or desktop and an optional elapsed time, and only while the owner's USAGE_EVENTS switch is on",
+  },
+  {
     file: "beta-access.ts",
     path: "/api/beta-access",
     reason:
