@@ -6,7 +6,7 @@ import { usd } from "@/lib/format.ts";
 export interface BasketPreviewLeg {
   label: string | null;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   amountUsdc: number;
   executable: boolean;
   blockers: string[];
@@ -18,7 +18,7 @@ export interface BasketPreviewLeg {
 export interface BasketFillLeg {
   label: string | null;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   amountUsdc: number;
   status: "filled" | "failed";
   received: string | null;
@@ -27,8 +27,9 @@ export interface BasketFillLeg {
 }
 
 const cents = (bps: number | null) => (bps === null ? "—" : `@ ${(bps / 100).toFixed(0)}¢`);
-const legName = (l: { label: string | null; providerEventId: string; outcomeIndex: 0 | 1 }) =>
-  l.label ?? `Game ${l.providerEventId} · ${l.outcomeIndex === 0 ? "home" : "away"} YES`;
+const legName = (l: { label: string | null; providerEventId: string; outcomeIndex: 0 | 1 | 2 }) =>
+  l.label ??
+  `Game ${l.providerEventId} · ${l.outcomeIndex === 2 ? "Draw" : l.outcomeIndex === 0 ? "home" : "away"} YES`;
 
 /**
  * "Order preview · $X basket": one row per leg with contracts, cost and

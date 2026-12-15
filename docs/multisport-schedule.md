@@ -234,11 +234,9 @@ The agent's prompt and tool definitions changed, so its model version
 (`forecastModelVersion`) is new and its scored record starts again from
 this change, as the owner accepted (D-183, decision 4).
 
-**Not done.** The agent's baskets and combo proposals keep to the home
-and away sides, as phase 5a left them. Paper trading "by team name" still
-finds NFL games only;
-for another league the agent passes the game's id from a search.
-Polymarket and Kalshi comparison stays NFL only.
+**Since done.** Paper trading by team name came in phase 8, baskets and
+combos on the Draw in phase 9, and the Polymarket and Kalshi comparison
+in phase 10 (all below).
 
 ## Alerts for every league (D-183, phase 7)
 
@@ -743,6 +741,24 @@ in the one league the agent passes as `league`.
 - `outcomeIndex: 2` with a team is the Draw of that team's game. Only a
   soccer game has one; an NFL or NBA game is refused.
 - The tool's description changed, so the agent's model version is new
+  again (D-183, decision 4).
+
+## The agent's baskets and combos with the Draw (D-183, phase 9)
+
+- **Named legs.** A basket or a combo the user names may hold a soccer
+  game's Draw (`outcomeIndex: 2`), as the combo ticket on the page
+  already could (phase 5a). The basket card names an unlabelled Draw leg
+  "Draw".
+- **Proposals.** With no legs named, the agent proposes legs by edge:
+  the consensus against the pool price. The NFL's consensus is its
+  provider line, as before. Every other league's is now its stored
+  sportsbook line, the one its markets opened from, while the game is
+  still to be played (`consensusBpsFor` in
+  `lib/combos/combo-agent-read.ts`). A Draw leg's consensus is the line's
+  own Draw number, so it is ranked like a team's. Before this, no other
+  league's leg had a consensus, so none was ever proposed. One leg per
+  game, and the user's allowed leagues, still apply.
+- The tool descriptions changed, so the agent's model version is new
   again (D-183, decision 4).
 
 ## Polymarket and Kalshi for every league (D-183, phase 10)
