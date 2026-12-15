@@ -5,6 +5,7 @@ import {
   TEAM_BOX_DATASETS,
   blockingFaults,
   checkCompleteness,
+  csvRecords,
   parseStart,
   parseTeamBoxCsv,
   planInsert,
@@ -140,7 +141,8 @@ void test("completeness: a finished season of paired, agreeing games is complete
     "\n",
   );
   const p = parseTeamBoxCsv(csv, 2025);
-  const c = checkCompleteness(p.rows, 0, TEAM_BOX_DATASETS.ncaam, 2025, LATER);
+  const noFloor = { ...TEAM_BOX_DATASETS.ncaam, minLeagueTeams: null };
+  const c = checkCompleteness(p.rows, 0, noFloor, 2025, LATER);
   assert.equal(c.status, "complete");
   assert.equal(c.games, 2);
   assert.equal(c.pairedGames, 2);
@@ -308,4 +310,43 @@ void test("WNBA: per-season game counts, the Commissioner's Cup from 2021, and n
     LATER,
   );
   assert.equal(bubble.status, "complete", bubble.findings.join());
+});
+
+void test("college: a finished season with too few league teams is flagged as thin coverage", () => {
+  const csv = [HEADER, ...series("10", "20", 12, 1)].join("\n");
+  for (const d of [TEAM_BOX_DATASETS.ncaam, TEAM_BOX_DATASETS.ncaaw]) {
+    const c = checkCompleteness(parseTeamBoxCsv(csv, 2025).rows, 0, d, 2025, LATER);
+    assert.equal(c.status, "incomplete");
+    assert.match(c.findings.join(), /only 2 teams .* coverage is thin/);
+    assert.deepEqual(blockingFaults(c, 24), []);
+  }
+});
+
+void test("csvRecords keeps a quoted line break inside its field and reports each record's first line", () => {
+  const text = 'a,b\r\n1,"two\nlines"\n\n3,x\n';
+  assert.deepEqual(csvRecords(text), [
+    { line: 1, fields: ["a", "b"] },
+    { line: 2, fields: ["1", "two\nlines"] },
+    { line: 5, fields: ["3", "x"] },
+  ]);
+});
+
+void test("a row whose quoted field holds a line break parses whole", () => {
+  const broken = row({
+    game: "1",
+    team: "10",
+    opp: "20",
+    ha: "home",
+    score: 70,
+    oppScore: 60,
+  }).replace('"Team, 10"', '"Team,\n10"');
+  const csv = [
+    HEADER,
+    broken,
+    row({ game: "1", team: "20", opp: "10", ha: "away", score: 60, oppScore: 70 }),
+  ].join("\n");
+  const p = parseTeamBoxCsv(csv, 2025);
+  assert.equal(p.rowsRead, 2);
+  assert.deepEqual(p.rejected, []);
+  assert.equal(p.rows.length, 2);
 });

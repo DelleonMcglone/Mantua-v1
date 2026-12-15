@@ -26,6 +26,10 @@ export interface TeamBoxDataset {
   /** First season (ending year) whose in-season cup final is coded as a
    *  regular-season game, giving its two finalists one game more. */
   cupFinalFromSeason: number | null;
+  /** Fewest league teams (MIN_LEAGUE_TEAM_GAMES or more regular-season
+   *  games) a full season should have; fewer means the source's coverage
+   *  is thin. Null where per-team counts already prove it. */
+  minLeagueTeams: number | null;
 }
 
 /**
@@ -36,7 +40,7 @@ export interface TeamBoxDataset {
  */
 export const MIN_LEAGUE_TEAM_GAMES = 10;
 
-export type TeamBoxLeague = "nba" | "ncaam" | "wnba";
+export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw";
 
 /** WNBA regular-season games per team, by season (calendar year). */
 const WNBA_GAMES: Readonly<Record<number, number>> = {
@@ -63,6 +67,7 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     // The NBA Cup (In-Season Tournament) final, first played December 2023:
     // ESPN codes it as a regular-season game that standings do not count.
     cupFinalFromSeason: 2024,
+    minLeagueTeams: null,
   },
   ncaam: {
     sourceId: "sdv-hoopr-mbb",
@@ -71,6 +76,8 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     fileName: (s) => `team_box_${String(s)}.csv`,
     regularSeasonGames: () => null,
     cupFinalFromSeason: null,
+    // Division I had 348 to 365 teams in 2016 to 2025 (dry runs, 2026-12-15).
+    minLeagueTeams: 300,
   },
   wnba: {
     sourceId: "sdv-wehoop-wnba",
@@ -83,6 +90,17 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     // regular-season game (its finalists show one extra game in the 2021
     // to 2026 files, read 2026-12-15).
     cupFinalFromSeason: 2021,
+    minLeagueTeams: null,
+  },
+  ncaaw: {
+    sourceId: "sdv-wehoop-wbb",
+    leagueSlug: "ncaaw",
+    releaseTag: "espn_womens_college_basketball_team_boxscores",
+    fileName: (s) => `team_box_${String(s)}.csv`,
+    regularSeasonGames: () => null,
+    cupFinalFromSeason: null,
+    // Division I women's basketball also has well over 300 teams.
+    minLeagueTeams: 300,
   },
 };
 
@@ -234,9 +252,52 @@ export function hashRow(r: Omit<TeamGameRow, "contentHash">): string {
   return createHash("sha256").update(JSON.stringify(stable)).digest("hex");
 }
 
+/**
+ * The file's records, each with the line it starts on. A quoted field may
+ * hold a line break (the NBA 2006 file has some), so records are not lines.
+ */
+export function csvRecords(text: string): { line: number; fields: string[] }[] {
+  const out: { line: number; fields: string[] }[] = [];
+  let fields: string[] = [];
+  let cur = "";
+  let quoted = false;
+  let line = 1;
+  let start = 1;
+  const end = (): void => {
+    fields.push(cur);
+    if (!(fields.length === 1 && fields[0]?.trim() === "")) out.push({ line: start, fields });
+    fields = [];
+    cur = "";
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else if (c === '"') quoted = false;
+      else {
+        if (c === "\n") line += 1;
+        cur += c;
+      }
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      fields.push(cur);
+      cur = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i += 1;
+      end();
+      line += 1;
+      start = line;
+    } else cur += c;
+  }
+  if (cur !== "" || fields.length > 0) end();
+  return out;
+}
+
 export function parseTeamBoxCsv(text: string, expectedSeason: number): ParseResult {
-  const lines = text.split(/\r?\n/);
-  const header = splitCsvLine(lines.at(0) ?? "").map((h) => h.trim());
+  const records = csvRecords(text);
+  const header = (records.at(0)?.fields ?? []).map((h) => h.trim());
   const col = new Map(header.map((h, i) => [h, i] as const));
   const missing = REQUIRED_COLUMNS.filter((c) => !col.has(c));
   if (missing.length > 0) {
@@ -245,16 +306,14 @@ export function parseTeamBoxCsv(text: string, expectedSeason: number): ParseResu
   const rows: TeamGameRow[] = [];
   const rejected: RejectedRow[] = [];
   let rowsRead = 0;
-  for (const [i, line] of lines.entries()) {
-    if (i === 0 || line.trim() === "") continue;
+  for (const { line, fields: f } of records.slice(1)) {
     rowsRead += 1;
-    const f = splitCsvLine(line);
     const get = (name: string): string | undefined => {
       const idx = col.get(name);
       return idx === undefined ? undefined : f[idx];
     };
     const reject = (reason: string): void => {
-      rejected.push({ line: i + 1, reason });
+      rejected.push({ line, reason });
     };
     const gameId = get("game_id")?.trim();
     const teamId = get("team_id")?.trim();
@@ -428,6 +487,16 @@ export function checkCompleteness(
         `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}${cup ? ` (${String(want + 1)} for the two cup finalists)` : ""}`,
       );
     }
+  }
+  if (
+    dataset.minLeagueTeams !== null &&
+    !ongoing &&
+    rows.length > 0 &&
+    (regularGamesPerTeam?.teams ?? 0) < dataset.minLeagueTeams
+  ) {
+    findings.push(
+      `only ${String(regularGamesPerTeam?.teams ?? 0)} teams with ${String(MIN_LEAGUE_TEAM_GAMES)} or more regular-season games, expected at least ${String(dataset.minLeagueTeams)}: coverage is thin`,
+    );
   }
   return {
     status: findings.length === 0 ? "complete" : "incomplete",

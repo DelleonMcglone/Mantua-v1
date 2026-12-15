@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 
-import { MAX_FILE_BYTES, downloadAsset, findAsset } from "./fetch.ts";
+import { MAX_FILE_BYTES, clearReleaseCache, downloadAsset, findAsset } from "./fetch.ts";
 
 const release = {
   assets: [
@@ -22,6 +22,7 @@ const release = {
 };
 
 void test("findAsset reads the release and returns the named asset with its time and size", async () => {
+  clearReleaseCache();
   const seen: { url: string; ua: string | null }[] = [];
   const fake = (url: string, init?: RequestInit): Promise<Response> => {
     seen.push({ url, ua: new Headers(init?.headers).get("User-Agent") });
@@ -42,9 +43,32 @@ void test("findAsset reads the release and returns the named asset with its time
   assert.equal(await findAsset("t", "missing.csv", fake), null);
 });
 
-void test("findAsset throws on an HTTP error", async () => {
+void test("findAsset throws on an HTTP error, names the rate limit on a 403, and does not cache the failure", async () => {
+  clearReleaseCache();
   const fake = (): Promise<Response> => Promise.resolve(new Response("", { status: 404 }));
   await assert.rejects(findAsset("t", "x", fake), /HTTP 404/);
+  const limited = (): Promise<Response> => Promise.resolve(new Response("", { status: 403 }));
+  await assert.rejects(findAsset("t", "x", limited), /rate limit/);
+  const ok = (): Promise<Response> => Promise.resolve(Response.json(release));
+  assert.equal((await findAsset("t", "team_box_2025.csv", ok))?.size, 5);
+});
+
+void test("findAsset reads each release once and sends a token only when GITHUB_TOKEN is set", async () => {
+  clearReleaseCache();
+  const auth: (string | null)[] = [];
+  const fake = (_url: string, init?: RequestInit): Promise<Response> => {
+    auth.push(new Headers(init?.headers).get("Authorization"));
+    return Promise.resolve(Response.json(release));
+  };
+  const before = process.env["GITHUB_TOKEN"];
+  delete process.env["GITHUB_TOKEN"];
+  await findAsset("tag-a", "team_box_2025.csv", fake);
+  await findAsset("tag-a", "team_box_2025.parquet", fake);
+  process.env["GITHUB_TOKEN"] = "t0ken";
+  await findAsset("tag-b", "team_box_2025.csv", fake);
+  if (before === undefined) delete process.env["GITHUB_TOKEN"];
+  else process.env["GITHUB_TOKEN"] = before;
+  assert.deepEqual(auth, [null, "Bearer t0ken"]);
 });
 
 void test("downloadAsset hashes the bytes and refuses an asset over the cap without fetching", async () => {

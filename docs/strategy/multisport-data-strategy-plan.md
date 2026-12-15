@@ -24,7 +24,7 @@ repository did not have was the strategy's two foundations for research:
    (`server/src/lib/data-sources/registry.ts`, 30 sources), with a rights
    gate (`assertUse`) that an ingestion path calls before it fetches.
 2. **Historical statistics for any league but the NFL.** **Built here for
-   NBA, men's college basketball and the WNBA**: SportsDataverse team box scores
+   NBA, men's and women's college basketball and the WNBA**: SportsDataverse team box scores
    (CC BY 4.0, licence read 2026-12-15) into a new `team_game_stats`
    table with a run log, observation/availability timestamps and
    completeness checks (migration 0077).
@@ -37,7 +37,7 @@ source by source) or an owner decision on money or rights (section 5).
 | Strategy section                         | Exists                                                                                                                                                                                                   | Missing                                                                                                                                        | Next step                                                                                                                                                                                      |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Supplied resources                    | nflverse in production (D-129, D-152); ESPN (D-168); The Odds API for NFL (D-152)                                                                                                                        | A per-source record of licence and commercial status                                                                                           | **Built**: data-source registry                                                                                                                                                                |
-| 2. Shared historical ingestion           | nflverse CSVs read on the fly by the NFL models; ESPN history of results and schedules (multisport P2, #349)                                                                                             | Any stored box scores or play-level data outside the NFL; a run log for historical files                                                       | **Built**: SportsDataverse team box scores, NBA, NCAAM and WNBA. NCAAW (wehoop), NHL (fastRhockey), NCAAF (cfbfastR) are registry candidates; each needs its upstream read (section 5)         |
+| 2. Shared historical ingestion           | nflverse CSVs read on the fly by the NFL models; ESPN history of results and schedules (multisport P2, #349)                                                                                             | Any stored box scores or play-level data outside the NFL; a run log for historical files                                                       | **Built**: SportsDataverse team box scores, NBA, NCAAM, WNBA and NCAAW. NHL (fastRhockey), NCAAF (cfbfastR) are registry candidates; each needs its upstream read (section 5)                  |
 | 3. League datasets and models            | NFL: Elo, EPA, QB adjustment, estimator, all in shadow or frozen (D-156 to D-163); market consensus served (D-178)                                                                                       | Features and models for every other league                                                                                                     | Feature rows from `team_game_stats` (possession efficiency, rest, home/away) as an offline candidate in shadow, after a predeclared promotion rule per league. No new production model (D-163) |
 | 4. Generalized ESPN adapter              | Done: `lib/schedule/registry.ts`, `espn-schedule.ts`, `store.ts`; 16 competitions (plus NFL), standings, college groups and pagination, live pass every 5 minutes                                        | An independent fallback for non-NFL schedules (sovereignty plan 3.2)                                                                           | Owner decision OD-8 on a second schedule source                                                                                                                                                |
 | 5. Market intelligence and paper trading | Polymarket/Kalshi readers for every league (`venue-games.ts`, `venue-prices.ts`); paper fills from executable quotes (`lib/paper/`, D-182); ESPN line per game (0075); NFL multi-book history (Task 001) | Timestamped multi-book odds outside the NFL; stored venue books (switched off, D-164); Kalshi storage (not authorized)                         | OD-3 (odds credits); venue storage stays behind the owner's switches                                                                                                                           |
@@ -191,7 +191,40 @@ and Washington have 33 games: that is the game Las Vegas forfeited at
 Washington in August 2018, which was never played, so the finding stands
 and the data is right.
 
-### 3.4 Not done here, on purpose
+### 3.4 Every published season, all four leagues
+
+Dry run of every season file the four releases publish (107 files, about
+257 MB, 2026-12-15), with the final parser and checks. Nothing stored.
+Every row in every file parsed (0 rejected) and every game had its two
+agreeing rows. 79 seasons check complete; the 28 incomplete ones:
+
+| League | Seasons   | Complete | Incomplete, and why                                                                                                                                                                                             |
+| ------ | --------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NBA    | 1994–2027 |       24 | Source gaps: 1994 (5 games missing), 1996 (42), 1997, 1998, 2000 (28), 2013 (6, one of them the Boston–Indiana game cancelled after the Boston Marathon bombing), 2014 (1), 2017 (1), 2018 (1). 2027 is in play |
+| NCAAM  | 2003–2027 |       22 | 2003 and 2004 are near empty (2 and 24 rows): thin coverage. 2027 is in play                                                                                                                                    |
+| WNBA   | 2003–2026 |       23 | 2018: the Las Vegas forfeit, which is real                                                                                                                                                                      |
+| NCAAW  | 2004–2027 |       10 | 2004 to 2016 have thin coverage (at most 151 teams with 10 or more games; Division I has over 300). 2027 is in play                                                                                             |
+
+Two fixes came out of this run:
+
+- **Line breaks inside quoted fields.** The NBA 2006 file has records whose
+  quoted text field spans lines; the line-by-line parser split them and
+  rejected 492 fragments, which blocked the season. Records are now read
+  as CSV records, and 2006 parses whole (2,638 rows, complete).
+- **GitHub's API limit.** The release was looked up once per season, and
+  60 unauthenticated calls an hour ran out partway through. It is now
+  looked up once per release per run; `GITHUB_TOKEN`, when set, is sent to
+  api.github.com only.
+
+What "complete" proves differs by league: the NBA and the WNBA from 2016 are
+checked against the league's game count per team; the college leagues and
+the WNBA before 2016 only against pairing and, for college, a floor of 300
+teams with 10 or more games. Before any training, use the NBA from 2001,
+men's college basketball from 2005, women's college basketball from 2017,
+and the WNBA from 2003, and drop the incomplete seasons or treat their
+missing games as missing.
+
+### 3.5 Not done here, on purpose
 
 - No production run. Migration 0077 runs on merge; the backfill is a
   command for whoever runs it, with the database of their choice.
@@ -205,7 +238,9 @@ and the data is right.
 npm run history:ingest -w @mantua/server -- --league nba --seasons 2016,2017,2018,2019,2020,2021,2022,2023,2024,2025,2026 --dry-run
 ```
 
-Drop `--dry-run` to store (needs `DATABASE_URL`). Each NBA season file is
+Leagues: `nba`, `ncaam`, `wnba`, `ncaaw`. Drop `--dry-run` to store
+(needs `DATABASE_URL`). For more than about 50 seasons in an hour, set
+`GITHUB_TOKEN` (GitHub allows 60 unauthenticated API calls an hour). Each NBA season file is
 about 1.5 MB and each NCAAM file about 7.3 MB (release listing, 2026-12-12).
 Ten seasons of both are about 90 MB of downloads and roughly 145,000 rows.
 
@@ -216,13 +251,13 @@ Ten seasons of both are about 90 MB of downloads and roughly 145,000 rows.
 | OD-1  | Close D-129: accept nflverse under CC BY 4.0 for commercial use, excluding datasets with their own terms (FTN charting)                                                                                   | Rights; every NFL model sits on it                  | Accept, and add the attribution line where nflverse-derived numbers are shown                                                  |
 | OD-2  | Confirm "Sports Trader" is Sportradar, and whether to sign or drop it (D-102)                                                                                                                             | Contract and cost                                   | Decide with the sovereignty plan's decision 3                                                                                  |
 | OD-3  | Odds API credits for leagues beyond the NFL (strategy: 20,000 credits, about $30 a month, unverified), or SportsGameOdds instead                                                                          | Paid quota                                          | Hold: the ESPN line on every game (0075) is free and already stored; buy only when a league has a model candidate to benchmark |
-| OD-4  | Confirm the engineering approval of SportsDataverse hoopR (NBA, NCAAM) and wehoop WNBA for storing and research, and decide whether derived numbers may be shown (with attribution)                       | Rights for display; ESPN facts                      | Confirm storing and research; decide display later                                                                             |
+| OD-4  | Confirm the engineering approval of SportsDataverse hoopR (NBA, NCAAM) and wehoop (WNBA, NCAAW) for storing and research, and decide whether derived numbers may be shown (with attribution)              | Rights for display; ESPN facts                      | Confirm storing and research; decide display later                                                                             |
 | OD-5  | CollegeFootballData / CollegeBasketballData paid tier (strategy: about $5 a month, unverified)                                                                                                            | Paid subscription                                   | Hold until the SportsDataverse college data (free) is profiled                                                                 |
 | OD-6  | API-Football or another paid soccer source                                                                                                                                                                | Paid subscription                                   | Hold; no soccer model is planned before an authorized historical source exists                                                 |
 | OD-7  | Commercial rights: MoneyPuck (permission needed), Natural Stat Trick (no licence), American Soccer Analysis (CC BY-SA: is a model trained on it an adaptation?), StatsBomb Open Data (custom PDF licence) | Legal reading or a request to the owner of the data | Ask MoneyPuck; have counsel read ASA's share-alike and StatsBomb's licence; skip Natural Stat Trick                            |
 | OD-8  | A second source for non-NFL schedules and results (ESPN is the only one, without a contract)                                                                                                              | Rights and cost                                     | football-data.org free tier for soccer, the NHL and MLB official APIs for those leagues, each after its terms are read         |
 | OD-9  | Promotion criteria per league before any NBA or NCAAM candidate is scored (games per decision time, the market comparison, the holdout)                                                                   | Changes the lifecycle rules (D-162)                 | Predeclare before the first shadow run; nothing promoted on history alone                                                      |
-| OD-10 | Upstream reads for the other SportsDataverse candidates: wehoop women's college basketball (ESPN, same position as hoopR), fastRhockey (NHL API), cfbfastR (CollegeFootballData and ESPN)                 | Rights                                              | Approve wehoop WBB on the same basis as hoopR and wehoop WNBA; read the NHL and CFBD terms before the other two                |
+| OD-10 | Upstream reads for the other SportsDataverse candidates: fastRhockey (NHL API), cfbfastR (CollegeFootballData and ESPN)                                                                                   | Rights                                              | Read the NHL and CFBD terms before the other two                                                                               |
 
 ## 6. Next P0 pieces that need no approval
 

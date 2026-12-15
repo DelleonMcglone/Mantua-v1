@@ -26,23 +26,61 @@ export interface FetchedFile {
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
+type RawAsset = {
+  name?: string;
+  size?: number;
+  updated_at?: string;
+  browser_download_url?: string;
+};
+
+/**
+ * A release's files, read once per tag per process: GitHub allows 60
+ * unauthenticated API calls an hour, and a backfill asks for many seasons
+ * of one release. `GITHUB_TOKEN`, when set, is sent to api.github.com
+ * only (never to the download host), which raises the limit.
+ */
+const releases = new Map<string, Promise<RawAsset[]>>();
+
+export function clearReleaseCache(): void {
+  releases.clear();
+}
+
+async function releaseAssets(tag: string, fetchImpl: FetchLike): Promise<RawAsset[]> {
+  const cached = releases.get(tag);
+  if (cached) return cached;
+  const token = process.env["GITHUB_TOKEN"];
+  const p = (async () => {
+    const res = await fetchImpl(
+      `https://api.github.com/repos/${SDV_REPO}/releases/tags/${encodeURIComponent(tag)}`,
+      {
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: "application/vnd.github+json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        signal: AbortSignal.timeout(30_000),
+      },
+    );
+    if (!res.ok) {
+      const limited = res.status === 403 || res.status === 429;
+      throw new Error(
+        `release ${tag}: HTTP ${String(res.status)}${limited ? " (GitHub API rate limit; set GITHUB_TOKEN or wait an hour)" : ""}`,
+      );
+    }
+    const body = (await res.json()) as { assets?: RawAsset[] };
+    return body.assets ?? [];
+  })();
+  releases.set(tag, p);
+  p.catch(() => releases.delete(tag));
+  return p;
+}
+
 export async function findAsset(
   tag: string,
   name: string,
   fetchImpl: FetchLike = fetch,
 ): Promise<ReleaseAsset | null> {
-  const res = await fetchImpl(
-    `https://api.github.com/repos/${SDV_REPO}/releases/tags/${encodeURIComponent(tag)}`,
-    {
-      headers: { "User-Agent": USER_AGENT, Accept: "application/vnd.github+json" },
-      signal: AbortSignal.timeout(30_000),
-    },
-  );
-  if (!res.ok) throw new Error(`release ${tag}: HTTP ${String(res.status)}`);
-  const body = (await res.json()) as {
-    assets?: { name?: string; size?: number; updated_at?: string; browser_download_url?: string }[];
-  };
-  const a = (body.assets ?? []).find((x) => x.name === name);
+  const a = (await releaseAssets(tag, fetchImpl)).find((x) => x.name === name);
   if (!a?.browser_download_url || typeof a.size !== "number" || !a.updated_at) return null;
   return { name, size: a.size, updatedAt: new Date(a.updated_at), url: a.browser_download_url };
 }

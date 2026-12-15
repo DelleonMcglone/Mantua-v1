@@ -6,7 +6,7 @@
  *   npm run history:ingest -w @mantua/server -- --league ncaam --seasons 2025
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
- * Leagues: nba, ncaam, wnba. The data-source registry must allow `ingest_store`
+ * Leagues: nba, ncaam, wnba, ncaaw. The data-source registry must allow `ingest_store`
  * for the league's source, or nothing is fetched. `--dry-run` fetches,
  * parses and checks completeness, prints the report and writes nothing
  * (no database needed). Without it, new rows are inserted, stored rows are
@@ -36,13 +36,13 @@ const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 async function main(): Promise<void> {
   const league = arg("league");
-  if (league !== "nba" && league !== "ncaam" && league !== "wnba") {
-    throw new Error("--league must be nba, ncaam or wnba");
+  if (league !== "nba" && league !== "ncaam" && league !== "wnba" && league !== "ncaaw") {
+    throw new Error("--league must be nba, ncaam, wnba or ncaaw");
   }
   const seasons = (arg("seasons") ?? "")
     .split(",")
     .map((s) => Number(s.trim()))
-    .filter((n) => Number.isInteger(n) && n >= 2002 && n <= 2100);
+    .filter((n) => Number.isInteger(n) && n >= 1990 && n <= 2100);
   if (seasons.length === 0)
     throw new Error("--seasons needs one or more ending years, e.g. 2024,2025");
   const file = arg("file");
