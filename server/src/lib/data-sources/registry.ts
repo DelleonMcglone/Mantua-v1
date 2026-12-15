@@ -738,6 +738,29 @@ export const DATA_SOURCES: readonly DataSource[] = [
       "Community-maintained fixtures and results, one file per league-season: date, local kick-off time with no zone, team names (no ids), half-time, full-time, extra-time and penalty scores; no stats. Big five from 2010-2014 on; Europa League 2020-21 on (champions-league repo, Football.TXT text, each file stating its match count); Liga MX, Champions League and MLS patchy (MLS 2025 mostly unscored). No accuracy guarantee: a 2024-25 Champions League shootout is recorded 4-4. Dry runs may profile it; storing waits on the owner (OD-12).",
   },
   {
+    id: "sdv-baseballr-ncaa",
+    name: "SportsDataverse baseballr NCAA baseball (stats.ncaa.org)",
+    kind: "historical_dataset",
+    url: "https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/ncaa_baseball_games",
+    // College baseball is not a Mantua league yet.
+    leagues: [],
+    licence:
+      "NCAA terms of service (ncaa.com/tos): statistics and scores are NCAA Content, no commercial use without express permission; the CC BY 4.0 re-publication cannot grant more",
+    licenceCheck: {
+      on: "2026-12-15",
+      how: "Read the NCAA terms of service at ncaa.com/tos; stats.ncaa.org itself answered 403",
+    },
+    attribution: null,
+    commercial: "not_permitted",
+    status: "not_planned",
+    uses: [],
+    cost: "free",
+    ownerDecision: ["OD-13"],
+    upstream: "stats.ncaa.org box scores and play-by-play",
+    notes:
+      "Games, schedules and team stats, 2011-2026 (calendar year). The re-publication's licence cannot grant more than the NCAA allows, so the registry refuses even a dry run. ESPN (D-168) carries college baseball but Mantua does not read it; that is the route if the owner adds the league.",
+  },
+  {
     id: "retrosheet",
     name: "Retrosheet game logs",
     kind: "historical_dataset",
