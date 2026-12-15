@@ -234,9 +234,9 @@ The agent's prompt and tool definitions changed, so its model version
 (`forecastModelVersion`) is new and its scored record starts again from
 this change, as the owner accepted (D-183, decision 4).
 
-**Not done.** Polymarket and Kalshi comparison stays NFL only. Baskets
-and combos on the Draw came in phase 9, and paper trading by team name
-in phase 8 (both below).
+**Since done.** Paper trading by team name came in phase 8, baskets and
+combos on the Draw in phase 9, and the Polymarket and Kalshi comparison
+in phase 10 (all below).
 
 ## Alerts for every league (D-183, phase 7)
 
@@ -760,3 +760,32 @@ in the one league the agent passes as `league`.
   game, and the user's allowed leagues, still apply.
 - The tool descriptions changed, so the agent's model version is new
   again (D-183, decision 4).
+
+## Polymarket and Kalshi for every league (D-183, phase 10)
+
+`mantua_prediction_market_prices` now reads every league, not only the NFL. A call naming a league other than the NFL goes to `server/src/lib/schedule/venue-prices.ts`; the NFL keeps its own reader unchanged. Both the Sports Agent and the home chat take it.
+
+- **Where the prices come from.** Polymarket's public Gamma API, by each league's series id from its `/sports` list, and Kalshi's public trade API, by each league's game series (`KXNBAGAME`, `KXEPLGAME` and so on). The table is `VENUE_SOURCES` in `venue-games.ts`, checked against both APIs on 2026-12-15. Neither needs a key or a payment. Each league's read is cached for a minute.
+- **Matching.** The venues name teams their own way: Polymarket by nickname, school or club ("Cavaliers", "Kennesaw State", "Brentford FC"), Kalshi by city or club ("Sacramento", "Los Angeles L", "Manchester City"). A venue game matches a stored game only when both teams' names fit and the time agrees: Polymarket's start within three hours, or Kalshi's Eastern date. A name fits when its words are the start or the end of the stored name. Club words such as FC are ignored, and a one-letter last word stands for an initial ("Los Angeles L" is the Lakers, not the Clippers). The middle of a name never fits, so "Illinois" is not "Northern Illinois". A game whose names fit both ways round is skipped. A game no venue matches is listed as unmatched, never given a price.
+- **Soccer.** Both venues list three markets for a soccer game: each team to win and the draw ("Draw (…)" on Polymarket, "Tie" on Kalshi). The row gives the favourite as before and adds `draw`, each venue's Draw beside the stored sportsbook Draw line. The card shows it as a second row under the game.
+- **The book line.** This is the sportsbook line stored for the same side, pregame only. Once a game is in play there is no book to compare, and the venues' prices are shown but not compared.
+- **No Mantua estimate.** No Mantua model covers these leagues, so the result says to give none. Nothing here is an executable Mantua price, and paper fills are unchanged.
+- A Kalshi book wider than ten cents with no trades is a placeholder, not a price. A game with such a side is left out.
+
+Checked live on 2026-12-15 with the real readers: NBA, NHL, men's college basketball, the Premier League, Serie A and La Liga all came back priced on both venues, and the soccer leagues carried the Draw on both. Leagues between seasons (WNBA, MLB) list no games.
+
+## Parity audit (D-183, after phase 10)
+
+Checked on 2026-12-15 against the spec's acceptance list (`mantua_multisport_market_parity.md`), with every user-facing place that still names the NFL alone.
+
+**Done in every league.** The league page and the matchup page reuse the NFL's, with the same layout and controls (phases 4a and 4b). Real trades are ready behind the owner's switch (phases 1 to 4a). Paper trades, including by team name, came in phases 5a and 8. Combos and the agent's baskets, with the Draw, came in phases 5a and 9. Discover, past markets and the live glance came in phase 5b. Research and the Sports Agent came in phase 6. Alerts came in phase 7. Polymarket and Kalshi prices in the agent and the home chat came in phase 10. Settlement and positions use each market's own outcome (phases 2, 3 and 4b). Unavailable, closed and offseason games keep the existing states, since a market opens only from a sportsbook line. Per-league browser tests are in `client/e2e/parity-leagues.spec.ts`. The NFL suites pass unchanged.
+
+**Not applicable.** Mantua's forecast, calibration, probability gaps, the Mantua score and the slate intelligence rest on the NFL model. No other league has one (D-163), so none of them is offered there. That is by design, not a gap.
+
+**Still NFL only:**
+
+1. **The Compare page** (`/api/markets/aggregate`, `lib/aggregator/aggregate.ts`, `AGGREGATOR_LEAGUES`). It shows Mantua, Polymarket and Kalshi side by side with fees and a price history. The matchup page's "Compare this game on Polymarket and Kalshi" link is offered only on the NFL. Phase 10's readers give the venue prices for every league. Mantua's own quote, the fees, the Draw side and the history chart still need extending.
+2. **Paper trading in play** (`VENUE_LEAGUES` in `lib/paper/paper-store.ts`). Off the NFL, a paper trade prices from the stored sportsbook line, which exists only before the game. The NFL falls back to Polymarket or Kalshi when it has no Mantua market (D-182). Other leagues have no such fallback, so they cannot be paper traded once the game starts. Phase 10's readers could supply it. It changes how paper fills price, so it is left for a decision.
+3. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
+
+Social posts are NFL only as well, and the owner set social aside on 2026-11-29. Soccer settled past regular time still waits for a person (phase 3), because the 90-minute score is not stored.

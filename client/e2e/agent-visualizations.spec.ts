@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { launchApp, mockApi, openAgentChat, sendAgentPrompt, signIn } from "./harness.ts";
-import { ANALYSIS, inReadingOrder, RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
+import {
+  ANALYSIS,
+  inReadingOrder,
+  RESEARCH_FRAMES,
+  sseBody,
+  VENUES,
+} from "./fixtures-visualizations.ts";
 
 /**
  * Task 116 — the Sports Agent draws the same read-only charts as the
@@ -85,4 +91,72 @@ test("a consensus-served analysis draws no model, and a live one draws no chart"
   );
   // Both analyses keep their cards; only the pregame one has charts.
   await expect(page.getByTestId("matchup-brief-card")).toHaveCount(2);
+});
+
+test("a soccer game's venue prices show its Draw beside the stored Draw line (D-183)", async ({
+  page,
+}) => {
+  const quote = (bps: number, url: string) => ({
+    bps,
+    spreadBps: 100,
+    liquidityUsd: null,
+    updatedAt: null,
+    live: false,
+    url,
+    gapVsBookPoints: Math.round((bps - 4700) / 10) / 10,
+    comparison: "pregame",
+    spreadLine: null,
+    totalLine: null,
+  });
+  const result = {
+    ...VENUES,
+    league: "epl",
+    games: [
+      {
+        providerEventId: "740001",
+        matchup: "Brentford v Newcastle United",
+        kickoffUtc: "2026-12-19T12:30:00.000Z",
+        kickoffEastern: "Sat, Dec 19, 7:30 AM ET",
+        phase: "pregame",
+        favorite: "Brentford",
+        favoriteSide: "home",
+        bookBps: 4700,
+        polymarket: quote(4950, "https://polymarket.com/event/epl-bre-new-2026-12-19"),
+        kalshi: quote(4800, "https://kalshi.com/markets/kxeplgame"),
+        venueGapPoints: 1.5,
+        venueComparison: "pregame",
+        draw: {
+          bookBps: 2700,
+          polymarket: { bps: 2500, comparison: "pregame", gapVsBookPoints: -2 },
+          kalshi: { bps: 2300, comparison: "pregame", gapVsBookPoints: -4 },
+        },
+      },
+    ],
+  };
+  await play(
+    page,
+    sseBody([
+      { type: "session", sessionId: "s1" },
+      { type: "tool_start", id: "p1", tool: "mantua_prediction_market_prices", args: {} },
+      {
+        type: "tool_result",
+        id: "p1",
+        tool: "mantua_prediction_market_prices",
+        ok: true,
+        data: result,
+      },
+      { type: "text", delta: "Both venues price the draw below the sportsbook." },
+      { type: "done" },
+    ]),
+  );
+  await expect(page.getByText("Both venues price the draw")).toBeVisible();
+  const draw = page.getByTestId("venue-draw-row");
+  await expect(draw).toContainText("Draw");
+  await expect(draw).toContainText("27.0%");
+  await expect(draw).toContainText("25.0%");
+  await expect(draw).toContainText("23.0%");
+  await expect(draw.getByRole("link").first()).toHaveAttribute(
+    "href",
+    "https://polymarket.com/event/epl-bre-new-2026-12-19",
+  );
 });

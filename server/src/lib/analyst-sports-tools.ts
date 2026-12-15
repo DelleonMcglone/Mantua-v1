@@ -28,6 +28,7 @@ import { scanProbabilityGaps } from "./sports/probability-gaps.ts";
 import { scheduleAnalysisFor } from "./schedule/research-dispatch.ts";
 import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
 import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
+import { scheduleVenueLeague, scheduleVenuePrices } from "./schedule/venue-prices.ts";
 import { researchFurther } from "./sports/research-further.ts";
 import { readProductionVenues } from "./sports/venue-fetchers.ts";
 import { readProductionWeather } from "./weather/game-weather.ts";
@@ -74,7 +75,13 @@ const RUNNERS: Partial<Record<string, Run>> = {
       roster: readProductionRoster,
     }),
   // Task 111 / 112 — no forecast is made here, so no sink.
-  mantua_prediction_market_prices: (i) => predictionMarketPrices(dbx, i, new Date()),
+  mantua_prediction_market_prices: (i) => {
+    // Every other league is read from its own venue series (D-183).
+    const league = scheduleVenueLeague(i);
+    return league
+      ? scheduleVenuePrices(db, { ...i, league }, new Date())
+      : predictionMarketPrices(dbx, i, new Date());
+  },
   // Beta iteration 1 — the same game on Mantua, Polymarket and Kalshi with fees.
   mantua_compare_platforms: (i) => comparePlatforms(productionAggregatorDeps(), i, new Date()),
   // Task 112 — the logged-out analyst has no buyer wallet: free reads only.

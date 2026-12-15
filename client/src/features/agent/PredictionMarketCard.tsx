@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Tag } from "./SlateCard.tsx";
 import {
   gapLabel,
@@ -7,6 +7,7 @@ import {
   timeShort,
   usdShort,
   type PredictionMarketResult,
+  type DrawVenueQuote,
   type VenueRowQuote,
 } from "./slate-card-core.ts";
 
@@ -36,6 +37,30 @@ function VenueCell({ q }: { q: VenueRowQuote | null }) {
           : q.live
             ? "live · not synchronized"
             : `${gapLabel(q.gapVsBookPoints)} vs book`}
+      </span>
+    </span>
+  );
+}
+
+/** D-183 — a soccer game's Draw on one venue, linked to that venue's game. */
+function DrawCell({ q, url }: { q: DrawVenueQuote | null; url: string | undefined }) {
+  if (!q) return <span className="text-text-mute">—</span>;
+  return (
+    <span className="inline-flex flex-col items-end">
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="font-mono underline decoration-border-soft underline-offset-2 hover:decoration-text-dim"
+        >
+          {pctOf(q.bps)}
+        </a>
+      ) : (
+        <span className="font-mono">{pctOf(q.bps)}</span>
+      )}
+      <span className="font-mono text-[10.5px] text-text-mute">
+        {q.comparison === "pregame" ? `${gapLabel(q.gapVsBookPoints)} vs book` : "not compared"}
       </span>
     </span>
   );
@@ -100,49 +125,73 @@ export function PredictionMarketCard({
                   g.kalshi?.totalLine,
                 ].filter((x): x is string => typeof x === "string");
                 return (
-                  <tr key={g.providerEventId} className="border-t border-dashed border-border-soft">
-                    <td className="py-1.5 pr-2 font-medium">
-                      {g.matchup}
-                      {g.phase !== "pregame" && (
-                        <span className="ml-1">
-                          <Tag tone={g.phase === "live" ? "up" : "neutral"}>{g.phase}</Tag>
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-1.5 pr-2 text-text-dim">{kickoffShort(g.kickoffUtc)}</td>
-                    <td className="py-1.5 pr-2">{g.favorite}</td>
-                    <td className="py-1.5 pr-2 text-right font-mono">{pctOf(g.bookBps)}</td>
-                    {showPoly && (
-                      <td className="py-1.5 pr-2 text-right">
-                        <VenueCell q={g.polymarket} />
-                      </td>
-                    )}
-                    {showKalshi && (
-                      <td className="py-1.5 pr-2 text-right">
-                        <VenueCell q={g.kalshi} />
-                      </td>
-                    )}
-                    {showPoly && showKalshi && (
-                      <td
-                        className="py-1.5 pr-2 text-right font-mono"
-                        title={`venues compared: ${g.venueComparison}`}
-                      >
-                        {gapLabel(g.venueGapPoints)}
-                        {g.venueComparison === "live" && (
-                          <span className="ml-1 text-[9.5px] uppercase text-text-mute">live</span>
-                        )}
-                      </td>
-                    )}
-                    <td className="py-1.5 text-[11px] text-text-dim">
-                      {lines.length > 0 ? lines.join(" · ") : "—"}
-                      {g.polymarket?.liquidityUsd !== null &&
-                        g.polymarket?.liquidityUsd !== undefined && (
-                          <span className="ml-1 text-text-mute">
-                            · {usdShort(g.polymarket.liquidityUsd)} Polymarket liquidity
+                  <Fragment key={g.providerEventId}>
+                    <tr className="border-t border-dashed border-border-soft">
+                      <td className="py-1.5 pr-2 font-medium">
+                        {g.matchup}
+                        {g.phase !== "pregame" && (
+                          <span className="ml-1">
+                            <Tag tone={g.phase === "live" ? "up" : "neutral"}>{g.phase}</Tag>
                           </span>
                         )}
-                    </td>
-                  </tr>
+                      </td>
+                      <td className="py-1.5 pr-2 text-text-dim">{kickoffShort(g.kickoffUtc)}</td>
+                      <td className="py-1.5 pr-2">{g.favorite}</td>
+                      <td className="py-1.5 pr-2 text-right font-mono">{pctOf(g.bookBps)}</td>
+                      {showPoly && (
+                        <td className="py-1.5 pr-2 text-right">
+                          <VenueCell q={g.polymarket} />
+                        </td>
+                      )}
+                      {showKalshi && (
+                        <td className="py-1.5 pr-2 text-right">
+                          <VenueCell q={g.kalshi} />
+                        </td>
+                      )}
+                      {showPoly && showKalshi && (
+                        <td
+                          className="py-1.5 pr-2 text-right font-mono"
+                          title={`venues compared: ${g.venueComparison}`}
+                        >
+                          {gapLabel(g.venueGapPoints)}
+                          {g.venueComparison === "live" && (
+                            <span className="ml-1 text-[9.5px] uppercase text-text-mute">live</span>
+                          )}
+                        </td>
+                      )}
+                      <td className="py-1.5 text-[11px] text-text-dim">
+                        {lines.length > 0 ? lines.join(" · ") : "—"}
+                        {g.polymarket?.liquidityUsd !== null &&
+                          g.polymarket?.liquidityUsd !== undefined && (
+                            <span className="ml-1 text-text-mute">
+                              · {usdShort(g.polymarket.liquidityUsd)} Polymarket liquidity
+                            </span>
+                          )}
+                      </td>
+                    </tr>
+                    {g.draw && (
+                      <tr data-testid="venue-draw-row">
+                        <td className="pb-1.5 pr-2 text-text-dim">{g.matchup}</td>
+                        <td className="pb-1.5 pr-2" />
+                        <td className="pb-1.5 pr-2">Draw</td>
+                        <td className="pb-1.5 pr-2 text-right font-mono">
+                          {pctOf(g.draw.bookBps)}
+                        </td>
+                        {showPoly && (
+                          <td className="pb-1.5 pr-2 text-right">
+                            <DrawCell q={g.draw.polymarket} url={g.polymarket?.url} />
+                          </td>
+                        )}
+                        {showKalshi && (
+                          <td className="pb-1.5 pr-2 text-right">
+                            <DrawCell q={g.draw.kalshi} url={g.kalshi?.url} />
+                          </td>
+                        )}
+                        {showPoly && showKalshi && <td className="pb-1.5 pr-2" />}
+                        <td className="pb-1.5" />
+                      </tr>
+                    )}
+                  </Fragment>
                 );
               })}
             </tbody>
