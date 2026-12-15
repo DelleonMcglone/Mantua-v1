@@ -468,6 +468,12 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - The policy adds `frame-ancestors 'none'` (it only takes effect when enforced; it matches `X-Frame-Options: DENY`).
   - `connect-src` adds `https://rpc.walletconnect.org` and `https://rpc.walletconnect.com`, the chain RPC a WalletConnect session uses. They appear in the production bundle and in Reown's CSP guidance.
   - Violations still post to `/api/csp-report`.
+  - `script-src` adds `https://js.stripe.com` and `https://crypto-js.stripe.com`, and `frame-src`/`child-src` add `https://js.stripe.com`, from the production reports below.
+- **Production reports (read-only, at the owner's request, 2026-12-15):**
+  - Vercel keeps only about the last 27 minutes of logs, so this is a sample, not the whole report-only period.
+  - It held 17 `/api/csp-report` requests carrying 34 violations, all on `/`: `script-src-elem` for `crypto-js.stripe.com` (12) and `js.stripe.com` (12), and `frame-src` for `js.stripe.com` (10).
+  - They come from Privy 3.53 (SEC-015), which loads Stripe's crypto onramp (`@stripe/crypto`) on every page. The browser suite shims Privy, so it could not see them.
+  - Enforcing without these hosts would have blocked that code in production. Both are now allowed; no other directive or host was reported.
 - **Proof, local** (`client/playwright.csp.config.ts`, `npm run e2e:csp -w @mantua/client`):
   - the production build is served by `vite preview` with the exact header from `vercel.json`; only `report-uri` points at a local collector, because the specs' own `/api` mocks would swallow reports;
   - the whole desktop browser suite passes under it: 166 tests (165 specs plus a canary);
@@ -476,7 +482,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **CI:** a new job, `csp e2e (chromium, production build, enforced CSP)`, runs that suite on every PR. `auto-merge.yml` requires it whenever a PR's own `e2e.yml` runs it, so branches from before the job are not blocked.
 - **Not covered locally:**
   - The browser suite shims the Privy SDK, so Privy's real login iframe, Google and email login, the embedded wallet, and WalletConnect and Coinbase connections are not exercised. Their hosts follow Privy's and Reown's published CSP lists.
-  - The production `/api/csp-report` log from the report-only period was not read (no production access in this audit).
+  - Production evidence covers only the retained log window (above); a rarer flow, such as WalletConnect or a funding onramp, may not have run in it.
   - Blocked third-party telemetry (Coinbase `cca-lite`, `as.coinbase.com`) degrades silently and is not allowed on purpose.
 - **Owner notes:**
   - If `VITE_GASLESS_ENABLED` is ever turned on, add the bundler and paymaster hosts from the Privy dashboard to `connect-src` first.

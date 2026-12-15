@@ -23,7 +23,13 @@ export interface CspSource {
 export const CSP_REPORT_PATH = "/api/csp-report";
 
 export const CSP_SOURCES: Record<"script" | "frame" | "connect" | "style" | "font", CspSource[]> = {
-  script: [{ origin: "https://challenges.cloudflare.com", why: "Privy's Turnstile challenge" }],
+  script: [
+    { origin: "https://challenges.cloudflare.com", why: "Privy's Turnstile challenge" },
+    // SEC-014 — seen in production reports 2026-12-15: Privy 3.53 loads
+    // Stripe's crypto onramp (@stripe/crypto) on every page.
+    { origin: "https://js.stripe.com", why: "Stripe.js, loaded by Privy's onramp" },
+    { origin: "https://crypto-js.stripe.com", why: "Stripe crypto onramp, loaded by Privy" },
+  ],
   frame: [
     { origin: "https://auth.privy.io", why: "Privy embedded-wallet iframe" },
     { origin: "https://challenges.cloudflare.com", why: "Privy's Turnstile challenge" },
@@ -32,6 +38,7 @@ export const CSP_SOURCES: Record<"script" | "frame" | "connect" | "style" | "fon
     { origin: "https://secure.walletconnect.com", why: "WalletConnect secure frame" },
     { origin: "https://secure.walletconnect.org", why: "WalletConnect secure frame" },
     { origin: "https://www.youtube-nocookie.com", why: "the landing page's demo video" },
+    { origin: "https://js.stripe.com", why: "Stripe.js frame, loaded by Privy's onramp" },
   ],
   connect: [
     { origin: "https://auth.privy.io", why: "Privy auth API" },
