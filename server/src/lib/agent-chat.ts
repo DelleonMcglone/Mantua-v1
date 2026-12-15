@@ -6,10 +6,10 @@ import { messageNegatesAction } from "./agent/confirmation-language.ts";
 import { hashModelVersion } from "./forecast/model-version.ts";
 import { ESTIMATOR_WEIGHTS } from "./agent/sports-intelligence.ts";
 import Anthropic from "@anthropic-ai/sdk";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { isAddress, formatUnits, parseAbi, parseUnits } from "viem";
 import { env } from "../env.ts";
-import { db } from "../db/client.ts";
+import { db, type DB } from "../db/client.ts";
 import { chatMessages, chatSessions } from "../db/schema/chat.ts";
 import type { AuditAction } from "../db/schema/safety.ts";
 import { users } from "../db/schema/users.ts";
@@ -1821,6 +1821,14 @@ async function executeTool(
           `mantua_preview_action: '${String(tool)}' is not a money-moving tool (market trades use mantua_simulate_trade).`,
         );
       }
+      // SEC-004 — trades and combos have their own previews (simulation /
+      // quote) that apply the user's policy and a drift check; a generic
+      // action preview of them is refused here as well as in the gate.
+      if (PREVIEW_ACTION_REFUSED.has(tool)) {
+        throw new Error(
+          `mantua_preview_action: '${tool}' is previewed with mantua_simulate_trade or mantua_build_combo, not here.`,
+        );
+      }
       if (typeof args !== "object" || args === null) throw new Error("args (object) is required");
       const previewArgs = args as Record<string, unknown>;
       const summary = previewActionSummary(tool, previewArgs);
@@ -2530,21 +2538,31 @@ async function resolveUserId(privyUserId: string): Promise<string | null> {
  * Run one conversational turn, streaming events. Persists the user message and
  * the final assistant message (with a compact tool trace in `parsedIntent`).
  */
+/** SEC-004 — tools whose confirmation must come from their own simulation or quote. */
+const PREVIEW_ACTION_REFUSED: ReadonlySet<string> = new Set([
+  "mantua_execute_trade",
+  "mantua_sell_position",
+  "mantua_execute_combo",
+]);
+
 /** Resolve the caller's session (must exist) or create one for this turn. */
-async function ensureSession(
+export async function ensureSession(
   requested: string | undefined,
   userDbId: string,
   message: string,
+  d: Pick<DB, "select" | "insert"> = db,
 ): Promise<string> {
   if (requested) {
-    const owned = await db
+    const owned = await d
       .select({ id: chatSessions.id })
       .from(chatSessions)
-      .where(eq(chatSessions.id, requested))
+      // SEC-003 — a session id is honoured only for its owner; anyone
+      // else's id starts a new session instead of reading its history.
+      .where(and(eq(chatSessions.id, requested), eq(chatSessions.userId, userDbId)))
       .limit(1);
     if (owned.at(0)?.id === requested) return requested;
   }
-  const created = await db
+  const created = await d
     .insert(chatSessions)
     .values({ userId: userDbId, mode: "agent", title: message.slice(0, 80) })
     .returning({ id: chatSessions.id });

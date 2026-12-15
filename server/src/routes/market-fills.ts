@@ -20,7 +20,13 @@ import {
   type SupportedChainId,
 } from "../lib/chains.ts";
 import { balancesCacheKey } from "../lib/user-portfolio.ts";
-import { MARKETS_BY_CHAIN, MARKETS_PERIPHERY_BY_CHAIN } from "../lib/markets-contracts.ts";
+import {
+  MARKET_ABI,
+  MARKET_FACTORY_ABI,
+  MARKETS_BY_CHAIN,
+  MARKETS_PERIPHERY_BY_CHAIN,
+} from "../lib/markets-contracts.ts";
+import { swapAmountsFromLogs } from "../lib/combos/combo-receipt.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../lib/v4-contracts.ts";
 import { decodeRevertedBuyAmountIn } from "../lib/sports/market-trade-revert.ts";
 import { marketTradeSpendUsd } from "../lib/sports/market-trade-build.ts";
@@ -72,6 +78,32 @@ export interface MarketFillsDeps {
   collateralFor: (chainId: SupportedChainId) => `0x${string}` | null;
   /** C-024 — give a reverted buy's intent back to the daily ledger. */
   releaseIntent: typeof reverseSpending;
+  /** SEC-001 — the market's YES token on this chain (read from the factory),
+   *  null when the market does not exist. The fill's amounts are taken from
+   *  this token's and the collateral's Transfer logs, never from the client. */
+  yesTokenFor: (
+    marketId: `0x${string}`,
+    chainId: SupportedChainId,
+  ) => Promise<`0x${string}` | null>;
+}
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+async function readYesToken(
+  marketId: `0x${string}`,
+  chainId: SupportedChainId,
+): Promise<`0x${string}` | null> {
+  const factory = MARKETS_BY_CHAIN[chainId]?.factory;
+  if (!factory) return null;
+  const client = getRpcClient(chainId);
+  const marketAddress = await client.readContract({
+    address: factory,
+    abi: MARKET_FACTORY_ABI,
+    functionName: "marketOf",
+    args: [marketId],
+  });
+  if (marketAddress === ZERO_ADDRESS) return null;
+  return client.readContract({ address: marketAddress, abi: MARKET_ABI, functionName: "yesToken" });
 }
 
 async function fillRowExists(txHash: string): Promise<boolean> {
@@ -146,6 +178,7 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
     collateralFor:
       overrides.collateralFor ?? ((chainId) => MARKETS_BY_CHAIN[chainId]?.collateral ?? null),
     releaseIntent: overrides.releaseIntent ?? reverseSpending,
+    yesTokenFor: overrides.yesTokenFor ?? readYesToken,
   };
   const router = Router();
 
@@ -194,9 +227,11 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
    * Trust-but-verify: the client reports its own fill, and the server checks
    * the receipt before believing it — the tx must exist, have succeeded,
    * target OUR swap router, and have been sent by the address being credited.
-   * Amounts are taken from the quote the client executed against (exact
-   * log decoding can tighten this later). `tx_hash` is unique, so replays
-   * and double-submits no-op.
+   * SEC-001: the sender must be the caller's wallet, and the market and
+   * amounts are read from the receipt's ERC-20 Transfer logs (the market's
+   * YES token and the collateral against the sender) — the client's
+   * tokensRaw / usdcRaw are ignored. `tx_hash` is unique, so replays and
+   * double-submits no-op.
    *
    * Daily spending ledger: NOT written here, by design (C-019 / task 050).
    * The buy's spend intent was inked when its calldata was issued
@@ -214,7 +249,14 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
         res.status(400).json({ error: "Invalid fill", code: "BAD_REQUEST" });
         return;
       }
-      const { txHash, marketId, direction, tokensRaw, usdcRaw } = parsed.data;
+      const { txHash, direction } = parsed.data;
+      const marketId = parsed.data.marketId.toLowerCase();
+      // SEC-001 — a fill is credited only to the caller's own wallet.
+      const wallet = req.walletAddress?.toLowerCase();
+      if (!wallet) {
+        res.status(401).json({ error: "Wallet not linked", code: "WALLET_REQUIRED" });
+        return;
+      }
 
       try {
         const chainId = parsed.data.chainId ?? DEFAULT_CHAIN_ID;
@@ -237,6 +279,16 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
           res.status(422).json({ error: "Not a market trade", code: "WRONG_TARGET" });
           return;
         }
+        // SEC-001 — another user's transaction cannot be reported (and so
+        // attributed, priced or released) by this caller.
+        if (tx.from.toLowerCase() !== wallet) {
+          counters.inc("fill.wallet_mismatch");
+          res.status(403).json({
+            error: "This transaction was not sent by your wallet",
+            code: "WALLET_MISMATCH",
+          });
+          return;
+        }
         if (receipt.status !== "success") {
           counters.inc("fill.tx_failed");
           // C-024 — the chain reverted it, so no money moved: give the
@@ -255,6 +307,34 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
         }
 
         const address = tx.from.toLowerCase();
+        // SEC-001 — the market and the amounts come from the verified
+        // receipt: the YES token of the named market and the collateral
+        // must both have moved against the sender. The client's tokensRaw /
+        // usdcRaw (its quote) are ignored, so a forged report cannot write a
+        // price tick, a position or a volume the chain did not see.
+        const collateral = deps.collateralFor(chainId);
+        const yesToken = collateral
+          ? await deps.yesTokenFor(marketId as `0x${string}`, chainId)
+          : null;
+        const amounts =
+          collateral && yesToken
+            ? swapAmountsFromLogs(receipt.logs, {
+                yesToken,
+                usdc: collateral,
+                wallet: address as `0x${string}`,
+                direction,
+              })
+            : null;
+        if (!amounts) {
+          counters.inc("fill.wrong_market");
+          res.status(422).json({
+            error: "The receipt does not show a trade of this market",
+            code: "WRONG_MARKET",
+          });
+          return;
+        }
+        const tokensRaw = amounts.tokensRaw.toString();
+        const usdcRaw = amounts.usdcRaw.toString();
         // H-011 — the fee this trade paid, from the hook's own log in the
         // verified receipt (never from the client). Absent hook config or
         // absent event → nulls, the row still records the fill.

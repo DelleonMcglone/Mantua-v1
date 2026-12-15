@@ -15,6 +15,7 @@ const { kindForAction, listActivity, recordActivity, transitionActivity } =
 const { engineExecuted } = await import("./sports/strategy-store.ts");
 const { settleResolvedPositions } = await import("./sports/markets-onchain.ts");
 const { createMarketFillsRouter } = await import("../routes/market-fills.ts");
+const { swapLogs } = await import("./combos/swap-receipt-fixture.ts");
 type DB = import("../db/client.ts").DB;
 type MarketFillsDeps = import("../routes/market-fills.ts").MarketFillsDeps;
 
@@ -95,6 +96,8 @@ const TX_AGENT = `0x${"d".repeat(64)}`;
 const TX_HEDGE = `0x${"e".repeat(64)}`;
 const TX_SEND = `0x${"f".repeat(64)}`;
 const ROUTER = "0x00000000000000000000000000000000000000f1";
+const FILL_YES = "0x00000000000000000000000000000000000000e2" as const;
+const FILL_USDC = "0x3600000000000000000000000000000000000000" as const;
 
 const servers: Server[] = [];
 after(() => {
@@ -103,7 +106,18 @@ after(() => {
 
 function serveFills(): Promise<string> {
   const rpc: MarketFillsDeps["rpc"] = () => ({
-    getTransactionReceipt: () => Promise.resolve({ status: "success", logs: [] }),
+    getTransactionReceipt: () =>
+      Promise.resolve({
+        status: "success",
+        logs: swapLogs({
+          yesToken: FILL_YES,
+          usdc: FILL_USDC,
+          wallet: USER_WALLET,
+          direction: "buy",
+          tokensRaw: 16_000_000n,
+          usdcRaw: 10_000_000n,
+        }),
+      }),
     getTransaction: () => Promise.resolve({ to: ROUTER, from: USER_WALLET, input: "0x" as const }),
   });
   const app = express();
@@ -124,6 +138,8 @@ function serveFills(): Promise<string> {
       invalidatePositions: () => Promise.resolve(),
       // The real writer, against the in-memory store.
       recordActivity: (_d, input) => recordActivity(db, input),
+      collateralFor: () => FILL_USDC,
+      yesTokenFor: () => Promise.resolve(FILL_YES),
     }),
   );
   return new Promise((resolve) => {

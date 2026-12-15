@@ -192,6 +192,22 @@ export async function authorizeExecution(
         `The user confirmed ${c.preview.tool}, not ${call.tool}. Nothing was executed.`,
       );
     }
+    // SEC-004 — a market trade must have been confirmed from its own
+    // simulation (policy, drift and fresh price checks), and a combo from
+    // its own quote: a generic "action" preview of either is refused, so
+    // the model cannot route a trade around those checks.
+    if (freshSimulation && c.preview.kind !== "market_trade") {
+      throw new ExecutionRefusedError(
+        "CONFIRMATION_MISMATCH",
+        "A market trade must be confirmed from its simulation (mantua_simulate_trade). Nothing was executed.",
+      );
+    }
+    if (freshCombo && c.preview.kind !== "combo") {
+      throw new ExecutionRefusedError(
+        "CONFIRMATION_MISMATCH",
+        "A combo must be confirmed from its quote (mantua_build_combo). Nothing was executed.",
+      );
+    }
     if (c.preview.kind === "action" && c.preview.argsHash !== argsHash(call.tool, call.args)) {
       throw new ExecutionRefusedError(
         "CONFIRMATION_MISMATCH",

@@ -3,7 +3,7 @@ import { activityUserId, recordActivity } from "../lib/activity.ts";
 import { resolveUserId } from "../lib/sports/strategy-store.ts";
 import { Router, type Request, type Response } from "express";
 import { asc, desc, eq, inArray, isNotNull, isNull, and } from "drizzle-orm";
-import { parseAbi } from "viem";
+import { decodeFunctionData, parseAbi } from "viem";
 import { z } from "zod";
 import { db } from "../db/client.ts";
 import { events, leagues, marketPositions, markets, resolutions } from "../db/schema/index.ts";
@@ -307,6 +307,38 @@ marketRedeemRouter.post(
   },
 );
 
+/**
+ * SEC-005 — what a redemption report must prove beyond "succeeded, sent to
+ * the market": the caller's own wallet sent it, and it called `redeem()` or
+ * `redeemInvalid()` (not split, merge or a token approval). Null = accept.
+ */
+export function redeemRecordRefusal(a: {
+  txFrom: string;
+  txInput: `0x${string}`;
+  callerWallet: string | undefined;
+}): { status: number; code: string; error: string } | null {
+  if (!a.callerWallet) {
+    return { status: 401, code: "WALLET_REQUIRED", error: "Wallet not linked" };
+  }
+  if (a.txFrom.toLowerCase() !== a.callerWallet.toLowerCase()) {
+    return {
+      status: 403,
+      code: "WALLET_MISMATCH",
+      error: "This transaction was not sent by your wallet",
+    };
+  }
+  let fn: string;
+  try {
+    fn = decodeFunctionData({ abi: MARKET_ABI, data: a.txInput }).functionName;
+  } catch {
+    fn = "";
+  }
+  if (fn !== "redeem" && fn !== "redeemInvalid") {
+    return { status: 422, code: "NOT_A_REDEMPTION", error: "Not a redemption transaction" };
+  }
+  return null;
+}
+
 const recordBodySchema = z.object({
   txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
   marketId: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
@@ -358,6 +390,16 @@ marketRedeemRouter.post(
       }
       if (market === ZERO_ADDRESS || tx.to?.toLowerCase() !== market.toLowerCase()) {
         res.status(422).json({ error: "Not a redemption of this market", code: "WRONG_TARGET" });
+        return;
+      }
+
+      const refusal = redeemRecordRefusal({
+        txFrom: tx.from,
+        txInput: tx.input,
+        callerWallet: req.walletAddress,
+      });
+      if (refusal) {
+        res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
         return;
       }
 

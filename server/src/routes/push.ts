@@ -12,6 +12,7 @@
  * never decoded here — and the private application key never leaves env.
  */
 import { Router, type Request, type Response } from "express";
+import { isPushServiceEndpoint } from "../lib/push/endpoint-host.ts";
 import { z } from "zod";
 import { db } from "../db/client.ts";
 import { ensureUser } from "../lib/users.ts";
@@ -35,7 +36,11 @@ const topicsSchema = z.record(z.string().refine(isPushTopic, "Unknown topic"), z
 type Topics = z.infer<typeof topicsSchema>;
 
 const subscribeSchema = z.object({
-  endpoint: z.url().startsWith("https://").max(2000),
+  endpoint: z
+    .url()
+    .startsWith("https://")
+    .max(2000)
+    .refine(isPushServiceEndpoint, "Not a browser push service endpoint"),
   keys: z.object({
     p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}$/),
     auth: z.string().regex(/^[A-Za-z0-9_-]{22}$/),

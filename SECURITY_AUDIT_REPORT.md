@@ -1,0 +1,492 @@
+# Mantua security audit report — 2026-12-15
+
+This report follows `mantua-security-audit.md`, the owner's audit spec. It is a code audit plus local tests, not a penetration test of production and not an independent review. Passing tests do not mean the system is secure.
+
+## 1. Executive summary
+
+- **Scope:** the `DelleonMcglone/Mantua-v1` repository at `origin/main` commit `26b5d26`, audited on branch `security-audit-2026-12-15`. That covers the Express/Drizzle server (`server/`), the React client (`client/`), the Vercel configuration (`vercel.json`, `api/`), the Solidity contracts (`contracts/`) and the LLM agent tools.
+- **Method:** route inventory at runtime, code review of all 14 categories plus the hardening checklist and the Mantua-specific controls, dependency and secret scans, the existing test suites, and new negative tests.
+- **Test data:** synthetic accounts, wallets and receipts only.
+- **Not done:** no production system, database, chain, Circle account or credential was touched. No contract was deployed, no switch was changed, and no secret value appears in this report.
+
+### Results
+
+- 13 findings fixed on this branch, each with regression tests:
+  - **High:** 2 (SEC-002, SEC-009)
+  - **Medium:** 3 (SEC-001, SEC-003, SEC-004)
+  - **Low:** 5 (SEC-005 to SEC-008, SEC-010)
+  - **Test infrastructure:** 3 items (the shared receipt fixture and the updated fill tests)
+- Open findings are listed in §5.2 with owners and fixes. None is Critical. The highest open item is SEC-011 (Medium): the agent's "confirm" is not bound to the card the user clicked.
+- **Test suite:** 3,643 tests passed before the fixes and 3,671 after (28 new). There are 0 failures and 1 skip (pre-existing), and the server typecheck and lint are clean.
+- **Launch recommendation: Conditional** (see §10). Two things must happen before more real money is at risk:
+  1. The operator rotates the credentials that request logs may have captured (SEC-009).
+  2. The open Medium items are scheduled.
+
+## 2. Architecture and trust boundaries
+
+| Boundary                   | What crosses it                                          | Enforced by                                                                                                                                                                                    |
+| -------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser → API              | Privy access token (`Authorization: Bearer`)             | `attachAuth` verifies the token with Privy and sets `req.privyUserId` and `req.walletAddress` (first linked wallet) (`server/src/middleware/auth.ts:23-48`); `requireAuth` on protected routes |
+| Operator → API             | `MANTUA_OPS_KEY` bearer                                  | `opsAuthGuard`: constant-time comparison, 503 when not configured (`server/src/middleware/ops-auth-core.ts`)                                                                                   |
+| Scheduler → API            | `CRON_SECRET` bearer (cron-job.org, Vercel Cron)         | `requireCronSecret` (`server/src/middleware/cron-auth.ts`)                                                                                                                                     |
+| Circle → API               | Signed webhook                                           | ECDSA over the raw body, dedup on `notificationId`, exactly-once claim (`server/src/routes/circle-webhook.ts`)                                                                                 |
+| API → chain (user money)   | Calldata the user signs                                  | Server-side quote, market from `factory.marketOf`, slippage at most 500 bps, cap intent (`server/src/routes/market-trade.ts`)                                                                  |
+| API → Circle (agent money) | Developer-controlled wallet transfers and contract calls | Execution gate, daily cap, contract-target allowlist, kill switch                                                                                                                              |
+| LLM → tools                | Proposed tool calls                                      | Deterministic execution gate (`server/src/lib/agent/execution-gate.ts`); identity comes from the request closure, never from tool arguments                                                    |
+| Providers → API            | ESPN, Sportradar, Polymarket, Kalshi, Odds API data      | zod parsing, untrusted-data envelope for some agent tools, fixed hosts                                                                                                                         |
+| Paper vs live              | —                                                        | Separate modules: `lib/paper*` has no signing or Circle imports (verified by grep, §6.3)                                                                                                       |
+
+**Route inventory:** 158 routes, enumerated from the live Express stack.
+
+| Kind                                                                                 | Count                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Behind `requireAuth`                                                                 | 67                                                                                                                                                                                                                      |
+| Behind `requireCronSecret` (crons and the operator CSV, metrics and portfolio reads) | 23                                                                                                                                                                                                                      |
+| Behind `requireOpsAuth`                                                              | 31                                                                                                                                                                                                                      |
+| Signature-verified webhook                                                           | 1                                                                                                                                                                                                                       |
+| Anonymous alert probe (ids and counts only)                                          | 1                                                                                                                                                                                                                       |
+| Deliberately anonymous                                                               | 35 (public market and sports reads, health and status, the live stream, the read-only RPC proxy, landing-page forms, usage counts, CSP reports, the public agent page, and the quota-limited analyst and support chats) |
+
+## 3. Coverage matrix: the 14 categories
+
+| ID  | Category                       | Disposition                                                                                                                    | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V01 | Exposed admin routes           | **No open issue.** Admin, operator and cron routes are deny-by-default. Fixed a non-constant-time secret comparison (SEC-007). | New runtime sweep: every `/api/ops/*` and `/api/cron/*` route answers 401 with no key and with a wrong key (`security-audit.test.ts`, "V01"). The existing static guard test `routes/route-guards.test.ts` covers mutating routes. `/api/ops/alerts/probe` is anonymous by design and returns only alert ids and counts.                                                                                                                                                                                        |
+| V02 | IDOR / object authorization    | **Fixed (SEC-001, SEC-003, SEC-005).** Other objects are scoped.                                                               | Fills and redemptions are bound to the caller's wallet; chat sessions to their owner. Checked as scoped: notifications (`inbox-store.ts:147`), strategies disarm (`strategy-store.ts:82-101`), institution members, withdrawals and destinations (scoped by `institutionId`, dual control, `custody-withdrawals.ts:37-120`), paper portfolio (`routes/paper.ts`), push topics. Residual: `GET /api/markets/positions?address=` reads any address's on-chain positions (public chain data, auth required; Info). |
+| V03 | API keys in frontend           | **No issue found.** One Info item (F-2).                                                                                       | Every client `VITE_*` variable is intentionally public (Privy app id, WalletConnect id, RPC URL, gasless flag and policy id). The built `client/dist` has 0 hits for `sk-ant`, `sk_live`, `-----BEGIN`, `AKIA`, `xox[bp]`, `ghp_`, and none of the server secret names. Source maps are off. Caveat: the build was made without production `VITE_*` values.                                                                                                                                                     |
+| V04 | Client-side price trust        | **Fixed (SEC-001).** Trades are already priced on the server.                                                                  | Market and combo trades are quoted on the server; the client sends only the amount, direction and slippage (at most 500 bps). Paper trades are quoted on the server; the client sends only the amount. `/api/markets/fills` used to store client-reported amounts and market: fixed. Open: no deadline is encoded in user-signed calldata (SEC-016).                                                                                                                                                            |
+| V05 | Negative or invalid quantities | **No issue found** on the server routes reviewed.                                                                              | zod schemas: fills `^\d{1,30}$`; paper `positive().max(1e6)` (rejects NaN, Infinity, negatives); agent trade `0 < amount <= 10000`; agent send must parse to a positive value; cap at most $50k. Money ledger uses `numeric`; token amounts are bigint. Negative test: fills reject `-1`, `1.5`, `NaN`, `Infinity`, `1e30`, 31 digits and empty. Open Info: paper amounts have no decimal-precision bound.                                                                                                      |
+| V06 | Payment webhooks               | **Fixed (SEC-006, Low).** The core is sound.                                                                                   | Circle webhook: signature over the raw body before `express.json`; fails closed; dedup on `notificationId`; exactly-once pending→final claim; ledger effects come from the server-stored payload, never from the webhook body. Fixed: the unauthenticated key-id header reached an API-key-authenticated URL. No fiat or card webhooks exist.                                                                                                                                                                   |
+| V07 | Coupon reuse                   | **Not applicable.**                                                                                                            | No coupons, promotions, referrals or rewards exist (searched client and server). The beta access code is a static gate (10 tries per 15 minutes per IP, HttpOnly cookie) that grants no value.                                                                                                                                                                                                                                                                                                                  |
+| V08 | Role escalation at signup      | **No issue found.**                                                                                                            | There is no app-level role field. Users are created server-side from the Privy id. Operator access is a separate key. Institution roles: `canAssignRole` lets only an owner grant owner, at least one owner remains, and the patch schema is `.strict()` (`institution-members*.ts`). Agent profile fields are strict (handle `^[a-z0-9_]{3,24}$`).                                                                                                                                                             |
+| V09 | Login and OTP rate limits      | **Delegated / partial.**                                                                                                       | Login, OTP and wallet signature challenges are handled by Privy, so nonce, expiry and OTP limits are Privy's (untested here). App limits: global 1000 requests per 15 minutes per IP; writes 20 per minute; beta code 10 per 15 minutes; anonymous analyst 3 per day and support 10 per day. They use the shared Upstash store when configured and fail open on a Redis outage (documented).                                                                                                                    |
+| V10 | Prompt injection               | **Fixed (SEC-003, SEC-004).** Open items SEC-011 (Medium), SEC-012 and SEC-013 (Low).                                          | The LLM proposes and a deterministic gate decides. Confirmation is minted from the user's own typed message (never voice), single-use, with TTL and tool + args-hash match; market and combo executions are drift-checked; mode comes from env. No secrets are in model context, and no tool takes a URL. Details in §6.1.                                                                                                                                                                                      |
+| V11 | XSS in user fields             | **No issue found.**                                                                                                            | No `dangerouslySetInnerHTML`, `innerHTML`, `eval` or markdown/HTML renderer in the client. Model text renders as React text, and only `https?://` URLs become links. Comments: zod 1–400 characters, rendered as text. Push: the service worker shows title and body as text. Open Info: model-written https links can be phishing links (no XSS).                                                                                                                                                              |
+| V12 | Unsafe file uploads            | **Not applicable.**                                                                                                            | No multipart parser, upload route or blob storage in server, client or `api/`. The server parses JSON only (100 kB default), plus the raw-body webhook (1 MB).                                                                                                                                                                                                                                                                                                                                                  |
+| V13 | Exposed .env / .git            | **No issue found.** Medium open item SEC-014 (CSP report-only).                                                                | Vercel serves only `client/dist`; the `/(.*)` rewrite serves `index.html` only; there are no maps. No committed `.env`, `.pem` or `.key` files (`git ls-files`); `.env*` and `*.pem` are gitignored. Headers: nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy, HSTS. The CSP is still `Content-Security-Policy-Report-Only` (`vercel.json:103`). No `.vercelignore` (Info).                                                                                                               |
+| V14 | SQL injection                  | **No issue found.**                                                                                                            | All queries go through the Drizzle builder or parameterized `sql` templates. `sql.raw` and `sql.identifier` appear only with constant table lists (`lib/paper-trading/shadow.ts`, `lib/odds/restore.ts`) or in operator scripts (`scripts/*-prod-audit.ts`, `lib/gate2/prod-reads.ts`), never with request input. SEC-003's test checks that the owner id is bound as a parameter.                                                                                                                              |
+
+### Hardening checklist coverage
+
+| Area                                        | Disposition                                                                                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication on protected endpoints       | Verified by inventory and the V01 sweep. The SSE stream derives the wallet from the token, not from a query parameter (`routes/live-stream.ts:44`).                        |
+| Passwords                                   | Not applicable (wallet and Privy login).                                                                                                                                   |
+| Session cookies                             | The only app cookie is the beta gate (HttpOnly, Secure in production, SameSite=Lax). Auth is a bearer token, not a cookie.                                                 |
+| Wallet signature nonces                     | Delegated to Privy (unverified here).                                                                                                                                      |
+| Least privilege (user / operator / service) | Three separate credentials (Privy, ops key, cron secret). The cron secret also authorizes a money cron (`/api/cron/strategies`); see SEC-009 for why its exposure matters. |
+| Secrets inventory and scan                  | §8. gitleaks is not installed; a pattern scan of all 1,055 commits on 478 refs found only stub or localhost values.                                                        |
+| Database grants, RLS, backups               | Not testable here (Neon console). The app uses a single DB role; there is no RLS. Operator item.                                                                           |
+| Input schemas                               | zod on every route reviewed, and on agent tool arguments.                                                                                                                  |
+| Atomic money and order changes              | Fixed for agent sends (SEC-002). Open for the other agent check-then-record paths (SEC-010 partial, §5.2).                                                                 |
+| HTTPS / HSTS                                | HSTS on the SPA and on secure API requests. No `preload` (Info).                                                                                                           |
+| CSRF                                        | Not applicable to the API: bearer-token auth, no ambient cookie credentials.                                                                                               |
+| CORS                                        | No CORS on the API (same origin). `/api/rpc` is `*`, read-only and IP-limited (Info, SEC-017).                                                                             |
+| CSP and headers                             | CSP is report-only (SEC-014). Other headers are present.                                                                                                                   |
+| Rate limits                                 | Present (V09). They fail open on a Redis outage (documented in the runbook).                                                                                               |
+| SSRF                                        | Fixed for push endpoints (SEC-008) and the Circle key id (SEC-006). Research fetches use `assertApprovedUrl`; venue and provider hosts are fixed.                          |
+| Debug and verbose errors                    | Errors map to generic codes; the dev rate-limit skip applies only when `NODE_ENV=development`.                                                                             |
+| Dependencies                                | §7: 51 advisories (2 critical, 30 high), all transitive or SDK-related. Owner-gated SDK bumps (SEC-015).                                                                   |
+| Logging without secrets                     | Fixed (SEC-009). Audit log (`logAudit`) records material trade and withdrawal events.                                                                                      |
+
+## 4. Findings fixed on this branch
+
+### SEC-001: Fill reports trusted client-supplied market, amounts and sender
+
+- **Category:** V04 / V02
+- **Severity:** Medium
+- **Status:** Fixed
+- **Location:** `server/src/routes/market-fills.ts:242-` (`POST /api/markets/fills`); `recordFillArtifacts`
+- **Evidence:** The route checked only that the transaction succeeded and targeted the swap router. It then stored the client's `marketId`, `tokensRaw` and `usdcRaw` (the code comment said "Amounts are taken from the quote the client executed against"). It wrote a `market_prices` tick from `usdcRaw / tokensRaw`, updated the position mirror under the caller's user id, and did not require `tx.from` to be the caller.
+- **Impact and prerequisites:** a signed-in user with any one successful swap (a few cents) could do two things:
+  - Write an arbitrary implied-probability tick for any market. That tick is read by paper quotes (`readPoolState`, `paper-store.ts:245`), the forecast ledger's closing line (`closing-line.ts:63`), history charts, volume metrics and the public agent ledger.
+  - Report another wallet's transaction first, which attributes it to themselves with forged amounts.
+
+  Real-money paths were not affected: strategies read the pool price from the chain.
+
+- **Root cause:** "trust but verify" checked the target, not the content. The combo route (`combos-trade.ts:297-339`) already did this correctly.
+- **Remediation:**
+  - Require `tx.from === req.walletAddress` (403 `WALLET_MISMATCH`).
+  - Read the market's YES token from `factory.marketOf`.
+  - Take the amounts from the receipt's ERC-20 Transfer logs (YES token and collateral against the sender) using the same `swapAmountsFromLogs` as combos.
+  - Refuse with 422 `WRONG_MARKET` when the logs don't show this market in this direction. Client amounts are ignored.
+- **Changed files:** `routes/market-fills.ts`; tests `routes/market-trade-cap-e2e.test.ts` and `lib/activity-e2e.test.ts` now carry receipt logs; new fixture `lib/combos/swap-receipt-fixture.ts`.
+- **Regression tests (actual: pass):** `security-audit.test.ts` "SEC-001": another account's transaction gives 403 with nothing written; tampered amounts are replaced by the receipt's; market A reported as B gives 422; buy reported as sell gives 422; no wallet gives 401; malformed quantities give 400.
+- **Residual risk:** this relies on Arc's USDC emitting ERC-20 `Transfer` events, the same assumption combos make in production. If a user's trading wallet is not their first linked Privy wallet, the report is now refused (403) instead of recorded. The on-chain trade is unaffected; only the app's mirror is.
+
+### SEC-002: Agent-wallet daily cap could be exceeded by concurrent sends
+
+- **Category:** Mantua controls: agent authorization, spending limits
+- **Severity:** High
+- **Status:** Fixed for `send`; other paths open (§5.2)
+- **Location:** `server/src/lib/agent-send.ts:114-` (`sendFromAgentWallet`); `server/src/lib/spending-cap.ts:108` (`checkSpendingCap`)
+- **Evidence:** the flow was `checkSpendingCap`, then create the Circle transfer, then `awaitReceipt` (seconds, up to 60), and only then `recordSpending`. Concurrent requests each read the same "spent" total.
+- **Impact:** a stolen session or a prompt-injected agent could fire N parallel sends through `POST /api/agent/send` (20 per minute per IP) or the agent's `send` tool. Each one passes the cap, so many times the daily cap can leave the custodial wallet for any address. The cap is the blast-radius control for exactly that case.
+  - Unverified: whether the Circle console policy caps this independently.
+- **Root cause:** the check and the record were not atomic; the record waited for confirmation.
+- **Remediation:**
+  - New `reserveSpending`, which checks and records under a Postgres transaction-scoped advisory lock keyed on the user's cap group.
+  - `sendFromAgentWallet` reserves before creating the transfer and marks the execution `provisionalSpendingUsd`.
+  - The existing finalizer keeps the reservation on success and reverses it on a revert (`finalize.ts:179,286`).
+  - A transfer that is never created is reversed immediately; a timeout keeps the reservation until finalized (over-counting is the safe direction).
+- **Changed files:** `lib/spending-cap.ts`, `lib/agent-send.ts`
+- **Regression tests (actual: pass):**
+  - 5 parallel reservations of 60% of the cap: exactly 1 passes. A control test without the lock overspends.
+  - NaN, Infinity and negative amounts are rejected.
+  - Order is reserve → create → pending(provisional), with no second record.
+  - A cap refusal stops the send before Circle is called.
+  - A create failure reverses the reservation.
+- **Residual risk:** the lock is only as good as Postgres availability (fails closed: no lock, no send). Agent market trades, baskets, combos and commerce still check and then record later (SEC-010b, open).
+
+### SEC-003: Agent chat session loaded without an ownership check
+
+- **Category:** V02 / V10
+- **Severity:** Medium
+- **Status:** Fixed
+- **Location:** `server/src/lib/agent-chat.ts:2549` (`ensureSession`)
+- **Evidence:** `.where(eq(chatSessions.id, requested))` had no user filter; the comment said "owned".
+- **Impact:** with another user's session UUID, an attacker could:
+  - load the victim's last 20 messages into their own model context;
+  - append to the victim's session;
+  - save a preview into the victim's confirmation slot (keyed by session), which the victim's next "confirm" would execute from the victim's wallet. The cap limits the amount.
+
+  Exploitability is low: it needs a v4 UUID, and no public route exposing one was found.
+
+- **Remediation:** filter on `chatSessions.userId = userDbId`; otherwise start a new session.
+- **Regression tests (actual: pass):** "SEC-003": the query binds the caller's id; another user's id produces a new session; the owner keeps theirs.
+
+### SEC-004: Market trades and combos could be confirmed through a generic action preview
+
+- **Category:** V10 / agent authorization
+- **Severity:** Medium
+- **Status:** Fixed
+- **Location:** `server/src/lib/agent-chat.ts:1814` (`mantua_preview_action`); `server/src/lib/agent/execution-gate.ts:195`
+- **Evidence:** `mantua_preview_action` accepted any money tool, including `mantua_execute_trade`. The gate ran the fresh simulation and drift check only for `kind: "market_trade"`. The per-trade ceiling, permitted leagues and pause, enforced inside `simulateMarketTrade`, were therefore skipped.
+- **Impact:** a model steered by injected text could get a trade confirmed outside the user's agent policy.
+- **Remediation:**
+  - The tool refuses trade and combo tools.
+  - The gate requires `preview.kind === "market_trade"` when a fresh simulation applies and `"combo"` for combos.
+  - Neither change touches tool descriptions or the prompt, so `forecastModelVersion()` is unchanged.
+- **Regression tests (actual: pass):** `lib/agent/execution-gate.test.ts` "SEC-004": a trade confirmed via an action preview is refused before pricing; so is a combo; a `send` action preview still works.
+
+### SEC-005: Redemption reports accepted any transaction to the market from any wallet
+
+- **Category:** V02
+- **Severity:** Low
+- **Status:** Fixed
+- **Location:** `server/src/routes/market-redeem.ts:315` (`redeemRecordRefusal`), route at `:358`
+- **Impact:** a signed-in user could submit someone else's split or merge hash and stamp that wallet's position "redeemed". This corrupted the display only; no funds moved.
+- **Remediation:** require `tx.from` to be the caller's wallet and the call to decode as `redeem()` or `redeemInvalid()`.
+- **Tests (pass):** "SEC-005": wrong wallet gives 403; split gives 422; no wallet gives 401; own `redeem()` is accepted.
+
+### SEC-006: Unauthenticated webhook key id placed in an authenticated Circle URL
+
+- **Category:** V06 / SSRF
+- **Severity:** Low
+- **Status:** Fixed
+- **Location:** `server/src/lib/circle/webhook-verify.ts:26-`
+- **Evidence:** ``fetch(`${CIRCLE_PUBLIC_KEY_URL}/${keyId}`, { Authorization: Bearer <CIRCLE_API_KEY> })`` used `keyId` taken straight from the `X-Circle-Key-Id` header. The route is mounted before the IP limiter.
+- **Impact:** any anonymous POST made the server send an API-key-authenticated GET to a Circle path that `../` segments could change. It could also grow the key cache and burn Circle quota. A webhook could not be forged.
+- **Remediation:** key ids must be UUIDs; anything else is refused without a fetch.
+- **Tests (pass):** "SEC-006": five crafted ids give `null` with 0 fetch calls.
+- **Residual:** enforcing `keyId === CIRCLE_WEBHOOK_KEY_ID` and rate-limiting the route remain recommended (§5.2).
+
+### SEC-007: Cron secret and load-test bypass compared with `!==`
+
+- **Category:** V01
+- **Severity:** Low
+- **Status:** Fixed
+- **Location:** `server/src/middleware/cron-auth.ts:21`; `server/src/middleware/rate-limit.ts:26`
+- **Remediation:** `secretsEqual` (length check plus `timingSafeEqual`), matching the operator guard. An empty load-test secret never bypasses.
+- **Tests (pass):** "SEC-007" and the V01 sweep (wrong key gives 401 on all operator and cron routes).
+
+### SEC-008: Push subscription endpoint could be any https URL (SSRF)
+
+- **Category:** hardening: SSRF
+- **Severity:** Low
+- **Status:** Fixed
+- **Location:** `server/src/routes/push.ts:43`; new `server/src/lib/push/endpoint-host.ts`
+- **Impact:** a signed-in user could register an arbitrary https host. The server then POSTs encrypted payloads there on every alert (blind SSRF towards internal https services).
+- **Remediation:** the endpoint host must be a browser push service: FCM, Mozilla autopush, Apple web push, WNS. No credentials, no custom port, https only.
+- **Tests (pass):** "SEC-008": real services are accepted; metadata, localhost, private IPs, look-alike hosts, http, userinfo and custom ports are refused.
+- **Residual:** subscriptions stored before this change are not re-validated (operator query in the checklist).
+
+### SEC-009: Request logs recorded Authorization headers and cookies
+
+- **Category:** secrets / logging
+- **Severity:** High
+- **Status:** Fixed in code; rotation is an **operator action**
+- **Location:** `server/src/lib/logger.ts` (no `redact` before); `server/src/app.ts` mounts `pinoHttp({ logger })`
+- **Evidence:** a local reproduction with synthetic values showed pino-http's default serializer writing the full `authorization` and `cookie` request headers into the log line ("auth logged: true, cookie logged: true").
+- **Impact:** in production every request log line would contain:
+  - the caller's Privy access token (short-lived);
+  - for cron-job.org's calls every few minutes, the `CRON_SECRET`. It authorizes every cron, including `/api/cron/strategies`, which executes agent-signed position closes, and the operator CSV and resolution endpoints;
+  - for operator calls, `MANTUA_OPS_KEY`, which manages institutions and limits.
+
+  Anyone with Vercel log access, or any log drain, could read them. Production log contents were not inspected (no production access in this audit).
+
+- **Remediation:** pino `redact` for `req.headers.authorization`, `cookie`, `x-mantua-load-test`, `x-circle-signature` and response `set-cookie`, censored as `[redacted]`.
+- **Tests (pass):** "SEC-009": four synthetic secrets are absent from the log, and the redaction marker is present.
+- **Operator action:** rotate `CRON_SECRET` (update the cron-job.org jobs and GitHub Actions secrets) and `MANTUA_OPS_KEY`, plus `LOAD_TEST_SECRET` if it was ever used. Review log retention and drains.
+
+### SEC-010: Shared receipt fixture and updated fill tests (test infrastructure)
+
+- **Status:** Done
+- **Details:** `lib/combos/swap-receipt-fixture.ts` builds ERC-20 Transfer logs for route tests. The two existing fill tests were updated to assert the receipt-derived behaviour. This is listed for traceability, not as a vulnerability.
+
+## 5. Findings by severity (all)
+
+### 5.1 Summary
+
+| ID       | Severity | Status                          | Title                                                           |
+| -------- | -------- | ------------------------------- | --------------------------------------------------------------- |
+| SEC-002  | High     | Fixed (send)                    | Agent-wallet cap race                                           |
+| SEC-009  | High     | Fixed + operator rotation       | Credentials in request logs                                     |
+| SEC-001  | Medium   | Fixed                           | Fill reports trusted the client                                 |
+| SEC-003  | Medium   | Fixed                           | Chat session ownership                                          |
+| SEC-004  | Medium   | Fixed                           | Trade confirmed via action preview                              |
+| SEC-011  | Medium   | **Open**                        | "confirm" not bound to the clicked preview                      |
+| SEC-014  | Medium   | **Open** (owner decision D-117) | CSP is report-only                                              |
+| SEC-010b | Medium   | **Open**                        | Check-then-record cap race in other agent money paths           |
+| SEC-015  | Medium   | **Open**                        | 51 dependency advisories (2 critical, 30 high)                  |
+| SEC-005  | Low      | Fixed                           | Redemption report binding                                       |
+| SEC-006  | Low      | Fixed (partial)                 | Circle key id                                                   |
+| SEC-007  | Low      | Fixed                           | Constant-time cron secret                                       |
+| SEC-008  | Low      | Fixed                           | Push endpoint SSRF                                              |
+| SEC-012  | Low      | **Open**                        | Basket executes without re-simulation or policy re-check        |
+| SEC-013  | Low      | **Open**                        | Untrusted-data envelope does not cover every provider-text tool |
+| SEC-016  | Low      | **Open**                        | User-signed calldata has no deadline                            |
+| SEC-018  | Low      | **Open** (contract)             | Hook directional premium reversed when YES is token0            |
+| SEC-017  | Info     | Open                            | `/api/rpc` CORS `*`, unbounded batch length                     |
+| SEC-019  | Info     | Open                            | Misc. (below)                                                   |
+
+### 5.2 Open findings
+
+**SEC-011 (Medium): "confirm" is not tied to the card the user clicked.**
+
+- **Where:** `server/src/lib/agent/confirmation-store.ts:161` keeps one pending preview per session, and the last one saved wins. The client sends the bare text "confirm".
+- **Scenario:** injected text gets the model to save a `send` preview after the trade preview the user is looking at. The user presses Confirm on the trade card, and the send runs.
+- **Mitigations today:** the send card shows the server-built summary (including `to=`), the cap applies, and voice can never confirm.
+- **Fix (client and server):** carry `previewId` in the confirm request and mint only when it matches the pending preview. Optionally allow one money preview per turn.
+- **Test:** two previews, then confirm with the first `previewId`, must be refused.
+
+**SEC-010b (Medium): the same check-then-record race as SEC-002 in other agent money paths.**
+
+- **Where:** `lib/agent-chat.ts:1916` (basket legs), `lib/agent-chat.ts:2101` (agent trade buys), `lib/agent-commerce.ts:259`, `lib/combos/combo-agent-tools.ts:172`; also `guardSpend` for user-signed calldata (`spending-cap.ts`, soft because the user can trade on-chain directly).
+- **Exposure:** these buy market positions. Funds stay in the user's own positions, so the exposure is lower than a send to an arbitrary address.
+- **Fix:** move each path to `reserveSpending` with `provisionalSpendingUsd`, and reverse on failure.
+
+**SEC-014 (Medium): the CSP is report-only.**
+
+- **Where:** `vercel.json:103`.
+- **Exposure:** no injection sink was found, so this is missing defence in depth.
+- **Fix:** once `/api/csp-report` shows no violations, switch to the enforced `Content-Security-Policy` and add `frame-ancestors 'none'`. This is the owner's call (D-117).
+
+**SEC-015 (Medium): dependency advisories.**
+
+- **Where:** `npm audit --package-lock-only` reports 51: 2 critical, 30 high, 19 moderate.
+- **Critical:**
+  - `proxy-addr` (IPv4-mapped IPv6 trust-subnet spoofing). The app uses `trust proxy = 1`, a hop count, not subnets, so lower relevance.
+  - `cross-spawn` (Windows-only).
+- **High, among others:** `body-parser` 2.x DoS, `axios`, `follow-redirects`, `ws`, `zod <4.6.6`, and Privy SDKs (`@privy-io/server-auth` → 1.19.3, `@privy-io/react-auth` → 3.53.1).
+- **Not done here:** no bump, because it changes the lockfile broadly and Privy SDK upgrades need a compatibility pass (launch-gate review §7 already lists the SDK bumps).
+- **Fix:** a separate PR with `npm audit fix` (non-breaking first) and a Privy upgrade, verified by the full test suite and the e2e flow.
+
+**SEC-012 (Low): baskets execute without a fresh simulation or policy re-check.**
+
+- **Where:** `lib/agent-chat.ts` around 1881–1950. Up to about 15 minutes can pass between preview and execution.
+- **Still applied:** the per-leg cap and builder slippage.
+- **Fix:** re-run `simulateMarketTrade` per leg in the executor.
+
+**SEC-013 (Low): the untrusted-data envelope misses tools.**
+
+- **Where:** `lib/agent/untrusted.ts:27` (`EXTERNAL_DATA_TOOLS`) omits `mantua_analyze_market` (ESPN roster, injury and depth text), `mantua_daily_brief`, `mantua_slate_intelligence`, `mantua_probability_gaps`, `mantua_build_combo`, `mantua_simulate_basket` and `mantua_get_paper_portfolio`. The home chat wraps only 2 tools.
+- **Fix:** wrap by default and allowlist the trusted tools.
+
+**SEC-016 (Low): no deadline on user-signed swaps.**
+
+- **Where:** PoolSwapTest calldata has no deadline or `amountOutMinimum`; it is bounded by `sqrtPriceLimitX96` (slippage at most 500 bps). A signed transaction held back can execute later inside that price band.
+- **Fix:** needs a router with a deadline, which means a contract or periphery change.
+
+**SEC-018 (Low, contract): the hook's directional premium is reversed when YES is token0.**
+
+- **Where:** `contracts/src/hooks/dynamic-market/MarketFlow.sol:131` records `buy` on `zeroForOne`, while `:83` defines `buysYes = zeroForOne != yesIsToken0`. In pools where YES sorts below USDC, the imbalance premium charges the wrong side.
+- **Impact:** the fee stays inside the clamped band, so no funds are at risk.
+- **Fix:** record into `buy` when `buysYes`, and add a test with `yesIsToken0 = true`. Needs a redeploy (owner), so it was not changed here. It is not in `docs/security/findings.md`.
+
+**SEC-006 residual (Low):**
+
+- enforce `keyId === CIRCLE_WEBHOOK_KEY_ID`;
+- rate-limit the webhook route;
+- cache negative key lookups.
+
+**SEC-017 (Info):** `/api/rpc` sends `Access-Control-Allow-Origin: *` and allows unbounded JSON-RPC batch arrays. Its upstream URLs are fixed and its methods allowlisted (it does relay `eth_sendRawTransaction`, which is signed client-side). The risk is quota abuse.
+
+**SEC-019 (Info):**
+
+- **Client:** `client/src/lib/chains.ts` and `client/src/lib/gasless/config.ts` read `import.meta.env` as a whole object, which may inline every `VITE_*` value. Only public values exist, but `VITE_` names must never hold secrets (a CI canary test is recommended).
+- **Headers:** HSTS has no `preload`; the SPA has no COOP header; there is no `.vercelignore`.
+- **Agent links:** model-written https URLs render as links (phishing risk, no XSS). `PredictionMarketCard`'s `href` scheme was not verified.
+- **Paper:** paper amounts have no precision bound, and the paper thesis has no maximum length.
+- **Agent cap raise:** `messageAttestsCapRaise` does not check `turn.spoken`.
+- **Public profile:** the cache keeps a profile public for up to 60 s after it is made private (`agents-public.ts:24`).
+- **Positions read:** `GET /api/markets/positions?address=` accepts any address (public chain data).
+- **Market detail contracts** (already known and accepted in `docs/security`): M-01 (two-write halt and freeze), L-01, L-02 (permissionless `createMarket` squatting), I-02 (single signer can freeze and resolve), and an odd INVALID redemption leaving `outstandingSets = 1` (bookkeeping only, `Market.sol:227`).
+
+## 6. Mantua-specific controls
+
+### 6.1 Agent authorization and prompt injection
+
+- **Tool inventory** (Sports Agent, `lib/agent-chat.ts`):
+  - **Read-only:** about 40 tools.
+  - **Preview:** simulate_trade, simulate_basket, build_combo, preview_action.
+  - **Live through Circle:** execute_trade, sell_position, execute_basket, execute_combo, send, create_job, fund_job, settle_job.
+  - **Standing authority:** arm_exit.
+  - **DB-only:** manage_wallet `set_cap`, paper_trade.
+- **Other chats:** home chat, support chat and the research agents are read-only. The ops assistant is operator-only and paper-only.
+- **Verified present:**
+  - identity comes from the verified Privy token, and no tool schema takes a user or wallet id;
+  - mode comes from env;
+  - the confirmation is minted only from the user's typed message, single-use, with TTL, and the tool and args hash must match; voice never confirms;
+  - drift checks for trades and combos;
+  - the cap on every money path (now atomic for send);
+  - a cap raise requires the user's own message;
+  - $50k hard ceiling;
+  - kill switch on every write;
+  - contract-target allowlist;
+  - no secrets in prompts;
+  - no URL-taking tools (research fetches use `assertApprovedUrl`).
+- **Fixed:** SEC-002, SEC-003, SEC-004. **Open:** SEC-010b, SEC-011, SEC-012, SEC-013.
+- **Untested:** a live model red-team with injected feed text (no model calls were made in this audit; the gate tests prove the deterministic layer independent of model behaviour).
+
+### 6.2 Wallets and smart contracts
+
+- **Contract tests:**
+  - `forge test` cannot compile in a fresh worktree because `contracts/lib` (forge-std, v4) is not installed there: "Source lib/forge-std/src/Test.sol not found".
+  - Run against the main checkout's pinned `lib`: "Ran 18 test suites … 242 tests passed, 0 failed, 0 skipped (242 total tests)".
+- **Slither:** not installed, so not run. The committed baseline (`docs/security/slither`) is 27 findings: 0 High, 9 Medium, 18 Low/Info, all triaged.
+- **Review:**
+  - access control (`onlyResolver`, `onlyMarket` mint and burn, keeper/operator split, hook `onlyPoolManager` plus reentrancy latch);
+  - split pulls before mint; merge and redeem burn before pay (no duplicate payout);
+  - freeze never before kickoff, with the permissionless 12 h backstop;
+  - fee clamps;
+  - no upgradeability, signatures or initializers.
+- **New:** SEC-018 (Low). **Known and accepted:** see §5.2 SEC-019.
+- **No independent external audit has been done** (`docs/security/sign-off.md` D2, F1–F3). That remains a requirement before material funds are at risk.
+- **Server wallet boundary:**
+  - Circle webhook sound (§3 V06);
+  - agent-send validates address, token and positive amount, uses strict pricing, defaults to the Arc chain;
+  - the destination is unrestricted by design, and there is no delay on a cap raise (recommendation: a cooldown on cap increases);
+  - market trade calldata is computed on the server.
+
+### 6.3 Trading integrity and paper/live isolation
+
+- **Paper isolation:** `server/src/lib/paper*` imports no Circle, wallet-client, `sendTransaction`, `writeContract` or signing module (grep, §9). Paper routes quote on the server and write only `paper_*` tables.
+- **Mode:** the agent's live or paper choice comes from `env.AGENT_MODE` and the gate, not from the model.
+- **External prices:** Polymarket and Kalshi prices are used as reference prices for paper fills with their source stored (`fillSource` / `marketSource`). Live trades only ever execute against Mantua's own pool, quoted from the chain.
+- **Duplicates, replay and double settlement:**
+  - unique `tx_hash` on fills;
+  - exactly-once execution claims;
+  - unique `(tx_hash, kind)` on activity;
+  - the conditional `pending → approved` update for withdrawals;
+  - the agent's duplicate-trade guard.
+- **Outcomes:** postponed and cancelled games are covered by the D-103 state gate and the 12 h backstop. Resolution is a single signer (I-02, accepted).
+- **Untested here:** concurrency against a real Postgres (the reservation test uses an in-process mutex standing in for the advisory lock).
+
+### 6.4 Notifications and audit trail
+
+- **Trade confirmations:** built from persisted fills and Circle receipts or the webhook, never from model text. Approval notifications use the server-built preview summary.
+- **Scoping:** notifications are scoped to `userId`; push payloads carry server-built fields only; push dedup and retries cannot trigger trades (notifications are output only).
+- **Audit:** `logAudit` records trades, sends, withdrawals, member and destination changes, and strategy disarms. Request logs no longer carry credentials (SEC-009).
+
+### 6.5 Multisport data and provider security
+
+- Provider payloads are zod-parsed; venue and provider hosts are fixed; research fetches use an approved-URL list.
+- Outage behaviour: a feed outage halts buys (P-012); a stale or failed pool read drops the price, so strategies don't fire.
+- Provider keys stay on the server (none in the client bundle).
+- Text fields are only partly enveloped for the model (SEC-013).
+
+## 7. Files changed and tests added
+
+| File                                                                                    | Change                                                                                                                    |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/routes/market-fills.ts`                                                     | SEC-001 sender binding and receipt-derived market and amounts                                                             |
+| `server/src/lib/spending-cap.ts`                                                        | SEC-002 `makeReserveSpending` / `reserveSpending` (advisory lock)                                                         |
+| `server/src/lib/agent-send.ts`                                                          | SEC-002 reserve before create, provisional spend, test seams                                                              |
+| `server/src/lib/agent-chat.ts`                                                          | SEC-003 owner-scoped session; SEC-004 preview_action refusal (executor code only; prompt and tool descriptions unchanged) |
+| `server/src/lib/agent/execution-gate.ts`                                                | SEC-004 preview kind must match the call                                                                                  |
+| `server/src/routes/market-redeem.ts`                                                    | SEC-005 `redeemRecordRefusal`                                                                                             |
+| `server/src/lib/circle/webhook-verify.ts`                                               | SEC-006 key id must be a UUID                                                                                             |
+| `server/src/middleware/cron-auth.ts`, `server/src/middleware/rate-limit.ts`             | SEC-007 constant-time comparison                                                                                          |
+| `server/src/routes/push.ts`, `server/src/lib/push/endpoint-host.ts` (new)               | SEC-008 push-service host allowlist                                                                                       |
+| `server/src/lib/logger.ts`                                                              | SEC-009 header redaction                                                                                                  |
+| `server/src/lib/combos/swap-receipt-fixture.ts` (new)                                   | Test fixture                                                                                                              |
+| `server/src/security-audit.test.ts` (new)                                               | 25 negative and regression tests, including the V01 route sweep                                                           |
+| `server/src/lib/agent/execution-gate.test.ts`                                           | 3 SEC-004 tests                                                                                                           |
+| `server/src/routes/market-trade-cap-e2e.test.ts`, `server/src/lib/activity-e2e.test.ts` | Receipts now carry Transfer logs                                                                                          |
+
+Not touched:
+
+- the frozen model import closure (`frozen-versions.test.ts` passes in the full run);
+- `docs/risk/policy.json`;
+- every owner-gated switch;
+- the contracts, the client and `vercel.json`.
+
+## 8. Secret exposure summary (redacted)
+
+- **Scanners:** gitleaks and trufflehog are not installed. A pattern scan with `git log --all -P -G` covered all 1,055 commits on 478 refs, using provider key formats (`sk-ant-`, `sk_live_`, PEM private keys, `AKIA`, `gh*_`, `xox*-`, Neon/AWS Postgres URLs with passwords) and `NAME=value` assignments for the app's secret names.
+- **Hits:**
+  - test fixtures in `server/src/lib/security/secret-scan.test.ts` (the repo's own scanner tests);
+  - stub or local values in `server/.env.example`, `.obvious/skills/local-dev/SKILL.md` and three docs: `postgres://stub:…@localhost`, `postgres://user:…@localhost`, `postgres://mantua:…@127.0.0.1`, `PRIVY_APP_SECRET=local-dev-stub`.
+  - **No production credential found.**
+- **Frontend:** no privileged secret in `client/dist` (§3 V03).
+- **Logs:** SEC-009. Production logs very likely contain `CRON_SECRET` and `MANTUA_OPS_KEY`. This could not be confirmed without production access, so treat both as exposed and rotate them.
+
+## 9. Commands run and actual results
+
+| Command (from the worktree)                                                   | Result                                                                                    |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                 | tests 3644, pass 3643, fail 0, skipped 1                                                  |
+| `npm test -w @mantua/server` after the fixes, before SEC-009                  | tests 3671, pass 3670, fail 0, skipped 1                                                  |
+| `npm test -w @mantua/server` final (all fixes, including SEC-009)             | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)             |
+| `npx tsx --test src/security-audit.test.ts`                                   | pass 25, fail 0                                                                           |
+| `npx tsx --test src/lib/agent/execution-gate.test.ts`                         | pass 20, fail 0                                                                           |
+| `npm run typecheck -w @mantua/server`                                         | clean                                                                                     |
+| `eslint --max-warnings 0` and `prettier --check` on changed files             | clean                                                                                     |
+| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist` | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                   |
+| `forge test --offline` in the worktree                                        | does not compile: `contracts/lib` is missing                                              |
+| `forge test` with the main checkout's pinned `lib`                            | 242 passed, 0 failed, 0 skipped                                                           |
+| `which slither gitleaks trufflehog`                                           | none installed; not run                                                                   |
+| `npm audit --package-lock-only`                                               | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                      |
+| git history pattern scan                                                      | §8                                                                                        |
+| Local pino-http reproduction (synthetic values)                               | before the fix: authorization logged = true, cookie logged = true; after: redacted (test) |
+| Runtime route enumeration of the Express stack                                | 158 routes, §2                                                                            |
+
+### Not tested (marked, not claimed)
+
+- Privy nonce, OTP and expiry behaviour.
+- Production headers, logs and Vercel environment.
+- Neon grants, RLS and backups.
+- The Circle console policy.
+- A live LLM red-team.
+- Real Postgres advisory-lock concurrency.
+- A client bundle built with production `VITE_*` values.
+- Slither.
+- Push delivery from a real browser after SEC-008.
+
+## 10. Launch recommendation: **Conditional**
+
+Rationale:
+
+- No Critical findings were open in application or contract code.
+- Both High findings are fixed in code. SEC-009 still needs the operator's credential rotation to close the exposure that already happened.
+- Agent money movement is enforced by deterministic code (execution gate, atomic cap for sends, kill switch), not by the model.
+
+Conditions before more real funds are at risk:
+
+1. **Operator:** rotate `CRON_SECRET`, `MANTUA_OPS_KEY` and `LOAD_TEST_SECRET` (SEC-009) after this PR deploys.
+2. Schedule SEC-011 (bind confirm to `previewId`) and SEC-010b (atomic reservation on the remaining agent paths).
+3. A dependency upgrade PR (SEC-015) and a decision on enforcing the CSP (SEC-014).
+4. An independent external smart-contract audit. None has been done (sign-off D2). Include SEC-018.
+
+This audit does not replace an independent security review.
