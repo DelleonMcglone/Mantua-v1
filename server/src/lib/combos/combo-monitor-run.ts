@@ -7,7 +7,7 @@ import { readPolicy, type AgentPolicyView } from "../agent/policy.ts";
 import type { AgentMode } from "../agent/agent-mode.ts";
 import type { SupportedChainId } from "../chains.ts";
 import { logger } from "../logger.ts";
-import { checkSpendingCap } from "../spending-cap.ts";
+import { reservedSpend, type ReservedSpendIo } from "../spending-cap.ts";
 import { agentMarketTrade } from "../sports/market-agent-trade.ts";
 import { agentComboTrade, agentWalletForUser } from "./combo-agent-trade.ts";
 import {
@@ -29,9 +29,10 @@ import { legResults } from "./combo-trade.ts";
  * built, under a policy with `autoManage`, in autonomous mode, from the
  * user's agent wallet — every other case becomes one recommendation on
  * the timeline (and a push), never repeated for the same ticket and
- * action on the same day. Money paths here are the agent's own: the daily
- * cap is checked before a hedge buys, the spend and the close are inked
- * by whoever wins the C-015 finalization claim, exactly once.
+ * action on the same day. Money paths here are the agent's own: a hedge
+ * buy RESERVES the daily cap before it is sent (SEC-010b), and whoever wins
+ * the C-015 finalization claim keeps the reservation or reverses it, exactly
+ * once; the close is inked the same way.
  */
 
 export interface MonitorDeps {
@@ -40,6 +41,66 @@ export interface MonitorDeps {
   nowMs: number;
   sellCombo?: typeof agentComboTrade;
   hedgeLeg?: typeof agentMarketTrade;
+  /** Test seam for the cap reservation (defaults to the daily ledger). */
+  spendIo?: ReservedSpendIo;
+}
+
+export interface HedgeBuyArgs {
+  wallet: { circleWalletId: string; address: string };
+  userId: string;
+  comboId: string;
+  providerEventId: string;
+  hedgeOutcomeIndex: 0 | 1 | 2;
+  amountRaw: bigint;
+  chainId: SupportedChainId;
+}
+
+/**
+ * SEC-010b residual — a scheduled hedge buy reserves the daily cap BEFORE
+ * the swap is sent, the same as the agent's own buys: two hedges (or a
+ * hedge and a chat trade) running at once can no longer each pass a
+ * check-only cap. The payload carries `provisionalSpendingUsd`, so the
+ * finalizer keeps the reservation on success and reverses it on a revert;
+ * a failure before submission reverses it here.
+ */
+export async function reservedHedgeBuy(
+  args: HedgeBuyArgs,
+  hedgeLeg: typeof agentMarketTrade = agentMarketTrade,
+  spendIo?: ReservedSpendIo,
+) {
+  const usd = Number(args.amountRaw) / 1e6;
+  return reservedSpend(
+    args.wallet.address,
+    usd,
+    (onSubmitted) =>
+      hedgeLeg({
+        walletId: args.wallet.circleWalletId,
+        providerEventId: args.providerEventId,
+        outcomeIndex: args.hedgeOutcomeIndex,
+        direction: "buy",
+        amountRaw: args.amountRaw,
+        chainId: args.chainId,
+        ledger: {
+          kind: "combo_trade",
+          userId: args.userId,
+          walletAddress: args.wallet.address,
+          payload: {
+            comboId: args.comboId,
+            userId: args.userId,
+            marketId: "",
+            direction: "buy",
+            amountRaw: args.amountRaw.toString(),
+            expectedOutRaw: "0",
+            agentAddress: args.wallet.address,
+            hedge: true,
+            provisionalSpendingUsd: usd,
+          },
+        },
+        onSubmitted,
+      }),
+    { finalizerSettles: true },
+    ...(spendIo ? [spendIo] : []),
+  );
 }
 
 export interface MonitorOutcome {
@@ -137,30 +198,19 @@ async function execute(
   }
   if (action.kind === "hedge_leg") {
     const usd = Number(action.amountRaw) / 1e6;
-    await checkSpendingCap(wallet.address, usd);
-    const r = await (deps.hedgeLeg ?? agentMarketTrade)({
-      walletId: wallet.circleWalletId,
-      providerEventId: action.leg.providerEventId,
-      outcomeIndex: action.hedgeOutcomeIndex,
-      direction: "buy",
-      amountRaw: action.amountRaw,
-      chainId: deps.chainId,
-      ledger: {
-        kind: "combo_trade",
+    const r = await reservedHedgeBuy(
+      {
+        wallet,
         userId: row.userId,
-        walletAddress: wallet.address,
-        payload: {
-          comboId: t.id,
-          userId: row.userId,
-          marketId: "",
-          direction: "buy",
-          amountRaw: action.amountRaw.toString(),
-          expectedOutRaw: "0",
-          agentAddress: wallet.address,
-          hedge: true,
-        },
+        comboId: t.id,
+        providerEventId: action.leg.providerEventId,
+        hedgeOutcomeIndex: action.hedgeOutcomeIndex,
+        amountRaw: action.amountRaw,
+        chainId: deps.chainId,
       },
-    });
+      deps.hedgeLeg,
+      deps.spendIo,
+    );
     await recordActivity(db, {
       kind: "hedge",
       actor: "agent",
