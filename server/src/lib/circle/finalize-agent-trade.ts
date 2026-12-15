@@ -23,7 +23,7 @@ import type { FinalizationEffect, FinalizationInput, FinalizationPlan } from "./
 export const agentTradePayloadSchema = z.object({
   agentAddress: z.string(),
   providerEventId: z.string(),
-  outcomeIndex: z.union([z.literal(0), z.literal(1)]),
+  outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   direction: z.enum(["buy", "sell"]),
   /** USDC in (buy) or YES tokens in (sell), 6 decimals. */
   amountRaw: z.string(),
@@ -116,7 +116,10 @@ export async function recordAgentTradeFill(
       finalizeSource: source,
     },
   });
-  if (p.direction !== "buy") return;
+  if (p.direction !== "buy" || p.outcomeIndex === 2) return;
+  // D-183 — a schedule league's game has no Mantua model: no forecast row.
+  const { scheduleGameLeague } = await import("../schedule/research-store.ts");
+  if ((await scheduleGameLeague(db, p.providerEventId)) !== null) return;
   // Loaded late: agent-chat is the model surface and must not be a static
   // dependency of the finalizer.
   const [{ analyzeMarket, makeSportsToolsDb }, { makeForecastSink }, { forecastModelVersion }] =

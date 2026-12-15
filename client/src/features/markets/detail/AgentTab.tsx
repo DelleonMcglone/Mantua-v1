@@ -1,6 +1,7 @@
 import { Bot } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { PredictionNote } from "../PredictionNote.tsx";
+import { hasDrawMarket, matchupLine } from "../side-price.ts";
 import type { SlateEvent } from "../use-slate.ts";
 
 /** Hand the matchup to the autonomous agent — with the T-022 note. */
@@ -11,10 +12,15 @@ export function AgentTab({
   event: SlateEvent;
   onAgent: (message: string) => void;
 }) {
-  const message =
-    `Evaluate the ${event.away.name} at ${event.home.name} game ` +
-    `(event ${event.providerEventId}). Read the live market price, compare it with your ` +
-    `research, and recommend whether to take a position — and if so, which side and how much.`;
+  // D-183 — a soccer game has three sides: the message names the Draw.
+  const message = hasDrawMarket(event)
+    ? `Evaluate the ${matchupLine(event)} game (event ${event.providerEventId}). ` +
+      `Read the live prices of its three markets (home, away and the Draw), compare them ` +
+      `with your research, and recommend whether to take a position — and if so, which ` +
+      `side and how much.`
+    : `Evaluate the ${event.away.name} at ${event.home.name} game ` +
+      `(event ${event.providerEventId}). Read the live market price, compare it with your ` +
+      `research, and recommend whether to take a position — and if so, which side and how much.`;
   return (
     <div className="rounded-md border border-border-soft px-4 py-5 text-center">
       <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-accent/15 text-accent">

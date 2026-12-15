@@ -53,7 +53,7 @@ export interface AgentTradeLedger {
 export async function agentMarketTrade(args: {
   walletId: string;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   direction: "buy" | "sell";
   amountRaw: bigint;
   chainId?: SupportedChainId;

@@ -4,7 +4,7 @@
  * evidence keeps its direction and size; the action is a sentence, not a
  * button. Pure; rendered by `ResearchSection.tsx`.
  */
-import type { AnalysisRead, EvidenceItem } from "./depth-types.ts";
+import type { AnalysisRead, EvidenceItem, ResearchRead } from "./depth-types.ts";
 
 export interface EvidenceLine {
   factor: string;
@@ -59,8 +59,8 @@ export function actionSentence(read: AnalysisRead): string {
   }
 }
 
-export function researchView(read: AnalysisRead | null): ResearchView | null {
-  if (!read || read.status !== "ok") return null;
+export function researchView(read: ResearchRead | null): ResearchView | null {
+  if (!read || read.status !== "ok" || read.kind === "schedule") return null;
   const a = read.analysis;
   const market = read.market?.impliedProbabilityBps ?? null;
   const score = read.score?.status === "ok" ? read.score : null;
@@ -93,5 +93,31 @@ export function researchView(read: AnalysisRead | null): ResearchView | null {
     action: actionSentence(read),
     rationale: score === null ? a.suggestedAction.rationale : "",
     disclaimers: a.disclaimers,
+  };
+}
+
+/** D-183 — a game outside the NFL: the market's numbers and the facts. */
+export interface ScheduleResearchView {
+  team: string;
+  /** "47¢", the side's pool price; null when unpriced or no market. */
+  price: string | null;
+  /** "46% at DraftKings", the sportsbook's line for the side, vig removed. */
+  book: string | null;
+  facts: string[];
+  note: string;
+}
+
+export function scheduleResearchView(read: ResearchRead | null): ScheduleResearchView | null {
+  if (!read || read.status !== "ok" || read.kind !== "schedule") return null;
+  const price = read.market?.impliedProbabilityBps ?? null;
+  return {
+    team: read.team,
+    price: price === null ? null : `${String(Math.round(price / 100))}¢`,
+    book:
+      read.book === null
+        ? null
+        : `${String(Math.round(read.book.probabilityBps / 100))}%${read.book.name ? ` at ${read.book.name}` : ""}`,
+    facts: read.facts,
+    note: read.note,
   };
 }

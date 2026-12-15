@@ -43,14 +43,15 @@ void describe("viewFromRow", () => {
         status: "weird",
         maxStakePerTradeUsd: "not-a-number",
         riskLevel: "yolo",
-        allowedLeagues: ["nfl", 42, "mlb"],
+        allowedLeagues: ["nfl", 42, "mlb", "cricket"],
         config: { hedge: { maxSizeUsd: 10, cooldownMinutes: -5 } },
       }),
     );
     assert.equal(v.status, "active");
     assert.equal(v.maxStakePerTradeUsd, 25);
     assert.equal(v.riskLevel, "conservative");
-    assert.deepEqual(v.allowedLeagues, ["nfl"]);
+    // D-183 — every league the agent trades is kept; an unknown one is not.
+    assert.deepEqual(v.allowedLeagues, ["nfl", "mlb"]);
     // A partially invalid hedge block falls back to the defaults as a whole.
     assert.deepEqual(v.hedge, DEFAULT_HEDGE_POLICY);
     assert.equal(v.persisted, true);
@@ -80,7 +81,7 @@ void describe("viewFromRow", () => {
 });
 
 void describe("policyPatchSchema", () => {
-  void it("rejects an empty patch, unknown keys, over-ceiling and non-launch leagues", () => {
+  void it("rejects an empty patch, unknown keys, over-ceiling and unknown leagues", () => {
     assert.equal(policyPatchSchema.safeParse({}).success, false);
     assert.equal(policyPatchSchema.safeParse({ dailyCapUsd: 5 }).success, false);
     assert.equal(
@@ -88,7 +89,9 @@ void describe("policyPatchSchema", () => {
       false,
     );
     assert.equal(policyPatchSchema.safeParse({ maxStakePerTradeUsd: 0 }).success, false);
-    assert.equal(policyPatchSchema.safeParse({ allowedLeagues: ["mlb"] }).success, false);
+    assert.equal(policyPatchSchema.safeParse({ allowedLeagues: ["cricket"] }).success, false);
+    // D-183 — any league with markets can be permitted, soccer included.
+    assert.equal(policyPatchSchema.safeParse({ allowedLeagues: ["mlb", "epl"] }).success, true);
     assert.equal(policyPatchSchema.safeParse({ hedge: { bogus: 1 } }).success, false);
   });
 

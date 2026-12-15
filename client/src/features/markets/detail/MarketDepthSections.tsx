@@ -34,9 +34,9 @@ export function MarketDepthSections({
 }) {
   const sections = sectionsFor({
     hasMarkets: depth?.hasMarkets ?? false,
-    // The analyst reads NFL games; other leagues keep the section's
-    // unavailable note until it covers them (D-183).
-    hasResearch: depth !== null && league === "nfl",
+    // Every league (D-183): the NFL's analysis, or for another league the
+    // market's price, the sportsbook line and the stored facts.
+    hasResearch: depth !== null,
   });
   const [open, setOpen] = useState(ALL_CLOSED);
   const body = (id: SectionId) => {

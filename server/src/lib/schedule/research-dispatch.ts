@@ -1,0 +1,70 @@
+/**
+ * D-183 — which analysis answers `mantua_analyze_market`, for the Sports
+ * Agent (agent-chat.ts) and the home page's analyst (analyst-sports-tools.ts)
+ * alike. A schedule league's game (every league but the NFL) has no Mantua
+ * model: its read is the side's market price, the sportsbook line and the
+ * stored facts (research.ts), and no forecast is recorded for it. Null
+ * means the game is the NFL's: the caller runs its own analysis.
+ *
+ * The game is named as the tool allows: providerEventId with an
+ * outcomeIndex (2 is a soccer game's Draw), a marketId, or a team with a
+ * schedule league (its live or next game with a market).
+ */
+import { db } from "../../db/client.ts";
+import { scheduleMarketSlates } from "../../routes/sports-slate.ts";
+import { querySide, searchMarkets } from "../agent/read-tools.ts";
+import { getMarketOverview, type SportsToolsDb } from "../sports/agent-sports-tools.ts";
+import { isScheduleLeagueId } from "./registry.ts";
+import { marketEvent, scheduleResearchFor } from "./research-store.ts";
+
+const EVENT_ID = /^\d{1,32}$/;
+
+export async function scheduleAnalysisFor(
+  dbx: SportsToolsDb,
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  let providerEventId =
+    typeof input["providerEventId"] === "string" ? input["providerEventId"] : undefined;
+  let outcomeIndex = input["outcomeIndex"];
+  const league = input["league"];
+  if (providerEventId === undefined && typeof input["marketId"] === "string") {
+    const found = await marketEvent(db, input["marketId"]);
+    if (found) {
+      providerEventId = found.providerEventId;
+      outcomeIndex = found.outcomeIndex;
+    }
+  }
+  if (
+    providerEventId === undefined &&
+    typeof input["team"] === "string" &&
+    isScheduleLeagueId(league)
+  ) {
+    const team = input["team"].slice(0, 80);
+    const { slates } = await scheduleMarketSlates([league]);
+    const row = searchMarkets(slates, { query: team, limit: 1 }, Date.now()).rows.at(0);
+    const event = row
+      ? slates.flatMap((s) => s.events).find((e) => e.providerEventId === row.providerEventId)
+      : undefined;
+    if (!event) {
+      return {
+        status: "not_found",
+        note: `No ${league} game with a market matches "${team}". Check the name with mantua_search_markets.`,
+      };
+    }
+    providerEventId = event.providerEventId;
+    outcomeIndex = querySide(event, team) ?? 0;
+  }
+  if (providerEventId !== undefined && EVENT_ID.test(providerEventId)) {
+    const schedule = await scheduleResearchFor(
+      db,
+      providerEventId,
+      outcomeIndex === 2 ? 2 : outcomeIndex === 1 ? 1 : 0,
+      { overview: (id) => getMarketOverview(dbx, { providerEventId: id }) },
+    );
+    if (schedule) return schedule as Record<string, unknown>;
+  }
+  if (outcomeIndex === 2) {
+    return { status: "not_found", note: "Only a soccer game has a Draw market (outcomeIndex 2)." };
+  }
+  return null;
+}

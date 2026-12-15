@@ -3682,7 +3682,12 @@ and the owner turns it on.
    _(built: paper trading, combos, discovery, past markets and the live
    glance, with the Draw)_
 6. The Research tab and the Sports Agent for every league (new model
-   version).
+   version). _(built: no Mantua model covers these leagues, so their
+   Research and the agent's analysis carry the side's market price, the
+   sportsbook line and the stored facts, with no Mantua probability and
+   no forecast row; the agent searches, trades, sells and paper trades
+   every league, the Draw as outcome 2; the changed prompt and tools give
+   the agent a new model version)_
 7. Browser tests of parity for each league, and the NFL regression run.
 
 The sportsbook line is the book's posted moneyline with the vig removed,

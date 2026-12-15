@@ -9,7 +9,7 @@
 export type PaperSideLookup = (team: string) => Promise<Record<string, unknown>>;
 
 export type PaperSide =
-  | { ok: true; providerEventId: string; outcomeIndex: 0 | 1 }
+  | { ok: true; providerEventId: string; outcomeIndex: 0 | 1 | 2 }
   | { ok: false; reason: string };
 
 const NUMERIC_ID = /^\d{1,32}$/;
@@ -21,7 +21,7 @@ export async function resolvePaperSide(
   const { providerEventId, outcomeIndex, team } = input;
   if (typeof providerEventId === "string" && NUMERIC_ID.test(providerEventId)) {
     // The usual path; the caller validates the outcome index.
-    return outcomeIndex === 0 || outcomeIndex === 1
+    return outcomeIndex === 0 || outcomeIndex === 1 || outcomeIndex === 2
       ? { ok: true, providerEventId, outcomeIndex }
       : null;
   }

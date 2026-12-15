@@ -1,7 +1,12 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import type { AnalysisRead } from "./depth-types.ts";
-import { actionSentence, evidenceLine, researchView } from "./research-core.ts";
+import type { AnalysisRead, ScheduleResearchRead } from "./depth-types.ts";
+import {
+  actionSentence,
+  evidenceLine,
+  researchView,
+  scheduleResearchView,
+} from "./research-core.ts";
 
 function read(over: Partial<AnalysisRead["analysis"]> = {}, market = 5200): AnalysisRead {
   return {
@@ -112,4 +117,37 @@ test("with the Mantua score on, the view shows the edge and what it is compared 
   assert.ok(none);
   assert.equal(none.edge, null);
   assert.equal(none.edgeNote, null);
+});
+
+// D-183 — another league's read: the market's numbers and the stored facts.
+const SCHEDULE: ScheduleResearchRead = {
+  status: "ok",
+  kind: "schedule",
+  side: "draw",
+  team: "Draw",
+  opponent: "Arsenal v AFC Bournemouth",
+  market: { impliedProbabilityBps: 2900, liquidityUsdc: 10, ageSeconds: 30 },
+  book: { probabilityBps: 2850, name: "DraftKings" },
+  facts: ["Arsenal are at home, at Emirates Stadium."],
+  note: "No Mantua model covers the Premier League, so there is no Mantua probability here.",
+};
+
+test("another league's read shows the price, the book and the facts, and no model view", () => {
+  assert.equal(researchView(SCHEDULE), null);
+  assert.deepEqual(scheduleResearchView(SCHEDULE), {
+    team: "Draw",
+    price: "29¢",
+    book: "29% at DraftKings",
+    facts: ["Arsenal are at home, at Emirates Stadium."],
+    note: SCHEDULE.note,
+  });
+});
+
+test("another league's read without a price or a book says so by leaving them out", () => {
+  const v = scheduleResearchView({ ...SCHEDULE, market: null, book: null });
+  assert.ok(v);
+  assert.equal(v.price, null);
+  assert.equal(v.book, null);
+  assert.equal(scheduleResearchView(read()), null);
+  assert.equal(scheduleResearchView({ ...SCHEDULE, status: "unavailable" }), null);
 });
