@@ -161,20 +161,32 @@ test("Premier League: a game's market page is the NFL's, with the Draw as a thir
   await expect(market.getByTestId("legend-draw")).toContainText("29%");
   await expect(market.locator("[data-series='draw']")).toHaveCount(1);
 
-  // The same deeper sections as the NFL page. Research keeps its
-  // unavailable note: the analyst does not read this league yet.
+  // The same deeper sections as the NFL page (D-183). Research reads the
+  // side's market price, the sportsbook line and the stored facts, and
+  // says no Mantua model covers the league: there is no model probability.
   await market.getByTestId("toggle-depth").click();
   await expect(market.getByTestId("market-depth")).toBeVisible();
   await market.getByTestId("toggle-research").click();
-  await expect(market.getByTestId("section-research")).toContainText(
-    "Research appears once this game is in the data layer.",
+  const research = market.getByTestId("market-research");
+  await expect(research.locator("[data-testid^='research-side-']")).toHaveCount(3);
+  await expect(research.getByTestId("research-price")).toHaveText("47¢");
+  await expect(research.getByTestId("research-book")).toHaveText(
+    "Sportsbook line 47% at DraftKings",
   );
-  // Nothing that leads nowhere: no venue comparison, no agent hand-off.
+  await expect(research.getByTestId("research-facts")).toContainText("at home, at Anfield");
+  await expect(research.getByTestId("research-note")).toContainText(
+    "No Mantua model covers the Premier League",
+  );
+  await expect(research.getByTestId("research-probability")).toHaveCount(0);
+  await research.getByTestId("research-side-2").click();
+  await expect(research.getByTestId("research-price")).toHaveText("29¢");
+  await expect(research.getByTestId("research-facts")).toContainText("1 of the 1 ended level.");
+  // No venue comparison: it covers the NFL only.
   await expect(market.getByTestId("market-compare")).toHaveCount(0);
   await market.getByTestId("market-more").click();
   await expect(market.getByRole("tab", { name: "Your positions" })).toBeVisible();
   await expect(market.getByRole("tab", { name: "Top holders" })).toBeVisible();
-  await expect(market.getByRole("tab", { name: "Agent" })).toHaveCount(0);
+  await expect(market.getByRole("tab", { name: "Agent" })).toBeVisible();
 
   // The ticket stays beside the page, on this game.
   await expect(page.getByTestId("trade-ticket")).toContainText("Liverpool v Everton");
@@ -435,4 +447,22 @@ test("Past markets name a drawn soccer game Draw, home side first, with its leag
   await expect(page.getByTestId("history-outcome").first()).toHaveText("Draw");
   await expect(draw).toContainText("Draw contracts paid $1.00");
   await expect(page.getByRole("button", { name: "Premier League", exact: true })).toBeVisible();
+});
+
+test("Premier League: the Agent tab hands the game to the agent, naming the Draw", async ({
+  page,
+}) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  await launchApp(page);
+  await signIn(page);
+  await openPremierLeague(page);
+
+  const game = page.getByTestId("schedule-game").filter({ hasText: "Liverpool" }).first();
+  await game.getByTestId("open-market").click();
+  const market = page.getByTestId("schedule-market-page");
+  await market.getByTestId("market-more").click();
+  await market.getByRole("tab", { name: "Agent" }).click();
+  await market.getByRole("button", { name: "Evaluate with your agent" }).click();
+  await expect(page.getByText(/Evaluate the Liverpool v Everton game/).first()).toBeVisible();
+  await expect(page.getByText(/home, away and the Draw/).first()).toBeVisible();
 });

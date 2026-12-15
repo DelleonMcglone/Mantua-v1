@@ -25,7 +25,7 @@ export const DUPLICATE_WINDOW_MS = 10 * 60_000;
 
 export interface TradeIdentity {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   direction: "buy" | "sell";
   amountRaw: string;
 }

@@ -11,6 +11,7 @@ import {
   type ComboPolicy,
 } from "../combos/combo-policy.ts";
 import type { UserPolicyRead } from "./trade-simulation.ts";
+import { SCHEDULE_LEAGUES } from "../schedule/registry.ts";
 
 /**
  * Phase 8 / A-003, A-012, A-038 (D-109) — the user's policy over their
@@ -23,6 +24,12 @@ import type { UserPolicyRead } from "./trade-simulation.ts";
  */
 
 export const LAUNCH_LEAGUES = ["nfl"] as const;
+/** D-183 — every league the agent can trade, and so every league a user
+ *  can permit or leave out: the NFL and the schedule leagues. */
+export const POLICY_LEAGUES: readonly string[] = [
+  ...LAUNCH_LEAGUES,
+  ...SCHEDULE_LEAGUES.map((l) => l.leagueId),
+];
 export const RISK_LEVELS = ["conservative", "balanced", "aggressive"] as const;
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 
@@ -123,7 +130,10 @@ export const policyPatchSchema = z
     autoTradeEnabled: z.boolean().optional(),
     maxStakePerTradeUsd: z.number().positive().max(HARD_DAILY_CAP_USD).optional(),
     riskLevel: z.enum(RISK_LEVELS).optional(),
-    allowedLeagues: z.array(z.enum(LAUNCH_LEAGUES)).max(8).optional(),
+    allowedLeagues: z
+      .array(z.string().refine((l) => POLICY_LEAGUES.includes(l), "Unknown league"))
+      .max(POLICY_LEAGUES.length)
+      .optional(),
     hedge: hedgePolicySchema.partial().strict().optional(),
     combo: comboPolicySchema.partial().strict().optional(),
     paper: paperPolicySchema.partial().strict().optional(),
@@ -160,8 +170,7 @@ export function viewFromRow(row: AgentPolicy | null): AgentPolicyView {
   };
   const leagues = Array.isArray(row.allowedLeagues)
     ? (row.allowedLeagues as unknown[]).filter(
-        (l): l is string =>
-          typeof l === "string" && (LAUNCH_LEAGUES as readonly string[]).includes(l),
+        (l): l is string => typeof l === "string" && POLICY_LEAGUES.includes(l),
       )
     : [];
   const paperParsed = paperPolicySchema.partial().safeParse(config["paper"] ?? {});

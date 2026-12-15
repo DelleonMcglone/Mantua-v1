@@ -88,6 +88,7 @@ export interface SportsAnalysis {
 
 export interface AnalysisRead {
   status: string;
+  kind?: undefined;
   side: "home" | "away";
   team: string;
   opponent: string;
@@ -96,6 +97,29 @@ export interface AnalysisRead {
   /** Beta iteration 5 — the Mantua score for this side, while it is on. */
   score?: AnalysisScore;
 }
+
+/**
+ * D-183 — the Research read for a game outside the NFL: no Mantua model
+ * covers it, so there is no probability of Mantua's. The side's market
+ * price, the sportsbook line and the stored facts, as sentences.
+ */
+export interface ScheduleResearchRead {
+  status: string;
+  kind: "schedule";
+  side: "home" | "away" | "draw";
+  team: string;
+  opponent: string;
+  market: {
+    impliedProbabilityBps: number | null;
+    liquidityUsdc: number | null;
+    ageSeconds: number | null;
+  } | null;
+  book: { probabilityBps: number; name: string | null } | null;
+  facts: string[];
+  note: string;
+}
+
+export type ResearchRead = AnalysisRead | ScheduleResearchRead;
 
 export type AnalysisScore =
   | {

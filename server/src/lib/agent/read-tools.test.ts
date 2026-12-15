@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { searchMarkets, summarizeMarketPositions } from "./read-tools.ts";
+import { querySide, searchMarkets, summarizeMarketPositions } from "./read-tools.ts";
 import type { PublicSlate } from "../sports/public-slate.ts";
 import type { MarketPositionRow } from "../sports/market-positions.ts";
 
@@ -185,5 +185,70 @@ void describe("summarizeMarketPositions", () => {
     );
     assert.equal(summarizeMarketPositions(rows, { marketId: "0xAAA" }).totals.count, 1);
     assert.equal(summarizeMarketPositions(rows, { providerEventId: "999" }).totals.count, 0);
+  });
+});
+
+void describe("a soccer game's Draw (D-183)", () => {
+  const EPL: PublicSlate = {
+    league: "epl",
+    provider: "espn",
+    delayed: false,
+    fetchedAt: NOW,
+    events: [
+      {
+        providerEventId: "740001",
+        startsAt: sec(3),
+        status: "scheduled",
+        home: team("ARS", "Arsenal"),
+        away: team("BOU", "AFC Bournemouth"),
+        homeWinProbabilityBps: 4700,
+        liveOdds: true,
+        marketPrices: { homeBps: 4700, awayBps: 2500, drawBps: 2900 },
+      },
+    ],
+  };
+
+  void it("lists the Draw as outcome 2, reads home first and takes the away price as priced", () => {
+    const row = searchMarkets([EPL], { query: "arsenal" }, NOW).rows[0];
+    assert.ok(row);
+    assert.equal(row.matchup, "Arsenal v AFC Bournemouth");
+    assert.equal(row.homeWinProbabilityBps, 4700);
+    assert.equal(row.awayWinProbabilityBps, 2500);
+    assert.equal(row.drawProbabilityBps, 2900);
+    assert.deepEqual(
+      row.outcomes.map((o) => o.outcomeIndex),
+      [0, 1, 2],
+    );
+    assert.equal(row.outcomes[2]?.label, "Draw (YES)");
+  });
+
+  void it("names the side a team query points at", () => {
+    const e = EPL.events[0];
+    assert.ok(e);
+    assert.equal(querySide(e, "Bournemouth"), 1);
+    assert.equal(querySide(e, "ARS"), 0);
+    assert.equal(querySide(e, "Chelsea"), null);
+  });
+
+  void it("exits a Draw position on the Draw's own market", () => {
+    const s = summarizeMarketPositions([
+      {
+        marketId: "0xddd",
+        outcomeIndex: 2,
+        label: "Draw, Arsenal v AFC Bournemouth",
+        state: "OPEN",
+        startsAt: sec(3),
+        side: "yes",
+        balance: "4000000",
+        impliedProbBps: 2900,
+        valueRaw: "1160000",
+        league: "epl",
+        providerEventId: "740001",
+        entryPriceBps: 2800,
+        pnlRaw: "40000",
+        potentialPayoutRaw: "4000000",
+      },
+    ]);
+    assert.equal(s.positions[0]?.exit?.outcomeIndex, 2);
   });
 });

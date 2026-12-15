@@ -137,6 +137,7 @@ function Games({
   onMarkets,
   onViewPositions,
   onBrowseHistory,
+  onAgent,
   link,
 }: {
   /** The side, direction and amount the ticket opens on, for one game. */
@@ -148,6 +149,8 @@ function Games({
   onViewPositions?: (() => void) | undefined;
   /** "Past markets" on a game's market page: the browser for this league. */
   onBrowseHistory?: ((league: string) => void) | undefined;
+  /** Hand a game to the Sports Agent (the market page's Agent tab). */
+  onAgent?: ((message: string) => void) | undefined;
   info: LeagueInfo;
   mark: ScheduleMark;
   periods: readonly Period[];
@@ -267,6 +270,7 @@ function Games({
             onBack={() => {
               setDetailId(null);
             }}
+            onAgent={onAgent}
             onBrowseHistory={
               onBrowseHistory
                 ? () => {
@@ -464,6 +468,7 @@ export function SchedulePage({
   initialFocus,
   onViewPositions,
   onBrowseHistory,
+  onAgent,
   link,
 }: {
   /** A deep link onto a game's ticket (a Close from a positions list). */
@@ -472,6 +477,8 @@ export function SchedulePage({
   onViewPositions?: (() => void) | undefined;
   /** "Past markets" on a game's market page: the browser for this league. */
   onBrowseHistory?: ((league: string) => void) | undefined;
+  /** Hand a game to the Sports Agent (the market page's Agent tab). */
+  onAgent?: ((message: string) => void) | undefined;
   leagueId: string;
   mark: ScheduleMark;
   onBack: () => void;
@@ -623,6 +630,7 @@ export function SchedulePage({
           onMarkets={setMarkets}
           onViewPositions={onViewPositions}
           onBrowseHistory={onBrowseHistory}
+          onAgent={onAgent}
           link={link}
         />
       )}

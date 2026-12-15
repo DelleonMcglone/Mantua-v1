@@ -7,14 +7,8 @@ import type { PublicSlate } from "../lib/sports/public-slate.ts";
 import type { LeagueSlug } from "../lib/sports/provider.ts";
 import { readCanonicalPublicSlate } from "../lib/sports/store.ts";
 import { withLiveOdds } from "../lib/sports/live-odds.ts";
-import { ARC_CHAIN_ID } from "../lib/chains.ts";
-import { isScheduleLeagueId, registryLeague } from "../lib/schedule/registry.ts";
-import {
-  readMarketLeagues,
-  readMarketOutcomes,
-  withMarketsOnly,
-} from "../lib/schedule/slate-prices.ts";
-import { datesToRangeMs, parseDates, scheduleSlate } from "./sports-slate.ts";
+import { isScheduleLeagueId } from "../lib/schedule/registry.ts";
+import { datesToRangeMs, parseDates, scheduleMarketSlates } from "./sports-slate.ts";
 
 export const marketDiscoverRouter = Router();
 
@@ -63,29 +57,12 @@ marketDiscoverRouter.get("/api/markets/discover", async (req: Request, res: Resp
   // their own pools as on their league pages. A league with no market
   // adds nothing.
   try {
-    const marketLeagues =
-      requested === undefined
-        ? await readMarketLeagues(db, ARC_CHAIN_ID)
-        : isScheduleLeagueId(requested)
-          ? [requested]
-          : [];
-    await Promise.all(
-      marketLeagues.map(async (id) => {
-        const league = registryLeague(id);
-        if (!league) return;
-        const slate = await scheduleSlate(league, range);
-        if ("error" in slate) {
-          failed.push(id);
-          return;
-        }
-        const outcomes = await readMarketOutcomes(
-          db,
-          slate.events.map((e) => e.providerEventId),
-          ARC_CHAIN_ID,
-        );
-        slates.push(withMarketsOnly(slate, outcomes));
-      }),
+    const schedule = await scheduleMarketSlates(
+      requested === undefined ? "all" : isScheduleLeagueId(requested) ? [requested] : [],
+      range,
     );
+    slates.push(...schedule.slates);
+    failed.push(...schedule.failed);
   } catch (err) {
     logger.warn({ err }, "market-discover: schedule league read failed");
     failed.push("schedule");

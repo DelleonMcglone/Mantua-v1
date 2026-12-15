@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import type { AnalysisRead } from "./depth-types.ts";
+import type { ResearchRead } from "./depth-types.ts";
 
 /**
  * Phase 11 (D-003) — the analyst's research for one side of a market
@@ -10,20 +10,21 @@ import type { AnalysisRead } from "./depth-types.ts";
  * other side's result.
  */
 export interface MarketAnalysisState {
-  read: AnalysisRead | null;
+  read: ResearchRead | null;
   loading: boolean;
   failed: boolean;
 }
 
 interface Answer {
   key: string;
-  read: AnalysisRead | null;
+  read: ResearchRead | null;
   failed: boolean;
 }
 
 export function useMarketAnalysis(
   providerEventId: string,
-  outcomeIndex: 0 | 1,
+  /** 2 is a soccer game's Draw (D-183). */
+  outcomeIndex: 0 | 1 | 2,
 ): MarketAnalysisState {
   const key = `${providerEventId}:${String(outcomeIndex)}`;
   const [answer, setAnswer] = useState<Answer>({ key: "", read: null, failed: false });
@@ -31,7 +32,7 @@ export function useMarketAnalysis(
   useEffect(() => {
     let cancelled = false;
     api
-      .get<AnalysisRead>(
+      .get<ResearchRead>(
         `/api/markets/analysis?providerEventId=${encodeURIComponent(providerEventId)}&outcomeIndex=${String(outcomeIndex)}`,
       )
       .then((read) => {

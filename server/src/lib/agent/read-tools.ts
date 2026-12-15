@@ -35,10 +35,12 @@ export interface MarketSearchRow {
   /** Implied probability of the home side, in bps (null when unpriced). */
   homeWinProbabilityBps: number | null;
   awayWinProbabilityBps: number | null;
+  /** A soccer game's Draw, in bps, when its market is priced (D-183). */
+  drawProbabilityBps?: number | null;
   /** True when the probability is the on-chain pool price. */
   liveOdds: boolean;
   /** What to pass to mantua_simulate_trade. */
-  outcomes: { outcomeIndex: 0 | 1; label: string }[];
+  outcomes: { outcomeIndex: 0 | 1 | 2; label: string }[];
   delayed: boolean;
   dataAsOf: string | null;
 }
@@ -60,23 +62,25 @@ function statusOf(e: PublicEvent, nowMs: number): string {
   return e.status;
 }
 
-function matches(e: PublicEvent, query: string): boolean {
-  const q = normalize(query);
-  if (q.length === 0) return true;
-  const hay = [
-    e.home.name,
-    e.away.name,
-    e.home.key,
-    e.away.key,
-    e.home.abbreviation,
-    e.away.abbreviation,
-  ]
-    .map(normalize)
-    .filter((h) => h.length > 0);
+function teamMatches(team: PublicEvent["home"], q: string): boolean {
+  const hay = [team.name, team.key, team.abbreviation].map(normalize).filter((h) => h.length > 0);
   // "falcons" matches "Atlanta Falcons"; "atlanta falcons game" matches too
   // (a hay of 4+ chars contained in the query), but a 2-letter key never
   // matches a long query by accident.
   return hay.some((h) => h.includes(q) || (h.length > 3 && q.includes(h)));
+}
+
+function matches(e: PublicEvent, query: string): boolean {
+  const q = normalize(query);
+  if (q.length === 0) return true;
+  return teamMatches(e.home, q) || teamMatches(e.away, q);
+}
+
+/** The side of `e` a team query names: 0 home, 1 away, null neither. */
+export function querySide(e: PublicEvent, query: string): 0 | 1 | null {
+  const q = normalize(query);
+  if (q.length === 0) return null;
+  return teamMatches(e.home, q) ? 0 : teamMatches(e.away, q) ? 1 : null;
 }
 
 /** Pure: filter + rank slates into the rows the agent relays. */
@@ -95,10 +99,14 @@ export function searchMarkets(
       if (wanted !== "any" && status !== wanted) continue;
       if (input.query !== undefined && !matches(e, input.query)) continue;
       const home = e.homeWinProbabilityBps ?? null;
+      // D-183 — a soccer game's Draw market, when its pool is priced. Its
+      // matchup reads home first, as the league's own page does.
+      const draw = e.marketPrices?.drawBps ?? null;
+      const threeWay = draw !== null;
       rows.push({
         providerEventId: e.providerEventId,
         league: slate.league,
-        matchup: `${e.away.name} @ ${e.home.name}`,
+        matchup: threeWay ? `${e.home.name} v ${e.away.name}` : `${e.away.name} @ ${e.home.name}`,
         homeTeam: e.home.name,
         awayTeam: e.away.name,
         startsAt: new Date(e.startsAt * 1000).toISOString(),
@@ -106,11 +114,17 @@ export function searchMarkets(
         homeScore: e.homeScore ?? null,
         awayScore: e.awayScore ?? null,
         homeWinProbabilityBps: home,
-        awayWinProbabilityBps: home === null ? null : 10_000 - home,
+        awayWinProbabilityBps: threeWay
+          ? (e.marketPrices?.awayBps ?? null)
+          : home === null
+            ? null
+            : 10_000 - home,
+        ...(threeWay ? { drawProbabilityBps: draw } : {}),
         liveOdds: e.liveOdds === true,
         outcomes: [
           { outcomeIndex: 0, label: `${e.home.name} to win (YES)` },
           { outcomeIndex: 1, label: `${e.away.name} to win (YES)` },
+          ...(threeWay ? [{ outcomeIndex: 2 as const, label: "Draw (YES)" }] : []),
         ],
         delayed: slate.delayed,
         dataAsOf: slate.dataAsOf === undefined ? null : new Date(slate.dataAsOf).toISOString(),
@@ -157,7 +171,12 @@ export interface PositionSummaryRow {
   /** Unrealized P&L in USDC (YES side with indexed fills only). */
   pnlUsd: number | null;
   /** What to pass to mantua_simulate_trade to exit. */
-  exit: { direction: "sell"; providerEventId: string; outcomeIndex: 0 | 1; amount: string } | null;
+  exit: {
+    direction: "sell";
+    providerEventId: string;
+    outcomeIndex: 0 | 1 | 2;
+    amount: string;
+  } | null;
 }
 
 export interface PositionsSummary {
@@ -189,7 +208,8 @@ export function summarizeMarketPositions(
     const pnl = r.pnlRaw === null ? null : usd(r.pnlRaw);
     valueUsd += value ?? 0;
     pnlUsd += pnl ?? 0;
-    const outcomeIndex: 0 | 1 = r.outcomeIndex === 1 ? 1 : 0;
+    // A Draw position (2) exits on the Draw's own market, never the home side's.
+    const outcomeIndex: 0 | 1 | 2 = r.outcomeIndex === 2 ? 2 : r.outcomeIndex === 1 ? 1 : 0;
     return {
       marketId: r.marketId,
       providerEventId: r.providerEventId,

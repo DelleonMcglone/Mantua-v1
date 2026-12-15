@@ -227,8 +227,13 @@ export async function mockApi(
     json(route, depthRead({ live: Boolean(opts.liveGame) })),
   );
   await page.route("**/api/markets/analysis**", (route) => {
-    const side = new URL(route.request().url()).searchParams.get("outcomeIndex") === "1" ? 1 : 0;
-    return json(route, analysisRead(side));
+    const url = new URL(route.request().url());
+    const raw = url.searchParams.get("outcomeIndex");
+    // D-183 — a schedule league's game (the fixtures' ids name the league)
+    // reads the market's numbers and the stored facts, with no model.
+    if (/[a-z]/i.test(url.searchParams.get("providerEventId") ?? ""))
+      return json(route, scheduleResearch(raw === "2" ? 2 : raw === "1" ? 1 : 0));
+    return json(route, analysisRead(raw === "1" ? 1 : 0));
   });
   await page.route("**/api/markets/history**", (route) =>
     json(route, opts.scheduleMarkets ? withScheduleHistory() : historyRows()),
@@ -346,4 +351,28 @@ declare global {
  */
 export async function sendAgentPrompt(page: Page): Promise<void> {
   await page.getByTestId("agent-starter-prompt").filter({ hasText: "Recommend a bet" }).click();
+}
+
+/** D-183 — another league's Research read, for the Liverpool v Everton game. */
+function scheduleResearch(side: 0 | 1 | 2) {
+  const team = side === 0 ? "Liverpool" : side === 1 ? "Everton" : "Draw";
+  return {
+    status: "ok",
+    kind: "schedule",
+    side: side === 0 ? "home" : side === 1 ? "away" : "draw",
+    team,
+    opponent: side === 2 ? "Liverpool v Everton" : side === 0 ? "Everton" : "Liverpool",
+    market: {
+      impliedProbabilityBps: side === 0 ? 4700 : side === 1 ? 2500 : 2900,
+      liquidityUsdc: 10,
+      ageSeconds: 30,
+    },
+    book: { probabilityBps: side === 0 ? 4650 : side === 1 ? 2500 : 2850, name: "DraftKings" },
+    facts: [
+      "Liverpool are at home, at Anfield.",
+      "Liverpool's last 2 stored results, latest first: W D (since 29 Nov 2026).",
+      "Their last stored meetings: Liverpool 2-2 Everton (12 Apr 2026). 1 of the 1 ended level.",
+    ],
+    note: "No Mantua model covers the Premier League, so there is no Mantua probability here. The price is the market's and the line is the sportsbook's; the rest is what the stored games show.",
+  };
 }

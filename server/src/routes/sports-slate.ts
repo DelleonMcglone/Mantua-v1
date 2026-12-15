@@ -3,7 +3,12 @@ import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { type PublicSlate } from "../lib/sports/public-slate.ts";
 import { ARC_CHAIN_ID } from "../lib/chains.ts";
-import { readMarketOutcomes, withSchedulePrices } from "../lib/schedule/slate-prices.ts";
+import {
+  readMarketLeagues,
+  readMarketOutcomes,
+  withMarketsOnly,
+  withSchedulePrices,
+} from "../lib/schedule/slate-prices.ts";
 import { schedulePublicSlate } from "../lib/schedule/slate-read.ts";
 import {
   isScheduleLeagueId,
@@ -125,6 +130,40 @@ export async function scheduleSlate(
     logger.warn({ league: league.leagueId, err }, "sports-slate: schedule read failed");
     return { error: "Slate temporarily unavailable" };
   }
+}
+
+/**
+ * D-183 — the schedule leagues' games that have markets, priced from their
+ * own pools as on their league pages. Discover and the Sports Agent read
+ * the same rows. `"all"` is every league with a market on the chain; a
+ * league with no market adds nothing. A league whose read fails is named
+ * in `failed`.
+ */
+export async function scheduleMarketSlates(
+  wanted: "all" | readonly string[],
+  range?: { fromMs: number; toMs: number },
+): Promise<{ slates: PublicSlate[]; failed: string[] }> {
+  const ids = wanted === "all" ? await readMarketLeagues(db, ARC_CHAIN_ID) : wanted;
+  const slates: PublicSlate[] = [];
+  const failed: string[] = [];
+  await Promise.all(
+    ids.map(async (id) => {
+      const league = registryLeague(id);
+      if (!league) return;
+      const slate = await scheduleSlate(league, range);
+      if ("error" in slate) {
+        failed.push(id);
+        return;
+      }
+      const outcomes = await readMarketOutcomes(
+        db,
+        slate.events.map((e) => e.providerEventId),
+        ARC_CHAIN_ID,
+      );
+      slates.push(withMarketsOnly(slate, outcomes));
+    }),
+  );
+  return { slates, failed };
 }
 
 sportsSlateRouter.get("/api/sports/slate", async (req: Request, res: Response) => {

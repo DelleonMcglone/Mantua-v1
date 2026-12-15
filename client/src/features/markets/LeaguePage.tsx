@@ -147,6 +147,7 @@ export function LeaguePage({
         focus={initialEventId}
         onViewPositions={onViewPositions}
         onBrowseHistory={onBrowseHistory}
+        onAgent={onAgent}
         link={link}
       />
     );
@@ -162,6 +163,7 @@ export function LeaguePage({
         focus={initialEventId}
         onViewPositions={onViewPositions}
         onBrowseHistory={onBrowseHistory}
+        onAgent={onAgent}
         link={link}
       />
     );

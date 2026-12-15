@@ -17,6 +17,7 @@ import { useMarketPositions } from "./use-market-positions.ts";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
 import { usd as fmtUsd } from "@/lib/format.ts";
 import { ClaimWinnings } from "@/features/markets/ClaimWinnings.tsx";
+import { leagueLabel, SOCCER_LEAGUES, SPORTS } from "@/features/markets/sports.ts";
 import { MarketPositionsSection } from "./MarketPositionsSection.tsx";
 import { PaperPortfolioSection } from "./PaperPortfolioSection.tsx";
 import {
@@ -370,7 +371,17 @@ interface AgentPolicyView {
   persisted: boolean;
 }
 
-const POLICY_LEAGUES: { slug: string; label: string }[] = [{ slug: "nfl", label: "NFL" }];
+/** D-183 — every league the agent can trade, as the server's policy lists
+ *  them: the sports with one league each, the two college basketball
+ *  leagues, then the soccer competitions. */
+const POLICY_LEAGUES: { slug: string; label: string }[] = [
+  ...SPORTS.filter((s) => s.id !== "soccer" && s.id !== "ncaab").map((s) => ({
+    slug: s.id,
+    label: s.label,
+  })),
+  ...["ncaam", "ncaaw"].map((slug) => ({ slug, label: leagueLabel(slug) })),
+  ...SOCCER_LEAGUES.map((l) => ({ slug: l.id, label: l.label })),
+];
 
 /**
  * Phase 8 / A-003, A-012 (D-109) — the user's policy over the agent. The
@@ -541,7 +552,7 @@ function AgentPolicyPanel() {
           );
         })}
         <span className="text-[11px] text-text-mute">
-          {policy.allowedLeagues.length === 0 ? "(all launch leagues)" : ""}
+          {policy.allowedLeagues.length === 0 ? "(all leagues)" : ""}
         </span>
       </div>
 

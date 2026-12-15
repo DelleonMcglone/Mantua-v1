@@ -26,7 +26,7 @@ export type TradeDirection = "buy" | "sell";
 
 export interface SimulationArgs {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   direction: TradeDirection;
   /** Raw 6-decimal units: USDC for buys, YES tokens for sells. */
   amountRaw: bigint;
@@ -68,7 +68,7 @@ export interface TradeSimulation {
   expiresAt: number;
   chainId: number;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   direction: TradeDirection;
   amountRaw: string;
   /** The one verdict: every blocker is empty. */

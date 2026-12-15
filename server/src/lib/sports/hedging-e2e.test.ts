@@ -395,7 +395,7 @@ function makeExecDeps(opts: {
         txHash: receipt.txHash,
         circleTxId: receipt.id,
         finalizedBy: "poll",
-        marketId: marketIdsFor(args.providerEventId)[args.outcomeIndex],
+        marketId: marketIdsFor(args.providerEventId)[args.outcomeIndex === 1 ? 1 : 0],
         quote: {
           amountIn: args.amountRaw.toString(),
           amountOut: (args.amountRaw - args.amountRaw / 100n).toString(),

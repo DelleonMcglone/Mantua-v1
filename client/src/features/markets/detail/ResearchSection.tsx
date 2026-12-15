@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { PredictionNote } from "../PredictionNote.tsx";
 import { ProbabilityTag } from "../ProbabilityTag.tsx";
+import { marketSides, sideName } from "../side-price.ts";
+import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
-import { researchView } from "./research-core.ts";
+import { researchView, scheduleResearchView } from "./research-core.ts";
 import { useMarketAnalysis } from "./use-market-analysis.ts";
 
 const DIRECTION_TONE = { up: "text-green", down: "text-yellow", flat: "text-text-mute" } as const;
@@ -12,15 +14,21 @@ const DIRECTION_TONE = { up: "text-green", down: "text-yellow", flat: "text-text
  * powered by the same `sports_intelligence` the agent uses. The
  * probability is an agent estimate and is tagged as one (T-021); the
  * standing prediction note closes the section (T-022).
+ *
+ * D-183 — every league. Outside the NFL no Mantua model exists: the
+ * section shows the side's market price, the sportsbook line and the
+ * stored facts, and says there is no Mantua probability. A soccer game
+ * adds the Draw as a third side.
  */
 export function ResearchSection({ event }: { event: SlateEvent }) {
-  const [side, setSide] = useState<0 | 1>(0);
+  const [side, setSide] = useState<Side>(0);
   const { read, loading, failed } = useMarketAnalysis(event.providerEventId, side);
   const v = researchView(read);
+  const sv = scheduleResearchView(read);
   return (
     <div data-testid="market-research" className="flex flex-col gap-3">
       <div role="group" aria-label="Side to analyse" className="flex gap-2 text-[12px]">
-        {([0, 1] as const).map((s) => (
+        {marketSides(event).map((s) => (
           <button
             key={s}
             type="button"
@@ -31,7 +39,7 @@ export function ResearchSection({ event }: { event: SlateEvent }) {
             }}
             className={`rounded-full border px-3 py-1 cursor-pointer ${side === s ? "border-accent bg-accent/15 text-text" : "border-border-soft text-text-dim"}`}
           >
-            {(s === 0 ? event.home : event.away).name}
+            {sideName(event, s)}
           </button>
         ))}
       </div>
@@ -40,8 +48,43 @@ export function ResearchSection({ event }: { event: SlateEvent }) {
           Reading the matchup…
         </p>
       )}
-      {!loading && (failed || !v) && (
+      {!loading && (failed || (!v && !sv)) && (
         <p className="text-[12.5px] text-text-dim">Research is not available for this game yet.</p>
+      )}
+      {sv && (
+        <>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-[12.5px] text-text-dim">{sv.team}</span>
+            <span
+              data-testid="research-price"
+              className="font-mono text-[22px] font-semibold text-text"
+            >
+              {sv.price ?? "No price yet"}
+            </span>
+            {sv.price && <ProbabilityTag liveOdds />}
+          </div>
+          {sv.book && (
+            <p data-testid="research-book" className="text-[12px] text-text-dim">
+              Sportsbook line {sv.book}
+            </p>
+          )}
+          {sv.facts.length > 0 ? (
+            <ul
+              data-testid="research-facts"
+              className="flex flex-col gap-1 text-[11.5px] text-text"
+            >
+              {sv.facts.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[12px] text-text-dim">No results for these teams are stored yet.</p>
+          )}
+          <p data-testid="research-note" className="text-[10.5px] text-text-mute">
+            {sv.note}
+          </p>
+          <PredictionNote />
+        </>
       )}
       {v && (
         <>

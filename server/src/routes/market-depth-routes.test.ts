@@ -61,7 +61,7 @@ before(async () => {
           id === "401547401"
             ? {
                 status: "ok",
-                side: side === 1 ? "away" : "home",
+                side: side === 2 ? "draw" : side === 1 ? "away" : "home",
                 analysis: { probabilityBps: 5600 },
               }
             : id === "1"
@@ -111,6 +111,16 @@ void describe("GET /api/markets/analysis", () => {
       `${origin}/api/markets/analysis?providerEventId=401547401&outcomeIndex=1`,
     );
     assert.equal(((await away.json()) as { side: string }).side, "away");
+    // D-183 — 2 is a soccer game's Draw, passed through to the read.
+    const draw = await fetch(
+      `${origin}/api/markets/analysis?providerEventId=401547401&outcomeIndex=2`,
+    );
+    assert.equal(((await draw.json()) as { side: string }).side, "draw");
+    assert.equal(
+      (await fetch(`${origin}/api/markets/analysis?providerEventId=401547401&outcomeIndex=3`))
+        .status,
+      400,
+    );
     assert.equal((await fetch(`${origin}/api/markets/analysis?providerEventId=1`)).status, 404);
     assert.equal((await fetch(`${origin}/api/markets/analysis?providerEventId=2`)).status, 503);
     assert.equal(

@@ -25,6 +25,7 @@ import {
   makeSportsToolsDb,
 } from "./sports/agent-sports-tools.ts";
 import { scanProbabilityGaps } from "./sports/probability-gaps.ts";
+import { scheduleAnalysisFor } from "./schedule/research-dispatch.ts";
 import { scanSlateIntelligence } from "./sports/slate-intelligence-scan.ts";
 import { predictionMarketPrices } from "./sports/prediction-market-tool.ts";
 import { researchFurther } from "./sports/research-further.ts";
@@ -55,7 +56,10 @@ const RUNNERS: Partial<Record<string, Run>> = {
   get_play_by_play: (i) => getPlayByPlay(dbx, i),
   // Task 079 (F-1) — the analyst's views are forecasts too, recorded under
   // their own source, one row per side per model version per hour.
-  mantua_analyze_market: (i) =>
+  // D-183 — another league's game reads its market price, sportsbook line
+  // and stored facts (no model, no forecast row); the NFL's is unchanged.
+  mantua_analyze_market: async (i) =>
+    (await scheduleAnalysisFor(dbx, i)) ??
     analyzeMarket(dbx, i, new Date(), analystSink("mantua_analyze_market"), {
       venues: readProductionVenues,
       weather: readProductionWeather,

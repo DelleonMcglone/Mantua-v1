@@ -194,9 +194,53 @@ its games, as the NFL page does. A soccer card shows three prices, home
 first. A Draw position is shown as the Draw. A NO position on a
 three-way game is left out of the glance, since it is long two outcomes.
 
-**Not done.** The agents skip these leagues. Discover's depth figure is
-the home pool's, as on the market page. Alerts skip Draw positions. The
-switch should stay off until the agents land.
+**Not done.** Discover's depth figure is the home pool's, as on the
+market page. Alerts skip Draw positions.
+
+## Research and the Sports Agent (D-183, phase 6)
+
+No Mantua model covers any league but the NFL, and none is invented. So
+for a schedule league's game the Research section and the agent's
+`mantua_analyze_market` return `kind: "schedule"`
+(`lib/schedule/research.ts`): the side's market price (its pool), the
+sportsbook line the market opened from (vig removed), and the stored
+facts as sentences (venue, recent results, the stored record, table
+place, poll rank, the two sides' meetings). The read says that no Mantua
+model covers the league. No forecast row is written for it, on the page,
+in the agent, or when an agent trade on it fills. This is what the NFL
+serves while its kill switch stands: the market's number, labelled as the
+market's.
+
+A soccer game has a third side, the Draw (outcome 2). Its read carries
+both sides' facts and counts the drawn meetings.
+
+`lib/schedule/research-dispatch.ts` decides which analysis answers, for
+the Sports Agent (`agent-chat.ts`) and the home page's analyst
+(`analyst-sports-tools.ts`) alike: a schedule league's game gets this
+read, and every other game gets the NFL's analysis, unchanged.
+
+The agent's market tools take every league: `mantua_search_markets` and
+`get_sports_slate` read the NFL's slate and every other league's games
+with a market (`scheduleMarketSlates` in `routes/sports-slate.ts`, shared
+with Discover). A soccer row lists the Draw as outcome 2.
+`mantua_simulate_trade`, `mantua_execute_trade`, `mantua_sell_position`
+and `mantua_paper_trade` take outcome 2, and a Draw position's exit hint
+names the Draw's own market. The agent's policy can permit or leave out
+any of these leagues (Portfolio → Agent). The market page's Agent tab
+appears on every league's market page; for a soccer game the hand-off
+names the three markets.
+
+The agent's prompt and tool definitions changed, so its model version
+(`forecastModelVersion`) is new and its scored record starts again from
+this change, as the owner accepted (D-183, decision 4).
+
+**Not done.** The agent's baskets and combo proposals keep to the home
+and away sides, as phase 5a left them. Paper trading "by team name" still
+finds NFL games only;
+for another league the agent passes the game's id from a search.
+Polymarket and Kalshi comparison stays NFL only. Alerts skip Draw
+positions. The switch should stay off until the per-league browser tests
+land.
 
 ## The leagues
 
