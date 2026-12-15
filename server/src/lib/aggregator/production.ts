@@ -11,7 +11,14 @@ import { makeSportsToolsDb } from "../sports/agent-sports-tools.ts";
 import { quoteMarketTrade } from "../sports/market-trade-build.ts";
 import { readProductionVenues } from "../sports/venue-fetchers.ts";
 import type { AggregatorDeps } from "./aggregate.ts";
-import { fetchKalshiCandles, fetchPolymarketHistory } from "./history-fetch.ts";
+import { readScheduleVenues } from "../schedule/venue-prices.ts";
+import {
+  fetchKalshiCandles,
+  fetchKalshiMarketCandles,
+  fetchPolymarketHistory,
+  fetchPolymarketTokenHistory,
+} from "./history-fetch.ts";
+import { readScheduleGame, readScheduleGames } from "./schedule-db.ts";
 
 let cached: AggregatorDeps | null = null;
 
@@ -32,6 +39,14 @@ export function productionAggregatorDeps(): AggregatorDeps {
     kalshiCandles: (ticker, abbr, nowMs) => fetchKalshiCandles(ticker, abbr, nowMs),
     appUrl: env.PUBLIC_APP_URL,
     memo: (key, ttlMs, compute) => sharedCache.getOrCompute(key, ttlMs, compute),
+    // D-183 — every other league, from its stored games and its own venue series.
+    schedule: {
+      games: (nowMs, league) => readScheduleGames(db, nowMs, league),
+      game: (id, league) => readScheduleGame(db, id, league),
+      venues: (league) => readScheduleVenues(league),
+      polymarketTokenHistory: (token) => fetchPolymarketTokenHistory(token),
+      kalshiMarketCandles: (ticker, nowMs) => fetchKalshiMarketCandles(ticker, nowMs),
+    },
   };
   return cached;
 }

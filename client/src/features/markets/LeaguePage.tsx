@@ -36,7 +36,7 @@ interface Props {
   /** Past markets; a schedule league names itself. */
   onBrowseHistory: (league?: string) => void;
   /** Beta iteration 1 — the same game on Mantua, Polymarket and Kalshi; no query opens the empty search. */
-  onCompare: (query?: string) => void;
+  onCompare: (query?: string, league?: string) => void;
   /** The game in view, for the dock's contextual quick actions (T-016). */
   onFocusGame?: ((game: { away: string; home: string } | null) => void) | undefined;
   /** Deep-links: preselect this game / this team's side, open the ticket
@@ -148,6 +148,7 @@ export function LeaguePage({
         onViewPositions={onViewPositions}
         onBrowseHistory={onBrowseHistory}
         onAgent={onAgent}
+        onCompare={onCompare}
         link={link}
       />
     );
@@ -164,6 +165,7 @@ export function LeaguePage({
         onViewPositions={onViewPositions}
         onBrowseHistory={onBrowseHistory}
         onAgent={onAgent}
+        onCompare={onCompare}
         link={link}
       />
     );

@@ -14,8 +14,9 @@ export interface AggregateState {
 }
 
 /** `GET /api/markets/aggregate` for the submitted search; idle until one is submitted. */
-export function useAggregate(query: string, stakeUsd: number): AggregateState {
-  const key = query.trim().length >= MIN_QUERY_CHARS ? aggregatePath(query, stakeUsd) : null;
+export function useAggregate(query: string, stakeUsd: number, league?: string): AggregateState {
+  const key =
+    query.trim().length >= MIN_QUERY_CHARS ? aggregatePath(query, stakeUsd, league) : null;
   const [state, setState] = useState<{ key: string | null } & Omit<AggregateState, "loading">>({
     key: null,
     failed: false,

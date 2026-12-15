@@ -125,7 +125,7 @@ type Route =
   | { kind: "discover"; filters?: DiscoverFilters }
   | { kind: "history"; league?: string }
   /** Beta iteration 1 — one search, the same market on Mantua, Polymarket and Kalshi. */
-  | { kind: "compare"; query?: string }
+  | { kind: "compare"; query?: string; league?: string }
   | { kind: "profile" }
   | { kind: "asset"; symbol: TokenSymbol }
   | { kind: "analyze"; question?: string }
@@ -952,23 +952,31 @@ function fullPage(
             // women's college basketball); the NFL is its sport.
             setRoute({ kind: "history", league: league ?? route.sport });
           }}
-          onCompare={(query) => {
-            setRoute({ kind: "compare", ...(query ? { query } : {}) });
+          onCompare={(query, league) => {
+            setRoute({
+              kind: "compare",
+              ...(query ? { query } : {}),
+              ...(league ? { league } : {}),
+            });
           }}
         />
       );
     case "compare":
       return (
         <ComparePage
-          key={route.query ?? ""}
+          key={`${route.query ?? ""}:${route.league ?? ""}`}
           initialQuery={route.query}
+          initialLeague={route.league}
           onBack={home}
-          onOpenGame={(eventId, side) => {
+          onOpenGame={(eventId, side, league, startsAtSec) => {
+            // D-183 — a game off the NFL opens on its own league's page.
+            const place = league ? leagueRoute(league) : null;
             setRoute({
               kind: "market",
-              sport: DEFAULT_SPORT,
+              ...(place ?? { sport: DEFAULT_SPORT }),
               selectEventId: eventId,
               selectSide: side,
+              ...(place && startsAtSec !== undefined ? { selectStartsAt: startsAtSec } : {}),
             });
           }}
         />

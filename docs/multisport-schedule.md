@@ -768,8 +768,25 @@ Checked on 2026-12-15 against the spec's acceptance list (`mantua_multisport_mar
 
 **Still NFL only:**
 
-1. **The Compare page** (`/api/markets/aggregate`, `lib/aggregator/aggregate.ts`, `AGGREGATOR_LEAGUES`). It shows Mantua, Polymarket and Kalshi side by side with fees and a price history. The matchup page's "Compare this game on Polymarket and Kalshi" link is offered only on the NFL. Phase 10's readers give the venue prices for every league. Mantua's own quote, the fees, the Draw side and the history chart still need extending.
-2. **Paper trading in play** (`VENUE_LEAGUES` in `lib/paper/paper-store.ts`). Off the NFL, a paper trade prices from the stored sportsbook line, which exists only before the game. The NFL falls back to Polymarket or Kalshi when it has no Mantua market (D-182). Other leagues have no such fallback, so they cannot be paper traded once the game starts. Phase 10's readers could supply it. It changes how paper fills price, so it is left for a decision.
-3. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
+1. **Paper trading in play** (`VENUE_LEAGUES` in `lib/paper/paper-store.ts`). Off the NFL, a paper trade prices from the stored sportsbook line, which exists only before the game. The NFL falls back to Polymarket or Kalshi when it has no Mantua market (D-182). Other leagues have no such fallback, so they cannot be paper traded once the game starts. Phase 10's readers could supply it. It changes how paper fills price, so it is left for a decision.
+2. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
 
 Social posts are NFL only as well, and the owner set social aside on 2026-11-29. Soccer settled past regular time still waits for a person (phase 3), because the 90-minute score is not stored.
+
+## The Compare page for every league (D-183, phase 11)
+
+The Compare page (`/api/markets/aggregate`) now covers every league. Its rows are the same Mantua, Polymarket and Kalshi rows, with price, fee, cost for a stake, book, liquidity and history.
+
+- **Where a search looks.** A search with no league tries the NFL first, as before. If the NFL has no match, it tries every other league's games in play or due in the next three weeks (`lib/aggregator/schedule.ts`, reads in `schedule-db.ts`). A league in the request (`league=epl`) reads that league only. A market page's "Compare this game on Polymarket and Kalshi" link now appears in every league and passes its league.
+- **Matching.** Games are matched to Polymarket and Kalshi by phase 10's readers: both teams' names and the game's time. An unmatched platform shows "no market found", never another game's price.
+- **The Draw.** Adding "draw" to a soccer search ("Liverpool Everton draw") prices the Draw (`side=draw`).
+  - Mantua's row is the Draw market (outcome 2), and the pool quotes its cost.
+  - Polymarket's and Kalshi's rows are each one's own Draw market.
+  - A soccer result offers "Price the Draw"; the Draw's result offers a button back to the home team.
+  - A two-way game never gets a Draw.
+- **History.** Off the NFL, each side's history is read by its own Polymarket token or Kalshi market ticker, kept from the listing, Draw included.
+- **Opening Mantua.** Mantua's row opens the game on its own league's page, on the side shown.
+- **Kalshi link.** Its listing link is named for the league ("Kalshi's Premier League games").
+- **No estimate.** No Mantua estimate is shown off the NFL.
+- **Agent and home chat.** `mantua_compare_platforms` takes an optional `league` and searches the same way.
+- **Polymarket history, every league, the NFL included.** Polymarket retired the CLOB's `/prices-history`; it answers 410 "CLOB price history has been retired" (seen 2026-12-15). The history chart's Polymarket line had been failing on the NFL too. It now reads the API the 410 names, `data-api.polymarket.com/v2/prices-history?token_id=…&interval=max&bucket_seconds=3600`. `normalisePolymarketHistory` reads its `data: [{timestamp, price}]` shape as well as the old one. Checked live: a Premier League Draw gave 99 hourly points.

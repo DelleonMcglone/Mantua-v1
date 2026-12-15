@@ -26,6 +26,7 @@ import {
   type VenueSet,
 } from "../sports/prediction-markets.ts";
 import { defaultSide, searchEvents } from "./search.ts";
+import { scheduleAggregate, scheduleHistory, type ScheduleAggregatorDeps } from "./schedule.ts";
 import {
   normaliseKalshiCandles,
   normaliseMantuaPrices,
@@ -68,7 +69,7 @@ export interface AggregatorDeps {
   /** Mantua's pool quote for buying the side with the stake; throws when it cannot quote. */
   mantuaQuote: (a: {
     providerEventId: string;
-    outcomeIndex: 0 | 1;
+    outcomeIndex: 0 | 1 | 2;
     amountRaw: bigint;
   }) => Promise<MantuaQuote>;
   /** Raw history bodies; each throws on failure. */
@@ -81,10 +82,32 @@ export interface AggregatorDeps {
    * shared cache; tests leave it out and every read is computed.
    */
   memo?: <T>(key: string, ttlMs: number, compute: () => Promise<T>) => Promise<T>;
+  /** D-183 — every other league's games and venues (schedule.ts); absent
+   *  where only the NFL is compared. */
+  schedule?: ScheduleAggregatorDeps;
 }
 
 /** The only league both outside readers cover today. */
-export const AGGREGATOR_LEAGUES = ["nfl"] as const;
+/** D-183 — the NFL and every schedule league with venue series (VENUE_SOURCES). */
+export const AGGREGATOR_LEAGUES = [
+  "nfl",
+  "nba",
+  "wnba",
+  "mlb",
+  "nhl",
+  "ncaaf",
+  "ncaam",
+  "ncaaw",
+  "mls",
+  "epl",
+  "laliga",
+  "bundesliga",
+  "seriea",
+  "ligue1",
+  "ligamx",
+  "ucl",
+  "uel",
+] as const;
 export const DEFAULT_STAKE_USD = 100;
 export const MIN_STAKE_USD = 1;
 export const MAX_STAKE_USD = 10_000;
@@ -97,12 +120,15 @@ export function clampStake(v: unknown): number {
   return Math.min(MAX_STAKE_USD, Math.max(MIN_STAKE_USD, Math.round(n)));
 }
 
-const outcomeIndexOf = (side: Side): 0 | 1 => (side === "home" ? 0 : 1);
-const teamOf = (e: Pick<EventRow, "homeTeam" | "awayTeam">, side: Side): string =>
-  side === "home" ? e.homeTeam : e.awayTeam;
+export const outcomeIndexOf = (side: Side): 0 | 1 | 2 =>
+  side === "home" ? 0 : side === "away" ? 1 : 2;
+export const teamOf = (e: Pick<EventRow, "homeTeam" | "awayTeam">, side: Side): string =>
+  side === "home" ? e.homeTeam : side === "away" ? e.awayTeam : "Draw";
 
-export function historyPath(providerEventId: string, side: Side): string {
-  return `/api/markets/aggregate/history?providerEventId=${encodeURIComponent(providerEventId)}&side=${side}`;
+export function historyPath(providerEventId: string, side: Side, league?: string): string {
+  return `/api/markets/aggregate/history?providerEventId=${encodeURIComponent(providerEventId)}&side=${side}${
+    league && league !== "nfl" ? `&league=${encodeURIComponent(league)}` : ""
+  }`;
 }
 
 // ── the outside platforms ───────────────────────────────────────────────────
@@ -119,6 +145,10 @@ export function sideBook(
   side: Side,
 ): { bidBps: number | null; askBps: number | null; own: boolean } {
   const quoted = g.bookSide ?? "home";
+  // A Draw is always its own market, on both venues.
+  if (side === "draw") {
+    return { bidBps: g.drawBidBps ?? null, askBps: g.drawAskBps ?? null, own: true };
+  }
   if (side === "home") {
     return { bidBps: g.homeBidBps, askBps: g.homeAskBps, own: quoted !== "away" };
   }
@@ -139,7 +169,7 @@ export function sideBook(
 /** What a row's stake cost is worked from; the stake itself is applied later. */
 export type StakePricing =
   | { kind: "order_book"; venue: Venue; priceBps: number; priceBasis: "ask" | "quoted price" }
-  | { kind: "pool"; providerEventId: string; outcomeIndex: 0 | 1 }
+  | { kind: "pool"; providerEventId: string; outcomeIndex: 0 | 1 | 2 }
   | { kind: "fixed"; cost: StakeCost };
 
 const UNPRICED: StakeCost = { available: false, reason: "not priced for a stake yet" };
@@ -170,6 +200,8 @@ export interface VenueRowContext {
   readAtMs: number | null;
   /** The other team's name, for the note on a turned-around book. */
   opponent: string;
+  /** D-183 — the league's name for the Kalshi listing note; the NFL when absent. */
+  leagueName?: string;
 }
 
 /**
@@ -197,18 +229,26 @@ export function venueRow(
       pricing: null,
     };
   }
-  if (!game) {
+  const sidePrice =
+    game === null
+      ? null
+      : side === "home"
+        ? game.homeBps
+        : side === "away"
+          ? game.awayBps
+          : (game.drawBps ?? null);
+  if (!game || sidePrice === null) {
     return {
       market: {
         platform: venue,
         label,
         status: "no_market",
-        note: `No market found on ${label} for this game.`,
+        note: `No market found on ${label} for this ${side === "draw" ? "game's Draw" : "game"}.`,
       },
       pricing: null,
     };
   }
-  const priceBps = side === "home" ? game.homeBps : game.awayBps;
+  const priceBps = sidePrice;
   const book = sideBook(game, side);
   const { bidBps, askBps } = book;
   const rule = venueFeeRule(venue, nowMs);
@@ -216,8 +256,12 @@ export function venueRow(
   const notes: string[] = [];
   if (venue === "kalshi") {
     notes.push(
-      "Kalshi lists a separate market for each team: the price, bid, ask and cost in this row are all from this team's own market.",
+      side === "draw"
+        ? 'Kalshi lists the Draw as its own market ("Tie"): the price, bid, ask and cost in this row are all from that market.'
+        : "Kalshi lists a separate market for each team: the price, bid, ask and cost in this row are all from this team's own market.",
     );
+  } else if (side === "draw") {
+    notes.push(`${label} lists the Draw as its own yes/no market; this row is its Yes side.`);
   } else if (!book.own && (bidBps !== null || askBps !== null)) {
     notes.push(
       `${label} quotes one book for this game, on ${ctx.opponent}: this team's bid and ask are that book turned around (1 − price).`,
@@ -234,7 +278,7 @@ export function venueRow(
   if (venue === "kalshi") {
     notes.push("Kalshi publishes volume in contracts and no dollar liquidity figure.");
     notes.push(
-      `The Kalshi link opens its list of NFL games, not this game: look for ${game.awayLabel} at ${game.homeLabel} there.`,
+      `The Kalshi link opens its list of ${ctx.leagueName ?? "NFL"} games, not this game: look for ${game.awayLabel} at ${game.homeLabel} there.`,
     );
   }
   const pricing: StakePricing = {
@@ -256,7 +300,9 @@ export function venueRow(
       priceBasis:
         venue === "polymarket"
           ? "Polymarket's quoted price (book mid)"
-          : "mid of this team's own yes bid and ask on Kalshi, or its last trade when the book is wide",
+          : side === "draw"
+            ? "mid of the Draw market's yes bid and ask on Kalshi, or its last trade when the book is wide"
+            : "mid of this team's own yes bid and ask on Kalshi, or its last trade when the book is wide",
       bidBps,
       askBps,
       spreadBps: bidBps !== null && askBps !== null ? Math.abs(askBps - bidBps) : null,
@@ -390,9 +436,15 @@ export async function mantuaRow(
       platform: "mantua",
       label,
       status: "ok",
-      marketTitle: `${teamOf(event, side)} to win`,
+      marketTitle:
+        side === "draw"
+          ? `Draw, ${event.homeTeam} v ${event.awayTeam}`
+          : `${teamOf(event, side)} to win`,
       marketId: market.marketId,
-      url: `${base}/?open=market&league=${encodeURIComponent(league)}&event=${encodeURIComponent(event.providerEventId)}&side=${String(outcomeIndex)}`,
+      url: `${base}/?open=market&league=${encodeURIComponent(league)}&event=${encodeURIComponent(event.providerEventId)}&side=${String(outcomeIndex)}${
+        // A schedule league opens on the day the game is played.
+        league === "nfl" ? "" : `&starts=${String(Math.floor(event.startsAt.getTime() / 1000))}`
+      }`,
       urlKind: "market",
       priceBps,
       priceBasis:
@@ -471,23 +523,46 @@ const EVENTS_TTL_MS = 30_000;
 const LEAGUES_TTL_MS = 5 * 60_000;
 const QUOTE_TTL_MS = 15_000;
 
-const memoOf =
+export const memoOf =
   (deps: Pick<AggregatorDeps, "memo">): NonNullable<AggregatorDeps["memo"]> =>
   (key, ttlMs, compute) =>
     deps.memo ? deps.memo(key, ttlMs, compute) : compute();
 
-async function comparisonBase(
+/** What a comparison needs to know about the venue read, whatever the league. */
+export interface VenueReadInfo {
+  listed: Record<Venue, boolean>;
+  notes: Partial<Record<Venue, string>>;
+  readAtMs: number | null;
+}
+
+export const venueReadInfo = (v: VenueSet): VenueReadInfo => ({
+  listed: { polymarket: v.polymarket !== null, kalshi: v.kalshi !== null },
+  notes: v.notes,
+  readAtMs: v.readAtMs ?? null,
+});
+
+/** D-183 — how a game off the NFL is shown: home first for soccer, its
+ *  league named on the Kalshi note, and the searches to its other sides. */
+export interface ComparisonExtras {
+  league: string;
+  leagueName: string;
+  threeWay: boolean;
+}
+
+export async function comparisonBase(
   deps: AggregatorDeps,
   event: EventRow,
   twins: readonly EventRow[],
   league: string,
   side: Side,
-  venues: VenueSet,
+  venues: VenueReadInfo,
+  matched: Record<Venue, VenueGame | null>,
   now: Date,
+  extras?: ComparisonExtras,
 ): Promise<ComparisonBase> {
-  const matched = matchVenues(event, venues);
   const hours = (event.startsAt.getTime() - now.getTime()) / 3_600_000;
   const phase = phaseOf(event.status, hours);
+  // The Draw's "opponent" is the home team: the search that flips to it.
   const opponent = teamOf(event, side === "home" ? "away" : "home");
   const mantua = await mantuaRow(deps, [event, ...twins], league, side, now).catch(
     (): { market: PlatformMarket; pricing: null } => ({
@@ -501,17 +576,20 @@ async function comparisonBase(
     }),
   );
   const outside = (["polymarket", "kalshi"] as const).map((v) =>
-    venueRow(v, matched[v], venues.notes[v], venues[v] !== null, side, now.getTime(), {
+    venueRow(v, matched[v], venues.notes[v], venues.listed[v], side, now.getTime(), {
       phase,
-      readAtMs: venues.readAtMs ?? null,
+      readAtMs: venues.readAtMs,
       opponent,
+      ...(extras ? { leagueName: extras.leagueName } : {}),
     }),
   );
   const rows = [mantua, ...outside];
   return {
     comparison: {
       providerEventId: event.providerEventId,
-      matchup: `${event.awayTeam} @ ${event.homeTeam}`,
+      matchup: extras?.threeWay
+        ? `${event.homeTeam} v ${event.awayTeam}`
+        : `${event.awayTeam} @ ${event.homeTeam}`,
       kickoffUtc: event.startsAt.toISOString(),
       kickoffEastern: easternKickoffLabel(event.startsAt),
       phase,
@@ -522,7 +600,17 @@ async function comparisonBase(
       // or by an explicit choice.
       sideReason: "named in the search",
       platforms: rows.map((r) => r.market),
-      historyPath: historyPath(event.providerEventId, side),
+      historyPath: historyPath(event.providerEventId, side, extras?.league),
+      ...(extras
+        ? {
+            league: extras.league,
+            startsAtSec: Math.floor(event.startsAt.getTime() / 1000),
+            ...(extras.threeWay && side !== "draw"
+              ? { drawQuery: `${event.homeTeam} ${event.awayTeam} draw` }
+              : {}),
+            ...(side === "draw" ? { teamQuery: `${event.homeTeam} ${event.awayTeam}` } : {}),
+          }
+        : {}),
     },
     pricing: rows.map((r) => r.pricing),
     readAt: now.toISOString(),
@@ -530,7 +618,7 @@ async function comparisonBase(
 }
 
 /** Apply a stake to a game's rows. The only chain read is Mantua's quote. */
-async function priceComparison(
+export async function priceComparison(
   deps: AggregatorDeps,
   base: ComparisonBase,
   sideReason: SideReason,
@@ -580,6 +668,27 @@ export async function aggregateMarkets(
   input: AggregateInput,
   now: Date = new Date(),
 ): Promise<AggregateResult> {
+  // D-183 — another league is compared from its own games; with no league
+  // named, a search the NFL does not match is tried on every other league.
+  if (input.league !== undefined && input.league !== "nfl" && deps.schedule) {
+    return scheduleAggregate(deps, input, input.league, now);
+  }
+  const nfl = await aggregateNfl(deps, input, now);
+  if (nfl.status === "ok" || input.league !== undefined || !deps.schedule) return nfl;
+  const other = await scheduleAggregate(deps, input, undefined, now);
+  return other.status === "ok"
+    ? other
+    : {
+        ...nfl,
+        note: "No upcoming or live game in any league matches that search. Try a team name (Bears, Arsenal), a matchup (Bears Jaguars) or two abbreviations (CHI JAX).",
+      };
+}
+
+async function aggregateNfl(
+  deps: AggregatorDeps,
+  input: AggregateInput,
+  now: Date,
+): Promise<AggregateResult> {
   const memo = memoOf(deps);
   const slug = input.league ?? "nfl";
   const query = input.query.trim();
@@ -618,9 +727,19 @@ export async function aggregateMarkets(
   const venues = (): Promise<VenueSet> => (venueRead ??= deps.readVenues(slug));
   const bases = await Promise.all(
     hits.map((h) =>
-      memo(`aggregate:row:${slug}:${h.event.providerEventId}:${h.side}`, BASE_TTL_MS, async () =>
-        comparisonBase(deps, h.event, h.twins, slug, h.side, await venues(), now),
-      ),
+      memo(`aggregate:row:${slug}:${h.event.providerEventId}:${h.side}`, BASE_TTL_MS, async () => {
+        const set = await venues();
+        return comparisonBase(
+          deps,
+          h.event,
+          h.twins,
+          slug,
+          h.side,
+          venueReadInfo(set),
+          matchVenues(h.event, set),
+          now,
+        );
+      }),
     ),
   );
   const results = await Promise.all(
@@ -663,7 +782,7 @@ const none = (platform: PlatformSeries["platform"]): PlatformSeries => ({
   note: `No market found on ${PLATFORM_LABEL[platform]} for this game.`,
 });
 
-async function mantuaSeries(
+export async function mantuaSeries(
   dbx: AggregatorDb,
   event: EventRow,
   side: Side,
@@ -686,7 +805,7 @@ async function mantuaSeries(
   };
 }
 
-async function venueSeries(
+export async function venueSeries(
   deps: AggregatorDeps,
   venue: Venue,
   game: VenueGame | null,
@@ -695,18 +814,26 @@ async function venueSeries(
   nowMs: number,
 ): Promise<PlatformSeries> {
   if (!listed) return failed(venue, "could not be read just now");
-  if (!game) return none(venue);
+  if (!game || (side === "draw" && game.drawBps === undefined)) return none(venue);
   try {
+    // D-183 — off the NFL each side names its own token or market.
+    const key = game.sideKeys?.[side] ?? null;
+    if (game.sideKeys && (key === null || !deps.schedule))
+      return failed(venue, "gave no history key for this side");
     const points =
-      venue === "polymarket"
-        ? normalisePolymarketHistory(await deps.polymarketHistory(game.id, side))
-        : normaliseKalshiCandles(
-            await deps.kalshiCandles(
-              game.id,
-              side === "home" ? game.homeLabel : game.awayLabel,
-              nowMs,
-            ),
-          );
+      game.sideKeys && key !== null && deps.schedule
+        ? venue === "polymarket"
+          ? normalisePolymarketHistory(await deps.schedule.polymarketTokenHistory(key))
+          : normaliseKalshiCandles(await deps.schedule.kalshiMarketCandles(key, nowMs))
+        : venue === "polymarket"
+          ? normalisePolymarketHistory(await deps.polymarketHistory(game.id, side))
+          : normaliseKalshiCandles(
+              await deps.kalshiCandles(
+                game.id,
+                side === "home" ? game.homeLabel : game.awayLabel,
+                nowMs,
+              ),
+            );
     if (points.length === 0) return empty(venue);
     return {
       platform: venue,
@@ -733,10 +860,13 @@ export async function aggregateHistory(
   input: { providerEventId: string; side?: Side; league?: string },
   now: Date = new Date(),
 ): Promise<HistoryResult> {
+  if (input.league !== undefined && input.league !== "nfl" && deps.schedule) {
+    return scheduleHistory(deps, { ...input, league: input.league }, now);
+  }
   const event = await deps.dbx.getEventByProviderEventId(input.providerEventId);
   if (!event) return { status: "not_found", note: "No game with this id on Mantua's schedule." };
   const side = input.side ?? defaultSide(event).side;
-  const venues = await deps.readVenues(input.league ?? "nfl");
+  const venues = await deps.readVenues("nfl");
   const matched = matchVenues(event, venues);
   const series = await Promise.all([
     mantuaSeries(deps.dbx, event, side).catch(() => failed("mantua", "could not be read just now")),

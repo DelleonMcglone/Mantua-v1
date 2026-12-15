@@ -23,6 +23,7 @@ export function LeagueSchedule({
   onViewPositions,
   onBrowseHistory,
   onAgent,
+  onCompare,
   link,
 }: {
   /** A deep link onto a game's ticket (a Close from a positions list). */
@@ -32,6 +33,8 @@ export function LeagueSchedule({
   onBrowseHistory?: ((league: string) => void) | undefined;
   /** Hand a game to the Sports Agent (the market page's Agent tab). */
   onAgent?: ((message: string) => void) | undefined;
+  /** D-183 — open the comparison page on a game of this league. */
+  onCompare?: ((query: string, league: string) => void) | undefined;
   sport: Exclude<SportId, "nfl" | "soccer">;
   onBack: () => void;
   onSelectSport: (id: SportId) => void;
@@ -57,6 +60,7 @@ export function LeagueSchedule({
         onViewPositions={onViewPositions}
         onBrowseHistory={onBrowseHistory}
         onAgent={onAgent}
+        onCompare={onCompare}
         link={link}
       />
     );
@@ -72,6 +76,7 @@ export function LeagueSchedule({
       onViewPositions={onViewPositions}
       onBrowseHistory={onBrowseHistory}
       onAgent={onAgent}
+      onCompare={onCompare}
       link={division === initialLeague ? link : undefined}
       selector={
         <div

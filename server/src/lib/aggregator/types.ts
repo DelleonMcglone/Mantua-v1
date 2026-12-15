@@ -18,7 +18,8 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
   kalshi: "Kalshi",
 };
 
-export type Side = "home" | "away";
+/** D-183 — "draw" is a soccer game's Draw market, off the NFL only. */
+export type Side = "home" | "away" | "draw";
 export type SideReason = "named in the search" | "chosen" | "sportsbook favourite" | "home team";
 
 /** The fee rule a platform applies, with where it was read. */
@@ -115,6 +116,14 @@ export interface GameComparison {
   platforms: PlatformMarket[];
   /** Path of this game's price history for the same team (JSON; add `&format=csv` for a file). */
   historyPath: string;
+  /** D-183 — the game's league; absent on the NFL. */
+  league?: string;
+  /** D-183 — the search that prices this game's Draw (soccer only). */
+  drawQuery?: string;
+  /** D-183 — the search that prices a team, from the Draw's result. */
+  teamQuery?: string;
+  /** D-183 — the game's start, unix seconds, to open it on its league page. */
+  startsAtSec?: number;
 }
 
 export type AggregateResult =

@@ -181,8 +181,8 @@ test("Premier League: a game's market page is the NFL's, with the Draw as a thir
   await research.getByTestId("research-side-2").click();
   await expect(research.getByTestId("research-price")).toHaveText("29¢");
   await expect(research.getByTestId("research-facts")).toContainText("1 of the 1 ended level.");
-  // No venue comparison: it covers the NFL only.
-  await expect(market.getByTestId("market-compare")).toHaveCount(0);
+  // The venue comparison is offered here too (D-183, compare-parity.spec.ts).
+  await expect(market.getByTestId("market-compare")).toBeVisible();
   await market.getByTestId("market-more").click();
   await expect(market.getByRole("tab", { name: "Your positions" })).toBeVisible();
   await expect(market.getByRole("tab", { name: "Top holders" })).toBeVisible();
