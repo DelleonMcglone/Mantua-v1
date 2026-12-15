@@ -70,3 +70,24 @@ test("the two intelligence cards stack, and Manage Agent opens the profile's Age
   await expect(page.getByTestId("mobile-profile")).toBeVisible();
   await expect(page.getByTestId("profile-tab-agent")).toHaveAttribute("data-state", "active");
 });
+
+test("the introduction fits the phone and its dismiss button is a touch target", async ({
+  page,
+}) => {
+  await mockMobileApi(page, { askIntro: true });
+  await launchApp(page);
+  const intro = page.getByTestId("ask-mantua-intro");
+  await expect(intro).toBeVisible();
+  const size = page.viewportSize();
+  const box = await intro.boundingBox();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size?.width ?? 0);
+  // It sits above the button, not over it.
+  const button = await page.getByTestId("ask-mantua-launcher").boundingBox();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(button?.y ?? 0);
+  const dismiss = await intro.getByRole("button", { name: "Dismiss" }).boundingBox();
+  expect(dismiss?.width).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  expect(dismiss?.height).toBeGreaterThanOrEqual(TOUCH_TARGET_PX);
+  await intro.getByRole("button", { name: "Dismiss" }).click();
+  await expect(intro).toHaveCount(0);
+});

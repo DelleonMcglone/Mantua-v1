@@ -49,6 +49,7 @@ import { type HomePromptId } from "./components/shell/HomeMenu.tsx";
 import { AskMantua } from "./features/ask/AskMantua.tsx";
 import { MantuaIntelligence } from "./features/ask/MantuaIntelligence.tsx";
 import { dropWaiting, sendToAsk } from "./features/ask/ask-bus.ts";
+import { askContext } from "./features/ask/ask-context.ts";
 import {
   ASK_STORAGE_KEY,
   START_RESEARCH_PROMPT,
@@ -246,6 +247,8 @@ export default function App() {
     const state = parseAsk(stored);
     return boot.view ? openAsk(state, boot.view) : state;
   });
+  // The game selected on a league's market page, offered to the assistant.
+  const [focusGame, setFocusGame] = useState<{ away: string; home: string } | null>(null);
   useEffect(() => {
     try {
       sessionStorage.setItem(ASK_STORAGE_KEY, serializeAsk(askStored));
@@ -675,6 +678,7 @@ export default function App() {
     requestPortfolioTab("agent");
     setRoute({ kind: "profile" });
   };
+  const pageContext = askContext({ routeKind: route.kind, game: focusGame, authenticated });
   const homeActions: HomeActions = {
     onStartResearch: startResearch,
     onLogin: handleConnect,
@@ -719,7 +723,7 @@ export default function App() {
           else go(promptToRoute(id));
         }}
         activeSport={route.kind === "market" ? route.sport : null}
-        full={fullPage(route, go, isMobile, homeActions)}
+        full={fullPage(route, go, isMobile, homeActions, setFocusGame)}
         banner={<InstallBanner />}
         // Task 075 — the home page's footer sits at the very bottom of the page.
         footer={
@@ -754,6 +758,10 @@ export default function App() {
         showAgent={authenticated}
         accountKey={user?.id ?? "signed-out"}
         onSubmit={handleCommand}
+        context={pageContext}
+        onContext={() => {
+          if (pageContext) openAssistant(pageContext.view, pageContext.prompt);
+        }}
         placeholder={
           authenticated
             ? undefined
@@ -857,6 +865,7 @@ function fullPage(
   setRoute: (r: Route) => void,
   mobile: boolean,
   homeActions: HomeActions,
+  onFocusGame: (game: { away: string; home: string } | null) => void,
 ): React.ReactNode | undefined {
   const home = () => {
     setRoute({ kind: "home" });
@@ -882,6 +891,7 @@ function fullPage(
           onSelectSport={(sport) => {
             setRoute({ kind: "market", sport });
           }}
+          onFocusGame={onFocusGame}
           onBack={home}
           onAgent={(message) => {
             setRoute({ kind: "agent", message });

@@ -1,11 +1,12 @@
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
-import { Maximize2, MessageCircle, Minimize2, Minus } from "lucide-react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Maximize2, MessageCircle, Minimize2, Minus, X } from "lucide-react";
 import { AgentPanel, AnalyzePanel } from "@/app-lazy.ts";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { InputBar } from "@/components/shell/InputBar.tsx";
 import { PanelLoading } from "@/components/shell/PanelLoading.tsx";
 import { agentInputEvent } from "@/features/voice/spoken-command.ts";
 import { askReady } from "./ask-bus.ts";
+import { introSeen, markIntroSeen } from "./ask-context.ts";
 import type { AskState, AskView } from "./ask-state.ts";
 
 interface Props {
@@ -21,6 +22,18 @@ interface Props {
   accountKey: string;
   onSubmit: (text: string, spoken?: boolean) => void;
   placeholder?: string | undefined;
+  /** What the page behind offers the assistant (see ask-context.ts). */
+  context?: { label: string; cta: string } | null | undefined;
+  onContext?: (() => void) | undefined;
+}
+
+/** This browser's storage, or null where there is none (private mode). */
+function introStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 const VIEWS: { id: AskView; label: string }[] = [
@@ -50,7 +63,18 @@ export function AskMantua({
   accountKey,
   onSubmit,
   placeholder,
+  context,
+  onContext,
 }: Props) {
+  // The one-time introduction: shown beside the launcher until the user
+  // dismisses it or opens the assistant, then never again in this browser.
+  const [introPending, setIntroPending] = useState(() => !introSeen(introStorage()));
+  const opened = state.used.length > 0;
+  const showIntro = introPending && !opened;
+  useEffect(() => {
+    if (opened) markIntroSeen(introStorage());
+  }, [opened]);
+
   const panelRef = useRef<HTMLElement | null>(null);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(state.open);
@@ -116,12 +140,37 @@ export function AskMantua({
           onClick={onOpen}
           aria-haspopup="dialog"
           aria-expanded={false}
+          aria-describedby={showIntro ? "ask-mantua-intro" : undefined}
           data-testid="ask-mantua-launcher"
           className="fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-30 inline-flex h-12 items-center gap-2 rounded-full border-none bg-accent px-4 text-[14px] font-semibold text-white shadow-lg shadow-black/30 cursor-pointer hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <MessageCircle className="h-5 w-5" aria-hidden />
           Ask Mantua
         </button>
+      )}
+      {showIntro && !state.open && (
+        <div
+          id="ask-mantua-intro"
+          role="note"
+          data-testid="ask-mantua-intro"
+          className="fixed right-4 bottom-[calc(max(16px,env(safe-area-inset-bottom))+60px)] z-30 flex w-[min(280px,calc(100vw-32px))] items-start gap-2 rounded-md border border-border bg-panel-solid p-3 text-[13px] leading-snug shadow-lg shadow-black/30"
+        >
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold">Ask Mantua</span> lives here. Research today's games or
+            type a trade command.
+          </p>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => {
+              markIntroSeen(introStorage());
+              setIntroPending(false);
+            }}
+            className="-m-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border-none bg-transparent text-text-dim cursor-pointer hover:text-text md:m-0 md:h-6 md:w-6"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       )}
       {state.used.length > 0 && (
         <section
@@ -176,6 +225,23 @@ export function AskMantua({
                 <Listening view="agent" />
               </ErrorBoundary>
             </Conversation>
+          )}
+          {context && onContext && (
+            <div
+              data-testid="ask-context"
+              className="flex items-center gap-2 border-t border-border-soft px-3 pt-2.5 md:px-5"
+            >
+              <span className="min-w-0 flex-1 truncate text-[12px] text-text-dim">
+                On this page: <span className="text-text">{context.label}</span>
+              </span>
+              <button
+                type="button"
+                onClick={onContext}
+                className="min-h-11 shrink-0 rounded-full border border-border bg-transparent px-3 text-[12px] font-medium text-text cursor-pointer hover:border-accent md:min-h-8"
+              >
+                {context.cta}
+              </button>
+            </div>
           )}
           <InputBar onSubmit={onSubmit} placeholder={placeholder} />
         </section>

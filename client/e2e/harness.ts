@@ -36,6 +36,9 @@ export interface MockOptions {
   /** This browser has NOT entered the private-beta access code (the
    *  landing page's gate). Off by default: every other spec starts in. */
   noBetaAccess?: boolean;
+  /** A first visit: the one-time Ask Mantua introduction has not been
+   *  seen. Off by default, so it sits over no other spec's page. */
+  askIntro?: boolean;
 }
 
 interface TradeBody {
@@ -52,6 +55,15 @@ export async function mockApi(
   opts: MockOptions = {},
 ): Promise<{ state: { termsAccepted: boolean; fills: number } }> {
   const state = { termsAccepted: Boolean(opts.termsAccepted), fills: 0 };
+  if (!opts.askIntro) {
+    await page.addInitScript(() => {
+      try {
+        window.localStorage.setItem("mantua:ask-intro-seen", "1");
+      } catch {
+        // No storage: the app does not show the introduction either.
+      }
+    });
+  }
   const acceptance = () => ({
     version: TERMS_VERSION,
     acceptedVersion: state.termsAccepted ? TERMS_VERSION : null,
