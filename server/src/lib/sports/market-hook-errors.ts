@@ -24,6 +24,7 @@ export const MARKET_HOOK_TRADE_ERRORS_ABI = parseAbi([
   "error MarketFrozen()",
   "error TradeExceedsCap(uint256 notional, uint256 cap)",
   "error PoolNotRegistered()",
+  "error SwapExpired(uint256 deadline, uint256 nowTs)",
 ]);
 
 export type MarketHookRevertReason =
@@ -32,7 +33,8 @@ export type MarketHookRevertReason =
   | "voided"
   | "frozen"
   | "exceeds_cap"
-  | "not_registered";
+  | "not_registered"
+  | "expired";
 
 const REASON_BY_ERROR: Partial<Record<string, MarketHookRevertReason>> = {
   MarketPaused: "paused",
@@ -41,6 +43,7 @@ const REASON_BY_ERROR: Partial<Record<string, MarketHookRevertReason>> = {
   MarketFrozen: "frozen",
   TradeExceedsCap: "exceeds_cap",
   PoolNotRegistered: "not_registered",
+  SwapExpired: "expired",
 };
 
 const MESSAGE: Record<MarketHookRevertReason, string> = {
@@ -50,6 +53,7 @@ const MESSAGE: Record<MarketHookRevertReason, string> = {
   frozen: "This market is frozen — the game is final or past its maximum duration.",
   exceeds_cap: "This trade is larger than the market's current size cap.",
   not_registered: "This market's pool is not open for trading yet.",
+  expired: "This trade's deadline passed before it was included. Get a fresh quote and try again.",
 };
 
 /** The hook refused the trade for a named reason. `notional`/`cap` are raw
@@ -107,6 +111,7 @@ const RESPONSE: Record<MarketHookRevertReason, { code: string; status: number }>
   frozen: { code: "MARKET_FROZEN", status: 409 },
   exceeds_cap: { code: "TRADE_EXCEEDS_CAP", status: 400 },
   not_registered: { code: "MARKET_NOT_OPEN", status: 503 },
+  expired: { code: "SWAP_EXPIRED", status: 409 },
 };
 
 /** The typed HTTP response for a hook revert — shared by the market and

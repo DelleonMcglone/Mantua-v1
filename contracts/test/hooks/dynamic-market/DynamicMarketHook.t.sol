@@ -52,6 +52,7 @@ contract DynamicMarketHookTest is Test {
     uint160 constant SQRT_P50 = 56_022_770_974_786_139_918_731_938_228;
     uint160 constant SQRT_P25_YES0 = 39_614_081_257_132_168_796_771_975_168;
     uint160 constant SQRT_P25_YES1 = 158_456_325_028_528_675_187_087_900_672;
+    uint160 constant SQRT_P50_YES1 = 112_045_541_949_572_279_837_463_876_454;
     uint160 constant SQRT_P75_YES0 = 68_613_601_432_514_898_801_242_805_945;
 
     function setUp() public {
@@ -461,8 +462,10 @@ contract DynamicMarketHookTest is Test {
 
         vm.prank(address(manager));
         hook.afterSwap(trader, key, _swap(-5e6), BalanceDeltaLibrary.ZERO_DELTA, "");
-        (uint128 buy,,,,) = hook.flowOf(id);
-        assertEq(buy, 2.5e6, "5 YES at p = 0.50 is $2.50 of flow");
+        // YES is token0 here, so zeroForOne sells YES (SEC-018).
+        (uint128 buy, uint128 sell,,,) = hook.flowOf(id);
+        assertEq(sell, 2.5e6, "5 YES at p = 0.50 is $2.50 of flow");
+        assertEq(buy, 0, "selling YES is not buy flow");
     }
 
     function test_sameBlockSwapsAccumulateWithoutDecay() public {
@@ -475,8 +478,8 @@ contract DynamicMarketHookTest is Test {
         hook.afterSwap(trader, key, _swap(-4e6), BalanceDeltaLibrary.ZERO_DELTA, "");
         vm.stopPrank();
 
-        (uint128 buy,,,,) = hook.flowOf(id);
-        assertEq(buy, 3.5e6, "no decay within one block");
+        (, uint128 sell,,,) = hook.flowOf(id);
+        assertEq(sell, 3.5e6, "no decay within one block");
     }
 
     /// @dev Regression: flow used to accumulate raw `amountSpecified`, which is
@@ -493,8 +496,8 @@ contract DynamicMarketHookTest is Test {
         vm.prank(address(manager));
         hook.afterSwap(trader, key, _swap(-1000e6), BalanceDeltaLibrary.ZERO_DELTA, "");
 
-        (uint128 buy,,,,) = hook.flowOf(id);
-        assertEq(buy, 500e6, "a YES leg is valued at p");
+        (, uint128 sell,,,) = hook.flowOf(id);
+        assertEq(sell, 500e6, "a YES leg is valued at p");
     }
 
     function test_flowDecaysAcrossBlocks() public {
@@ -508,8 +511,119 @@ contract DynamicMarketHookTest is Test {
         vm.prank(address(manager));
         hook.afterSwap(trader, key, _swap(-0), BalanceDeltaLibrary.ZERO_DELTA, "");
 
-        (uint128 buy,,,,) = hook.flowOf(id);
-        assertApproxEqAbs(buy, 250e6, 1e6, "one half-life halves the $500 of flow");
+        (, uint128 sell,,,) = hook.flowOf(id);
+        assertApproxEqAbs(sell, 250e6, 1e6, "one half-life halves the $500 of flow");
+    }
+
+    // ─── SEC-016: the signed deadline in hookData ────────────────────────
+
+    function _beforeSwapWith(bytes memory hookData) internal returns (uint24) {
+        vm.prank(address(manager));
+        (,, uint24 feeWithFlag) = hook.beforeSwap(trader, key, _swap(-1e6), hookData);
+        return _fee(feeWithFlag);
+    }
+
+    function test_swapWithinItsDeadlineSucceeds() public {
+        _register();
+        _feed();
+        manager.initialize(key, SQRT_P50);
+        uint24 noDeadline = _beforeSwapWith("");
+        assertEq(_beforeSwapWith(abi.encode(block.timestamp)), noDeadline, "at the deadline: same fee");
+        assertEq(_beforeSwapWith(abi.encode(block.timestamp + 600)), noDeadline, "before it: same fee");
+    }
+
+    function test_swapAfterItsDeadlineReverts() public {
+        _register();
+        _feed();
+        manager.initialize(key, SQRT_P50);
+        uint256 deadline = block.timestamp + 600;
+        vm.warp(deadline + 1);
+        vm.prank(address(manager));
+        vm.expectRevert(abi.encodeWithSelector(MarketErrors.SwapExpired.selector, deadline, deadline + 1));
+        hook.beforeSwap(trader, key, _swap(-1e6), abi.encode(deadline));
+    }
+
+    function test_malformedHookDataReverts() public {
+        _register();
+        _feed();
+        manager.initialize(key, SQRT_P50);
+        vm.prank(address(manager));
+        vm.expectRevert(MarketErrors.InvalidHookData.selector);
+        hook.beforeSwap(trader, key, _swap(-1e6), hex"01");
+        vm.prank(address(manager));
+        vm.expectRevert(MarketErrors.InvalidHookData.selector);
+        hook.beforeSwap(trader, key, _swap(-1e6), abi.encode(block.timestamp, uint256(1)));
+    }
+
+    // ─── SEC-018: flow side follows YES, in both token orderings ─────────
+
+    function _swapDir(bool zeroForOne, int256 amount) internal pure returns (SwapParams memory) {
+        return SwapParams({zeroForOne: zeroForOne, amountSpecified: amount, sqrtPriceLimitX96: 0});
+    }
+
+    /// @dev Register, feed and initialize a pool with the given ordering.
+    function _livePool(PoolKey memory k, bool yesIsToken0, uint160 sqrtPrice) internal {
+        vm.prank(operator);
+        registry.registerPool(k.toId(), kickoff, kickoff + 4 hours, yesIsToken0, 6, true);
+        vm.prank(keeper);
+        registry.updateMarket(k.toId(), 5000, 8000, I.EventState.PRE_GAME);
+        manager.initialize(k, sqrtPrice);
+    }
+
+    function test_flowRecordsYesBuysAsBuyWhenYesIsToken0() public {
+        _livePool(key, true, SQRT_P50);
+        vm.startPrank(address(manager));
+        // Paying USDC (token1) for YES (token0): oneForZero, exact-in $10.
+        hook.afterSwap(trader, key, _swapDir(false, -10e6), BalanceDeltaLibrary.ZERO_DELTA, "");
+        // Selling 4 YES (token0) for USDC: zeroForOne, $2 at p = 0.50.
+        hook.afterSwap(trader, key, _swapDir(true, -4e6), BalanceDeltaLibrary.ZERO_DELTA, "");
+        vm.stopPrank();
+        (uint128 buy, uint128 sell,,,) = hook.flowOf(id);
+        assertEq(buy, 10e6, "buying YES is buy flow");
+        assertEq(sell, 2e6, "selling YES is sell flow");
+    }
+
+    function test_flowRecordsYesBuysAsBuyWhenYesIsToken1() public {
+        PoolKey memory k = key;
+        k.currency0 = Currency.wrap(address(0x7777));
+        k.currency1 = Currency.wrap(address(0x8888));
+        _livePool(k, false, SQRT_P50_YES1);
+        vm.startPrank(address(manager));
+        // Paying USDC (token0) for YES (token1): zeroForOne, exact-in $10.
+        hook.afterSwap(trader, k, _swapDir(true, -10e6), BalanceDeltaLibrary.ZERO_DELTA, "");
+        // Selling 4 YES (token1) for USDC: oneForZero, $2 at p = 0.50.
+        hook.afterSwap(trader, k, _swapDir(false, -4e6), BalanceDeltaLibrary.ZERO_DELTA, "");
+        vm.stopPrank();
+        (uint128 buy, uint128 sell,,,) = hook.flowOf(k.toId());
+        assertEq(buy, 10e6, "buying YES is buy flow");
+        assertEq(sell, 2e6, "selling YES is sell flow");
+    }
+
+    /// @dev Regression for SEC-018: with YES as token0, heavy selling used to
+    ///      be recorded as buying, so the directional premium charged the
+    ///      side that relieves the imbalance. It must charge the heavy side.
+    function test_directionalPremiumChargesTheHeavySideWhenYesIsToken0() public {
+        _livePool(key, true, SQRT_P50);
+        vm.prank(address(manager));
+        hook.afterSwap(trader, key, _swapDir(true, -1000e6), BalanceDeltaLibrary.ZERO_DELTA, "");
+
+        (, Calc.Breakdown memory moreSelling,,) = hook.quoteFee(key, _swapDir(true, -1e6));
+        (, Calc.Breakdown memory buying,,) = hook.quoteFee(key, _swapDir(false, -1e6));
+        assertGt(moreSelling.activityPremium, buying.activityPremium, "leaning further onto the heavy side pays more");
+    }
+
+    function test_directionalPremiumChargesTheHeavySideWhenYesIsToken1() public {
+        PoolKey memory k = key;
+        k.currency0 = Currency.wrap(address(0x7777));
+        k.currency1 = Currency.wrap(address(0x8888));
+        _livePool(k, false, SQRT_P50_YES1);
+        vm.prank(address(manager));
+        // Selling 1000 YES (token1): oneForZero.
+        hook.afterSwap(trader, k, _swapDir(false, -1000e6), BalanceDeltaLibrary.ZERO_DELTA, "");
+
+        (, Calc.Breakdown memory moreSelling,,) = hook.quoteFee(k, _swapDir(false, -1e6));
+        (, Calc.Breakdown memory buying,,) = hook.quoteFee(k, _swapDir(true, -1e6));
+        assertGt(moreSelling.activityPremium, buying.activityPremium, "leaning further onto the heavy side pays more");
     }
 
     function _slot0() internal view returns (uint160, int24, uint24, uint24) {

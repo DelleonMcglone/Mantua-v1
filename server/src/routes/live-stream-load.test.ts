@@ -223,6 +223,7 @@ void describe("R-008 in-process spike", () => {
         marketAddress: "0x00000000000000000000000000000000000000e1",
         yesToken: "0x00000000000000000000000000000000000000e2",
         sqrtPriceLimitX96: "1",
+        deadline: "1700000600",
         quote: {
           amountIn: args.amountRaw.toString(),
           amountOut: amountOut.toString(),

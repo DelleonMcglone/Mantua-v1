@@ -75,6 +75,15 @@ library MarketErrors {
     /// @param cap The cap it breached.
     error TradeExceedsCap(uint256 notional, uint256 cap);
 
+    /// @notice The swap's signed deadline has passed (SEC-016). A held-back
+    ///         transaction can no longer execute later inside its price band.
+    /// @param deadline The unix-seconds deadline the swap carried in hookData.
+    /// @param nowTs The block timestamp it was included at.
+    error SwapExpired(uint256 deadline, uint256 nowTs);
+
+    /// @notice hookData was neither empty nor one abi-encoded uint256 deadline.
+    error InvalidHookData();
+
     /// @notice A probability outside `[0, 10_000]` bps. Spec §10, §28.4.
     error ProbabilityOutOfRange(uint256 probabilityBps);
 
