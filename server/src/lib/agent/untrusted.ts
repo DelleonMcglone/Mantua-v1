@@ -23,7 +23,12 @@
  * is read only from the user's own message (`confirmation-language.ts`).
  */
 
-/** Tools whose results contain text written by a third party. */
+/**
+ * Tools whose results contain text written by a third party, wrapped since
+ * A-034 with the default size limits. SEC-013 made wrapping the default for
+ * EVERY tool not in `INTERNAL_RESULT_TOOLS`; this list now only marks the
+ * tools that keep the original (tighter) limits.
+ */
 export const EXTERNAL_DATA_TOOLS: ReadonlySet<string> = new Set([
   "inspect_address",
   "inspect_token",
@@ -56,10 +61,65 @@ export const EXTERNAL_DATA_TOOLS: ReadonlySet<string> = new Set([
   "mantua_social_posts",
 ]);
 
+/**
+ * SEC-013 — tools whose results are built only from Mantua's own numbers,
+ * ids, statuses and messages: no free text a third party wrote. Only these
+ * reach the model unwrapped. Everything else — including any tool added
+ * later and not classified here — crosses the envelope. Adding a tool to
+ * this set is a security decision: its result must hold no provider,
+ * venue, feed or user-supplied text.
+ */
+export const INTERNAL_RESULT_TOOLS: ReadonlySet<string> = new Set([
+  "get_portfolio",
+  "manage_wallet",
+  "get_user_wallet",
+  "mantua_get_policy",
+  "mantua_get_performance",
+  "mantua_forecast_calibration",
+  "mantua_size_position",
+  "mantua_simulate_trade",
+  "mantua_execute_trade",
+  "mantua_sell_position",
+  "mantua_preview_action",
+  "send",
+  "create_job",
+  "fund_job",
+  "settle_job",
+  "mantua_execute_combo",
+  "mantua_arm_exit",
+]);
+
 export const MAX_STRING_CHARS = 1_500;
 export const MAX_ARRAY_ITEMS = 60;
 export const MAX_DEPTH = 8;
 export const MAX_TOTAL_CHARS = 60_000;
+
+export interface EnvelopeLimits {
+  maxStringChars: number;
+  maxArrayItems: number;
+  maxDepth: number;
+  maxTotalChars: number;
+}
+
+export const DEFAULT_LIMITS: EnvelopeLimits = {
+  maxStringChars: MAX_STRING_CHARS,
+  maxArrayItems: MAX_ARRAY_ITEMS,
+  maxDepth: MAX_DEPTH,
+  maxTotalChars: MAX_TOTAL_CHARS,
+};
+
+/**
+ * SEC-013 — limits for results that reached the model unwrapped before
+ * SEC-013 (schedules, briefs, analyses). Wrapping them sanitizes and flags
+ * their text but must not cut what the model used to read, so the bounds
+ * are a backstop against a runaway payload, not a trim.
+ */
+export const PRESERVING_LIMITS: EnvelopeLimits = {
+  maxStringChars: 8_000,
+  maxArrayItems: 1_000,
+  maxDepth: 16,
+  maxTotalChars: 400_000,
+};
 
 /** Patterns that read as instructions to the model rather than data. */
 const INJECTION_PATTERNS: readonly { name: string; re: RegExp }[] = [
@@ -103,6 +163,12 @@ export interface ExternalEnvelope {
   /** Count of flagged strings; the list is capped at 10. */
   suspiciousCount: number;
   suspicious: InjectionFlag[];
+  /**
+   * SEC-013 — Mantua's own instruction for this result (the tool's `next`
+   * field), lifted out of `data` so it stays an instruction while every
+   * string inside `data` is treated as information.
+   */
+  next?: string;
   data: unknown;
 }
 
@@ -137,6 +203,7 @@ export function detectInjection(text: string): string[] {
 }
 
 interface WalkState {
+  limits: EnvelopeLimits;
   chars: number;
   truncated: boolean;
   flags: InjectionFlag[];
@@ -144,14 +211,14 @@ interface WalkState {
 }
 
 function walk(value: unknown, path: string, depth: number, st: WalkState): unknown {
-  if (st.chars > MAX_TOTAL_CHARS) {
+  if (st.chars > st.limits.maxTotalChars) {
     st.truncated = true;
     return "…[omitted: response too large]";
   }
   if (typeof value === "string") {
     // Detect on the raw text (before markup stripping could split a marker).
     const hits = detectInjection(value);
-    const { text, truncated } = sanitizeExternalString(value);
+    const { text, truncated } = sanitizeExternalString(value, st.limits.maxStringChars);
     if (truncated) st.truncated = true;
     st.chars += text.length;
     if (hits.length > 0) {
@@ -171,17 +238,16 @@ function walk(value: unknown, path: string, depth: number, st: WalkState): unkno
     return value.toString();
   }
   if (value === undefined) return null;
-  if (depth >= MAX_DEPTH) {
+  if (depth >= st.limits.maxDepth) {
     st.truncated = true;
     return "…[omitted: too deep]";
   }
   if (Array.isArray(value)) {
-    const out = value
-      .slice(0, MAX_ARRAY_ITEMS)
-      .map((v, i) => walk(v, `${path}[${String(i)}]`, depth + 1, st));
-    if (value.length > MAX_ARRAY_ITEMS) {
+    const max = st.limits.maxArrayItems;
+    const out = value.slice(0, max).map((v, i) => walk(v, `${path}[${String(i)}]`, depth + 1, st));
+    if (value.length > max) {
       st.truncated = true;
-      out.push(`…[${String(value.length - MAX_ARRAY_ITEMS)} more items omitted]`);
+      out.push(`…[${String(value.length - max)} more items omitted]`);
     }
     return out;
   }
@@ -189,7 +255,7 @@ function walk(value: unknown, path: string, depth: number, st: WalkState): unkno
     const out: Record<string, unknown> = {};
     let n = 0;
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (n >= MAX_ARRAY_ITEMS) {
+      if (n >= st.limits.maxArrayItems) {
         st.truncated = true;
         out["…"] = "[more keys omitted]";
         break;
@@ -208,10 +274,27 @@ function walk(value: unknown, path: string, depth: number, st: WalkState): unkno
   return `[unserializable ${typeof value}]`;
 }
 
-/** Wrap a third-party tool result in the untrusted envelope. */
-export function wrapExternalResult(tool: string, data: unknown): ExternalEnvelope {
-  const st: WalkState = { chars: 0, truncated: false, flags: [], flagged: 0 };
-  const cleaned = walk(data, "$", 0, st);
+/**
+ * Wrap a third-party tool result in the untrusted envelope. A top-level
+ * string `next` (every tool's server-written guidance) is lifted out of
+ * `data` into the envelope, so it is not read as third-party text.
+ */
+export function wrapExternalResult(
+  tool: string,
+  data: unknown,
+  limits: EnvelopeLimits = DEFAULT_LIMITS,
+): ExternalEnvelope {
+  let body = data;
+  let next: string | undefined;
+  if (body !== null && typeof body === "object" && !Array.isArray(body)) {
+    const { next: n, ...rest } = body as Record<string, unknown>;
+    if (typeof n === "string") {
+      next = n;
+      body = rest;
+    }
+  }
+  const st: WalkState = { limits, chars: 0, truncated: false, flags: [], flagged: 0 };
+  const cleaned = walk(body, "$", 0, st);
   return {
     tool,
     trust: "untrusted",
@@ -219,11 +302,22 @@ export function wrapExternalResult(tool: string, data: unknown): ExternalEnvelop
     truncated: st.truncated,
     suspiciousCount: st.flagged,
     suspicious: st.flags,
+    ...(next !== undefined ? { next } : {}),
     data: cleaned,
   };
 }
 
-/** The loop's one decision: envelope external results, pass internal ones. */
+/**
+ * The loop's one decision. SEC-013 — wrap by default: only a tool listed in
+ * `INTERNAL_RESULT_TOOLS` passes untouched. Tools wrapped since A-034 keep
+ * their limits; every other wrapped tool gets size-preserving limits, so
+ * what the model reads is sanitized and flagged but not cut.
+ */
 export function boundaryForTool(tool: string, data: unknown): unknown {
-  return EXTERNAL_DATA_TOOLS.has(tool) ? wrapExternalResult(tool, data) : data;
+  if (INTERNAL_RESULT_TOOLS.has(tool)) return data;
+  return wrapExternalResult(
+    tool,
+    data,
+    EXTERNAL_DATA_TOOLS.has(tool) ? DEFAULT_LIMITS : PRESERVING_LIMITS,
+  );
 }

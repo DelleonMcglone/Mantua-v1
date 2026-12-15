@@ -39,6 +39,11 @@ export interface Preview {
   simulation: TradeSimulation | null;
   /** For combos, the confirmed quote (task 072). */
   combo?: ComboQuoteOk | null;
+  /**
+   * SEC-012 — for baskets, each leg's simulation as the user approved it,
+   * in leg order. The executor re-simulates every leg against it.
+   */
+  basket?: TradeSimulation[] | null;
   summary: string;
   createdAt: number;
   expiresAt: number;

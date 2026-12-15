@@ -60,7 +60,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | V07 | Coupon reuse                   | **Not applicable.**                                                                                                            | No coupons, promotions, referrals or rewards exist (searched client and server). The beta access code is a static gate (10 tries per 15 minutes per IP, HttpOnly cookie) that grants no value.                                                                                                                                                                                                                                                                                                                  |
 | V08 | Role escalation at signup      | **No issue found.**                                                                                                            | There is no app-level role field. Users are created server-side from the Privy id. Operator access is a separate key. Institution roles: `canAssignRole` lets only an owner grant owner, at least one owner remains, and the patch schema is `.strict()` (`institution-members*.ts`). Agent profile fields are strict (handle `^[a-z0-9_]{3,24}$`).                                                                                                                                                             |
 | V09 | Login and OTP rate limits      | **Delegated / partial.**                                                                                                       | Login, OTP and wallet signature challenges are handled by Privy, so nonce, expiry and OTP limits are Privy's (untested here). App limits: global 1000 requests per 15 minutes per IP; writes 20 per minute; beta code 10 per 15 minutes; anonymous analyst 3 per day and support 10 per day. They use the shared Upstash store when configured and fail open on a Redis outage (documented).                                                                                                                    |
-| V10 | Prompt injection               | **Fixed (SEC-003, SEC-004).** Open items SEC-011 (Medium), SEC-012 and SEC-013 (Low).                                          | The LLM proposes and a deterministic gate decides. Confirmation is minted from the user's own typed message (never voice), single-use, with TTL and tool + args-hash match; market and combo executions are drift-checked; mode comes from env. No secrets are in model context, and no tool takes a URL. Details in §6.1.                                                                                                                                                                                      |
+| V10 | Prompt injection               | **Fixed (SEC-003, SEC-004, SEC-011, SEC-012, SEC-013).** No open item.                                                         | The LLM proposes and a deterministic gate decides. Confirmation is minted from the user's own typed message (never voice), single-use, with TTL and tool + args-hash match; market and combo executions are drift-checked; mode comes from env. No secrets are in model context, and no tool takes a URL. Details in §6.1.                                                                                                                                                                                      |
 | V11 | XSS in user fields             | **No issue found.**                                                                                                            | No `dangerouslySetInnerHTML`, `innerHTML`, `eval` or markdown/HTML renderer in the client. Model text renders as React text, and only `https?://` URLs become links. Comments: zod 1–400 characters, rendered as text. Push: the service worker shows title and body as text. Open Info: model-written https links can be phishing links (no XSS).                                                                                                                                                              |
 | V12 | Unsafe file uploads            | **Not applicable.**                                                                                                            | No multipart parser, upload route or blob storage in server, client or `api/`. The server parses JSON only (100 kB default), plus the raw-body webhook (1 MB).                                                                                                                                                                                                                                                                                                                                                  |
 | V13 | Exposed .env / .git            | **No issue found.** Medium open item SEC-014 (CSP report-only).                                                                | Vercel serves only `client/dist`; the `/(.*)` rewrite serves `index.html` only; there are no maps. No committed `.env`, `.pem` or `.key` files (`git ls-files`); `.env*` and `*.pem` are gitignored. Headers: nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy, HSTS. The CSP is still `Content-Security-Policy-Report-Only` (`vercel.json:103`). No `.vercelignore` (Info).                                                                                                               |
@@ -253,8 +253,8 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-006  | Low      | Fixed (partial)                 | Circle key id                                                   |
 | SEC-007  | Low      | Fixed                           | Constant-time cron secret                                       |
 | SEC-008  | Low      | Fixed                           | Push endpoint SSRF                                              |
-| SEC-012  | Low      | **Open**                        | Basket executes without re-simulation or policy re-check        |
-| SEC-013  | Low      | **Open**                        | Untrusted-data envelope does not cover every provider-text tool |
+| SEC-012  | Low      | Fixed (third PR)                | Basket executes without re-simulation or policy re-check        |
+| SEC-013  | Low      | Fixed (third PR)                | Untrusted-data envelope does not cover every provider-text tool |
 | SEC-016  | Low      | **Open**                        | User-signed calldata has no deadline                            |
 | SEC-018  | Low      | **Open** (contract)             | Hook directional premium reversed when YES is token0            |
 | SEC-017  | Info     | Open                            | `/api/rpc` CORS `*`, unbounded batch length                     |
@@ -292,13 +292,13 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Not done here:** no bump, because it changes the lockfile broadly and Privy SDK upgrades need a compatibility pass (launch-gate review §7 already lists the SDK bumps).
 - **Fix:** a separate PR with `npm audit fix` (non-breaking first) and a Privy upgrade, verified by the full test suite and the e2e flow.
 
-**SEC-012 (Low): baskets execute without a fresh simulation or policy re-check.**
+**SEC-012 (Low): baskets execute without a fresh simulation or policy re-check.** Fixed in the third PR; see §5.4.
 
 - **Where:** `lib/agent-chat.ts` around 1881–1950. Up to about 15 minutes can pass between preview and execution.
 - **Still applied:** the per-leg cap and builder slippage.
 - **Fix:** re-run `simulateMarketTrade` per leg in the executor.
 
-**SEC-013 (Low): the untrusted-data envelope misses tools.**
+**SEC-013 (Low): the untrusted-data envelope misses tools.** Fixed in the third PR; see §5.4.
 
 - **Where:** `lib/agent/untrusted.ts:27` (`EXTERNAL_DATA_TOOLS`) omits `mantua_analyze_market` (ESPN roster, injury and depth text), `mantua_daily_brief`, `mantua_slate_intelligence`, `mantua_probability_gaps`, `mantua_build_combo`, `mantua_simulate_basket` and `mantua_get_paper_portfolio`. The home chat wraps only 2 tools.
 - **Fix:** wrap by default and allowlist the trusted tools.
@@ -376,6 +376,47 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - `guardSpend` (user-signed calldata) is unchanged; it is soft by design.
   - If `createAgentContractExecution` throws after Circle accepted the request (a lost response), the reservation is handed back for a trade that may still run. This is the same as the SEC-002 send path and is bounded by Circle's idempotency key.
 
+### 5.4 Follow-up fixes (2026-12-15, third PR)
+
+**SEC-012: basket legs are re-checked at execution.**
+
+- **Change:**
+  - `mantua_simulate_basket` stores each leg's simulation on the basket preview (`Preview.basket`).
+  - When the user approves, `mantua_execute_basket` simulates each leg again just before it is sent. It uses the user's current policy, wallet, market state and price.
+  - The leg is refused by `basketLegRefusal` (`lib/agent/basket.ts`) when:
+    - with an approved simulation (user-confirmed), there is any material drift, by the same `materialDrift` rule a single trade uses;
+    - without one (autonomous mode), the fresh simulation is not executable.
+  - Approved simulations are matched to a leg by its parameters, never by position.
+  - A refused leg fails alone, with its reason, like any other basket leg.
+- **Tests:** `lib/agent/basket-recheck.test.ts`, 6 tests:
+  - an unchanged leg is placed;
+  - a tightened per-trade limit refuses the leg;
+  - a paused policy refuses the leg;
+  - a material price move refuses the leg;
+  - in autonomous mode the fresh simulation must be executable;
+  - matching is by parameters.
+
+**SEC-013: the untrusted-data envelope is the default.**
+
+- **Change:**
+  - `boundaryForTool` (`lib/agent/untrusted.ts`) now wraps every tool result except the tools in `INTERNAL_RESULT_TOOLS`. That allowlist holds the wallet, policy, performance, calibration, sizing, simulation, preview and execution tools, whose results hold only Mantua's own numbers, ids and messages.
+  - Any tool added later is wrapped unless someone classifies it.
+  - Mantua's own `next` guidance is lifted out of `data` into the envelope, so the confirm flow still reads as an instruction.
+  - Results that were raw before get size-preserving limits (`PRESERVING_LIMITS`), so they are sanitized and flagged but not cut. The tools wrapped since A-034 keep their original limits in the Sports Agent.
+  - The home chat (`analyst-tool-boundary.ts`) follows the same rule. Its play-by-play and schedule reads are now wrapped, with size-preserving limits.
+  - Its system prompt gained one line describing the envelope. The Sports Agent's prompt already described it and is unchanged, so the forecast model version hash is unchanged.
+- **Tests:** `lib/agent/untrusted-default.test.ts`, 8 tests:
+  - the seven tools the audit named are wrapped and flag a planted instruction;
+  - an unclassified tool is wrapped;
+  - internal tools pass untouched;
+  - every Sports Agent and home-chat tool is classified;
+  - `next` is lifted and execution arguments survive;
+  - newly wrapped results are not cut, while a runaway payload is still bounded;
+  - the home chat wraps its sports reads.
+  - The home-chat boundary test now asserts that a 150-play log is wrapped and kept whole.
+  - The existing `untrusted.test.ts` assertion that `mantua_get_portfolio` passes raw was moved: positions carry feed-written labels, so that read is wrapped now.
+- **Residual:** the envelope only labels and flags text; whether the model follows the rule is untested without a live red-team. Tool results that are internal by classification are judged by reading their code; the classification test makes each addition a reviewed decision.
+
 ## 6. Mantua-specific controls
 
 ### 6.1 Agent authorization and prompt injection
@@ -399,7 +440,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - contract-target allowlist;
   - no secrets in prompts;
   - no URL-taking tools (research fetches use `assertApprovedUrl`).
-- **Fixed:** SEC-002, SEC-003, SEC-004, SEC-010b, SEC-011. **Open:** SEC-012, SEC-013.
+- **Fixed:** SEC-002, SEC-003, SEC-004, SEC-010b, SEC-011, SEC-012, SEC-013. **Open:** none in this area; a live model red-team is still untested.
 - **Untested:** a live model red-team with injected feed text (no model calls were made in this audit; the gate tests prove the deterministic layer independent of model behaviour).
 
 ### 6.2 Wallets and smart contracts
@@ -447,7 +488,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - Provider payloads are zod-parsed; venue and provider hosts are fixed; research fetches use an approved-URL list.
 - Outage behaviour: a feed outage halts buys (P-012); a stale or failed pool read drops the price, so strategies don't fire.
 - Provider keys stay on the server (none in the client bundle).
-- Text fields are only partly enveloped for the model (SEC-013).
+- Text fields reach the model in the untrusted-data envelope by default (SEC-013, fixed).
 
 ## 7. Files changed and tests added
 
@@ -487,27 +528,30 @@ Not touched:
 
 ## 9. Commands run and actual results
 
-| Command (from the worktree)                                                              | Result                                                                                    |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                            | tests 3644, pass 3643, fail 0, skipped 1                                                  |
-| `npm test -w @mantua/server` after the fixes, before SEC-009                             | tests 3671, pass 3670, fail 0, skipped 1                                                  |
-| `npm test -w @mantua/server` final (all fixes, including SEC-009)                        | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)             |
-| `npx tsx --test src/security-audit.test.ts`                                              | pass 25, fail 0                                                                           |
-| Follow-up PR (SEC-011, SEC-010b): `npm test -w @mantua/server`                           | tests 3686, pass 3685, fail 0, skipped 1 (14 new)                                         |
-| Follow-up PR: `security-audit.test.ts` / `execution-gate.test.ts` / `agent-loop.test.ts` | 34/34, 24/24, 5/5 pass                                                                    |
-| Follow-up PR: `npx playwright test e2e/agent-basket.spec.ts`                             | 1 passed                                                                                  |
-| Follow-up PR: typecheck server and client, eslint and prettier on changed files          | clean                                                                                     |
-| `npx tsx --test src/lib/agent/execution-gate.test.ts`                                    | pass 20, fail 0                                                                           |
-| `npm run typecheck -w @mantua/server`                                                    | clean                                                                                     |
-| `eslint --max-warnings 0` and `prettier --check` on changed files                        | clean                                                                                     |
-| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist`            | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                   |
-| `forge test --offline` in the worktree                                                   | does not compile: `contracts/lib` is missing                                              |
-| `forge test` with the main checkout's pinned `lib`                                       | 242 passed, 0 failed, 0 skipped                                                           |
-| `which slither gitleaks trufflehog`                                                      | none installed; not run                                                                   |
-| `npm audit --package-lock-only`                                                          | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                      |
-| git history pattern scan                                                                 | §8                                                                                        |
-| Local pino-http reproduction (synthetic values)                                          | before the fix: authorization logged = true, cookie logged = true; after: redacted (test) |
-| Runtime route enumeration of the Express stack                                           | 158 routes, §2                                                                            |
+| Command (from the worktree)                                                                                                                      | Result                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                                                                                    | tests 3644, pass 3643, fail 0, skipped 1                                                                               |
+| `npm test -w @mantua/server` after the fixes, before SEC-009                                                                                     | tests 3671, pass 3670, fail 0, skipped 1                                                                               |
+| `npm test -w @mantua/server` final (all fixes, including SEC-009)                                                                                | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)                                          |
+| `npx tsx --test src/security-audit.test.ts`                                                                                                      | pass 25, fail 0                                                                                                        |
+| Follow-up PR (SEC-011, SEC-010b): `npm test -w @mantua/server`                                                                                   | tests 3686, pass 3685, fail 0, skipped 1 (14 new)                                                                      |
+| Follow-up PR: `security-audit.test.ts` / `execution-gate.test.ts` / `agent-loop.test.ts`                                                         | 34/34, 24/24, 5/5 pass                                                                                                 |
+| Follow-up PR: `npx playwright test e2e/agent-basket.spec.ts`                                                                                     | 1 passed                                                                                                               |
+| Follow-up PR: typecheck server and client, eslint and prettier on changed files                                                                  | clean                                                                                                                  |
+| Third PR (SEC-012, SEC-013): `npm test -w @mantua/server`                                                                                        | tests 3700, pass 3699, fail 0, skipped 1 (14 new; one existing assertion moved: `mantua_get_portfolio` is wrapped now) |
+| Third PR: `basket-recheck.test.ts`, `untrusted-default.test.ts`, `analyst-tool-boundary.test.ts`, `untrusted.test.ts`, `frozen-versions.test.ts` | all pass                                                                                                               |
+| Third PR: server typecheck, eslint and prettier on changed files                                                                                 | clean                                                                                                                  |
+| `npx tsx --test src/lib/agent/execution-gate.test.ts`                                                                                            | pass 20, fail 0                                                                                                        |
+| `npm run typecheck -w @mantua/server`                                                                                                            | clean                                                                                                                  |
+| `eslint --max-warnings 0` and `prettier --check` on changed files                                                                                | clean                                                                                                                  |
+| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist`                                                                    | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                                                |
+| `forge test --offline` in the worktree                                                                                                           | does not compile: `contracts/lib` is missing                                                                           |
+| `forge test` with the main checkout's pinned `lib`                                                                                               | 242 passed, 0 failed, 0 skipped                                                                                        |
+| `which slither gitleaks trufflehog`                                                                                                              | none installed; not run                                                                                                |
+| `npm audit --package-lock-only`                                                                                                                  | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                                                   |
+| git history pattern scan                                                                                                                         | §8                                                                                                                     |
+| Local pino-http reproduction (synthetic values)                                                                                                  | before the fix: authorization logged = true, cookie logged = true; after: redacted (test)                              |
+| Runtime route enumeration of the Express stack                                                                                                   | 158 routes, §2                                                                                                         |
 
 ### Not tested (marked, not claimed)
 
