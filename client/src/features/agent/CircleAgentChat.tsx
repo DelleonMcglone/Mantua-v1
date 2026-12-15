@@ -72,8 +72,14 @@ import {
 /** True inside the latest reply: only there can a preview still be acted on. */
 const LatestReplyContext = createContext(false);
 
-const AgentActionsContext = createContext<{ send: (text: string) => void; busy: boolean }>({
+const AgentActionsContext = createContext<{
+  send: (text: string) => void;
+  /** SEC-011 — "confirm" bound to the preview card the button sits on. */
+  confirm: (previewId: string | undefined) => void;
+  busy: boolean;
+}>({
   send: () => undefined,
+  confirm: () => undefined,
   busy: false,
 });
 
@@ -220,7 +226,7 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
   }, []);
 
   const send = useCallback(
-    (raw: string, spoken = false) => {
+    (raw: string, spoken = false, confirmPreviewId?: string) => {
       const text = raw.trim();
       if (!text || busyRef.current) return;
 
@@ -287,7 +293,13 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
       };
 
       streamAgentChat(
-        { message: text, sessionId: sessionIdRef.current, chainId, source: sourceOf(spoken) },
+        {
+          message: text,
+          sessionId: sessionIdRef.current,
+          chainId,
+          source: sourceOf(spoken),
+          confirmPreviewId,
+        },
         onEvent,
         controller.signal,
       )
@@ -357,7 +369,15 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken, header
   }, []);
 
   return (
-    <AgentActionsContext.Provider value={{ send, busy }}>
+    <AgentActionsContext.Provider
+      value={{
+        send,
+        confirm: (previewId) => {
+          send("confirm", false, previewId);
+        },
+        busy,
+      }}
+    >
       <>
         <PanelHeader onNewChat={newChat} right={headerRight} />
 
@@ -590,8 +610,14 @@ function ActionChips({ prompts }: { prompts: { label: string; text: string }[] }
   );
 }
 
-function ConfirmRow({ label }: { label: string }) {
-  const { send, busy } = useContext(AgentActionsContext);
+function ConfirmRow({
+  label,
+  previewId,
+}: {
+  label: string;
+  previewId?: string | null | undefined;
+}) {
+  const { confirm, busy } = useContext(AgentActionsContext);
   const live = useContext(LatestReplyContext);
   // An earlier preview is history: the button goes, the rows stay.
   if (!live) return null;
@@ -605,7 +631,7 @@ function ConfirmRow({ label }: { label: string }) {
         className="h-11 shrink-0 px-4 md:h-8"
         disabled={busy}
         onClick={() => {
-          send("confirm");
+          confirm(previewId ?? undefined);
         }}
       >
         {label}
@@ -627,7 +653,12 @@ function renderResult(step: ToolStep): ReactNode {
               {c.blockers.join(" ")}
             </Banner>
           )}
-          {c.canConfirm && <ConfirmRow label="Confirm trade" />}
+          {c.canConfirm && (
+            <ConfirmRow
+              label="Confirm trade"
+              previewId={(step.data as { previewId?: string }).previewId}
+            />
+          )}
         </div>
       );
     }
@@ -700,12 +731,12 @@ function renderResult(step: ToolStep): ReactNode {
       );
     }
     case "mantua_preview_action": {
-      const d = step.data as { tool: string; summary: string };
+      const d = step.data as { tool: string; summary: string; previewId?: string };
       return (
         <div className="flex flex-col gap-2">
           <Heading>Preview · {d.tool.replace(/_/g, " ")}</Heading>
           <div className="text-[13px] text-text-dim">{d.summary}</div>
-          <ConfirmRow label="Confirm" />
+          <ConfirmRow label="Confirm" previewId={d.previewId} />
         </div>
       );
     }
@@ -836,13 +867,14 @@ function renderResult(step: ToolStep): ReactNode {
         totalUsdc: number;
         budgetUsdc: number | null;
         executable: boolean;
+        previewId?: string | null;
       };
       return (
         <BasketPreviewCard
           legs={d.legs}
           totalUsdc={d.totalUsdc}
           budgetUsdc={d.budgetUsdc}
-          approve={d.executable ? <ConfirmRow label="Approve" /> : null}
+          approve={d.executable ? <ConfirmRow label="Approve" previewId={d.previewId} /> : null}
         />
       );
     }

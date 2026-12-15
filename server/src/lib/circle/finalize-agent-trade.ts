@@ -10,8 +10,10 @@
  * one set of effects:
  *
  *   confirmed buy  → record_spend + agent_trade_fill (timeline + forecast) + audit
+ *                    (no record_spend when the buy reserved the cap: SEC-010b)
  *   confirmed sell → agent_trade_fill + audit
- *   failed         → audit only (a reverted trade spent nothing)
+ *   failed         → audit, plus reverse_spend of a reservation (SEC-010b):
+ *                    a reverted trade spent nothing
  */
 
 import { z } from "zod";
@@ -32,6 +34,8 @@ export const agentTradePayloadSchema = z.object({
   marketId: z.string().optional(),
   chainId: z.number().optional(),
   confirmationId: z.string().nullable().optional(),
+  /** SEC-010b — the buy reserved the cap before it was sent: keep on success, reverse on failure. */
+  provisionalSpendingUsd: z.number().nonnegative().optional(),
 });
 export type AgentTradePayload = z.infer<typeof agentTradePayloadSchema>;
 
@@ -51,8 +55,9 @@ export function agentTradePlan(
   if (!parsed.success) return null;
   const p = parsed.data;
   const effects: FinalizationEffect[] = [];
+  const provisional = p.provisionalSpendingUsd ?? 0;
   if (outcome === "confirmed") {
-    if (p.direction === "buy") {
+    if (p.direction === "buy" && provisional <= 0) {
       effects.push({ type: "record_spend", walletAddress: p.agentAddress, usdValue: usdValue(p) });
     }
     if (input.txHash) {
@@ -63,6 +68,9 @@ export function agentTradePlan(
         userId: input.userId ?? null,
       });
     }
+  } else if (provisional > 0) {
+    // SEC-010b — a reverted buy spent nothing: hand the reservation back.
+    effects.push({ type: "reverse_spend", walletAddress: p.agentAddress, usdValue: provisional });
   }
   effects.push({
     type: "audit",

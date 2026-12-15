@@ -62,6 +62,11 @@ export interface TurnContext {
   autoTradeEnabled: boolean;
   /** The message was spoken, so it can never carry a confirmation (V-009). */
   spoken: boolean;
+  /**
+   * SEC-011 — the user pressed Confirm on a card that is no longer the
+   * pending preview (a newer preview replaced it). Nothing was confirmed.
+   */
+  staleConfirm?: boolean;
 }
 
 /**
@@ -83,12 +88,21 @@ export async function buildTurnContext(
     message: string;
     autoTradeEnabled: boolean;
     spoken?: boolean;
+    /**
+     * SEC-011 — the preview the user's Confirm button belongs to. Sent by
+     * the button, never by a typed message. When present it must be the
+     * pending preview, or nothing is minted: pressing Confirm on one card
+     * can never approve a different action saved after it.
+     */
+    previewId?: string;
   },
 ): Promise<TurnContext> {
   const spoken = input.spoken ?? false;
   const pending = await store.pendingPreview(input.sessionId);
   let confirmation: Confirmation | null = null;
-  if (pending && !spoken && messageConfirmsAction(input.message)) {
+  const staleConfirm =
+    input.previewId !== undefined && (pending === null || pending.previewId !== input.previewId);
+  if (pending && !spoken && !staleConfirm && messageConfirmsAction(input.message)) {
     confirmation = await store.mint(input.sessionId, pending, input.message);
   }
   return {
@@ -99,6 +113,7 @@ export async function buildTurnContext(
     pendingPreview: confirmation ? null : pending,
     autoTradeEnabled: input.autoTradeEnabled,
     spoken,
+    staleConfirm,
   };
 }
 
@@ -118,6 +133,11 @@ export function turnContextPrompt(ctx: TurnContext): string {
   } else {
     lines.push(
       'No confirmation is present in this turn. Money-moving tools will be refused; to act, first preview (mantua_simulate_trade or mantua_preview_action), show the user the numbers, and ask them to reply with "confirm".',
+    );
+  }
+  if (ctx.staleConfirm) {
+    lines.push(
+      "The user pressed Confirm on a preview that is no longer the pending one (a newer preview replaced it). NOTHING was confirmed. Do not execute anything. Tell the user plainly which action is now pending, show its numbers, and ask them to confirm that one if they want it.",
     );
   }
   if (ctx.spoken) {

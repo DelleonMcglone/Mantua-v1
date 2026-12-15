@@ -22,6 +22,7 @@ const previewTurn = [
     ok: true,
     data: {
       executable: true,
+      previewId: "11111111-1111-4111-8111-111111111111",
       totalUsdc: 100,
       budgetUsdc: 100,
       legs: [
@@ -113,9 +114,11 @@ test("a split becomes an Order preview with Approve, and Approve places the bask
     }),
   );
   const sent: string[] = [];
+  const confirmedPreview: (string | undefined)[] = [];
   await page.route("**/api/agent/chat", async (route) => {
-    const body = route.request().postDataJSON() as { message: string };
+    const body = route.request().postDataJSON() as { message: string; confirmPreviewId?: string };
     sent.push(body.message);
+    confirmedPreview.push(body.confirmPreviewId);
     const frames = body.message === "confirm" ? fillTurn : previewTurn;
     await route.fulfill({
       status: 200,
@@ -137,6 +140,8 @@ test("a split becomes an Order preview with Approve, and Approve places the bask
 
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   expect(sent.at(-1)).toBe("confirm");
+  // SEC-011 — the button confirms the preview it sits on, by id.
+  expect(confirmedPreview.at(-1)).toBe("11111111-1111-4111-8111-111111111111");
 
   // The earlier preview keeps its rows but no longer offers Approve.
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);

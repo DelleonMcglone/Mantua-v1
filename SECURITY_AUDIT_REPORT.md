@@ -13,10 +13,10 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 
 - 13 findings fixed on this branch, each with regression tests:
   - **High:** 2 (SEC-002, SEC-009)
-  - **Medium:** 3 (SEC-001, SEC-003, SEC-004)
+  - **Medium:** 5 (SEC-001, SEC-003, SEC-004; SEC-011 and SEC-010b in a follow-up PR)
   - **Low:** 5 (SEC-005 to SEC-008, SEC-010)
   - **Test infrastructure:** 3 items (the shared receipt fixture and the updated fill tests)
-- Open findings are listed in §5.2 with owners and fixes. None is Critical. The highest open item is SEC-011 (Medium): the agent's "confirm" is not bound to the card the user clicked.
+- Open findings are listed in §5.2 with owners and fixes. None is Critical. SEC-011 (confirm bound to the clicked card) and SEC-010b (atomic cap on the remaining agent money paths) were fixed in a follow-up PR (§5.3); the open Medium items are now SEC-014 (CSP, owner decision) and SEC-015 (dependencies).
 - **Test suite:** 3,643 tests passed before the fixes and 3,671 after (28 new). There are 0 failures and 1 skip (pre-existing), and the server typecheck and lint are clean.
 - **Launch recommendation: Conditional** (see §10). Two things must happen before more real money is at risk:
   1. The operator rotates the credentials that request logs may have captured (SEC-009).
@@ -136,7 +136,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - Order is reserve → create → pending(provisional), with no second record.
   - A cap refusal stops the send before Circle is called.
   - A create failure reverses the reservation.
-- **Residual risk:** the lock is only as good as Postgres availability (fails closed: no lock, no send). Agent market trades, baskets, combos and commerce still check and then record later (SEC-010b, open).
+- **Residual risk:** the lock is only as good as Postgres availability (fails closed: no lock, no send). Agent market trades, baskets, combos and commerce now reserve the same way (SEC-010b, fixed in §5.3).
 
 ### SEC-003: Agent chat session loaded without an ownership check
 
@@ -245,9 +245,9 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-001  | Medium   | Fixed                           | Fill reports trusted the client                                 |
 | SEC-003  | Medium   | Fixed                           | Chat session ownership                                          |
 | SEC-004  | Medium   | Fixed                           | Trade confirmed via action preview                              |
-| SEC-011  | Medium   | **Open**                        | "confirm" not bound to the clicked preview                      |
+| SEC-011  | Medium   | Fixed (follow-up PR)            | "confirm" not bound to the clicked preview                      |
 | SEC-014  | Medium   | **Open** (owner decision D-117) | CSP is report-only                                              |
-| SEC-010b | Medium   | **Open**                        | Check-then-record cap race in other agent money paths           |
+| SEC-010b | Medium   | Fixed (follow-up PR)            | Check-then-record cap race in other agent money paths           |
 | SEC-015  | Medium   | **Open**                        | 51 dependency advisories (2 critical, 30 high)                  |
 | SEC-005  | Low      | Fixed                           | Redemption report binding                                       |
 | SEC-006  | Low      | Fixed (partial)                 | Circle key id                                                   |
@@ -262,7 +262,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 
 ### 5.2 Open findings
 
-**SEC-011 (Medium): "confirm" is not tied to the card the user clicked.**
+**SEC-011 (Medium): "confirm" is not tied to the card the user clicked.** Fixed in the follow-up PR; see §5.3.
 
 - **Where:** `server/src/lib/agent/confirmation-store.ts:161` keeps one pending preview per session, and the last one saved wins. The client sends the bare text "confirm".
 - **Scenario:** injected text gets the model to save a `send` preview after the trade preview the user is looking at. The user presses Confirm on the trade card, and the send runs.
@@ -270,7 +270,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Fix (client and server):** carry `previewId` in the confirm request and mint only when it matches the pending preview. Optionally allow one money preview per turn.
 - **Test:** two previews, then confirm with the first `previewId`, must be refused.
 
-**SEC-010b (Medium): the same check-then-record race as SEC-002 in other agent money paths.**
+**SEC-010b (Medium): the same check-then-record race as SEC-002 in other agent money paths.** Fixed in the follow-up PR for the four agent paths; see §5.3. `guardSpend` (user-signed calldata) is unchanged.
 
 - **Where:** `lib/agent-chat.ts:1916` (basket legs), `lib/agent-chat.ts:2101` (agent trade buys), `lib/agent-commerce.ts:259`, `lib/combos/combo-agent-tools.ts:172`; also `guardSpend` for user-signed calldata (`spending-cap.ts`, soft because the user can trade on-chain directly).
 - **Exposure:** these buy market positions. Funds stay in the user's own positions, so the exposure is lower than a send to an arbitrary address.
@@ -333,6 +333,49 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Positions read:** `GET /api/markets/positions?address=` accepts any address (public chain data).
 - **Market detail contracts** (already known and accepted in `docs/security`): M-01 (two-write halt and freeze), L-01, L-02 (permissionless `createMarket` squatting), I-02 (single signer can freeze and resolve), and an odd INVALID redemption leaving `outstandingSets = 1` (bookkeeping only, `Market.sol:227`).
 
+### 5.3 Follow-up fixes (2026-12-15, second PR)
+
+**SEC-011: the Confirm button confirms its own card.**
+
+- **Change:**
+  - Every preview tool result now returns the stored `previewId`: `mantua_simulate_trade`, `mantua_preview_action`, `mantua_simulate_basket` and `mantua_build_combo`.
+  - The chat card's Confirm or Approve button sends `confirmPreviewId` with "confirm" (`client/src/features/agent/CircleAgentChat.tsx`, `agent-stream.ts`). The route accepts it as an optional UUID (`server/src/routes/agent-chat.ts`).
+  - In `buildTurnContext` (`server/src/lib/agent/execution-gate.ts`), a button press mints a confirmation only when `confirmPreviewId` is the pending preview. Otherwise the turn is marked `staleConfirm`: nothing is minted, the newer preview stays pending and unspent, and the model is told that nothing was confirmed.
+  - A typed "confirm" (no button) behaves as before.
+- **Tests:**
+  - `execution-gate.test.ts`: 4 tests: a stale card mints nothing; the matching card mints; a button with no pending preview mints nothing; a typed confirm is unchanged.
+  - `agent-loop.test.ts`: 1 test through the real `runAgentChat`: a stale button press yields no "EXPLICITLY CONFIRMED" context and leaves the newer preview pending.
+  - `client/e2e/agent-basket.spec.ts`: Approve sends the card's `previewId`.
+- **Residual:** a typed "confirm" still confirms whatever preview is pending, and the card shows the server-built summary. Limiting a turn to one money preview remains optional.
+
+**SEC-010b: the four remaining agent money paths reserve the cap before sending.**
+
+- **Change:**
+  - New `reservedSpend(address, usd, run, { finalizerSettles })` in `server/src/lib/spending-cap.ts`. It reserves with the SEC-002 locked check-and-record, runs the spend, and settles the reservation:
+    - kept on success;
+    - reversed when nothing was submitted;
+    - left to the webhook finalizer once a pending execution carrying `provisionalSpendingUsd` exists, so a refund is never counted twice;
+    - kept on a receipt timeout, because the outcome is unknown (fails closed);
+    - reversed on a revert of an unledgered spend.
+  - Paths moved to it:
+    - agent trade buys (`agent-chat.ts`, ledgered);
+    - basket legs (`agent-chat.ts`, unledgered);
+    - agent combos (`combo-agent-tools.ts`, ledgered);
+    - commerce escrow funding (`agent-commerce.ts`, unledgered).
+  - `agentMarketTrade` and `agentComboTrade` take an `onSubmitted` hook, fired once the pending execution is recorded.
+  - The `agent_trade` and `combo_trade` finalizer payloads accept `provisionalSpendingUsd`. A reserved buy is not recorded again on confirm and is reversed on failure. Unreserved buys (combo monitor hedges, rows written before this change) still record at confirm.
+- **Tests** (`security-audit.test.ts`, 9 tests):
+  - 5 parallel buys of 60% of the cap: exactly one is sent;
+  - pre-submission failure is reversed;
+  - post-submission failure is left to the finalizer;
+  - an unledgered revert is reversed and a timeout is kept;
+  - finalizer plans for both kinds, with and without a reservation;
+  - a source guard that no agent money path calls `checkSpendingCap(` or `recordSpending(` any more.
+- **Residual:**
+  - `combo-monitor-run.ts` hedges and `strategy-execute.ts` still check without reserving. Both run from the server's own schedule, not from a user request, so they cannot be raced from the client.
+  - `guardSpend` (user-signed calldata) is unchanged; it is soft by design.
+  - If `createAgentContractExecution` throws after Circle accepted the request (a lost response), the reservation is handed back for a trade that may still run. This is the same as the SEC-002 send path and is bounded by Circle's idempotency key.
+
 ## 6. Mantua-specific controls
 
 ### 6.1 Agent authorization and prompt injection
@@ -356,7 +399,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - contract-target allowlist;
   - no secrets in prompts;
   - no URL-taking tools (research fetches use `assertApprovedUrl`).
-- **Fixed:** SEC-002, SEC-003, SEC-004. **Open:** SEC-010b, SEC-011, SEC-012, SEC-013.
+- **Fixed:** SEC-002, SEC-003, SEC-004, SEC-010b, SEC-011. **Open:** SEC-012, SEC-013.
 - **Untested:** a live model red-team with injected feed text (no model calls were made in this audit; the gate tests prove the deterministic layer independent of model behaviour).
 
 ### 6.2 Wallets and smart contracts
@@ -444,23 +487,27 @@ Not touched:
 
 ## 9. Commands run and actual results
 
-| Command (from the worktree)                                                   | Result                                                                                    |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                 | tests 3644, pass 3643, fail 0, skipped 1                                                  |
-| `npm test -w @mantua/server` after the fixes, before SEC-009                  | tests 3671, pass 3670, fail 0, skipped 1                                                  |
-| `npm test -w @mantua/server` final (all fixes, including SEC-009)             | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)             |
-| `npx tsx --test src/security-audit.test.ts`                                   | pass 25, fail 0                                                                           |
-| `npx tsx --test src/lib/agent/execution-gate.test.ts`                         | pass 20, fail 0                                                                           |
-| `npm run typecheck -w @mantua/server`                                         | clean                                                                                     |
-| `eslint --max-warnings 0` and `prettier --check` on changed files             | clean                                                                                     |
-| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist` | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                   |
-| `forge test --offline` in the worktree                                        | does not compile: `contracts/lib` is missing                                              |
-| `forge test` with the main checkout's pinned `lib`                            | 242 passed, 0 failed, 0 skipped                                                           |
-| `which slither gitleaks trufflehog`                                           | none installed; not run                                                                   |
-| `npm audit --package-lock-only`                                               | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                      |
-| git history pattern scan                                                      | §8                                                                                        |
-| Local pino-http reproduction (synthetic values)                               | before the fix: authorization logged = true, cookie logged = true; after: redacted (test) |
-| Runtime route enumeration of the Express stack                                | 158 routes, §2                                                                            |
+| Command (from the worktree)                                                              | Result                                                                                    |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `npm test -w @mantua/server` (stub env) at baseline `26b5d26`                            | tests 3644, pass 3643, fail 0, skipped 1                                                  |
+| `npm test -w @mantua/server` after the fixes, before SEC-009                             | tests 3671, pass 3670, fail 0, skipped 1                                                  |
+| `npm test -w @mantua/server` final (all fixes, including SEC-009)                        | tests 3672, pass 3671, fail 0, skipped 1 (includes `frozen-versions.test.ts`)             |
+| `npx tsx --test src/security-audit.test.ts`                                              | pass 25, fail 0                                                                           |
+| Follow-up PR (SEC-011, SEC-010b): `npm test -w @mantua/server`                           | tests 3686, pass 3685, fail 0, skipped 1 (14 new)                                         |
+| Follow-up PR: `security-audit.test.ts` / `execution-gate.test.ts` / `agent-loop.test.ts` | 34/34, 24/24, 5/5 pass                                                                    |
+| Follow-up PR: `npx playwright test e2e/agent-basket.spec.ts`                             | 1 passed                                                                                  |
+| Follow-up PR: typecheck server and client, eslint and prettier on changed files          | clean                                                                                     |
+| `npx tsx --test src/lib/agent/execution-gate.test.ts`                                    | pass 20, fail 0                                                                           |
+| `npm run typecheck -w @mantua/server`                                                    | clean                                                                                     |
+| `eslint --max-warnings 0` and `prettier --check` on changed files                        | clean                                                                                     |
+| `npm run build -w @mantua/client` (review agent) plus a grep of `client/dist`            | built in about 10 s; 0 key-pattern hits, 0 `.map` files                                   |
+| `forge test --offline` in the worktree                                                   | does not compile: `contracts/lib` is missing                                              |
+| `forge test` with the main checkout's pinned `lib`                                       | 242 passed, 0 failed, 0 skipped                                                           |
+| `which slither gitleaks trufflehog`                                                      | none installed; not run                                                                   |
+| `npm audit --package-lock-only`                                                          | 51 vulnerabilities: 2 critical, 30 high, 19 moderate                                      |
+| git history pattern scan                                                                 | §8                                                                                        |
+| Local pino-http reproduction (synthetic values)                                          | before the fix: authorization logged = true, cookie logged = true; after: redacted (test) |
+| Runtime route enumeration of the Express stack                                           | 158 routes, §2                                                                            |
 
 ### Not tested (marked, not claimed)
 
@@ -485,7 +532,7 @@ Rationale:
 Conditions before more real funds are at risk:
 
 1. **Operator:** rotate `CRON_SECRET`, `MANTUA_OPS_KEY` and `LOAD_TEST_SECRET` (SEC-009) after this PR deploys.
-2. Schedule SEC-011 (bind confirm to `previewId`) and SEC-010b (atomic reservation on the remaining agent paths).
+2. ~~Schedule SEC-011 and SEC-010b.~~ Fixed in the follow-up PR (§5.3).
 3. A dependency upgrade PR (SEC-015) and a decision on enforcing the CSP (SEC-014).
 4. An independent external smart-contract audit. None has been done (sign-off D2). Include SEC-018.
 

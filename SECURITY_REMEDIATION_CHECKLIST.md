@@ -36,8 +36,9 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 
 ## Follow-up engineering (separate PRs)
 
-- [ ] SEC-011: bind "confirm" to `previewId` (client `ConfirmRow` plus the server gate); refuse a mismatch.
-- [ ] SEC-010b: use `reserveSpending` + `provisionalSpendingUsd` for agent trade buys (`agent-chat.ts:2101`), basket legs (`:1916`), commerce (`agent-commerce.ts:259`) and agent combos (`combo-agent-tools.ts:172`).
+- [x] SEC-011: bind "confirm" to `previewId` (client `ConfirmRow` plus the server gate); refuse a mismatch. Done in the follow-up PR (report §5.3).
+- [x] SEC-010b: use `reserveSpending` + `provisionalSpendingUsd` for agent trade buys, basket legs, commerce and agent combos. Done in the follow-up PR via `reservedSpend` (report §5.3).
+- [ ] SEC-010b residual: reserve in the scheduled combo-monitor hedges (`combo-monitor-run.ts`) for consistency (not client-raceable).
 - [ ] SEC-012: re-simulate each basket leg against the user's policy at execution.
 - [ ] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat).
 - [ ] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e.

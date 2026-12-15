@@ -6,7 +6,7 @@ import { logAudit } from "./audit.ts";
 import { executeAgentAbiCall, executeAgentCalldata } from "./circle/execute.ts";
 import { getRpcClient } from "./rpc-client.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "./chains.ts";
-import { checkSpendingCap, recordSpending } from "./spending-cap.ts";
+import { reservedSpend } from "./spending-cap.ts";
 import { getToken } from "./tokens.ts";
 
 /**
@@ -254,27 +254,34 @@ export async function fundJobFromAgentWallet(args: {
     );
   }
 
-  // Escrow funding is spending: cap-checked before, ledger-recorded after.
+  // Escrow funding is spending. SEC-010b — reserved before anything is
+  // sent (check and record under one lock); a revert or a failed approve
+  // hands it back, a receipt timeout keeps it (fails closed).
   const usdValue = Number(args.amountUsdc);
-  await checkSpendingCap(wallet.address, usdValue);
-
-  const { txHash: approveTxHash } = await executeAgentAbiCall({
-    walletId: wallet.circleWalletId,
-    to: usdc.address,
-    abiFunctionSignature: "approve(address,uint256)",
-    abiParameters: [contract, units.toString()],
-  });
-  const callData = encodeFunctionData({
-    abi: AGENTIC_COMMERCE_ABI,
-    functionName: "fund",
-    args: [BigInt(args.jobId), usdc.address, units, EMPTY_BYTES],
-  });
-  const { txHash: fundTxHash } = await executeAgentCalldata({
-    walletId: wallet.circleWalletId,
-    to: contract,
-    callData,
-  });
-  await recordSpending(wallet.address, usdValue);
+  const { approveTxHash, fundTxHash } = await reservedSpend(
+    wallet.address,
+    usdValue,
+    async () => {
+      const { txHash: approveTxHash } = await executeAgentAbiCall({
+        walletId: wallet.circleWalletId,
+        to: usdc.address,
+        abiFunctionSignature: "approve(address,uint256)",
+        abiParameters: [contract, units.toString()],
+      });
+      const callData = encodeFunctionData({
+        abi: AGENTIC_COMMERCE_ABI,
+        functionName: "fund",
+        args: [BigInt(args.jobId), usdc.address, units, EMPTY_BYTES],
+      });
+      const { txHash: fundTxHash } = await executeAgentCalldata({
+        walletId: wallet.circleWalletId,
+        to: contract,
+        callData,
+      });
+      return { approveTxHash, fundTxHash };
+    },
+    { finalizerSettles: false },
+  );
   await logAudit({
     walletAddress: wallet.address,
     action: "agent_commerce",

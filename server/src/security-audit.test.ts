@@ -25,7 +25,9 @@ process.env.CRON_SECRET = "synthetic-cron-secret-for-tests-0123456789ab";
 const { createMarketFillsRouter } = await import("./routes/market-fills.ts");
 type MarketFillsDeps = import("./routes/market-fills.ts").MarketFillsDeps;
 const { swapLogs } = await import("./lib/combos/swap-receipt-fixture.ts");
-const { makeReserveSpending } = await import("./lib/spending-cap.ts");
+const { makeReserveSpending, reservedSpend } = await import("./lib/spending-cap.ts");
+const { buildFinalizationPlan } = await import("./lib/circle/finalize.ts");
+const { readFileSync } = await import("node:fs");
 const { SafetyError } = await import("./lib/errors.ts");
 const { sendFromAgentWallet } = await import("./lib/agent-send.ts");
 type AgentSendDeps = import("./lib/agent-send.ts").AgentSendDeps;
@@ -618,6 +620,184 @@ void describe("SEC-009 — the request logger redacts credentials", () => {
       "SYNTHETIC-SET-COOKIE",
     ]) {
       assert.equal(all.includes(secret), false, secret);
+    }
+  });
+});
+
+/**
+ * SEC-010b — the remaining agent money paths (trade buys, basket legs,
+ * combos, commerce) reserve the cap before anything is sent, and the
+ * reservation is settled exactly once: kept on success, reversed when
+ * nothing moved, left to the finalizer once a pending execution exists.
+ */
+void describe("SEC-010b — agent trades, baskets, combos and commerce reserve the cap", () => {
+  function lockedIo(cap: number) {
+    const l = ledger(cap);
+    const reserve = makeReserveSpending({
+      lockKey: (a) => Promise.resolve(`k:${a}`),
+      withLock: mutex(),
+      check: l.check,
+      record: l.record,
+    });
+    let reversed = 0;
+    return {
+      l,
+      io: {
+        reserve,
+        reverse: (_a: string, usd: number) => {
+          reversed += usd;
+          return l.record(_a, -usd);
+        },
+      },
+      reversed: () => reversed,
+    };
+  }
+  const timeout = () => Object.assign(new Error("pending"), { name: "CircleReceiptTimeoutError" });
+
+  void it("five parallel buys of 60% of the cap: exactly one is sent", async () => {
+    const { l, io } = lockedIo(100);
+    let sent = 0;
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () =>
+        reservedSpend(
+          "0xAgent",
+          60,
+          () => {
+            sent += 1;
+            return Promise.resolve("0xtx");
+          },
+          { finalizerSettles: true },
+          io,
+        ),
+      ),
+    );
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(sent, 1, "refused buys never reach Circle");
+    assert.equal(l.spent(), 60);
+  });
+
+  void it("a failure before submission hands the reservation back", async () => {
+    const { l, io, reversed } = lockedIo(100);
+    await assert.rejects(
+      reservedSpend(
+        "0xAgent",
+        40,
+        () => Promise.reject(new Error("quote failed")),
+        {
+          finalizerSettles: true,
+        },
+        io,
+      ),
+    );
+    assert.equal(reversed(), 40);
+    assert.equal(l.spent(), 0);
+  });
+
+  void it("after submission a ledgered trade leaves settlement to the finalizer (no double refund)", async () => {
+    const { l, io, reversed } = lockedIo(100);
+    await assert.rejects(
+      reservedSpend(
+        "0xAgent",
+        40,
+        (markSubmitted) => {
+          markSubmitted();
+          return Promise.reject(new Error("Circle transaction FAILED"));
+        },
+        { finalizerSettles: true },
+        io,
+      ),
+    );
+    assert.equal(reversed(), 0);
+    assert.equal(l.spent(), 40, "the webhook finalizer reverses it from provisionalSpendingUsd");
+  });
+
+  void it("an unledgered leg that reverts is reversed; one that times out is kept", async () => {
+    const a = lockedIo(100);
+    await assert.rejects(
+      reservedSpend(
+        "0xAgent",
+        30,
+        () => Promise.reject(new Error("reverted")),
+        {
+          finalizerSettles: false,
+        },
+        a.io,
+      ),
+    );
+    assert.equal(a.l.spent(), 0);
+
+    const b = lockedIo(100);
+    await assert.rejects(
+      reservedSpend(
+        "0xAgent",
+        30,
+        () => Promise.reject(timeout()),
+        { finalizerSettles: false },
+        b.io,
+      ),
+    );
+    assert.equal(b.l.spent(), 30, "outcome unknown: the cap keeps it (fails closed)");
+  });
+
+  const base = {
+    circleTxId: "ctx_1",
+    txHash: "0xabc",
+    errorReason: null,
+    status: "pending",
+    source: "webhook" as const,
+  };
+  const tradePayload = {
+    agentAddress: "0xAgent",
+    providerEventId: "401",
+    outcomeIndex: 0,
+    direction: "buy",
+    amountRaw: "25000000",
+  };
+  const comboPayload = {
+    comboId: null,
+    userId: "usr_1",
+    marketId: "0xmarket",
+    direction: "buy",
+    amountRaw: "25000000",
+    expectedOutRaw: "40000000",
+    agentAddress: "0xAgent",
+  };
+  const spendEffects = (plan: ReturnType<typeof buildFinalizationPlan>) =>
+    (plan?.effects ?? []).filter((e) => e.type === "record_spend" || e.type === "reverse_spend");
+
+  for (const [kind, payload] of [
+    ["agent_trade", tradePayload],
+    ["combo_trade", comboPayload],
+  ] as const) {
+    void it(`${kind}: a reserved buy is not recorded twice on confirm, and is reversed on failure`, () => {
+      const p = { ...payload, provisionalSpendingUsd: 25 };
+      const ok = buildFinalizationPlan({ ...base, kind, state: "COMPLETE", payload: p });
+      assert.deepEqual(spendEffects(ok), []);
+      const failed = buildFinalizationPlan({ ...base, kind, state: "FAILED", payload: p });
+      assert.deepEqual(spendEffects(failed), [
+        { type: "reverse_spend", walletAddress: "0xAgent", usdValue: 25 },
+      ]);
+    });
+
+    void it(`${kind}: an unreserved buy (monitor hedge, older rows) still records at confirm`, () => {
+      const ok = buildFinalizationPlan({ ...base, kind, state: "COMPLETE", payload });
+      assert.deepEqual(spendEffects(ok), [
+        { type: "record_spend", walletAddress: "0xAgent", usdValue: 25 },
+      ]);
+      const failed = buildFinalizationPlan({ ...base, kind, state: "FAILED", payload });
+      assert.deepEqual(spendEffects(failed), []);
+    });
+  }
+
+  void it("no agent money path uses the racy check-then-record pair any more", () => {
+    for (const file of [
+      "lib/agent-chat.ts",
+      "lib/agent-commerce.ts",
+      "lib/combos/combo-agent-tools.ts",
+      "lib/agent-send.ts",
+    ]) {
+      const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+      assert.doesNotMatch(src, /\bcheckSpendingCap\(|\brecordSpending\(/, file);
     }
   });
 });

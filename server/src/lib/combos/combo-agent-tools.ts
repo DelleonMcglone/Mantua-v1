@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DB } from "../../db/client.ts";
 import { readPolicy } from "../agent/policy.ts";
 import type { SupportedChainId } from "../chains.ts";
-import { checkSpendingCap, recordSpending } from "../spending-cap.ts";
+import { reservedSpend, type ReservedSpendIo } from "../spending-cap.ts";
 import { agentComboTrade } from "./combo-agent-trade.ts";
 import { readEdgeCandidates } from "./combo-agent-read.ts";
 import { proposeCombo } from "./combo-agent.ts";
@@ -128,6 +128,8 @@ export interface ExecuteComboDeps {
   mode: string;
   nowMs: number;
   trade?: typeof agentComboTrade;
+  /** SEC-010b — the cap reservation (tests inject an in-memory one). */
+  spendIo?: ReservedSpendIo;
 }
 
 function prepareFailure(p: Exclude<PrepareResult, { kind: "ready" }>): string {
@@ -169,7 +171,6 @@ export async function executeComboBuy(
   }
   const rows = await readLegRows(db, input.legs, deps.chainId);
   const amountRaw = BigInt(Math.round(input.stakeUsd * 1e6));
-  await checkSpendingCap(deps.wallet.address, input.stakeUsd);
   const legs = legResults(
     rows,
     await winnersByMarket(
@@ -177,22 +178,33 @@ export async function executeComboBuy(
       rows.map((r) => r.marketId),
     ),
   );
-  const result = await (deps.trade ?? agentComboTrade)({
-    walletId: deps.wallet.circleWalletId,
-    walletAddress: deps.wallet.address,
-    userId,
-    comboId: null,
-    legs: input.legs,
-    trade: {
-      marketId: plan.marketId,
-      onChain,
-      direction: "buy",
-      amountRaw,
-      chainId: deps.chainId,
-      legs,
-      nowMs: deps.nowMs,
-    },
-  });
+  // SEC-010b — reserve the stake before the ticket is sent, so parallel
+  // combos cannot each pass the cap; the finalizer keeps it or reverses it.
+  const result = await reservedSpend(
+    deps.wallet.address,
+    input.stakeUsd,
+    (onSubmitted) =>
+      (deps.trade ?? agentComboTrade)({
+        walletId: deps.wallet.circleWalletId,
+        walletAddress: deps.wallet.address,
+        userId,
+        comboId: null,
+        legs: input.legs,
+        trade: {
+          marketId: plan.marketId,
+          onChain,
+          direction: "buy",
+          amountRaw,
+          chainId: deps.chainId,
+          legs,
+          nowMs: deps.nowMs,
+        },
+        provisionalSpendingUsd: input.stakeUsd,
+        onSubmitted,
+      }),
+    { finalizerSettles: true },
+    ...(deps.spendIo ? [deps.spendIo] : []),
+  );
   // C-015 — the webhook finalizer may already have recorded the spend and
   // the ticket while this call waited on the receipt; only the claim winner writes.
   if (result.finalizedBy === "webhook") {
@@ -203,7 +215,6 @@ export async function executeComboBuy(
       marketId: plan.marketId,
     };
   }
-  await recordSpending(deps.wallet.address, input.stakeUsd);
   const fill = await recordComboFill(db, {
     userId,
     walletAddress: deps.wallet.address,

@@ -31,6 +31,8 @@ export async function streamAgentChat(
      * spoken word can never be the last step before money moves.
      */
     source?: "text" | "voice" | undefined;
+    /** SEC-011 — the preview a Confirm button confirms (server refuses a stale one). */
+    confirmPreviewId?: string | undefined;
   },
   onEvent: (event: AgentChatEvent) => void,
   signal?: AbortSignal,
@@ -42,6 +44,7 @@ export async function streamAgentChat(
       ...(params.sessionId ? { sessionId: params.sessionId } : {}),
       ...(params.chainId ? { chainId: params.chainId } : {}),
       ...(params.source ? { source: params.source } : {}),
+      ...(params.confirmPreviewId ? { confirmPreviewId: params.confirmPreviewId } : {}),
     },
     onEvent,
     signal,
