@@ -274,7 +274,6 @@ function Games({
               setDetailId(null);
             }}
             onAgent={onAgent}
-            onCompare={onCompare}
             onCompare={
               onCompare
                 ? (query: string) => {
