@@ -27,6 +27,25 @@ Two guards keep the new games away from features built for the NFL:
 A new reader of `events` that looks a game up by id alone must skip that
 coverage too.
 
+## The sportsbook line (D-183, phase 1)
+
+The owner decided on 2026-12-15 that every listed league gets the NFL
+market experience, and that a market opens only where a sportsbook line
+exists for the game. The first step stores that line.
+
+- The schedule sync reads the feed's odds block for a game still to be
+  played (`line.ts`): the posted moneyline with the vig removed. Soccer
+  needs all three prices (home, draw, away). There is no spread fallback
+  and no default: a game without a usable moneyline has no line.
+- It is stored on the game (`events.line_home_bps`, `line_draw_bps`,
+  `line_book`, `line_at`, migration 0075), refreshed while the feed posts
+  one and kept once the game starts.
+- The slate serves it as `referenceLine` (home, draw, away, the book, when
+  it was read). It is a reference labelled by its book. No page shows it
+  yet and nothing is tradable because of it.
+
+No market opens in this step. The rule below still describes the code.
+
 ## The leagues
 
 `server/src/lib/schedule/registry.ts` is the one list.
@@ -334,7 +353,9 @@ league here except the NFL, which keeps its own tools. It has one read,
   tell it never to give a probability, odds, a pick, a lean or an edge for
   these leagues. Asked who will win, it says Mantua has no market or model
   for that league yet. This follows the owner's "facts only, no odds" call
-  of 2026-12-14; changing it needs a new decision.
+  of 2026-12-14. D-183 (2026-12-15) replaces that call: these leagues are
+  to get markets, in phases. Until the chat phase lands, this read is
+  unchanged.
 - Not stored, so the chat says so: player news, injuries and standings for
   these leagues.
 

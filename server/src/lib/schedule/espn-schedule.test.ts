@@ -462,3 +462,39 @@ void test("a finished game settled on penalties keeps both shootout scores", () 
   assert.equal(shootoutScore("6"), 6);
   assert.equal(shootoutScore(100), undefined);
 });
+
+const withOdds = (odds: unknown[], scheduled: boolean): Record<string, unknown> => {
+  const base = (game()["competitions"] as Record<string, unknown>[])[0];
+  return game({
+    competitions: [
+      {
+        ...base,
+        ...(scheduled
+          ? { status: { type: { name: "STATUS_SCHEDULED", state: "pre", completed: false } } }
+          : {}),
+        odds,
+      },
+    ],
+  });
+};
+const TWO_WAY = [
+  {
+    provider: { name: "DraftKings" },
+    moneyline: { home: { close: { odds: "-288" } }, away: { close: { odds: "+235" } } },
+  },
+];
+
+void test("a game to be played carries the sportsbook line, a finished one does not", () => {
+  const upcoming = parseScheduleEvents({ events: [withOdds(TWO_WAY, true)] }, league("nba"));
+  assert.equal(upcoming[0]?.status, "scheduled");
+  assert.deepEqual(upcoming[0]?.line, { homeBps: 7132, book: "DraftKings" });
+  const over = parseScheduleEvents({ events: [withOdds(TWO_WAY, false)] }, league("nba"));
+  assert.equal(over[0]?.status, "final");
+  assert.equal(over[0]?.line, undefined);
+});
+
+void test("a soccer game needs a draw price to carry a line", () => {
+  const parsed = parseScheduleEvents({ events: [withOdds(TWO_WAY, true)] }, league("epl"));
+  assert.equal(parsed[0]?.status, "scheduled");
+  assert.equal(parsed[0]?.line, undefined);
+});

@@ -3620,3 +3620,64 @@ open to objection.
 **Consequence.** Task 123. No owner switch changes; no live trading code
 changes; nothing here places an order anywhere. Settlement is unchanged:
 all three pay a tie at 0.50 (`docs/venues/`).
+
+## D-183 — Every listed league gets the NFL market experience: soccer as three yes/no markets, a market only where a sportsbook line exists, college included, the Sports Agent extended under a new model version (owner, 2026-12-15)
+
+**Context.** The owner's spec "Multisport Market Feature Parity"
+(2026-12-15) asks that every supported league get what the NFL has: real
+trading, paper trading, combos, agent research, positions and settlement,
+in the existing NFL interface, with nothing redesigned and no price,
+probability or liquidity made up. It replaces the "facts only, no odds"
+call of 2026-12-14 for these leagues and the standing rule that no
+schedule league has a market.
+
+The audit of the NFL pipeline found what stops a market on another league
+today: the contracts are two-outcome, so a soccer draw could only void;
+the other leagues had no stored price source, so a pool would open at
+50/50; settlement reads raw scores and knows nothing of extra time or
+shootouts; and the market code, the paper quote, the combo rules and the
+agent's tools each carry their own NFL-only list.
+
+**Decision.** Four questions were put to the owner, who chose:
+
+1. **Soccer draws: three yes/no markets a game.** Home wins, Draw, Away
+   wins, each its own market on today's binary contracts. A draw settles
+   Draw as YES and both sides as NO. No new contract.
+2. **A market opens only where a sportsbook line exists for the game.** A
+   game without one shows the existing "No market for this game yet"
+   state. No pool opens at 50/50 from a guess.
+3. **Every league gets real markets, college included.** The owner
+   accepted the seed float (about 10 USDC a market; a busy college
+   basketball day is around 100 games).
+4. **The Sports Agent is extended to every league and takes a new forecast
+   model version.** Its prompt and tools are hashed into that version, so
+   its scored forecast record starts again from the change.
+
+**What this rules out.** A market priced from a model, a spread formula or
+an even split. A soccer market that voids on a draw. A separate interface
+for the other leagues. Editing the other frozen model families: only the
+agent's own version may change.
+
+**What stays the owner's.** Turning on real on-chain market creation for a
+league spends the operator's USDC. It is built behind a switch that is off,
+and the owner turns it on.
+
+**Consequence.** Built in phases, one pull request each:
+
+1. The sportsbook line on every schedule league's game, from the schedule
+   feed, stored and served as a labelled reference (migration 0075). No
+   market opens. _(this change)_
+2. Market planning from stored games with a line: two markets a game,
+   three for soccer, behind the creation switch.
+3. Settlement by each sport's rules, from the stored final: overtime and
+   shootouts, and for soccer the result the 013 rules name.
+4. The NFL page and matchup layout for every league, with the existing
+   unavailable states where a game has no market.
+5. Paper trading, combos, discovery and deep links for every league.
+6. The Research tab and the Sports Agent for every league (new model
+   version).
+7. Browser tests of parity for each league, and the NFL regression run.
+
+The sportsbook line is the book's posted moneyline with the vig removed,
+read through the same feed the NFL line comes from (D-168). It is a
+reference, not a Mantua forecast.

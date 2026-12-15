@@ -526,6 +526,13 @@
       "when": 1798156800000,
       "tag": "0074_usage_events",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798243200000,
+      "tag": "0075_events_line",
+      "breakpoints": true
     }
   ]
 }

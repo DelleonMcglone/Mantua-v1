@@ -265,6 +265,10 @@ export async function upsertScheduleGames(
             finalDetail: e.finalDetail ?? null,
             homeShootout: e.homeShootout ?? null,
             awayShootout: e.awayShootout ?? null,
+            lineHomeBps: e.line?.homeBps ?? null,
+            lineDrawBps: e.line?.drawBps ?? null,
+            lineBook: e.line?.book ?? null,
+            lineAt: e.line ? new Date() : null,
             homeRank: e.homeRank ?? null,
             awayRank: e.awayRank ?? null,
             lastPolledAt: new Date(),
@@ -293,6 +297,13 @@ export async function upsertScheduleGames(
             // Kept once known, like the ending.
             homeShootout: sql`coalesce(excluded.home_shootout, ${events.homeShootout})`,
             awayShootout: sql`coalesce(excluded.away_shootout, ${events.awayShootout})`,
+            // The line moves while the game is to be played, and the feed
+            // drops it at the start: the last one read is kept. The three
+            // fields move together, so a draw never outlives its home price.
+            lineHomeBps: sql`coalesce(excluded.line_home_bps, ${events.lineHomeBps})`,
+            lineDrawBps: sql`case when excluded.line_home_bps is null then ${events.lineDrawBps} else excluded.line_draw_bps end`,
+            lineBook: sql`case when excluded.line_home_bps is null then ${events.lineBook} else excluded.line_book end`,
+            lineAt: sql`case when excluded.line_home_bps is null then ${events.lineAt} else excluded.line_at end`,
             homeRank: sql`excluded.home_rank`,
             awayRank: sql`excluded.away_rank`,
             homeTeamId: sql`coalesce(${events.homeTeamId}, excluded.home_team_id)`,
@@ -316,6 +327,8 @@ export async function upsertScheduleGames(
                  coalesce(excluded.final_detail, ${events.finalDetail}),
                  coalesce(excluded.home_shootout, ${events.homeShootout}),
                  coalesce(excluded.away_shootout, ${events.awayShootout}),
+                 coalesce(excluded.line_home_bps, ${events.lineHomeBps}),
+                 case when excluded.line_home_bps is null then ${events.lineDrawBps} else excluded.line_draw_bps end,
                  coalesce(${events.homeTeamId}, excluded.home_team_id),
                  coalesce(${events.awayTeamId}, excluded.away_team_id))
               is distinct from
@@ -324,6 +337,7 @@ export async function upsertScheduleGames(
                  ${events.timeTbd}, ${events.homeRank}, ${events.awayRank},
                  ${events.eventNote}, ${events.broadcast}, ${events.liveDetail},
                  ${events.finalDetail}, ${events.homeShootout}, ${events.awayShootout},
+                 ${events.lineHomeBps}, ${events.lineDrawBps},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
         .returning({ inserted: sql<boolean>`(xmax = 0)` });
@@ -629,6 +643,11 @@ export interface ScheduleSlateRow extends CanonicalEventRow {
   /** Each side's penalty shootout score, for a game settled that way. */
   homeShootout?: number | null;
   awayShootout?: number | null;
+  /** The sportsbook line, when one was read before the start. */
+  lineHomeBps?: number | null;
+  lineDrawBps?: number | null;
+  lineBook?: string | null;
+  lineAt?: Date | null;
 }
 
 export interface ScheduleSlateRead extends CanonicalSlate {
@@ -677,6 +696,10 @@ export async function readScheduleSlate(
       finalDetail: events.finalDetail,
       homeShootout: events.homeShootout,
       awayShootout: events.awayShootout,
+      lineHomeBps: events.lineHomeBps,
+      lineDrawBps: events.lineDrawBps,
+      lineBook: events.lineBook,
+      lineAt: events.lineAt,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))

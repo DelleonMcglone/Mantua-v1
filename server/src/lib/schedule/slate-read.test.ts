@@ -216,3 +216,31 @@ void test("a finished game settled on penalties serves both shootout scores; oth
     false,
   );
 });
+
+void test("a stored sportsbook line is served as a reference, with what is left as away", () => {
+  const at = new Date(NOW - 60_000);
+  const slate = schedulePublicSlate(
+    "epl",
+    {
+      events: [row({ lineHomeBps: 4300, lineDrawBps: 2700, lineBook: "DraftKings", lineAt: at })],
+      dataAsOf: NOW,
+    },
+    NOW,
+  );
+  const game = slate.events[0] as { referenceLine?: unknown; liveOdds?: unknown };
+  assert.deepEqual(game.referenceLine, {
+    homeBps: 4300,
+    drawBps: 2700,
+    awayBps: 3000,
+    book: "DraftKings",
+    at: Math.floor(at.getTime() / 1000),
+  });
+  // A reference is not a market: nothing marks the game as tradable.
+  assert.equal(game.liveOdds, undefined);
+  assert.equal("homeWinProbabilityBps" in game, false);
+});
+
+void test("a game with no stored line serves none", () => {
+  const slate = schedulePublicSlate("nba", { events: [row()], dataAsOf: NOW }, NOW);
+  assert.equal("referenceLine" in (slate.events[0] ?? {}), false);
+});
