@@ -174,16 +174,28 @@ contract FullLifecycleTest is Test {
 
         assertTrue(market.isTradeable(), "in-play market reports tradeable");
         uint256 bobYesMidGame = yes.balanceOf(bob);
+        SwapParams memory bobMidGame = SwapParams({
+            zeroForOne: zeroForOne,
+            amountSpecified: -int256(50e6),
+            sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+        });
+        // SEC-016: a signed swap whose deadline has passed cannot execute
+        // (the hook reverts; the PoolManager wraps it), and one within its
+        // deadline goes through the stock PoolSwapTest unchanged.
+        vm.prank(bob);
+        vm.expectRevert();
+        swapRouter.swap(
+            key,
+            bobMidGame,
+            PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
+            abi.encode(block.timestamp - 1)
+        );
         vm.prank(bob);
         swapRouter.swap(
             key,
-            SwapParams({
-                zeroForOne: zeroForOne,
-                amountSpecified: -int256(50e6),
-                sqrtPriceLimitX96: zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
-            }),
+            bobMidGame,
             PoolSwapTest.TestSettings({takeClaims: false, settleUsingBurn: false}),
-            ""
+            abi.encode(block.timestamp + 10 minutes)
         );
         assertGt(yes.balanceOf(bob), bobYesMidGame, "in-play swap must deliver YES");
         vm.startPrank(bob);

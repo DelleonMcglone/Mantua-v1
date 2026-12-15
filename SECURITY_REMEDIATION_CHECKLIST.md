@@ -43,8 +43,9 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat). Done in the third PR (report §5.4).
 - [ ] Live model red-team with planted feed text against both chats (untested by this audit).
 - [ ] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e.
-- [ ] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner).
-- [ ] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test (redeploy, owner).
+- [x] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner). Fifth PR: a deadline in hookData, enforced by the hook (report §5.6).
+- [x] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test. Fifth PR (report §5.6).
+- [ ] Owner: review, mine and deploy the new Dynamic Market Hook (SEC-016 + SEC-018), point `DYNAMIC_MARKET_BY_CHAIN` at it, create new markets on it. Until then both fixes are not live.
 - [ ] SEC-006 residual: rate-limit `/api/circle/webhook`, cache negative key lookups.
 - [ ] SEC-017: bound JSON-RPC batch length in `/api/rpc`; consider restricting CORS.
 - [ ] Info items in report §5.2 SEC-019.
