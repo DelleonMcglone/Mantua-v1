@@ -174,6 +174,10 @@ test("Premier League: a game's market page is the NFL's, with the Draw as a thir
     "Sportsbook line 47% at DraftKings",
   );
   await expect(research.getByTestId("research-facts")).toContainText("at home, at Anfield");
+  // Weather outside the NFL (D-183): US games only, so this one says so.
+  await expect(research.getByTestId("research-weather")).toHaveText(
+    "Weather: Played in Liverpool, England: Mantua's forecast source covers games in the United States only.",
+  );
   await expect(research.getByTestId("research-note")).toContainText(
     "No Mantua model covers the Premier League",
   );

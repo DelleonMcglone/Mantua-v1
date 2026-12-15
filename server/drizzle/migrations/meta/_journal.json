@@ -535,6 +535,13 @@
       "breakpoints": true
     },
     {
+      "idx": 76,
+      "version": "7",
+      "when": 1798329600000,
+      "tag": "0076_events_venue_place",
+      "breakpoints": true
+    },
+    {
       "idx": 77,
       "version": "7",
       "when": 1798416000000,

@@ -14,6 +14,7 @@ import { db } from "../../db/client.ts";
 import { scheduleMarketSlates } from "../../routes/sports-slate.ts";
 import { querySide, searchMarkets } from "../agent/read-tools.ts";
 import { getMarketOverview, type SportsToolsDb } from "../sports/agent-sports-tools.ts";
+import { readProductionWeather } from "../weather/game-weather.ts";
 import { isScheduleLeagueId } from "./registry.ts";
 import { marketEvent, scheduleResearchFor } from "./research-store.ts";
 
@@ -59,7 +60,10 @@ export async function scheduleAnalysisFor(
       db,
       providerEventId,
       outcomeIndex === 2 ? 2 : outcomeIndex === 1 ? 1 : 0,
-      { overview: (id) => getMarketOverview(dbx, { providerEventId: id }) },
+      {
+        overview: (id) => getMarketOverview(dbx, { providerEventId: id }),
+        weather: readProductionWeather,
+      },
     );
     if (schedule) return schedule as Record<string, unknown>;
   }

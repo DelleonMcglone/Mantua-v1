@@ -106,10 +106,33 @@ void describe("chat-intent: league nav", () => {
       assert.deepEqual(detectIntent(text), { kind: "market", sport: "nfl" }, text);
     }
   });
-  void it("only recognises the covered league", () => {
-    assert.equal(extractLeague("show me the wnba games"), null);
-    assert.equal(extractLeague("nba markets"), null);
+  void it("recognises every league and opens its page (D-183)", () => {
+    assert.equal(extractLeague("show me the wnba games"), "wnba");
+    assert.equal(extractLeague("nba markets"), "nba");
     assert.equal(extractLeague("NFL week 3"), "nfl");
+    assert.equal(extractLeague("college football"), "ncaaf");
+    // Both college basketball leagues, and every soccer competition, sit under one entry.
+    assert.equal(extractLeague("women's college basketball games"), "ncaab");
+    assert.equal(extractLeague("Champions League"), "soccer");
+    assert.equal(extractLeague("the weather"), null);
+    for (const [text, sport] of [
+      ["show me nba games", "nba"],
+      ["nhl markets", "nhl"],
+      ["open the premier league", "soccer"],
+      ["mlb", "mlb"],
+    ] as const) {
+      assert.deepEqual(detectIntent(text), { kind: "market", sport }, text);
+    }
+    // A league's name is never read as a team.
+    assert.deepEqual(detectIntent("premier league games today"), {
+      kind: "discover",
+      filters: { league: "epl", startsWithin: "today" },
+    });
+    assert.deepEqual(detectIntent("close my nba position"), {
+      kind: "position",
+      action: "close",
+      sport: "nba",
+    });
   });
   void it("hands NFL analysis to the analyst, not the league page", () => {
     assert.deepEqual(detectIntent("analyze the NFL matchup: Chiefs at Bills"), {
