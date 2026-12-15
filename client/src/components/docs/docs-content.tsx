@@ -73,8 +73,13 @@ export const DOCS_GROUPS: DocsGroup[] = [
               breakers inside the market&apos;s own pool. <B>Agents</B> turn intent into action,
               researching the matchup from Mantua&apos;s sports data and executing on the result.
               The <B>interface</B> ties them together with a board of today&apos;s games, a
-              portfolio, an analyst, and a chatbot that routes plain-language instructions to the
-              right surface. Every command, including placing bets, can be run from the chatbot.
+              portfolio, and <B>Ask Mantua</B>, an assistant on every page with a Research tab and a
+              Sports Agent tab. Every command, including placing bets, can be run from it.
+            </P>
+            <P>
+              Mantua also lists schedules, results and standings for other leagues, among them the
+              NBA, MLB, NHL, college sports and soccer. Those pages are facts only: they carry no
+              odds and nothing on them can be traded.
             </P>
 
             <H>Non-custodial by design</H>
@@ -109,8 +114,9 @@ export const DOCS_GROUPS: DocsGroup[] = [
           <>
             <H>1. Browse</H>
             <P>
-              The home page is the board: today&apos;s NFL games with their live prices. Browsing
-              markets, prices and analysis is open to everyone. No wallet required.
+              The home page shows today&apos;s matches across every league and a featured matchup;
+              NFL games carry their live prices. Browsing markets, prices and analysis needs no
+              wallet.
             </P>
 
             <H>2. Sign in</H>
@@ -139,8 +145,8 @@ export const DOCS_GROUPS: DocsGroup[] = [
                 <B>Agent</B> and ask it to evaluate the matchup and recommend a bet.
               </li>
               <li>
-                Type an instruction into the chatbot, like &ldquo;bet on the Chiefs&rdquo; or
-                &ldquo;what can I trade right now?&rdquo;, and it routes to the right surface,
+                Open <B>Ask Mantua</B> and type an instruction, like &ldquo;bet on the Chiefs&rdquo;
+                or &ldquo;what can I trade right now?&rdquo;, and it routes to the right surface,
                 pre-filled.
               </li>
               <li>Review the ticket, confirm, and sign in your wallet.</li>
@@ -295,7 +301,7 @@ export const DOCS_GROUPS: DocsGroup[] = [
             <OL>
               <li>
                 Pick a game from the board, or open <B>NFL</B> from the header. Any command,
-                including placing bets, can also be typed into the chatbot directly.
+                including placing bets, can also be typed into Ask Mantua directly.
               </li>
               <li>Choose the side and the amount you want to stake.</li>
               <li>

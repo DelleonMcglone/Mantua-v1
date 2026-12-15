@@ -64,11 +64,11 @@ stored games. Nothing sets a state by hand.
 
 ## What runs when
 
-| What            | Trigger                                            | Does                                                                       |
-| --------------- | -------------------------------------------------- | -------------------------------------------------------------------------- |
-| Daily pass      | Vercel cron, 10:15 UTC (`vercel.json`)             | Every league: season dates, calendar, its window of games, the next opener |
-| Live pass       | cron-job.org, every 5 minutes (**not set up yet**) | Only leagues with a game on: today's games and scores                      |
-| Either, by hand | `schedule-sync` workflow in GitHub Actions         | The same endpoint, one click, optionally one league                        |
+| What            | Trigger                                                  | Does                                                                       |
+| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Daily pass      | Vercel cron, 10:15 UTC (`vercel.json`)                   | Every league: season dates, calendar, its window of games, the next opener |
+| Live pass       | cron-job.org, every 5 minutes (running since 2026-12-14) | Only leagues with a game on: today's games and scores                      |
+| Either, by hand | `schedule-sync` workflow in GitHub Actions               | The same endpoint, one click, optionally one league                        |
 
 The endpoint is `GET /api/cron/schedule-sync?mode=daily|live[&league=<id>]`
 with the cron secret. It stores games and season dates and nothing else:

@@ -10,7 +10,7 @@ language intent into actionable trading strategies and onchain execution.
 
 ## The MVP
 
-One loop, end to end, on one league and one chain:
+One loop, end to end, with markets on one league and one chain:
 
 > **Research a market → paper trade it → trade it for real → track the results**, yourself or
 > through your agent, in plain language.
@@ -22,11 +22,17 @@ What the MVP is:
   (pricing, dynamic fee, risk caps and circuit breakers inside the pool). Open before and
   during the game; frozen when the game goes final; settled from the final score; redeemable
   1:1.
-- **Research and analysis** on every game: the live market price against the sportsbook line,
-  a transparent win-probability estimate with every evidence weight shown, market depth and
-  history, injuries, form and head-to-head.
+- **Schedules and standings for sixteen competitions.** The NBA, WNBA, MLB, NHL, college
+  football and basketball, MLS, five European leagues, Liga MX and the Champions and Europa
+  Leagues show their real schedule, live status, results and tables. They are facts only:
+  nothing on those pages has odds or can be traded.
+- **Research and analysis** on every NFL game: the live market price against the sportsbook
+  line, a win probability, market depth and history, injuries, form and head-to-head. The
+  probability shown is the sportsbook market consensus (D-178); Mantua's own models keep
+  being scored against it in the background.
 - **Paper trading**: a simulated portfolio funded with a one-time snapshot of your wallet's
-  USDC, priced from the same market as a real trade, settled from the final score. Nothing is
+  USDC, priced from the same market as a real trade (or, where Mantua has no market, from
+  Polymarket, Kalshi or the sportsbook line), settled from the final score. Nothing is
   spent, signed or moved; simulated and real results are never combined; a paper trade never
   becomes a real one on its own.
 - **Real trading** from a three-tap ticket (price, amount, Confirm) with the hook's exact fee
@@ -43,14 +49,24 @@ What the MVP is:
 
 **Research and analysis**
 
-- A universal command bar that routes every request by intent: actions to the agent, research
-  questions to Analyze.
-- Cross-league Discover and per-league pages with every game priced by the live market and
-  labelled by source (market price vs. projection).
-- Inline conversational research with cited data cards and AI-streamed answers; market depth
-  curves, price history, volume and liquidity per market.
-- A transparent sports-intelligence estimator: venue, record, form, injuries, head-to-head and
-  live score as explicit weights, the market's price, the discrepancy and a confidence grade.
+- **Ask Mantua**, a floating assistant on every page with two tabs, Research and Sports
+  Agent. It opens from the launcher, from the home page's cards, or with an offer drawn
+  from the page you are on ("Analyze this game", "What's on today?").
+- A home page with the Mantua Intelligence cards, today's matches across every league, a Featured Matchup (the NFL
+  on Sunday, Monday and Thursday when it plays, then the NBA) and the Mantua Intelligence
+  cards for research and your agent.
+- Discover and the NFL page with every game priced by the live market and labelled by source
+  (market price vs. projection).
+- Schedule pages for fifteen more competitions: games by day, week, matchday or round, live
+  status, how a game ended, standings and division tables, the college national poll, a
+  team's results and next games, broadcast networks, neutral sites, and a notice when a
+  start time moved.
+- Conversational research with cited data cards, charts drawn from the tool results and
+  AI-streamed answers; market depth curves, price history, volume and liquidity per market.
+- A sports-intelligence estimator (venue, record, form, injuries, head-to-head, live score)
+  and a quarterback-aware model, both recorded and scored in the open. Users are shown the
+  market consensus; the quarterback-aware model can be shown beside it as the "Mantua
+  score" behind an owner switch (D-181).
 - Public calibration: Brier and log loss against the sportsbook reference, calibration bins,
   closing-line value, a historical trade simulation on the pool's own curve, and a confidence
   read, all at `/api/calibration` and in a weekly scorecard.
@@ -60,9 +76,9 @@ What the MVP is:
 - A Real trade / Paper trade toggle on every ticket; real is the default, paper is one tap.
 - Virtual capital snapshotted once from your wallet's USDC ($100 floor), reset only
   deliberately, so performance is measured against a stable starting amount.
-- Fills priced by the market's own quoter and fee where a pool exists, otherwise by the
-  reference line with the market's ceiling fee and no price impact; the source is on every
-  fill.
+- Fills priced by the market's own quoter and fee where a pool exists; otherwise from
+  Polymarket, then Kalshi, then the sportsbook reference line, with the market's ceiling fee
+  and no price impact (D-182). The source is on every fill.
 - Paper positions settle from the final score like the market (win $1, loss $0, void 50¢).
 - A paper portfolio on your profile: equity, simulated realised and open P&L, return, win
   rate, drawdown, every position and fill, kept apart from real positions.
@@ -107,7 +123,14 @@ What the MVP is:
 
 - Portfolio and activity: user and agent portfolios, realised and unrealised P&L, settlement
   history, one activity timeline across every money path.
+- Notifications: an in-app inbox with a header bell, toasts, a daily portfolio summary, agent
+  authorization requests and market probability alerts, with opt-in email for the summary
+  and failed actions.
 - Mobile-first and installable: bottom-sheet ticket, live-glance cards, Web Push, PWA.
+- A private beta front door: a visitor without the access code sees the landing page; with
+  it, or once signed in, `/` is the home page.
+- Anonymous usage counts for the assistant and the home cards (no user, wallet, address or
+  text), stored only when the owner's `USAGE_EVENTS` switch is on.
 - Institutional custody: a segregated Circle wallet set per institution with dual-control
   withdrawals, roles and period statements.
 - Safety rails everywhere: hard daily caps, slippage bounds, a global kill switch, an audit log
@@ -122,8 +145,9 @@ What the MVP is:
 > run only where the operator's signing key (`MARKET_SIGNER_PRIVATE_KEY`) is set; agent wallets
 > and gas sponsorship need the Circle credentials; the escrow is read from
 > `AGENTIC_COMMERCE_ADDRESS`. Without them the app degrades gracefully (markets are planned, not
-> minted; settlement reports a dry run). There is no separate landing page: `/` is the board for
-> every visitor. [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md) tracks the build plan and
+> minted; settlement reports a dry run). The site is in private beta: a visitor who has not
+> entered the access code sees the landing page, and everyone else lands on the home page.
+> [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md) tracks the build plan and
 > [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md) attests the hook
 > deployment.
 
@@ -190,10 +214,19 @@ Full specification: [`docs/specs/market-lifecycle.md`](docs/specs/market-lifecyc
 
 ## Coverage
 
-**NFL** is the only covered league. The catalog lives in
-[`client/src/features/markets/sports.ts`](client/src/features/markets/sports.ts); a league added
-there shows up in the nav, the board and the market pages, and the server's covered-league
-lists gate ingestion, the slate, the live stream and the agent.
+**The NFL is the only league with markets.** Analysis, forecasts, paper trading, the agent and
+settlement all cover the NFL alone, and the server's covered-league lists gate ingestion, the
+slate, the live stream and the agent.
+
+Fifteen more competitions are **schedule only**: NBA, WNBA, MLB, NHL, college football, men's
+and women's college basketball, MLS, the Premier League, La Liga, the Bundesliga, Serie A,
+Ligue 1, Liga MX, the Champions League and the Europa League. Their pages show schedules,
+live status, results and standings, and the home chat answers schedule and standings
+questions about them from stored facts. They have no odds and nothing on them can be traded.
+The one list is
+[`server/src/lib/schedule/registry.ts`](server/src/lib/schedule/registry.ts); listing a league
+there never gives it a market, which is a separate, owner-approved change. How it works:
+[`docs/multisport-schedule.md`](docs/multisport-schedule.md).
 
 ## The autonomous loop
 
@@ -213,17 +246,25 @@ with what they found.**
 
 ## App capabilities
 
-- **Universal command bar.** One input routes every command by intent; a card only _starts_ a
-  mode, it never locks it. Actions and agent commands go to the Circle Agent; research
-  questions open Analyze.
-- **Sports markets.** A cross-league **Discover** page (filter by league, team, game, status,
+- **Ask Mantua.** A floating launcher on every page opens one assistant panel with two tabs:
+  **Research** (the analyst) and **Sports Agent** (your Circle Agent). A first-visit note
+  introduces it once. The panel offers what the page has to hand: the game you are looking
+  at, the Featured Matchup, or a schedule league's day. Escape minimizes it.
+- **Home.** The **Mantua Intelligence** cards on top, then Today's League Matches across
+  every league and the Featured Matchup. Of the cards, one opens research, the other shows your agent's status and
+  balance and opens the agent or its settings.
+- **Schedules and standings.** A page per competition with its own navigation (day, week,
+  matchday or round), a team filter, a facts card per game (records, table place, results
+  this season), standings with division and conference tables, the college poll, and a
+  team's results and next games from its row.
+- **Sports markets.** A **Discover** page (filter by league, team, game, status,
   start time, liquidity, popularity, or just type "What can I trade right now?") and
   full-screen per-league pages: date-grouped games with contract prices fed by the **live
   market price**, each labelled with its source (market price vs. projection), and a **trade
   ticket**: price tap, amount tap, Confirm. Three taps to a position, two to close. The
   ticket shows the hook's exact fee (Position / Fee / Fee rate / Total, 0% in the regular
-  season), ends in an explicit **Trade executed** card, offers **Add funds** inline (bank or
-  USDC) when the balance is short, and never mentions gas, a network, or an address. Browsing
+  season), ends in an explicit **Trade executed** card, offers **Add funds** inline (a USDC
+  transfer on the Arc network) when the balance is short, and never mentions gas, a network, or an address. Browsing
   and matchup details are open to everyone; anonymous visitors also get **three free analyst
   questions a day** (enforced server-side), after which chat and every transaction require
   login.
@@ -246,8 +287,10 @@ with what they found.**
   in every season, per-risk trade caps, and a freeze that fires on the
   event's final state with a keeper-independent backstop (see
   [The Dynamic Market Hook](#the-dynamic-market-hook)).
-- **Analyze and research.** Inline conversational research: deterministic cited data cards for
-  known topics plus AI-streamed answers for free-form questions.
+- **Analyze and research.** Conversational research: deterministic cited data cards for known
+  topics, charts from the tool results, and AI-streamed answers for free-form questions.
+- **Notifications.** A header bell with an unread count, an inbox, toasts, switches per kind,
+  a daily summary, and opt-in email.
 - **Portfolio and activity.** User and agent portfolios: open positions, realised and
   unrealised P&L, settlement history, and one unified activity timeline across every money
   path.
@@ -266,12 +309,15 @@ it runs (`AGENT_MODE`).
 - **Positions**: take and close YES/NO positions and combos on covered games, every one
   cap-checked, simulated immediately before execution, and recorded to the activity spine.
 - **Move funds**: send USDC from the agent wallet.
-- **On-chain analysis (Arcscan).** Inspect any Arc address (balance, activity, whale
-  signals: accumulating/selling, stables-to-tokens rotation), any token (holders, top-10
-  concentration, safety red flags), and any transaction (decoded token movements).
-- **Analyst workflow.** "Give me my daily briefing" runs market pulse, then portfolio review,
-  then on-chain highlights, figures first. It never blindly copies a wallet; it verifies
-  hypotheses against live data.
+- **Research workflow.** Slate intelligence, a single-game brief, "research further" (every
+  free read: injuries, stats, form, head-to-head, standings, pool history, Polymarket,
+  Kalshi), season analysis, the forecast record, and a comparison of the same team's price
+  across Mantua, Polymarket and Kalshi.
+- **Daily brief.** "Give me my daily briefing" reads the agent wallet, open positions with
+  mark value and P&L, the track record, your policy and the markets worth a look, figures
+  first.
+- **Paper trading and exits.** Paper trades with a recorded thesis and probability, position
+  sizing, baskets, and exits armed on take-profit and stop levels.
 - **Analyst advisor.** If the agent can't afford a position (balance or cap), it reads _your_
   wallet and, if you hold enough, delivers its analysis with a concrete "execute this
   yourself" recommendation.
@@ -343,10 +389,18 @@ Fireblocks, Copper, and others): recorded, never integrated. Full spec:
 ### Application
 
 - **Client**: Vite + React + TypeScript SPA; Privy auth (embedded and external wallets), viem.
-- **Server**: Express + TypeScript API; Anthropic **Claude** (`claude-opus-4-8`) agent loop,
-  Drizzle ORM + Postgres (Neon). Deployed on **Vercel** (serverless) with crons: sports-sync
-  (ingest plus on-chain market/pool creation), resolution (settlement), strategies (hedging
-  ticks). Game-day cadence comes from pointing any external scheduler at the same cron URLs.
+- **Server**: Express + TypeScript API; Anthropic **Claude** (`claude-opus-4-8` for the agent
+  and research chats, `claude-opus-5-5` for the operator assistant and research agents),
+  Drizzle ORM + Postgres (Neon). Deployed on **Vercel** (serverless, `main` only) with daily
+  crons: schedule-sync (every league's schedule and standings), sports-sync (NFL ingest plus
+  on-chain market/pool creation), resolution (settlement), strategies (hedging ticks) and
+  combos. The five-minute live passes (`/api/cron/live-sync` for the NFL,
+  `/api/cron/schedule-sync` in live mode for the other leagues) are called by an external
+  scheduler with the cron secret.
+- **Scheduled workflows**: GitHub Actions record forecasts at kickoff − 24 h and − 1 h,
+  ingest multi-book odds hourly, and run the weekly model reports, the daily summary and the
+  portfolio, risk and paper-trading jobs. Several are off until the owner turns their
+  switch on.
 
 ---
 
@@ -414,19 +468,24 @@ a single market.
 ## Architecture
 
 ```
-client/      Vite + React + TypeScript SPA (port 5173): the home board, docs, legal, market
-             pages, the combo builder, the agent panel, the public agent page
-             (/agents/<handle>), voice settings, and the support panel
+client/      Vite + React + TypeScript SPA (port 5173): the landing page, the home page, the
+             Ask Mantua assistant, schedule and standings pages, market pages, the combo
+             builder, the profile and paper portfolio, notifications, docs, legal, the
+             public agent page (/agents/<handle>), the support panel, and the operator
+             pages (/ops/...)
 server/      Express + TypeScript API (port 3001): market calldata builders, quotes, agent,
-             portfolio, market id + probability utils, the derived performance ledger
-             (lib/agent), the support agent (lib/support),
-             custody (lib/custody), Drizzle schema
+             portfolio, schedules and standings (lib/schedule), the forecast ledger and
+             model lifecycle (lib/forecast, lib/lifecycle), odds history (lib/odds), paper
+             trading (lib/paper), notifications, the derived performance ledger
+             (lib/agent), the support agent (lib/support), custody (lib/custody), Drizzle
+             schema
 contracts/   Foundry contracts: market primitives (MarketFactory, Market, OutcomeToken,
              Resolver, pool bootstrap), the Dynamic Market Hook (8 modules), the Arc fork
              E2E, and the deploy scripts (contracts/script/)
 deploy/      Deploy runbooks, the deploy wrapper, and per-chain deployment records for the
              market stack and the agent-commerce escrow
-docs/        Architecture, specs, decision memos, task lists, legal drafts
+docs/        Architecture, specs, decision memos, task lists, benchmarks, runbooks, the
+             risk policy, strategy, legal drafts
 ```
 
 - **Wallets.** Users connect via Privy (embedded and external). Agents use **Circle
@@ -439,28 +498,32 @@ docs/        Architecture, specs, decision memos, task lists, legal drafts
 
 ## Documentation
 
-| Document                                                                                               | What it covers                                                                               |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| [`docs/architecture.md`](docs/architecture.md)                                                         | Living architecture notes and the decision log                                               |
-| [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md)                                                 | The build plan and what is done                                                              |
-| [`docs/decisions/v2-open-decisions.md`](docs/decisions/v2-open-decisions.md)                           | Every design decision, its reasoning, and what it rules out                                  |
-| [`docs/specs/market-lifecycle.md`](docs/specs/market-lifecycle.md)                                     | Market states, transitions, failure modes                                                    |
-| [`docs/specs/market-id.md`](docs/specs/market-id.md)                                                   | Deterministic market ids                                                                     |
-| [`docs/specs/dynamic-market-hook.md`](docs/specs/dynamic-market-hook.md)                               | The authoritative hook spec (§1 to §46) plus implementation record                           |
-| [`docs/fee-model.md`](docs/fee-model.md)                                                               | The fee model in user terms                                                                  |
-| [`docs/security/sign-off.md`](docs/security/sign-off.md)                                               | Ship-gate security sign-off: findings, rails, E2E proofs                                     |
-| [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md)                               | Hook deployment status and verification                                                      |
-| [`deploy/dynamic-market/README.md`](deploy/dynamic-market/README.md)                                   | The Dynamic Market Hook deploy runbook and deployment record                                 |
-| [`docs/ops/incident-runbook.md`](docs/ops/incident-runbook.md)                                         | Kill switches, mis-resolution, provider failover, comms                                      |
-| [`docs/ops/monitoring.md`](docs/ops/monitoring.md)                                                     | Latency budgets, metrics reads, the alert/paging policy                                      |
-| [`docs/tasks/live-sports-reliability.md`](docs/tasks/live-sports-reliability.md)                       | Real-time stream, status ladder, trade state, load/chaos                                     |
-| [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                                 | The performance ledger, AI support (social posting removed, D-151)                           |
-| [`docs/tasks/071-mobile-experience.md`](docs/tasks/071-mobile-experience.md)                           | The phone: sheet ticket, live glance, push, PWA, budgets                                     |
-| [`docs/tasks/072-prediction-market-combos.md`](docs/tasks/072-prediction-market-combos.md)             | Combos as conjunction markets                                                                |
-| [`docs/tasks/074-institutional-custody.md`](docs/tasks/074-institutional-custody.md)                   | Segregated wallet sets, dual control, statements, reconciliation                             |
-| [`docs/tasks/075-home-page-restructure.md`](docs/tasks/075-home-page-restructure.md)                   | Why there is no landing page, and where its content went                                     |
-| [`docs/tasks/001-historical-odds-consensus-feed.md`](docs/tasks/001-historical-odds-consensus-feed.md) | The historical odds and sportsbook consensus feed: provider, schema, as_of rules, commands   |
-| [`docs/tasks/002-market-consensus-benchmark.md`](docs/tasks/002-market-consensus-benchmark.md)         | The market-consensus benchmark harness: interface, comparison rules, significance, first run |
+| Document                                                                                               | What it covers                                                                                 |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| [`docs/architecture.md`](docs/architecture.md)                                                         | Living architecture notes and the decision log                                                 |
+| [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md)                                                 | The build plan and what is done                                                                |
+| [`docs/decisions/v2-open-decisions.md`](docs/decisions/v2-open-decisions.md)                           | Every design decision, its reasoning, and what it rules out                                    |
+| [`docs/specs/market-lifecycle.md`](docs/specs/market-lifecycle.md)                                     | Market states, transitions, failure modes                                                      |
+| [`docs/specs/market-id.md`](docs/specs/market-id.md)                                                   | Deterministic market ids                                                                       |
+| [`docs/specs/dynamic-market-hook.md`](docs/specs/dynamic-market-hook.md)                               | The authoritative hook spec (§1 to §46) plus implementation record                             |
+| [`docs/fee-model.md`](docs/fee-model.md)                                                               | The fee model in user terms                                                                    |
+| [`docs/security/sign-off.md`](docs/security/sign-off.md)                                               | Ship-gate security sign-off: findings, rails, E2E proofs                                       |
+| [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md)                               | Hook deployment status and verification                                                        |
+| [`deploy/dynamic-market/README.md`](deploy/dynamic-market/README.md)                                   | The Dynamic Market Hook deploy runbook and deployment record                                   |
+| [`docs/ops/incident-runbook.md`](docs/ops/incident-runbook.md)                                         | Kill switches, mis-resolution, provider failover, comms                                        |
+| [`docs/ops/monitoring.md`](docs/ops/monitoring.md)                                                     | Latency budgets, metrics reads, the alert/paging policy                                        |
+| [`docs/tasks/live-sports-reliability.md`](docs/tasks/live-sports-reliability.md)                       | Real-time stream, status ladder, trade state, load/chaos                                       |
+| [`docs/tasks/070-agent-extended.md`](docs/tasks/070-agent-extended.md)                                 | The performance ledger, AI support (social posting removed, D-151)                             |
+| [`docs/tasks/071-mobile-experience.md`](docs/tasks/071-mobile-experience.md)                           | The phone: sheet ticket, live glance, push, PWA, budgets                                       |
+| [`docs/tasks/072-prediction-market-combos.md`](docs/tasks/072-prediction-market-combos.md)             | Combos as conjunction markets                                                                  |
+| [`docs/tasks/074-institutional-custody.md`](docs/tasks/074-institutional-custody.md)                   | Segregated wallet sets, dual control, statements, reconciliation                               |
+| [`docs/tasks/075-home-page-restructure.md`](docs/tasks/075-home-page-restructure.md)                   | The earlier home page restructure (the landing page has since returned as the beta door)       |
+| [`docs/multisport-schedule.md`](docs/multisport-schedule.md)                                           | Schedules and standings for the sixteen listed competitions: the registry, sync, season states |
+| [`docs/shadow-promotion-criteria.md`](docs/shadow-promotion-criteria.md)                               | The predeclared criteria a model must meet before it can replace production                    |
+| [`docs/runbook-shadow-mode.md`](docs/runbook-shadow-mode.md)                                           | Model lifecycle: shadow, promote, rollback, kill switch, restore                               |
+| [`docs/strategy/data-sovereignty-gap-analysis.md`](docs/strategy/data-sovereignty-gap-analysis.md)     | What data Mantua holds and under what terms, the gaps, and the phased plan                     |
+| [`docs/tasks/001-historical-odds-consensus-feed.md`](docs/tasks/001-historical-odds-consensus-feed.md) | The historical odds and sportsbook consensus feed: provider, schema, as_of rules, commands     |
+| [`docs/tasks/002-market-consensus-benchmark.md`](docs/tasks/002-market-consensus-benchmark.md)         | The market-consensus benchmark harness: interface, comparison rules, significance, first run   |
 
 An in-app documentation site covering the same ground for users is reachable from the home
 page's footer.
@@ -490,7 +553,7 @@ npm run e2e:mobile -w @mantua/client   # mobile suite: 360×740 + 430×932, touc
 execution, past markets) is served by `GET /api/markets/depth`, `/analysis`, and `/history`
 and proven by `client/e2e/market.spec.ts`.
 
-**Voice input.** A hold-to-speak microphone in the command bar produces text and hands it to
+**Voice input.** A hold-to-speak microphone in the chat input produces text and hands it to
 the same submit the Send button uses, so a spoken command takes the pipeline a typed one
 takes. `ELEVENLABS_API_KEY` stays server-side: `POST /api/voice/token` spends it on a
 single-use token the browser opens the transcription socket with. Set no key and the
@@ -586,9 +649,20 @@ kickoff − 1 h, from free nflverse data (Task 004, D-156).
 and five specialists (Elo, QB, injury, rest, home) for accuracy, information beyond the market and
 diversity (Task 005, D-157).
 
-**Home page.** `/` resolves directly to the board (the `home` route) for every visitor,
-logged in or not; the Documentation link, social channels, and legal links live in a footer
-on the home page itself (`client/src/components/shell/Footer.tsx`).
+**Home page and the beta door.** A visitor without beta access sees the landing page
+(`client/src/features/landing/`); the access code is checked only on the server
+(`POST /api/beta-access`). With access, or once signed in, `/` is the home page: today's
+matches, the Featured Matchup and the Mantua Intelligence cards, with the Ask Mantua launcher
+on every page (`client/src/features/ask/`). The Documentation link, social channels and legal
+links live in the footer (`client/src/components/shell/Footer.tsx`).
+
+**Schedules.** `GET /api/sports/leagues`, `/today`, `/featured`, `/standings`, `/team-games`
+and `/game-facts` serve the schedule pages from stored rows. `npm run schedule:audit -w
+@mantua/server` is a read-only check of what those pages serve.
+
+**Usage counts.** `POST /api/usage` accepts a fixed list of anonymous event names and stores
+them only when `USAGE_EVENTS=1`; `GET /api/ops/usage?days=N` (cron secret) returns the
+summary.
 
 ### Contracts
 
