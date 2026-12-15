@@ -1,0 +1,439 @@
+/**
+ * SportsDataverse team box scores (hoopR NBA and men's college basketball):
+ * parse one season's CSV into canonical team-game rows, and check the
+ * season for completeness before anything is stored.
+ *
+ * Pure: no network, no database. The fetch is in fetch.ts, the writes in
+ * store.ts, the command in scripts/history-ingest.ts.
+ *
+ * Column names are the dataset dictionary's (hoopR-nba-data and
+ * hoopR-mbb-data, docs/datasets/team_box.md, read 2026-12-15). Both
+ * leagues share the layout.
+ */
+import { createHash } from "node:crypto";
+
+export interface TeamBoxDataset {
+  /** Data-source registry id. */
+  sourceId: string;
+  /** League registry id. */
+  leagueSlug: "nba" | "ncaam";
+  /** GitHub release tag in sportsdataverse/sportsdataverse-data. */
+  releaseTag: string;
+  fileName: (season: number) => string;
+  /** Regular-season games per team, when the league has a fixed number. */
+  regularSeasonGamesPerTeam: number | null;
+  /** Seasons whose regular season was cut short or changed. */
+  irregularSeasons: readonly number[];
+}
+
+export const TEAM_BOX_DATASETS: Readonly<Record<"nba" | "ncaam", TeamBoxDataset>> = {
+  nba: {
+    sourceId: "sdv-hoopr-nba",
+    leagueSlug: "nba",
+    releaseTag: "espn_nba_team_boxscores",
+    fileName: (s) => `team_box_${String(s)}.csv`,
+    regularSeasonGamesPerTeam: 82,
+    // 1999 and 2012 lockouts, 2020 and 2021 pandemic seasons.
+    irregularSeasons: [1999, 2012, 2020, 2021],
+  },
+  ncaam: {
+    sourceId: "sdv-hoopr-mbb",
+    leagueSlug: "ncaam",
+    releaseTag: "espn_mens_college_basketball_team_boxscores",
+    fileName: (s) => `team_box_${String(s)}.csv`,
+    regularSeasonGamesPerTeam: null,
+    irregularSeasons: [],
+  },
+};
+
+/** Columns a row must carry to be kept. */
+export const REQUIRED_COLUMNS = [
+  "game_id",
+  "season",
+  "season_type",
+  "game_date_time",
+  "team_id",
+  "team_home_away",
+  "team_score",
+  "opponent_team_id",
+  "opponent_team_score",
+] as const;
+
+/** Box-score totals kept in `stats`, by their dictionary names. */
+export const STAT_COLUMNS = [
+  "field_goals_made",
+  "field_goals_attempted",
+  "three_point_field_goals_made",
+  "three_point_field_goals_attempted",
+  "free_throws_made",
+  "free_throws_attempted",
+  "offensive_rebounds",
+  "defensive_rebounds",
+  "total_rebounds",
+  "assists",
+  "steals",
+  "blocks",
+  "turnovers",
+  "team_turnovers",
+  "total_turnovers",
+  "fouls",
+  "technical_fouls",
+  "flagrant_fouls",
+  "fast_break_points",
+  "points_in_paint",
+  "turnover_points",
+  "largest_lead",
+  "lead_changes",
+] as const;
+
+export type SeasonType = "preseason" | "regular" | "postseason" | "other";
+
+export interface TeamGameRow {
+  season: number;
+  seasonType: SeasonType;
+  providerGameId: string;
+  providerTeamId: string;
+  providerOpponentId: string;
+  teamAbbreviation: string | null;
+  isHome: boolean;
+  teamScore: number;
+  opponentScore: number;
+  stats: Record<string, number | null>;
+  gameStartsAt: Date;
+  contentHash: string;
+}
+
+export interface RejectedRow {
+  line: number;
+  reason: string;
+}
+
+export interface ParseResult {
+  rows: TeamGameRow[];
+  rejected: RejectedRow[];
+  rowsRead: number;
+}
+
+/** One CSV record into fields. Handles quotes and doubled quotes. */
+export function splitCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else if (c === '"') quoted = false;
+      else cur += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
+/** ESPN's season type codes: 1 preseason, 2 regular, 3 postseason. */
+export function seasonTypeOf(code: string): SeasonType {
+  switch (code.trim()) {
+    case "1":
+      return "preseason";
+    case "2":
+      return "regular";
+    case "3":
+      return "postseason";
+    default:
+      return "other";
+  }
+}
+
+const isBlank = (v: string | undefined): boolean =>
+  v === undefined || v === "" || v === "NA" || v === "null";
+
+function intOf(v: string | undefined): number | null {
+  if (isBlank(v)) return null;
+  const n = Number(v);
+  return Number.isInteger(n) ? n : null;
+}
+
+/** A stat value: integers as given; the dictionary types a few as strings. */
+function statOf(v: string | undefined): number | null {
+  if (isBlank(v)) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * The game's start. The dictionary types `game_date_time` as a datetime in
+ * America/New_York; the CSV writes it with an offset or as UTC ("Z").
+ * A value without a zone is refused rather than guessed.
+ */
+export function parseStart(v: string): Date | null {
+  const m =
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?\s*(Z|UTC|[+-]\d{2}:?\d{2})$/.exec(
+      v.trim(),
+    );
+  if (!m) return null;
+  const [, date = "", hm = "", sec = "00", frac = "", zone = ""] = m;
+  const ms = frac.padEnd(3, "0").slice(0, 3);
+  const tz = zone === "Z" || zone === "UTC" ? "Z" : `${zone.slice(0, 3)}:${zone.slice(-2)}`;
+  const d = new Date(`${date}T${hm}:${sec}.${ms}${tz}`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function hashRow(r: Omit<TeamGameRow, "contentHash">): string {
+  const stable = {
+    ...r,
+    gameStartsAt: r.gameStartsAt.toISOString(),
+    stats: Object.fromEntries(Object.entries(r.stats).sort(([a], [b]) => a.localeCompare(b))),
+  };
+  return createHash("sha256").update(JSON.stringify(stable)).digest("hex");
+}
+
+export function parseTeamBoxCsv(text: string, expectedSeason: number): ParseResult {
+  const lines = text.split(/\r?\n/);
+  const header = splitCsvLine(lines.at(0) ?? "").map((h) => h.trim());
+  const col = new Map(header.map((h, i) => [h, i] as const));
+  const missing = REQUIRED_COLUMNS.filter((c) => !col.has(c));
+  if (missing.length > 0) {
+    throw new Error(`team box file is missing columns: ${missing.join(", ")}`);
+  }
+  const rows: TeamGameRow[] = [];
+  const rejected: RejectedRow[] = [];
+  let rowsRead = 0;
+  for (const [i, line] of lines.entries()) {
+    if (i === 0 || line.trim() === "") continue;
+    rowsRead += 1;
+    const f = splitCsvLine(line);
+    const get = (name: string): string | undefined => {
+      const idx = col.get(name);
+      return idx === undefined ? undefined : f[idx];
+    };
+    const reject = (reason: string): void => {
+      rejected.push({ line: i + 1, reason });
+    };
+    const gameId = get("game_id")?.trim();
+    const teamId = get("team_id")?.trim();
+    const oppId = get("opponent_team_id")?.trim();
+    if (!gameId || !teamId || !oppId) {
+      reject("missing game or team id");
+      continue;
+    }
+    const season = intOf(get("season"));
+    if (season !== expectedSeason) {
+      reject(`season ${String(season)} is not the file's ${String(expectedSeason)}`);
+      continue;
+    }
+    const homeAway = get("team_home_away")?.trim().toLowerCase();
+    if (homeAway !== "home" && homeAway !== "away") {
+      reject(`home/away is ${String(homeAway)}`);
+      continue;
+    }
+    const teamScore = intOf(get("team_score"));
+    const opponentScore = intOf(get("opponent_team_score"));
+    if (teamScore === null || opponentScore === null || teamScore < 0 || opponentScore < 0) {
+      reject("score missing or not a whole number");
+      continue;
+    }
+    const start = parseStart(get("game_date_time") ?? "");
+    if (!start) {
+      reject("game start missing or without a time zone");
+      continue;
+    }
+    const stats: Record<string, number | null> = {};
+    for (const c of STAT_COLUMNS) stats[c] = statOf(get(c));
+    const abbr = get("team_abbreviation")?.trim();
+    const base = {
+      season,
+      seasonType: seasonTypeOf(get("season_type") ?? ""),
+      providerGameId: gameId,
+      providerTeamId: teamId,
+      providerOpponentId: oppId,
+      teamAbbreviation: abbr ? abbr : null,
+      isHome: homeAway === "home",
+      teamScore,
+      opponentScore,
+      stats,
+      gameStartsAt: start,
+    };
+    rows.push({ ...base, contentHash: hashRow(base) });
+  }
+  return { rows, rejected, rowsRead };
+}
+
+export interface Completeness {
+  status: "complete" | "incomplete";
+  games: number;
+  pairedGames: number;
+  /** Games with only one side's row. */
+  unpairedGames: number;
+  /** Games whose two rows disagree (scores, home/away, opponent, start). */
+  inconsistentGames: number;
+  duplicateRows: number;
+  rejectedRows: number;
+  bySeasonType: Record<SeasonType, number>;
+  /** Regular-season games per team: fewest and most. */
+  regularGamesPerTeam: { min: number; max: number; teams: number } | null;
+  firstGame: string | null;
+  lastGame: string | null;
+  findings: string[];
+}
+
+/**
+ * The season's completeness: every game should have exactly two rows that
+ * agree with each other, and (where the league fixes it) every team should
+ * have played its full regular season. A season still in play is reported
+ * as incomplete with that reason, not as a fault.
+ *
+ * `now` decides whether the season can still be in play: a season whose
+ * last game is within 30 days is treated as possibly ongoing.
+ */
+export function checkCompleteness(
+  rows: readonly TeamGameRow[],
+  rejectedRows: number,
+  dataset: TeamBoxDataset,
+  season: number,
+  now: Date,
+): Completeness {
+  const byGame = new Map<string, TeamGameRow[]>();
+  let duplicateRows = 0;
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const key = `${r.providerGameId}:${r.providerTeamId}`;
+    if (seen.has(key)) {
+      duplicateRows += 1;
+      continue;
+    }
+    seen.add(key);
+    const list = byGame.get(r.providerGameId) ?? [];
+    list.push(r);
+    byGame.set(r.providerGameId, list);
+  }
+  let paired = 0;
+  let unpaired = 0;
+  let inconsistent = 0;
+  const bySeasonType: Record<SeasonType, number> = {
+    preseason: 0,
+    regular: 0,
+    postseason: 0,
+    other: 0,
+  };
+  const regularByTeam = new Map<string, number>();
+  for (const list of byGame.values()) {
+    const first = list.at(0);
+    if (first === undefined) continue;
+    bySeasonType[first.seasonType] += 1;
+    if (list.length !== 2) {
+      unpaired += 1;
+      continue;
+    }
+    const [a, b] = list as [TeamGameRow, TeamGameRow];
+    const agrees =
+      a.providerOpponentId === b.providerTeamId &&
+      b.providerOpponentId === a.providerTeamId &&
+      a.teamScore === b.opponentScore &&
+      b.teamScore === a.opponentScore &&
+      a.isHome !== b.isHome &&
+      a.gameStartsAt.getTime() === b.gameStartsAt.getTime();
+    if (!agrees) {
+      inconsistent += 1;
+      continue;
+    }
+    paired += 1;
+    if (a.seasonType === "regular") {
+      for (const r of list)
+        regularByTeam.set(r.providerTeamId, (regularByTeam.get(r.providerTeamId) ?? 0) + 1);
+    }
+  }
+  const counts = [...regularByTeam.values()];
+  const regularGamesPerTeam =
+    counts.length > 0
+      ? { min: Math.min(...counts), max: Math.max(...counts), teams: counts.length }
+      : null;
+  const starts = rows.map((r) => r.gameStartsAt.getTime());
+  const last = starts.length > 0 ? Math.max(...starts) : null;
+  const first = starts.length > 0 ? Math.min(...starts) : null;
+
+  const findings: string[] = [];
+  if (rows.length === 0) findings.push("no rows");
+  if (rejectedRows > 0) findings.push(`${String(rejectedRows)} rows rejected`);
+  if (duplicateRows > 0) findings.push(`${String(duplicateRows)} duplicate rows`);
+  if (inconsistent > 0) findings.push(`${String(inconsistent)} games whose two rows disagree`);
+  // College opponents outside the covered division can appear once; that is
+  // reported for the NBA only, where every opponent is a league team.
+  if (unpaired > 0 && dataset.leagueSlug === "nba")
+    findings.push(`${String(unpaired)} games with one row`);
+  const ongoing = last !== null && now.getTime() - last < 30 * 24 * 60 * 60 * 1000;
+  if (ongoing) findings.push("season may still be in play (last game within 30 days)");
+  const want = dataset.regularSeasonGamesPerTeam;
+  if (
+    want !== null &&
+    regularGamesPerTeam &&
+    !ongoing &&
+    !dataset.irregularSeasons.includes(season)
+  ) {
+    if (regularGamesPerTeam.min !== want || regularGamesPerTeam.max !== want) {
+      findings.push(
+        `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}`,
+      );
+    }
+  }
+  return {
+    status: findings.length === 0 ? "complete" : "incomplete",
+    games: byGame.size,
+    pairedGames: paired,
+    unpairedGames: unpaired,
+    inconsistentGames: inconsistent,
+    duplicateRows,
+    rejectedRows,
+    bySeasonType,
+    regularGamesPerTeam,
+    firstGame: first === null ? null : new Date(first).toISOString(),
+    lastGame: last === null ? null : new Date(last).toISOString(),
+    findings,
+  };
+}
+
+/**
+ * Which parsed rows to insert, given the hashes already stored for the
+ * same keys: new keys are inserted; a stored key with the same hash is
+ * unchanged; a stored key with a different hash is revised and NOT
+ * written (rows are insert-only; the log counts the revision).
+ */
+export function planInsert(
+  rows: readonly TeamGameRow[],
+  stored: ReadonlyMap<string, string>,
+): { insert: TeamGameRow[]; unchanged: number; revised: TeamGameRow[] } {
+  const insert: TeamGameRow[] = [];
+  const revised: TeamGameRow[] = [];
+  let unchanged = 0;
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const key = `${r.providerGameId}:${r.providerTeamId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const hash = stored.get(key);
+    if (hash === undefined) insert.push(r);
+    else if (hash === r.contentHash) unchanged += 1;
+    else revised.push(r);
+  }
+  return { insert, unchanged, revised };
+}
+
+/**
+ * Faults that stop a season from being stored: duplicates, games whose two
+ * rows disagree, no rows, or more than 1% of rows rejected. A season still
+ * in play, or one-sided college games, are stored and reported.
+ */
+export function blockingFaults(c: Completeness, rowsRead: number): string[] {
+  const out: string[] = [];
+  if (c.games === 0) out.push("no rows");
+  if (c.duplicateRows > 0) out.push("duplicate rows");
+  if (c.inconsistentGames > 0) out.push("games whose two rows disagree");
+  if (rowsRead > 0 && c.rejectedRows / rowsRead > 0.01) out.push("more than 1% of rows rejected");
+  return out;
+}
