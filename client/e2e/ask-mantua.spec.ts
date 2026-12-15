@@ -278,8 +278,8 @@ test("on a market page the assistant offers the game in view, and asks it once",
   const seen = await scriptAnalyst(page);
   await launchApp(page);
   await openAsk(page);
-  // The home page is about no one game.
-  await expect(page.getByTestId("ask-context")).toHaveCount(0);
+  // The home page offers its Featured Matchup, not a market game.
+  await expect(page.getByTestId("ask-context")).not.toContainText("Kansas City Chiefs");
   await minimizeAsk(page);
 
   await page.goto("/?open=market&league=nfl");
@@ -382,4 +382,40 @@ test("usage events name what happened and carry no text, wallet or account", asy
   expect(JSON.stringify(events)).not.toContain("Eagles");
   // Sent without the sign-in token.
   expect(headers.every((h) => !("authorization" in h) && !("cookie" in h))).toBe(true);
+});
+
+test("the home page offers the Featured Matchup as facts when its league has no market", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const seen = await scriptAnalyst(page);
+  await launchApp(page);
+  await expect(page.getByTestId("featured-matchup")).toBeVisible();
+  await openAsk(page);
+  const offer = page.getByTestId("ask-context");
+  await expect(offer).toContainText("Miami Heat at Denver Nuggets");
+  // An NBA game has no market here: it is never offered as an analysis.
+  await expect(offer.getByRole("button", { name: "Analyze this game" })).toHaveCount(0);
+  await offer.getByRole("button", { name: "About this game" }).click();
+  await expect(page.getByTestId("ask-mantua-panel")).toContainText("Three games stand out today.");
+  expect(seen.asked).toEqual(["Tell me about today's NBA game, Miami Heat at Denver Nuggets"]);
+});
+
+test("a schedule-only league page offers its day's games, and the offer leaves with the page", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const seen = await scriptAnalyst(page);
+  await launchApp(page);
+  await page
+    .getByRole("navigation", { name: "Leagues" })
+    .getByRole("button", { name: "NBA", exact: true })
+    .click();
+  await openAsk(page);
+  const offer = page.getByTestId("ask-context");
+  await expect(offer).toContainText("NBA schedule");
+  // The home page's featured game is no longer on offer here.
+  await expect(offer).not.toContainText("Miami Heat");
+  await offer.getByRole("button", { name: "What's on today?" }).click();
+  await expect.poll(() => seen.asked).toEqual(["What NBA games are on today?"]);
 });

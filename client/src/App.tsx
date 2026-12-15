@@ -35,13 +35,17 @@ import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
 import { FeaturedMatchup } from "./features/markets/schedule/FeaturedMatchup.tsx";
+import {
+  sidesInOrder,
+  type FeaturedMatchup as Featured,
+} from "./features/markets/schedule/featured.ts";
 import { type NavDestination } from "./components/shell/MarketNav.tsx";
 import type { LegalDoc } from "./components/legal/LegalPage.tsx";
 import { LeaguePage } from "./features/markets/LeaguePage.tsx";
 import { ComparePage } from "./features/aggregator/ComparePage.tsx";
 import { DiscoverPage } from "./features/markets/discover/DiscoverPage.tsx";
 import type { DiscoverFilters } from "./features/markets/discovery.ts";
-import { isSportId, type SportId } from "./features/markets/sports.ts";
+import { SOCCER_LEAGUES, getSport, isSportId, type SportId } from "./features/markets/sports.ts";
 import { rawToHuman6 } from "./features/markets/market-trade-core.ts";
 import { AppShell } from "./components/shell/AppShell.tsx";
 import { Card } from "./components/shell/Card.tsx";
@@ -251,6 +255,8 @@ export default function App() {
   });
   // The game selected on a league's market page, offered to the assistant.
   const [focusGame, setFocusGame] = useState<{ away: string; home: string } | null>(null);
+  // The game on the home page's Featured Matchup card, offered the same way.
+  const [featuredGame, setFeaturedGame] = useState<Featured | null>(null);
   useEffect(() => {
     try {
       sessionStorage.setItem(ASK_STORAGE_KEY, serializeAsk(askStored));
@@ -691,7 +697,13 @@ export default function App() {
     requestPortfolioTab("agent");
     setRoute({ kind: "profile" });
   };
-  const pageContext = askContext({ routeKind: route.kind, game: focusGame, authenticated });
+  const pageContext = askContext({
+    routeKind: route.kind,
+    game: focusGame,
+    league: route.kind === "market" ? routeLeague(route.sport, route.scheduleLeague) : null,
+    featured: featuredGame ? featuredOffer(featuredGame) : null,
+    authenticated,
+  });
   const homeActions: HomeActions = {
     onStartResearch: startResearch,
     onLogin: handleConnect,
@@ -740,7 +752,7 @@ export default function App() {
           else go(promptToRoute(id));
         }}
         activeSport={route.kind === "market" ? route.sport : null}
-        full={fullPage(route, go, isMobile, homeActions, setFocusGame)}
+        full={fullPage(route, go, isMobile, homeActions, setFocusGame, setFeaturedGame)}
         banner={<InstallBanner />}
         // Task 075 — the home page's footer sits at the very bottom of the page.
         footer={
@@ -886,13 +898,14 @@ function fullPage(
   mobile: boolean,
   homeActions: HomeActions,
   onFocusGame: (game: { away: string; home: string } | null) => void,
+  onFeatured: (featured: Featured | null) => void,
 ): React.ReactNode | undefined {
   const home = () => {
     setRoute({ kind: "home" });
   };
   switch (route.kind) {
     case "home":
-      return <HomeFullPage setRoute={setRoute} actions={homeActions} />;
+      return <HomeFullPage setRoute={setRoute} actions={homeActions} onFeatured={onFeatured} />;
     case "profile":
       // Task 071 (MX-008) — on phones the profile is one tabbed page rather
       // than a stacked portfolio column above the account panel.
@@ -1035,6 +1048,27 @@ function PanelPage({ children }: { children: React.ReactNode }) {
 }
 
 /** What the home page's two intelligence cards do. */
+/** The league a market route shows, for the assistant: its name and
+ *  whether it has markets (a schedule-only league is asked about as facts). */
+function routeLeague(sport: SportId, scheduleLeague: string | undefined) {
+  const competition = scheduleLeague
+    ? SOCCER_LEAGUES.find((l) => l.id === scheduleLeague)
+    : undefined;
+  const found = getSport(sport);
+  return { label: competition?.label ?? found.label, tradable: found.coverage === "launch" };
+}
+
+/** The Featured Matchup as the assistant offers it, worded as the card is. */
+function featuredOffer(featured: Featured) {
+  const soccer = SOCCER_LEAGUES.some((l) => l.id === featured.league);
+  const [first, second] = sidesInOrder(featured, soccer);
+  return {
+    matchup: `${first.name} ${soccer ? "vs" : "at"} ${second.name}`,
+    league: featured.displayName,
+    tradable: featured.marketsEnabled,
+  };
+}
+
 interface HomeActions {
   onStartResearch: () => void;
   onLogin: () => void;
@@ -1051,9 +1085,11 @@ interface HomeActions {
 function HomeFullPage({
   setRoute,
   actions,
+  onFeatured,
 }: {
   setRoute: (r: Route) => void;
   actions: HomeActions;
+  onFeatured: (featured: Featured | null) => void;
 }) {
   return (
     <div className="mx-auto w-full max-w-6xl px-3 py-4 md:px-6 md:py-6">
@@ -1065,6 +1101,7 @@ function HomeFullPage({
           }}
         />
         <FeaturedMatchup
+          onFeatured={onFeatured}
           onOpenGame={(sport, eventId, scheduleLeague) => {
             setRoute({
               kind: "market",
