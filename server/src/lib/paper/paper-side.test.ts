@@ -56,4 +56,78 @@ void describe("resolvePaperSide", () => {
     assert.equal(await resolvePaperSide({ providerEventId: "abc" }, never), null);
     assert.equal(await resolvePaperSide({ providerEventId: "401873082" }, never), null);
   });
+
+  void it("finds another league's team when the NFL has none, and its Draw (D-183)", async () => {
+    const nflMiss = () => Promise.resolve({ status: "not_found", note: "No such NFL team." });
+    const liverpool = {
+      status: "ok" as const,
+      providerEventId: "740001",
+      league: "epl",
+      teamSide: "away" as const,
+      team: "Liverpool",
+      threeWay: true,
+    };
+    const asked: (string | undefined)[] = [];
+    const schedule = (_team: string, league: string | undefined) => {
+      asked.push(league);
+      return Promise.resolve(liverpool);
+    };
+    assert.deepEqual(await resolvePaperSide({ team: "Liverpool" }, nflMiss, schedule), {
+      ok: true,
+      providerEventId: "740001",
+      outcomeIndex: 1,
+    });
+    assert.deepEqual(
+      await resolvePaperSide({ team: "Liverpool", outcomeIndex: 2 }, nflMiss, schedule),
+      { ok: true, providerEventId: "740001", outcomeIndex: 2 },
+    );
+    // A named league skips the NFL lookup altogether.
+    assert.deepEqual(
+      await resolvePaperSide({ team: "Liverpool", league: "EPL" }, never, schedule),
+      { ok: true, providerEventId: "740001", outcomeIndex: 1 },
+    );
+    assert.deepEqual(asked, [undefined, undefined, "epl"]);
+  });
+
+  void it("never trades a draw where there is none, and refuses an ambiguous name", async () => {
+    const nflHit = () =>
+      Promise.resolve({ status: "ok", teamSide: "home", game: { providerEventId: "401873082" } });
+    assert.deepEqual(await resolvePaperSide({ team: "Bills", outcomeIndex: 2 }, nflHit, never), {
+      ok: false,
+      reason: "An NFL game has no draw to trade.",
+    });
+    const nflMiss = () => Promise.resolve({ status: "not_found" });
+    const knicks = () =>
+      Promise.resolve({
+        status: "ok" as const,
+        providerEventId: "401",
+        league: "nba",
+        teamSide: "home" as const,
+        team: "New York Knicks",
+        threeWay: false,
+      });
+    assert.deepEqual(await resolvePaperSide({ team: "Knicks", outcomeIndex: 2 }, nflMiss, knicks), {
+      ok: false,
+      reason: "New York Knicks's game has no draw to trade.",
+    });
+    const both = () =>
+      Promise.resolve({
+        status: "ambiguous" as const,
+        teams: [
+          { team: "Florida Panthers", league: "NHL" },
+          { team: "Pittsburgh Panthers", league: "NCAAF" },
+        ],
+      });
+    assert.deepEqual(await resolvePaperSide({ team: "Panthers", league: "nhl" }, never, both), {
+      ok: false,
+      reason:
+        '"Panthers" fits more than one team: Florida Panthers (NHL), Pittsburgh Panthers (NCAAF). Say which team or league.',
+    });
+    // Nothing anywhere: the NFL's own words are kept.
+    const none = () => Promise.resolve({ status: "not_found" as const });
+    assert.deepEqual(await resolvePaperSide({ team: "Bills" }, nflMiss, none), {
+      ok: false,
+      reason: 'No game found for "Bills".',
+    });
+  });
 });

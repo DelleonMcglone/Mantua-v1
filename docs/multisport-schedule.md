@@ -134,8 +134,8 @@ own parts.
 - **Keeper.** The registry keeper covers every market on the chain, so it
   writes these markets' live and final states too. A Draw market is given
   its own opening probability, never the home number's complement.
-- **Alerts.** Price and probability alerts skip a Draw position for now:
-  they name a team, and a draw has none.
+- **Alerts.** See "Alerts for every league" below: a Draw position has
+  its own price alerts.
 
 ## Paper trading and combos (D-183, phase 5)
 
@@ -195,7 +195,7 @@ first. A Draw position is shown as the Draw. A NO position on a
 three-way game is left out of the glance, since it is long two outcomes.
 
 **Not done.** Discover's depth figure is the home pool's, as on the
-market page. Alerts skip Draw positions.
+market page.
 
 ## Research and the Sports Agent (D-183, phase 6)
 
@@ -234,13 +234,37 @@ The agent's prompt and tool definitions changed, so its model version
 (`forecastModelVersion`) is new and its scored record starts again from
 this change, as the owner accepted (D-183, decision 4).
 
-**Not done.** The agent's baskets and combo proposals keep to the home
-and away sides, as phase 5a left them. Paper trading "by team name" still
-finds NFL games only;
-for another league the agent passes the game's id from a search.
-Polymarket and Kalshi comparison stays NFL only. Alerts skip Draw
-positions. The switch should stay off until the per-league browser tests
-land.
+**Not done.** Polymarket and Kalshi comparison stays NFL only. Baskets
+and combos on the Draw came in phase 9, and paper trading by team name
+in phase 8 (both below).
+
+## Alerts for every league (D-183, phase 7)
+
+- **Price alerts.** A held side that moves 10¢ from entry is alerted in
+  every league. A soccer game's Draw is named with its game ("Draw
+  (Liverpool v Everton) up 12¢ since you bought"). On a three-way game,
+  NO on a market is long the other two outcomes, so it is named as that
+  market's NO ("No draw", "Liverpool not to win") and opens that market,
+  as the Close link does; it is never named as the other team.
+- **Kickoff and final.** The schedule sync now sends the game events the
+  NFL's live-sync tick sends: it reads the stored statuses before it
+  writes, and alerts everyone holding a position in a game that kicked off
+  or went final (`lib/push/schedule-game-alerts.ts`). A soccer game is
+  named home first. An alert failing never fails the write.
+- **Links.** A notification opens any league with markets
+  (`client/src/lib/launch-route.ts`, which used to open only the NFL): a
+  soccer competition or college basketball inside its sport's page, on the
+  game's day (`starts=`), on the held side, the Draw included.
+
+**Per-league browser tests.** `client/e2e/parity-leagues.spec.ts` opens
+every league in season in the fixtures (NBA, NHL, NCAAF, both college
+basketball leagues and seven soccer competitions), taps a price, and
+executes a trade built for that league's game, on the Draw for soccer;
+and opens a Draw alert's link. WNBA, MLB and MLS are between seasons in
+the fixtures and the Champions League between rounds, so they have no
+game to trade there.
+
+The switch (`SCHEDULE_MARKET_LEAGUES`) stays the owner's to turn on.
 
 ## The leagues
 
@@ -700,6 +724,24 @@ It prints one line a league and exits 1 when it finds any of these (`server/src/
 A postponed or cancelled game is not a finding, and neither is a league between seasons with no next game.
 
 Since P61 it also checks the marks a game carries against the page's own rules: no TV listing on a finished game, a ranking only from 1 to 25, and a "time changed" note only on a game still to be played. Since P62 it checks each standings table's rows as well: every row names a team, no team is in one table twice, and every row has a place. Since P63 it checks a season's dates against its status: a league in season whose season end has passed, and a league between seasons still showing an opening date that has passed. A league between seasons with no opening announced is not a finding. Since P67 it also reports a game that is not being played but still says where a live game stands (P65's status), which would mean the page's rule for it broke.
+
+## Paper trading by team name (D-183, phase 8)
+
+"Paper trade Liverpool with $20" now finds the game in any league. The
+agent's `mantua_paper_trade` tries the NFL catalog first, as before; a
+name it does not know is looked up in every other league's stored games
+in play or due in the next three weeks (`lib/schedule/team-game.ts`), or
+in the one league the agent passes as `league`.
+
+- A query must be whole words of the team's name ("Celtics", "Manchester
+  City"), so a fragment never picks a team by accident.
+- A name that fits more than one team ("Panthers": NHL and college
+  football) is refused with the teams it fits; the agent asks, never
+  guesses.
+- `outcomeIndex: 2` with a team is the Draw of that team's game. Only a
+  soccer game has one; an NFL or NBA game is refused.
+- The tool's description changed, so the agent's model version is new
+  again (D-183, decision 4).
 
 ## The agent's baskets and combos with the Draw (D-183, phase 9)
 

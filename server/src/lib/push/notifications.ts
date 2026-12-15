@@ -23,10 +23,28 @@ export interface PushMessage {
   ttlSeconds: number;
 }
 
-const marketUrl = (league: string, eventId: string, side?: 0 | 1): string =>
+const marketUrl = (league: string, eventId: string, side?: 0 | 1 | 2, startsAt?: number): string =>
   `/?open=market&league=${encodeURIComponent(league)}&event=${encodeURIComponent(eventId)}${
     side === undefined ? "" : `&side=${String(side)}`
-  }`;
+  }${startsAt === undefined ? "" : `&starts=${String(Math.trunc(startsAt))}`}`;
+
+/** "Kansas City Chiefs at Las Vegas Raiders"; a soccer game home first. */
+const matchup = (e: { home: string; away: string; homeFirst?: boolean }): string =>
+  e.homeFirst ? `${e.home} v ${e.away}` : `${e.away} at ${e.home}`;
+
+const finalLine = (e: {
+  home: string;
+  away: string;
+  homeScore?: number;
+  awayScore?: number;
+  homeFirst?: boolean;
+}): string => {
+  const home = `${e.home} ${String(e.homeScore ?? "")}`;
+  const away = `${e.away} ${String(e.awayScore ?? "")}`;
+  return `Final: ${e.homeFirst ? `${home} · ${away}` : `${away} · ${home}`}`
+    .replace(/\s+/g, " ")
+    .trim();
+};
 
 export function messageFor(e: PushEvent): PushMessage {
   switch (e.kind) {
@@ -80,21 +98,18 @@ export function messageFor(e: PushEvent): PushMessage {
         ? {
             topic: "games",
             tag: `game:${e.eventId}:kickoff`,
-            title: `Kickoff: ${e.away} at ${e.home}`,
+            title: `Kickoff: ${matchup(e)}`,
             body: "You hold a position in this game. Trading stays open until the final whistle.",
-            url: marketUrl(e.league, e.eventId),
+            url: marketUrl(e.league, e.eventId, undefined, e.startsAt),
             urgency: "high",
             ttlSeconds: 2 * 3600,
           }
         : {
             topic: "games",
             tag: `game:${e.eventId}:final`,
-            title:
-              `Final: ${e.away} ${String(e.awayScore ?? "")} · ${e.home} ${String(e.homeScore ?? "")}`
-                .replace(/\s+/g, " ")
-                .trim(),
+            title: finalLine(e),
             body: "Trading has closed. Settlement follows once the result is verified.",
-            url: marketUrl(e.league, e.eventId),
+            url: marketUrl(e.league, e.eventId, undefined, e.startsAt),
             urgency: "normal",
             ttlSeconds: 2 * 3600,
           };
@@ -108,7 +123,7 @@ export function messageFor(e: PushEvent): PushMessage {
         body: `Now ${String(e.priceCents)}¢, entry ${String(e.entryCents)}¢. ${
           up ? "Lock in profit or hold" : "Cut the loss or hold"
         } — sell any time before the game goes final.`,
-        url: marketUrl(e.league, e.eventId, e.side),
+        url: marketUrl(e.league, e.eventId, e.side, e.startsAt),
         urgency: "normal",
         ttlSeconds: 1800,
       };

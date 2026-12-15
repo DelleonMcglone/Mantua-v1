@@ -1,12 +1,16 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
+import { eventStatuses } from "../lib/push/live-alerts-db.ts";
+import { runGameEventAlerts } from "../lib/push/live-alerts-run.ts";
+import { pushDeps } from "../lib/push/push-store.ts";
+import { withGameAlerts } from "../lib/push/schedule-game-alerts.ts";
 import { EspnScheduleFeed } from "../lib/schedule/espn-schedule.ts";
 import { HistoryRangeError, runHistory, type HistoryRange } from "../lib/schedule/history.ts";
 import { registryLeague } from "../lib/schedule/registry.ts";
 import { EspnStandingsFeed, runStandingsSync } from "../lib/schedule/standings.ts";
 import { makeStandingsStore } from "../lib/schedule/standings-store.ts";
-import { makeScheduleStore } from "../lib/schedule/store.ts";
+import { makeScheduleStore, PROVIDER } from "../lib/schedule/store.ts";
 import { runScheduleSync } from "../lib/schedule/sync.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
 
@@ -25,7 +29,8 @@ const standingsFeed = new EspnStandingsFeed();
  * in its window, and reads nothing from the feed when there is none.
  *
  * Read-only for money: no signer, no market creation, no settlement, no
- * price. It stores games and seasons, nothing else, so the kill switch
+ * price. It stores games and seasons, and sends the kickoff and final
+ * alerts of a game someone holds a position in (D-183), so the kill switch
  * (which exempts read-only crons) leaves it running. GET because Vercel
  * Cron uses GET; guarded by the shared cron secret.
  */
@@ -52,7 +57,18 @@ cronScheduleSyncRouter.get(
       return;
     }
     const mode = req.query.mode === "live" ? "live" : "daily";
-    const run = await runScheduleSync(feed, makeScheduleStore(db), mode, Date.now(), only);
+    // D-183: a kickoff or a final sends its game event to everyone holding
+    // a position in it, as the NFL's live-sync tick does.
+    const push = pushDeps(db);
+    const store = withGameAlerts(makeScheduleStore(db), {
+      statuses: (ids) => eventStatuses(db, PROVIDER, ids),
+      alert: (league, before, after, schedule) =>
+        runGameEventAlerts(db, push, league, before, after, schedule),
+      warn: (detail, message) => {
+        logger.warn(detail, message);
+      },
+    });
+    const run = await runScheduleSync(feed, store, mode, Date.now(), only);
     const failed = Object.keys(run.errors).length;
     if (failed > 0) logger.warn({ errors: run.errors }, "schedule-sync: leagues failed");
     // The daily pass also refreshes the standings tables, one call a league.
@@ -61,9 +77,12 @@ cronScheduleSyncRouter.get(
     // A partial run still stored the leagues that answered; only a pass
     // where every league failed is an error for the scheduler to see.
     const total = run.results.length + failed;
-    res
-      .status(total > 0 && failed === total ? 502 : 200)
-      .json({ ok: failed === 0, ...run, ...(standings ? { standings } : {}) });
+    res.status(total > 0 && failed === total ? 502 : 200).json({
+      ok: failed === 0,
+      ...run,
+      gameAlerts: store.sent(),
+      ...(standings ? { standings } : {}),
+    });
   },
 );
 
