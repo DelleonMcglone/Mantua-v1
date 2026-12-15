@@ -21,7 +21,10 @@ export interface TeamBoxDataset {
   releaseTag: string;
   /** `espn`: hoopR/wehoop layout, ESPN ids. `nhl`: fastRhockey layout,
    *  NHL ids, one row per team with no opponent columns, dates only. */
-  format: "espn" | "nhl";
+  format: "espn" | "nhl" | "retrosheet";
+  /** Where the file is, when it is on the source's own site rather than a
+   *  SportsDataverse GitHub release. */
+  fileUrl?: (season: number) => string;
   fileName: (season: number) => string;
   /** Regular-season games per team in a season, when the league fixed
    *  one; null where it has none or the season was cut short. */
@@ -43,7 +46,7 @@ export interface TeamBoxDataset {
  */
 export const MIN_LEAGUE_TEAM_GAMES = 10;
 
-export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw" | "nhl";
+export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw" | "nhl" | "mlb";
 
 /** WNBA regular-season games per team, by season (calendar year). */
 const WNBA_GAMES: Readonly<Record<number, number>> = {
@@ -117,6 +120,19 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     fileName: (s) => `team_box_${String(s)}.csv`,
     // Not checked: 2013 lockout (48), 2020 cut short, 2021 (56).
     regularSeasonGames: (s) => ([2013, 2020, 2021].includes(s) ? null : 82),
+    cupFinalFromSeason: null,
+    minLeagueTeams: null,
+  },
+  mlb: {
+    sourceId: "retrosheet",
+    leagueSlug: "mlb",
+    releaseTag: "retrosheet_gamelogs",
+    format: "retrosheet",
+    fileName: (s) => `gl${String(s)}.zip`,
+    fileUrl: (s) => `https://www.retrosheet.org/gamelogs/gl${String(s)}.zip`,
+    // Not a fixed count: ties, unplayed rainouts and tiebreakers move it.
+    // Each team's game numbers are checked for gaps instead.
+    regularSeasonGames: () => null,
     cupFinalFromSeason: null,
     minLeagueTeams: null,
   },
@@ -400,15 +416,154 @@ export function parseNhlTeamBoxCsv(text: string, expectedSeason: number): ParseR
   return { rows, rejected, rowsRead };
 }
 
+/**
+ * Retrosheet game-log team totals, in the file's order (fields 22-49 for
+ * the visitors, 50-77 for the home team; glfields.txt, read 2026-12-15).
+ */
+export const RETROSHEET_TEAM_STATS = [
+  "at_bats",
+  "hits",
+  "doubles",
+  "triples",
+  "home_runs",
+  "rbi",
+  "sacrifice_hits",
+  "sacrifice_flies",
+  "hit_by_pitch",
+  "walks",
+  "intentional_walks",
+  "strikeouts",
+  "stolen_bases",
+  "caught_stealing",
+  "grounded_into_double_plays",
+  "catcher_interference",
+  "left_on_base",
+  "pitchers_used",
+  "individual_earned_runs",
+  "team_earned_runs",
+  "wild_pitches",
+  "balks",
+  "putouts",
+  "assists",
+  "errors",
+  "passed_balls",
+  "double_plays",
+  "triple_plays",
+] as const;
+
+const RS_VISITOR_STATS = 21; // 0-based index of field 22
+const RS_HOME_STATS = 49; // field 50
+const RS_FIELDS = 77; // through the home team's triple plays
+
+/**
+ * Retrosheet's game logs: one line per regular-season game, no header, both
+ * teams on the line. Each line becomes two rows, visitors then home. The
+ * game id is Retrosheet's own (home team, date, game number: NYA202404040);
+ * team ids are Retrosheet codes. The date has no time (`startTimeKnown`
+ * false). `team_game_number` is kept so gaps in a team's games can be found.
+ */
+export function parseRetrosheetGameLog(text: string, expectedSeason: number): ParseResult {
+  const rejected: RejectedRow[] = [];
+  const rows: TeamGameRow[] = [];
+  let rowsRead = 0;
+  for (const { line, fields } of csvRecords(text)) {
+    if (fields.length === 1 && (fields[0] ?? "").trim() === "") continue;
+    rowsRead += 1;
+    if (fields.length < RS_FIELDS) {
+      rejected.push({
+        line,
+        reason: `${String(fields.length)} fields, expected at least ${String(RS_FIELDS)}`,
+      });
+      continue;
+    }
+    const f = (i: number): string => (fields[i] ?? "").trim();
+    const date = f(0);
+    if (!/^\d{8}$/.test(date) || Number(date.slice(0, 4)) !== expectedSeason) {
+      rejected.push({ line, reason: `date ${date} is not in ${String(expectedSeason)}` });
+      continue;
+    }
+    const visitor = f(3);
+    const home = f(6);
+    const vs = intOf(f(9));
+    const hs = intOf(f(10));
+    if (!visitor || !home || visitor === home) {
+      rejected.push({ line, reason: "teams missing or the same" });
+      continue;
+    }
+    if (vs === null || hs === null || vs < 0 || hs < 0) {
+      rejected.push({ line, reason: "score missing or not a whole number" });
+      continue;
+    }
+    const start = new Date(
+      `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T00:00:00-05:00`,
+    );
+    const gameId = `${home}${date}${f(1) || "0"}`;
+    const game = { outs: statOf(f(11)), attendance: statOf(f(17)), minutes: statOf(f(18)) };
+    const side = (isHome: boolean): TeamGameRow => {
+      const at = isHome ? RS_HOME_STATS : RS_VISITOR_STATS;
+      const stats: Record<string, number | null> = {
+        team_game_number: intOf(f(isHome ? 8 : 5)),
+        ...game,
+      };
+      for (const [k, name] of RETROSHEET_TEAM_STATS.entries()) stats[name] = statOf(f(at + k));
+      const base = {
+        season: expectedSeason,
+        seasonType: "regular" as const,
+        providerGameId: gameId,
+        providerTeamId: isHome ? home : visitor,
+        providerOpponentId: isHome ? visitor : home,
+        teamAbbreviation: isHome ? home : visitor,
+        isHome,
+        teamScore: isHome ? hs : vs,
+        opponentScore: isHome ? vs : hs,
+        stats,
+        gameStartsAt: start,
+        startTimeKnown: false,
+      };
+      return { ...base, contentHash: hashRow(base) };
+    };
+    rows.push(side(false), side(true));
+  }
+  return { rows, rejected, rowsRead };
+}
+
 /** The dataset's parser. */
 export function parseDatasetCsv(
   dataset: TeamBoxDataset,
   text: string,
   season: number,
 ): ParseResult {
-  return dataset.format === "nhl"
-    ? parseNhlTeamBoxCsv(text, season)
-    : parseTeamBoxCsv(text, season);
+  if (dataset.format === "nhl") return parseNhlTeamBoxCsv(text, season);
+  if (dataset.format === "retrosheet") return parseRetrosheetGameLog(text, season);
+  return parseTeamBoxCsv(text, season);
+}
+
+/**
+ * Teams whose game numbers (`team_game_number`, Retrosheet) skip: a
+ * number missing between 1 and the team's highest is a game missing from
+ * the file. Returns "TEAM: n, m" labels, at most three numbers each.
+ */
+export function gameNumberGaps(rows: readonly TeamGameRow[]): string[] {
+  const byTeam = new Map<string, Set<number>>();
+  for (const r of rows) {
+    const n = r.stats["team_game_number"];
+    if (typeof n !== "number") continue;
+    const set = byTeam.get(r.providerTeamId) ?? new Set<number>();
+    set.add(n);
+    byTeam.set(r.providerTeamId, set);
+  }
+  const out: string[] = [];
+  for (const [team, set] of [...byTeam].sort(([a], [b]) => a.localeCompare(b))) {
+    const missing: number[] = [];
+    const max = Math.max(...set);
+    for (let i = 1; i <= max; i += 1) if (!set.has(i)) missing.push(i);
+    if (missing.length > 0) {
+      out.push(
+        `${team}: ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? ` (+${String(missing.length - 3)})` : ""}`,
+      );
+    }
+  }
+  return out;
 }
 
 /**
@@ -645,6 +800,14 @@ export function checkCompleteness(
     if (!ok) {
       findings.push(
         `regular-season games per team ${String(regularGamesPerTeam.min)} to ${String(regularGamesPerTeam.max)}, expected ${String(want)}${cup ? ` (${String(want + 1)} for the two cup finalists)` : ""}`,
+      );
+    }
+  }
+  if (dataset.format === "retrosheet") {
+    const gaps = gameNumberGaps(rows);
+    if (gaps.length > 0) {
+      findings.push(
+        `${String(gaps.length)} teams missing games by game number (${gaps.slice(0, 4).join("; ")})`,
       );
     }
   }

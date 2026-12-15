@@ -5,6 +5,7 @@
  * User-Agent, no key.
  */
 import { createHash } from "node:crypto";
+import { inflateRawSync } from "node:zlib";
 
 export const SDV_REPO = "sportsdataverse/sportsdataverse-data";
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -105,6 +106,69 @@ export async function downloadAsset(
   return {
     asset,
     text: buf.toString("utf8"),
+    sha256: createHash("sha256").update(buf).digest("hex"),
+    bytes: buf.length,
+  };
+}
+
+/**
+ * The one file inside a zip archive (Retrosheet publishes one text file per
+ * zip). Reads the central directory, so sizes written after the data are
+ * handled; refuses archives with more than one entry or an unknown method.
+ */
+export function unzipSingle(buf: Buffer): Buffer {
+  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (eocd < 0) throw new Error("not a zip archive");
+  const entries = buf.readUInt16LE(eocd + 10);
+  if (entries !== 1) throw new Error(`zip has ${String(entries)} entries, expected 1`);
+  const cd = buf.readUInt32LE(eocd + 16);
+  if (buf.readUInt32LE(cd) !== 0x02014b50) throw new Error("zip central directory not found");
+  const method = buf.readUInt16LE(cd + 10);
+  const compressed = buf.readUInt32LE(cd + 20);
+  const size = buf.readUInt32LE(cd + 24);
+  if (size > MAX_FILE_BYTES) throw new Error("zip entry over the size cap");
+  const local = buf.readUInt32LE(cd + 42);
+  if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error("zip local header not found");
+  const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+  const data = buf.subarray(start, start + compressed);
+  let out: Buffer;
+  if (method === 0) out = data;
+  else if (method === 8) out = inflateRawSync(data, { maxOutputLength: MAX_FILE_BYTES });
+  else throw new Error(`zip compression method ${String(method)} not supported`);
+  if (out.length !== size) throw new Error("zip entry size does not match its directory");
+  return out;
+}
+
+/**
+ * A file from a source's own site (not a GitHub release), with the generic
+ * User-Agent. `updatedAt` is the server's Last-Modified time, else the
+ * fetch time (never earlier than the file existed). The hash is of the
+ * bytes as published; a .zip is unpacked to its one text file.
+ */
+export async function downloadUrl(
+  url: string,
+  name: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<FetchedFile> {
+  const res = await fetchImpl(url, {
+    headers: { "User-Agent": USER_AGENT },
+    redirect: "follow",
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) throw new Error(`${name}: HTTP ${String(res.status)}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_FILE_BYTES) throw new Error(`${name}: body over the size cap`);
+  const modified = res.headers.get("last-modified");
+  const updatedAt = modified ? new Date(modified) : new Date();
+  const body = name.endsWith(".zip") ? unzipSingle(buf) : buf;
+  return {
+    asset: {
+      name,
+      size: buf.length,
+      updatedAt: Number.isNaN(updatedAt.getTime()) ? new Date() : updatedAt,
+      url,
+    },
+    text: body.toString("latin1"),
     sha256: createHash("sha256").update(buf).digest("hex"),
     bytes: buf.length,
   };

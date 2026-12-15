@@ -6,7 +6,7 @@
  *   npm run history:ingest -w @mantua/server -- --league ncaam --seasons 2025
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
- * Leagues: nba, ncaam, wnba, ncaaw, nhl. Storing needs the data-source
+ * Leagues: nba, ncaam, wnba, ncaaw, nhl, mlb (Retrosheet). Storing needs the data-source
  * registry to allow `ingest_store` for the league's source; a dry run needs
  * only a read licence that does not forbid commercial use (assertProfile),
  * or nothing is fetched. `--dry-run` fetches, parses and checks
@@ -20,7 +20,12 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 
 import { assertProfile, assertUse } from "../lib/data-sources/registry.ts";
-import { downloadAsset, findAsset, type FetchedFile } from "../lib/historical/fetch.ts";
+import {
+  downloadAsset,
+  downloadUrl,
+  findAsset,
+  type FetchedFile,
+} from "../lib/historical/fetch.ts";
 import {
   TEAM_BOX_DATASETS,
   blockingFaults,
@@ -44,9 +49,11 @@ async function main(): Promise<void> {
   const seasons = (arg("seasons") ?? "")
     .split(",")
     .map((s) => Number(s.trim()))
-    .filter((n) => Number.isInteger(n) && n >= 1990 && n <= 2100);
+    .filter((n) => Number.isInteger(n) && n >= 1871 && n <= 2100);
   if (seasons.length === 0)
-    throw new Error("--seasons needs one or more ending years, e.g. 2024,2025");
+    throw new Error(
+      "--seasons needs one or more seasons (ending years; MLB calendar years), e.g. 2024,2025",
+    );
   const file = arg("file");
   if (file && seasons.length !== 1) throw new Error("--file takes exactly one season");
   const dryRun = flag("dry-run");
@@ -69,7 +76,9 @@ async function main(): Promise<void> {
       leagueSlug: dataset.leagueSlug,
       season,
       fileName: name,
-      fileUrl: `https://github.com/sportsdataverse/sportsdataverse-data/releases/download/${dataset.releaseTag}/${name}`,
+      fileUrl:
+        dataset.fileUrl?.(season) ??
+        `https://github.com/sportsdataverse/sportsdataverse-data/releases/download/${dataset.releaseTag}/${name}`,
       startedAt,
     };
     try {
@@ -85,6 +94,8 @@ async function main(): Promise<void> {
           sha256: createHash("sha256").update(buf).digest("hex"),
           bytes: buf.length,
         };
+      } else if (dataset.fileUrl) {
+        fetched = await downloadUrl(dataset.fileUrl(season), name);
       } else {
         const asset = await findAsset(dataset.releaseTag, name);
         if (!asset) throw new Error(`${name} is not in release ${dataset.releaseTag}`);
@@ -108,6 +119,12 @@ async function main(): Promise<void> {
         `${league} ${String(season)}: ${String(parsed.rowsRead)} rows read, ${String(parsed.rows.length)} valid, ${String(parsed.rejected.length)} rejected; ${String(completeness.games)} games (${String(completeness.pairedGames)} paired); ${String(plan.insert.length)} new, ${String(plan.unchanged)} unchanged, ${String(plan.revised.length)} revised; ${status}`,
       );
       for (const f of completeness.findings) console.log(`   - ${f}`);
+      const range = completeness.regularGamesPerTeam;
+      if (range && dataset.regularSeasonGames(season) === null) {
+        console.log(
+          `   regular-season games per team ${String(range.min)} to ${String(range.max)} (${String(range.teams)} teams; no fixed count checked)`,
+        );
+      }
       for (const r of parsed.rejected.slice(0, 5))
         console.log(`   rejected line ${String(r.line)}: ${r.reason}`);
       if (faults.length > 0) {

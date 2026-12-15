@@ -681,16 +681,39 @@ export const DATA_SOURCES: readonly DataSource[] = [
     kind: "sports_data_api",
     url: "https://statsapi.mlb.com/api/v1/sports",
     leagues: ["mlb"],
-    licence: "MLB Advanced Media terms; not read",
-    licenceCheck: null,
+    licence:
+      "MLB Advanced Media notice (gdx.mlb.com/components/copyright.txt): only individual, non-commercial, non-bulk use without MLBAM's written authorization",
+    licenceCheck: {
+      on: "2026-12-15",
+      how: "Read the notice every Stats API response links to",
+    },
     attribution: null,
-    commercial: "unverified",
+    commercial: "not_permitted",
     status: "candidate",
     uses: [],
     cost: "free",
-    ownerDecision: [],
+    ownerDecision: ["OD-11"],
     notes:
-      "Statcast and pitcher data. Retrosheet and the Lahman database are the historical alternatives; their notices are unread.",
+      "Statcast and pitcher data. Commercial or bulk use needs MLBAM's written authorization. Re-publications (SportsDataverse's mlb_schedules release, baseballr) carry the same upstream limit whatever their own licence says. Retrosheet is the historical alternative.",
+  },
+  {
+    id: "retrosheet",
+    name: "Retrosheet game logs",
+    kind: "historical_dataset",
+    url: "https://www.retrosheet.org/gamelogs/index.html",
+    leagues: ["mlb"],
+    licence:
+      "Retrosheet notice: any use, including selling or a commercial product, provided its statement appears prominently",
+    licenceCheck: { on: "2026-12-15", how: "Read https://www.retrosheet.org/notice.txt" },
+    attribution:
+      'The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".',
+    commercial: "permitted_with_conditions",
+    status: "candidate",
+    uses: [],
+    cost: "free",
+    ownerDecision: ["OD-11"],
+    notes:
+      "One line per regular-season game, 1871 onward, with both teams' batting, pitching and fielding totals and each team's game number. Retrosheet team codes (NYA), not ESPN ids; dates and a day/night flag, no start times. Dry runs may profile it; storing waits on the owner (OD-11). No guarantee of accuracy; corrections are published.",
   },
   {
     id: "nhl-web-api",
