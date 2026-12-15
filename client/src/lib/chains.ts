@@ -118,6 +118,9 @@ export function getRpcUrl(chainId: SupportedChainId): string {
 export function getRpcTransport(chainId: SupportedChainId): FallbackTransport {
   void chainId;
   return fallback(
-    ARC_RPC_URLS.map((url) => http(url, { batch: true, retryCount: 1, retryDelay: 300 })),
+    // SEC-017 — the /api/rpc proxy refuses batches over 100 calls.
+    ARC_RPC_URLS.map((url) =>
+      http(url, { batch: { batchSize: 100 }, retryCount: 1, retryDelay: 300 }),
+    ),
   );
 }
