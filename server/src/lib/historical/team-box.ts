@@ -19,6 +19,9 @@ export interface TeamBoxDataset {
   leagueSlug: TeamBoxLeague;
   /** GitHub release tag in sportsdataverse/sportsdataverse-data. */
   releaseTag: string;
+  /** `espn`: hoopR/wehoop layout, ESPN ids. `nhl`: fastRhockey layout,
+   *  NHL ids, one row per team with no opponent columns, dates only. */
+  format: "espn" | "nhl";
   fileName: (season: number) => string;
   /** Regular-season games per team in a season, when the league fixed
    *  one; null where it has none or the season was cut short. */
@@ -40,7 +43,7 @@ export interface TeamBoxDataset {
  */
 export const MIN_LEAGUE_TEAM_GAMES = 10;
 
-export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw";
+export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw" | "nhl";
 
 /** WNBA regular-season games per team, by season (calendar year). */
 const WNBA_GAMES: Readonly<Record<number, number>> = {
@@ -61,6 +64,7 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     sourceId: "sdv-hoopr-nba",
     leagueSlug: "nba",
     releaseTag: "espn_nba_team_boxscores",
+    format: "espn",
     fileName: (s) => `team_box_${String(s)}.csv`,
     // Not checked: 1999 and 2012 lockouts, 2020 and 2021 pandemic seasons.
     regularSeasonGames: (s) => ([1999, 2012, 2020, 2021].includes(s) ? null : 82),
@@ -73,6 +77,7 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     sourceId: "sdv-hoopr-mbb",
     leagueSlug: "ncaam",
     releaseTag: "espn_mens_college_basketball_team_boxscores",
+    format: "espn",
     fileName: (s) => `team_box_${String(s)}.csv`,
     regularSeasonGames: () => null,
     cupFinalFromSeason: null,
@@ -83,6 +88,7 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     sourceId: "sdv-wehoop-wnba",
     leagueSlug: "wnba",
     releaseTag: "espn_wnba_team_boxscores",
+    format: "espn",
     fileName: (s) => `team_box_${String(s)}.csv`,
     // 2020 (the 22-game bubble) and seasons not listed are not checked.
     regularSeasonGames: (s) => WNBA_GAMES[s] ?? null,
@@ -96,11 +102,23 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     sourceId: "sdv-wehoop-wbb",
     leagueSlug: "ncaaw",
     releaseTag: "espn_womens_college_basketball_team_boxscores",
+    format: "espn",
     fileName: (s) => `team_box_${String(s)}.csv`,
     regularSeasonGames: () => null,
     cupFinalFromSeason: null,
     // Division I women's basketball also has well over 300 teams.
     minLeagueTeams: 300,
+  },
+  nhl: {
+    sourceId: "sdv-fastrhockey",
+    leagueSlug: "nhl",
+    releaseTag: "nhl_team_boxscores",
+    format: "nhl",
+    fileName: (s) => `team_box_${String(s)}.csv`,
+    // Not checked: 2013 lockout (48), 2020 cut short, 2021 (56).
+    regularSeasonGames: (s) => ([2013, 2020, 2021].includes(s) ? null : 82),
+    cupFinalFromSeason: null,
+    minLeagueTeams: null,
   },
 };
 
@@ -157,7 +175,10 @@ export interface TeamGameRow {
   teamScore: number;
   opponentScore: number;
   stats: Record<string, number | null>;
+  /** The game's start; for a source with dates only (NHL), the game's
+   *  date at 00:00 -05:00 with `startTimeKnown` false. */
   gameStartsAt: Date;
+  startTimeKnown: boolean;
   contentHash: string;
 }
 
@@ -250,6 +271,144 @@ export function hashRow(r: Omit<TeamGameRow, "contentHash">): string {
     stats: Object.fromEntries(Object.entries(r.stats).sort(([a], [b]) => a.localeCompare(b))),
   };
   return createHash("sha256").update(JSON.stringify(stable)).digest("hex");
+}
+
+/** NHL box-score totals kept in `stats`, by the file's column names. */
+export const NHL_STAT_COLUMNS = [
+  "shots_on_goal",
+  "pim",
+  "hits",
+  "blocked_shots",
+  "giveaways",
+  "takeaways",
+  "power_play_goals",
+  "faceoff_win_pctg",
+  "saves",
+  "save_pctg",
+  // The goalie's goals against (shots on goal minus saves): leaves out
+  // empty-net goals and the shootout goal, so it is a stat, not the score.
+  "goals_against",
+] as const;
+
+const NHL_REQUIRED = ["game_id", "season", "game_date", "team_id", "home_away", "goals"] as const;
+
+/** The NHL game id's type digits (positions 5 and 6 of 2024020001). */
+export function nhlSeasonTypeOf(gameId: string): SeasonType {
+  switch (gameId.slice(4, 6)) {
+    case "01":
+      return "preseason";
+    case "02":
+      return "regular";
+    case "03":
+      return "postseason";
+    default:
+      return "other";
+  }
+}
+
+/**
+ * fastRhockey's NHL team box file (columns read from the 2025 file,
+ * 2026-12-15): one row per team per game, no opponent columns, a date and
+ * no time. The opponent, and the opponent's score, come from the other row
+ * of the same game (`goals_against` is the goalie's figure and misses
+ * empty-net and shootout goals: 332 of 1,398 games in 2025). A game without
+ * exactly two rows is rejected whole.
+ */
+export function parseNhlTeamBoxCsv(text: string, expectedSeason: number): ParseResult {
+  const records = csvRecords(text);
+  const header = (records.at(0)?.fields ?? []).map((h) => h.trim());
+  const col = new Map(header.map((h, i) => [h, i] as const));
+  const missing = NHL_REQUIRED.filter((c) => !col.has(c));
+  if (missing.length > 0)
+    throw new Error(`NHL team box file is missing columns: ${missing.join(", ")}`);
+  const rejected: RejectedRow[] = [];
+  let rowsRead = 0;
+  type Half = { line: number; f: string[] };
+  const byGame = new Map<string, Half[]>();
+  const get = (f: string[], name: string): string | undefined => {
+    const idx = col.get(name);
+    return idx === undefined ? undefined : f[idx];
+  };
+  for (const { line, fields } of records.slice(1)) {
+    rowsRead += 1;
+    const gameId = get(fields, "game_id")?.trim();
+    if (!gameId || !get(fields, "team_id")?.trim()) {
+      rejected.push({ line, reason: "missing game or team id" });
+      continue;
+    }
+    const list = byGame.get(gameId) ?? [];
+    list.push({ line, f: fields });
+    byGame.set(gameId, list);
+  }
+  const rows: TeamGameRow[] = [];
+  for (const [gameId, halves] of byGame) {
+    const rejectAll = (reason: string): void => {
+      for (const h of halves) rejected.push({ line: h.line, reason });
+    };
+    if (halves.length !== 2) {
+      rejectAll(`game has ${String(halves.length)} rows, not 2`);
+      continue;
+    }
+    const built: TeamGameRow[] = [];
+    for (const [i, h] of halves.entries()) {
+      const other = halves.at(1 - i);
+      if (other === undefined) break;
+      const seasonRaw = get(h.f, "season")?.trim() ?? "";
+      const season = /^\d{8}$/.test(seasonRaw) ? Number(seasonRaw.slice(4)) : intOf(seasonRaw);
+      if (season !== expectedSeason) {
+        rejectAll(`season ${seasonRaw} is not the file's ${String(expectedSeason)}`);
+        break;
+      }
+      const homeAway = get(h.f, "home_away")?.trim().toLowerCase();
+      if (homeAway !== "home" && homeAway !== "away") {
+        rejectAll(`home/away is ${String(homeAway)}`);
+        break;
+      }
+      const goals = intOf(get(h.f, "goals"));
+      const against = intOf(get(other.f, "goals"));
+      if (goals === null || against === null || goals < 0 || against < 0) {
+        rejectAll("score missing or not a whole number");
+        break;
+      }
+      const date = get(h.f, "game_date")?.trim() ?? "";
+      const start = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00-05:00`) : null;
+      if (!start || Number.isNaN(start.getTime())) {
+        rejectAll("game date missing");
+        break;
+      }
+      const stats: Record<string, number | null> = {};
+      for (const c of NHL_STAT_COLUMNS) stats[c] = statOf(get(h.f, c));
+      const abbr = get(h.f, "team_abbrev")?.trim();
+      const base = {
+        season,
+        seasonType: nhlSeasonTypeOf(gameId),
+        providerGameId: gameId,
+        providerTeamId: (get(h.f, "team_id") ?? "").trim(),
+        providerOpponentId: (get(other.f, "team_id") ?? "").trim(),
+        teamAbbreviation: abbr ? abbr : null,
+        isHome: homeAway === "home",
+        teamScore: goals,
+        opponentScore: against,
+        stats,
+        gameStartsAt: start,
+        startTimeKnown: false,
+      };
+      built.push({ ...base, contentHash: hashRow(base) });
+    }
+    if (built.length === 2) rows.push(...built);
+  }
+  return { rows, rejected, rowsRead };
+}
+
+/** The dataset's parser. */
+export function parseDatasetCsv(
+  dataset: TeamBoxDataset,
+  text: string,
+  season: number,
+): ParseResult {
+  return dataset.format === "nhl"
+    ? parseNhlTeamBoxCsv(text, season)
+    : parseTeamBoxCsv(text, season);
 }
 
 /**
@@ -358,6 +517,7 @@ export function parseTeamBoxCsv(text: string, expectedSeason: number): ParseResu
       opponentScore,
       stats,
       gameStartsAt: start,
+      startTimeKnown: true,
     };
     rows.push({ ...base, contentHash: hashRow(base) });
   }

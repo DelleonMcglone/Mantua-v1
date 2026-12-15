@@ -71,6 +71,7 @@ export async function recordSeason(
         stats: r.stats,
         contentHash: r.contentHash,
         gameStartsAt: r.gameStartsAt,
+        startTimeKnown: r.startTimeKnown,
         availableAt,
         ingestionLogId: head.id,
       }));

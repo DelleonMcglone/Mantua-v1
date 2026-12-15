@@ -6,6 +6,7 @@
 -- team_game_stats: one row per team per game from a historical dataset,
 -- insert-only, with the game's start, the time this copy is known to have
 -- existed and the time Mantua stored it, so research cannot look ahead.
+-- start_time_known is false where the source gives the date only (NHL).
 CREATE TABLE IF NOT EXISTS "data_ingestion_logs" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "source_id" varchar(48) NOT NULL,
@@ -48,6 +49,7 @@ CREATE TABLE IF NOT EXISTS "team_game_stats" (
   "stats" jsonb NOT NULL,
   "content_hash" varchar(64) NOT NULL,
   "game_starts_at" timestamp with time zone NOT NULL,
+  "start_time_known" boolean DEFAULT true NOT NULL,
   "available_at" timestamp with time zone NOT NULL,
   "ingested_at" timestamp with time zone DEFAULT now() NOT NULL,
   "ingestion_log_id" uuid REFERENCES "data_ingestion_logs"("id")

@@ -372,7 +372,7 @@ export const DATA_SOURCES: readonly DataSource[] = [
     id: "sdv-fastrhockey",
     name: "SportsDataverse fastRhockey NHL data",
     kind: "historical_dataset",
-    url: "https://github.com/sportsdataverse/fastRhockey-nhl-data",
+    url: "https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nhl_team_boxscores",
     leagues: ["nhl"],
     licence: "CC-BY-4.0",
     licenceCheck: {
@@ -384,10 +384,10 @@ export const DATA_SOURCES: readonly DataSource[] = [
     status: "candidate",
     uses: [],
     cost: "free",
-    ownerDecision: [],
+    ownerDecision: ["OD-10"],
     upstream: "NHL API (not ESPN): its own terms are unread",
     notes:
-      "Team and player box scores, shots, play-by-play. Upstream is the NHL's own API, which no decision covers, so it is not approved here.",
+      "Team and player box scores, shots, play-by-play, 2010 onward (season = ending year). Upstream is the NHL's own API, which no decision covers, so storing is not approved; dry runs may profile it. NHL ids, not ESPN's: joining Mantua's events needs a crosswalk. Dates only, no start times.",
   },
   {
     id: "sdv-cfbfastr",
@@ -739,6 +739,28 @@ export function assertUse(sourceId: string, use: DataUse): DataSource {
   }
   if (!source.uses.includes(use)) {
     throw new DataUseRefused(sourceId, use, `allowed uses are ${source.uses.join(", ") || "none"}`);
+  }
+  return source;
+}
+
+/**
+ * The gate for a dry run: fetching a file to profile it, storing nothing.
+ * The source must be registered, not set aside or blocked on the owner,
+ * and have a licence that was read and does not forbid commercial use.
+ * Storing still needs `assertUse(source, "ingest_store")`.
+ */
+export function assertProfile(sourceId: string): DataSource {
+  const source = BY_ID.get(sourceId);
+  if (!source)
+    throw new DataUseRefused(sourceId, "ingest_store", "not in the data-source registry");
+  if (source.status === "needs_owner" || source.status === "not_planned") {
+    throw new DataUseRefused(sourceId, "ingest_store", `status is ${source.status}`);
+  }
+  if (source.licenceCheck === null) {
+    throw new DataUseRefused(sourceId, "ingest_store", "licence not read");
+  }
+  if (source.commercial === "not_permitted") {
+    throw new DataUseRefused(sourceId, "ingest_store", "commercial use not permitted");
   }
   return source;
 }

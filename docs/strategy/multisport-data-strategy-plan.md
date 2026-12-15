@@ -191,12 +191,12 @@ and Washington have 33 games: that is the game Las Vegas forfeited at
 Washington in August 2018, which was never played, so the finding stands
 and the data is right.
 
-### 3.4 Every published season, all four leagues
+### 3.4 Every published season, all five leagues
 
-Dry run of every season file the four releases publish (107 files, about
-257 MB, 2026-12-15), with the final parser and checks. Nothing stored.
+Dry run of every season file the five releases publish (125 files, about
+262 MB, 2026-12-15), with the final parser and checks. Nothing stored.
 Every row in every file parsed (0 rejected) and every game had its two
-agreeing rows. 79 seasons check complete; the 28 incomplete ones:
+agreeing rows. 94 seasons check complete; the 31 incomplete ones:
 
 | League | Seasons   | Complete | Incomplete, and why                                                                                                                                                                                             |
 | ------ | --------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -204,6 +204,22 @@ agreeing rows. 79 seasons check complete; the 28 incomplete ones:
 | NCAAM  | 2003–2027 |       22 | 2003 and 2004 are near empty (2 and 24 rows): thin coverage. 2027 is in play                                                                                                                                    |
 | WNBA   | 2003–2026 |       23 | 2018: the Las Vegas forfeit, which is real                                                                                                                                                                      |
 | NCAAW  | 2004–2027 |       10 | 2004 to 2016 have thin coverage (at most 151 teams with 10 or more games; Division I has over 300). 2027 is in play                                                                                             |
+| NHL    | 2010–2027 |       15 | Source gaps: 2010 and 2011 each miss one Atlanta–Phoenix game (game numbers 1019 and 868 of 1,230). 2027 is in play. Profiled only; not approved for storing                                                    |
+
+NHL (fastRhockey, added on request the same day): the files come from the
+NHL's own API, not ESPN, so D-168 does not cover them and the registry keeps
+the source a candidate. Dry runs need only a read licence that does not
+forbid commercial use (`assertProfile`); storing still needs
+`ingest_store`, which this source does not have (OD-10). The layout differs
+from the ESPN files: one row per team with no opponent columns, NHL ids
+(joining Mantua's ESPN-keyed events needs a crosswalk), and a date with no
+time (`start_time_known` is false and `game_starts_at` is the date at
+00:00 -05:00). The first run failed every season: about a third of games
+"disagreed" because `goals_against` is the goalie's figure (shots minus
+saves), which leaves out empty-net and shootout goals (332 of 1,398 games
+in 2025). The opponent's score now comes from the other team's row and
+`goals_against` is kept as a stat. Then every game pairs, and 15 of 18
+seasons check complete against 82 games (2013, 2020 and 2021 not counted).
 
 Two fixes came out of this run:
 
@@ -257,7 +273,7 @@ Ten seasons of both are about 90 MB of downloads and roughly 145,000 rows.
 | OD-7  | Commercial rights: MoneyPuck (permission needed), Natural Stat Trick (no licence), American Soccer Analysis (CC BY-SA: is a model trained on it an adaptation?), StatsBomb Open Data (custom PDF licence) | Legal reading or a request to the owner of the data | Ask MoneyPuck; have counsel read ASA's share-alike and StatsBomb's licence; skip Natural Stat Trick                            |
 | OD-8  | A second source for non-NFL schedules and results (ESPN is the only one, without a contract)                                                                                                              | Rights and cost                                     | football-data.org free tier for soccer, the NHL and MLB official APIs for those leagues, each after its terms are read         |
 | OD-9  | Promotion criteria per league before any NBA or NCAAM candidate is scored (games per decision time, the market comparison, the holdout)                                                                   | Changes the lifecycle rules (D-162)                 | Predeclare before the first shadow run; nothing promoted on history alone                                                      |
-| OD-10 | Upstream reads for the other SportsDataverse candidates: fastRhockey (NHL API), cfbfastR (CollegeFootballData and ESPN)                                                                                   | Rights                                              | Read the NHL and CFBD terms before the other two                                                                               |
+| OD-10 | Upstream reads for the other SportsDataverse candidates: fastRhockey (NHL API; profiled 2026-12-15, 15 of 18 seasons complete, NHL ids and dates only), cfbfastR (CollegeFootballData and ESPN)           | Rights                                              | Read the NHL and CFBD terms before the other two                                                                               |
 
 ## 6. Next P0 pieces that need no approval
 

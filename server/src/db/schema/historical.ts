@@ -89,6 +89,9 @@ export const teamGameStats = pgTable(
     stats: jsonb("stats").notNull(),
     contentHash: varchar("content_hash", { length: 64 }).notNull(),
     gameStartsAt: timestamp("game_starts_at", { withTimezone: true }).notNull(),
+    /** False when the source gives the date only (NHL): `game_starts_at` is
+     *  then the date at 00:00 -05:00, not a start time. */
+    startTimeKnown: boolean("start_time_known").notNull().default(true),
     availableAt: timestamp("available_at", { withTimezone: true }).notNull(),
     ingestedAt: timestamp("ingested_at", { withTimezone: true }).notNull().defaultNow(),
     ingestionLogId: uuid("ingestion_log_id").references(() => dataIngestionLogs.id),

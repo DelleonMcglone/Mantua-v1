@@ -6,9 +6,11 @@
  *   npm run history:ingest -w @mantua/server -- --league ncaam --seasons 2025
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
- * Leagues: nba, ncaam, wnba, ncaaw. The data-source registry must allow `ingest_store`
- * for the league's source, or nothing is fetched. `--dry-run` fetches,
- * parses and checks completeness, prints the report and writes nothing
+ * Leagues: nba, ncaam, wnba, ncaaw, nhl. Storing needs the data-source
+ * registry to allow `ingest_store` for the league's source; a dry run needs
+ * only a read licence that does not forbid commercial use (assertProfile),
+ * or nothing is fetched. `--dry-run` fetches, parses and checks
+ * completeness, prints the report and writes nothing
  * (no database needed). Without it, new rows are inserted, stored rows are
  * never changed, and every season leaves a `data_ingestion_logs` row.
  * A season with blocking faults (duplicates, disagreeing rows, over 1%
@@ -17,13 +19,13 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 
-import { assertUse } from "../lib/data-sources/registry.ts";
+import { assertProfile, assertUse } from "../lib/data-sources/registry.ts";
 import { downloadAsset, findAsset, type FetchedFile } from "../lib/historical/fetch.ts";
 import {
   TEAM_BOX_DATASETS,
   blockingFaults,
   checkCompleteness,
-  parseTeamBoxCsv,
+  parseDatasetCsv,
   planInsert,
 } from "../lib/historical/team-box.ts";
 import { createHash } from "node:crypto";
@@ -36,8 +38,8 @@ const flag = (name: string): boolean => process.argv.includes(`--${name}`);
 
 async function main(): Promise<void> {
   const league = arg("league");
-  if (league !== "nba" && league !== "ncaam" && league !== "wnba" && league !== "ncaaw") {
-    throw new Error("--league must be nba, ncaam, wnba or ncaaw");
+  if (!(league !== undefined && league in TEAM_BOX_DATASETS)) {
+    throw new Error(`--league must be one of ${Object.keys(TEAM_BOX_DATASETS).join(", ")}`);
   }
   const seasons = (arg("seasons") ?? "")
     .split(",")
@@ -48,8 +50,11 @@ async function main(): Promise<void> {
   const file = arg("file");
   if (file && seasons.length !== 1) throw new Error("--file takes exactly one season");
   const dryRun = flag("dry-run");
-  const dataset = TEAM_BOX_DATASETS[league];
-  const source = assertUse(dataset.sourceId, "ingest_store");
+  const dataset = TEAM_BOX_DATASETS[league as keyof typeof TEAM_BOX_DATASETS];
+  // A dry run stores nothing: it needs the licence read, not approval to store.
+  const source = dryRun
+    ? assertProfile(dataset.sourceId)
+    : assertUse(dataset.sourceId, "ingest_store");
   console.log(`${source.name} (${source.licence}). ${source.attribution ?? ""}`);
 
   const store = dryRun ? null : await import("../lib/historical/store.ts");
@@ -85,7 +90,7 @@ async function main(): Promise<void> {
         if (!asset) throw new Error(`${name} is not in release ${dataset.releaseTag}`);
         fetched = await downloadAsset(asset);
       }
-      const parsed = parseTeamBoxCsv(fetched.text, season);
+      const parsed = parseDatasetCsv(dataset, fetched.text, season);
       const completeness = checkCompleteness(
         parsed.rows,
         parsed.rejected.length,

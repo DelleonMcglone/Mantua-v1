@@ -274,10 +274,13 @@ void test("planInsert: new keys insert, same hash is unchanged, a different hash
   );
 });
 
-void test("both datasets point at sources the registry approves for storing", async () => {
-  const { assertUse } = await import("../data-sources/registry.ts");
-  for (const d of Object.values(TEAM_BOX_DATASETS))
-    assert.equal(assertUse(d.sourceId, "ingest_store").id, d.sourceId);
+void test("every dataset's source may be dry-run; all but the NHL may be stored", async () => {
+  const { assertProfile, assertUse } = await import("../data-sources/registry.ts");
+  for (const d of Object.values(TEAM_BOX_DATASETS)) {
+    assert.equal(assertProfile(d.sourceId).id, d.sourceId);
+    if (d.leagueSlug === "nhl") assert.throws(() => assertUse(d.sourceId, "ingest_store"));
+    else assert.equal(assertUse(d.sourceId, "ingest_store").id, d.sourceId);
+  }
 });
 
 void test("WNBA: per-season game counts, the Commissioner's Cup from 2021, and no check where the league fixed none", () => {
