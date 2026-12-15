@@ -134,6 +134,15 @@ knows about:
   out of the per-team count and reported as exhibition teams. Their rows
   are stored as the source codes them, so research must drop them.
 
+Dry run on the published men's college basketball 2025 file (7.3 MB, same
+day): 12,572 rows, none rejected; 6,286 games, every one paired and
+agreeing (6,163 regular season, 123 postseason); complete with no
+change to the check. 365 teams have 10 or more regular-season games (13 to
+36 each); 335 opponents outside that group (mostly non-Division I schools)
+appear in fewer and are counted as exhibition teams. `lead_changes` is
+empty for every college row and `largest_lead` for 20, so features must not
+rely on them.
+
 ### 3.4 Not done here, on purpose
 
 - No production run. Migration 0077 runs on merge; the backfill is a
