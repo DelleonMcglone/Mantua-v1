@@ -5,8 +5,11 @@
  *
  * Rules carried here:
  *   - Only the same contract. A reference is the moneyline for the same
- *     two teams and the same game, settling on the winner with a tie paid
- *     at half; a spread, a total or any other settlement rule is refused.
+ *     two teams and the same game. An NFL one settles on the winner with a
+ *     tie paid at half. Another league's (D-183) settles by its sport's own
+ *     rule, the one Mantua's paper settlement uses: a soccer game on its
+ *     result after regular time, with the Draw its own market. A spread, a
+ *     total or any other settlement rule is refused.
  *   - Only a price that could be traded. The fill is the venue's best ask
  *     (buy) or best bid (sell) with the venue's recorded fee on top. A
  *     missing ask, a placeholder book, a venue not taking orders, a read
@@ -21,6 +24,8 @@
 import { sideBook } from "../aggregator/aggregate.ts";
 import { takerFeeUsd, venueFeeRule, type VenueFeeRule } from "../aggregator/venue-fees.ts";
 import type { PaperMarketSource } from "../../db/schema/paper.ts";
+import { isScheduleLeagueId } from "../schedule/registry.ts";
+import { venueNameFits } from "../schedule/venue-games.ts";
 import { easternDate, phaseOf } from "../sports/kickoff-context.ts";
 import {
   VENUE_LABEL,
@@ -40,8 +45,10 @@ export const MAX_VENUE_SPREAD_BPS = 1_000;
 export const VENUE_KICKOFF_TOLERANCE_MS = 3 * 3_600_000;
 
 export type ExternalMarketType = "moneyline" | "spread" | "total";
-/** winner_tie_half: pays 1 if the team wins (overtime included), 0.50 on a tie. */
-export type ExternalSettlement = "winner_tie_half" | "other";
+/** winner_tie_half: pays 1 if the team wins (overtime included), 0.50 on a tie.
+ *  sport_rule: pays 1 if the side wins by the sport's own rule (a soccer
+ *  game's result after regular time, the Draw included), else 0. */
+export type ExternalSettlement = "winner_tie_half" | "sport_rule" | "other";
 export type MatchConfidence = "teams_and_kickoff" | "teams_and_date";
 
 /** One outside contract offered as the reference for a game. */
@@ -54,6 +61,8 @@ export interface ExternalReference {
 
 /** The game as Mantua's schedule has it. */
 export interface PaperVenueEvent {
+  /** The game's league; the NFL when absent. */
+  league?: string | null;
   homeTeam: string;
   awayTeam: string;
   homeTeamKey?: string | null;
@@ -73,9 +82,19 @@ export interface PaperVenueRead {
   readAtMs: number | null;
 }
 
-/** The moneyline the free readers return, as a reference. */
-export function moneylineReference(game: VenueGame): ExternalReference {
-  return { venue: game.venue, marketType: "moneyline", settlement: "winner_tie_half", game };
+/** The moneyline the free readers return, as a reference. Off the NFL the
+ *  readers list each league's own game markets, which settle by the
+ *  sport's rule (phase 10's readers, `lib/schedule/venue-games.ts`). */
+export function moneylineReference(
+  game: VenueGame,
+  league: string | null = null,
+): ExternalReference {
+  return {
+    venue: game.venue,
+    marketType: "moneyline",
+    settlement: isScheduleLeagueId(league) ? "sport_rule" : "winner_tie_half",
+    game,
+  };
 }
 
 export type MatchRejection =
@@ -115,7 +134,8 @@ export function validateExternalMatch(
       reason: `The ${label} market is a ${ref.marketType}, not the moneyline.`,
     };
   }
-  if (ref.settlement !== "winner_tie_half") {
+  const schedule = isScheduleLeagueId(event.league ?? null);
+  if (ref.settlement !== (schedule ? "sport_rule" : "winner_tie_half")) {
     return {
       ok: false,
       code: "settlement",
@@ -123,7 +143,37 @@ export function validateExternalMatch(
     };
   }
   let confidence: MatchConfidence;
-  if (ref.venue === "polymarket") {
+  if (schedule) {
+    // Off the NFL the venues name teams their own way: both names must fit
+    // (the start or the end of the stored name), and the time must agree.
+    if (
+      !venueNameFits(event.homeTeam, g.homeLabel) ||
+      !venueNameFits(event.awayTeam, g.awayLabel)
+    ) {
+      return { ok: false, code: "teams", reason: `The ${label} market is for different teams.` };
+    }
+    if (g.gameStartUtc !== null) {
+      if (
+        Math.abs(Date.parse(g.gameStartUtc) - event.startsAt.getTime()) > VENUE_KICKOFF_TOLERANCE_MS
+      ) {
+        return {
+          ok: false,
+          code: "kickoff",
+          reason: `The ${label} market has a different start time.`,
+        };
+      }
+      confidence = "teams_and_kickoff";
+    } else {
+      if (g.gameDateEastern !== easternDate(event.startsAt)) {
+        return {
+          ok: false,
+          code: "kickoff",
+          reason: `The ${label} market is for a different date.`,
+        };
+      }
+      confidence = "teams_and_date";
+    }
+  } else if (ref.venue === "polymarket") {
     if (
       g.homeLabel.toLowerCase() !== nicknameOf(event.homeTeam) ||
       g.awayLabel.toLowerCase() !== nicknameOf(event.awayTeam)
@@ -298,7 +348,8 @@ const volumeOf = (g: VenueGame): VenueVolume | null =>
     : { value: g.volumeUsd, unit: g.venue === "kalshi" ? "contracts" : "usd" };
 
 export interface CandidateArgs {
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw (a soccer game only). */
+  outcomeIndex: 0 | 1 | 2;
   direction: PaperDirection;
   /** USDC for buys, contracts for sells. */
   amount: number;
@@ -333,7 +384,15 @@ export function venueCandidate(
       reason: `No matching market on ${label} for this game.`,
     };
   }
-  const side = args.outcomeIndex === 0 ? "home" : "away";
+  const side = args.outcomeIndex === 0 ? "home" : args.outcomeIndex === 1 ? "away" : "draw";
+  if (side === "draw" && game.drawBps === undefined) {
+    return {
+      ...none,
+      status: "no_market",
+      code: "none",
+      reason: `No Draw market on ${label} for this game.`,
+    };
+  }
   const book = sideBook(game, side);
   const shown = {
     venue,
@@ -349,7 +408,7 @@ export function venueCandidate(
     reason,
   });
 
-  const match = validateExternalMatch(event, moneylineReference(game), {
+  const match = validateExternalMatch(event, moneylineReference(game, event.league ?? null), {
     nowMs: args.nowMs,
     readAtMs: read.readAtMs,
   });
@@ -358,7 +417,10 @@ export function venueCandidate(
   const priceBps = args.direction === "buy" ? book.askBps : book.bidBps;
   const sideWord = args.direction === "buy" ? "ask" : "bid";
   if (priceBps === null || !(priceBps > 0) || !(priceBps < 10_000)) {
-    return reject("no_price", `${label} returned no ${sideWord} for this team.`);
+    return reject(
+      "no_price",
+      `${label} returned no ${sideWord} for ${side === "draw" ? "the Draw" : "this team"}.`,
+    );
   }
   const spreadBps =
     book.bidBps !== null && book.askBps !== null ? Math.abs(book.askBps - book.bidBps) : null;
@@ -405,7 +467,9 @@ export function venueCandidate(
     matchConfidence: match.confidence,
     bidBps: book.bidBps,
     askBps: book.askBps,
-    referenceBps: midBps ?? (side === "home" ? game.homeBps : game.awayBps),
+    referenceBps:
+      midBps ??
+      (side === "home" ? game.homeBps : side === "away" ? game.awayBps : (game.drawBps ?? 0)),
     spreadBps,
     volume: volumeOf(game),
     liquidityUsd: game.liquidityUsd,

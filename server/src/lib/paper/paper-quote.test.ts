@@ -477,9 +477,9 @@ describe("quotePaperTrade on a schedule league's game (D-183)", () => {
     });
   });
 
-  it("never asks Polymarket or Kalshi about a three-way game", async () => {
+  it("asks Polymarket and Kalshi about a three-way game, and keeps the line when neither matches", async () => {
     let read = 0;
-    await quotePaperTrade(
+    const q = await quotePaperTrade(
       deps({
         event: () => Promise.resolve(soccer()),
         venues: () => {
@@ -489,6 +489,8 @@ describe("quotePaperTrade on a schedule league's game (D-183)", () => {
       }),
       { providerEventId: "401", outcomeIndex: 0, direction: "buy", amount: 10 },
     );
-    assert.equal(read, 0);
+    assert.equal(read, 1);
+    assert.equal(q.fillSource, "reference");
+    assert.equal(q.referencePriceBps, 4700);
   });
 });
