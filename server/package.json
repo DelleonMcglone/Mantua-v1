@@ -73,6 +73,7 @@
     "calibration:score-live": "tsx --env-file-if-exists=.env src/scripts/calibration-score-live.ts",
     "calibration:next-decision": "tsx src/scripts/calibration-next-decision.ts",
     "schedule:audit": "tsx src/scripts/schedule-audit.ts",
+    "history:ingest": "tsx --env-file-if-exists=.env src/scripts/history-ingest.ts",
     "serving:refresh": "tsx --env-file-if-exists=.env src/scripts/serving-refresh.ts",
     "snapshot:check": "tsx --env-file-if-exists=.env src/scripts/snapshot-check.ts",
     "evidence:power": "tsx --env-file-if-exists=.env src/scripts/evidence-power.ts",
@@ -97,7 +98,7 @@
     "@circle-fin/developer-controlled-wallets": "^10.8.1",
     "@privy-io/server-auth": "1.32.5",
     "@upstash/redis": "^1.38.4",
-    "@vercel/functions": "^3.7.5",
+    "@vercel/functions": "^3.13.0",
     "drizzle-orm": "0.45.2",
     "express": "5.2.1",
     "express-rate-limit": "8.7.0",
@@ -105,8 +106,8 @@
     "pino": "10.3.1",
     "pino-http": "11.0.0",
     "serverless-http": "^4.0.0",
-    "viem": "2.48.4",
-    "zod": "4.3.6"
+    "viem": "2.58.13",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/express": "5.0.6",
