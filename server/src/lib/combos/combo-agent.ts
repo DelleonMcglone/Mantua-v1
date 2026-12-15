@@ -84,6 +84,8 @@ export function proposeCombo(input: ProposalInput): ComboProposal {
     platform.maxLegs,
   );
   const ranked = input.candidates
+    // The agent proposes team legs only: it has no read on a Draw (D-183).
+    .filter((leg) => leg.outcomeIndex !== 2)
     .map((leg) => ({ leg, edge: edgeBps(leg) }))
     .filter(
       (c): c is { leg: EdgeCandidate; edge: number } => c.edge !== null && c.edge >= MIN_EDGE_BPS,

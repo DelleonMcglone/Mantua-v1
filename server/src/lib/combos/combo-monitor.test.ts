@@ -63,6 +63,18 @@ void describe("planComboManagement", () => {
     assert.equal(a.amountRaw, 3_000_000n);
     assert.match(describeAction(a), /Hedge B for 3\.00 USDC/);
   });
+  void it("never hedges a leg of a three-way game: there is no one other side (D-183)", () => {
+    const draw = planComboManagement(
+      ticket({ legs: [legA, { ...legB, outcomeIndex: 2 }] }),
+      policy,
+    );
+    assert.equal(draw.kind, "hold");
+    const soccerSide = planComboManagement(
+      ticket({ legs: [legA, { ...legB, threeWay: true }] }),
+      policy,
+    );
+    assert.equal(soccerSide.kind, "hold");
+  });
   void it("holds with two legs pending or below the hedge floor", () => {
     const c: MonitoredLeg = { ...legB, marketId: "0xc", providerEventId: "3", teamName: "C" };
     assert.equal(planComboManagement(ticket({ legs: [legA, legB, c] }), policy).kind, "hold");

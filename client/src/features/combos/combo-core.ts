@@ -11,7 +11,13 @@ import { feeSummary, usdcCeil2, type FeeQuoteWire } from "../markets/market-trad
 
 export interface ComboLegRef {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw of a soccer game (D-183). */
+  outcomeIndex: 0 | 1 | 2;
+}
+
+/** What a Draw leg is called, as the server names it. */
+export function drawLegName(homeName: string, awayName: string): string {
+  return `Draw (${homeName} v ${awayName})`;
 }
 
 /** A leg as the builder holds it — the game row's own facts, frozen at the tap. */

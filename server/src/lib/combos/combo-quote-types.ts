@@ -9,7 +9,8 @@ import type { LegViolation } from "./combo-rules.ts";
 export interface ComboLegWire {
   marketId: string;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw of a soccer game (D-183). */
+  outcomeIndex: 0 | 1 | 2;
   teamName: string;
   opponentName: string;
   league: string | null;

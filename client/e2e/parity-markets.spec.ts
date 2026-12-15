@@ -29,9 +29,10 @@ test("NBA: a price on the row, three taps to an executed trade", async ({ page }
   await expect(games.first().locator("[data-price-side='0']")).toContainText("62¢");
   await expect(games.first().locator("[data-price-side='1']")).toContainText("38¢");
   await expect(page.getByTestId("market-pending")).toHaveCount(0);
-  // No draw in basketball, and no paper or combo control that leads nowhere.
+  // No draw in basketball. Each side of a game with a market can go in a combo.
   await expect(page.getByTestId("draw-row")).toHaveCount(0);
-  await expect(page.locator("[data-combo-side]")).toHaveCount(0);
+  await expect(games.first().locator("[data-combo-side]")).toHaveCount(2);
+  await expect(page.getByTestId("combo-entry")).toBeVisible();
 
   // Tap 1 — the price of the game still to be played.
   await games.nth(1).locator("[data-price-side='0']").click();
@@ -39,7 +40,8 @@ test("NBA: a price on the row, three taps to an executed trade", async ({ page }
   await expect(ticket).toBeVisible();
   await expect(ticket.locator("[data-side]")).toHaveCount(2);
   await expect(ticket.locator("[data-side='0']")).toHaveAttribute("aria-pressed", "true");
-  await expect(ticket.getByText("Paper trade")).toHaveCount(0);
+  // Real or paper, as on the NFL ticket.
+  await expect(ticket.getByTestId("ticket-mode-paper")).toBeVisible();
   await expect(page.getByTestId("balance-line")).toContainText("$250.00");
 
   // Tap 2 — the amount; the review block is the NFL ticket's.
@@ -259,4 +261,129 @@ test("NFL: closing an away position opens the ticket on the away side", async ({
   const ticket = page.getByTestId("trade-ticket");
   await expect(ticket.locator("[data-side='1']")).toHaveAttribute("aria-pressed", "true");
   await expect(ticket.getByLabel("Contracts to sell")).toHaveValue("12");
+});
+
+test("Premier League: a paper trade on the Draw is priced and recorded as a draw", async ({
+  page,
+}) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  const quote = (amount: number) => ({
+    providerEventId: "epl-2",
+    outcomeIndex: 2,
+    outcomeLabel: "Draw",
+    matchup: "Liverpool v Everton",
+    direction: "buy",
+    amount,
+    tradable: { ok: true },
+    referencePriceBps: 2900,
+    referenceSource: "pool",
+    fill: { usdc: amount, contracts: amount / 0.3, feeUsdc: 0.09, fillPriceBps: 3000 },
+    fillSource: "pool",
+    priceImpactBps: 100,
+    depthUsdc: 500,
+    payoutIfWinUsdc: Math.round((amount / 0.3) * 100) / 100,
+    note: null,
+    quotedAt: new Date().toISOString(),
+    marketSource: "mantua",
+  });
+  const asked: { outcomeIndex: number; providerEventId: string }[] = [];
+  await page.route("**/api/paper/quote", (route) => {
+    const body = route.request().postDataJSON() as {
+      outcomeIndex: number;
+      providerEventId: string;
+      amount: number;
+    };
+    asked.push({ outcomeIndex: body.outcomeIndex, providerEventId: body.providerEventId });
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        quote: quote(body.amount),
+        position: null,
+        cashUsdc: 250,
+        startingUsdc: 250,
+      }),
+    });
+  });
+  const placed: { outcomeIndex: number }[] = [];
+  await page.route("**/api/paper/trade", (route) => {
+    const body = route.request().postDataJSON() as { outcomeIndex: number; amount: number };
+    placed.push({ outcomeIndex: body.outcomeIndex });
+    const q = quote(body.amount);
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        quote: q,
+        fill: {
+          id: "f1",
+          direction: "buy",
+          usdc: q.fill.usdc,
+          contracts: q.fill.contracts,
+          fillPriceBps: 3000,
+          fillSource: "pool",
+          marketSource: "mantua",
+          createdAt: new Date().toISOString(),
+        },
+        position: { id: "p1", contracts: q.fill.contracts, costUsdc: q.fill.usdc, status: "open" },
+        cashUsdc: 225,
+      }),
+    });
+  });
+  await launchApp(page);
+  await signIn(page);
+  await openPremierLeague(page);
+  const game = page.getByTestId("schedule-game").filter({ hasText: "Liverpool" }).first();
+  await game.getByRole("button", { name: "Trade the draw" }).click();
+  await page.getByTestId("ticket-mode-paper").click();
+
+  const paper = page.getByTestId("paper-ticket");
+  await expect(paper).toContainText("Liverpool v Everton");
+  await expect(paper.locator("[data-side]")).toHaveCount(3);
+  await expect(paper.locator("[data-side='2']")).toHaveAttribute("aria-pressed", "true");
+  await paper.locator("[data-preset='25']").click();
+  await expect(page.getByTestId("paper-you-get")).toContainText("if the game ends in a draw");
+  await page.getByTestId("place-paper-trade").click();
+
+  const recorded = page.getByTestId("paper-trade-recorded");
+  await expect(recorded).toContainText("Paper trade recorded");
+  await expect(recorded).toContainText("83.33 Draw contracts for $25.00");
+  expect(asked.at(-1)).toEqual({ outcomeIndex: 2, providerEventId: "epl-2" });
+  expect(placed).toEqual([{ outcomeIndex: 2 }]);
+});
+
+test("a combo takes legs from two leagues, and names a Draw leg for its game", async ({ page }) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  const quoted: { providerEventId: string; outcomeIndex: number }[][] = [];
+  await page.route("**/api/combos/quote", (route) => {
+    const body = route.request().postDataJSON() as {
+      legs: { providerEventId: string; outcomeIndex: number }[];
+    };
+    quoted.push(body.legs);
+    return route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ ok: false, violations: [], legs: [] }),
+    });
+  });
+  await launchApp(page);
+  await signIn(page);
+
+  // Leg 1: the home side of the NBA game still to be played.
+  await leagues(page).getByRole("button", { name: "NBA", exact: true }).click();
+  const nba = page.getByTestId("schedule-game").nth(1);
+  // A game in play shows the button but cannot go in a combo.
+  await expect(
+    page.getByTestId("schedule-game").first().locator("[data-combo-side='0']"),
+  ).toBeDisabled();
+  await nba.locator("[data-combo-side='0']").click();
+
+  // Leg 2: the Draw of a Premier League game.
+  await openPremierLeague(page);
+  const epl = page.getByTestId("schedule-game").filter({ hasText: "Liverpool" }).first();
+  await epl.getByRole("button", { name: "Add the draw to a combo" }).click();
+
+  await page.getByTestId("combo-entry").click();
+  const legs = page.getByTestId("combo-legs").locator("li");
+  await expect(legs).toHaveCount(2);
+  await expect(legs.nth(1)).toContainText("Draw (Liverpool v Everton)");
+  await expect(legs.nth(1)).not.toContainText("to beat");
+  await expect(legs.nth(0)).toContainText("to beat");
 });

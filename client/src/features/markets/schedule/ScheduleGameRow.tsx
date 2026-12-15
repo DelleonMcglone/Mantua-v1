@@ -1,9 +1,11 @@
+import { dispatchAddLeg } from "@/features/combos/combo-draft.ts";
+import { drawLegName } from "@/features/combos/combo-core.ts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
 import { isTradableStatus } from "../market-trade-core.ts";
 import { ProbabilityTag } from "../ProbabilityTag.tsx";
-import { DRAW_SIDE, formatSidePrice, hasDrawMarket } from "../side-price.ts";
+import { DRAW_SIDE, formatSidePrice, hasDrawMarket, sideName } from "../side-price.ts";
 import type { Side } from "../trade-ticket-core.ts";
 import { SOCCER_LEAGUES } from "../sports.ts";
 import type { SlateEvent } from "../use-slate.ts";
@@ -60,6 +62,37 @@ export function ScheduleGameRow({
   // it can be tapped until the game is final (D-103), as on the NFL row.
   const priced = Boolean(event.liveOdds) && isTradableStatus(event.status);
   const tradeable = priced && onPick !== undefined;
+  // As on the NFL row: a combo takes games not yet started.
+  const comboable = tradeable && event.status === "scheduled";
+  const comboButton = (side: Side, spoken: string) => (
+    <button
+      type="button"
+      data-combo-side={side}
+      disabled={!comboable}
+      aria-label={`Add ${spoken} to a combo`}
+      title={comboable ? "Add to combo" : "Only games not yet started go in a combo"}
+      onClick={() => {
+        dispatchAddLeg({
+          providerEventId: event.providerEventId,
+          outcomeIndex: side,
+          teamName:
+            side === DRAW_SIDE
+              ? drawLegName(event.home.name, event.away.name)
+              : sideName(event, side),
+          opponentName: side === DRAW_SIDE ? "" : sideName(event, side === 0 ? 1 : 0),
+          league,
+          kickoffAt: event.startsAt,
+        });
+      }}
+      className={`min-h-11 shrink-0 rounded-md border px-2 py-2 font-mono text-[11px] md:min-h-0 md:py-1 ${
+        comboable
+          ? "border-border-soft text-text-dim hover:border-accent/40 hover:text-text cursor-pointer"
+          : "border-border-soft/50 text-text-mute"
+      }`}
+    >
+      + Combo
+    </button>
+  );
   const priceClass = (side: Side) =>
     `min-h-11 w-[104px] shrink-0 rounded-md px-3 py-2 text-center font-mono text-[13px] font-semibold transition-colors md:min-h-0 ${
       selectedSide === side
@@ -225,6 +258,7 @@ export function ScheduleGameRow({
                 {team.abbreviation} {formatSidePrice(event, side).cents}
               </button>
             )}
+            {tradeable && comboButton(side, team.name)}
           </div>
         );
       })}
@@ -244,6 +278,7 @@ export function ScheduleGameRow({
           >
             Draw {formatSidePrice(event, DRAW_SIDE).cents}
           </button>
+          {tradeable && comboButton(DRAW_SIDE, "the draw")}
         </div>
       )}
       <button

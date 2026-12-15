@@ -14,7 +14,8 @@ import type { LegCandidate } from "./combo-rules.ts";
 
 export interface LegRef {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw of a soccer game (D-183). */
+  outcomeIndex: 0 | 1 | 2;
 }
 
 export interface LegRow {
@@ -111,6 +112,11 @@ export async function latestPricesBps(
   return out;
 }
 
+/** What a Draw leg is called: "Draw (Liverpool v Everton)". */
+export function drawLegName(homeTeam: string, awayTeam: string): string {
+  return `Draw (${homeTeam} v ${awayTeam})`;
+}
+
 /** Pure: rows + prices + season → the rule engine's candidates, in request order. */
 export function legCandidatesFrom(
   rows: readonly LegRow[],
@@ -119,12 +125,15 @@ export function legCandidatesFrom(
 ): LegCandidate[] {
   return rows.map((r) => {
     const home = r.outcomeIndex === 0;
+    // D-183: a Draw leg is named for its game, so two Draw legs from two
+    // games are not read as one team picked twice.
+    const draw = r.outcomeIndex === 2;
     return {
       marketId: r.marketId as `0x${string}`,
       providerEventId: r.providerEventId,
-      outcomeIndex: home ? 0 : 1,
-      teamName: home ? r.homeTeam : r.awayTeam,
-      opponentName: home ? r.awayTeam : r.homeTeam,
+      outcomeIndex: draw ? 2 : home ? 0 : 1,
+      teamName: draw ? drawLegName(r.homeTeam, r.awayTeam) : home ? r.homeTeam : r.awayTeam,
+      opponentName: draw ? "" : home ? r.awayTeam : r.homeTeam,
       league: r.league,
       kickoffAt: Math.floor(r.startsAt.getTime() / 1000),
       marketState: r.marketState,

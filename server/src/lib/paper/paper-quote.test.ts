@@ -408,3 +408,87 @@ describe("quotePaperTrade", () => {
     assert.ok(!q.tradable.ok && q.tradable.code === "closed");
   });
 });
+
+describe("quotePaperTrade on a schedule league's game (D-183)", () => {
+  const soccer = (over: Partial<EventRead> = {}): EventRead =>
+    event({
+      league: "epl",
+      homeTeam: "Liverpool",
+      awayTeam: "Everton",
+      homeWinProbabilityBps: null,
+      threeWay: true,
+      lineBps: { 0: 4700, 1: 2400, 2: 2900 },
+      marketIds: { 0: null, 1: null, 2: null },
+      ...over,
+    });
+
+  it("prices each side from its own line: the away side is not the home side's complement", async () => {
+    const d = deps({ event: () => Promise.resolve(soccer()) });
+    const args = { providerEventId: "401", direction: "buy" as const, amount: 25 };
+    const away = await quotePaperTrade(d, { ...args, outcomeIndex: 1 });
+    assert.equal(away.referencePriceBps, 2400);
+    assert.equal(away.matchup, "Liverpool v Everton");
+    const draw = await quotePaperTrade(d, { ...args, outcomeIndex: 2 });
+    assert.equal(draw.tradable.ok, true);
+    assert.equal(draw.outcomeLabel, "Draw");
+    assert.equal(draw.referencePriceBps, 2900);
+    assert.equal(draw.fillSource, "reference");
+    assert.equal(draw.executablePrice, false, "a line is indicative, never executable");
+  });
+
+  it("uses the Draw market's own pool when it exists", async () => {
+    let asked: number | null = null;
+    const q = await quotePaperTrade(
+      deps({
+        event: () => Promise.resolve(soccer({ marketIds: { 0: null, 1: null, 2: MARKET } })),
+        pool: () => Promise.resolve({ priceBps: 3000, depthUsdc: 500 }),
+        poolQuote: (a) => {
+          asked = a.outcomeIndex;
+          return Promise.reject(new NoMarketError("401"));
+        },
+      }),
+      { providerEventId: "401", outcomeIndex: 2, direction: "buy", amount: 10 },
+    );
+    assert.equal(asked, 2, "the real quoter is asked for the Draw market");
+    assert.equal(q.marketId, MARKET);
+    assert.equal(q.referencePriceBps, 3000, "the pool's mark, not the line");
+  });
+
+  it("has no price without a pool or a line, and never invents one", async () => {
+    const q = await quotePaperTrade(
+      deps({ event: () => Promise.resolve(soccer({ lineBps: { 0: null, 1: null, 2: null } })) }),
+      { providerEventId: "401", outcomeIndex: 0, direction: "buy", amount: 10 },
+    );
+    assert.equal(q.tradable.ok, false);
+    assert.equal(q.fill, null);
+  });
+
+  it("refuses a Draw on a game that cannot end level", async () => {
+    const q = await quotePaperTrade(deps(), {
+      providerEventId: "401",
+      outcomeIndex: 2,
+      direction: "buy",
+      amount: 10,
+    });
+    assert.deepEqual(q.tradable, {
+      ok: false,
+      code: "unpriced",
+      reason: "This game has no Draw market: one side or the other wins it.",
+    });
+  });
+
+  it("never asks Polymarket or Kalshi about a three-way game", async () => {
+    let read = 0;
+    await quotePaperTrade(
+      deps({
+        event: () => Promise.resolve(soccer()),
+        venues: () => {
+          read += 1;
+          return Promise.resolve(null);
+        },
+      }),
+      { providerEventId: "401", outcomeIndex: 0, direction: "buy", amount: 10 },
+    );
+    assert.equal(read, 0);
+  });
+});

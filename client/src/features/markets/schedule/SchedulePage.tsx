@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTicketInSheet } from "@/hooks/use-media-query.ts";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { Freshness } from "../Freshness.tsx";
+import { ComboEntryButton } from "@/features/combos/ComboEntryButton.tsx";
 import { MarketDetail } from "../detail/MarketDetail.tsx";
 import { TradeSheet } from "../ticket/TradeSheet.tsx";
 import { TradeTicket } from "../ticket/TradeTicket.tsx";
@@ -186,8 +187,6 @@ function Games({
         key={`${selected.providerEventId}-${String(selection.side)}`}
         event={selected}
         outcomeIndex={selection.side}
-        // Paper trading is not open for these leagues yet.
-        paper={false}
         initialDirection={selected.providerEventId === link?.eventId ? link.direction : undefined}
         initialAmount={selected.providerEventId === link?.eventId ? link.amount : undefined}
         onPick={(side) => {
@@ -254,6 +253,7 @@ function Games({
       : null;
   return (
     <div className={`mt-5 ${hasMarkets ? "lg:flex lg:items-start lg:gap-8" : ""}`}>
+      {hasMarkets && inSheet && !detail && <ComboEntryButton className="mb-4" />}
       {detail && slate && (
         <div className="min-w-0 flex-1" data-testid="schedule-market-page">
           <MarketDetail
@@ -413,6 +413,7 @@ function Games({
           data-testid="schedule-ticket"
           className="w-full shrink-0 lg:sticky lg:top-4 lg:w-[320px]"
         >
+          <ComboEntryButton className="mb-3" />
           {ticket}
         </div>
       )}

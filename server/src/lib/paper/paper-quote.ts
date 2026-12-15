@@ -51,6 +51,9 @@ import {
   type PaperTradability,
 } from "./paper-core.ts";
 
+/** 0 home, 1 away, 2 the Draw of a game that has one. */
+export type PaperOutcome = 0 | 1 | 2;
+
 export interface PaperEventRead {
   providerEventId: string;
   league: string | null;
@@ -60,8 +63,16 @@ export interface PaperEventRead {
   awayTeam: string;
   /** The provider's home-win line, bps (null when unpriced). */
   homeWinProbabilityBps: number | null;
-  /** The Mantua market for each side, when minted. */
-  marketIds: { 0: string | null; 1: string | null };
+  /** The Mantua market for each side, when minted. Side 2 is the Draw of
+   *  a soccer game (D-183). */
+  marketIds: { 0: string | null; 1: string | null; 2?: string | null };
+  /** True for a game with three outcomes (soccer): its Draw can be traded
+   *  and its away price is not the home price's complement. */
+  threeWay?: boolean;
+  /** A schedule league's sportsbook line per side, bps, vig removed. When
+   *  present it is the reference line instead of `homeWinProbabilityBps`;
+   *  a side that is null has no line. */
+  lineBps?: { 0: number | null; 1: number | null; 2: number | null } | null;
   /** "nfl:BUF" style keys: Kalshi is matched on the abbreviation. */
   homeTeamKey?: string | null;
   awayTeamKey?: string | null;
@@ -81,7 +92,7 @@ export interface PaperQuoteDeps {
   /** The real quoter; throws the builder's typed errors. */
   poolQuote: (args: {
     providerEventId: string;
-    outcomeIndex: 0 | 1;
+    outcomeIndex: PaperOutcome;
     direction: PaperDirection;
     amountRaw: bigint;
   }) => Promise<MarketTradeQuote>;
@@ -93,7 +104,7 @@ export interface PaperQuoteDeps {
 
 export interface PaperQuoteArgs {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: PaperOutcome;
   direction: PaperDirection;
   /** Human units: USDC for buys, contracts for sells. */
   amount: number;
@@ -105,7 +116,7 @@ export interface PaperQuoteArgs {
 
 export interface PaperQuote {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: PaperOutcome;
   outcomeLabel: string;
   matchup: string;
   league: string | null;
@@ -186,12 +197,28 @@ function buyOutcomes(direction: PaperDirection, fill: PaperFillMath) {
     : { payoutIfWinUsdc: null, maxLossUsdc: null, potentialNetProfitUsdc: null };
 }
 
-export function outcomeLabelFor(event: PaperEventRead, outcomeIndex: 0 | 1): string {
+export function outcomeLabelFor(event: PaperEventRead, outcomeIndex: PaperOutcome): string {
+  if (outcomeIndex === 2) return "Draw";
   return `${outcomeIndex === 0 ? event.homeTeam : event.awayTeam} to win`;
 }
 
-function sideBps(homeBps: number | null, outcomeIndex: 0 | 1): number | null {
-  if (homeBps === null) return null;
+/** The game as a line: soccer writes the home side first. */
+export function paperMatchup(event: PaperEventRead): string {
+  return event.threeWay
+    ? `${event.homeTeam} v ${event.awayTeam}`
+    : `${event.awayTeam} at ${event.homeTeam}`;
+}
+
+/** A side's sportsbook reference price: the schedule line's own number for
+ *  that side, else the home line or its complement. A Draw has no price
+ *  without its own line. */
+export function sideBps(
+  event: Pick<PaperEventRead, "homeWinProbabilityBps" | "lineBps">,
+  outcomeIndex: PaperOutcome,
+): number | null {
+  if (event.lineBps) return event.lineBps[outcomeIndex];
+  const homeBps = event.homeWinProbabilityBps;
+  if (homeBps === null || outcomeIndex === 2) return null;
   return outcomeIndex === 0 ? homeBps : 10_000 - homeBps;
 }
 
@@ -230,16 +257,16 @@ export async function quotePaperTrade(
       ...PAPER_QUOTE_NO_SOURCE,
     };
   }
-  const marketId = event.marketIds[args.outcomeIndex];
+  const marketId = event.marketIds[args.outcomeIndex] ?? null;
   const pool = marketId ? await deps.pool(marketId) : null;
-  const bookBps = sideBps(event.homeWinProbabilityBps, args.outcomeIndex);
+  const bookBps = sideBps(event, args.outcomeIndex);
   const referencePriceBps = pool?.priceBps ?? bookBps;
   const referenceSource: PaperFillSource | null =
     pool !== null ? "pool" : bookBps !== null ? "reference" : null;
   const common = {
     ...base,
     outcomeLabel: outcomeLabelFor(event, args.outcomeIndex),
-    matchup: `${event.awayTeam} at ${event.homeTeam}`,
+    matchup: paperMatchup(event),
     league: event.league,
     eventStartsAt: event.startsAt.toISOString(),
     eventStatus: event.status,
@@ -263,6 +290,14 @@ export async function quotePaperTrade(
     comparableMarkets: comparables(),
   });
 
+  // A Draw exists only where the game has three outcomes.
+  if (args.outcomeIndex === 2 && !event.threeWay) {
+    return untradable({
+      ok: false,
+      code: "unpriced",
+      reason: "This game has no Draw market: one side or the other wins it.",
+    });
+  }
   const amountError = validatePaperAmount(args.direction, args.amount);
   if (amountError) return untradable({ ok: false, code: "unpriced", reason: amountError });
   // The window first, whatever prices it: a closed game is closed.
@@ -275,6 +310,9 @@ export async function quotePaperTrade(
   const pinned = args.pinned ?? null;
   const readVenues = async (only: "polymarket" | "kalshi" | null): Promise<void> => {
     if (!deps.venues) return;
+    // The outside readers match two-sided moneylines only.
+    if (args.outcomeIndex === 2 || event.threeWay) return;
+    const outcomeIndex = args.outcomeIndex;
     // A read that throws is not a price: the next tier decides.
     const read: PaperVenueRead | null = await deps.venues(event).catch(() => null);
     if (!read) return;
@@ -282,7 +320,7 @@ export async function quotePaperTrade(
       event,
       read,
       {
-        outcomeIndex: args.outcomeIndex,
+        outcomeIndex,
         direction: args.direction,
         amount: args.amount,
         nowMs,

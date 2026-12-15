@@ -36,7 +36,7 @@ export function paperSourceLine(q: {
 
 export interface PaperQuoteWire {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   outcomeLabel: string;
   matchup: string;
   direction: "buy" | "sell";
@@ -164,19 +164,18 @@ export function paperBlockerCopy(
 /** Human amount → the request body the paper routes take. */
 export function paperTradeBody(input: {
   providerEventId: string;
-  /** Paper trading has no Draw side yet: 2 builds no request. */
+  /** 2 is the Draw of a soccer game (D-183). */
   outcomeIndex: 0 | 1 | 2;
   direction: "buy" | "sell";
   amount: string;
 }): {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   direction: "buy" | "sell";
   amount: number;
 } | null {
   const n = Number(input.amount);
   if (!Number.isFinite(n) || n <= 0) return null;
-  if (input.outcomeIndex === 2) return null;
   return {
     providerEventId: input.providerEventId,
     outcomeIndex: input.outcomeIndex,

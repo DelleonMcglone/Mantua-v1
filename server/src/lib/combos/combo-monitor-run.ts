@@ -1,3 +1,4 @@
+import { registryLeague } from "../schedule/registry.ts";
 import { and, eq } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { activity } from "../../db/schema/activity.ts";
@@ -195,6 +196,7 @@ export async function runComboMonitor(db: DB, deps: MonitorDeps): Promise<Monito
         providerEventId: l.providerEventId ?? "",
         outcomeIndex: l.outcomeIndex,
         teamName: l.label,
+        threeWay: l.league !== null && registryLeague(l.league)?.sportId === "soccer",
         result: l.result,
         priceBps: prices.get(l.marketId) ?? null,
       }));

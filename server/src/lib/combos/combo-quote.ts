@@ -75,7 +75,7 @@ async function legFee(
   try {
     const q = await quoteMarketTrade({
       providerEventId: row.providerEventId,
-      outcomeIndex: row.outcomeIndex === 0 ? 0 : 1,
+      outcomeIndex: row.outcomeIndex === 2 ? 2 : row.outcomeIndex === 0 ? 0 : 1,
       direction: "buy",
       amountRaw,
       chainId,
