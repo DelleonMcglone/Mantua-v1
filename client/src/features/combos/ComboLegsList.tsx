@@ -62,7 +62,9 @@ export function ComboLegsList({
               <span className="w-5 font-mono text-[10px] text-text-mute">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate">
                 <span className="font-medium">{leg.teamName}</span>
-                <span className="text-text-dim"> to beat {leg.opponentName}</span>
+                {leg.opponentName !== "" && (
+                  <span className="text-text-dim"> to beat {leg.opponentName}</span>
+                )}
                 {legStarted(leg, nowMs) && (
                   <span
                     data-testid="combo-leg-started"

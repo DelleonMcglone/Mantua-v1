@@ -18,7 +18,8 @@ const MARKET_STATUSES = ["draft", "open", "dead"] as const;
 export interface PlaceLegInput {
   marketId: string;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw of a soccer game (D-183). */
+  outcomeIndex: 0 | 1 | 2;
   label: string;
   opponent: string;
   league: string | null;

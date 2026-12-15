@@ -5,10 +5,11 @@
  * user tap and a cron settlement cannot double-spend virtual cash.
  */
 
-import { and, asc, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
-import { SCHEDULE_COVERAGE } from "../schedule/registry.ts";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { isScheduleLeagueId, registryLeague } from "../schedule/registry.ts";
+import { decideScheduleSettlement } from "../schedule/market-settle.ts";
 import type { DB } from "../../db/client.ts";
-import { events, leagues, marketPrices, markets } from "../../db/schema/index.ts";
+import { events, leagues, marketPrices, markets, resolutions } from "../../db/schema/index.ts";
 import {
   paperFills,
   paperPortfolios,
@@ -43,7 +44,14 @@ import { readProductionVenues, type VenueReader } from "../sports/venue-fetchers
 import { isVenueSource, sourceConflict, type PaperVenueRead } from "./paper-external.ts";
 import { paperFillItem, paperSettlementItem } from "../notifications/agent-detail.ts";
 import { recordInbox } from "../notifications/inbox-store.ts";
-import type { PaperEventRead, PaperQuote, PaperQuoteDeps, PoolState } from "./paper-quote.ts";
+import {
+  sideBps,
+  type PaperEventRead,
+  type PaperOutcome,
+  type PaperQuote,
+  type PaperQuoteDeps,
+  type PoolState,
+} from "./paper-quote.ts";
 
 const num = (v: string | number | null | undefined): number =>
   v === null || v === undefined ? 0 : Number(v);
@@ -76,11 +84,10 @@ export async function readPaperEvent(
       .select({ event: events, league: leagues.slug })
       .from(events)
       .innerJoin(leagues, eq(events.leagueId, leagues.id))
-      // A schedule-only league's game (lib/schedule) cannot be paper
-      // traded: it reads as an unknown game, as it did before it was stored.
-      .where(
-        and(eq(events.providerEventId, providerEventId), ne(leagues.coverage, SCHEDULE_COVERAGE)),
-      )
+      // D-183: a schedule league's game is read too. It is priced from its
+      // Mantua pool, or before it starts from its stored sportsbook line;
+      // with neither it has no price and cannot be paper traded.
+      .where(eq(events.providerEventId, providerEventId))
       .orderBy(desc(events.startsAt))
       .limit(1)
   ).at(0);
@@ -95,12 +102,18 @@ export async function readPaperEvent(
         eq(markets.chainId, ARC_CHAIN_ID),
       ),
     );
-  const ids: { 0: string | null; 1: string | null } = { 0: null, 1: null };
+  const ids: { 0: string | null; 1: string | null; 2: string | null } = {
+    0: null,
+    1: null,
+    2: null,
+  };
   for (const m of marketRows) {
     if (m.outcomeIndex === 0) ids[0] = m.marketId;
     if (m.outcomeIndex === 1) ids[1] = m.marketId;
+    if (m.outcomeIndex === 2) ids[2] = m.marketId;
   }
   return {
+    ...scheduleSides(row.league, row.event),
     providerEventId: row.event.providerEventId,
     league: row.league,
     status: row.event.status,
@@ -112,6 +125,63 @@ export async function readPaperEvent(
     homeTeamKey: row.event.homeTeamKey,
     awayTeamKey: row.event.awayTeamKey,
   };
+}
+
+/** True for a league whose games have three outcomes (D-183). */
+export function isThreeWayLeague(league: string | null): boolean {
+  return league !== null && registryLeague(league)?.sportId === "soccer";
+}
+
+/**
+ * A schedule league's game: whether it has a Draw, and its stored
+ * sportsbook line per side. The line is written before the game and kept,
+ * so it is a reference only while the game is still to be played; in play
+ * the price is the pool's or nothing. Empty for the NFL, which keeps its
+ * own line (`homeWinProbabilityBps`).
+ */
+export function scheduleSides(
+  league: string,
+  ev: { status: string; lineHomeBps: number | null; lineDrawBps: number | null },
+): Pick<PaperEventRead, "threeWay" | "lineBps"> {
+  if (!isScheduleLeagueId(league)) return {};
+  const threeWay = isThreeWayLeague(league);
+  const none = { 0: null, 1: null, 2: null };
+  const home = ev.lineHomeBps;
+  const draw = threeWay ? ev.lineDrawBps : 0;
+  if (ev.status !== "scheduled" || home === null || draw === null) {
+    return { threeWay, lineBps: none };
+  }
+  const away = 10_000 - home - draw;
+  if (home <= 0 || away <= 0 || (threeWay && draw <= 0)) return { threeWay, lineBps: none };
+  return { threeWay, lineBps: { 0: home, 1: away, 2: threeWay ? draw : null } };
+}
+
+/** Whether a side won, from the leg market's own on-chain resolution
+ *  (0 = YES paid). Null when the market is not resolved on record. */
+async function resolvedOutcome(
+  db: DB,
+  marketId: string,
+): Promise<{ won: boolean } | { voided: true } | null> {
+  const market = (
+    await db
+      .select({ state: markets.state })
+      .from(markets)
+      .where(eq(markets.marketId, marketId))
+      .limit(1)
+  ).at(0);
+  if (!market) return null;
+  if (market.state === "INVALID") return { voided: true };
+  if (market.state !== "RESOLVED" && market.state !== "SETTLED") return null;
+  const row = (
+    await db
+      .select({ winner: resolutions.winningOutcomeIndex })
+      .from(resolutions)
+      .where(eq(resolutions.marketId, marketId))
+      .orderBy(desc(resolutions.createdAt))
+      .limit(1)
+  ).at(0);
+  if (!row || row.winner === null) return null;
+  return { won: row.winner === 0 };
 }
 
 /** The leagues the free Polymarket and Kalshi readers cover. */
@@ -500,11 +570,38 @@ export async function settleDuePaperPositions(
   let settled = 0;
   let voided = 0;
   for (const { pos, ev } of open) {
-    const outcome = outcomeFromScore(pos.outcomeIndex, {
-      status: ev.status,
-      homeScore: ev.homeScore,
-      awayScore: ev.awayScore,
-    });
+    let outcome: { won: boolean } | { voided: true } | null;
+    if (isScheduleLeagueId(pos.league)) {
+      // D-183: a schedule league settles by its sport's rule, the one its
+      // real markets use. A level soccer game pays the Draw; one that went
+      // past regular time waits, and then follows the market's own
+      // resolution once a person has settled it.
+      const action = decideScheduleSettlement(
+        {
+          providerEventId: ev.providerEventId,
+          status: ev.status === "canceled" ? "cancelled" : ev.status,
+          homeScore: ev.homeScore,
+          awayScore: ev.awayScore,
+          finalDetail: ev.finalDetail,
+        },
+        registryLeague(pos.league)?.sportId ?? "",
+        false,
+      );
+      outcome =
+        action.kind === "void"
+          ? { voided: true }
+          : action.kind === "resolve"
+            ? { won: action.winningOutcomeIndex === pos.outcomeIndex }
+            : pos.marketId
+              ? await resolvedOutcome(db, pos.marketId)
+              : null;
+    } else {
+      outcome = outcomeFromScore(pos.outcomeIndex, {
+        status: ev.status,
+        homeScore: ev.homeScore,
+        awayScore: ev.awayScore,
+      });
+    }
     if (!outcome) continue;
     const result = settlePosition(stateOf(pos), outcome);
     const settledNow = { wrote: false };
@@ -662,14 +759,24 @@ async function markFor(
   }
   const ev = (
     await db
-      .select({ home: events.homeWinProbabilityBps })
+      .select({
+        home: events.homeWinProbabilityBps,
+        status: events.status,
+        lineHomeBps: events.lineHomeBps,
+        lineDrawBps: events.lineDrawBps,
+      })
       .from(events)
       .where(eq(events.providerEventId, pos.providerEventId))
       .orderBy(desc(events.startsAt))
       .limit(1)
   ).at(0);
-  if (!ev || ev.home === null) return null;
-  return { bps: pos.outcomeIndex === 0 ? ev.home : 10_000 - ev.home, source: "reference" };
+  if (!ev) return null;
+  const side: PaperOutcome = pos.outcomeIndex === 2 ? 2 : pos.outcomeIndex === 1 ? 1 : 0;
+  const bps = sideBps(
+    { homeWinProbabilityBps: ev.home, ...scheduleSides(pos.league ?? "", ev) },
+    side,
+  );
+  return bps === null ? null : { bps, source: "reference" };
 }
 
 /** The active portfolio with marked positions, recent fills and analytics; null when none. */
@@ -776,7 +883,7 @@ export async function readOpenPaperPosition(
   db: DB,
   userId: string,
   providerEventId: string,
-  outcomeIndex: 0 | 1,
+  outcomeIndex: PaperOutcome,
 ): Promise<{ contracts: number; costUsdc: number; referenceSource: PaperMarketSource } | null> {
   const portfolio = await getActivePortfolio(db, userId);
   if (!portfolio) return null;

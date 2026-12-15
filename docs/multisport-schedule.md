@@ -137,11 +137,44 @@ own parts.
 - **Alerts.** Price and probability alerts skip a Draw position for now:
   they name a team, and a draw has none.
 
-**Not done.** On these leagues the ticket offers real trades only: there
-is no Paper choice and no Combo button. The agents skip these leagues.
-Discovery, the history browser and the live glance still assume two sides.
-A finished game shows no price on its row, so a winning position is
-claimed from the portfolio. The switch should stay off until those land.
+## Paper trading and combos (D-183, phase 5)
+
+**Paper.** `POST /api/paper/quote` and `/trade` take a schedule league's
+game, and outcome 2 for a soccer Draw.
+
+- With a market, the fill is the real quoter's output for that side's own
+  pool, as for the NFL.
+- With no market, the reference is the game's stored sportsbook line, one
+  price per side (`scheduleSides` in `paper-store.ts`). It is used only
+  while the game is still to be played: the stored line is the pregame
+  one, so in play the price is the pool's or there is none.
+- With neither, the game has no price and cannot be paper traded.
+- Polymarket and Kalshi are never read for these leagues.
+- A position settles by the sport's own rule, the one its real markets
+  use (`decideScheduleSettlement`): a level soccer game pays the Draw. A
+  soccer game that went past regular time waits, then follows the
+  market's own resolution once a person has settled it.
+- A Draw on a game that cannot end level is refused.
+
+**Combos.** A leg is a market, and a combo settles from its legs' own
+resolutions, so a leg from any league works as it is. What changed:
+
+- A leg may be outcome 2. It is named for its game, "Draw (Liverpool v
+  Everton)", so two Draws from two games are not read as one team twice.
+- The monitor never hedges a leg of a three-way game: a hedge buys the
+  one other side, and such a game has two.
+- The Sports Agent's own combo proposals leave Draw legs out. Its tools
+  are unchanged.
+
+**Page.** The ticket on a schedule league's page has the Real and Paper
+choice. Each side of a game with a market has a "+ Combo" button, enabled
+until the game starts, and the "Build a combo" button sits above the
+ticket.
+
+**Not done.** The agents skip these leagues. Discovery, the history
+browser and the live glance still assume two sides. A finished game shows
+no price on its row, so a winning position is claimed from the portfolio.
+The switch should stay off until those land.
 
 ## The leagues
 

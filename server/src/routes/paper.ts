@@ -42,7 +42,8 @@ import { walletRateLimiter, writeRateLimiter } from "../middleware/rate-limit.ts
 
 const tradeArgsSchema = z.object({
   providerEventId: z.string().regex(/^\d{1,32}$/),
-  outcomeIndex: z.union([z.literal(0), z.literal(1)]),
+  // 2 is the Draw of a soccer game (D-183); the quote refuses it elsewhere.
+  outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   direction: z.enum(["buy", "sell"]).default("buy"),
   /** Human units: USDC for buys, contracts for sells. */
   amount: z.coerce.number().positive().max(1_000_000),
@@ -67,7 +68,7 @@ export interface PaperRouteDeps {
   openPosition: (
     userId: string,
     providerEventId: string,
-    outcomeIndex: 0 | 1,
+    outcomeIndex: 0 | 1 | 2,
   ) => Promise<{
     contracts: number;
     costUsdc: number;

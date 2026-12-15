@@ -1,6 +1,7 @@
 import { FlaskConical } from "lucide-react";
 import { Banner } from "@/components/ui/banner.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { matchupLine, sideName, sidePaysIf } from "../side-price.ts";
 import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { TicketAmount } from "./TicketAmount.tsx";
@@ -34,7 +35,7 @@ export function PaperTicket({
   initialAmount?: string | undefined;
 }) {
   const t = usePaperTicket({ event, outcomeIndex, initialDirection, initialAmount });
-  const chosen = outcomeIndex === 0 ? event.home : event.away;
+  const chosen = { name: sideName(event, outcomeIndex) };
   const login = () => {
     window.dispatchEvent(new Event("mantua:open-login"));
   };
@@ -45,9 +46,7 @@ export function PaperTicket({
     <div data-testid="paper-ticket">
       <div className="flex items-baseline justify-between gap-2">
         <div>
-          <p className="text-[12px] text-text-dim">
-            {event.away.name} at {event.home.name}
-          </p>
+          <p className="text-[12px] text-text-dim">{matchupLine(event)}</p>
           <p className="text-[15px] font-semibold">{chosen.name}</p>
         </div>
         {t.authenticated && (
@@ -156,7 +155,7 @@ export function PaperTicket({
                 <span className="font-mono text-text">
                   ${(t.quote.payoutIfWinUsdc ?? t.quote.fill.contracts).toFixed(2)}
                 </span>{" "}
-                if the {chosen.name} win
+                {sidePaysIf(chosen.name)}
               </p>
             )}
             {t.lines.length > 0 && (

@@ -47,7 +47,7 @@ export function TradeTicket({
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
   initialMode?: TicketMode | undefined;
-  /** False where paper trading is not open for the game's league yet: the
+  /** False where paper trading is not offered for the game: the
    *  Real / Paper choice is not shown, so no button leads nowhere. */
   paper?: boolean | undefined;
 }) {

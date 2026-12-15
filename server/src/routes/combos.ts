@@ -28,7 +28,8 @@ export const legsSchema = z
   .array(
     z.object({
       providerEventId: z.string().min(1).max(32),
-      outcomeIndex: z.union([z.literal(0), z.literal(1)]),
+      // 2 is the Draw of a soccer game (D-183).
+      outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     }),
   )
   .min(1)

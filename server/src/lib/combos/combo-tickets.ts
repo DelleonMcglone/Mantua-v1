@@ -26,7 +26,8 @@ export const COMBO_MARK_CACHE_MS = 10_000;
 export interface ComboLegView {
   marketId: string;
   providerEventId: string | null;
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw of a soccer game (D-183). */
+  outcomeIndex: 0 | 1 | 2;
   label: string;
   opponent: string | null;
   league: string | null;
@@ -110,7 +111,7 @@ export function ticketView(
   const legs: ComboLegView[] = row.legs.map((l) => ({
     marketId: l.marketId,
     providerEventId: l.providerEventId,
-    outcomeIndex: l.outcomeIndex === 1 ? 1 : 0,
+    outcomeIndex: l.outcomeIndex === 2 ? 2 : l.outcomeIndex === 1 ? 1 : 0,
     label: l.label ?? l.marketId,
     opponent: l.opponent,
     league: l.league,

@@ -38,6 +38,9 @@ export const buildComboInputSchema = z.object({
   legs: comboToolLegsSchema.optional(),
 });
 
+/** A leg as the agent's tools take it: a team side, never a Draw. */
+type AgentLegRef = z.infer<typeof comboToolLegsSchema>[number];
+
 export const executeComboInputSchema = z.object({
   marketId: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
   legs: comboToolLegsSchema,
@@ -48,7 +51,7 @@ export type ExecuteComboInput = z.infer<typeof executeComboInputSchema>;
 /** The execution's canonical arguments — what the preview hashes and the call must repeat. */
 export function comboExecutionArgs(
   marketId: string,
-  legs: readonly LegRef[],
+  legs: readonly AgentLegRef[],
   stakeUsd: number,
 ): ExecuteComboInput {
   return { marketId: marketId.toLowerCase(), legs: legs.map((l) => ({ ...l })), stakeUsd };
@@ -73,7 +76,7 @@ export async function quoteForAgent(
 
 export interface ComboPreviewResult {
   quote: ComboQuoteResult;
-  legs: LegRef[];
+  legs: AgentLegRef[];
   stakeUsd: number;
   rationale: string[];
 }
@@ -105,7 +108,8 @@ export async function buildComboPreview(
     if (!proposal.ok) return { refused: proposal.reasons };
     legs = proposal.legs.map((p) => ({
       providerEventId: p.leg.providerEventId,
-      outcomeIndex: p.leg.outcomeIndex,
+      // proposeCombo leaves Draw legs out.
+      outcomeIndex: p.leg.outcomeIndex === 1 ? 1 : 0,
     }));
     stakeUsd = input.stakeUsd ?? proposal.stakeUsd;
     rationale = proposal.rationale;

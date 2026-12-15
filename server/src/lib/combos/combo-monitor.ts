@@ -13,8 +13,11 @@ import { comboOutcome, type LegResult } from "./combo-settlement.ts";
 export interface MonitoredLeg {
   marketId: `0x${string}`;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   teamName: string;
+  /** True when the leg's game has three outcomes (soccer): it has no one
+   *  opposite side to hedge with. */
+  threeWay?: boolean;
   result: LegResult;
   /** Live YES price of this leg, bps; null when unreadable. */
   priceBps: number | null;
@@ -81,7 +84,14 @@ export function planComboManagement(t: MonitoredTicket, policy: MonitorPolicy): 
   }
   const pending = t.legs.filter((l) => l.result === "pending");
   const last = pending[0];
-  if (pending.length === 1 && t.markBps >= HEDGE_MIN_MARK_BPS && last.priceBps !== null) {
+  if (
+    pending.length === 1 &&
+    t.markBps >= HEDGE_MIN_MARK_BPS &&
+    last.priceBps !== null &&
+    // A hedge buys the one other side. A game with a Draw has two.
+    last.outcomeIndex !== 2 &&
+    !last.threeWay
+  ) {
     return {
       kind: "hedge_leg",
       leg: last,

@@ -15,7 +15,8 @@ export const HARD_MAX_COMBO_LEGS = 8;
 export interface LegCandidate {
   marketId: `0x${string}`;
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  /** 0 home, 1 away, 2 the Draw of a soccer game (D-183). */
+  outcomeIndex: 0 | 1 | 2;
   /** The team whose win this leg's YES pays on. */
   teamName: string;
   opponentName: string;
@@ -106,7 +107,10 @@ export function validateLegs(legs: readonly LegCandidate[], opts: LegRuleOptions
       out.push({
         code: "same_event",
         marketId: id,
-        detail: `${leg.teamName} and ${leg.opponentName} play each other — one game, one leg`,
+        detail:
+          leg.opponentName === ""
+            ? `${leg.teamName}: that game is already a leg — one game, one leg`
+            : `${leg.teamName} and ${leg.opponentName} play each other — one game, one leg`,
       });
     }
     seenEvent.add(leg.providerEventId);
