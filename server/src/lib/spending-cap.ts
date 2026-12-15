@@ -154,6 +154,60 @@ export async function recordSpending(address: string, usdAmount: number): Promis
 }
 
 /**
+ * SEC-002 — the seams of an atomic reservation: run `fn` while holding a
+ * lock that serializes every reservation against the same daily cap, then
+ * check and record inside it.
+ */
+export interface SpendReserveIo {
+  lockKey: (address: string) => Promise<string>;
+  withLock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
+  check: (address: string, usdAmount: number) => Promise<void>;
+  record: (address: string, usdAmount: number) => Promise<void>;
+}
+
+/**
+ * SEC-002 — check-and-record as one step. `checkSpendingCap` followed later
+ * by `recordSpending` lets N concurrent requests each see the same "spent"
+ * total (the record waits for a receipt, seconds later), so N sends can each
+ * pass a cap only one of them fits. A reservation inks the spend before the
+ * money moves, under a lock held across the check; the caller reverses it
+ * (`reverseSpending`) if the transfer is never created or fails.
+ */
+export function makeReserveSpending(io: SpendReserveIo) {
+  return async (address: string, usdAmount: number): Promise<void> => {
+    if (!(usdAmount >= 0) || !Number.isFinite(usdAmount)) {
+      throw new Error("reserveSpending: usdAmount must be a finite non-negative number");
+    }
+    const lower = address.toLowerCase();
+    const key = await io.lockKey(lower);
+    await io.withLock(key, async () => {
+      await io.check(lower, usdAmount);
+      await io.record(lower, usdAmount);
+    });
+  };
+}
+
+/**
+ * Production reservation: a Postgres transaction-scoped advisory lock keyed
+ * on the cap group (every agent wallet of one user shares one cap), so two
+ * lambdas reserving against the same cap run one after the other. The lock
+ * is released when the transaction commits — after the record is visible.
+ */
+export const reserveSpending = makeReserveSpending({
+  lockKey: async (lower) => {
+    const group = await capAddressGroup(lower);
+    return `mantua:spend:${[...group].sort()[0] ?? lower}`;
+  },
+  withLock: (key, fn) =>
+    db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+      return fn();
+    }),
+  check: checkSpendingCap,
+  record: recordSpending,
+});
+
+/**
  * C-015 — reverse a previously-recorded spend for the same wallet and UTC
  * day (a provisional record the on-chain receipt later contradicted: the
  * transaction reverted, so the ledger must show no spend). Floors both the

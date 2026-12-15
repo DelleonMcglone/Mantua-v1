@@ -22,7 +22,18 @@ const keyCache = new Map<string, KeyObject>();
  * Returns null when credentials are missing or the key cannot be fetched —
  * the caller must then reject the notification (fail closed).
  */
+/** SEC-006 — Circle notification key ids are UUIDs; anything else is refused unfetched. */
+export const CIRCLE_KEY_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function circleWebhookPublicKey(keyId: string): Promise<KeyObject | null> {
+  // SEC-006 — the key id comes from an unauthenticated header and is placed
+  // in an API-key-authenticated URL: refuse anything that is not a UUID, so
+  // a crafted id cannot walk to another Circle path or grow the key cache.
+  if (!CIRCLE_KEY_ID_PATTERN.test(keyId)) {
+    logger.warn("circle webhook: malformed key id refused");
+    return null;
+  }
   const cached = keyCache.get(keyId);
   if (cached) return cached;
   if (!env.CIRCLE_API_KEY) {

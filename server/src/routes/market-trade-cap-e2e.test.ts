@@ -46,6 +46,7 @@ const { createMarketFillsRouter } = await import("./market-fills.ts");
 const { SafetyError } = await import("../lib/errors.ts");
 const { POOL_SWAP_TEST_ABI } = await import("../lib/v4-contracts.ts");
 const { encodeFunctionData } = await import("viem");
+const { swapLogs } = await import("../lib/combos/swap-receipt-fixture.ts");
 
 type SpendGuardIo = import("../lib/spending-cap.ts").SpendGuardIo;
 type BuiltMarketTrade = import("../lib/sports/market-trade-build.ts").BuiltMarketTrade;
@@ -182,6 +183,8 @@ interface MinedTx {
   status: "success" | "reverted";
   /** The calldata the wallet signed — what C-024 prices a release from. */
   input?: `0x${string}`;
+  /** SEC-001 — the receipt's Transfer logs the fill's amounts are read from. */
+  logs?: import("viem").Log[];
 }
 
 function makeChain(): {
@@ -196,7 +199,7 @@ function makeChain(): {
       reads += 1;
       const tx = mined.get(hash.toLowerCase());
       if (!tx) return Promise.reject(new Error("receipt not found"));
-      return Promise.resolve({ status: tx.status, logs: [] });
+      return Promise.resolve({ status: tx.status, logs: tx.logs ?? [] });
     },
     getTransaction: ({ hash }) => {
       const tx = mined.get(hash.toLowerCase());
@@ -266,6 +269,7 @@ function serve(capUsd: number) {
       },
       collateralFor: () => USDC,
       releaseIntent: ledger.release,
+      yesTokenFor: (marketId) => Promise.resolve(marketId === MARKET_ID ? YES : null),
     }),
   );
   const origin = new Promise<string>((resolve) => {
@@ -344,7 +348,19 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
 
     // Stage 3 — the wallet signs and the chain mines it: to = our router,
     // from = the user.
-    chain.mined.set(TX, { to: calldata.to, from: WALLET, status: "success" });
+    chain.mined.set(TX, {
+      to: calldata.to,
+      from: WALLET,
+      status: "success",
+      logs: swapLogs({
+        yesToken: YES,
+        usdc: USDC,
+        wallet: WALLET,
+        direction: "buy",
+        tokensRaw: BigInt(calldata.quote.amountOut),
+        usdcRaw: BigInt(calldata.quote.amountIn),
+      }),
+    });
 
     // Stage 4 — the client reports the fill exactly as use-market-trade.ts
     // does: amounts from the calldata's own quote.
@@ -423,7 +439,19 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
       marketId: string;
       quote: { amountIn: string; amountOut: string };
     };
-    chain.mined.set(TX, { to: calldata.to, from: WALLET, status: "success" });
+    chain.mined.set(TX, {
+      to: calldata.to,
+      from: WALLET,
+      status: "success",
+      logs: swapLogs({
+        yesToken: YES,
+        usdc: USDC,
+        wallet: WALLET,
+        direction: "sell",
+        tokensRaw: BigInt(calldata.quote.amountIn),
+        usdcRaw: BigInt(calldata.quote.amountOut),
+      }),
+    });
     const fill = await postJson(origin, "/api/markets/fills", {
       chainId: 5042,
       txHash: TX,

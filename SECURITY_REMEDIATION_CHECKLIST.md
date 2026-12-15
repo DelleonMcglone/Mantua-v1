@@ -1,0 +1,49 @@
+# Security remediation checklist — 2026-12-15
+
+This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on branch `security-audit-2026-12-15`. Unticked items say who acts.
+
+## Fixed in this PR (code + regression tests)
+
+- [x] SEC-001: `/api/markets/fills` binds the sender and reads market and amounts from the receipt
+- [x] SEC-002: agent `send` reserves the daily cap atomically (advisory lock, provisional spend)
+- [x] SEC-003: agent chat session honoured only for its owner
+- [x] SEC-004: trades and combos cannot be confirmed through a generic action preview
+- [x] SEC-005: redemption reports bound to the sender and to the `redeem()` call
+- [x] SEC-006: Circle webhook key id must be a UUID before any authenticated fetch
+- [x] SEC-007: constant-time comparison for the cron secret and the load-test bypass
+- [x] SEC-008: push subscription endpoints restricted to browser push services
+- [x] SEC-009: request logs redact Authorization, cookies, the load-test header, the Circle signature and set-cookie
+- [x] Runtime test: every `/api/ops/*` and `/api/cron/*` route returns 401 without a valid key
+
+## Operator actions (owner only; not done by the audit)
+
+- [ ] **Rotate `CRON_SECRET`** after this PR deploys:
+  - update the Vercel env;
+  - update the cron-job.org jobs (clone a job to reuse the token pattern);
+  - update the GitHub Actions secrets that dispatch.
+
+  Reason: SEC-009, request logs contained it.
+
+- [ ] **Rotate `MANTUA_OPS_KEY`** (SEC-009).
+- [ ] Rotate `LOAD_TEST_SECRET` if it was ever set in production (SEC-009).
+- [ ] Review Vercel log retention and any log drains. Purge or limit access to logs written before the deploy.
+- [ ] Confirm the Circle console policy (wallet set policy) enforces an independent per-day limit as a second layer to SEC-002.
+- [ ] Optional: set `CIRCLE_WEBHOOK_KEY_ID` and allow enforcing it (SEC-006 residual).
+- [ ] Optional: list stored push subscriptions whose endpoint host is not FCM, Mozilla, Apple or WNS, and delete them (SEC-008 residual). This is read-only first; delete only on the owner's decision.
+- [ ] Neon: review role grants and backups. The app uses one role and no RLS.
+- [ ] Decide on enforcing the CSP (SEC-014, D-117).
+- [ ] Engage an independent smart-contract audit before material funds are at risk (sign-off D2). Include SEC-018.
+
+## Follow-up engineering (separate PRs)
+
+- [ ] SEC-011: bind "confirm" to `previewId` (client `ConfirmRow` plus the server gate); refuse a mismatch.
+- [ ] SEC-010b: use `reserveSpending` + `provisionalSpendingUsd` for agent trade buys (`agent-chat.ts:2101`), basket legs (`:1916`), commerce (`agent-commerce.ts:259`) and agent combos (`combo-agent-tools.ts:172`).
+- [ ] SEC-012: re-simulate each basket leg against the user's policy at execution.
+- [ ] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat).
+- [ ] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e.
+- [ ] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner).
+- [ ] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test (redeploy, owner).
+- [ ] SEC-006 residual: rate-limit `/api/circle/webhook`, cache negative key lookups.
+- [ ] SEC-017: bound JSON-RPC batch length in `/api/rpc`; consider restricting CORS.
+- [ ] Info items in report §5.2 SEC-019.
+- [ ] CI: install gitleaks (history scan) and slither. Add a `VITE_CANARY` build check that fails if a canary value appears in `client/dist`.

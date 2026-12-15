@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { RequestHandler } from "express";
 import { env } from "../env.ts";
 import { logger } from "../lib/logger.ts";
@@ -17,10 +18,21 @@ export const requireCronSecret: RequestHandler = (req, res, next) => {
   }
   const header = req.get("authorization") ?? "";
   const provided = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
-  if (provided !== secret) {
+  if (!secretsEqual(provided, secret)) {
     logger.warn("cron auth rejected");
     res.status(401).json({ error: "Invalid cron secret.", code: "UNAUTHENTICATED" });
     return;
   }
   next();
 };
+
+/**
+ * SEC-007 — compare a presented secret in constant time (the operator guard
+ * already does; the cron guard and the load-test bypass used `!==`, which
+ * leaks the matching prefix length through response timing).
+ */
+export function secretsEqual(provided: string, secret: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}

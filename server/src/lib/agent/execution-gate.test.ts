@@ -682,3 +682,81 @@ void describe("combo previews (task 072)", async () => {
     assert.equal(ok, null);
   });
 });
+
+/**
+ * SEC-004 (security audit 2026-12-15) — a market trade or combo confirmed
+ * through a generic "action" preview (mantua_preview_action) skipped the
+ * policy re-check, the fresh simulation and the drift check. The gate now
+ * requires the trade's own preview kind.
+ */
+void describe("authorizeExecution — preview kind must match the call (SEC-004)", () => {
+  async function confirmedAction(tool: string, args: Record<string, unknown>) {
+    const { store } = newStore();
+    await store.savePreview({
+      sessionId: "s",
+      kind: "action",
+      tool,
+      argsHash: argsHash(tool, args),
+      simulation: null,
+      summary: `${tool} via a generic preview`,
+    });
+    const ctx = await buildTurnContext(store, {
+      mode: "user_testing",
+      sessionId: "s",
+      message: "confirm",
+      autoTradeEnabled: false,
+    });
+    assert.ok(ctx.confirmation, "the user's confirm minted against the action preview");
+    return { store, ctx };
+  }
+
+  void it("refuses a market trade confirmed from an action preview", async () => {
+    const args = { providerEventId: "401", outcomeIndex: 0, amount: 10 };
+    const { store, ctx } = await confirmedAction("mantua_execute_trade", args);
+    let simulated = false;
+    const code = await refusal(
+      authorizeExecution(
+        store,
+        ctx,
+        {
+          tool: "mantua_execute_trade",
+          args: { ...args, confirmationId: ctx.confirmation?.confirmationId },
+        },
+        () => {
+          simulated = true;
+          return simulation();
+        },
+      ),
+    );
+    assert.equal(code, "CONFIRMATION_MISMATCH");
+    assert.equal(simulated, false, "refused before anything is priced");
+  });
+
+  void it("refuses a combo confirmed from an action preview", async () => {
+    const args = { legs: [], stakeUsd: 5 };
+    const { store, ctx } = await confirmedAction("mantua_execute_combo", args);
+    const code = await refusal(
+      authorizeExecution(
+        store,
+        ctx,
+        {
+          tool: "mantua_execute_combo",
+          args: { ...args, confirmationId: ctx.confirmation?.confirmationId },
+        },
+        undefined,
+        () => Promise.reject(new Error("must not be quoted")),
+      ),
+    );
+    assert.equal(code, "CONFIRMATION_MISMATCH");
+  });
+
+  void it("still executes a send confirmed from its action preview", async () => {
+    const args = { to: "0x00000000000000000000000000000000000000aa", amount: "1", token: "USDC" };
+    const { store, ctx } = await confirmedAction("send", args);
+    const consumed = await authorizeExecution(store, ctx, {
+      tool: "send",
+      args: { ...args, confirmationId: ctx.confirmation?.confirmationId },
+    });
+    assert.ok(consumed, "the legitimate action flow is unchanged");
+  });
+});

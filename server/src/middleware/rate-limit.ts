@@ -4,6 +4,7 @@ import type { Options, Store } from "express-rate-limit";
 import type { Request, RequestHandler } from "express";
 import { env } from "../env.ts";
 import { createRedisRateLimitStore } from "./rate-limit-redis-store.ts";
+import { secretsEqual } from "./cron-auth.ts";
 
 const FIFTEEN_MIN_MS = 15 * 60 * 1000;
 const ONE_MIN_MS = 60 * 1000;
@@ -24,7 +25,13 @@ const skipInDev = () => env.NODE_ENV === "development";
 export const LOAD_TEST_HEADER = "x-mantua-load-test";
 function loadTestBypass(req: Request): boolean {
   const secret = env.LOAD_TEST_SECRET;
-  return typeof secret === "string" && req.get(LOAD_TEST_HEADER) === secret;
+  const presented = req.get(LOAD_TEST_HEADER);
+  return (
+    typeof secret === "string" &&
+    secret.length > 0 &&
+    typeof presented === "string" &&
+    secretsEqual(presented, secret)
+  );
 }
 const skipLimiter = (req: Request): boolean => skipInDev() || loadTestBypass(req);
 
