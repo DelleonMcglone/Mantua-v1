@@ -1,9 +1,9 @@
-import { formatProbability } from "../probability-source.ts";
+import { formatSidePrice, marketSides, sideShort } from "../side-price.ts";
 import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
 
 /**
- * Buy / Sell tabs and the two side buttons. Picking a side is tap one of
+ * Buy / Sell tabs and the side buttons (two, or three with a Draw). Picking a side is tap one of
  * the budget; both directions are first-class before and during the game
  * (T-003, D-103).
  */
@@ -20,10 +20,8 @@ export function TicketSides({
   onPick: (side: Side) => void;
   onDirection: (d: "buy" | "sell") => void;
 }) {
-  const sides = [
-    { idx: 0 as const, team: event.home },
-    { idx: 1 as const, team: event.away },
-  ];
+  // Two sides, or three where the game has a Draw market.
+  const sides = marketSides(event);
   return (
     <>
       <div className="mt-3 flex gap-4 border-b border-border-soft text-[13px]">
@@ -45,8 +43,8 @@ export function TicketSides({
           </button>
         ))}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {sides.map(({ idx, team }) => (
+      <div className={`mt-3 grid gap-2 ${sides.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        {sides.map((idx) => (
           <button
             key={idx}
             type="button"
@@ -59,7 +57,7 @@ export function TicketSides({
               side === idx ? "bg-accent text-white" : "bg-chip text-text hover:bg-accent/25"
             }`}
           >
-            {team.abbreviation} {formatProbability(event.homeWinProbabilityBps, idx).cents}
+            {sideShort(event, idx)} {formatSidePrice(event, idx).cents}
           </button>
         ))}
       </div>

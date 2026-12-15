@@ -4,6 +4,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import { usdcRawToDollars } from "@/features/portfolio/live-balance-core.ts";
 import { PaperTicket } from "./PaperTicket.tsx";
 import { TicketModeToggle, type TicketMode } from "./TicketModeToggle.tsx";
+import { hasDrawMarket, matchupLine, sideName } from "../side-price.ts";
 import type { Side } from "../trade-ticket-core.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { TicketAmount } from "./TicketAmount.tsx";
@@ -37,6 +38,7 @@ export function TradeTicket({
   initialDirection,
   initialAmount,
   initialMode = "real",
+  paper = true,
 }: {
   event: SlateEvent;
   outcomeIndex: Side;
@@ -45,8 +47,11 @@ export function TradeTicket({
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
   initialMode?: TicketMode | undefined;
+  /** False where paper trading is not open for the game's league yet: the
+   *  Real / Paper choice is not shown, so no button leads nowhere. */
+  paper?: boolean | undefined;
 }) {
-  const [mode, setMode] = useState<TicketMode>(initialMode);
+  const [mode, setMode] = useState<TicketMode>(paper ? initialMode : "real");
   // A paper fill handed to the real ticket: a new key re-mounts it with
   // these as its initial values, so the quote is fresh and nothing carries.
   const [handoff, setHandoff] = useState<{
@@ -95,7 +100,7 @@ export function TradeTicket({
       initialDirection={handoff?.direction ?? initialDirection}
       initialAmount={handoff?.amount ?? initialAmount}
       mode={mode}
-      onMode={setMode}
+      onMode={paper ? setMode : undefined}
     />
   );
 }
@@ -117,12 +122,14 @@ function RealTicket({
   initialDirection?: "buy" | "sell" | undefined;
   initialAmount?: string | undefined;
   mode: TicketMode;
-  onMode: (mode: TicketMode) => void;
+  /** Absent where the ticket offers real trades only. */
+  onMode: ((mode: TicketMode) => void) | undefined;
 }) {
   const { user } = usePrivy();
   const t = useTradeTicket({ event, outcomeIndex, initialDirection, initialAmount });
   const legal = useLegalAcceptance();
-  const chosen = outcomeIndex === 0 ? event.home : event.away;
+  const chosenName = sideName(event, outcomeIndex);
+  const draw = hasDrawMarket(event);
   const login = () => {
     window.dispatchEvent(new Event("mantua:open-login"));
   };
@@ -130,13 +137,11 @@ function RealTicket({
 
   return (
     <div data-testid="trade-ticket" className="rounded-md border border-border bg-panel-solid p-4">
-      <TicketModeToggle mode={mode} onChange={onMode} />
-      <div className="mt-3 flex items-baseline justify-between gap-2">
+      {onMode && <TicketModeToggle mode={mode} onChange={onMode} />}
+      <div className={`${onMode ? "mt-3 " : ""}flex items-baseline justify-between gap-2`}>
         <div>
-          <p className="text-[12px] text-text-dim">
-            {event.away.name} at {event.home.name}
-          </p>
-          <p className="text-[15px] font-semibold">{chosen.name}</p>
+          <p className="text-[12px] text-text-dim">{matchupLine(event)}</p>
+          <p className="text-[15px] font-semibold">{chosenName}</p>
         </div>
         {t.authenticated && (
           <p data-testid="balance-line" className="text-[11px] text-text-dim">
@@ -160,7 +165,7 @@ function RealTicket({
           calldata={executed.calldata}
           recorded={executed.recorded}
           direction={t.ticket.direction}
-          teamName={chosen.name}
+          teamName={chosenName}
           onViewPositions={onViewPositions}
           onTradeAgain={() => {
             t.tap({ kind: "reset" });
@@ -179,7 +184,7 @@ function RealTicket({
             summary={t.summary}
             lines={t.lines}
             direction={t.ticket.direction}
-            teamName={chosen.name}
+            teamName={chosenName}
             quoting={t.phase.kind === "quoting"}
           />
           {t.funding.open && (
@@ -211,9 +216,10 @@ function RealTicket({
       )}
 
       <p className="mt-3 text-[10.5px] leading-relaxed text-text-mute">
-        Trade before or during the game — trading closes when the game goes final. A winning
-        contract pays $1; postponed or tied games settle both sides at 50¢. Trades are governed by
-        the Terms of Use you accepted.
+        {draw
+          ? "Trade before or during the game — trading closes when the game goes final. A winning contract pays $1. The result is the score after regular time: a level game pays the Draw. A postponed game settles every side at 50¢."
+          : "Trade before or during the game — trading closes when the game goes final. A winning contract pays $1; postponed or tied games settle both sides at 50¢."}{" "}
+        Trades are governed by the Terms of Use you accepted.
       </p>
     </div>
   );

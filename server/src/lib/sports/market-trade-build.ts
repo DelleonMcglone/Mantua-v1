@@ -385,7 +385,8 @@ export async function quoteMarketTrade(
 export async function buildMarketTrade(
   args: {
     providerEventId: string;
-    outcomeIndex: 0 | 1;
+    /** 0 home, 1 away, 2 the Draw market where the game has one (D-183). */
+    outcomeIndex: 0 | 1 | 2;
     direction: "buy" | "sell";
     amountRaw: bigint;
     chainId?: SupportedChainId;

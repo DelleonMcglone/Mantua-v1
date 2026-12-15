@@ -43,6 +43,10 @@ export interface PublicEvent {
   /** True when homeWinProbabilityBps is the on-chain pool price, not the
    *  provider's line (live-odds.ts). */
   liveOdds?: boolean;
+  /** D-183 — a schedule league's game with open markets: each market's own
+   *  pool price in bps. `drawBps` only where the game has a Draw market.
+   *  Absent on the NFL, whose away price is the home price's complement. */
+  marketPrices?: { homeBps: number; awayBps: number; drawBps?: number };
 }
 
 export interface PublicSlate {

@@ -85,7 +85,7 @@ export type TradePhase =
 
 interface Args {
   eventId: string;
-  outcomeIndex: 0 | 1;
+  outcomeIndex: 0 | 1 | 2;
   direction: "buy" | "sell";
   /** Human units: USDC for buys, YES tokens for sells. */
   amount: string;

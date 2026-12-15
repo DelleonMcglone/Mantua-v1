@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
 import { type PublicSlate } from "../lib/sports/public-slate.ts";
+import { ARC_CHAIN_ID } from "../lib/chains.ts";
+import { readMarketOutcomes, withSchedulePrices } from "../lib/schedule/slate-prices.ts";
 import { schedulePublicSlate } from "../lib/schedule/slate-read.ts";
 import {
   isScheduleLeagueId,
@@ -14,7 +16,7 @@ import {
   readScheduleSlate,
 } from "../lib/schedule/store.ts";
 import { readCanonicalPublicSlate } from "../lib/sports/store.ts";
-import { withLiveOdds } from "../lib/sports/live-odds.ts";
+import { chainOutcomeProbabilityBps, withLiveOdds } from "../lib/sports/live-odds.ts";
 import { sharedCache } from "../lib/shared-cache.ts";
 import type { LeagueSlug } from "../lib/sports/provider.ts";
 
@@ -85,10 +87,11 @@ export function datesToRangeMs(dates: string): { fromMs: number; toMs: number } 
 }
 
 /**
- * A schedule league's slate (lib/schedule): its stored games, with no
- * price. These leagues have no market, so nothing is overlaid and no
- * probability is sent; the page shows the game and that a market is not
- * open. Same canonical-only rule as the NFL read: no feed call from here.
+ * A schedule league's slate (lib/schedule): its stored games. A game with
+ * open markets carries their live prices (D-183, slate-prices.ts); every
+ * other game has no price and no probability, and the page says a market
+ * is not open. Same canonical-only rule as the NFL read: no feed call
+ * from here.
  */
 async function scheduleSlate(
   league: RegistryLeague,
@@ -105,7 +108,17 @@ async function scheduleSlate(
           readScheduleSlate(db, league, window.fromMs, window.toMs),
           readRecentChanges(db, league, now - CHANGE_NOTE_WINDOW_MS),
         ]);
-        return schedulePublicSlate(league.leagueId, read, now, changes);
+        const slate = schedulePublicSlate(league.leagueId, read, now, changes);
+        // D-183 — a game with open markets carries their live prices. One
+        // database read; no chain read unless a game in view has a market.
+        const outcomes = await readMarketOutcomes(
+          db,
+          slate.events.map((e) => e.providerEventId),
+          ARC_CHAIN_ID,
+        );
+        return withSchedulePrices(slate, outcomes, (id, outcome) =>
+          chainOutcomeProbabilityBps(id, outcome, ARC_CHAIN_ID),
+        );
       },
     );
   } catch (err) {

@@ -91,10 +91,33 @@ reads nothing from the feed when no such market is unsettled.
   draw and checks the ending, for these games only), the confidence
   record, the dispute window, the resolution log.
 
-**Not done.** No page shows these markets, and paper trading, combos and
-the agents still skip these leagues. The switch should stay off until
-those phases land, because parts of the app still assume a market is
-either the home side or the away side.
+## Trading a game on its league page (D-183, phase 4)
+
+A game with open markets is traded from its league's page with the NFL's
+own parts.
+
+- The slate (`GET /api/sports/slate?league=`) puts live prices on a game
+  that has markets (`slate-prices.ts`): `liveOdds`, the home price, and
+  `marketPrices` with each side's own price. Two markets: the home pool's
+  price and its complement, as on the NFL board. Three markets: each from
+  its own pool, and none at all if one of the three cannot be read. A game
+  with no market costs no chain read and carries no price.
+- The game row shows the NFL row's price buttons, and a Draw row for a
+  soccer game. A tap puts that side in the NFL's ticket: beside the list
+  on a wide screen, in the bottom sheet on a phone.
+- The ticket offers two sides, or three with a Draw. The trade route
+  takes outcome 2; a game without that market answers "No market for this
+  game yet" as any game without one does.
+- A game with no market keeps "Market pending". A finished game shows no
+  price. Last season's results cannot be tapped.
+
+**Not done.** On these leagues the ticket offers real trades only: there
+is no Paper choice and no Combo button, because those do not work for
+these leagues yet. The matchup page (chart, depth, research) is still the
+NFL's alone; a schedule game opens its facts panel. The agents still skip
+these leagues. The switch should stay off until those land, because other
+screens (positions, history, discovery) still assume a market is either
+the home side or the away side.
 
 ## The leagues
 

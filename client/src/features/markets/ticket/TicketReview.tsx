@@ -1,3 +1,4 @@
+import { sidePaysIf } from "../side-price.ts";
 import { FeeExplainer } from "../FeeExplainer.tsx";
 import type { FeeLine } from "../fee-lines.ts";
 import type { FeeSummary } from "../market-trade-core.ts";
@@ -38,7 +39,7 @@ export function TicketReview({
           {direction === "buy" ? (
             <>
               You get <span className="font-mono text-text">{out.toFixed(2)}</span> contracts · pays{" "}
-              <span className="font-mono text-text">${out.toFixed(2)}</span> if the {teamName} win
+              <span className="font-mono text-text">${out.toFixed(2)}</span> {sidePaysIf(teamName)}
             </>
           ) : (
             <>

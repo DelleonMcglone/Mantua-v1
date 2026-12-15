@@ -26,6 +26,9 @@ export interface SlateEvent {
   homeWinProbabilityBps?: number;
   /** True when the probability is the live on-chain pool price. */
   liveOdds?: boolean;
+  /** Schedule leagues only (D-183): a game with open markets carries each
+   *  market's own price in bps; `drawBps` only where it has a Draw market. */
+  marketPrices?: { homeBps: number; awayBps: number; drawBps?: number };
   /** Schedule leagues only: the game's start moved, or it was postponed
    *  and is back on. Seconds; `previousStartsAt` is absent when the start
    *  did not move. */

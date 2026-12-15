@@ -20,7 +20,9 @@ export function LeagueSchedule({
   onSelectSport,
   initialLeague,
   focus,
+  onViewPositions,
 }: {
+  onViewPositions?: (() => void) | undefined;
   sport: Exclude<SportId, "nfl" | "soccer">;
   onBack: () => void;
   onSelectSport: (id: SportId) => void;
@@ -43,6 +45,7 @@ export function LeagueSchedule({
         onBack={onBack}
         footer={chips}
         initialFocus={focus}
+        onViewPositions={onViewPositions}
       />
     );
   }
@@ -54,6 +57,7 @@ export function LeagueSchedule({
       onBack={onBack}
       footer={chips}
       initialFocus={division === initialLeague ? focus : undefined}
+      onViewPositions={onViewPositions}
       selector={
         <div
           role="group"

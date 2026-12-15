@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
+import { isTradableStatus } from "../market-trade-core.ts";
+import { ProbabilityTag } from "../ProbabilityTag.tsx";
+import { DRAW_SIDE, formatSidePrice, hasDrawMarket } from "../side-price.ts";
+import type { Side } from "../trade-ticket-core.ts";
 import { SOCCER_LEAGUES } from "../sports.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { GameFactsPanel } from "./GameFactsPanel.tsx";
@@ -18,16 +22,27 @@ function homeListedFirst(leagueId: string): boolean {
 /**
  * One game of a schedule league: when it starts, who plays, the score once
  * there is one, and on request what is known about it (recent results,
- * the venue). It has no price and no prediction: the league has no market
- * yet, and the card says so.
+ * the venue).
+ *
+ * A game with open markets (D-183) carries a price for each side, shown on
+ * the same buttons as the NFL row; a tap puts that side in the ticket. A
+ * soccer game has a third side, the Draw. A game with no market shows no
+ * price and no prediction, and the card says a market is pending.
  */
 export function ScheduleGameRow({
   event,
   league,
   focused = false,
+  selectedSide = null,
+  onPick,
 }: {
   event: SlateEvent;
   league: string;
+  /** The side of this game in the ticket, if it is this game's. */
+  selectedSide?: Side | null;
+  /** Put a side in the ticket. Absent where the list is not tradable
+   *  (last season's results). */
+  onPick?: ((side: Side) => void) | undefined;
   /** The game the reader came for (from a team's list in the standings):
    *  it is brought into view, outlined, and its details start open. */
   focused?: boolean;
@@ -38,6 +53,18 @@ export function ScheduleGameRow({
     if (focused) card.current?.scrollIntoView({ block: "center" });
   }, [focused]);
   const live = event.status === "in_progress";
+  // A price is shown only when it is the market's own (never a guess), and
+  // it can be tapped until the game is final (D-103), as on the NFL row.
+  const priced = Boolean(event.liveOdds) && isTradableStatus(event.status);
+  const tradeable = priced && onPick !== undefined;
+  const priceClass = (side: Side) =>
+    `min-h-11 w-[104px] shrink-0 rounded-md px-3 py-2 text-center font-mono text-[13px] font-semibold transition-colors md:min-h-0 ${
+      selectedSide === side
+        ? "bg-accent text-white"
+        : tradeable
+          ? "bg-chip text-text hover:bg-accent/25 active:bg-accent/40 cursor-pointer"
+          : "bg-chip/50 text-text-mute"
+    }`;
   const state =
     event.status === "final" ? finalLabel(event.finalDetail) : gameStateLabel(event.status);
   const showScore = live || event.status === "final";
@@ -53,12 +80,14 @@ export function ScheduleGameRow({
     score: event.awayScore,
     shootout: event.awayShootout,
     key: "away",
+    side: 1 as const,
   };
   const home = {
     team: event.home,
     score: event.homeScore,
     shootout: event.homeShootout,
     key: "home",
+    side: 0 as const,
   };
   const rows = homeListedFirst(league) ? [home, away] : [away, home];
   return (
@@ -106,7 +135,8 @@ export function ScheduleGameRow({
           </span>
         )}
         {/* A finished game will never have a market, so it is not "pending". */}
-        {event.status !== "final" && (
+        {priced && <ProbabilityTag liveOdds className="ml-auto" />}
+        {!priced && event.status !== "final" && (
           <span
             data-testid="market-pending"
             className="ml-auto rounded-[3px] bg-chip px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-text-mute"
@@ -120,7 +150,7 @@ export function ScheduleGameRow({
           {event.note}
         </p>
       )}
-      {rows.map(({ team, score, shootout, key }) => {
+      {rows.map(({ team, score, shootout, key, side }) => {
         // A finished game with a winner: the losing side is dimmed. A level
         // score is settled by the penalty shootout when there was one;
         // otherwise (a draw) neither side is marked.
@@ -178,9 +208,41 @@ export function ScheduleGameRow({
                 )}
               </span>
             )}
+            {priced && (
+              <button
+                type="button"
+                data-price-side={side}
+                disabled={!tradeable}
+                aria-label={`${tradeable ? "Trade" : "Price for"} ${team.name}`}
+                onClick={() => {
+                  onPick?.(side);
+                }}
+                className={priceClass(side)}
+              >
+                {team.abbreviation} {formatSidePrice(event, side).cents}
+              </button>
+            )}
           </div>
         );
       })}
+      {priced && hasDrawMarket(event) && (
+        <div data-testid="draw-row" className="flex items-center gap-2.5 py-1">
+          <span className="inline-flex h-6 w-6 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium">Draw</span>
+          <button
+            type="button"
+            data-price-side={DRAW_SIDE}
+            disabled={!tradeable}
+            aria-label={`${tradeable ? "Trade" : "Price for"} the draw`}
+            onClick={() => {
+              onPick?.(DRAW_SIDE);
+            }}
+            className={priceClass(DRAW_SIDE)}
+          >
+            Draw {formatSidePrice(event, DRAW_SIDE).cents}
+          </button>
+        </div>
+      )}
       <button
         type="button"
         data-testid="game-details"

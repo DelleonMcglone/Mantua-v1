@@ -42,6 +42,19 @@ export async function chainHomeProbabilityBps(
   providerEventId: string,
   chainId: SupportedChainId,
 ): Promise<number | null> {
+  return chainOutcomeProbabilityBps(providerEventId, 0, chainId);
+}
+
+/**
+ * One market's pool price on one chain, as YES-implied bps: the market of
+ * `outcomeIndex` (0 home, 1 away, 2 the draw where a game has one, D-183).
+ * Same contract as `chainHomeProbabilityBps`, which is this for outcome 0.
+ */
+export async function chainOutcomeProbabilityBps(
+  providerEventId: string,
+  outcomeIndex: number,
+  chainId: SupportedChainId,
+): Promise<number | null> {
   const markets = MARKETS_BY_CHAIN[chainId];
   const periphery = MARKETS_PERIPHERY_BY_CHAIN[chainId];
   const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
@@ -51,7 +64,7 @@ export async function chainHomeProbabilityBps(
   const marketId = computeMarketId({
     providerEventId,
     marketType: "moneyline",
-    outcomeIndex: 0,
+    outcomeIndex,
     chainId,
   });
   const market = await client.readContract({

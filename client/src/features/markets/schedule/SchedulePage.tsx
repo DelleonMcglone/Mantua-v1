@@ -1,7 +1,11 @@
-import { useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
+import { useTicketInSheet } from "@/hooks/use-media-query.ts";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { Freshness } from "../Freshness.tsx";
+import { TradeSheet } from "../ticket/TradeSheet.tsx";
+import { TradeTicket } from "../ticket/TradeTicket.tsx";
+import type { Side } from "../trade-ticket-core.ts";
 import {
   openingLine,
   showsSchedule,
@@ -116,7 +120,14 @@ function Games({
   periods,
   period,
   focus = null,
+  onMarkets,
+  onViewPositions,
 }: {
+  /** Told whether any game in view has an open market, so the page can
+   *  make room for the ticket. Absent on last season's results, which are
+   *  never tradable. */
+  onMarkets?: ((open: boolean) => void) | undefined;
+  onViewPositions?: (() => void) | undefined;
   info: LeagueInfo;
   mark: ScheduleMark;
   periods: readonly Period[];
@@ -132,6 +143,40 @@ function Games({
         .sort((a, b) => a.startsAt - b.startsAt),
     [slate, period],
   );
+  // D-183 — games with an open market carry a price; a tap on one puts
+  // that side in the same ticket the NFL page uses. Beside the list on a
+  // wide screen, in the bottom sheet below that.
+  const inSheet = useTicketInSheet();
+  const tradable = onMarkets !== undefined;
+  const hasMarkets = tradable && events.some((e) => e.liveOdds === true);
+  useEffect(() => {
+    onMarkets?.(hasMarkets);
+  }, [hasMarkets, onMarkets]);
+  const [selection, setSelection] = useState<{ eventId: string; side: Side } | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const selected = selection
+    ? (events.find((e) => e.providerEventId === selection.eventId && e.liveOdds === true) ?? null)
+    : null;
+  const ticket =
+    selected && selection ? (
+      <TradeTicket
+        key={`${selected.providerEventId}-${String(selection.side)}`}
+        event={selected}
+        outcomeIndex={selection.side}
+        // Paper trading is not open for these leagues yet.
+        paper={false}
+        onPick={(side) => {
+          setSelection({ eventId: selected.providerEventId, side });
+        }}
+        onViewPositions={() => {
+          onViewPositions?.();
+        }}
+      />
+    ) : (
+      <div className="rounded-md border border-border-soft px-4 py-6 text-center text-[12.5px] text-text-dim">
+        Pick a price on any game with a market to trade it here.
+      </div>
+    );
   const [query, setQuery] = useState("");
   // College: only the games with a ranked side.
   const [rankedOnly, setRankedOnly] = useState(false);
@@ -183,126 +228,152 @@ function Games({
         })
       : null;
   return (
-    <div className="mt-5">
-      {resumes && (
-        <p
-          data-testid="season-break"
-          className="mb-3 rounded-sm border border-border-soft px-3 py-2 text-[12.5px] text-text-dim"
-        >
-          {mark.label} is on a break. Play resumes {resumes}.
-        </p>
-      )}
-      {slate?.delayed && events.length > 0 && (
-        <div className="mb-3 rounded-sm border border-yellow/40 bg-yellow/10 px-3 py-1.5 text-[11px] text-yellow">
-          Scores may be behind the game.
-        </div>
-      )}
-      {loading && (
-        <p role="status" className="text-[13px] text-text-dim">
-          Loading games…
-        </p>
-      )}
-      {!loading && error && (
-        <div className="rounded-md border border-border-soft px-5 py-10 text-center">
-          <p className="text-[14px] font-medium">We could not load these games</p>
-          <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
-            Please check back shortly.
+    <div className={`mt-5 ${hasMarkets ? "lg:flex lg:items-start lg:gap-8" : ""}`}>
+      <div className="min-w-0 flex-1">
+        {resumes && (
+          <p
+            data-testid="season-break"
+            className="mb-3 rounded-sm border border-border-soft px-3 py-2 text-[12.5px] text-text-dim"
+          >
+            {mark.label} is on a break. Play resumes {resumes}.
           </p>
-        </div>
-      )}
-      {!loading && !error && events.length === 0 && (
-        <div
-          data-testid="schedule-empty"
-          className="rounded-md border border-border-soft px-5 py-10 text-center"
-        >
-          <p className="text-[14px] font-medium">
-            No {mark.label} games for {period.label}
+        )}
+        {slate?.delayed && events.length > 0 && (
+          <div className="mb-3 rounded-sm border border-yellow/40 bg-yellow/10 px-3 py-1.5 text-[11px] text-yellow">
+            Scores may be behind the game.
+          </div>
+        )}
+        {loading && (
+          <p role="status" className="text-[13px] text-text-dim">
+            Loading games…
           </p>
-          {periods.length > 1 && (
+        )}
+        {!loading && error && (
+          <div className="rounded-md border border-border-soft px-5 py-10 text-center">
+            <p className="text-[14px] font-medium">We could not load these games</p>
             <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
-              Use the arrows to see other dates.
+              Please check back shortly.
             </p>
-          )}
-        </div>
-      )}
-      {!loading && !error && searchable && events.length > 0 && (
-        <div className="mb-4">
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <input
-              type="search"
-              data-testid="team-filter"
-              aria-label={`Find a team in these ${mark.label} games`}
-              placeholder="Find a team"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-              }}
-              className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text placeholder:text-text-mute focus:border-accent focus:outline-none md:h-9 md:max-w-xs md:text-[13px]"
-            />
-            {canRank && (
-              <button
-                type="button"
-                data-testid="ranked-filter"
-                aria-pressed={ranked}
-                onClick={() => {
-                  setRankedOnly((was) => !was);
+          </div>
+        )}
+        {!loading && !error && events.length === 0 && (
+          <div
+            data-testid="schedule-empty"
+            className="rounded-md border border-border-soft px-5 py-10 text-center"
+          >
+            <p className="text-[14px] font-medium">
+              No {mark.label} games for {period.label}
+            </p>
+            {periods.length > 1 && (
+              <p className="mx-auto mt-1.5 max-w-sm text-[12.5px] text-text-dim">
+                Use the arrows to see other dates.
+              </p>
+            )}
+          </div>
+        )}
+        {!loading && !error && searchable && events.length > 0 && (
+          <div className="mb-4">
+            <div className="flex flex-col gap-2 md:flex-row md:items-center">
+              <input
+                type="search"
+                data-testid="team-filter"
+                aria-label={`Find a team in these ${mark.label} games`}
+                placeholder="Find a team"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
                 }}
-                className={`h-11 shrink-0 self-start rounded-full px-4 text-[13px] font-medium transition-colors cursor-pointer md:h-9 ${
-                  ranked ? "bg-accent text-white" : "bg-chip text-text-dim hover:text-text"
-                }`}
-              >
-                Ranked teams
-              </button>
-            )}
-            {canPick && (
-              <label className="self-start">
-                <span className="sr-only">Conference</span>
-                <select
-                  data-testid="conference-filter"
-                  value={conference}
-                  onChange={(e) => {
-                    setPicked(e.target.value);
+                className="h-11 w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[14px] text-text placeholder:text-text-mute focus:border-accent focus:outline-none md:h-9 md:max-w-xs md:text-[13px]"
+              />
+              {canRank && (
+                <button
+                  type="button"
+                  data-testid="ranked-filter"
+                  aria-pressed={ranked}
+                  onClick={() => {
+                    setRankedOnly((was) => !was);
                   }}
-                  className="h-11 max-w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[13px] text-text focus:border-accent focus:outline-none md:h-9"
+                  className={`h-11 shrink-0 self-start rounded-full px-4 text-[13px] font-medium transition-colors cursor-pointer md:h-9 ${
+                    ranked ? "bg-accent text-white" : "bg-chip text-text-dim hover:text-text"
+                  }`}
                 >
-                  <option value="">All conferences</option>
-                  {playing.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  Ranked teams
+                </button>
+              )}
+              {canPick && (
+                <label className="self-start">
+                  <span className="sr-only">Conference</span>
+                  <select
+                    data-testid="conference-filter"
+                    value={conference}
+                    onChange={(e) => {
+                      setPicked(e.target.value);
+                    }}
+                    className="h-11 max-w-full rounded-md border border-border-soft bg-panel-solid px-3 text-[13px] text-text focus:border-accent focus:outline-none md:h-9"
+                  >
+                    <option value="">All conferences</option>
+                    {playing.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {(query.trim() !== "" || ranked || conference !== "") && (
+              <p
+                role="status"
+                data-testid="team-filter-count"
+                className="mt-1.5 text-[12px] text-text-dim"
+              >
+                {shown.length === 0
+                  ? "No team in these games matches that."
+                  : `${String(shown.length)} of ${String(events.length)} games`}
+              </p>
             )}
           </div>
-          {(query.trim() !== "" || ranked || conference !== "") && (
-            <p
-              role="status"
-              data-testid="team-filter-count"
-              className="mt-1.5 text-[12px] text-text-dim"
-            >
-              {shown.length === 0
-                ? "No team in these games matches that."
-                : `${String(shown.length)} of ${String(events.length)} games`}
-            </p>
-          )}
+        )}
+        {[...groups.entries()].map(([day, dayEvents]) => (
+          <section key={day} className="mb-6">
+            <h2 className="mb-2 text-[16px] font-semibold">{day}</h2>
+            <div className="flex flex-col gap-2.5">
+              {dayEvents.map((event) => (
+                <ScheduleGameRow
+                  key={event.providerEventId}
+                  event={event}
+                  league={info.leagueId}
+                  focused={event.providerEventId === focus}
+                  selectedSide={
+                    selection?.eventId === event.providerEventId ? selection.side : null
+                  }
+                  onPick={
+                    tradable
+                      ? (side) => {
+                          setSelection({ eventId: event.providerEventId, side });
+                          setSheetOpen(true);
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      {hasMarkets && !inSheet && (
+        <div
+          data-testid="schedule-ticket"
+          className="w-full shrink-0 lg:sticky lg:top-4 lg:w-[320px]"
+        >
+          {ticket}
         </div>
       )}
-      {[...groups.entries()].map(([day, dayEvents]) => (
-        <section key={day} className="mb-6">
-          <h2 className="mb-2 text-[16px] font-semibold">{day}</h2>
-          <div className="flex flex-col gap-2.5">
-            {dayEvents.map((event) => (
-              <ScheduleGameRow
-                key={event.providerEventId}
-                event={event}
-                league={info.leagueId}
-                focused={event.providerEventId === focus}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+      {hasMarkets && inSheet && (
+        <TradeSheet open={sheetOpen && selected !== null} onOpenChange={setSheetOpen}>
+          {ticket}
+        </TradeSheet>
+      )}
     </div>
   );
 }
@@ -321,7 +392,10 @@ export function SchedulePage({
   selector,
   footer,
   initialFocus,
+  onViewPositions,
 }: {
+  /** "View position" from the ticket's executed card. */
+  onViewPositions?: (() => void) | undefined;
   leagueId: string;
   mark: ScheduleMark;
   onBack: () => void;
@@ -354,9 +428,15 @@ export function SchedulePage({
   const [showPast, setShowPast] = useState(false);
   const pastPeriod = showPast ? (past.find((p) => p.key === chosen) ?? past.at(-1) ?? null) : null;
   const pastTitle = "Last season's results";
+  // True while a game in view has an open market: the page widens for the
+  // ticket and stops saying the league is schedule only.
+  const [markets, setMarkets] = useState(false);
 
   return (
-    <div data-testid="schedule-page" className="mx-auto w-full max-w-3xl px-3 py-4 md:px-6 md:py-6">
+    <div
+      data-testid="schedule-page"
+      className={`mx-auto w-full px-3 py-4 md:px-6 md:py-6 ${markets && games && schedule ? "max-w-6xl" : "max-w-3xl"}`}
+    >
       <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
         <div className="flex min-w-0 items-start gap-2 md:gap-3">
           <button type="button" onClick={onBack} aria-label={backLabel} className={BACK_CLASS}>
@@ -368,8 +448,10 @@ export function SchedulePage({
               {mark.label}
               {info && <StatusChip status={info.seasonStatus} />}
             </h1>
-            <p className="mt-1 text-[13px] text-text-dim">
-              Schedule only. Markets are not open for this league yet.
+            <p data-testid="league-market-line" className="mt-1 text-[13px] text-text-dim">
+              {markets && games && schedule
+                ? "Games showing a price have an open market. The others are schedule only."
+                : "Schedule only. Markets are not open for this league yet."}
             </p>
             {info?.lastUpdated && (
               <Freshness
@@ -453,7 +535,15 @@ export function SchedulePage({
         </p>
       )}
       {games && !loading && schedule && (
-        <Games info={info} mark={mark} periods={periods} period={period} focus={focus} />
+        <Games
+          info={info}
+          mark={mark}
+          periods={periods}
+          period={period}
+          focus={focus}
+          onMarkets={setMarkets}
+          onViewPositions={onViewPositions}
+        />
       )}
       {games && !loading && !schedule && (
         <QuietState
