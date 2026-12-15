@@ -158,6 +158,35 @@ void describe("buildScheduleResearch", () => {
     });
     assert.deepEqual(r.live, { homeScore: 1, awayScore: 0 });
   });
+
+  void it("carries the weather read, and asks the agent to relay it in a sentence", () => {
+    const none = buildScheduleResearch(INPUT);
+    assert.equal(none.weather, null);
+    assert.doesNotMatch(none.next, /weather/);
+    const r = buildScheduleResearch({
+      ...INPUT,
+      weather: {
+        status: "not_available",
+        roof: null,
+        venue: "Emirates Stadium",
+        text: "Played in London, England: Mantua's forecast source covers games in the United States only.",
+        forecast: null,
+        flags: [],
+        material: false,
+        source: null,
+        note: "Context only.",
+      },
+    });
+    assert.deepEqual(r.weather, {
+      status: "not_available",
+      text: "Played in London, England: Mantua's forecast source covers games in the United States only.",
+      flags: [],
+      material: false,
+      source: null,
+      note: "Context only.",
+    });
+    assert.match(r.next, /the weather in one short sentence quoting only its figures/);
+  });
 });
 
 void describe("research text helpers", () => {

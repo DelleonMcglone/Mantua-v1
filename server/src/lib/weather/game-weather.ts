@@ -10,6 +10,8 @@
  */
 
 import { fetchHourly, fetchHourlyUrl, type HourlyPeriod } from "./nws.ts";
+import { isScheduleLeagueId, registryLeague } from "../schedule/registry.ts";
+import { isUsVenue, usPlace } from "./places.ts";
 import { homeStadium, type Roof } from "./stadiums.ts";
 
 /** A game's forecast window: kickoff to three and a half hours later. */
@@ -59,7 +61,21 @@ export interface WeatherGame {
   venueName?: string | null;
   venueIndoor?: boolean | null;
   neutralSite?: boolean | null;
+  /** Schedule leagues (migration 0076): the venue's address as the feed gives it. */
+  venueCity?: string | null;
+  venueState?: string | null;
+  venueCountry?: string | null;
 }
+
+/** How long a game's forecast window runs, by sport, hours. */
+const SPORT_HOURS: Readonly<Record<string, number>> = {
+  soccer: 2,
+  baseball: 3.5,
+  football: 3.5,
+};
+
+/** Sports played in arenas: weather is never a factor. */
+const ARENA_SPORTS: ReadonlySet<string> = new Set(["basketball", "hockey"]);
 
 export interface WeatherDeps {
   hourlyUrl: (lat: number, lon: number) => Promise<string>;
@@ -80,8 +96,9 @@ export function gameForecast(
   periods: readonly HourlyPeriod[],
   kickoffMs: number,
   fromMs: number = kickoffMs,
+  hours: number = GAME_HOURS,
 ): WeatherForecast | null {
-  const endMs = kickoffMs + GAME_HOURS * 3_600_000;
+  const endMs = kickoffMs + hours * 3_600_000;
   const during = periods
     .filter((p) => p.endMs > fromMs && p.startMs < endMs)
     .sort((a, b) => a.startMs - b.startMs);
@@ -161,15 +178,16 @@ const seasonOf = (d: Date): number =>
  * @param game the game's teams, kickoff, status and venue
  * @param now the time of the read
  * @param deps the forecast reads
- * @returns the weather block, or null for a game that is over, off, or not NFL
+ * @returns the weather block, or null for a game that is over, off, or in no league read here
  */
 export async function gameWeather(
   game: WeatherGame,
   now: Date,
   deps: WeatherDeps,
 ): Promise<GameWeather | null> {
-  if (game.league !== "nfl") return null;
   if (game.status !== "scheduled" && game.status !== "in_progress") return null;
+  if (isScheduleLeagueId(game.league)) return scheduleGameWeather(game, now, deps);
+  if (game.league !== "nfl") return null;
   const venue = game.venueName ?? null;
   if (game.neutralSite === true) {
     return game.venueIndoor === true
@@ -230,6 +248,82 @@ export async function gameWeather(
     flags,
     // A roof that can close takes the weather out of the game.
     material: flags.length > 0 && stadium.roof === "outdoor",
+    source: WEATHER_SOURCE,
+    note: NOTE,
+  };
+}
+
+/**
+ * A schedule league's game (D-183, owner 2026-12-15): arenas are indoors;
+ * a venue the feed marks indoors is indoors; otherwise a US venue's city is
+ * found in the Census Gazetteer and its forecast read like the NFL's. The
+ * forecast source covers the United States only, so a game elsewhere says
+ * so. The feed gives no roof type beyond its indoor flag, so an open-air
+ * venue is described as the feed lists it, never as a known roof.
+ */
+async function scheduleGameWeather(
+  game: WeatherGame,
+  now: Date,
+  deps: WeatherDeps,
+): Promise<GameWeather> {
+  const sport = registryLeague(game.league ?? "")?.sportId ?? "";
+  const venue = game.venueName ?? null;
+  const at = venue ? ` (${venue})` : "";
+  if (ARENA_SPORTS.has(sport) || game.venueIndoor === true) {
+    return indoors(`Indoors${at}: weather is not a factor.`, null, venue);
+  }
+  const city = game.venueCity ?? null;
+  if (!city) return none("No venue city on file for this game.", null, venue);
+  const where = `${city}${game.venueState ? `, ${game.venueState}` : ""}`;
+  if (!isUsVenue({ state: game.venueState ?? null, country: game.venueCountry ?? null })) {
+    return none(
+      `Played in ${where}${game.venueCountry ? `, ${game.venueCountry}` : ""}: Mantua's forecast source covers games in the United States only.`,
+      null,
+      venue,
+    );
+  }
+  const point = usPlace(city, game.venueState);
+  if (!point) return none(`No location on file for ${where}.`, null, venue);
+  const kickoffMs = game.startsAt.getTime();
+  const underWay = now.getTime() > kickoffMs;
+  if ((kickoffMs - now.getTime()) / 3_600_000 > HORIZON_HOURS) {
+    return none(
+      "No forecast yet: the hourly forecast opens about six days before the game.",
+      null,
+      venue,
+    );
+  }
+  let forecast: WeatherForecast | null;
+  try {
+    const url = await deps.hourlyUrl(point.lat, point.lon);
+    forecast = gameForecast(
+      await deps.hourly(url),
+      kickoffMs,
+      Math.max(kickoffMs, now.getTime()),
+      SPORT_HOURS[sport] ?? GAME_HOURS,
+    );
+  } catch {
+    return none("The weather service did not answer; no forecast for this read.", null, venue);
+  }
+  if (!forecast) {
+    return none(
+      underWay
+        ? "The forecast no longer covers this game's remaining time."
+        : "The forecast does not cover this start.",
+      null,
+      venue,
+    );
+  }
+  const flags = weatherFlags(forecast);
+  const text = forecastText(forecast, flags, underWay).replace(" at kickoff,", " at the start,");
+  return {
+    status: "forecast",
+    roof: null,
+    venue,
+    text: `${venue ?? "The venue"} in ${where} is not listed as indoors. ${text}`,
+    forecast,
+    flags,
+    material: flags.length > 0,
     source: WEATHER_SOURCE,
     note: NOTE,
   };

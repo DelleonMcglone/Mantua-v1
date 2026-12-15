@@ -782,9 +782,7 @@ Checked on 2026-12-15 against the spec's acceptance list (`mantua_multisport_mar
 
 **Not applicable.** Mantua's forecast, calibration, probability gaps, the Mantua score and the slate intelligence rest on the NFL model. No other league has one (D-163), so none of them is offered there. That is by design, not a gap.
 
-**Still NFL only:**
-
-1. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
+**Still NFL only:** nothing on the spec's list. Game weather came in phase 13, paper trading in play in phase 12 and the Compare page in phase 11.
 
 Social posts are NFL only as well, and the owner set social aside on 2026-11-29. Soccer settled past regular time still waits for a person (phase 3), because the 90-minute score is not stored.
 
@@ -819,3 +817,19 @@ Off the NFL, a paper trade used to price from the stored sportsbook line. That l
 - **Settlement.** A league other than the NFL must carry the `sport_rule` settlement: the side wins by its sport's own rule, which is the rule Mantua's paper settlement uses. For soccer that is the result after regular time, with the Draw as its own market. The NFL keeps `winner_tie_half`, and each league refuses the other's rule.
 - **The Draw.** A soccer game's Draw fills at each venue's own Draw ask or bid. A venue game with no Draw market says so. A two-way game never offers a Draw.
 - **Positions.** A position priced at a venue is marked and closed at that same market only, the Draw included. A position opened at the sportsbook line before this change keeps that source: it is never priced from a venue, as before.
+
+## Game weather in every league (D-183, phase 13)
+
+The owner chose the US-only source on 2026-12-15: the US National Weather Service, as for the NFL, with no new paid or commercial-licence source. So weather reaches a schedule league's game in its Research section, the Sports Agent and the home chat (`lib/weather/game-weather.ts`, `scheduleGameWeather`).
+
+- **Where the game is.** The schedule feed's venue address (city, state, country) is stored on the game (migration 0076: `events.venue_city`, `venue_state`, `venue_country`; written by the schedule sync and kept once stored). Rows synced before this have none until their next sync.
+- **The city's point.** It comes from the US Census Bureau's 2024 Gazetteer places file (public domain), compiled into `lib/weather/us-places-data.ts` by `src/scripts/build-us-places.ts`: about 32,000 places. State names and codes both work. "Saint" and "St." are the same place, and New York's boroughs are New York (`lib/weather/places.ts`). A city not found is "No location on file", never a guess.
+- **What a game shows:**
+  - basketball and hockey: always indoors;
+  - a venue the feed marks indoors: indoors;
+  - a game outside the United States: "Mantua's forecast source covers games in the United States only" (European and Mexican soccer, Canadian venues);
+  - otherwise the forecast over the game's hours: two for soccer, three and a half for baseball and football. The NFL's fixed thresholds set the flags.
+- **Roofs.** The feed gives no roof type beyond its indoor flag, so a venue is described as "not listed as indoors", never as a known roof.
+- **Agent and app.** The agent relays the weather in one sentence and names any flags. Off the NFL it does not say how they bear on the result. The market page's Research shows "Weather: …". As in the NFL it is context only, never a number on the game.
+
+Checked live on 2026-12-15: the feed's addresses parsed for college football, MLS and the Premier League, and forecasts were read for Montgomery, Alabama and Chicago.

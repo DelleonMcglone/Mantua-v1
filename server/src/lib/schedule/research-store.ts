@@ -13,6 +13,7 @@ import { sanitizeProviderString } from "../sports/public-slate.ts";
 import { readGameFacts } from "./game-facts-store.ts";
 import { registryLeague, SCHEDULE_COVERAGE, type RegistryLeague } from "./registry.ts";
 import { buildScheduleResearch, type ScheduleResearch } from "./research.ts";
+import type { GameWeather, WeatherGame } from "../weather/game-weather.ts";
 
 /** The schedule league a game belongs to, or null (NFL, unknown game). */
 export async function scheduleGameLeague(
@@ -56,6 +57,8 @@ interface OverviewMarket {
 export interface ScheduleResearchDeps {
   /** `getMarketOverview(dbx, { providerEventId })` in production. */
   overview: (providerEventId: string) => Promise<Record<string, unknown>>;
+  /** `readProductionWeather` in production; absent, no weather is read. */
+  weather?: (game: WeatherGame, now: Date) => Promise<GameWeather | null>;
   now?: () => number;
 }
 
@@ -81,6 +84,12 @@ export async function readScheduleResearch(
       lineHomeBps: events.lineHomeBps,
       lineDrawBps: events.lineDrawBps,
       lineBook: events.lineBook,
+      venueName: events.venueName,
+      venueIndoor: events.venueIndoor,
+      neutralSite: events.neutralSite,
+      venueCity: events.venueCity,
+      venueState: events.venueState,
+      venueCountry: events.venueCountry,
     })
     .from(events)
     .innerJoin(leagues, eq(events.leagueId, leagues.id))
@@ -90,9 +99,30 @@ export async function readScheduleResearch(
   if (!game) return { status: "not_found", reason: "No game with this id is stored." };
 
   const now = deps.now?.() ?? Date.now();
-  const [facts, overview] = await Promise.all([
+  const clean = (v: string | null): string | null =>
+    v === null ? null : sanitizeProviderString(v).slice(0, 64) || null;
+  const [facts, overview, weather] = await Promise.all([
     readGameFacts(db, league, providerEventId, now).catch(() => null),
     deps.overview(providerEventId).catch(() => null),
+    deps.weather
+      ? deps
+          .weather(
+            {
+              league: league.leagueId,
+              homeTeamKey: null,
+              startsAt: game.startsAt,
+              status: game.status,
+              venueName: clean(game.venueName),
+              venueIndoor: game.venueIndoor,
+              neutralSite: game.neutralSite,
+              venueCity: clean(game.venueCity),
+              venueState: clean(game.venueState),
+              venueCountry: clean(game.venueCountry),
+            },
+            new Date(now),
+          )
+          .catch(() => null)
+      : Promise.resolve(null),
   ]);
   const markets = overview?.["status"] === "ok" ? (overview["markets"] as OverviewMarket[]) : [];
   const m = markets.find((x) => x.outcomeIndex === outcomeIndex) ?? null;
@@ -122,6 +152,7 @@ export async function readScheduleResearch(
         ? null
         : { homeBps: game.lineHomeBps, drawBps: game.lineDrawBps, book: game.lineBook },
     facts,
+    weather,
   });
 }
 
