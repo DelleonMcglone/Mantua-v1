@@ -3675,9 +3675,9 @@ and the owner turns it on.
    soccer game past regular time is held for a person, because the
    90-minute score is not stored)_
 4. The NFL page and matchup layout for every league, with the existing
-   unavailable states where a game has no market. _(part built: prices
-   on the row, the Draw side, and the NFL ticket on every league's page;
-   the matchup page is still to do)_
+   unavailable states where a game has no market. _(built: prices on the row, the Draw side,
+   the NFL ticket and the NFL market page on every league's page, and
+   positions that name and close a Draw)_
 5. Paper trading, combos, discovery and deep links for every league.
 6. The Research tab and the Sports Agent for every league (new model
    version).

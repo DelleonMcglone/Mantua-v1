@@ -47,6 +47,15 @@ test("closePositionDetail builds the deep-link for open YES rows only", () => {
     eventId: "401547401",
     balance: "1234567",
   });
+  // The side held and the game's start ride along when the row has them
+  // (D-183): a Draw position closes on the Draw, on the game's own day.
+  assert.deepEqual(closePositionDetail({ ...open, outcomeIndex: 2, startsAt: 1_800_000_000 }), {
+    league: "nfl",
+    eventId: "401547401",
+    balance: "1234567",
+    outcomeIndex: 2,
+    startsAt: 1_800_000_000,
+  });
   assert.equal(closePositionDetail({ ...open, side: "no" }), null);
   assert.equal(closePositionDetail({ ...open, state: "RESOLVED" }), null);
   assert.equal(closePositionDetail({ ...open, league: null }), null);

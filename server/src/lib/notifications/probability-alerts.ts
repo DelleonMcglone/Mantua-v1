@@ -79,7 +79,9 @@ export function distinctHoldings(holdings: readonly Holding[]): Holding[] {
 }
 
 async function readHoldings(db: DB): Promise<Holding[]> {
-  const live = (await heldPositions(db)).map((p): Holding => {
+  // A Draw position (D-183) has no team to name; no alert for it yet.
+  const twoSided = (p: { outcomeIndex: number }) => p.outcomeIndex === 0 || p.outcomeIndex === 1;
+  const live = (await heldPositions(db)).filter(twoSided).map((p): Holding => {
     const yesSide: 0 | 1 = p.outcomeIndex === 1 ? 1 : 0;
     const side: 0 | 1 = p.side === "yes" ? yesSide : yesSide === 0 ? 1 : 0;
     return {

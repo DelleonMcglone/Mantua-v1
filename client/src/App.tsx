@@ -107,7 +107,9 @@ type Route =
       sport: SportId;
       selectEventId?: string;
       /** Side to put in the ticket with `selectEventId` (a Discover price tap). */
-      selectSide?: 0 | 1;
+      selectSide?: 0 | 1 | 2;
+      /** When that game starts (unix seconds): a schedule page opens on its day. */
+      selectStartsAt?: number;
       /** Team hint from a position command ("bet on the Chiefs") — the
        *  league page resolves it against the slate (T-017). */
       selectTeam?: string;
@@ -369,9 +371,18 @@ export default function App() {
   // one-click Close). `balance` is the raw 6dp holding.
   useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ league?: string; eventId?: string; balance?: string }>)
-        .detail;
-      if (detail.league && isSportId(detail.league) && detail.eventId) {
+      const detail = (
+        e as CustomEvent<{
+          league?: string;
+          eventId?: string;
+          balance?: string;
+          outcomeIndex?: number;
+          startsAt?: number;
+        }>
+      ).detail;
+      const place = detail.league ? leagueRoute(detail.league) : null;
+      const side = detail.outcomeIndex;
+      if (place && detail.eventId) {
         let amount: string | undefined;
         try {
           amount = detail.balance ? rawToHuman6(detail.balance) : undefined;
@@ -380,8 +391,11 @@ export default function App() {
         }
         setRoute({
           kind: "market",
-          sport: detail.league,
+          ...place,
           selectEventId: detail.eventId,
+          // The side that is held, so the sell is of the right contract.
+          ...(side === 0 || side === 1 || side === 2 ? { selectSide: side } : {}),
+          ...(typeof detail.startsAt === "number" ? { selectStartsAt: detail.startsAt } : {}),
           direction: "sell",
           ...(amount ? { amount } : {}),
         });
@@ -917,6 +931,7 @@ function fullPage(
           sport={route.sport}
           initialEventId={route.selectEventId}
           initialSide={route.selectSide}
+          initialStartsAt={route.selectStartsAt}
           initialTeam={route.selectTeam}
           initialDirection={route.direction}
           initialAmount={route.amount}
@@ -1045,6 +1060,16 @@ function PanelPage({ children }: { children: React.ReactNode }) {
       </Card>
     </div>
   );
+}
+
+/** Where a league's games are shown: its own page, or for a soccer
+ *  competition and college basketball, a page inside the sport's. */
+function leagueRoute(league: string): { sport: SportId; scheduleLeague?: string } | null {
+  if (isSportId(league)) return { sport: league };
+  if (SOCCER_LEAGUES.some((l) => l.id === league))
+    return { sport: "soccer", scheduleLeague: league };
+  if (league === "ncaam" || league === "ncaaw") return { sport: "ncaab", scheduleLeague: league };
+  return null;
 }
 
 /** What the home page's two intelligence cards do. */

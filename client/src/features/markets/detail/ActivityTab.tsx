@@ -1,3 +1,4 @@
+import { sideShort } from "../side-price.ts";
 import { relativeTime } from "@/lib/format.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { shortAddr, type DetailResponse } from "./detail-types.ts";
@@ -25,7 +26,7 @@ export function ActivityTab({
   return (
     <ul className="flex flex-col gap-2">
       {detail.activity.map((a) => {
-        const team = a.outcomeIndex === 0 ? event.home : event.away;
+        const short = sideShort(event, a.outcomeIndex === 2 ? 2 : a.outcomeIndex === 0 ? 0 : 1);
         return (
           <li
             key={a.txHash}
@@ -36,7 +37,7 @@ export function ActivityTab({
               <span className={a.direction === "buy" ? "text-green" : "text-yellow"}>
                 {a.direction === "buy" ? "bought" : "sold"}
               </span>{" "}
-              {a.tokens.toFixed(2)} {team.abbreviation} contracts
+              {a.tokens.toFixed(2)} {short} contracts
               <span className="text-text-dim"> for ${a.usdc.toFixed(2)}</span>
               {a.feeUsdc !== null && (
                 <span className="text-text-dim">

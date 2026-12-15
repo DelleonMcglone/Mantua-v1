@@ -117,3 +117,146 @@ test("a finished game shows no price, and last season's results cannot be tapped
   await expect(finals.first()).toContainText("Final");
   await expect(page.locator("[data-price-side]")).toHaveCount(0);
 });
+
+async function openPremierLeague(page: Page) {
+  await leagues(page).getByRole("button", { name: "Soccer", exact: true }).click();
+  await page
+    .getByRole("list", { name: "Soccer leagues" })
+    .getByRole("button", { name: /Premier League/ })
+    .click();
+  await expect(page.getByTestId("schedule-page")).toBeVisible();
+}
+
+test("Premier League: a game's market page is the NFL's, with the Draw as a third side", async ({
+  page,
+}) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  await launchApp(page);
+  await signIn(page);
+  await openPremierLeague(page);
+
+  const game = page.getByTestId("schedule-game").filter({ hasText: "Liverpool" }).first();
+  await game.getByTestId("open-market").click();
+  const market = page.getByTestId("schedule-market-page");
+  await expect(market.getByRole("heading", { name: "Liverpool v Everton" })).toBeVisible();
+
+  // The summary: three sides, each at its own market's price.
+  const summary = market.getByTestId("market-summary");
+  await expect(summary.locator("[data-summary-side]")).toHaveCount(3);
+  await expect(summary.locator("[data-summary-side='0']")).toContainText("47¢");
+  await expect(summary.locator("[data-summary-side='2']")).toContainText("Draw");
+  await expect(summary.locator("[data-summary-side='2']")).toContainText("29¢");
+  await expect(summary.locator("[data-summary-side='1']")).toContainText("25¢");
+  // The chart draws a Draw line.
+  await expect(market.getByTestId("legend-draw")).toContainText("29%");
+  await expect(market.locator("[data-series='draw']")).toHaveCount(1);
+
+  // The same deeper sections as the NFL page. Research keeps its
+  // unavailable note: the analyst does not read this league yet.
+  await market.getByTestId("toggle-depth").click();
+  await expect(market.getByTestId("market-depth")).toBeVisible();
+  await market.getByTestId("toggle-research").click();
+  await expect(market.getByTestId("section-research")).toContainText(
+    "Research appears once this game is in the data layer.",
+  );
+  // Nothing that leads nowhere: no venue comparison, no agent hand-off.
+  await expect(market.getByTestId("market-compare")).toHaveCount(0);
+  await market.getByTestId("market-more").click();
+  await expect(market.getByRole("tab", { name: "Your positions" })).toBeVisible();
+  await expect(market.getByRole("tab", { name: "Top holders" })).toBeVisible();
+  await expect(market.getByRole("tab", { name: "Agent" })).toHaveCount(0);
+
+  // The ticket stays beside the page, on this game.
+  await expect(page.getByTestId("trade-ticket")).toContainText("Liverpool v Everton");
+  await page.screenshot({ path: "test-results/parity-epl-market.png" });
+
+  await market.getByRole("button", { name: "Back to games" }).click();
+  await expect(page.getByTestId("schedule-market-page")).toHaveCount(0);
+  await expect(game).toBeVisible();
+});
+
+test("a held Draw position is named as a draw and closes on the Draw side", async ({ page }) => {
+  await mockApi(page, { scheduleMarkets: true, termsAccepted: true });
+  const startsAt = Math.floor(Date.now() / 1000) + 3600;
+  await page.route("**/api/markets/positions**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        positions: [
+          {
+            marketId: "0x" + "ab".repeat(32),
+            outcomeIndex: 2,
+            label: "Draw, Liverpool v Everton",
+            state: "OPEN",
+            startsAt,
+            side: "yes",
+            balance: "40000000",
+            impliedProbBps: 2900,
+            valueRaw: "11600000",
+            league: "epl",
+            providerEventId: "epl-2",
+            entryPriceBps: 2500,
+            pnlRaw: "1600000",
+            potentialPayoutRaw: "40000000",
+          },
+        ],
+      }),
+    }),
+  );
+  await launchApp(page);
+  await signIn(page);
+  await openPremierLeague(page);
+  const game = page.getByTestId("schedule-game").filter({ hasText: "Liverpool" }).first();
+  await game.getByTestId("open-market").click();
+  const market = page.getByTestId("schedule-market-page");
+  await market.getByTestId("market-more").click();
+  await expect(market).toContainText("Draw, Liverpool v Everton");
+  await expect(market).toContainText("40.00 contracts");
+
+  // Close: the league's page again, the ticket on Sell, on the Draw, with
+  // everything held filled in.
+  await market.getByTestId("close-position").click();
+  await expect(page.getByTestId("schedule-page")).toBeVisible();
+  const ticket = page.getByTestId("trade-ticket");
+  await expect(ticket.locator("[data-side='2']")).toHaveAttribute("aria-pressed", "true");
+  await expect(ticket.getByLabel("Contracts to sell")).toHaveValue("40");
+});
+
+test("NFL: closing an away position opens the ticket on the away side", async ({ page }) => {
+  await mockApi(page, { termsAccepted: true });
+  await page.route("**/api/markets/positions**", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({
+        positions: [
+          {
+            marketId: "0x" + "cd".repeat(32),
+            outcomeIndex: 1,
+            label: "Kansas City Chiefs to beat Las Vegas Raiders",
+            state: "OPEN",
+            startsAt: Math.floor(Date.now() / 1000) + 3600,
+            side: "yes",
+            balance: "12000000",
+            impliedProbBps: 5000,
+            valueRaw: "6000000",
+            league: "nfl",
+            providerEventId: "401547401",
+            entryPriceBps: 5000,
+            pnlRaw: "0",
+          },
+        ],
+      }),
+    }),
+  );
+  await launchApp(page);
+  await signIn(page);
+  await page.getByRole("button", { name: "NFL", exact: true }).first().click();
+  await page.getByTestId("game-row").first().click();
+  await page.getByTestId("market-more").click();
+  await expect(page.getByText("Kansas City Chiefs to beat Las Vegas Raiders")).toBeVisible();
+  await page.getByTestId("close-position").click();
+  // The Chiefs are the visitors: side 1, not the home side the page defaults to.
+  const ticket = page.getByTestId("trade-ticket");
+  await expect(ticket.locator("[data-side='1']")).toHaveAttribute("aria-pressed", "true");
+  await expect(ticket.getByLabel("Contracts to sell")).toHaveValue("12");
+});

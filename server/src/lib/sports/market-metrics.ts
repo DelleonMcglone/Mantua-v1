@@ -21,6 +21,7 @@
  * a metric we can't compute is reported as null, not fabricated.
  */
 
+import { outcomeName } from "./market-label.ts";
 import { parseAbi } from "viem";
 import { and, desc, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
@@ -440,7 +441,7 @@ async function computeMarketMetrics(
       homeTeam: row.homeTeam,
       awayTeam: row.awayTeam,
       status: row.eventStatus,
-      label: row.outcomeIndex === 0 ? row.homeTeam : row.awayTeam,
+      label: outcomeName(row.outcomeIndex, row.homeTeam, row.awayTeam),
     },
     price: derivePriceMetrics(priceRows, row.openingProbability, nowSeconds),
     volume,

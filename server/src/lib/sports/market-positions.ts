@@ -1,3 +1,4 @@
+import { marketLabel } from "./market-label.ts";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "../../db/client.ts";
 import { events, leagues, marketFills, markets } from "../../db/schema/index.ts";
@@ -150,9 +151,7 @@ export async function computeMarketPositions(
         }
       }
 
-      const winner = row.outcomeIndex === 0 ? row.homeTeam : row.awayTeam;
-      const opponent = row.outcomeIndex === 0 ? row.awayTeam : row.homeTeam;
-      const label = `${winner} to beat ${opponent}`;
+      const label = marketLabel(row.outcomeIndex, row.homeTeam, row.awayTeam);
 
       for (const [side, bal] of [
         ["yes", yesBal],

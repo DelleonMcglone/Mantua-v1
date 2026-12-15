@@ -41,6 +41,12 @@ export interface ClosePositionDetail {
   league: string;
   eventId: string;
   balance: string;
+  /** The market's side (0 home, 1 away, 2 Draw), so the ticket opens on
+   *  the side that is held. */
+  outcomeIndex?: number;
+  /** When the game starts (unix seconds), so a page that steps by day
+   *  opens on the game's day. */
+  startsAt?: number;
 }
 
 /** Build the Close deep-link payload for one open YES position, or null
@@ -52,10 +58,18 @@ export function closePositionDetail(row: {
   league: string | null;
   providerEventId: string | null;
   balance: string;
+  outcomeIndex?: number | undefined;
+  startsAt?: number | undefined;
 }): ClosePositionDetail | null {
   if (row.side !== "yes" || row.state !== "OPEN") return null;
   if (!row.league || !row.providerEventId) return null;
-  return { league: row.league, eventId: row.providerEventId, balance: row.balance };
+  return {
+    league: row.league,
+    eventId: row.providerEventId,
+    balance: row.balance,
+    ...(typeof row.outcomeIndex === "number" ? { outcomeIndex: row.outcomeIndex } : {}),
+    ...(typeof row.startsAt === "number" ? { startsAt: row.startsAt } : {}),
+  };
 }
 
 // ─── D-105 fee line (task 049, T-008 / H-012) ───────────────────────────────

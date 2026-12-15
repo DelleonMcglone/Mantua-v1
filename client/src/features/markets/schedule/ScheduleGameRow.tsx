@@ -35,9 +35,12 @@ export function ScheduleGameRow({
   focused = false,
   selectedSide = null,
   onPick,
+  onOpenMarket,
 }: {
   event: SlateEvent;
   league: string;
+  /** Open this game's market page. Offered only on a game with a market. */
+  onOpenMarket?: (() => void) | undefined;
   /** The side of this game in the ticket, if it is this game's. */
   selectedSide?: Side | null;
   /** Put a side in the ticket. Absent where the list is not tradable
@@ -255,6 +258,16 @@ export function ScheduleGameRow({
         {open ? "Hide details" : "Details"}
         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
+      {tradeable && onOpenMarket && (
+        <button
+          type="button"
+          data-testid="open-market"
+          onClick={onOpenMarket}
+          className="ml-4 mt-1 inline-flex min-h-11 items-center text-[12.5px] font-medium text-accent hover:underline cursor-pointer md:min-h-0 md:py-1"
+        >
+          Market page →
+        </button>
+      )}
       {open && <GameFactsPanel league={league} event={event} />}
     </div>
   );

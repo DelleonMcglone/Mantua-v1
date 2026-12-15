@@ -1,3 +1,4 @@
+import { hasDrawMarket, marketSides, sideName } from "../side-price.ts";
 import type { SlateEvent } from "../use-slate.ts";
 import { shortAddr, type DetailResponse } from "./detail-types.ts";
 
@@ -15,9 +16,9 @@ export function HoldersTab({
         Loading holders…
       </p>
     );
-  const sides = [0, 1].map((idx) => ({
+  const sides = marketSides(event).map((idx) => ({
     idx,
-    team: idx === 0 ? event.home : event.away,
+    name: sideName(event, idx),
     data: detail.holders.find((h) => h.outcomeIndex === idx),
   }));
   const any = sides.some((s) => (s.data?.holders.length ?? 0) > 0);
@@ -29,10 +30,10 @@ export function HoldersTab({
     );
   }
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {sides.map(({ idx, team, data }) => (
+    <div className={`grid gap-4 ${hasDrawMarket(event) ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+      {sides.map(({ idx, name, data }) => (
         <div key={idx} className="rounded-md border border-border-soft p-3.5">
-          <h4 className="mb-2 text-[12px] font-semibold">{team.name} contracts</h4>
+          <h4 className="mb-2 text-[12px] font-semibold">{name} contracts</h4>
           {data && data.holders.length > 0 ? (
             <ul className="flex flex-col gap-1.5">
               {data.holders.map((h) => (

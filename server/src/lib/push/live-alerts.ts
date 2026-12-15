@@ -83,6 +83,8 @@ export function positionAlerts(
   for (const p of positions) {
     const yesNow = priceByMarket.get(p.marketId);
     if (p.entryPrice === null || yesNow === undefined) continue;
+    // A Draw position (D-183) has no team to name; no alert for it yet.
+    if (p.outcomeIndex !== 0 && p.outcomeIndex !== 1) continue;
     const entry = Math.round((p.side === "yes" ? p.entryPrice : 1 - p.entryPrice) * 100);
     const now = Math.round((p.side === "yes" ? yesNow : 1 - yesNow) * 100);
     const steps = Math.trunc((now - entry) / stepCents);

@@ -3,7 +3,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import { ArrowLeft } from "lucide-react";
 import { api } from "@/lib/api.ts";
 import { ClaimWinnings } from "../ClaimWinnings.tsx";
-import type { SportId } from "../sports.ts";
+import { matchupLine } from "../side-price.ts";
 import type { Slate, SlateEvent } from "../use-slate.ts";
 import type { DetailResponse } from "./detail-types.ts";
 import { LiveGamePanel } from "./LiveGamePanel.tsx";
@@ -18,13 +18,17 @@ const PriceChart = lazy(() => import("./PriceChart.tsx").then((m) => ({ default:
 interface Props {
   event: SlateEvent;
   slate: Slate;
-  league: SportId;
+  /** The league's id: `nfl`, or a schedule league's (`nba`, `epl`, …). */
+  league: string;
   onBack: () => void;
-  onAgent: (message: string) => void;
+  /** Hand the matchup to the agent. Absent where the agent does not cover
+   *  the league yet: the Agent tab is then not offered. */
+  onAgent?: ((message: string) => void) | undefined;
   /** Phase 11 — the full historical browser, from the Past markets section. */
-  onBrowseHistory: () => void;
-  /** Beta iteration 1 — this game on Mantua, Polymarket and Kalshi. */
-  onCompare: (query: string) => void;
+  onBrowseHistory?: (() => void) | undefined;
+  /** Beta iteration 1 — this game on Mantua, Polymarket and Kalshi. Absent
+   *  where the comparison does not cover the league. */
+  onCompare?: ((query: string) => void) | undefined;
 }
 
 /**
@@ -73,28 +77,28 @@ export function MarketDetail({
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <h2 className="text-[18px] font-semibold">
-          {event.away.name} at {event.home.name}
-        </h2>
+        <h2 className="text-[18px] font-semibold">{matchupLine(event)}</h2>
       </div>
 
-      <MarketSummary event={event} slate={slate} detail={detail} />
-      <button
-        type="button"
-        data-testid="market-compare"
-        onClick={() => {
-          // The team named first is the side the comparison prices: the favourite.
-          const homeFirst = (event.homeWinProbabilityBps ?? 5000) >= 5000;
-          onCompare(
-            homeFirst
-              ? `${event.home.name} ${event.away.name}`
-              : `${event.away.name} ${event.home.name}`,
-          );
-        }}
-        className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline cursor-pointer"
-      >
-        Compare this game on Polymarket and Kalshi →
-      </button>
+      <MarketSummary event={event} slate={slate} detail={detail} league={league} />
+      {onCompare && (
+        <button
+          type="button"
+          data-testid="market-compare"
+          onClick={() => {
+            // The team named first is the side the comparison prices: the favourite.
+            const homeFirst = (event.homeWinProbabilityBps ?? 5000) >= 5000;
+            onCompare(
+              homeFirst
+                ? `${event.home.name} ${event.away.name}`
+                : `${event.away.name} ${event.home.name}`,
+            );
+          }}
+          className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-accent hover:underline cursor-pointer"
+        >
+          Compare this game on Polymarket and Kalshi →
+        </button>
+      )}
       <div className="mt-4">
         <LiveGamePanel league={league} event={event} game={depth.read?.game ?? null} />
       </div>

@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTicketInSheet } from "@/hooks/use-media-query.ts";
 import { LeagueLogo } from "@/components/shell/LeagueLogo.tsx";
 import { Freshness } from "../Freshness.tsx";
+import { MarketDetail } from "../detail/MarketDetail.tsx";
 import { TradeSheet } from "../ticket/TradeSheet.tsx";
 import { TradeTicket } from "../ticket/TradeTicket.tsx";
 import type { Side } from "../trade-ticket-core.ts";
@@ -67,6 +68,17 @@ function StatusChip({ status }: { status: SeasonStatus }) {
   );
 }
 
+/** A deep link onto one side of one game's ticket: a Close from a
+ *  positions list opens on Sell with the held amount filled in. */
+export interface TicketLink {
+  eventId: string;
+  side?: Side | undefined;
+  direction?: "buy" | "sell" | undefined;
+  amount?: string | undefined;
+  /** When the game starts (unix seconds): the page opens on its day. */
+  startsAt?: number | undefined;
+}
+
 /** The whole-page state when there is no schedule to step through. */
 function QuietState({
   mark,
@@ -122,7 +134,10 @@ function Games({
   focus = null,
   onMarkets,
   onViewPositions,
+  link,
 }: {
+  /** The side, direction and amount the ticket opens on, for one game. */
+  link?: TicketLink | undefined;
   /** Told whether any game in view has an open market, so the page can
    *  make room for the ticket. Absent on last season's results, which are
    *  never tradable. */
@@ -152,8 +167,16 @@ function Games({
   useEffect(() => {
     onMarkets?.(hasMarkets);
   }, [hasMarkets, onMarkets]);
-  const [selection, setSelection] = useState<{ eventId: string; side: Side } | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [selection, setSelection] = useState<{ eventId: string; side: Side } | null>(() =>
+    link ? { eventId: link.eventId, side: link.side ?? 0 } : null,
+  );
+  // A deep link opens the sheet; nothing else does until a price is tapped.
+  const [sheetOpen, setSheetOpen] = useState(link !== undefined);
+  // The game whose market page is open in place of the list.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = detailId
+    ? (events.find((e) => e.providerEventId === detailId && e.liveOdds === true) ?? null)
+    : null;
   const selected = selection
     ? (events.find((e) => e.providerEventId === selection.eventId && e.liveOdds === true) ?? null)
     : null;
@@ -165,6 +188,8 @@ function Games({
         outcomeIndex={selection.side}
         // Paper trading is not open for these leagues yet.
         paper={false}
+        initialDirection={selected.providerEventId === link?.eventId ? link.direction : undefined}
+        initialAmount={selected.providerEventId === link?.eventId ? link.amount : undefined}
         onPick={(side) => {
           setSelection({ eventId: selected.providerEventId, side });
         }}
@@ -229,7 +254,19 @@ function Games({
       : null;
   return (
     <div className={`mt-5 ${hasMarkets ? "lg:flex lg:items-start lg:gap-8" : ""}`}>
-      <div className="min-w-0 flex-1">
+      {detail && slate && (
+        <div className="min-w-0 flex-1" data-testid="schedule-market-page">
+          <MarketDetail
+            event={detail}
+            slate={slate}
+            league={info.leagueId}
+            onBack={() => {
+              setDetailId(null);
+            }}
+          />
+        </div>
+      )}
+      <div className={`min-w-0 flex-1 ${detail ? "hidden" : ""}`}>
         {resumes && (
           <p
             data-testid="season-break"
@@ -355,6 +392,16 @@ function Games({
                         }
                       : undefined
                   }
+                  onOpenMarket={
+                    tradable
+                      ? () => {
+                          // As on the NFL page: the game opened is the game in the ticket.
+                          if (selection?.eventId !== event.providerEventId)
+                            setSelection({ eventId: event.providerEventId, side: 0 });
+                          setDetailId(event.providerEventId);
+                        }
+                      : undefined
+                  }
                 />
               ))}
             </div>
@@ -393,7 +440,10 @@ export function SchedulePage({
   footer,
   initialFocus,
   onViewPositions,
+  link,
 }: {
+  /** A deep link onto a game's ticket (a Close from a positions list). */
+  link?: TicketLink | undefined;
   /** "View position" from the ticket's executed card. */
   onViewPositions?: (() => void) | undefined;
   leagueId: string;
@@ -414,7 +464,10 @@ export function SchedulePage({
   const periods = useMemo(() => (info ? buildPeriods(info, now) : []), [info, now]);
   const [chosen, setChosen] = useState<string | null>(null);
   const opening = info ? defaultPeriod(periods, info, now) : null;
-  const period = periods.find((p) => p.key === chosen) ?? opening;
+  // A deep-linked game opens on its own day, until a step is chosen.
+  const linked =
+    chosen === null && link?.startsAt !== undefined ? periodAt(periods, link.startsAt) : null;
+  const period = periods.find((p) => p.key === chosen) ?? linked ?? opening;
   const schedule = info !== null && showsSchedule(info.seasonStatus) && period !== null;
   const [view, setView] = useState<"games" | "standings">("games");
   const games = view === "games";
@@ -543,6 +596,7 @@ export function SchedulePage({
           focus={focus}
           onMarkets={setMarkets}
           onViewPositions={onViewPositions}
+          link={link}
         />
       )}
       {games && !loading && !schedule && (
