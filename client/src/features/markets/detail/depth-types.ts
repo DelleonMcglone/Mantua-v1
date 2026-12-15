@@ -116,6 +116,13 @@ export interface ScheduleResearchRead {
   } | null;
   book: { probabilityBps: number; name: string | null } | null;
   facts: string[];
+  /** The forecast over the game's hours, indoors, or why there is none;
+   *  null or absent when the weather was not read. */
+  weather?: {
+    status: "forecast" | "indoors" | "not_available";
+    text: string;
+    source: string | null;
+  } | null;
   note: string;
 }
 

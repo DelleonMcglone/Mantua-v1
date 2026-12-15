@@ -3,7 +3,9 @@ import { db } from "../db/client.ts";
 import { env } from "../env.ts";
 import { logger } from "../lib/logger.ts";
 import { EspnProvider } from "../lib/sports/espn.ts";
-import { ticksFromSlates } from "../lib/sports/strategies.ts";
+import { ticksFromSlates, type MarketTick } from "../lib/sports/strategies.ts";
+import { scheduleStrategyTicks } from "../lib/schedule/strategy-games.ts";
+import { scheduleMarketSlates } from "./sports-slate.ts";
 import {
   overlayPoolTicks,
   processStrategy,
@@ -16,6 +18,8 @@ import { requireCronSecret } from "../middleware/cron-auth.ts";
 export const cronStrategiesRouter = Router();
 
 const espn = new EspnProvider();
+/** The NFL's provider slate; every other league is read from its stored
+ *  schedule below (D-183). */
 const LEAGUES: readonly LeagueSlug[] = ["nfl"];
 
 /**
@@ -66,11 +70,19 @@ cronStrategiesRouter.get(
         logger.warn({ league, err }, "strategies: slate fetch failed");
       }
     }
-    const ticks = await overlayPoolTicks(
+    const nflTicks = await overlayPoolTicks(
       ticksFromSlates(slates, now),
       slates,
       referencedMarketIds(armed),
     );
+    // D-183 — every other league's markets, each outcome from its own pool.
+    let scheduleTicks: MarketTick[] = [];
+    try {
+      scheduleTicks = scheduleStrategyTicks((await scheduleMarketSlates("all")).slates, now);
+    } catch (err) {
+      logger.warn({ err }, "strategies: schedule slates read failed");
+    }
+    const ticks = [...nflTicks, ...scheduleTicks];
 
     const decisions: unknown[] = [];
     for (const row of armed) {

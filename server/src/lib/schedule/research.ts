@@ -17,6 +17,7 @@
  * Pure: the store (research-store.ts) reads the rows, this arranges them.
  */
 import type { FactsSide, GameFacts, TeamResult } from "./game-facts.ts";
+import type { GameWeather } from "../weather/game-weather.ts";
 
 export type ResearchSide = "home" | "away" | "draw";
 
@@ -45,6 +46,18 @@ export interface ScheduleResearchInput {
   /** The stored sportsbook line for the game, vig removed. */
   line: { homeBps: number; drawBps: number | null; book: string | null } | null;
   facts: GameFacts | null;
+  /** The weather read (game-weather.ts); null when none was read. */
+  weather?: GameWeather | null;
+}
+
+/** The weather as the read carries it: context, never a number on the game. */
+export interface ScheduleWeather {
+  status: GameWeather["status"];
+  text: string;
+  flags: string[];
+  material: boolean;
+  source: string | null;
+  note: string;
 }
 
 export interface ScheduleResearch {
@@ -71,6 +84,9 @@ export interface ScheduleResearch {
   live: { homeScore: number; awayScore: number } | null;
   /** Plain sentences, each a stored fact. Empty when nothing is stored. */
   facts: string[];
+  /** The forecast over the game's hours, indoors, or why there is none;
+   *  null when the weather was not read (a game over, or no reader). */
+  weather: ScheduleWeather | null;
   /** Always said: what this read is and is not. */
   note: string;
   /** For the agent: how to relay it and what to pass to a trade. */
@@ -216,7 +232,7 @@ export function buildScheduleResearch(input: ScheduleResearchInput): ScheduleRes
     "The price is the market's and the line is the sportsbook's; the rest is what the stored games show.";
   const tradeArgs = `mantua_simulate_trade with providerEventId ${input.providerEventId} and outcomeIndex ${String(input.outcomeIndex)}`;
   const next = input.market
-    ? `Relay the market price, the sportsbook line and the facts. Form no probability of your own and call no side value. To trade this side: ${tradeArgs}.`
+    ? `Relay the market price, the sportsbook line and the facts${input.weather ? ", and the weather in one short sentence quoting only its figures" : ""}. Form no probability of your own and call no side value. To trade this side: ${tradeArgs}.`
     : "There is no market for this side yet: relay the facts and say no market is open. Form no probability of your own.";
 
   return {
@@ -232,6 +248,16 @@ export function buildScheduleResearch(input: ScheduleResearchInput): ScheduleRes
     book,
     live,
     facts,
+    weather: input.weather
+      ? {
+          status: input.weather.status,
+          text: input.weather.text,
+          flags: input.weather.flags,
+          material: input.weather.material,
+          source: input.weather.source,
+          note: input.weather.note,
+        }
+      : null,
     note,
     next,
   };

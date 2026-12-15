@@ -139,8 +139,33 @@ test("another league's read shows the price, the book and the facts, and no mode
     price: "29¢",
     book: "29% at DraftKings",
     facts: ["Arsenal are at home, at Emirates Stadium."],
+    weather: null,
     note: SCHEDULE.note,
   });
+});
+
+test("another league's read carries the weather sentence, its source named on a forecast", () => {
+  const forecast = scheduleResearchView({
+    ...SCHEDULE,
+    weather: {
+      status: "forecast",
+      text: "Truist Park in Atlanta, Georgia is not listed as indoors. Sunny, 75°F at the start, calm. Nothing unusual.",
+      source: "US National Weather Service",
+    },
+  });
+  assert.equal(
+    forecast?.weather,
+    "Truist Park in Atlanta, Georgia is not listed as indoors. Sunny, 75°F at the start, calm. Nothing unusual. (US National Weather Service)",
+  );
+  const abroad = scheduleResearchView({
+    ...SCHEDULE,
+    weather: {
+      status: "not_available",
+      text: "Played in London, England: Mantua's forecast source covers games in the United States only.",
+      source: null,
+    },
+  });
+  assert.match(abroad?.weather ?? "", /United States only\.$/);
 });
 
 test("another league's read without a price or a book says so by leaving them out", () => {

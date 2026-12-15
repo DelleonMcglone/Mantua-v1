@@ -71,6 +71,9 @@ export interface ScheduleEvent {
   awayScore?: number;
   seasonType: SeasonType | null;
   venue?: { name: string | null; indoor: boolean | null; neutralSite: boolean };
+  /** The venue's address as the feed gives it (weather reader); absent
+   *  when the feed names no city. */
+  place?: { city: string; state: string | null; country: string | null };
   /** True when the feed says the start time is not announced yet: the
    *  start is then midnight US Eastern of the game's day, a placeholder. */
   timeTbd?: boolean;
@@ -162,6 +165,22 @@ function asTime(v: unknown): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/** The venue's city, state and country, trimmed to the stored widths. */
+export function parseVenuePlace(
+  competition: Record<string, unknown>,
+): ScheduleEvent["place"] | undefined {
+  const venue = competition["venue"];
+  if (!venue || typeof venue !== "object") return undefined;
+  const address = (venue as Record<string, unknown>)["address"];
+  if (!address || typeof address !== "object") return undefined;
+  const a = address as Record<string, unknown>;
+  const city = asText(a["city"]).trim().slice(0, 64);
+  if (city === "") return undefined;
+  const state = asText(a["state"]).trim().slice(0, 32);
+  const country = asText(a["country"]).trim().slice(0, 32);
+  return { city, state: state === "" ? null : state, country: country === "" ? null : country };
+}
+
 function asText(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
@@ -239,6 +258,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
   const homeScore = started ? asNumber(homeRaw["score"]) : undefined;
   const awayScore = started ? asNumber(awayRaw["score"]) : undefined;
   const venue = parseVenue(competition);
+  const place = parseVenuePlace(competition);
   const note = parseNote(competition);
   const broadcast = parseBroadcast(competition);
   const liveDetail =
@@ -266,6 +286,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(awayScore !== undefined ? { awayScore } : {}),
     seasonType,
     ...(venue ? { venue } : {}),
+    ...(place ? { place } : {}),
     // Only a game still to be played, and only when the feed says so.
     ...(status === "scheduled" && competition["timeValid"] === false ? { timeTbd: true } : {}),
     ...(note !== undefined ? { note } : {}),

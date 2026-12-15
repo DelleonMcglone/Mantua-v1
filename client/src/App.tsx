@@ -30,7 +30,8 @@ import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
-import { detectIntent as detectIntentImpl, type Intent } from "./lib/chat-intent.ts";
+import { api } from "./lib/api.ts";
+import { detectIntent as detectIntentImpl, leagueNav, type Intent } from "./lib/chat-intent.ts";
 import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
@@ -696,6 +697,13 @@ export default function App() {
       openAssistant("agent", text, spoken);
       return;
     }
+    if (intent?.kind === "position" && !intent.sport && intent.team) {
+      // D-183 — a team named without a league: open the league it plays in.
+      void withTeamLeague(intent).then((resolved) => {
+        leaveChatFor(intentToRoute(resolved));
+      });
+      return;
+    }
     if (intent) {
       leaveChatFor(intentToRoute(intent));
       return;
@@ -1268,6 +1276,24 @@ function detectIntent(text: string): Intent | null {
 }
 
 /**
+ * D-183 — a position command that names a team but no league ("bet on the
+ * Celtics"): asks the server which league the team plays in. The intent
+ * comes back unchanged (the NFL's page) when the lookup finds none or fails.
+ */
+async function withTeamLeague(intent: Extract<Intent, { kind: "position" }>): Promise<Intent> {
+  if (!intent.team) return intent;
+  try {
+    const res = await api.get<{ league: string }>(
+      `/api/sports/team-league?team=${encodeURIComponent(intent.team)}`,
+    );
+    const nav = leagueNav(res.league);
+    return nav ? { ...intent, ...nav } : intent;
+  } catch {
+    return intent;
+  }
+}
+
+/**
  * Map a parsed `Intent` (from the chat NLP layer) onto a concrete
  * `Route` (what `RouteContent` knows how to render). `portfolio` lands on
  * `profile` — the profile surfaces PortfolioCard + AssetsCard.
@@ -1281,14 +1307,19 @@ function intentToRoute(intent: Intent): Route {
     case "portfolio":
       return { kind: "profile" };
     case "market":
-      return { kind: "market", sport: intent.sport };
+      return {
+        kind: "market",
+        sport: intent.sport,
+        ...(intent.league ? { scheduleLeague: intent.league } : {}),
+      };
     case "position":
-      // Land on the league's market page (NFL when no league was named);
-      // a team hint preselects that game and side (T-017), and a close
-      // opens the ticket on Sell.
+      // Land on the league's market page (NFL when no league was named or
+      // found for the team); a team hint preselects that game and side
+      // (T-017), and a close opens the ticket on Sell.
       return {
         kind: "market",
         sport: intent.sport ?? "nfl",
+        ...(intent.league ? { scheduleLeague: intent.league } : {}),
         ...(intent.team ? { selectTeam: intent.team } : {}),
         ...(intent.action === "close" ? { direction: "sell" as const } : {}),
       };

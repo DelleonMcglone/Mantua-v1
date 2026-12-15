@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { detectIntent, extractLeague, extractTeamHint } from "./chat-intent.ts";
+import { detectIntent, extractLeague, extractTeamHint, leagueNav } from "./chat-intent.ts";
 
 /**
  * The chat intents after the scope cut (no swap / liquidity / bridge /
@@ -75,11 +75,12 @@ void describe("chat-intent: positions (B8-003, T-017)", () => {
       action: "open",
       team: "eagles",
     });
-    // A league word inside the capture is not a team; the league still lands.
+    // "in the <league>" ends the team; both the team and the league land.
     assert.deepEqual(detectIntent("open a position on the Eagles in the NFL"), {
       kind: "position",
       action: "open",
       sport: "nfl",
+      team: "eagles",
     });
     assert.deepEqual(detectIntent("close my nfl position"), {
       kind: "position",
@@ -106,10 +107,48 @@ void describe("chat-intent: league nav", () => {
       assert.deepEqual(detectIntent(text), { kind: "market", sport: "nfl" }, text);
     }
   });
-  void it("only recognises the covered league", () => {
-    assert.equal(extractLeague("show me the wnba games"), null);
-    assert.equal(extractLeague("nba markets"), null);
+  void it("recognises every league and opens its page (D-183)", () => {
+    assert.equal(extractLeague("show me the wnba games"), "wnba");
+    assert.equal(extractLeague("nba markets"), "nba");
     assert.equal(extractLeague("NFL week 3"), "nfl");
+    assert.equal(extractLeague("college football"), "ncaaf");
+    // Both college basketball leagues, and every soccer competition, sit under one entry.
+    assert.equal(extractLeague("women's college basketball games"), "ncaab");
+    assert.equal(extractLeague("Champions League"), "soccer");
+    assert.equal(extractLeague("the weather"), null);
+    for (const [text, sport] of [
+      ["show me nba games", "nba"],
+      ["nhl markets", "nhl"],
+      ["mlb", "mlb"],
+    ] as const) {
+      assert.deepEqual(detectIntent(text), { kind: "market", sport }, text);
+    }
+    // A league's name is never read as a team.
+    assert.deepEqual(detectIntent("premier league games today"), {
+      kind: "discover",
+      filters: { league: "epl", startsWithin: "today" },
+    });
+    // A competition inside a sport's page is carried as the league.
+    assert.deepEqual(detectIntent("open the premier league"), {
+      kind: "market",
+      sport: "soccer",
+      league: "epl",
+    });
+    assert.deepEqual(detectIntent("bet on Arsenal in the champions league"), {
+      kind: "position",
+      action: "open",
+      sport: "soccer",
+      league: "ucl",
+      team: "arsenal",
+    });
+    assert.deepEqual(leagueNav("ncaaw"), { sport: "ncaab", league: "ncaaw" });
+    assert.deepEqual(leagueNav("nba"), { sport: "nba" });
+    assert.equal(leagueNav("cricket"), null);
+    assert.deepEqual(detectIntent("close my nba position"), {
+      kind: "position",
+      action: "close",
+      sport: "nba",
+    });
   });
   void it("hands NFL analysis to the analyst, not the league page", () => {
     assert.deepEqual(detectIntent("analyze the NFL matchup: Chiefs at Bills"), {
