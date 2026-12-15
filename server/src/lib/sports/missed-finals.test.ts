@@ -27,7 +27,7 @@ void describe("missed-finals", () => {
   void it("reads the dated window through the injected slate and upserts every row", async () => {
     const calls: { league: string; dates: string }[] = [];
     let upserted: readonly ProviderEvent[] = [];
-    const result = await backfillMissedFinals({} as DB, "nfl", 1_792_631_100, {
+    const result = await backfillMissedFinals({} as unknown as DB, "nfl", 1_792_631_100, {
       getSlate: (league, dates) => {
         calls.push({ league, dates });
         const slate: ProviderSlate = {

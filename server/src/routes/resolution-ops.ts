@@ -73,7 +73,7 @@ const overrideSchema = z
     chainId: chainIdSchema,
   })
   .refine((v) => v.action !== "resolve" || v.outcome !== undefined, {
-    message: 'outcome (0|1) is required for action "resolve"',
+    error: 'outcome (0|1) is required for action "resolve"',
     path: ["outcome"],
   });
 

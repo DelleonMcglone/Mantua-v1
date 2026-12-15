@@ -115,8 +115,7 @@ export function getRpcUrl(chainId: SupportedChainId): string {
  * and a `VITE_ARC_RPC_URL` override first.
  * Use this instead of `http(getRpcUrl(chainId))`.
  */
-export function getRpcTransport(chainId: SupportedChainId): FallbackTransport {
-  void chainId;
+export function getRpcTransport(_chainId: SupportedChainId): FallbackTransport {
   return fallback(
     // SEC-017 — the /api/rpc proxy refuses batches over 100 calls.
     ARC_RPC_URLS.map((url) =>

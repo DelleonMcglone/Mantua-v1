@@ -47,10 +47,10 @@ export const takeProfitStopSchema = z
     stopBps: bps.optional(),
   })
   .refine((c) => c.takeProfitBps !== undefined || c.stopBps !== undefined, {
-    message: "At least one of takeProfitBps / stopBps is required",
+    error: "At least one of takeProfitBps / stopBps is required",
   })
   .refine((c) => !c.takeProfitBps || !c.stopBps || c.stopBps < c.takeProfitBps, {
-    message: "stopBps must be below takeProfitBps",
+    error: "stopBps must be below takeProfitBps",
   });
 
 /**

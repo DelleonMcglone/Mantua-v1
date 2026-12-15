@@ -22,7 +22,7 @@ export const profilePatchSchema = z
     isPublic: z.boolean().optional(),
   })
   .strict()
-  .refine((v) => Object.keys(v).length > 0, { message: "empty patch" });
+  .refine((v) => Object.keys(v).length > 0, { error: "empty patch" });
 export type ProfilePatch = z.infer<typeof profilePatchSchema>;
 
 export interface ProfileView {

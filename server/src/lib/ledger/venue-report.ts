@@ -55,10 +55,9 @@ export const NO_APPROVED_READER =
 
 /**
  * The approved live reader for a venue. None is approved, so none exists.
- * @param venue the venue
+ * @param _venue the venue
  */
-export function readerFor(venue: string): VenueAccountReader | null {
-  void venue;
+export function readerFor(_venue: string): VenueAccountReader | null {
   return null;
 }
 
