@@ -46,13 +46,14 @@ export function clearReleaseCache(): void {
   releases.clear();
 }
 
-async function releaseAssets(tag: string, fetchImpl: FetchLike): Promise<RawAsset[]> {
-  const cached = releases.get(tag);
+async function releaseAssets(tag: string, fetchImpl: FetchLike, repo: string): Promise<RawAsset[]> {
+  const key = `${repo}#${tag}`;
+  const cached = releases.get(key);
   if (cached) return cached;
   const token = process.env["GITHUB_TOKEN"];
   const p = (async () => {
     const res = await fetchImpl(
-      `https://api.github.com/repos/${SDV_REPO}/releases/tags/${encodeURIComponent(tag)}`,
+      `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`,
       {
         headers: {
           "User-Agent": USER_AGENT,
@@ -71,17 +72,19 @@ async function releaseAssets(tag: string, fetchImpl: FetchLike): Promise<RawAsse
     const body = (await res.json()) as { assets?: RawAsset[] };
     return body.assets ?? [];
   })();
-  releases.set(tag, p);
-  p.catch(() => releases.delete(tag));
+  releases.set(key, p);
+  p.catch(() => releases.delete(key));
   return p;
 }
 
+/** A release asset by name; the repository defaults to SportsDataverse's. */
 export async function findAsset(
   tag: string,
   name: string,
   fetchImpl: FetchLike = fetch,
+  repo: string = SDV_REPO,
 ): Promise<ReleaseAsset | null> {
-  const a = (await releaseAssets(tag, fetchImpl)).find((x) => x.name === name);
+  const a = (await releaseAssets(tag, fetchImpl, repo)).find((x) => x.name === name);
   if (!a?.browser_download_url || typeof a.size !== "number" || !a.updated_at) return null;
   return { name, size: a.size, updatedAt: new Date(a.updated_at), url: a.browser_download_url };
 }

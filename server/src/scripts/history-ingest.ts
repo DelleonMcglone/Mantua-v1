@@ -7,7 +7,8 @@
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
  * Leagues: nba, ncaam, wnba, ncaaw, nhl, mlb (Retrosheet), ncaaf, and soccer from
- * openfootball: epl, laliga, bundesliga, seriea, ligue1, ligamx, ucl, uel, mls. Storing needs the data-source
+ * openfootball: epl, laliga, bundesliga, seriea, ligue1, ligamx, ucl, uel, mls; nfl
+ * (nflverse team stats joined to its schedule). Storing needs the data-source
  * registry to allow `ingest_store` for the league's source; a dry run needs
  * only a read licence that does not forbid commercial use (assertProfile),
  * or nothing is fetched. `--dry-run` fetches, parses and checks
@@ -67,6 +68,7 @@ async function main(): Promise<void> {
 
   const store = dryRun ? null : await import("../lib/historical/store.ts");
   let failures = 0;
+  const scheduleCache = new Map<string, FetchedFile>();
   for (const season of seasons) {
     const name = dataset.fileName(season);
     const startedAt = new Date();
@@ -79,7 +81,7 @@ async function main(): Promise<void> {
       fileName: name,
       fileUrl:
         dataset.fileUrl?.(season) ??
-        `https://github.com/sportsdataverse/sportsdataverse-data/releases/download/${dataset.releaseTag}/${name}`,
+        `https://github.com/${dataset.repo ?? "sportsdataverse/sportsdataverse-data"}/releases/download/${dataset.releaseTag}/${name}`,
       startedAt,
     };
     try {
@@ -98,7 +100,7 @@ async function main(): Promise<void> {
       } else if (dataset.fileUrl) {
         fetched = await downloadUrl(dataset.fileUrl(season), name);
       } else {
-        const asset = await findAsset(dataset.releaseTag, name);
+        const asset = await findAsset(dataset.releaseTag, name, fetch, dataset.repo);
         if (!asset) throw new Error(`${name} is not in release ${dataset.releaseTag}`);
         fetched = await downloadAsset(asset);
       }
@@ -106,10 +108,17 @@ async function main(): Promise<void> {
       if (dataset.scheduleFile) {
         if (file) throw new Error("--file does not take a league that joins a schedule file");
         const sname = dataset.scheduleFile.fileName(season);
-        const sasset = await findAsset(dataset.scheduleFile.releaseTag, sname);
+        const sasset = await findAsset(
+          dataset.scheduleFile.releaseTag,
+          sname,
+          fetch,
+          dataset.scheduleFile.repo,
+        );
         if (!sasset)
           throw new Error(`${sname} is not in release ${dataset.scheduleFile.releaseTag}`);
-        const sfile = await downloadAsset(sasset);
+        // One schedule file can serve every season (nflverse games.csv).
+        const sfile = scheduleCache.get(sasset.url) ?? (await downloadAsset(sasset));
+        scheduleCache.set(sasset.url, sfile);
         scheduleText = sfile.text;
         // The pair is one input: hash both, available once both existed.
         fetched = {

@@ -191,32 +191,45 @@ and Washington have 33 games: that is the game Las Vegas forfeited at
 Washington in August 2018, which was never played, so the finding stands
 and the data is right.
 
-### 3.4 Every published season, all sixteen leagues
+### 3.4 Every published season, all seventeen leagues
 
-Dry run of every season file the seven SportsDataverse releases,
-Retrosheet and openfootball publish for Mantua's leagues (423 files, about
-315 MB, 2026-12-15), with the final parser and checks. Nothing stored.
-Every row in every file parsed (0 rejected) and every game had its two
-agreeing rows. 355 of 400 seasons check complete; the 45 incomplete ones:
+Dry run of every season file the seven SportsDataverse releases, nflverse,
+Retrosheet and openfootball publish for Mantua's leagues (452 files, about
+330 MB, 2026-12-15), with the final parser and checks. Nothing stored.
+Every row parsed except one blank NFL row, and every game had its two
+agreeing rows. 379 of 428 seasons check complete; the 49 incomplete ones:
 
-| League           | Seasons                | Complete | Incomplete, and why                                                                                                                                                                                             |
-| ---------------- | ---------------------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NBA              | 1994–2027              |       24 | Source gaps: 1994 (5 games missing), 1996 (42), 1997, 1998, 2000 (28), 2013 (6, one of them the Boston–Indiana game cancelled after the Boston Marathon bombing), 2014 (1), 2017 (1), 2018 (1). 2027 is in play |
-| NCAAM            | 2003–2027              |       22 | 2003 and 2004 are near empty (2 and 24 rows): thin coverage. 2027 is in play                                                                                                                                    |
-| WNBA             | 2003–2026              |       23 | 2018: the Las Vegas forfeit, which is real                                                                                                                                                                      |
-| NCAAW            | 2004–2027              |       10 | 2004 to 2016 have thin coverage (at most 151 teams with 10 or more games; Division I has over 300). 2027 is in play                                                                                             |
-| NHL              | 2010–2027              |       15 | Source gaps: 2010 and 2011 each miss one Atlanta–Phoenix game (game numbers 1019 and 868 of 1,230). 2027 is in play. Profiled only; not approved for storing                                                    |
-| MLB              | 1871–2026              |      156 | None. Retrosheet game logs; profiled only, not approved for storing (OD-11)                                                                                                                                     |
-| College football | 2004–2026              |       21 | 2020: COVID-shortened schedules, so only 48 teams reached 10 games (the coverage floor is 110). 2026 is in play                                                                                                 |
-| EPL              | 2010–2026              |       16 | 2026-27 in play (330 of 380 matches unscored)                                                                                                                                                                   |
-| La Liga          | 2012–2026              |       14 | 2026-27 in play                                                                                                                                                                                                 |
-| Bundesliga       | 2010–2026              |       16 | 2026-27 in play                                                                                                                                                                                                 |
-| Serie A          | 2013–2026              |       12 | 2024-25: the last matchday (10 matches) has no scores in the source. 2026-27 in play                                                                                                                            |
-| Ligue 1          | 2014–2026              |       10 | 2019-20: COVID, season stopped after 279 matches (real). 2025-26: Nantes–Toulouse marked cancelled in the source. 2026-27 in play                                                                               |
-| Liga MX          | 2018, 2019, 2020, 2024 |        3 | 2019-20: COVID, Clausura cancelled (real); other seasons not in the source                                                                                                                                      |
-| Champions League | 2011–2019, 2024        |        9 | 2024-25: the final (PSG–Inter) has no score in the source; 2020–2023 not in the source                                                                                                                          |
-| Europa League    | 2020–2024              |        4 | 2021-22: RB Leipzig–Spartak Moskva cancelled (both legs, Russian clubs suspended; real). Earlier seasons not in the source                                                                                      |
-| MLS              | 2025                   |        0 | 346 of 510 matches unscored in the source; no other season                                                                                                                                                      |
+| League           | Seasons                | Complete | Incomplete, and why                                                                                                                                                                                                              |
+| ---------------- | ---------------------- | -------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NFL              | 1999–2026              |       24 | Source gaps in nflverse's team stats: 1999 BAL at STL (week 1) missing and a blank all-zero row for PHI at CAR; 2000 SD at KC and BUF at MIA missing. 2022: BUF–CIN cancelled after Damar Hamlin's collapse (real). 2026 in play |
+| NBA              | 1994–2027              |       24 | Source gaps: 1994 (5 games missing), 1996 (42), 1997, 1998, 2000 (28), 2013 (6, one of them the Boston–Indiana game cancelled after the Boston Marathon bombing), 2014 (1), 2017 (1), 2018 (1). 2027 is in play                  |
+| NCAAM            | 2003–2027              |       22 | 2003 and 2004 are near empty (2 and 24 rows): thin coverage. 2027 is in play                                                                                                                                                     |
+| WNBA             | 2003–2026              |       23 | 2018: the Las Vegas forfeit, which is real                                                                                                                                                                                       |
+| NCAAW            | 2004–2027              |       10 | 2004 to 2016 have thin coverage (at most 151 teams with 10 or more games; Division I has over 300). 2027 is in play                                                                                                              |
+| NHL              | 2010–2027              |       15 | Source gaps: 2010 and 2011 each miss one Atlanta–Phoenix game (game numbers 1019 and 868 of 1,230). 2027 is in play. Profiled only; not approved for storing                                                                     |
+| MLB              | 1871–2026              |      156 | None. Retrosheet game logs; profiled only, not approved for storing (OD-11)                                                                                                                                                      |
+| College football | 2004–2026              |       21 | 2020: COVID-shortened schedules, so only 48 teams reached 10 games (the coverage floor is 110). 2026 is in play                                                                                                                  |
+| EPL              | 2010–2026              |       16 | 2026-27 in play (330 of 380 matches unscored)                                                                                                                                                                                    |
+| La Liga          | 2012–2026              |       14 | 2026-27 in play                                                                                                                                                                                                                  |
+| Bundesliga       | 2010–2026              |       16 | 2026-27 in play                                                                                                                                                                                                                  |
+| Serie A          | 2013–2026              |       12 | 2024-25: the last matchday (10 matches) has no scores in the source. 2026-27 in play                                                                                                                                             |
+| Ligue 1          | 2014–2026              |       10 | 2019-20: COVID, season stopped after 279 matches (real). 2025-26: Nantes–Toulouse marked cancelled in the source. 2026-27 in play                                                                                                |
+| Liga MX          | 2018, 2019, 2020, 2024 |        3 | 2019-20: COVID, Clausura cancelled (real); other seasons not in the source                                                                                                                                                       |
+| Champions League | 2011–2019, 2024        |        9 | 2024-25: the final (PSG–Inter) has no score in the source; 2020–2023 not in the source                                                                                                                                           |
+| Europa League    | 2020–2024              |        4 | 2021-22: RB Leipzig–Spartak Moskva cancelled (both legs, Russian clubs suspended; real). Earlier seasons not in the source                                                                                                       |
+| MLS              | 2025                   |        0 | 346 of 510 matches unscored in the source; no other season                                                                                                                                                                       |
+
+NFL (added on request the same day): nflverse is already in production
+use (`in_use`, D-129; commercial status still OD-1), so its team stats by
+game (`stats_team_week_{season}.csv`, about 140 stats from passing EPA to
+punting) were joined on the nflverse game id to its one schedule file
+(`games.csv`, fetched once per run) for scores, game type and the start,
+New York time converted to UTC. The release lookup now takes a repository
+(nflverse/nflverse-data). The stats use each franchise's current code
+(LV, LAC, LA) while the schedule keeps the code of the day (OAK, SD, STL):
+compared by the current code, which is kept as the id so a franchise is
+one team across its moves. 16 regular-season games a team to 2020, 17
+since.
 
 Europa League (added on request the same day): football.json has none,
 but openfootball's champions-league repo (also CC0) has it from 2020-21 in
