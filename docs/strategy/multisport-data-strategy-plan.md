@@ -21,7 +21,7 @@ repository did not have was the strategy's two foundations for research:
 
 1. **A data-source registry** with licence, attribution, commercial status
    and owner decision per source. **Built here**
-   (`server/src/lib/data-sources/registry.ts`, 31 sources), with a rights
+   (`server/src/lib/data-sources/registry.ts`, 32 sources), with a rights
    gate (`assertUse`) that an ingestion path calls before it fetches.
 2. **Historical statistics for any league but the NFL.** **Built here for
    NBA, men's and women's college basketball and the WNBA**: SportsDataverse team box scores
@@ -191,22 +191,36 @@ and Washington have 33 games: that is the game Las Vegas forfeited at
 Washington in August 2018, which was never played, so the finding stands
 and the data is right.
 
-### 3.4 Every published season, all six leagues
+### 3.4 Every published season, all seven leagues
 
-Dry run of every season file the five SportsDataverse releases and
-Retrosheet publish (281 files, about 300 MB, 2026-12-15), with the final
+Dry run of every season file the seven SportsDataverse releases and
+Retrosheet publish (327 files, about 307 MB, 2026-12-15), with the final
 parser and checks. Nothing stored. Every row in every file parsed (0
-rejected) and every game had its two agreeing rows. 250 seasons check
-complete; the 31 incomplete ones:
+rejected) and every game had its two agreeing rows. 271 seasons check
+complete; the 33 incomplete ones:
 
-| League | Seasons   | Complete | Incomplete, and why                                                                                                                                                                                             |
-| ------ | --------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NBA    | 1994–2027 |       24 | Source gaps: 1994 (5 games missing), 1996 (42), 1997, 1998, 2000 (28), 2013 (6, one of them the Boston–Indiana game cancelled after the Boston Marathon bombing), 2014 (1), 2017 (1), 2018 (1). 2027 is in play |
-| NCAAM  | 2003–2027 |       22 | 2003 and 2004 are near empty (2 and 24 rows): thin coverage. 2027 is in play                                                                                                                                    |
-| WNBA   | 2003–2026 |       23 | 2018: the Las Vegas forfeit, which is real                                                                                                                                                                      |
-| NCAAW  | 2004–2027 |       10 | 2004 to 2016 have thin coverage (at most 151 teams with 10 or more games; Division I has over 300). 2027 is in play                                                                                             |
-| NHL    | 2010–2027 |       15 | Source gaps: 2010 and 2011 each miss one Atlanta–Phoenix game (game numbers 1019 and 868 of 1,230). 2027 is in play. Profiled only; not approved for storing                                                    |
-| MLB    | 1871–2026 |      156 | None. Retrosheet game logs; profiled only, not approved for storing (OD-11)                                                                                                                                     |
+| League           | Seasons   | Complete | Incomplete, and why                                                                                                                                                                                             |
+| ---------------- | --------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NBA              | 1994–2027 |       24 | Source gaps: 1994 (5 games missing), 1996 (42), 1997, 1998, 2000 (28), 2013 (6, one of them the Boston–Indiana game cancelled after the Boston Marathon bombing), 2014 (1), 2017 (1), 2018 (1). 2027 is in play |
+| NCAAM            | 2003–2027 |       22 | 2003 and 2004 are near empty (2 and 24 rows): thin coverage. 2027 is in play                                                                                                                                    |
+| WNBA             | 2003–2026 |       23 | 2018: the Las Vegas forfeit, which is real                                                                                                                                                                      |
+| NCAAW            | 2004–2027 |       10 | 2004 to 2016 have thin coverage (at most 151 teams with 10 or more games; Division I has over 300). 2027 is in play                                                                                             |
+| NHL              | 2010–2027 |       15 | Source gaps: 2010 and 2011 each miss one Atlanta–Phoenix game (game numbers 1019 and 868 of 1,230). 2027 is in play. Profiled only; not approved for storing                                                    |
+| MLB              | 1871–2026 |      156 | None. Retrosheet game logs; profiled only, not approved for storing (OD-11)                                                                                                                                     |
+| College football | 2004–2026 |       21 | 2020: COVID-shortened schedules, so only 48 teams reached 10 games (the coverage floor is 110). 2026 is in play                                                                                                 |
+
+College football (added on request the same day): cfbfastR's ESPN team
+box release has stats, team, home/away and the game id only, so each row is
+joined on the ESPN game id to the matching schedule release, which has the
+start time, season type, both teams and the scores; both name ESPN as their
+only upstream, so they are approved for storing on the hoopR basis (a new
+registry entry; cfbfastR's CollegeFootballData-based data stays a
+candidate under OD-10). The pair is hashed as one input and available once
+both files existed. Box rows for games the schedule marks cancelled or
+postponed are skipped and counted, not rejected (242 in 2020, 26 in 2017,
+the hurricane season). Seasons are the starting year (2024 = the 2024-25
+bowl cycle); coverage is FBS plus its opponents, 117 to 138 teams with 10
+or more regular-season games, against a floor of 110.
 
 MLB (added on request the same day): SportsDataverse has no MLB team box
 release, and its `mlb_schedules` release comes from MLB's Stats API, whose
@@ -284,13 +298,13 @@ Ten seasons of both are about 90 MB of downloads and roughly 145,000 rows.
 | OD-1  | Close D-129: accept nflverse under CC BY 4.0 for commercial use, excluding datasets with their own terms (FTN charting)                                                                                                                                                                                                                                                                                    | Rights; every NFL model sits on it                  | Accept, and add the attribution line where nflverse-derived numbers are shown                                                  |
 | OD-2  | Confirm "Sports Trader" is Sportradar, and whether to sign or drop it (D-102)                                                                                                                                                                                                                                                                                                                              | Contract and cost                                   | Decide with the sovereignty plan's decision 3                                                                                  |
 | OD-3  | Odds API credits for leagues beyond the NFL (strategy: 20,000 credits, about $30 a month, unverified), or SportsGameOdds instead                                                                                                                                                                                                                                                                           | Paid quota                                          | Hold: the ESPN line on every game (0075) is free and already stored; buy only when a league has a model candidate to benchmark |
-| OD-4  | Confirm the engineering approval of SportsDataverse hoopR (NBA, NCAAM) and wehoop (WNBA, NCAAW) for storing and research, and decide whether derived numbers may be shown (with attribution)                                                                                                                                                                                                               | Rights for display; ESPN facts                      | Confirm storing and research; decide display later                                                                             |
+| OD-4  | Confirm the engineering approval of SportsDataverse hoopR (NBA, NCAAM), wehoop (WNBA, NCAAW) and cfbfastR's ESPN team box and schedules (college football) for storing and research, and decide whether derived numbers may be shown (with attribution)                                                                                                                                                    | Rights for display; ESPN facts                      | Confirm storing and research; decide display later                                                                             |
 | OD-5  | CollegeFootballData / CollegeBasketballData paid tier (strategy: about $5 a month, unverified)                                                                                                                                                                                                                                                                                                             | Paid subscription                                   | Hold until the SportsDataverse college data (free) is profiled                                                                 |
 | OD-6  | API-Football or another paid soccer source                                                                                                                                                                                                                                                                                                                                                                 | Paid subscription                                   | Hold; no soccer model is planned before an authorized historical source exists                                                 |
 | OD-7  | Commercial rights: MoneyPuck (permission needed), Natural Stat Trick (no licence), American Soccer Analysis (CC BY-SA: is a model trained on it an adaptation?), StatsBomb Open Data (custom PDF licence)                                                                                                                                                                                                  | Legal reading or a request to the owner of the data | Ask MoneyPuck; have counsel read ASA's share-alike and StatsBomb's licence; skip Natural Stat Trick                            |
 | OD-8  | A second source for non-NFL schedules and results (ESPN is the only one, without a contract)                                                                                                                                                                                                                                                                                                               | Rights and cost                                     | football-data.org free tier for soccer, the NHL and MLB official APIs for those leagues, each after its terms are read         |
 | OD-9  | Promotion criteria per league before any NBA or NCAAM candidate is scored (games per decision time, the market comparison, the holdout)                                                                                                                                                                                                                                                                    | Changes the lifecycle rules (D-162)                 | Predeclare before the first shadow run; nothing promoted on history alone                                                      |
-| OD-10 | Upstream reads for the other SportsDataverse candidates: fastRhockey (NHL API; profiled 2026-12-15, 15 of 18 seasons complete, NHL ids and dates only), cfbfastR (CollegeFootballData and ESPN)                                                                                                                                                                                                            | Rights                                              | Read the NHL and CFBD terms before the other two                                                                               |
+| OD-10 | Upstream reads for the other SportsDataverse candidates: fastRhockey (NHL API; profiled 2026-12-15, 15 of 18 seasons complete, NHL ids and dates only), cfbfastR's CollegeFootballData-based data (play-by-play with EPA; its ESPN-only team box and schedules are approved under OD-4)                                                                                                                    | Rights                                              | Read the NHL and CFBD terms before the other two                                                                               |
 | OD-11 | MLB history: approve Retrosheet game logs for storing and research, with its required statement shown prominently wherever the data or a product built on it appears. MLB's own Stats API (and re-publications of it, such as SportsDataverse's `mlb_schedules`) allows only individual, non-commercial, non-bulk use without MLBAM's written authorization; seeking that authorization is the other route |
 
 ## 6. Next P0 pieces that need no approval

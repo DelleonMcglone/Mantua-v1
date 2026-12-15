@@ -21,7 +21,10 @@ export interface TeamBoxDataset {
   releaseTag: string;
   /** `espn`: hoopR/wehoop layout, ESPN ids. `nhl`: fastRhockey layout,
    *  NHL ids, one row per team with no opponent columns, dates only. */
-  format: "espn" | "nhl" | "retrosheet";
+  format: "espn" | "nhl" | "retrosheet" | "espn_cfb";
+  /** A second file the parser joins to (college football: the schedule,
+   *  which has the dates, season types and scores the box file lacks). */
+  scheduleFile?: { releaseTag: string; fileName: (season: number) => string };
   /** Where the file is, when it is on the source's own site rather than a
    *  SportsDataverse GitHub release. */
   fileUrl?: (season: number) => string;
@@ -46,7 +49,7 @@ export interface TeamBoxDataset {
  */
 export const MIN_LEAGUE_TEAM_GAMES = 10;
 
-export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw" | "nhl" | "mlb";
+export type TeamBoxLeague = "nba" | "ncaam" | "wnba" | "ncaaw" | "nhl" | "mlb" | "ncaaf";
 
 /** WNBA regular-season games per team, by season (calendar year). */
 const WNBA_GAMES: Readonly<Record<number, number>> = {
@@ -122,6 +125,22 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
     regularSeasonGames: (s) => ([2013, 2020, 2021].includes(s) ? null : 82),
     cupFinalFromSeason: null,
     minLeagueTeams: null,
+  },
+  ncaaf: {
+    sourceId: "sdv-cfbfastr-espn",
+    leagueSlug: "ncaaf",
+    releaseTag: "espn_cfb_team_box",
+    format: "espn_cfb",
+    fileName: (s) => `team_box_${String(s)}.csv`,
+    scheduleFile: {
+      releaseTag: "espn_cfb_schedules",
+      fileName: (s) => `cfb_schedule_${String(s)}.csv`,
+    },
+    // No fixed count (12 games plus conference finals and bowls).
+    regularSeasonGames: () => null,
+    cupFinalFromSeason: null,
+    // FBS has had 117 to 136 teams since 2004; fewer means thin coverage.
+    minLeagueTeams: 110,
   },
   mlb: {
     sourceId: "retrosheet",
@@ -207,6 +226,9 @@ export interface ParseResult {
   rows: TeamGameRow[];
   rejected: RejectedRow[];
   rowsRead: number;
+  /** Rows left out on purpose, not faults: games the source marks
+   *  cancelled or postponed (college football). */
+  skipped?: number;
 }
 
 /** One CSV record into fields. Handles quotes and doubled quotes. */
@@ -527,12 +549,175 @@ export function parseRetrosheetGameLog(text: string, expectedSeason: number): Pa
   return { rows, rejected, rowsRead };
 }
 
+/** College football team box columns kept as numbers, file name -> stat. */
+const CFB_NUMBER_STATS: Record<string, string> = {
+  firstDowns: "first_downs",
+  totalYards: "total_yards",
+  netPassingYards: "net_passing_yards",
+  yardsPerPass: "yards_per_pass",
+  rushingYards: "rushing_yards",
+  rushingAttempts: "rushing_attempts",
+  yardsPerRushAttempt: "yards_per_rush_attempt",
+  turnovers: "turnovers",
+  fumblesLost: "fumbles_lost",
+  interceptions: "interceptions_thrown",
+};
+/** "made-attempted" columns, split into two stats. */
+const CFB_PAIR_STATS: Record<string, [string, string, RegExp]> = {
+  thirdDownEff: ["third_down_conversions", "third_down_attempts", /^(\d+)-(\d+)$/],
+  fourthDownEff: ["fourth_down_conversions", "fourth_down_attempts", /^(\d+)-(\d+)$/],
+  completionAttempts: ["completions", "pass_attempts", /^(\d+)[/-](\d+)$/],
+  totalPenaltiesYards: ["penalties", "penalty_yards", /^(\d+)-(-?\d+)$/],
+};
+
+function cfbStats(get: (c: string) => string | undefined): Record<string, number | null> {
+  const stats: Record<string, number | null> = {};
+  for (const [col, name] of Object.entries(CFB_NUMBER_STATS)) stats[name] = statOf(get(col));
+  for (const [col, [a, b, re]] of Object.entries(CFB_PAIR_STATS)) {
+    const m = re.exec((get(col) ?? "").trim());
+    stats[a] = m ? Number(m[1]) : null;
+    stats[b] = m ? Number(m[2]) : null;
+  }
+  const t = /^(\d+):(\d{2})$/.exec((get("possessionTime") ?? "").trim());
+  stats["possession_seconds"] = t ? Number(t[1]) * 60 + Number(t[2]) : null;
+  return stats;
+}
+
+/**
+ * cfbfastR's ESPN college football files (columns read from the 2024 files,
+ * 2026-12-15). The team box has stats, team, home/away and game id only;
+ * the schedule (one row per game) has the start, season type, both team
+ * ids, scores and status. Each box row is joined to its game's schedule
+ * row; a box row whose game is missing from the schedule, not final, or
+ * whose team is not the schedule's team on that side is rejected.
+ */
+export function parseCfbTeamBoxCsv(
+  boxText: string,
+  scheduleText: string,
+  expectedSeason: number,
+): ParseResult {
+  const sched = csvRecords(scheduleText);
+  const sh = (sched.at(0)?.fields ?? []).map((h) => h.trim());
+  const sc = new Map(sh.map((h, i) => [h, i] as const));
+  const need = [
+    "game_id",
+    "season",
+    "season_type",
+    "game_date",
+    "home_id",
+    "away_id",
+    "home_score",
+    "away_score",
+    "status",
+  ];
+  const sMissing = need.filter((c) => !sc.has(c));
+  if (sMissing.length > 0)
+    throw new Error(`schedule file is missing columns: ${sMissing.join(", ")}`);
+  const sget = (f: string[], c: string): string => (f[sc.get(c) ?? -1] ?? "").trim();
+  const games = new Map<string, string[]>();
+  for (const { fields } of sched.slice(1)) {
+    const id = sget(fields, "game_id");
+    if (id) games.set(id, fields);
+  }
+
+  const box = csvRecords(boxText);
+  const bh = (box.at(0)?.fields ?? []).map((h) => h.trim());
+  const bc = new Map(bh.map((h, i) => [h, i] as const));
+  const bMissing = ["game_id", "team_id", "home_away"].filter((c) => !bc.has(c));
+  if (bMissing.length > 0)
+    throw new Error(`team box file is missing columns: ${bMissing.join(", ")}`);
+  const rows: TeamGameRow[] = [];
+  const rejected: RejectedRow[] = [];
+  let rowsRead = 0;
+  let skipped = 0;
+  for (const { line, fields } of box.slice(1)) {
+    rowsRead += 1;
+    const get = (c: string): string | undefined => {
+      const i = bc.get(c);
+      return i === undefined ? undefined : fields[i];
+    };
+    const gameId = (get("game_id") ?? "").trim();
+    const teamId = (get("team_id") ?? "").trim();
+    const side = (get("home_away") ?? "").trim().toLowerCase();
+    if (!gameId || !teamId) {
+      rejected.push({ line, reason: "missing game or team id" });
+      continue;
+    }
+    const g = games.get(gameId);
+    if (!g) {
+      rejected.push({ line, reason: `game ${gameId} is not in the schedule` });
+      continue;
+    }
+    if (intOf(sget(g, "season")) !== expectedSeason) {
+      rejected.push({
+        line,
+        reason: `season ${sget(g, "season")} is not the file's ${String(expectedSeason)}`,
+      });
+      continue;
+    }
+    const status = sget(g, "status");
+    if (status === "STATUS_CANCELED" || status === "STATUS_POSTPONED") {
+      skipped += 1;
+      continue;
+    }
+    if (status !== "STATUS_FINAL") {
+      rejected.push({ line, reason: `game status is ${sget(g, "status") || "missing"}` });
+      continue;
+    }
+    if (side !== "home" && side !== "away") {
+      rejected.push({ line, reason: `home/away is ${side}` });
+      continue;
+    }
+    const isHome = side === "home";
+    if (teamId !== sget(g, isHome ? "home_id" : "away_id")) {
+      rejected.push({ line, reason: `team ${teamId} is not the schedule's ${side} team` });
+      continue;
+    }
+    const own = intOf(sget(g, isHome ? "home_score" : "away_score"));
+    const opp = intOf(sget(g, isHome ? "away_score" : "home_score"));
+    const start = parseStart(sget(g, "game_date"));
+    if (own === null || opp === null || own < 0 || opp < 0) {
+      rejected.push({ line, reason: "score missing or not a whole number" });
+      continue;
+    }
+    if (!start) {
+      rejected.push({
+        line,
+        reason: `start ${sget(g, "game_date")} has no time zone or is not a time`,
+      });
+      continue;
+    }
+    const abbr = (get("team_abbreviation") ?? "").trim();
+    const base = {
+      season: expectedSeason,
+      seasonType: seasonTypeOf(sget(g, "season_type")),
+      providerGameId: gameId,
+      providerTeamId: teamId,
+      providerOpponentId: sget(g, isHome ? "away_id" : "home_id"),
+      teamAbbreviation: abbr ? abbr : null,
+      isHome,
+      teamScore: own,
+      opponentScore: opp,
+      stats: cfbStats(get),
+      gameStartsAt: start,
+      startTimeKnown: true,
+    };
+    rows.push({ ...base, contentHash: hashRow(base) });
+  }
+  return { rows, rejected, rowsRead: rowsRead - skipped, skipped };
+}
+
 /** The dataset's parser. */
 export function parseDatasetCsv(
   dataset: TeamBoxDataset,
   text: string,
   season: number,
+  scheduleText?: string,
 ): ParseResult {
+  if (dataset.format === "espn_cfb") {
+    if (scheduleText === undefined) throw new Error("college football needs its schedule file");
+    return parseCfbTeamBoxCsv(text, scheduleText, season);
+  }
   if (dataset.format === "nhl") return parseNhlTeamBoxCsv(text, season);
   if (dataset.format === "retrosheet") return parseRetrosheetGameLog(text, season);
   return parseTeamBoxCsv(text, season);

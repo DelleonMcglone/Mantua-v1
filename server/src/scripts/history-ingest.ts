@@ -6,7 +6,7 @@
  *   npm run history:ingest -w @mantua/server -- --league ncaam --seasons 2025
  *   npm run history:ingest -w @mantua/server -- --league nba --seasons 2025 --file ./team_box_2025.csv --dry-run
  *
- * Leagues: nba, ncaam, wnba, ncaaw, nhl, mlb (Retrosheet). Storing needs the data-source
+ * Leagues: nba, ncaam, wnba, ncaaw, nhl, mlb (Retrosheet), ncaaf. Storing needs the data-source
  * registry to allow `ingest_store` for the league's source; a dry run needs
  * only a read licence that does not forbid commercial use (assertProfile),
  * or nothing is fetched. `--dry-run` fetches, parses and checks
@@ -101,7 +101,29 @@ async function main(): Promise<void> {
         if (!asset) throw new Error(`${name} is not in release ${dataset.releaseTag}`);
         fetched = await downloadAsset(asset);
       }
-      const parsed = parseDatasetCsv(dataset, fetched.text, season);
+      let scheduleText: string | undefined;
+      if (dataset.scheduleFile) {
+        if (file) throw new Error("--file does not take a league that joins a schedule file");
+        const sname = dataset.scheduleFile.fileName(season);
+        const sasset = await findAsset(dataset.scheduleFile.releaseTag, sname);
+        if (!sasset)
+          throw new Error(`${sname} is not in release ${dataset.scheduleFile.releaseTag}`);
+        const sfile = await downloadAsset(sasset);
+        scheduleText = sfile.text;
+        // The pair is one input: hash both, available once both existed.
+        fetched = {
+          ...fetched,
+          asset: {
+            ...fetched.asset,
+            updatedAt: new Date(
+              Math.max(fetched.asset.updatedAt.getTime(), sfile.asset.updatedAt.getTime()),
+            ),
+          },
+          sha256: createHash("sha256").update(fetched.sha256).update(sfile.sha256).digest("hex"),
+          bytes: fetched.bytes + sfile.bytes,
+        };
+      }
+      const parsed = parseDatasetCsv(dataset, fetched.text, season, scheduleText);
       const completeness = checkCompleteness(
         parsed.rows,
         parsed.rejected.length,
@@ -119,6 +141,8 @@ async function main(): Promise<void> {
         `${league} ${String(season)}: ${String(parsed.rowsRead)} rows read, ${String(parsed.rows.length)} valid, ${String(parsed.rejected.length)} rejected; ${String(completeness.games)} games (${String(completeness.pairedGames)} paired); ${String(plan.insert.length)} new, ${String(plan.unchanged)} unchanged, ${String(plan.revised.length)} revised; ${status}`,
       );
       for (const f of completeness.findings) console.log(`   - ${f}`);
+      if (parsed.skipped)
+        console.log(`   skipped ${String(parsed.skipped)} rows of cancelled or postponed games`);
       const range = completeness.regularGamesPerTeam;
       if (range && dataset.regularSeasonGames(season) === null) {
         console.log(

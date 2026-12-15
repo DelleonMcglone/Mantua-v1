@@ -390,6 +390,26 @@ export const DATA_SOURCES: readonly DataSource[] = [
       "Team and player box scores, shots, play-by-play, 2010 onward (season = ending year). Upstream is the NHL's own API, which no decision covers, so storing is not approved; dry runs may profile it. NHL ids, not ESPN's: joining Mantua's events needs a crosswalk. Dates only, no start times.",
   },
   {
+    id: "sdv-cfbfastr-espn",
+    name: "SportsDataverse cfbfastR college football ESPN team box and schedules",
+    kind: "historical_dataset",
+    url: "https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/espn_cfb_team_box",
+    leagues: ["ncaaf"],
+    licence: "CC-BY-4.0",
+    licenceCheck: { on: "2026-12-15", how: "GitHub licence of sportsdataverse/cfbfastR-cfb-data" },
+    attribution: SDV_ATTRIBUTION,
+    commercial: "permitted_with_conditions",
+    status: "approved",
+    uses: ["ingest_store", "model_training"],
+    cost: "free",
+    ownerDecision: ["D-168", "OD-4"],
+    approvedBy:
+      "engineering, 2026-12-15, on the hoopR basis at the user's request to dry-run college football: CC BY 4.0 permits commercial use with attribution, and both releases (espn_cfb_team_box, espn_cfb_schedules) name ESPN as their only upstream, the source D-168 approved for production",
+    upstream: "ESPN college football API (site.api and core.api)",
+    notes:
+      "Team box (stats only) joined to the schedule (date, season type, scores) on the ESPN game id; season = starting year (2024 = the 2024-25 bowl cycle), 2004 onward. Same conditions as the NBA entry.",
+  },
+  {
     id: "sdv-cfbfastr",
     name: "SportsDataverse cfbfastR college football data",
     kind: "historical_dataset",
@@ -404,7 +424,8 @@ export const DATA_SOURCES: readonly DataSource[] = [
     cost: "free",
     ownerDecision: [],
     upstream: "CollegeFootballData and ESPN; upstream terms unread",
-    notes: "Play-by-play with EPA. Upstream mix needs reading before approval.",
+    notes:
+      "Play-by-play with EPA. Upstream mix needs reading before approval. The ESPN-only team box and schedule releases are the separate sdv-cfbfastr-espn entry.",
   },
 
   // ── Needing the owner: cost or rights ─────────────────────────────────
