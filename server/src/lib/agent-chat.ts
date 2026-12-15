@@ -47,7 +47,13 @@ const analyzeWithVenues = (...args: Parameters<typeof analyzeMarket>) =>
 import { sizePosition } from "./sports/position-sizing.ts";
 import { armExit, listExits } from "./sports/agent-exits.ts";
 import { compareMarkets, type ScheduleReadForSummary } from "./sports/market-summary.ts";
-import { basketExecutionArgs, executeBasket, planBasket } from "./agent/basket.ts";
+import {
+  approvedLegSimulation,
+  basketExecutionArgs,
+  basketLegRefusal,
+  executeBasket,
+  planBasket,
+} from "./agent/basket.ts";
 import { TOKEN_SYMBOLS, getToken, type TokenSymbol } from "./tokens.ts";
 import { ARC_CHAIN_ID, getChainInfo, type SupportedChainId } from "./chains.ts";
 import { getRpcClient } from "./rpc-client.ts";
@@ -1178,6 +1184,9 @@ export function toolDefinitions(names: readonly string[]): Anthropic.Tool[] {
   return RAW_TOOLS.filter((t) => names.includes(t.name));
 }
 
+/** SEC-013 — every Sports Agent tool, for the untrusted-boundary classification test. */
+export const AGENT_TOOL_NAMES: readonly string[] = RAW_TOOLS.map((t) => t.name);
+
 const TOOLS: Anthropic.Tool[] = RAW_TOOLS.map((t) =>
   MONEY_TOOLS.has(t.name) ? withConfirmationId(t) : t,
 );
@@ -1506,6 +1515,8 @@ async function executeTool(
   // A-035 — the gate runs before any money-moving tool body. Market
   // executions also pass a fresh simulation for the drift check (A-030).
   let confirmedSimulation: TradeSimulation | null = null;
+  /** SEC-012 — the basket legs' simulations as the user approved them. */
+  let confirmedBasket: TradeSimulation[] | null = null;
   if (turn && isMoneyCall(name, input)) {
     const isMarket = name === "mantua_execute_trade" || name === "mantua_sell_position";
     const isCombo = name === "mantua_execute_combo";
@@ -1533,6 +1544,7 @@ async function executeTool(
           }
         : undefined,
     );
+    if (name === "mantua_execute_basket") confirmedBasket = consumed?.preview.basket ?? null;
     if (isMarket) {
       confirmedSimulation = consumed?.preview.simulation ?? null;
       if (consumed && confirmedSimulation) {
@@ -1831,6 +1843,7 @@ async function executeTool(
       counters.inc("agent.funnel.simulate");
       const plan = planBasket(input);
       const sims = [];
+      const approvedSims: TradeSimulation[] = [];
       const proposalSink = await forecastSink(privyUserId, turn, "proposal", "proposed", name);
       for (const leg of plan.legs) {
         const args = parseSimulationArgs({ ...leg, direction: "buy" });
@@ -1845,6 +1858,7 @@ async function executeTool(
           args,
           chainId,
         );
+        approvedSims.push(sim);
         sims.push({
           providerEventId: leg.providerEventId,
           outcomeIndex: leg.outcomeIndex,
@@ -1872,6 +1886,7 @@ async function executeTool(
           tool: "mantua_execute_basket",
           argsHash: argsHash("mantua_execute_basket", execArgs),
           simulation: null,
+          basket: approvedSims,
           summary: `basket of ${String(plan.legs.length)} legs, ${plan.totalUsdc.toFixed(2)} USDC`,
         });
         basketPreviewId = savedBasket.previewId;
@@ -1895,6 +1910,16 @@ async function executeTool(
       const userId = await resolveUserId(privyUserId);
       const outcome = await executeBasket(plan.legs, plan.budgetUsdc, async (leg) => {
         await requireAgentBalance(privyUserId, "USDC", String(leg.amount), chainId);
+        // SEC-012 — simulate the leg again now, against the user's current
+        // policy and the market as it is, and refuse it on material drift.
+        const legArgs = parseSimulationArgs({ ...leg, direction: "buy" });
+        const fresh = await simulateMarketTrade(
+          buildSimulationDeps(privyUserId, chainId),
+          legArgs,
+          chainId,
+        );
+        const refusal = basketLegRefusal(approvedLegSimulation(confirmedBasket, legArgs), fresh);
+        if (refusal) throw new Error(refusal);
         // SEC-010b — reserve the leg's spend before it is sent, so parallel
         // baskets cannot each pass the cap. No ledger row here: a revert
         // hands it back; a receipt timeout keeps it (fails closed).

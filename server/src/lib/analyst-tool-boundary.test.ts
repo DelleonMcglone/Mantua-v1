@@ -58,9 +58,14 @@ void describe("home-page chat tool results", () => {
     }
   });
 
-  void it("Mantua's own reads pass as they were: a long play log is not cut to 60", () => {
+  void it("Mantua's own reads are wrapped (SEC-013) but not cut: a long play log keeps all 150", () => {
     const plays = { plays: Array.from({ length: 150 }, (_, i) => ({ sequence: i })) };
-    assert.equal(analystToolResultContent("get_play_by_play", plays), JSON.stringify(plays));
+    const sent = JSON.parse(
+      analystToolResultContent("get_play_by_play", plays),
+    ) as ExternalEnvelope;
+    assert.equal(sent.trust, "untrusted");
+    assert.equal(sent.truncated, false);
+    assert.deepEqual(sent.data, plays);
   });
 
   void it("research-chat sends every tool result through it", () => {
