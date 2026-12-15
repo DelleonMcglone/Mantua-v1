@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 import { inReadingOrder, RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("analyze the Eagles and Cowboys");
   await dock.press("Enter");
   await expect(page.getByText("The widest gap on the slate")).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 
 /**
  * G-001 — Discover in a real browser: a typed phrase lands on the same
@@ -11,7 +11,7 @@ import { launchApp, mockApi } from "./harness.ts";
 test("a typed discovery phrase lands on Discover with the parsed filters", async ({ page }) => {
   await mockApi(page);
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("What can I trade this week?");
   await dock.press("Enter");
 

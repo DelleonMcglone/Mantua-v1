@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp } from "../harness.ts";
+import { launchApp, openAsk } from "../harness.ts";
 import { mockMobileApi } from "./fixtures-mobile.ts";
 import { RESEARCH_FRAMES, sseBody } from "../fixtures-visualizations.ts";
 
@@ -18,7 +18,7 @@ test("the research charts fit a phone", async ({ page }) => {
     }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("analyze the Eagles and Cowboys");
   await dock.press("Enter");
   await expect(page.getByText("The widest gap on the slate")).toBeVisible();

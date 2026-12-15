@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp } from "../harness.ts";
+import { launchApp, openAsk } from "../harness.ts";
 import { mockMobileApi } from "./fixtures-mobile.ts";
 import { TOUCH_TARGET_PX } from "../../src/lib/mobile.ts";
 
@@ -57,7 +57,7 @@ test("the markets page opens from its link, and the dock's mic and send are 44 p
   await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();
   await expect(page.getByTestId("discover-row")).toHaveCount(1);
 
-  const input = page.getByTestId("command-input");
+  const input = await openAsk(page);
   await expect(input).toHaveAttribute("enterkeyhint", "send");
   expect(
     await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),

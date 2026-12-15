@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { launchApp, mockApi, signIn } from "./harness.ts";
+import { launchApp, mockApi, minimizeAsk, openAsk, signIn } from "./harness.ts";
 
 /**
  * Task 069 (V-011) — voice in a real browser. The microphone and the
@@ -11,6 +11,8 @@ import { launchApp, mockApi, signIn } from "./harness.ts";
 
 /** Holds the button, speaks, and releases — one push-to-talk press. */
 async function speak(page: Page, said: string, opts: { partial?: string } = {}): Promise<void> {
+  // The microphone sits beside the input, inside Ask Mantua.
+  await openAsk(page);
   const mic = page.getByTestId("mic");
   await mic.hover();
   await page.mouse.down();
@@ -84,7 +86,9 @@ test("a voice-driven trade executes only after the Confirm press", async ({ page
   await expect(ticket).toBeVisible();
   expect(state.fills).toBe(0);
 
-  // The press is what executes it.
+  // The press is what executes it. The panel is minimized first: it floats
+  // over the ticket's corner of the page.
+  await minimizeAsk(page);
   await page.getByTestId("confirm").click();
   const executed = page.getByTestId("trade-executed");
   await expect(executed).toBeVisible({ timeout: 20_000 });
@@ -97,6 +101,7 @@ test("a mis-press submits nothing and says nothing; a silent press offers the re
 }) => {
   await mockApi(page);
   await launchApp(page);
+  await openAsk(page);
   const mic = page.getByTestId("mic");
 
   // V-007: too brief to hold a word. Treated as the slip it is.
@@ -115,7 +120,7 @@ test("a mis-press submits nothing and says nothing; a silent press offers the re
   await expect(page.getByTestId("voice-notice")).toContainText("I didn't catch that");
 
   // V-010: the keyboard never stopped working.
-  const dock = page.getByTestId("command-input");
+  const dock = await openAsk(page);
   await dock.fill("What can I trade this week?");
   await dock.press("Enter");
   await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();
@@ -125,6 +130,7 @@ test("a failing microphone falls back to typing and stops offering itself", asyn
   await mockApi(page);
   await launchApp(page);
 
+  await openAsk(page);
   const mic = page.getByTestId("mic");
   await mic.hover();
   await page.mouse.down();
@@ -138,7 +144,7 @@ test("a failing microphone falls back to typing and stops offering itself", asyn
   await expect(mic).toHaveAttribute("data-phase", "unavailable");
   await expect(mic).toBeDisabled();
 
-  const dock = page.getByTestId("command-input");
+  const dock = await openAsk(page);
   await dock.fill("What can I trade this week?");
   await dock.press("Enter");
   await expect(page.getByRole("heading", { name: "Markets" })).toBeVisible();

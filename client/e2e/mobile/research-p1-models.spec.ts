@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp } from "../harness.ts";
+import { launchApp, openAsk } from "../harness.ts";
 import { mockMobileApi } from "./fixtures-mobile.ts";
 import { CALIBRATION_FRAMES } from "../fixtures-calibration.ts";
 import { sseBody } from "../fixtures-visualizations.ts";
@@ -20,7 +20,7 @@ test("the forecast record and the model comparison fit a phone", async ({ page }
     }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("how has Mantua's model done?");
   await dock.press("Enter");
   await expect(page.getByText("still too small")).toBeVisible();

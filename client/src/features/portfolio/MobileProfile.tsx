@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { ArrowLeft, Bot, Globe, LogOut } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -14,7 +15,7 @@ import { PortfolioCard } from "./PortfolioCard.tsx";
 import { ProfileWalletSection } from "./ProfileWalletSection.tsx";
 import { StrategiesSection } from "./StrategiesSection.tsx";
 import { usePortfolioEconomics } from "./use-portfolio-economics.ts";
-import { peekPortfolioTab } from "./portfolio-tab-request.ts";
+import { peekPortfolioTab, takePortfolioTab } from "./portfolio-tab-request.ts";
 
 interface Props {
   walletAddress?: string | undefined;
@@ -49,6 +50,17 @@ export function MobileProfile({
 }: Props) {
   const economics = usePortfolioEconomics(walletAddress ?? null);
   const agent = useAgentPortfolio();
+  // A link to a portfolio-card tab (the paper portfolio) opens Portfolio;
+  // "Manage Agent" asks for the agent, which is its own tab on a phone.
+  const [firstTab] = useState(() => {
+    const asked = peekPortfolioTab();
+    return asked === "agent" ? "agent" : asked ? "portfolio" : "positions";
+  });
+  // The agent request is answered by this page's own tab; any other is
+  // left for the portfolio card to take.
+  useEffect(() => {
+    if (peekPortfolioTab() === "agent") takePortfolioTab();
+  }, []);
   return (
     <div data-testid="mobile-profile" className="mx-auto w-full max-w-3xl px-3 py-3">
       <div className="mb-2 flex items-center gap-2">
@@ -62,8 +74,7 @@ export function MobileProfile({
         </button>
         <h1 className="text-[20px] font-bold tracking-tight">Profile</h1>
       </div>
-      {/* A link to a portfolio-card tab (the paper portfolio) opens Portfolio. */}
-      <Tabs defaultValue={peekPortfolioTab() ? "portfolio" : "positions"}>
+      <Tabs defaultValue={firstTab}>
         <TabsList className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-full border border-border-soft bg-bg-elev p-1">
           {TABS.map((t) => (
             <TabsTrigger

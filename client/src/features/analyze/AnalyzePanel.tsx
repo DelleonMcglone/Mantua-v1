@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { PanelHeader } from "@/components/shell/PanelHeader.tsx";
 import { PanelSubHeader } from "@/components/shell/PanelSubHeader.tsx";
@@ -48,6 +48,8 @@ interface AnalyzePanelProps {
   onBack?: () => void;
   /** Original free-form question — seeds the first turn. */
   initialQuestion?: string;
+  /** Window controls of the floating assistant, beside "New chat". */
+  headerRight?: ReactNode;
 }
 
 /**
@@ -59,7 +61,7 @@ interface AnalyzePanelProps {
  * forwards submissions here via the `mantua:analyze-input` event (so the thread
  * persists instead of remounting per query).
  */
-export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelProps) {
+export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: AnalyzePanelProps) {
   // The thread is kept for the tab, so signing in (which can reload the page
   // or remount this panel) returns to the same conversation.
   const [messages, setMessages] = useState<Turn[]>(() => {
@@ -240,7 +242,7 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion }: AnalyzePanelP
 
   return (
     <>
-      <PanelHeader onNewChat={newChat} />
+      <PanelHeader onNewChat={newChat} right={headerRight} />
       <PanelSubHeader
         title={STARTER_PROMPTS_TITLE}
         subtitle="Five prompts that take you from finding an opportunity to a managed position. Pick one, or ask anything."

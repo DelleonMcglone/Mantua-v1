@@ -100,6 +100,8 @@ interface Props {
   initialMessage?: string;
   /** Task 069 (V-009) — that command was spoken, not typed. */
   initialSpoken?: boolean;
+  /** Window controls of the floating assistant, beside "New chat". */
+  headerRight?: ReactNode;
 }
 
 interface ToolStep {
@@ -199,7 +201,7 @@ const uid = () => {
   return `m${String(seq)}`;
 };
 
-export function CircleAgentChat({ onClose, initialMessage, initialSpoken }: Props) {
+export function CircleAgentChat({ onClose, initialMessage, initialSpoken, headerRight }: Props) {
   const agent = useAgentPortfolio();
   const chainId = ARC_CHAIN_ID;
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -357,7 +359,7 @@ export function CircleAgentChat({ onClose, initialMessage, initialSpoken }: Prop
   return (
     <AgentActionsContext.Provider value={{ send, busy }}>
       <>
-        <PanelHeader onNewChat={newChat} />
+        <PanelHeader onNewChat={newChat} right={headerRight} />
 
         <div className="flex items-center justify-between border-b border-border-soft bg-bg-elev px-4 py-3.5">
           <div className="flex items-center gap-2">

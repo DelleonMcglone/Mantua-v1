@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 
 /**
  * The analyst's starter cards (owner, 2026-10-03): five prompts in workflow
@@ -11,7 +11,7 @@ test("the first five prompts: a complete prompt sends, a prompt with a blank goe
 }) => {
   await mockApi(page);
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("what should I watch");
   await dock.press("Enter");
   await page.getByRole("button", { name: "New chat" }).click();

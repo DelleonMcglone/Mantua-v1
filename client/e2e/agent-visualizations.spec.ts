@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi, sendAgentPrompt, signIn } from "./harness.ts";
+import { launchApp, mockApi, openAgentChat, sendAgentPrompt, signIn } from "./harness.ts";
 import { ANALYSIS, inReadingOrder, RESEARCH_FRAMES, sseBody } from "./fixtures-visualizations.ts";
 
 /**
@@ -31,7 +31,7 @@ async function play(page: Parameters<typeof launchApp>[0], body: string) {
   );
   await launchApp(page);
   await signIn(page);
-  await page.getByText("Create / Manage Sports Agent").first().click();
+  await openAgentChat(page);
   await sendAgentPrompt(page);
 }
 

@@ -93,9 +93,11 @@ async function shootAgent(): Promise<void> {
   await signIn(page);
   // Slightly zoomed out so the whole turn fits: header, thread and the dock.
   await page.addStyleTag({ content: `${STYLE} html { zoom: 0.92; }` });
-  await page.getByText("Create / Manage Sports Agent").first().click();
+  // The agent conversation opens inside the floating Ask Mantua panel.
+  await page.getByTestId("ask-mantua-launcher").click();
+  await page.getByTestId("ask-view-agent").click();
   await page.getByText("Create / Manage Agent").first().waitFor();
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = page.getByTestId("ask-mantua-panel").getByRole("textbox", { name: /ask mantua/i });
   await dock.fill(TURN_6.prompt);
   await dock.press("Enter");
   await sleep(TURN_6.frames.reduce((n, f) => n + f.wait, 0) + 2000);

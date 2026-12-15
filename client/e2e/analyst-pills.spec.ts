@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchApp, mockApi } from "./harness.ts";
+import { launchApp, mockApi, openAsk } from "./harness.ts";
 
 /**
  * The logged-out analyst shows the same source pills as the agent, with
@@ -23,7 +23,7 @@ test("the analyst shows source pills between its findings", async ({ page }) => 
     }),
   );
   await launchApp(page);
-  const dock = page.getByRole("textbox", { name: /ask mantua/i });
+  const dock = await openAsk(page);
   await dock.fill("do the Browns and Steelers play again?");
   await dock.press("Enter");
 
