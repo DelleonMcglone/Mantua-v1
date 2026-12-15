@@ -1,30 +1,25 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
-import { env } from "../env.ts";
 import { logAudit } from "../lib/audit.ts";
 import { logger } from "../lib/logger.ts";
 import { providerChainFor, providerFor } from "../lib/sports/active-provider.ts";
-import { executeResolution, planResolution } from "../lib/sports/resolution.ts";
+import { planResolution } from "../lib/sports/resolution.ts";
+import { executePlanOnChain } from "../lib/sports/resolution-execute.ts";
 import { checkFeedFreshness } from "../lib/sports/resolution-freshness.ts";
-import {
-  filterPlanToExistingMarkets,
-  liveResolutionSubmitter,
-  marketSignerWallet,
-} from "../lib/sports/markets-onchain.ts";
+import { liveResolutionSubmitter, marketSignerWallet } from "../lib/sports/markets-onchain.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../lib/chains.ts";
-import {
-  drizzleDisputeWindow,
-  drizzleResolutionLog,
-  loadDisputeWindows,
-  loadStoredEvents,
-  syncConfidenceReviews,
-} from "../lib/sports/resolution-store.ts";
+import { drizzleResolutionLog, syncConfidenceReviews } from "../lib/sports/resolution-store.ts";
 import type { LeagueSlug, ProviderSlate, SportsDataProvider } from "../lib/sports/provider.ts";
 import { runComboSettlement } from "../lib/combos/combo-resolution-run.ts";
+import { EspnScheduleFeed } from "../lib/schedule/espn-schedule.ts";
+import { runScheduleSettlement } from "../lib/schedule/market-run.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
 import { parseDates } from "./sports-slate.ts";
 
 export const cronResolutionRouter = Router();
+
+/** One feed instance so its cache and breaker survive across invocations. */
+const scheduleFeed = new EspnScheduleFeed();
 
 const LEAGUES: readonly LeagueSlug[] = ["nfl"];
 
@@ -184,68 +179,19 @@ cronResolutionRouter.get(
             },
           };
           if (submitter && log) {
-            // Only settle markets that were actually minted — games that
-            // finished before creation went live have nothing on-chain.
-            const live = await filterPlanToExistingMarkets(plan, chainId);
-            // S-022 — reconciliation precheck inputs: the ingest store's own
-            // view of every event this pass wants to settle.
-            const liveEventIds = [...new Set(live.submissions.map((s) => s.providerEventId))];
-            const stored = await loadStoredEvents(db, slate.provider, liveEventIds);
-            // D-104 — the mandatory dispute window between the criteria
-            // gate and the on-chain submit. Preloaded from the review rows;
-            // the executor opens/checks it per game outcome.
-            const windowGate = drizzleDisputeWindow(
-              db,
+            const { summary, onChainMarkets } = await executePlanOnChain({
+              plan,
+              submitter,
+              log,
               chainId,
-              env.RESOLUTION_DISPUTE_WINDOW_SECONDS,
-              await loadDisputeWindows(db, chainId, liveEventIds),
-            );
-            const summary = await executeResolution(live, submitter, log, slate.provider, {
+              provider: slate.provider,
               nowSeconds,
-              confidenceOf: (id) => reviews.states.get(id) ?? null,
-              storedEventOf: (id) => stored.get(id) ?? null,
-              disputeWindow: windowGate,
-              onWindowEvent: async (evt) => {
-                if (evt.kind === "awaiting") return; // informational — no ink
-                const reasons = {
-                  opened: `dispute window opened — closes ${evt.closesAt.toISOString()}`,
-                  held: `operator hold active — not submitting: ${evt.holdNote ?? "(no note)"}`,
-                  elapsed: "dispute window elapsed and outcome still VERIFIED — submitting",
-                } as const;
-                await logAudit({
-                  action: "market_resolution",
-                  outcome: evt.kind === "held" ? "rejected_other" : "pending",
-                  reason: reasons[evt.kind],
-                  params: {
-                    providerEventId: evt.providerEventId,
-                    marketId: evt.marketId,
-                    disputeWindowOpensAt: evt.opensAt.toISOString(),
-                    disputeWindowClosesAt: evt.closesAt.toISOString(),
-                    windowSeconds: env.RESOLUTION_DISPUTE_WINDOW_SECONDS,
-                  },
-                  chainId,
-                });
-              },
-              onRejected: async (rejection) => {
-                await logAudit({
-                  action: "market_resolution",
-                  outcome: "rejected_other",
-                  reason: `criteria gate refused resolve: ${rejection.failed
-                    .map((c) => c.name)
-                    .join(", ")}`,
-                  params: {
-                    marketId: rejection.marketId,
-                    providerEventId: rejection.providerEventId,
-                    failed: rejection.failed,
-                  },
-                  chainId,
-                });
-              },
+              reviews,
             });
             failures += summary.failures.length;
             perChain[String(chainId)] = {
               ...planned,
-              onChainMarkets: live.submissions.length + live.freezes.length,
+              onChainMarkets,
               executed: summary,
             };
           } else {
@@ -259,6 +205,24 @@ cronResolutionRouter.get(
         plans[league] = { error: err instanceof Error ? err.message : String(err) };
       }
     }
+
+    // D-183 — markets on the schedule leagues settle from the stored
+    // schedule and a fresh feed read, by each sport's rules, through the
+    // same executor and gate. Before the combos, whose legs these can be.
+    // Nothing is read from the feed when no such market is unsettled.
+    const schedule: Record<string, unknown> = {};
+    for (const chainId of chains) {
+      try {
+        const run = await runScheduleSettlement(db, scheduleFeed, chainId, Date.now());
+        failures += run.failures;
+        schedule[String(chainId)] = run.leagues;
+      } catch (err) {
+        failures += 1;
+        logger.error({ chainId, err }, "resolution: schedule pass failed");
+        schedule[String(chainId)] = { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    plans["schedule"] = schedule;
 
     // Task 072 (CB-007) — combo markets settle from their legs' on-chain
     // outcomes, after the leg pass above; the stamps land even without a

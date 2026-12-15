@@ -19,7 +19,9 @@ export function SoccerLeagues({
   onBack,
   initialLeague,
   focus,
+  onViewPositions,
 }: {
+  onViewPositions?: (() => void) | undefined;
   onBack: () => void;
   /** A competition to open on (the home page's Featured Matchup). */
   initialLeague?: string | undefined;
@@ -43,6 +45,7 @@ export function SoccerLeagues({
           setLeague(null);
         }}
         initialFocus={league.id === initialLeague ? focus : undefined}
+        onViewPositions={onViewPositions}
       />
     );
   }

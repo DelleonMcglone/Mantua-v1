@@ -27,6 +27,98 @@ Two guards keep the new games away from features built for the NFL:
 A new reader of `events` that looks a game up by id alone must skip that
 coverage too.
 
+## The sportsbook line (D-183, phase 1)
+
+The owner decided on 2026-12-15 that every listed league gets the NFL
+market experience, and that a market opens only where a sportsbook line
+exists for the game. The first step stores that line.
+
+- The schedule sync reads the feed's odds block for a game still to be
+  played (`line.ts`): the posted moneyline with the vig removed. Soccer
+  needs all three prices (home, draw, away). There is no spread fallback
+  and no default: a game without a usable moneyline has no line.
+- It is stored on the game (`events.line_home_bps`, `line_draw_bps`,
+  `line_book`, `line_at`, migration 0075), refreshed while the feed posts
+  one and kept once the game starts.
+- The slate serves it as `referenceLine` (home, draw, away, the book, when
+  it was read). It is a reference labelled by its book. No page shows it
+  yet and nothing is tradable because of it.
+
+No market opens in this step. The rule below still describes the code.
+
+## Opening and settling markets (D-183, phases 2 and 3)
+
+Built and off. No market exists on any of these leagues until the owner
+sets `SCHEDULE_MARKET_LEAGUES`.
+
+**The switch.** `SCHEDULE_MARKET_LEAGUES` is unset by default, which
+creates nothing. A comma list of league ids (`nba,epl`) opens those
+leagues; `all` opens every one. The NFL is never part of it. Each market
+seeds its pool with `MARKET_SEED_USDC` of the operator's money.
+
+**Opening** (`GET /api/cron/schedule-markets`, cron secret, optional
+`?league=`). For each league it plans from the stored games
+(`market-plan.ts`) and creates what is missing through the NFL's on-chain
+path.
+
+- A game gets markets only with a sportsbook line read in the last 36
+  hours, an announced start, and a start inside three days.
+- Two markets a game; three for soccer (home wins, away wins, Draw as
+  outcome 2). They open at the line's own shares.
+- One pass opens at most `SCHEDULE_MARKETS_PER_RUN` new markets (default
+  24), soonest games first, whole games only.
+- With the switch off, or with no signer, the answer still lists what
+  each league would get. That is the check to run before turning it on.
+- Nothing calls this route on a schedule yet. That is part of turning it
+  on.
+
+**Settling** (inside `GET /api/cron/resolution`, after the NFL pass). It
+does not read the switch: a market that exists settles either way. It
+reads nothing from the feed when no such market is unsettled.
+
+- The feed is read fresh for the day of each game with an unsettled
+  market, and the stored game must already be final with the same score
+  and the same ending. Two reads at different times have to agree.
+- Soccer settles on regular time. A level game pays the Draw market and
+  settles both sides as NO.
+- A soccer game that went to extra time or penalties is **held for a
+  person**: the stored score includes the extra goals and the 90-minute
+  score is not stored. The ops override route settles it.
+- Every other sport settles on the final score, including overtime, a
+  shootout and extra innings. A level score there is held as bad data.
+- A cancelled or postponed game voids its markets, as the NFL's does.
+- Everything else is the NFL's: the criteria gate (which now knows the
+  draw and checks the ending, for these games only), the confidence
+  record, the dispute window, the resolution log.
+
+## Trading a game on its league page (D-183, phase 4)
+
+A game with open markets is traded from its league's page with the NFL's
+own parts.
+
+- The slate (`GET /api/sports/slate?league=`) puts live prices on a game
+  that has markets (`slate-prices.ts`): `liveOdds`, the home price, and
+  `marketPrices` with each side's own price. Two markets: the home pool's
+  price and its complement, as on the NFL board. Three markets: each from
+  its own pool, and none at all if one of the three cannot be read. A game
+  with no market costs no chain read and carries no price.
+- The game row shows the NFL row's price buttons, and a Draw row for a
+  soccer game. A tap puts that side in the NFL's ticket: beside the list
+  on a wide screen, in the bottom sheet on a phone.
+- The ticket offers two sides, or three with a Draw. The trade route
+  takes outcome 2; a game without that market answers "No market for this
+  game yet" as any game without one does.
+- A game with no market keeps "Market pending". A finished game shows no
+  price. Last season's results cannot be tapped.
+
+**Not done.** On these leagues the ticket offers real trades only: there
+is no Paper choice and no Combo button, because those do not work for
+these leagues yet. The matchup page (chart, depth, research) is still the
+NFL's alone; a schedule game opens its facts panel. The agents still skip
+these leagues. The switch should stay off until those land, because other
+screens (positions, history, discovery) still assume a market is either
+the home side or the away side.
+
 ## The leagues
 
 `server/src/lib/schedule/registry.ts` is the one list.
@@ -334,7 +426,9 @@ league here except the NFL, which keeps its own tools. It has one read,
   tell it never to give a probability, odds, a pick, a lean or an edge for
   these leagues. Asked who will win, it says Mantua has no market or model
   for that league yet. This follows the owner's "facts only, no odds" call
-  of 2026-12-14; changing it needs a new decision.
+  of 2026-12-14. D-183 (2026-12-15) replaces that call: these leagues are
+  to get markets, in phases. Until the chat phase lands, this read is
+  unchanged.
 - Not stored, so the chat says so: player news, injuries and standings for
   these leagues.
 

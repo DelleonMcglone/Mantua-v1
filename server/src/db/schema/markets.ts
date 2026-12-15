@@ -273,6 +273,17 @@ export const events = pgTable(
      *  once stored. */
     homeShootout: smallint("home_shootout"),
     awayShootout: smallint("away_shootout"),
+    /** The sportsbook line on a schedule league's game (migration 0075):
+     *  the posted moneyline with the vig removed, in basis points. Home,
+     *  and the draw where the sport has one; away is what is left. Written
+     *  only by the schedule sync while the game is still to be played, and
+     *  kept once stored. Not a forecast. Null on NFL rows. */
+    lineHomeBps: integer("line_home_bps"),
+    lineDrawBps: integer("line_draw_bps"),
+    /** The sportsbook that posted the line, as the feed names it. */
+    lineBook: varchar("line_book", { length: 32 }),
+    /** When the sync last read a line for this game. */
+    lineAt: timestamp("line_at", { withTimezone: true }),
     /** The feed's box score for both teams while the game is live or just
      *  finished (migration 0060), replaced on each play-by-play tick. Game
      *  totals to date, not per quarter. Null until a tick has read the game. */

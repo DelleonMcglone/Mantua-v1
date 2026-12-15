@@ -1,3 +1,4 @@
+import { sidePaysIf } from "../side-price.ts";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import type { TradeCalldata } from "../use-market-trade.ts";
@@ -45,8 +46,8 @@ export function TicketExecuted({
       </p>
       {direction === "buy" && (
         <p className="mt-1 text-[12px] text-text-dim">
-          Pays <span className="font-mono text-text">${contracts.toFixed(2)}</span> if the{" "}
-          {teamName} win. Sell any time before the game goes final.
+          Pays <span className="font-mono text-text">${contracts.toFixed(2)}</span>{" "}
+          {sidePaysIf(teamName)}. Sell any time before the game goes final.
         </p>
       )}
       <div className="mt-3 flex gap-2">

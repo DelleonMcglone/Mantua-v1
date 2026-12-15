@@ -341,4 +341,42 @@ void describe("S-022 — feed freshness and store reconciliation", () => {
     assert.equal(dark.ok, false);
     assert.match(dark.detail, /ingestion stale/);
   });
+  void it("D-183 — the NFL gate is unchanged: a tie still never resolves, and no ending check is added", () => {
+    const tie = assertResolutionCriteria(input({ event: event({ homeScore: 20, awayScore: 20 }) }));
+    assert.equal(tie.ok, false);
+    const ok = assertResolutionCriteria(input());
+    assert.ok(!ok.criteria.some((c) => c.name === "result_basis"));
+  });
+
+  void it("D-183 — with a Draw market a level final is game outcome 2", () => {
+    const rules = { drawOutcome: true, finalDetail: null };
+    const level = event({ homeScore: 1, awayScore: 1 });
+    const draw = assertResolutionCriteria(
+      input({ rules, event: level, marketOutcomeIndex: 2, outcome: 0 }),
+    );
+    assert.equal(draw.ok, true);
+    assert.equal(draw.auth.evidence.gameWinningOutcomeIndex, 2);
+    const home = assertResolutionCriteria(
+      input({ rules, event: level, marketOutcomeIndex: 0, outcome: 1 }),
+    );
+    assert.equal(home.ok, true);
+    assert.deepEqual(
+      failedNames(input({ rules, event: level, marketOutcomeIndex: 0, outcome: 0 })),
+      ["outcome_mapping"],
+    );
+  });
+
+  void it("D-183 — the ending decides whether the score is the result", () => {
+    const soccer = (finalDetail: string | null) =>
+      failedNames(input({ rules: { drawOutcome: true, finalDetail } }));
+    assert.deepEqual(soccer(null), []);
+    assert.deepEqual(soccer("AET"), ["result_basis"]);
+    assert.deepEqual(soccer("FT-Pens"), ["result_basis"]);
+    const other = (finalDetail: string | null) =>
+      failedNames(input({ rules: { drawOutcome: false, finalDetail } }));
+    assert.deepEqual(other("Final/OT"), []);
+    assert.deepEqual(other("Final/SO"), []);
+    assert.deepEqual(other("Final/11"), []);
+    assert.deepEqual(other("Final/Forfeit"), ["result_basis"]);
+  });
 });

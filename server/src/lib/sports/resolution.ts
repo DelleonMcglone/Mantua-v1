@@ -29,6 +29,7 @@ import {
   type ManualOverrideEvidence,
   type ResolutionAuthorization,
   type ResolutionEvidence,
+  type SettlementRules,
   type SlateMeta,
   assertResolutionCriteria,
 } from "./resolution-criteria.ts";
@@ -51,6 +52,8 @@ export interface SettlementContext {
   policy: CorroborationPolicy;
   slate: SlateMeta;
   secondarySlate: SlateMeta | null;
+  /** D-183 — set for a game outside the NFL (lib/schedule). */
+  rules?: SettlementRules;
 }
 
 export interface MarketSubmission {
@@ -59,7 +62,8 @@ export interface MarketSubmission {
   kind: "resolve" | "void";
   /** Present iff kind is "resolve": 0 = this market's YES won, 1 = its NO won. */
   outcome?: number;
-  /** Which game side this market's YES names (0 home, 1 away) — the gate
+  /** Which game side this market's YES names (0 home, 1 away, 2 the draw
+   *  where the game has one) — the gate
    *  re-derives the two-vocabulary mapping from it. Present for resolves. */
   marketOutcomeIndex?: number;
   /** The evidence this submission was planned from. */
@@ -534,6 +538,7 @@ export async function executeResolution(
           confidenceState,
           slate: ctx.slate,
           secondarySlate: ctx.secondarySlate,
+          ...(ctx.rules ? { rules: ctx.rules } : {}),
           storedEvent: opts.storedEventOf?.(s.providerEventId) ?? null,
           freezeCompleted: true,
           nowSeconds,

@@ -118,7 +118,12 @@ export function LeaguePage({
     : null;
   if (sport === "soccer") {
     return (
-      <SoccerLeagues onBack={onBack} initialLeague={initialScheduleLeague} focus={initialEventId} />
+      <SoccerLeagues
+        onBack={onBack}
+        initialLeague={initialScheduleLeague}
+        focus={initialEventId}
+        onViewPositions={onViewPositions}
+      />
     );
   }
   // A listed league with no market shows its schedule; it has nothing to trade.
@@ -130,6 +135,7 @@ export function LeaguePage({
         onSelectSport={onSelectSport}
         initialLeague={initialScheduleLeague}
         focus={initialEventId}
+        onViewPositions={onViewPositions}
       />
     );
   }
@@ -151,7 +157,8 @@ export function LeaguePage({
       initialDirection={initialDirection}
       initialAmount={effective.event.providerEventId === initialEventId ? initialAmount : undefined}
       onPick={(outcomeIndex) => {
-        setSelection({ event: effective.event, outcomeIndex });
+        // The NFL has no Draw market, so its ticket never offers side 2.
+        if (outcomeIndex !== 2) setSelection({ event: effective.event, outcomeIndex });
       }}
       onViewPositions={onViewPositions}
     />

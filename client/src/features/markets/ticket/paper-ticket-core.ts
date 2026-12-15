@@ -164,7 +164,8 @@ export function paperBlockerCopy(
 /** Human amount → the request body the paper routes take. */
 export function paperTradeBody(input: {
   providerEventId: string;
-  outcomeIndex: 0 | 1;
+  /** Paper trading has no Draw side yet: 2 builds no request. */
+  outcomeIndex: 0 | 1 | 2;
   direction: "buy" | "sell";
   amount: string;
 }): {
@@ -175,6 +176,7 @@ export function paperTradeBody(input: {
 } | null {
   const n = Number(input.amount);
   if (!Number.isFinite(n) || n <= 0) return null;
+  if (input.outcomeIndex === 2) return null;
   return {
     providerEventId: input.providerEventId,
     outcomeIndex: input.outcomeIndex,

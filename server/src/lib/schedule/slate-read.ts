@@ -16,6 +16,7 @@ import {
   type PublicSlate,
 } from "../sports/public-slate.ts";
 import { RESCHEDULE_MIN_MS } from "./changes.ts";
+import { awayBps } from "./line.ts";
 import type { RecentChange, ScheduleSlateRead } from "./store.ts";
 
 /** A schedule league's games are synced once a day and, while one is being
@@ -64,6 +65,36 @@ export function scheduleChangeNote(
 /** A college side's national ranking for the game, when it has one. */
 const ranked = (rank: number | null | undefined): { rank?: number } =>
   typeof rank === "number" && rank >= 1 && rank <= 25 ? { rank } : {};
+
+/** The stored sportsbook line as the slate serves it, or nothing. */
+export function referenceLine(row: {
+  lineHomeBps?: number | null;
+  lineDrawBps?: number | null;
+  lineBook?: string | null;
+  lineAt?: Date | null;
+}): { referenceLine?: ReferenceLine } {
+  if (typeof row.lineHomeBps !== "number") return {};
+  const drawBps = typeof row.lineDrawBps === "number" ? row.lineDrawBps : undefined;
+  return {
+    referenceLine: {
+      homeBps: row.lineHomeBps,
+      ...(drawBps !== undefined ? { drawBps } : {}),
+      awayBps: awayBps({ homeBps: row.lineHomeBps, drawBps }),
+      book: row.lineBook ? sanitizeProviderString(row.lineBook).slice(0, 32) : null,
+      ...(row.lineAt ? { at: Math.floor(row.lineAt.getTime() / 1000) } : {}),
+    },
+  };
+}
+
+/** A sportsbook's line on a game: a reference, never a Mantua price. */
+export interface ReferenceLine {
+  homeBps: number;
+  drawBps?: number;
+  awayBps: number;
+  book: string | null;
+  /** When it was last read, Unix seconds. */
+  at?: number;
+}
 
 export function schedulePublicSlate(
   leagueId: string,
@@ -118,6 +149,9 @@ export function schedulePublicSlate(
         typeof row.awayShootout === "number"
           ? { homeShootout: row.homeShootout, awayShootout: row.awayShootout }
           : {}),
+        // The sportsbook line read before the start. A reference, labelled
+        // by its book: not a Mantua price, and nothing here is tradable.
+        ...referenceLine(row),
         // Neither side's own ground: "home" is only how the feed lists them.
         ...(row.neutralSite === true ? { neutralSite: true } : {}),
         home: {

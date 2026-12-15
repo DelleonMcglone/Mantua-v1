@@ -30,8 +30,10 @@ import {
 
 const bodySchema = z.object({
   providerEventId: z.string().min(1).max(32),
-  /** 0 = home market, 1 = away market — whose YES the user is trading. */
-  outcomeIndex: z.union([z.literal(0), z.literal(1)]),
+  /** 0 = home market, 1 = away market, 2 = the Draw market where the game
+   *  has one (D-183) — whose YES the user is trading. A game without that
+   *  market answers NO_MARKET, as any game without one does. */
+  outcomeIndex: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   /** "buy" spends USDC for YES; "sell" spends YES for USDC. */
   direction: z.enum(["buy", "sell"]).default("buy"),
   /** Exact input in raw units (6dp): USDC for buys, YES tokens for sells. */

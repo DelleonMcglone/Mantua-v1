@@ -39,11 +39,54 @@ export interface MockOptions {
   /** A first visit: the one-time Ask Mantua introduction has not been
    *  seen. Off by default, so it sits over no other spec's page. */
   askIntro?: boolean;
+  /** D-183 — the schedule leagues' games that are not over have open
+   *  markets: a live price on each side, and a Draw price for soccer. Off
+   *  by default: those leagues are schedule only. */
+  scheduleMarkets?: boolean;
+}
+
+const SOCCER = new Set([
+  "epl",
+  "laliga",
+  "bundesliga",
+  "seriea",
+  "ligue1",
+  "ligamx",
+  "ucl",
+  "uel",
+  "mls",
+]);
+
+/** The schedule slate with a market on every game still open. */
+function withMarkets(league: string) {
+  const body = scheduleSlate(league);
+  const slate = body.leagues[league];
+  return {
+    leagues: {
+      [league]: {
+        ...slate,
+        events: slate.events.map((e) =>
+          e.status === "scheduled" || e.status === "in_progress"
+            ? {
+                ...e,
+                liveOdds: true,
+                homeWinProbabilityBps: SOCCER.has(league) ? 4700 : 6200,
+                marketPrices: SOCCER.has(league)
+                  ? { homeBps: 4700, awayBps: 2500, drawBps: 2900 }
+                  : { homeBps: 6200, awayBps: 3800 },
+              }
+            : e,
+        ),
+      },
+    },
+  };
 }
 
 interface TradeBody {
   amountRaw: string;
   direction: "buy" | "sell";
+  providerEventId: string;
+  outcomeIndex: number;
 }
 
 const json = (route: Route, body: unknown, status = 200) =>
@@ -53,8 +96,19 @@ const json = (route: Route, body: unknown, status = 200) =>
 export async function mockApi(
   page: Page,
   opts: MockOptions = {},
-): Promise<{ state: { termsAccepted: boolean; fills: number } }> {
-  const state = { termsAccepted: Boolean(opts.termsAccepted), fills: 0 };
+): Promise<{
+  state: {
+    termsAccepted: boolean;
+    fills: number;
+    /** Every trade the page asked to build: which game and which side. */
+    built: { providerEventId: string; outcomeIndex: number; direction: string }[];
+  };
+}> {
+  const state = {
+    termsAccepted: Boolean(opts.termsAccepted),
+    fills: 0,
+    built: [] as { providerEventId: string; outcomeIndex: number; direction: string }[],
+  };
   if (!opts.askIntro) {
     await page.addInitScript(() => {
       try {
@@ -84,7 +138,10 @@ export async function mockApi(
   await page.route("**/api/sports/slate**", (route) => {
     // A league named in the request that is not NFL is a schedule league.
     const league = new URL(route.request().url()).searchParams.get("league");
-    return json(route, league && league !== "nfl" ? scheduleSlate(league) : slate(opts.liveGame));
+    if (league && league !== "nfl") {
+      return json(route, opts.scheduleMarkets ? withMarkets(league) : scheduleSlate(league));
+    }
+    return json(route, slate(opts.liveGame));
   });
   await page.route("**/api/sports/game-facts**", (route) => {
     const q = new URL(route.request().url()).searchParams;
@@ -149,6 +206,11 @@ export async function mockApi(
   });
   await page.route("**/api/markets/trade/calldata", (route) => {
     const body = route.request().postDataJSON() as TradeBody;
+    state.built.push({
+      providerEventId: body.providerEventId,
+      outcomeIndex: body.outcomeIndex,
+      direction: body.direction,
+    });
     return json(route, calldata(body.amountRaw, body.direction));
   });
   await page.route("**/api/markets/trade/status**", (route) =>

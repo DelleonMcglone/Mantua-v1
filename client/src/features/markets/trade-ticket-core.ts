@@ -10,7 +10,8 @@
  */
 import { rawToHuman6 } from "./market-trade-core.ts";
 
-export type Side = 0 | 1;
+/** 0 home, 1 away, 2 the Draw where a game has that market (D-183). */
+export type Side = 0 | 1 | 2;
 export type Direction = "buy" | "sell";
 export type TicketStep = "pick" | "amount" | "executing" | "executed" | "error";
 
