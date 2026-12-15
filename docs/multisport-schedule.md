@@ -784,8 +784,7 @@ Checked on 2026-12-15 against the spec's acceptance list (`mantua_multisport_mar
 
 **Still NFL only:**
 
-1. **Paper trading in play** (`VENUE_LEAGUES` in `lib/paper/paper-store.ts`). Off the NFL, a paper trade prices from the stored sportsbook line, which exists only before the game. The NFL falls back to Polymarket or Kalshi when it has no Mantua market (D-182). Other leagues have no such fallback, so they cannot be paper traded once the game starts. Phase 10's readers could supply it. It changes how paper fills price, so it is left for a decision.
-2. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
+1. **Game weather** (`lib/weather/game-weather.ts`) is read for NFL games only. It could apply to outdoor games elsewhere: MLB, college football and soccer.
 
 Social posts are NFL only as well, and the owner set social aside on 2026-11-29. Soccer settled past regular time still waits for a person (phase 3), because the 90-minute score is not stored.
 
@@ -806,3 +805,17 @@ The Compare page (`/api/markets/aggregate`) now covers every league. Its rows ar
 - **No estimate.** No Mantua estimate is shown off the NFL.
 - **Agent and home chat.** `mantua_compare_platforms` takes an optional `league` and searches the same way.
 - **Polymarket history, every league, the NFL included.** Polymarket retired the CLOB's `/prices-history`; it answers 410 "CLOB price history has been retired" (seen 2026-12-15). The history chart's Polymarket line had been failing on the NFL too. It now reads the API the 410 names, `data-api.polymarket.com/v2/prices-history?token_id=…&interval=max&bucket_seconds=3600`. `normalisePolymarketHistory` reads its `data: [{timestamp, price}]` shape as well as the old one. Checked live: a Premier League Draw gave 99 hourly points.
+
+## Paper trading in play in every league (D-183, phase 12)
+
+Off the NFL, a paper trade used to price from the stored sportsbook line. That line exists only before the game, so once a game started it could not be paper traded. Every league now falls back to Polymarket and Kalshi, under the NFL's D-182 rules (`lib/paper/paper-external.ts`).
+
+- **Order of prices.** Unchanged: Mantua's pool, then the better of Polymarket and Kalshi, then the sportsbook line (indicative only). Because no Mantua pool is open off the NFL (`SCHEDULE_MARKET_LEAGUES` is off), a game with a matched venue market now fills at that venue before the game as well as in play. This is the same as the NFL.
+- **Reading and matching.** `readPaperVenues` reads phase 10's per-league lists (`readScheduleVenues`, one-minute cache) and matches by both teams' names and the time (`matchScheduleVenueGame`). `validateExternalMatch` repeats each check as its own refusal:
+  - both names must fit;
+  - Polymarket's start must be within three hours, or Kalshi's Eastern date must match;
+  - the venue's game state must agree with Mantua's;
+  - the price must be read within two minutes.
+- **Settlement.** A league other than the NFL must carry the `sport_rule` settlement: the side wins by its sport's own rule, which is the rule Mantua's paper settlement uses. For soccer that is the result after regular time, with the Draw as its own market. The NFL keeps `winner_tie_half`, and each league refuses the other's rule.
+- **The Draw.** A soccer game's Draw fills at each venue's own Draw ask or bid. A venue game with no Draw market says so. A two-way game never offers a Draw.
+- **Positions.** A position priced at a venue is marked and closed at that same market only, the Draw included. A position opened at the sportsbook line before this change keeps that source: it is never priced from a venue, as before.

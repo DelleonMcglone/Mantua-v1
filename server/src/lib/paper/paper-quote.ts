@@ -310,8 +310,7 @@ export async function quotePaperTrade(
   const pinned = args.pinned ?? null;
   const readVenues = async (only: "polymarket" | "kalshi" | null): Promise<void> => {
     if (!deps.venues) return;
-    // The outside readers match two-sided moneylines only.
-    if (args.outcomeIndex === 2 || event.threeWay) return;
+    // The Draw was refused above when the game has none (D-183).
     const outcomeIndex = args.outcomeIndex;
     // A read that throws is not a price: the next tier decides.
     const read: PaperVenueRead | null = await deps.venues(event).catch(() => null);

@@ -41,6 +41,8 @@ import {
 } from "./paper-core.ts";
 import { matchVenues } from "../sports/prediction-markets.ts";
 import { readProductionVenues, type VenueReader } from "../sports/venue-fetchers.ts";
+import { VENUE_SOURCES, matchScheduleVenueGame } from "../schedule/venue-games.ts";
+import { readScheduleVenues, type ScheduleVenueSet } from "../schedule/venue-prices.ts";
 import { isVenueSource, sourceConflict, type PaperVenueRead } from "./paper-external.ts";
 import { paperFillItem, paperSettlementItem } from "../notifications/agent-detail.ts";
 import { recordInbox } from "../notifications/inbox-store.ts";
@@ -184,19 +186,33 @@ async function resolvedOutcome(
   return { won: row.winner === 0 };
 }
 
-/** The leagues the free Polymarket and Kalshi readers cover. */
-const VENUE_LEAGUES: readonly string[] = ["nfl"];
-
 /**
  * Polymarket's and Kalshi's markets for one game, from the free readers
  * the brief and the comparison page already use (one-minute cache), each
- * matched to the game by teams and kickoff. Null for an uncovered league.
+ * matched to the game by teams and kickoff. The NFL reads its own readers;
+ * every other league with listed series reads phase 10's (D-183), so a
+ * game with no Mantua market can be paper traded in play too. Null for a
+ * league neither covers.
  */
 export async function readPaperVenues(
   event: PaperEventRead,
   reader: VenueReader = readProductionVenues,
+  scheduleReader: (league: string) => Promise<ScheduleVenueSet> = (l) => readScheduleVenues(l),
 ): Promise<PaperVenueRead | null> {
-  if (event.league === null || !VENUE_LEAGUES.includes(event.league)) return null;
+  if (event.league === null) return null;
+  if (isScheduleLeagueId(event.league)) {
+    if (!VENUE_SOURCES[event.league]) return null;
+    const set = await scheduleReader(event.league);
+    const game = { homeTeam: event.homeTeam, awayTeam: event.awayTeam, startsAt: event.startsAt };
+    return {
+      polymarket: set.polymarket ? matchScheduleVenueGame(game, set.polymarket) : null,
+      kalshi: set.kalshi ? matchScheduleVenueGame(game, set.kalshi) : null,
+      listed: { polymarket: set.polymarket !== null, kalshi: set.kalshi !== null },
+      notes: set.notes,
+      readAtMs: set.readAtMs ?? null,
+    };
+  }
+  if (event.league !== "nfl") return null;
   const set = await reader(event.league);
   const m = matchVenues(
     {
@@ -748,7 +764,13 @@ async function markFor(
       const read = event ? await venues(event) : null;
       const game = read?.[source] ?? null;
       if (!game || game.id !== pos.externalMarketId) return null;
-      return { bps: pos.outcomeIndex === 0 ? game.homeBps : game.awayBps, source: "venue" };
+      const bps =
+        pos.outcomeIndex === 0
+          ? game.homeBps
+          : pos.outcomeIndex === 1
+            ? game.awayBps
+            : (game.drawBps ?? null);
+      return bps === null ? null : { bps, source: "venue" };
     } catch {
       return null;
     }
