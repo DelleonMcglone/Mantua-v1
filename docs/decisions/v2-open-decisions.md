@@ -3784,3 +3784,39 @@ owner chose the two cleared feeds.
   licensed feed and ESPN is its own.
 - A game that drops off one feed's current slate before both are final is
   held. A `?dates=` backfill settles it single-source.
+
+## D-187 — Settlement signing: Circle wallet signer, offline owner operator, attestations after review (owner, 2026-12-16)
+
+**Context.** One hot key does everything today: `MARKET_SIGNER_PRIVATE_KEY`
+would be the Resolver signer, the operator, the hook keeper and the seeder,
+and `marketSignerWallet` refuses any key that is not the deployer key. The
+variable is not set in production, so no on-chain settlement runs. The
+Track A threat model (`docs/security/key-separation-threat-model.md`) left
+three questions for the owner.
+
+**Decision (owner, 2026-12-16).**
+
+1. **Signer** (freeze, resolve, void): a Circle developer-controlled
+   wallet, with a policy limited to the Resolver. The raw signer key never
+   sits in an env var. Chosen over the raw deployer key in Vercel (G-017 as
+   planned) and over a cloud KMS.
+2. **Operator** (rotates the signer; recovery): the deployer key
+   (`0x4EF8…12C3`, keystore `mantua-deployer`), kept offline and used only
+   to rotate the signer. Chosen over a 2-of-3 multisig.
+3. **Signed attestations** (bound to chain id, contract, market id,
+   outcome, rule hash and nonce): planned for after an independent
+   contract review, as the strategy requires for any contract change.
+   Track D's evidence hashes record what each settlement saw meanwhile.
+
+**Consequences.**
+
+- G-017 changes. `MARKET_SIGNER_PRIVATE_KEY` is no longer set to the
+  deployer key for settlement.
+- Still to do, in the threat model's order:
+  - the server sends Resolver calls through the Circle wallet, with a
+    signing-latency check against the sweep;
+  - the owner calls `setSigner` with the operator key, on the rehearsal
+    path first (Stage 3 plan);
+  - the keeper and the seeder get their own keys.
+- The owner signs every on-chain role change. Nothing here deploys a
+  contract or moves funds.
