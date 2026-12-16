@@ -174,8 +174,23 @@ jobs:
             --filter-paths "lib/|test/|script/" \
             --exclude-dependencies \
             --fail-none \
+            --json "$RUNNER_TEMP/slither.json" \
             --checklist > "$RUNNER_TEMP/slither.md" 2> "$RUNNER_TEMP/slither.log" || true
-          tail -n 20 "$RUNNER_TEMP/slither.log"
+          tail -n 3 "$RUNNER_TEMP/slither.log"
+          # One line per result in the log (impact, confidence, detector,
+          # first source location), so a run can be read without the summary.
+          python - "$RUNNER_TEMP/slither.json" <<'PY'
+          import json, sys
+          results = (json.load(open(sys.argv[1])).get("results") or {}).get("detectors") or []
+          order = {"High": 0, "Medium": 1, "Low": 2, "Informational": 3, "Optimization": 4}
+          for r in sorted(results, key=lambda r: (order.get(r["impact"], 9), r["check"])):
+              el = next((e for e in r.get("elements", []) if e.get("source_mapping")), None)
+              where = ""
+              if el:
+                  sm = el["source_mapping"]
+                  where = f'{sm.get("filename_relative")}#{(sm.get("lines") or [0])[0]} {el.get("name", "")}'
+              print(f'slither: {r["impact"]}/{r["confidence"]} {r["check"]} {where}')
+          PY
           {
             echo "### Slither (report only)"
             head -c 900000 "$RUNNER_TEMP/slither.md"
