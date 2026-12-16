@@ -274,13 +274,11 @@ void test("planInsert: new keys insert, same hash is unchanged, a different hash
   );
 });
 
-void test("every dataset's source may be dry-run; all but four patchy soccer competitions may be stored", async () => {
+void test("every dataset's source may be dry-run and stored", async () => {
   const { assertProfile, assertUse } = await import("../data-sources/registry.ts");
   for (const d of Object.values(TEAM_BOX_DATASETS)) {
     assert.equal(assertProfile(d.sourceId).id, d.sourceId);
-    if (d.sourceId === "openfootball-other")
-      assert.throws(() => assertUse(d.sourceId, "ingest_store"));
-    else assert.equal(assertUse(d.sourceId, "ingest_store").id, d.sourceId);
+    assert.equal(assertUse(d.sourceId, "ingest_store").id, d.sourceId);
   }
 });
 

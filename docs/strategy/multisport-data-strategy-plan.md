@@ -354,8 +354,11 @@ matches MLB's own Stats API. Put to the owner with these limits, the
 owner confirmed the same day: store the NHL anyway (the terms risk is the
 owner's; display and redistribution are not approved). OD-10's CollegeFootballData half has nothing
 built to store. Liga MX, the Champions League, the Europa League and MLS
-stay out (their own registry entry, `openfootball-other`), as OD-12 left
-them.
+(their own registry entry, `openfootball-other`) were left out of OD-12
+as written; the owner extended it to them the same day, knowing the
+coverage is patchy (Liga MX 2018–2020 and 2024, the Champions League
+2011–2019 and 2024, the Europa League 2020–2024, MLS 2025 with most
+matches unscored). Only scored matches are stored.
 
 | #     | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Why it is the owner's                               | Recommendation                                                                                                                 |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
