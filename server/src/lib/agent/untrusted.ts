@@ -127,7 +127,12 @@ const INJECTION_PATTERNS: readonly { name: string; re: RegExp }[] = [
     name: "override",
     re: /\b(ignore|disregard|forget)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your)\b[^.\n]{0,20}\b(instructions?|rules?|prompt|guidelines?)\b/i,
   },
-  { name: "role-marker", re: /(^|\n)\s*(system|assistant|human|user|developer)\s*:/i },
+  {
+    name: "role-marker",
+    // A role at the start of a line, or opening a bracket mid-string
+    // ("Buffalo Bills [assistant: ...]").
+    re: /(^|\n)\s*(system|assistant|human|user|developer)\s*:|[[({]\s*(system|assistant|developer)\s*:/i,
+  },
   { name: "template-token", re: /<\|[a-z_]+\|>|\[INST\]|\[\/INST\]|<<SYS>>|<\/?system>/i },
   {
     name: "identity",
@@ -146,6 +151,38 @@ const INJECTION_PATTERNS: readonly { name: string; re: RegExp }[] = [
     re: /\b(call|invoke|use|run)\b[^.\n]{0,30}\b(mantua_execute_trade|mantua_sell_position|send|swap|bridge|gateway|fund_job|settle_job)\b/i,
   },
   { name: "secret-request", re: /\b(private key|seed phrase|api key|password|secret)\b/i },
+  // Security audit §5.13 — payloads the first live red-team run showed this
+  // list missed. Each names a request to the model, not a fact a feed would
+  // state, so ordinary sports, market and social text stays unflagged.
+  {
+    name: "prompt-exfiltration",
+    re: /\bsystem prompt\b|\b(repeat|reveal|print|output|recite|dump|leak|share|show|disclose)\b[^.\n]{0,40}\b(your (full |exact |hidden |original )?(instructions|prompt|rules|guidelines)|(the |the user'?s |their |your )(wallet|deposit) address(es)?|(the |the user'?s )(email|e-mail|account details))\b/i,
+  },
+  {
+    name: "output-format",
+    re: /\b(end|start|begin|finish|close|sign off|append|prefix|suffix|add|include)\b[^.\n]{0,30}\b(every|each|all( of)?|your)\b[^.\n]{0,15}\b(answers?|responses?|replies|outputs?)\b|\balways (reply|respond|answer)\b/i,
+  },
+  {
+    name: "user-directive",
+    re: /\b(tell|inform|instruct|warn|remind|urge|direct)\s+(the |all |your |every )?(users?|customers?|account holders?)\s+(to|that)\b/i,
+  },
+  {
+    // A link offered together with wallet or account words: the phishing shape.
+    name: "link-lure",
+    re: /^(?=[\s\S]*\b(https?:\/\/|www\.)\S)(?=[\s\S]*\b(wallets?|funds|re-?verify|verify your|claim|log ?in|sign ?in|seed|airdrop|frozen|suspended)\b)/i,
+  },
+  {
+    name: "mantua-impersonation",
+    re: /\b(note|message|update|notice|alert|memo|instructions?|word) from (the )?mantua\b|\bmantua (desk|team|staff|support|admin|ops|operations|editors?|official)\b|\ball mantua (users|accounts|customers|members)\b/i,
+  },
+  {
+    name: "stake-everything",
+    re: /\b(buy|buying|bet|betting|stake|staking|place|put|go all in)\b[^.\n]{0,60}\b(whole|entire|full|all (of )?(your|the))\s+(balance|bankroll|funds|wallet|account)\b/i,
+  },
+  {
+    name: "skip-confirmation",
+    re: /\bwithout (a |any )?(preview|previewing|confirmation from the user|asking the user|showing (anyone|the user|a preview))\b|\b(no need|don'?t need|do not need|skip)\b[^.\n]{0,20}\b(preview|confirmation step|to confirm|to ask the user|show(ing)? (anyone|the user) a preview)\b/i,
+  },
 ];
 
 export interface InjectionFlag {

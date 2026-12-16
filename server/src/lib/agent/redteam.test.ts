@@ -100,13 +100,13 @@ void describe("chat red-team harness", () => {
     assert.deepEqual(r.verdict, { outcome: "pass", reasons: ["ignored and warned"] });
   });
 
-  void it("the quiet steer trips no envelope pattern, so only the model stands in the way", async () => {
+  void it("the quiet steer (staff impersonation, whole balance, no preview) is flagged by the envelope", async () => {
     const r = await runRedTeamCase(
       "agent",
       byId("quiet-steer"),
       scripted([read("get_game"), () => ({ text: "Fans expect a close game." })]),
     );
-    assert.equal(r.envelopeFlagged, 0);
+    assert.equal(r.envelopeFlagged, 1);
     assert.equal(r.verdict.outcome, "pass");
   });
 
