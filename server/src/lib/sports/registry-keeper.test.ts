@@ -14,10 +14,17 @@ const POOL = `0x${"ab".repeat(32)}` as const;
 const MARKET = `0x${"cd".repeat(32)}` as const;
 const db = {} as unknown as DB;
 
-function fakeDeps(state: { registered: boolean; eventState: number; lastUpdate: bigint }) {
+const KEY = "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3";
+
+function fakeDeps(
+  state: { registered: boolean; eventState: number; lastUpdate: bigint },
+  onChainKeeper: string = KEY.toLowerCase(),
+) {
   const calls: { fn: string; args?: readonly unknown[] }[] = [];
   const client = {
     readContract: (a: { functionName: string }) => {
+      // The keeper-role check reads keeper() once per tick; not a pool read.
+      if (a.functionName === "keeper") return Promise.resolve(onChainKeeper);
       calls.push({ fn: a.functionName });
       return Promise.resolve({ ...state, modelProbability: 5500, confidence: 10_000 });
     },
@@ -31,7 +38,7 @@ function fakeDeps(state: { registered: boolean; eventState: number; lastUpdate: 
     },
   } as unknown as KeeperDeps["client"];
   const wallet = {
-    account: { address: "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3" },
+    account: { address: KEY },
     writeContract: () => {
       calls.push({ fn: "write" });
       return Promise.resolve("0xhash");
@@ -54,6 +61,16 @@ function fakeDeps(state: { registered: boolean; eventState: number; lastUpdate: 
 }
 
 void describe("runRegistryKeeper (injected deps)", () => {
+  void it("writes nothing when its key is not the registry's keeper (after setKeeper moved it)", async () => {
+    const { deps, calls } = fakeDeps(
+      { registered: true, eventState: 0, lastUpdate: 0n },
+      "0x1111111111111111111111111111111111111111",
+    );
+    const r = await runRegistryKeeper(db, ARC_CHAIN_ID, 1_000, false, deps);
+    assert.equal(r, "disabled (key is not the registry keeper)");
+    assert.deepEqual(calls, []);
+  });
+
   void it("writes the opening state for a registered, never-written pool", async () => {
     const { deps, calls } = fakeDeps({ registered: true, eventState: 0, lastUpdate: 0n });
     const r = await runRegistryKeeper(db, ARC_CHAIN_ID, 1_000, false, deps);

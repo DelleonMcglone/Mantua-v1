@@ -5,7 +5,7 @@ import { ARC_CHAIN_ID } from "../lib/chains.ts";
 import { logger } from "../lib/logger.ts";
 import { type LeagueOpening, openLeagueMarkets } from "../lib/schedule/market-run.ts";
 import { readMarketSwitch, scheduleMarketLeagues } from "../lib/schedule/market-switch.ts";
-import { marketSignerWallet } from "../lib/sports/markets-onchain.ts";
+import { seederWriter } from "../lib/sports/markets-onchain.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
 
 export const cronScheduleMarketsRouter = Router();
@@ -68,7 +68,7 @@ cronScheduleMarketsRouter.get(
     res.status(failures > 0 ? 207 : 200).json({
       ok: failures === 0,
       switch: { open: [...openIds], unknown: sw.unknown },
-      signer: marketSignerWallet(chainId) !== null,
+      signer: seederWriter(chainId) !== null,
       leagues,
     });
   },

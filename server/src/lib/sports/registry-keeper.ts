@@ -20,7 +20,7 @@ import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
 import { getRpcClient } from "../rpc-client.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
 import { REGISTRY_ABI } from "../markets-contracts.ts";
-import { marketSignerWallet } from "./markets-onchain.ts";
+import { keeperWallet } from "./markets-onchain.ts";
 import { listKeeperCandidates, type KeeperCandidateRow } from "./store.ts";
 import { planKeeperWrites, type KeeperInput, type KeeperWrite } from "./registry-keeper-plan.ts";
 
@@ -51,14 +51,35 @@ export async function runRegistryKeeper(
   nowSeconds: number = Math.floor(Date.now() / 1000),
   feedDelayed = false,
   deps: Partial<KeeperDeps> = {},
-): Promise<KeeperTickResult | "disabled (no signer)" | "disabled (not deployed)"> {
+): Promise<
+  | KeeperTickResult
+  | "disabled (no signer)"
+  | "disabled (not deployed)"
+  | "disabled (key is not the registry keeper)"
+> {
   const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
   if (!dm) return "disabled (not deployed)";
-  const wallet = deps.wallet === undefined ? marketSignerWallet(chainId) : deps.wallet;
+  const wallet = deps.wallet === undefined ? keeperWallet(chainId) : deps.wallet;
   if (!wallet) return "disabled (no signer)";
+  const client: KeeperDeps["client"] = deps.client ?? getRpcClient(chainId);
+
+  // Key separation: write only with the key the registry names as keeper.
+  // After setKeeper moves the role, an old key writes nothing instead of
+  // reverting once per pool every tick.
+  const onChainKeeper = await client.readContract({
+    address: dm.registry,
+    abi: REGISTRY_ABI,
+    functionName: "keeper",
+  });
+  if (onChainKeeper.toLowerCase() !== wallet.account.address.toLowerCase()) {
+    logger.warn(
+      { chainId, keeper: onChainKeeper, key: wallet.account.address },
+      "keeper: configured key is not the registry keeper — skipping this tick",
+    );
+    return "disabled (key is not the registry keeper)";
+  }
 
   const rows = await (deps.candidates ?? listKeeperCandidates)(db, chainId);
-  const client: KeeperDeps["client"] = deps.client ?? getRpcClient(chainId);
   const inputs: KeeperInput[] = await Promise.all(
     rows.map(async (r) => {
       const s = await client.readContract({

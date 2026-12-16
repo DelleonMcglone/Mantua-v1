@@ -307,6 +307,22 @@ const schema = z.object({
    *  refuses until `Resolver.signer()` is this address (the owner's
    *  setSigner). Either unset → the raw-key path, as before D-187. */
   RESOLUTION_SIGNER_WALLET_ID: z.uuid().optional(),
+  /** Key separation (owner, 2026-12-16). The MarketStateRegistry keeper's
+   *  own key (writes the three keeper fields only). Unset → the raw
+   *  MARKET_SIGNER key, as before. Vercel sensitive. */
+  KEEPER_PRIVATE_KEY: z
+    .string()
+    .regex(/^0x[a-fA-F0-9]{64}$/)
+    .optional(),
+  /** The Circle wallet that creates, registers, seeds, rebands and
+   *  reclaims markets and holds the operating USDC; it must be the
+   *  MarketStateRegistry operator. Both set → those paths go through
+   *  Circle; either unset → the raw MARKET_SIGNER key, as before. */
+  SEEDER_WALLET_ID: z.uuid().optional(),
+  SEEDER_ADDRESS: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/)
+    .optional(),
   RESOLUTION_SIGNER_ADDRESS: z
     .string()
     .regex(/^0x[0-9a-fA-F]{40}$/)

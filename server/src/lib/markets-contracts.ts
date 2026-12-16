@@ -88,6 +88,11 @@ export const REGISTRY_ABI = parseAbi([
   "function isRegistered(bytes32 poolId) view returns (bool)",
   "function keeper() view returns (address)",
   "function setKeeper(address next)",
+  // Key separation: the seeder becomes the operator (two-step transfer).
+  "function operator() view returns (address)",
+  "function pendingOperator() view returns (address)",
+  "function proposeOperator(address next)",
+  "function acceptOperator()",
   // K-01 — the keeper's three permitted writes (spec §4.1) and the state the
   // hook reads (spec §4); `lastUpdate` is what §22 staleness measures from.
   "function updateMarket(bytes32 poolId, uint16 modelProbability, uint16 confidence, uint8 eventState)",

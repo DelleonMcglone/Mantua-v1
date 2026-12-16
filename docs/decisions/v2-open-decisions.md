@@ -3820,3 +3820,45 @@ three questions for the owner.
   - the keeper and the seeder get their own keys.
 - The owner signs every on-chain role change. Nothing here deploys a
   contract or moves funds.
+
+## D-188 — Keeper and seeder get their own keys: keeper a raw key, seeder a Circle wallet (owner, 2026-12-16)
+
+**Context.** After D-187 the Resolver's signer is a Circle wallet. The
+deployer key `0x4EF8…12C3` still held the MarketStateRegistry's operator
+and keeper roles, and `MARKET_SIGNER_PRIVATE_KEY` was the only key the
+server could use for the keeper and for market creation and seeding. The
+threat model's steps 3 and 4 give each its own key. No markets existed on
+chain yet, so nothing had to be migrated.
+
+**Decision (owner, 2026-12-16).**
+
+1. **Keeper** (`updateMarket` only, about every 10 minutes per open pool):
+   a new raw key, `KEEPER_PRIVATE_KEY`, sensitive in Vercel with a copy in
+   the owner's Keychain and a little USDC for gas. A leak can move only fee
+   inputs, within the contract's caps. It stays off the shared Circle gas
+   limits.
+2. **Seeder** (create, register, open, seed, reband, reclaim; holds the
+   operating USDC): a Circle developer-controlled wallet. It must also be
+   the registry's operator, because `registerPool` is operator-only. The
+   handover is two-step: the deployer proposes and the seeder accepts
+   through Circle.
+
+**Built.**
+
+- `lib/sports/market-writer.ts` sends one contract call through the raw key
+  or Circle. The seeder's writer (`seederWriter`) calls only the markets
+  contracts.
+- The keeper (`keeperWallet`) checks the registry's `keeper()` before each
+  tick and writes nothing when its key is not the keeper.
+- Scripts:
+  - `markets:key-check` (read-only);
+  - `markets:create-circle-seeder`;
+  - `markets:accept-registry-operator`.
+
+**Consequences.**
+
+- The deployer key keeps only the Resolver's operator role (D-187),
+  offline.
+- `MARKET_SIGNER_PRIVATE_KEY` is no longer needed for any production path.
+- The seeder shares the Circle Gas Station policy's daily limits with the
+  agent wallets and the settlement signer.

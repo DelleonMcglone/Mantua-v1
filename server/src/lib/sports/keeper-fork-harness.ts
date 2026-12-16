@@ -62,15 +62,22 @@ export async function prepareRegistry() {
     chain: arc,
     transport: http(FORK_RPC),
   });
+  // The registry's operator as the chain has it now (the seeder after key
+  // separation), not the deploy-time config value.
+  const operatorAddress = await client.readContract({
+    address: dm.registry,
+    abi: REGISTRY_ABI,
+    functionName: "operator",
+  });
   const operator = createWalletClient({
-    account: dm.operator,
+    account: operatorAddress,
     chain: arc,
     transport: http(FORK_RPC),
   });
   const rpc = (method: string, params: unknown[]) => client.request({ method, params } as never);
   const setTime = (at: number) => rpc("evm_setNextBlockTimestamp", [at]);
-  await rpc("anvil_impersonateAccount", [dm.operator]);
-  for (const a of [dm.operator, keeperAccount.address])
+  await rpc("anvil_impersonateAccount", [operatorAddress]);
+  for (const a of [operatorAddress, keeperAccount.address])
     await rpc("anvil_setBalance", [a, toHex(10n ** 18n)]);
 
   const poolId = keccak256(toHex(`keeper-fork-proof:${String(Date.now())}`));
