@@ -156,3 +156,33 @@ In order, each checked with `npm run markets:key-check -w @mantua/server`:
 5. `npm run markets:accept-registry-operator` (the seeder accepts, through
    Circle).
 6. Fund the keeper with gas USDC and the seeder with operating USDC.
+
+**Status, 2026-12-16 (steps 1–5 done, step 6 half done):**
+
+| Step              | Result                                                                                                                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Keeper key     | `0xcC42C2E5D269708E8263bf28c9b8Ba4Ae104D6b0`; Keychain `mantua-keeper-key`; Vercel `KEEPER_PRIVATE_KEY` (sensitive)                                                                                              |
+| 2. Seeder wallet  | Circle `945b8940-aa65-5b57-9fc9-4c5f7332074a`, address `0x77cb5d60837fbbcb0d7ea2fcb4c36ffab26781ba`                                                                                                              |
+| 3. Fork rehearsal | All three calls succeeded; the seeder then registered a pool; the old key's `updateMarket` reverted `NotKeeper`                                                                                                  |
+| 4. Owner's calls  | `setKeeper` tx `0x0988e8e6a31b3a478b35916d2b354fcdf382a304fd237015503d4b4529c0dfbd` (block 36741375); `proposeOperator` tx `0xb523641c7a07d3d9608fe9e36cfa2d29f507cce843135d9ccf01457fec05ee28` (block 36741408) |
+| 5. Seeder accepts | `acceptOperator` through Circle, tx `0xc032d82c84488f1c0b1949b4b32e940ac8393c1a63aff39f03a3e3ab376917e2`                                                                                                         |
+| 6. Funding        | Keeper: 1 USDC, tx `0xaf03b27fe5f48beb1f57bfb2a2070dd6f10d5ae381080c254f69399a29f8f30f`. Seeder: not yet                                                                                                         |
+
+`markets:key-check` passes: keeper ready, seeder ready.
+
+On mainnet, calls simulated from the deployer key now fail. Its
+`registerPool` and `setKeeper` revert `NotOperator` (`0x7c214f04`), and its
+`updateMarket` reverts `NotKeeper` (`0xf512b278`).
+
+`SEEDER_WALLET_ID` and `SEEDER_ADDRESS` are **not** set in Vercel. The
+owner chose (2026-12-16) to set them only after the seeder holds its
+operating USDC. With them set and no funds, every sweep would create and
+open markets that it cannot seed, and would spend the shared Gas Station
+limits doing so.
+
+To turn the seeder on, in order:
+
+1. Fund the seeder.
+2. Set both variables in Vercel.
+3. Redeploy.
+4. Run `markets:key-check`.
