@@ -131,9 +131,10 @@ void test("NHL: two rows on the same side of one game are caught by the complete
   assert.equal(c.inconsistentGames, 1);
 });
 
-void test("NHL may be dry-run (licence read) but not stored (upstream terms unread)", () => {
+void test("NHL may be dry-run and, since OD-10, stored", () => {
   assert.equal(assertProfile("sdv-fastrhockey").id, "sdv-fastrhockey");
-  assert.throws(() => assertUse("sdv-fastrhockey", "ingest_store"), /status is candidate/);
+  // OD-10 (2026-12-16): the owner confirmed storing with the NHL terms in view.
+  assert.equal(assertUse("sdv-fastrhockey", "ingest_store").id, "sdv-fastrhockey");
   assert.throws(() => assertProfile("moneypuck"), /needs_owner/);
   assert.throws(() => assertProfile("football-data-co-uk"), /licence not read/);
   assert.throws(() => assertProfile("nope"), /not in the data-source registry/);

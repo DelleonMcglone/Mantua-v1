@@ -381,13 +381,15 @@ export const DATA_SOURCES: readonly DataSource[] = [
     },
     attribution: "Data from SportsDataverse (sportsdataverse.org), licensed under CC BY 4.0.",
     commercial: "permitted_with_conditions",
-    status: "candidate",
-    uses: [],
+    status: "approved",
+    uses: ["ingest_store", "model_training"],
     cost: "free",
     ownerDecision: ["OD-10"],
+    approvedBy:
+      "owner, 2026-12-16 (OD-10), confirmed after the NHL.com terms were read and their limits put to the owner: store anyway. The terms risk is the owner's accepted risk; display and redistribution are not approved",
     upstream: "NHL API (not ESPN), under the NHL.com terms of service",
     notes:
-      "Team and player box scores, shots, play-by-play, 2010 onward (season = ending year). The NHL.com terms (section 7) allow only non-commercial, informational, personal use and forbid copying NHL Content or entering it into a database without written permission; they do not name statistics or the API. The owner approved OD-10 on 2026-12-16 before this was read, so storing is held until the owner confirms with it in view. NHL ids, not ESPN's; dates only, no start times.",
+      "Team and player box scores, shots, play-by-play, 2010 onward (season = ending year). The NHL.com terms (section 7) allow only non-commercial, informational, personal use and forbid copying NHL Content or entering it into a database without written permission; they do not name statistics or the API. The owner approved OD-10 on 2026-12-16 and, with these terms put to them, confirmed storing the same day. NHL ids, not ESPN's; dates only, no start times.",
   },
   {
     id: "sdv-cfbfastr-espn",

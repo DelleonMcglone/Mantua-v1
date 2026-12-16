@@ -350,8 +350,9 @@ held for the NHL: the NHL.com terms of service, read the same day after
 the approval, allow only "non-commercial, informational, personal use"
 and forbid entering NHL Content "into a database" without written
 permission. They do not name statistics or the API, but the reading
-matches MLB's own Stats API, so the NHL is not stored until the owner
-confirms with this in view. OD-10's CollegeFootballData half has nothing
+matches MLB's own Stats API. Put to the owner with these limits, the
+owner confirmed the same day: store the NHL anyway (the terms risk is the
+owner's; display and redistribution are not approved). OD-10's CollegeFootballData half has nothing
 built to store. Liga MX, the Champions League, the Europa League and MLS
 stay out (their own registry entry, `openfootball-other`), as OD-12 left
 them.
