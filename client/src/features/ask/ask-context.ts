@@ -73,6 +73,21 @@ export function askContext(input: AskContextInput): AskContext | null {
   return null;
 }
 
+/**
+ * Whether the offer is still shown. It is an opener: once a question has
+ * been sent while this page's offer was on screen, the strip goes, so a
+ * conversation about something else does not end with "On this page: …"
+ * naming an unrelated game. It comes back when the page offers something
+ * new (another game, another league, the portfolio).
+ *
+ * `askedWith` is the offer's label when the last question was sent: the
+ * empty string when there was no offer, null before any question.
+ */
+export function contextShown(context: AskContext | null, askedWith: string | null): boolean {
+  if (!context) return false;
+  return askedWith !== context.label;
+}
+
 /** The one-time introduction beside the launcher: seen once per browser. */
 export const ASK_INTRO_KEY = "mantua:ask-intro-seen";
 

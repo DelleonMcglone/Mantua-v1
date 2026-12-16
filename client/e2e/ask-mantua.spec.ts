@@ -401,6 +401,31 @@ test("the home page offers the Featured Matchup as facts when its league has no 
   expect(seen.asked).toEqual(["Tell me about today's NBA game, Miami Heat at Denver Nuggets"]);
 });
 
+test("after a question about another game the page offer leaves, and a new page brings one back", async ({
+  page,
+}) => {
+  await mockApi(page);
+  const seen = await scriptAnalyst(page);
+  await launchApp(page);
+  await expect(page.getByTestId("featured-matchup")).toBeVisible();
+  const input = await openAsk(page);
+  await expect(page.getByTestId("ask-context")).toContainText("Miami Heat at Denver Nuggets");
+  // An NFL question asked over the home page: the NBA offer is not left under the answer.
+  await input.fill("Research tomorrow's NFL matchup. Who has the edge, and is there a trade?");
+  await input.press("Enter");
+  await expect(page.getByTestId("ask-mantua-panel")).toContainText("Three games stand out today.");
+  expect(seen.asked).toHaveLength(1);
+  await expect(page.getByTestId("ask-context")).toHaveCount(0);
+
+  // A market page with a game in view offers that game again.
+  await minimizeAsk(page);
+  await page.goto("/?open=market&league=nfl");
+  await openAsk(page);
+  await expect(page.getByTestId("ask-context")).toContainText(
+    "Kansas City Chiefs at Las Vegas Raiders",
+  );
+});
+
 test("a schedule-only league page offers its day's games, and the offer leaves with the page", async ({
   page,
 }) => {

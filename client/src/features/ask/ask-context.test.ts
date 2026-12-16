@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ASK_INTRO_KEY, askContext, introSeen, markIntroSeen } from "./ask-context.ts";
+import {
+  ASK_INTRO_KEY,
+  askContext,
+  contextShown,
+  introSeen,
+  markIntroSeen,
+} from "./ask-context.ts";
 
 const game = { away: "Kansas City Chiefs", home: "Las Vegas Raiders" };
 
@@ -122,4 +128,27 @@ test("the introduction is shown once per browser", () => {
       throw new Error("denied");
     },
   });
+});
+
+test("the page offer hides after a question and returns for a new page", () => {
+  const featured = askContext({
+    routeKind: "home",
+    game: null,
+    featured: {
+      matchup: "Los Angeles Lakers at Minnesota Timberwolves",
+      league: "NBA",
+      tradable: false,
+    },
+    authenticated: true,
+  });
+  // Before any question: shown.
+  assert.equal(contextShown(featured, null), true);
+  // A question about an NFL game sent with the NBA offer on screen: hidden.
+  assert.equal(contextShown(featured, "Los Angeles Lakers at Minnesota Timberwolves"), false);
+  // A question sent with no offer on screen: a page that offers one shows it.
+  assert.equal(contextShown(featured, ""), true);
+  // Another game's page after the question: offered again.
+  const market = askContext({ routeKind: "market", game, authenticated: false });
+  assert.equal(contextShown(market, "Los Angeles Lakers at Minnesota Timberwolves"), true);
+  assert.equal(contextShown(null, null), false);
 });
