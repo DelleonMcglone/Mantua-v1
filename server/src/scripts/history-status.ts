@@ -19,12 +19,12 @@ async function main(): Promise<void> {
   try {
     const t = await client.query<{ name: string }>(
       `select table_name as name from information_schema.tables
-       where table_schema = 'public' and table_name in ('team_game_stats', 'data_ingestion_logs')`,
+       where table_schema = 'public' and table_name in ('team_game_stats', 'data_ingestion_logs', 'team_game_stat_revisions')`,
     );
     const have = new Set(t.rows.map((r) => r.name));
-    for (const name of ["team_game_stats", "data_ingestion_logs"])
+    for (const name of ["team_game_stats", "data_ingestion_logs", "team_game_stat_revisions"])
       console.log(`${name}: ${have.has(name) ? "present" : "MISSING"}`);
-    if (have.size < 2) {
+    if (!have.has("team_game_stats") || !have.has("data_ingestion_logs")) {
       console.log("Migration 0077 is not applied; nothing can be stored.");
       process.exitCode = 1;
       return;
@@ -51,6 +51,14 @@ async function main(): Promise<void> {
       console.log(
         `${r.league} ${String(r.season)}: ${r.n} rows, ${r.games} games; last run ${l ? `${l.status} (+${String(l.inserted)})` : "none"}`,
       );
+    }
+    if (have.has("team_game_stat_revisions")) {
+      const rev = await client.query<{ n: string }>(
+        `select count(*) as n from team_game_stat_revisions`,
+      );
+      console.log(`corrections stored: ${rev.rows.at(0)?.n ?? "0"}`);
+    } else {
+      console.log("Migration 0078 is not applied; corrections are counted, not stored.");
     }
     const failed = logs.rows.filter((r) => r.status !== "complete" && r.status !== "incomplete");
     for (const f of failed) console.log(`last run ${f.status}: ${f.league} ${String(f.season)}`);

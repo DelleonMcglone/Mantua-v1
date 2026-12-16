@@ -30,7 +30,8 @@ import {
  *    publication;
  *  - `ingested_at`: when Mantua stored it.
  * Rows are insert-only. A re-run that finds different values for a stored
- * row does not overwrite it; the log counts it as revised.
+ * row does not overwrite it: the log counts it as revised and the corrected
+ * copy goes to `team_game_stat_revisions` (migration 0078).
  */
 export const dataIngestionLogs = pgTable(
   "data_ingestion_logs",
@@ -104,4 +105,49 @@ export const teamGameStats = pgTable(
 );
 
 export type NewTeamGameStatsRow = typeof teamGameStats.$inferInsert;
+
+/**
+ * The source's corrections (migration 0078): a corrected copy of a
+ * `team_game_stats` row, insert-only, with the time this copy is known to
+ * have existed. The first copy stays untouched in `team_game_stats`, so a
+ * question about what was known at a time still sees what was known then.
+ * The latest copy of a row is its revision with the latest `available_at`
+ * (then `ingested_at`), else the `team_game_stats` row.
+ */
+export const teamGameStatRevisions = pgTable(
+  "team_game_stat_revisions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    sourceId: varchar("source_id", { length: 48 }).notNull(),
+    leagueSlug: varchar("league_slug", { length: 16 }).notNull(),
+    season: smallint("season").notNull(),
+    seasonType: varchar("season_type", { length: 12 }).notNull(),
+    providerGameId: varchar("provider_game_id", { length: 32 }).notNull(),
+    providerTeamId: varchar("provider_team_id", { length: 32 }).notNull(),
+    providerOpponentId: varchar("provider_opponent_id", { length: 32 }).notNull(),
+    teamAbbreviation: varchar("team_abbreviation", { length: 16 }),
+    isHome: boolean("is_home").notNull(),
+    teamScore: smallint("team_score").notNull(),
+    opponentScore: smallint("opponent_score").notNull(),
+    stats: jsonb("stats").notNull(),
+    contentHash: varchar("content_hash", { length: 64 }).notNull(),
+    gameStartsAt: timestamp("game_starts_at", { withTimezone: true }).notNull(),
+    startTimeKnown: boolean("start_time_known").notNull().default(true),
+    availableAt: timestamp("available_at", { withTimezone: true }).notNull(),
+    ingestedAt: timestamp("ingested_at", { withTimezone: true }).notNull().defaultNow(),
+    ingestionLogId: uuid("ingestion_log_id").references(() => dataIngestionLogs.id),
+  },
+  (t) => [
+    uniqueIndex("team_game_stat_revisions_key").on(
+      t.sourceId,
+      t.providerGameId,
+      t.providerTeamId,
+      t.contentHash,
+      t.availableAt,
+    ),
+    index("team_game_stat_revisions_season_idx").on(t.sourceId, t.season),
+  ],
+);
 export type NewDataIngestionLogRow = typeof dataIngestionLogs.$inferInsert;
