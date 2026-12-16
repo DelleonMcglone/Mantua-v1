@@ -79,6 +79,54 @@ async function resolutionSlateFor(
 }
 
 /**
+ * A6 (owner, 2026-12-16): the second source that checks a final before it
+ * settles is the other feed in the league's chain — ESPN when Sportradar
+ * served the slate. Only the providers AFTER the one that served are tried:
+ * a provider that just failed is not asked again, and with ESPN serving
+ * (Sportradar down or unset) there is no second source.
+ *
+ * None on a `?dates=` backfill: only the ESPN adapter honours past dates,
+ * so a second source would read the current slate, miss every backfilled
+ * game and hold it for good. A backfill stays single-source, as before A6,
+ * and says so in its evidence (policy `single-source`).
+ */
+export function secondaryCandidates(
+  chain: readonly SportsDataProvider[],
+  primaryProvider: string,
+  dates: string | null,
+): SportsDataProvider[] {
+  if (dates !== null) return [];
+  const at = chain.findIndex((p) => p.name === primaryProvider);
+  return at < 0 ? [] : chain.slice(at + 1);
+}
+
+/**
+ * The second source's slate, or null for single-source settlement. A
+ * second source that fails is logged loudly and the pass settles on the
+ * primary alone (the owner's A6 choice: with one feed down, settlement is
+ * single-source, as it was before A6). A slate that loads but lacks the
+ * game, or is not yet final, holds that game (planResolution, dual-source).
+ */
+async function secondarySlateFor(
+  league: LeagueSlug,
+  primaryProvider: string,
+  dates: string | null,
+): Promise<ProviderSlate | null> {
+  for (const provider of secondaryCandidates(providerChainFor(league), primaryProvider, dates)) {
+    if (!guardSourceUse(provider.name, "ingest_store", "settlement corroboration")) continue;
+    try {
+      return await provider.getSlate(league);
+    } catch (err) {
+      logger.error(
+        { league, primary: primaryProvider, secondary: provider.name, err },
+        "resolution: second source failed — settling single-source this pass",
+      );
+    }
+  }
+  return null;
+}
+
+/**
  * GET /api/cron/resolution — B4-003's settlement sweep, hardened by task 040.
  *
  * Reads each covered league's slate, plans freezes / resolves / voids, and —
@@ -112,9 +160,10 @@ async function resolutionSlateFor(
  * rather than silently succeeding at nothing, and the computed plan rides
  * along so operators can see what *would* have settled.
  *
- * The secondary provider is null until DM-107's vendor is chosen; the
- * criteria gate and evidence bundles record that single-source policy
- * explicitly (the corroboration policy activates the moment one is wired in).
+ * A6 / DM-107: the second source is the other feed in the chain
+ * (`secondarySlateFor`). With it, only agreement resolves; without it (one
+ * feed down, ESPN serving, or a `?dates=` backfill) the criteria gate and
+ * evidence bundles record the single-source policy explicitly.
  */
 cronResolutionRouter.get(
   "/api/cron/resolution",
@@ -163,12 +212,13 @@ cronResolutionRouter.get(
           });
         }
         const effectiveSlate = freshness.fresh ? slate : { ...slate, delayed: true };
+        const secondary = await secondarySlateFor(league, slate.provider, dates);
 
         const perChain: Record<string, unknown> = {};
         for (const chainId of chains) {
           const submitter = liveResolutionSubmitter(chainId);
           const log = submitter ? drizzleResolutionLog(db, chainId) : null;
-          const plan = planResolution(effectiveSlate, null, nowSeconds, chainId);
+          const plan = planResolution(effectiveSlate, secondary, nowSeconds, chainId);
 
           // S-024 — advance the persisted confidence machine on this pass's
           // assessments and sweep the reconciliation timeout. Runs in dry-run
@@ -180,6 +230,8 @@ cronResolutionRouter.get(
 
           const planned = {
             delayed: effectiveSlate.delayed,
+            // A6: which feed checked the finals this pass (null = single-source).
+            secondary: secondary?.provider ?? null,
             feed: { lagMs: freshness.lagMs, fresh: freshness.fresh, reason: freshness.reason },
             freezes: plan.freezes.length,
             resolves: plan.submissions.filter((s) => s.kind === "resolve").length,

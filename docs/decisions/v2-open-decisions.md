@@ -3753,3 +3753,34 @@ Redistribution is not approved.
   rests on the owner's statement.
 - OD-2's "sign or drop" half is settled; whether "Sports Trader" is
   Sportradar stays as recorded in OD-2.
+
+## D-186 — A6 second source: Sportradar and ESPN check each other's NFL finals (owner, 2026-12-16)
+
+**Context.** DM-107 asks for a second, independent source so that a final
+is corroborated before it settles. The `SecondaryProvider` slot was empty,
+so every NFL settlement ran under the `single-source` policy (gap analysis
+item A6). D-185 cleared Sportradar the same day.
+
+**Decision (owner, 2026-12-16).** Of three options (the two cleared feeds
+checking each other, The Odds API's scores endpoint, a new vendor), the
+owner chose the two cleared feeds.
+
+**Built (`server/src/routes/cron-resolution.ts`).**
+
+- The second source is the next feed in the league's chain after the one
+  that served the slate: ESPN when Sportradar served.
+- With it, the planner's `dual-source` policy applies. Agreement resolves.
+  A disagreement, a game missing from the second slate or a game not yet
+  final there holds the game.
+- With no second source, settlement is `single-source`, as before:
+  - the second feed fails, which is logged as an error;
+  - ESPN served because Sportradar was down or unset;
+  - a `?dates=` backfill, since only ESPN reads past dates.
+- The sweep's output names the second source on each pass.
+
+**Consequences.**
+
+- The two feeds are independent of each other. Sportradar is the NFL's
+  licensed feed and ESPN is its own.
+- A game that drops off one feed's current slate before both are final is
+  held. A `?dates=` backfill settles it single-source.
