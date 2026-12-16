@@ -1,6 +1,6 @@
 /**
- * Task 067 — the report-only CSP is complete, secure by construction, and
- * identical between the builder and the hosting config.
+ * Task 067 / SEC-014 — the enforced CSP is complete, secure by construction,
+ * and identical between the builder and the hosting config.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ function vercelHeaders(): Record<string, string> {
   return Object.fromEntries(all.headers.map((h) => [h.key, h.value]));
 }
 
-void describe("report-only CSP", () => {
+void describe("enforced CSP (SEC-014)", () => {
   void it("every allowlisted origin is https or wss and states why", () => {
     for (const [directive, sources] of Object.entries(CSP_SOURCES)) {
       for (const s of sources) {
@@ -35,6 +35,7 @@ void describe("report-only CSP", () => {
     assert.match(policy, /object-src 'none'/);
     assert.match(policy, /base-uri 'self'/);
     assert.match(policy, /form-action 'self'/);
+    assert.match(policy, /frame-ancestors 'none'/);
   });
 
   void it("reports to the server route", () => {
@@ -42,11 +43,11 @@ void describe("report-only CSP", () => {
   });
 
   void it("is the exact header vercel.json ships", () => {
-    assert.equal(vercelHeaders()["Content-Security-Policy-Report-Only"], buildCsp());
+    assert.equal(vercelHeaders()["Content-Security-Policy"], buildCsp());
   });
 
-  void it("does not enforce yet (no plain Content-Security-Policy header)", () => {
-    assert.equal(vercelHeaders()["Content-Security-Policy"], undefined);
+  void it("is enforced: no report-only copy is left to drift from it", () => {
+    assert.equal(vercelHeaders()["Content-Security-Policy-Report-Only"], undefined);
   });
 });
 

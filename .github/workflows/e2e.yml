@@ -87,3 +87,39 @@ jobs:
           path: client/test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  csp:
+    name: csp e2e (chromium, production build, enforced CSP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx --workspace=@mantua/client playwright install --with-deps chromium
+
+      # SEC-014 — the desktop suite against the production build served with
+      # the enforced Content-Security-Policy from vercel.json. Fails on a
+      # spec the policy breaks and on any reported violation.
+      - name: Run the suite under the enforced CSP
+        env:
+          CI: "1"
+        run: npm run e2e:csp -w @mantua/client
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-csp-traces
+          path: client/test-results
+          if-no-files-found: ignore
+          retention-days: 7

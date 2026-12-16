@@ -64,6 +64,10 @@ jobs:
               "browser e2e (chromium)",
               "mobile e2e (chromium, 360 px + 430 px, production build)",
             ];
+            // SEC-014 — required whenever the PR's own e2e.yml runs it (its jobs
+            // start together, so it exists by the time the two above are green);
+            // a branch from before the job existed is not blocked by its absence.
+            const requiredIfPresent = ["csp e2e (chromium, production build, enforced CSP)"];
             const { owner, repo } = context.repo;
             const sha = context.payload.workflow_run.head_sha;
 
@@ -79,7 +83,8 @@ jobs:
             const green = (name) => checks.check_runs.some(
               (c) => c.name === name && c.status === "completed" && c.conclusion === "success",
             );
-            const missing = required.filter((n) => !green(n));
+            const present = (name) => checks.check_runs.some((c) => c.name === name);
+            const missing = [...required, ...requiredIfPresent.filter(present)].filter((n) => !green(n));
             if (missing.length > 0) {
               core.info(`PR #${pr.number}: still waiting on ${missing.join(", ")}.`); return;
             }
