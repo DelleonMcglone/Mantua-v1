@@ -65,8 +65,21 @@ export function resolveGaslessConfig(env: Record<string, string | undefined>): G
 
 // `import.meta.env` only exists under Vite — the node-based test runner
 // loads this module too, so read defensively (same pattern as chains.ts).
-const viteEnv: Record<string, string | undefined> =
-  (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+// SEC-019: name each key, so Vite inlines only these two values and not
+// every VITE_* variable.
+function readViteEnv(): Record<string, string | undefined> {
+  try {
+    return {
+      VITE_GASLESS_ENABLED: import.meta.env.VITE_GASLESS_ENABLED as string | undefined,
+      VITE_GASLESS_PAYMASTER_CONTEXT: import.meta.env.VITE_GASLESS_PAYMASTER_CONTEXT as
+        | string
+        | undefined,
+    };
+  } catch {
+    return {}; // not under Vite (node test runner)
+  }
+}
+const viteEnv = readViteEnv();
 
 /** The app-wide gasless config, resolved once at module load (build-time env). */
 export const GASLESS_CONFIG: GaslessConfig = resolveGaslessConfig(viteEnv);

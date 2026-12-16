@@ -50,3 +50,11 @@ void describe("enforced CSP (SEC-014)", () => {
     assert.equal(vercelHeaders()["Content-Security-Policy-Report-Only"], undefined);
   });
 });
+
+void describe("SEC-019 — the SPA's opener policy", () => {
+  void it("isolates the window but keeps login and wallet popups working", () => {
+    // `same-origin` would sever window.opener for Privy's OAuth and wallet
+    // popups and break sign-in; `same-origin-allow-popups` keeps them.
+    assert.equal(vercelHeaders()["Cross-Origin-Opener-Policy"], "same-origin-allow-popups");
+  });
+});

@@ -28,7 +28,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [ ] Rotate `LOAD_TEST_SECRET` if it was ever set in production (SEC-009).
 - [ ] Review Vercel log retention and any log drains. Purge or limit access to logs written before the deploy.
 - [ ] Confirm the Circle console policy (wallet set policy) enforces an independent per-day limit as a second layer to SEC-002.
-- [ ] Optional: set `CIRCLE_WEBHOOK_KEY_ID` and allow enforcing it (SEC-006 residual).
+- [ ] Optional: set `CIRCLE_WEBHOOK_KEY_ID` (enforced since report §5.7). Confirm the value against a real delivery's `X-Circle-Key-Id` header first: a wrong value refuses every webhook.
 - [ ] Optional: list stored push subscriptions whose endpoint host is not FCM, Mozilla, Apple or WNS, and delete them (SEC-008 residual). This is read-only first; delete only on the owner's decision.
 - [ ] Neon: review role grants and backups. The app uses one role and no RLS.
 - [x] Decide on enforcing the CSP (SEC-014, D-117). Enforced (report §5.9). After deploy, watch the `csp violation reported` log line; rollback is renaming the header back to `Content-Security-Policy-Report-Only`.
@@ -48,7 +48,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner). Fifth PR: a deadline in hookData, enforced by the hook (report §5.6).
 - [x] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test. Fifth PR (report §5.6).
 - [ ] Owner: review, mine and deploy the new Dynamic Market Hook (SEC-016 + SEC-018), point `DYNAMIC_MARKET_BY_CHAIN` at it, create new markets on it. Until then both fixes are not live.
-- [ ] SEC-006 residual: rate-limit `/api/circle/webhook`, cache negative key lookups.
+- [x] SEC-006 residual: key id pin, rate limit on refused deliveries, negative key cache (report §5.7).
 - [x] SEC-017: bound JSON-RPC batch length in `/api/rpc`; consider restricting CORS. Done in the fourth PR (report §5.5).
-- [ ] Info items in report §5.2 SEC-019.
-- [ ] CI: install gitleaks (history scan) and slither. Add a `VITE_CANARY` build check that fails if a canary value appears in `client/dist`.
+- [x] Info items in report §5.2 SEC-019: fixed or accepted (report §5.7). HSTS `preload` is the owner's decision.
+- [ ] CI: install gitleaks (history scan) and slither. Add a `VITE_CANARY` build check that fails if a canary value appears in `client/dist` (the source-level guard `vite-env-reads.test.ts` is in since §5.7).

@@ -4,6 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { shortAddr } from "./agent-gate.tsx";
 import { CopyButton } from "./agent-primitives.tsx";
 import { plainProse } from "./plain-prose.ts";
+import { safeLink } from "@/lib/link-policy.ts";
 
 /**
  * Shared chat-text primitives used by both the wallet agent
@@ -73,16 +74,24 @@ export function RichText({ text: raw }: { text: string }) {
         suffix = trail[0];
         url = url.slice(0, -suffix.length);
       }
+      // SEC-019 — only https links to known hosts are clickable; any other
+      // URL stays visible as text, so a planted phishing link cannot be
+      // dressed up as a Mantua link.
+      const href = safeLink(url);
       nodes.push(
-        <a
-          key={key++}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-accent no-underline"
-        >
-          {url}
-        </a>,
+        href ? (
+          <a
+            key={key++}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-accent no-underline"
+          >
+            {url}
+          </a>
+        ) : (
+          <span key={key++}>{url}</span>
+        ),
       );
       if (suffix) nodes.push(suffix);
     }
