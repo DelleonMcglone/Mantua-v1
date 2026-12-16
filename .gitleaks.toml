@@ -1,0 +1,21 @@
+# gitleaks configuration (security audit CI item). Default rules, plus the
+# values the audit reviewed and found to be fixtures or local stubs
+# (SECURITY_AUDIT_REPORT.md §8). Add to this list only after the same
+# review: a match here is never scanned again.
+title = "Mantua gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The repo's own secret-scanner tests: fake keys in every provider format, on purpose"
+paths = [
+  '''^server/src/lib/security/secret-scan\.test\.ts$''',
+]
+
+[[allowlists]]
+description = "Local and CI stub values (localhost databases, stub app secrets)"
+regexes = [
+  '''postgres(?:ql)?://[^\s:@/]+:[^\s@/]+@(?:localhost|127\.0\.0\.1)(?::\d+)?/''',
+  '''(?i)\b(?:local-dev-stub|ci-stub|test-stub)\b''',
+]

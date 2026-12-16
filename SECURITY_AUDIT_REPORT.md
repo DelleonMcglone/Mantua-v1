@@ -654,6 +654,31 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
 - **Next step:** this goes away when WalletConnect moves `@reown/appkit-wallet` to zod 4 and Privy ships it. Re-check at each `@privy-io/react-auth` upgrade.
 - **`npm audit`:** `main` has 15 (8 high, 7 moderate); this branch has 10 (10 high, 0 moderate). The 10 are that one zod advisory and the packages that depend on it, including `@privy-io/react-auth`; with the moderate ones gone, npm lists them all as high.
 
+### 5.12 Follow-up (2026-12-15): security scanners in CI
+
+No SEC finding is open after §5.11; this is the checklist's CI item.
+
+- **gitleaks** (`.github/workflows/security-scan.yml`, job "gitleaks (secrets in new commits)"):
+  - It runs the MIT gitleaks CLI 8.30.1, downloaded from the GitHub release and checked against the release's sha256 before use. The gitleaks GitHub Action is not used: its license changed at v2.
+  - It scans the commits a PR adds (`base..head`) or a push to `main` adds, and fails on a finding. A manual run with `full_history` scans every ref.
+  - Every run also scans the full history report-only, writing rule and file counts to the job summary. History was reviewed by the audit (§8: no production credential).
+  - `--redact` keeps any matched value out of the logs.
+  - `.gitleaks.toml` extends the default rules with the reviewed exceptions only:
+    - the repo's own secret-scanner test fixtures (`secret-scan.test.ts`);
+    - localhost database URLs;
+    - `local-dev-stub`, `ci-stub` and `test-stub`.
+- **Client build canary** (`scripts/security/build-canary.sh`, job "client build canary (no unread VITE\_\* in dist)"):
+  - It builds the client with `VITE_ZZ_AUDIT_CANARY`, which no code reads, and fails if that value appears in `client/dist`.
+  - A positive control makes a pass mean something: `VITE_WALLETCONNECT_PROJECT_ID`, a public value read by name, must appear in `dist`.
+  - It passes on `main`. Run locally with a temporary `window.__env = import.meta.env` line added to `main.tsx`, it failed and named the chunk.
+  - This is the build-level twin of the source guard `vite-env-reads.test.ts` (§5.7).
+- **Slither** (`contracts.yml`, after the gating fork test):
+  - `slither-analyzer` 0.11.6 runs over `contracts/src`, with `lib/`, `test/` and `script/` excluded, and writes its checklist to the job summary.
+  - It is report-only (`continue-on-error`, `--fail-none`), because M-01, L-01, L-02 and I-02 are accepted in `docs/security` and need triage into a config before a blocking run.
+  - `actions/setup-python` is pinned to a commit SHA.
+- **Auto-merge:** the gitleaks and canary checks are required whenever they run (`requiredIfPresent`), and "Security scan" now triggers the auto-merge evaluation like CI and Browser E2E. A branch from before this change is not blocked by their absence.
+- **Not verified here:** no gitleaks or slither binary was installed on this machine. Their first runs are this PR's CI; the history count and the slither checklist are in those runs' job summaries.
+
 ## 6. Mantua-specific controls
 
 ### 6.1 Agent authorization and prompt injection
