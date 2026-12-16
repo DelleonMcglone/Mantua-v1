@@ -23,7 +23,13 @@ import {
   type SlatePosition,
 } from "../scenarios/slate-outcomes.ts";
 import { slateRisk } from "../scenarios/slate-risk.ts";
-import { homeRho, INDEPENDENT, type CorrelationModel, type GameMeta } from "./correlation-model.ts";
+import {
+  CORRELATION_MODEL_LEAGUE,
+  INDEPENDENT,
+  leagueHomeRho,
+  type CorrelationModel,
+  type GameMeta,
+} from "./correlation-model.ts";
 import type { ExposureSettings } from "./settings.ts";
 import { r2, type ExposurePosition } from "./types.ts";
 
@@ -82,7 +88,8 @@ export function portfolioRisk(positions: readonly ExposurePosition[], c: RiskCon
   const { slate, games, implied } = slateOf(positions, c);
   const meta = (id: string): GameMeta =>
     c.games.get(id) ?? { gameId: id, home: `home of ${id}`, away: `away of ${id}`, week: id };
-  const rho = (a: string, b: string) => homeRho(c.model, meta(a), meta(b));
+  const models = new Map([[CORRELATION_MODEL_LEAGUE, c.model]]);
+  const rho = (a: string, b: string) => leagueHomeRho(models, meta(a), meta(b));
   const o = { percentile: c.settings.badWeekPercentile };
   const correlated = slateRisk(slate, games, rho, o);
   const independent = slateRisk(slate, games, () => 0, o);

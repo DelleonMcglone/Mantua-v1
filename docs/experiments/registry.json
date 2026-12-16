@@ -757,6 +757,29 @@
       "supersededBy": null,
       "result": "Shadow only; per-league rule of 300 games, paired Brier bootstrap, ECE at most 0.03.",
       "decisions": []
+    },
+    {
+      "id": "EXP-032",
+      "title": "Market-anchored likelihood-ratio harness",
+      "task": null,
+      "date": "2026-12-16",
+      "question": "Does any evidence, as a log likelihood ratio applied to the market's log-odds, lower out-of-sample log loss against the market under expanding-window chronological validation?",
+      "family": {
+        "correction": "holm",
+        "role": "exploratory"
+      },
+      "preregistration": null,
+      "artifacts": ["server/src/lib/harness/lr-harness.ts"],
+      "seed": 20261216,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": null,
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Harness built (server/src/lib/harness/lr-harness.ts, Track C6); not run on any data. Shadow only; a run needs its evidence inputs named and a pre-registration first. No vault season.",
+      "decisions": []
     }
   ]
 }

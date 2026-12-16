@@ -27,7 +27,7 @@ import { getConsensus } from "../odds/read.ts";
 import { callsOf } from "../pnl/inputs-read.ts";
 import type { PayoutRule } from "../scenarios/position-payout.ts";
 import type { Capital } from "./allocation.ts";
-import type { GameMeta } from "./correlation-model.ts";
+import { CORRELATION_MODEL_LEAGUE, type GameMeta } from "./correlation-model.ts";
 import type { ExposurePosition } from "./types.ts";
 
 /**
@@ -62,6 +62,7 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
       home: g.homeTeamKey,
       away: g.awayTeamKey,
       week: `${String(g.season)} week ${String(g.week)}`,
+      league: CORRELATION_MODEL_LEAGUE,
     });
     const c = await getConsensus(db, g.gameId, new Date(asOf));
     const p = c ? Number(c.homeProb) : NaN;

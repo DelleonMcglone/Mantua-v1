@@ -8,6 +8,7 @@ import { slateRisk } from "../scenarios/slate-risk.ts";
 import {
   exposureRho,
   homeRho,
+  leagueHomeRho,
   modelAt,
   readModels,
   signFlips,
@@ -156,6 +157,22 @@ void describe("the correlation model applied (Task 024)", () => {
     home,
     away,
     week,
+  });
+  void it("by league (Track C5): no estimate crosses leagues or reaches a league without one", () => {
+    const models = new Map([["nfl", m]]);
+    const nba = (id: string, home: string, away: string) => ({
+      ...game(id, home, away),
+      league: "nba",
+    });
+    // an unlabelled game is the NFL, as before
+    assert.equal(leagueHomeRho(models, game("a", "PHI", "DAL"), game("c", "BUF", "MIA")), 0.05);
+    assert.equal(
+      leagueHomeRho(models, { ...game("a", "PHI", "DAL"), league: "nfl" }, game("c", "BUF", "MIA")),
+      0.05,
+    );
+    assert.equal(leagueHomeRho(models, game("a", "PHI", "DAL"), nba("x", "PHI", "BOS")), 0);
+    assert.equal(leagueHomeRho(models, nba("x", "PHI", "BOS"), nba("y", "PHI", "NYK")), 0);
+    assert.equal(leagueHomeRho(models, nba("x", "PHI", "BOS"), nba("x", "PHI", "BOS")), 1);
   });
   void it("between two games: a shared team (with its sign), the same week, or neither", () => {
     assert.equal(homeRho(m, game("a", "PHI", "DAL"), game("b", "PHI", "NYG", "w13")), 0.2);
