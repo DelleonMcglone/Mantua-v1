@@ -12,6 +12,8 @@ import {
 import { readFeaturedForChat, readTodayForChat } from "./schedule/chat-featured.ts";
 import { LEAGUE_REGISTRY } from "./schedule/registry.ts";
 import { db } from "../db/client.ts";
+import { ARC_CHAIN_ID } from "./chains.ts";
+import { readMarketLeagues } from "./schedule/slate-prices.ts";
 import { MARKET_READ_LEAGUES, marketSlates } from "./schedule/market-slates.ts";
 import { analystSportsTools, runAnalystSportsTool } from "./analyst-sports-tools.ts";
 import { analystToolResultContent } from "./analyst-tool-boundary.ts";
@@ -170,10 +172,12 @@ const BASE_TOOLS: Anthropic.Tool[] = [
   },
 ];
 
-/** Leagues with Mantua markets (the NFL today), from the registry. */
-const MARKET_LEAGUES: ReadonlySet<string> = new Set(
-  LEAGUE_REGISTRY.filter((l) => l.marketsEnabled).map((l) => l.leagueId),
-);
+/** Leagues with Mantua markets: the NFL, and every schedule league with at
+ *  least one market created on the chain (D-183). */
+async function marketLeagues(): Promise<ReadonlySet<string>> {
+  const nfl = LEAGUE_REGISTRY.filter((l) => l.marketsEnabled).map((l) => l.leagueId);
+  return new Set([...nfl, ...(await readMarketLeagues(db, ARC_CHAIN_ID))]);
+}
 
 /** The analyst's tools: its own, plus the free sports reads shared with the agent. */
 const TOOLS: Anthropic.Tool[] = [...BASE_TOOLS, ...analystSportsTools()];
@@ -203,7 +207,7 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
     case "get_featured_matchup":
       return await readFeaturedForChat(db, Date.now());
     case "get_today_across_leagues":
-      return await readTodayForChat(db, Date.now(), MARKET_LEAGUES);
+      return await readTodayForChat(db, Date.now(), await marketLeagues());
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

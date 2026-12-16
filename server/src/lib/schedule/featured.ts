@@ -42,6 +42,9 @@ export interface FeaturedCandidate {
   homeScore: number | null;
   awayScore: number | null;
   liveDetail: string | null;
+  /** D-183 — a schedule league's game with its moneyline markets created
+   *  (read from the markets table). The NFL needs none: its league flag says. */
+  hasMarket?: boolean;
 }
 
 /** Trading on a game's market in the last 24 hours (Task 050's read). */
@@ -361,7 +364,7 @@ function toMatchup(
   return {
     league: game.leagueId,
     displayName: league?.displayName ?? game.leagueId,
-    marketsEnabled: league?.marketsEnabled ?? false,
+    marketsEnabled: (league?.marketsEnabled ?? false) || game.hasMarket === true,
     providerEventId: game.providerEventId,
     startsAt: game.startsAt.toISOString(),
     status: live ? "in_progress" : "scheduled",
