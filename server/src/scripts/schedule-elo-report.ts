@@ -14,7 +14,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, asc, countDistinct, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
 import { forecasts } from "../db/schema/forecasts.ts";
 import { events, leagues } from "../db/schema/markets.ts";
@@ -135,6 +135,22 @@ async function prospective(
   return out;
 }
 
+/** Every game this version has recorded, finished or not, and the latest row. */
+async function recorded(
+  version: string,
+): Promise<{ games: number; t1: number; latest: string | null }> {
+  const [r] = await db
+    .select({
+      games: countDistinct(forecasts.providerEventId),
+      t1: sql<string>`count(distinct ${forecasts.providerEventId}) filter (where ${forecasts.inputsSnapshot}->>'checkpoint' = 't1')`,
+      latest: sql<string | null>`max(${forecasts.createdAt})::text`,
+    })
+    .from(forecasts)
+    .where(and(eq(forecasts.source, SCHEDULE_SHADOW_SOURCE), eq(forecasts.modelVersion, version)));
+  // An aggregate always returns one row; Postgres sends a count as text.
+  return { games: r.games, t1: Number(r.t1), latest: r.latest };
+}
+
 const n3 = (x: number | null): string => (x === null ? "–" : x.toFixed(4));
 
 function row(id: string, kind: string, s: LeagueScore): string {
@@ -165,6 +181,7 @@ async function main(): Promise<void> {
     const back = backtestLeague(finals, params);
     const backScore = scoreLeague(back.scored);
     const pros = scoreLeague(await prospective(version, new Map(finals.map((f) => [f.id, f]))));
+    const rec = await recorded(version);
     lines.push(
       row(league.leagueId, "prospective", pros),
       row(league.leagueId, "backtest", backScore),
@@ -175,9 +192,10 @@ async function main(): Promise<void> {
       firstFinal: finals[0] ? new Date(finals[0].startsAt * 1000).toISOString() : null,
       backtest: { ...backScore, skipped: back.skipped },
       prospective: pros,
+      recorded: rec,
     };
     console.log(
-      `${league.leagueId}: ${String(finals.length)} finals; backtest ${String(backScore.games)} games (${String(backScore.paired)} with a line); prospective ${String(pros.games)} → ${pros.verdict}`,
+      `${league.leagueId}: ${String(rec.games)} games recorded (${String(rec.t1)} at 1 h, latest ${rec.latest ?? "none"}); ${String(finals.length)} finals; backtest ${String(backScore.games)} games (${String(backScore.paired)} with a line); prospective ${String(pros.games)} → ${pros.verdict}`,
     );
   }
   writeFileSync(join(out, "report.md"), `${lines.join("\n")}\n`);
