@@ -328,3 +328,24 @@ void test("the owner's league order: the NFL on Sunday, Monday and Thursday, the
   const neither = slate(14).filter((g) => g.leagueId === "nhl");
   assert.equal(pickFeatured(neither, none, noTrading, day(14))?.providerEventId, "nhl");
 });
+
+void test("a schedule league's game is offered as a market once its markets exist (D-183)", () => {
+  const night = { leagueId: "nba", broadcast: "ESPN", startsAt: eastern(21) };
+  // No market created yet: facts only, as the NBA was before any opened.
+  assert.equal(
+    must(pickFeatured([game({ ...night, providerEventId: "lal-min" })], none, noTrading))
+      .marketsEnabled,
+    false,
+  );
+  // Its home and away markets created: tradable, the same as the NFL.
+  assert.equal(
+    must(
+      pickFeatured(
+        [game({ ...night, providerEventId: "lal-min", hasMarket: true })],
+        none,
+        noTrading,
+      ),
+    ).marketsEnabled,
+    true,
+  );
+});

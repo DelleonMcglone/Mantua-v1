@@ -8,11 +8,13 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
 import { events, leagues, teams } from "../../db/schema/index.ts";
+import { ARC_CHAIN_ID } from "../chains.ts";
 import { loadDiscoverAggregates } from "../sports/market-discover-db.ts";
 import { pickFeatured, type FeaturedCandidate, type FeaturedMatchup } from "./featured.ts";
 import { LEAGUE_REGISTRY } from "./registry.ts";
 import type { LeagueStandings } from "./standings.ts";
 import { readStandings } from "./standings-store.ts";
+import { readMarketOutcomes } from "./slate-prices.ts";
 
 export async function readFeaturedCandidates(
   db: DB,
@@ -74,10 +76,23 @@ export async function readFeatured(
   const tables = await Promise.all(leagueIds.map((id) => readStandings(db, id)));
   const standings = new Map<string, LeagueStandings>();
   for (const t of tables) if (t) standings.set(t.leagueId, t);
-  // Only leagues with markets can have trading on them.
-  const withMarkets = candidates
-    .filter((c) => LEAGUE_REGISTRY.find((l) => l.leagueId === c.leagueId)?.marketsEnabled)
+  // The NFL's games have markets by league; another league's game has them
+  // once its home and away markets are created (D-183), whatever the switch.
+  const nfl = (c: FeaturedCandidate) =>
+    LEAGUE_REGISTRY.find((l) => l.leagueId === c.leagueId)?.marketsEnabled === true;
+  const outcomes = await readMarketOutcomes(
+    db,
+    candidates.filter((c) => !nfl(c)).map((c) => c.providerEventId),
+    ARC_CHAIN_ID,
+  );
+  const marked = candidates.map((c) => {
+    const o = outcomes.get(c.providerEventId);
+    return o?.includes(0) && o.includes(1) ? { ...c, hasMarket: true } : c;
+  });
+  // Only games with markets can have trading on them.
+  const withMarkets = marked
+    .filter((c) => nfl(c) || c.hasMarket === true)
     .map((c) => c.providerEventId);
   const trading = await loadDiscoverAggregates(db, withMarkets, now);
-  return pickFeatured(candidates, standings, trading, fromMs);
+  return pickFeatured(marked, standings, trading, fromMs);
 }
