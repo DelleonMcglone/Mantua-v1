@@ -48,3 +48,5 @@ export * from "./league-seasons.ts";
 export * from "./schedule-changes.ts";
 export * from "./league-standings.ts";
 export * from "./historical.ts";
+export * from "./job-leases.ts";
+export * from "./market-rule-snapshots.ts";

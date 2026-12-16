@@ -156,7 +156,13 @@ cronSportsSyncRouter.get(
           // Markets rows must exist before settlement can log (FK): persist
           // everything the sweep touched, every tick.
           const marketRows = creation
-            ? await upsertMarketRows(db, refresh.provider, creation.details, chainId)
+            ? await upsertMarketRows(
+                db,
+                refresh.provider,
+                creation.details,
+                chainId,
+                "nfl-moneyline",
+              )
             : 0;
           perChain[String(chainId)] = {
             marketRowsPersisted: marketRows,

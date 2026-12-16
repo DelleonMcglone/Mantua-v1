@@ -7,6 +7,7 @@
  * Opening is the owner's switch (market-switch.ts). With it off this file
  * creates nothing and still reports what it would open.
  */
+import { ruleSetForSport } from "../settlement-rules/rulebook.ts";
 import type { DB } from "../../db/client.ts";
 import type { SupportedChainId } from "../chains.ts";
 import { logger } from "../logger.ts";
@@ -114,7 +115,13 @@ export async function openLeagueMarkets(
   const { details, ...rest } = summary;
   out.sent = take.length;
   out.creation = rest;
-  out.rows = await upsertMarketRows(db, SCHEDULE_PROVIDER, details, opts.chainId);
+  out.rows = await upsertMarketRows(
+    db,
+    SCHEDULE_PROVIDER,
+    details,
+    opts.chainId,
+    ruleSetForSport(league.sportId),
+  );
   return out;
 }
 
@@ -203,7 +210,7 @@ export async function runScheduleSettlement(
         out.leagues[leagueId] = planned;
         continue;
       }
-      const { summary, onChainMarkets } = await executePlanOnChain({
+      const { summary, onChainMarkets, ruleGate } = await executePlanOnChain({
         plan,
         submitter,
         log: drizzleResolutionLog(db, chainId),
@@ -213,7 +220,7 @@ export async function runScheduleSettlement(
         reviews,
       });
       out.failures += summary.failures.length;
-      out.leagues[leagueId] = { ...planned, onChainMarkets, executed: summary };
+      out.leagues[leagueId] = { ...planned, onChainMarkets, ruleGate, executed: summary };
     } catch (err) {
       out.failures += 1;
       logger.error({ league: leagueId, err }, "resolution: schedule league pass failed");

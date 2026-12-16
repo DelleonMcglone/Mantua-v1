@@ -23,6 +23,7 @@
     "scorecard": "tsx src/scripts/scorecard.ts",
     "benchmark:venue": "tsx src/scripts/venue-benchmark.ts",
     "liquidity:report": "tsx --env-file-if-exists=.env src/scripts/liquidity-report.ts",
+    "resolution:reconcile": "tsx --env-file-if-exists=.env src/scripts/resolution-reconcile.ts",
     "attribution:report": "tsx --env-file-if-exists=.env src/scripts/attribution-report.ts",
     "correlation:fit": "tsx --env-file-if-exists=.env src/scripts/correlation-fit.ts",
     "exposure:report": "tsx --env-file-if-exists=.env src/scripts/exposure-report.ts",

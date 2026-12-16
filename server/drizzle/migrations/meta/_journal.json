@@ -554,6 +554,20 @@
       "when": 1798502400000,
       "tag": "0078_team_game_stat_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798588800000,
+      "tag": "0079_job_leases",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798675200000,
+      "tag": "0080_market_rule_snapshots",
+      "breakpoints": true
     }
   ]
 }

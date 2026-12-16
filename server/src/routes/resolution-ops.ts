@@ -1,8 +1,11 @@
 /**
  * Task 044 (D-104 / P-010) — the internal resolution ops surface.
  *
- * Three things, all operator-only, all behind the SAME internal-auth posture
- * as the crons (`requireCronSecret` — Bearer CRON_SECRET, 503 when unset):
+ * Three things, all operator-only. The read (`GET`) sits behind the same
+ * internal-auth posture as the crons (`requireCronSecret`). The three
+ * settlement-changing `POST`s sit behind their own key (Track A1,
+ * `requireResolutionOpsKey` — Bearer RESOLUTION_OPS_KEY, 503 when unset or
+ * equal to CRON_SECRET), because third-party schedulers hold CRON_SECRET:
  *
  *  - `GET  /api/ops/resolution` — the P-010 verifiability surface: every
  *    settlement row (txHash, signer, method, confidence state, source
@@ -30,6 +33,12 @@ import { z } from "zod";
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
 import { logAudit } from "../lib/audit.ts";
+import {
+  drizzleLeaseStore,
+  RESOLUTION_LEASE,
+  withJobLease,
+  type LeaseStore,
+} from "../lib/job-lease.ts";
 import { ARCSCAN_WEB } from "../lib/arcscan.ts";
 import { ARC_CHAIN_ID, isSupportedChainId, type SupportedChainId } from "../lib/chains.ts";
 import { logger } from "../lib/logger.ts";
@@ -45,12 +54,15 @@ import {
 } from "../lib/sports/resolution-store.ts";
 import type { ResolutionLogWriter, ResolutionSubmitter } from "../lib/sports/resolution.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
+import { requireResolutionOpsKey } from "../middleware/resolution-ops-auth.ts";
 
 export interface ResolutionOpsDeps {
   store: ResolutionOpsStore;
   submitterFor: (chainId: SupportedChainId) => ResolutionSubmitter | null;
   logFor: (chainId: SupportedChainId) => ResolutionLogWriter;
   now: () => Date;
+  /** Track A2 — the lease shared with the settlement sweep. */
+  leaseStore: () => LeaseStore;
 }
 
 const chainIdSchema = z.number().int().refine(isSupportedChainId, "Unsupported chainId").optional();
@@ -113,6 +125,7 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
     submitterFor: overrides.submitterFor ?? liveResolutionSubmitter,
     logFor: overrides.logFor ?? ((chainId) => drizzleResolutionLog(db, chainId)),
     now: overrides.now ?? (() => new Date()),
+    leaseStore: overrides.leaseStore ?? (() => drizzleLeaseStore(db)),
   };
   const router = Router();
 
@@ -173,7 +186,7 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
   // ── D-104 — operator hold / release ────────────────────────────────────
   router.post(
     "/api/ops/resolution/hold",
-    requireCronSecret,
+    requireResolutionOpsKey,
     async (req: Request, res: Response) => {
       const parsed = holdSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -206,7 +219,7 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
 
   router.post(
     "/api/ops/resolution/release",
-    requireCronSecret,
+    requireResolutionOpsKey,
     async (req: Request, res: Response) => {
       const parsed = holdSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -243,7 +256,9 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
   // ── D-104 — audited manual override ────────────────────────────────────
   router.post(
     "/api/ops/resolution/override",
-    requireCronSecret,
+    requireResolutionOpsKey,
+    // Track A2 — never submit while a sweep is submitting.
+    withJobLease({ ...RESOLUTION_LEASE, store: () => deps.leaseStore() }),
     async (req: Request, res: Response) => {
       const parsed = overrideSchema.safeParse(req.body);
       if (!parsed.success) {

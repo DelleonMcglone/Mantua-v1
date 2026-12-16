@@ -1,10 +1,13 @@
 /**
  * How a market on a schedule league's game settles (D-183, phase 3).
  *
- * PURE, AND NOTHING CALLS IT TO SETTLE A MARKET YET. It reads one stored
- * game and says what the resolution service should do, in the same
- * `SettlementAction` the NFL decision returns: wait, void, or resolve with
- * the winning outcome (0 home, 1 away, 2 draw). A market's YES pays when
+ * Pure. It reads one stored game and says what the resolution service
+ * should do, in the same `SettlementAction` the NFL decision returns: wait,
+ * void, or resolve with the winning outcome (0 home, 1 away, 2 draw).
+ * `market-resolution.ts` calls it for every schedule-league market, and the
+ * terms it applies are written down in `settlement-rules/rulebook.ts`
+ * (Track A3); changing this file fails `rulebook.test.ts` until the rule
+ * set is confirmed or its version bumped. A market's YES pays when
  * its own outcome is the winning one, so a soccer draw pays the Draw
  * market and settles both sides as NO.
  *

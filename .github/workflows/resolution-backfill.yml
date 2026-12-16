@@ -63,6 +63,7 @@ jobs:
           echo "HTTP $code"; head -c 4000 body.json; echo
           case "$code" in
             200|207) ;;
+            409) echo "::error::Another settlement run holds the resolution lease (Track A2). Retry in a few minutes."; exit 1 ;;
             503) echo "::notice::resolution is disabled (no signer in production) — settlement runs once MARKET_SIGNER_PRIVATE_KEY is set" ;;
             *) exit 1 ;;
           esac

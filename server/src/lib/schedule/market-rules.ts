@@ -1,11 +1,14 @@
 /**
  * How a market on each sport would have to work, written down as data.
  *
- * NOTHING READS THIS TO OPEN, PRICE, CLOSE OR SETTLE A MARKET. No schedule
- * league has a market, and listing a sport here does not give it one: the
- * market lists live in the market code and change only by the owner's
- * decision. This file exists so that decision starts from the facts of
- * each sport instead of from the NFL's.
+ * NOTHING READS THIS TO OPEN, PRICE, CLOSE OR SETTLE A MARKET. It was
+ * written before D-183 opened markets on the schedule leagues (behind
+ * `SCHEDULE_MARKET_LEAGUES`) and its proposals were never adopted. The
+ * terms actually in force are in `settlement-rules/rulebook.ts` (Track A3).
+ * In particular the postponement proposal below (stay open up to 7 days)
+ * is NOT what happens: `market-settle.ts` voids a postponed game's markets
+ * at once. Changing that is the owner's decision. The facts of each sport
+ * below are still accurate.
  *
  * Two kinds of field:
  * - Facts of the sport (can a game end level, what decides it then).
