@@ -52,9 +52,10 @@ source by source) or an owner decision on money or rights (section 5).
 ### Facts the strategy asked to verify
 
 - **"Sports Trader".** The repository has no provider of that name. The
-  licensed NFL provider on record is Sportradar (D-102): contract unsigned,
-  trial key failed 2026-11-23, ESPN behind it. Treated as the same until
-  the owner says otherwise (OD-2).
+  licensed NFL provider on record is Sportradar (D-102), ESPN behind it.
+  Treated as the same until the owner says otherwise (OD-2). On 2026-12-16
+  the owner stated the agreement is signed and the plan paid, and cleared
+  it for storing, display and model training (D-185).
 - **nflverse licence.** The `nflverse/nflverse-data` repository is CC BY
   4.0 (read 2026-12-15). D-129 still records it as unverified; the
   per-dataset exceptions (FTN charting) were not read. The registry keeps
