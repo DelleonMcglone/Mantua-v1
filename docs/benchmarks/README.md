@@ -4,6 +4,14 @@ Each directory is one run: `report.md` for people, `run.json` for
 machines (config, split, seed, data version, every number). Runs are
 never edited; a correction is a new run.
 
+**Every run, including the ones this table omits (Tasks 014 to 021, the
+Stage 2 gate, the price-gap and venue-gap tests), is registered in
+[`docs/experiments/registry.json`](../experiments/registry.json)** with its
+question, multiple-testing family, holdouts and evidence level; held-out
+sets are in [`holdouts.json`](../experiments/holdouts.json). A new run
+needs an entry before it reads any outcome; `registry.test.ts` fails on an
+unregistered run directory.
+
 **Generator erratum (2026-11-17).** Runs dated 2026-11-16 computed their
 bootstrap intervals with a broken random generator (a floating-point LCG
 that cycled; see `docs/tasks/004-core-model-adjustments.md`). Their point

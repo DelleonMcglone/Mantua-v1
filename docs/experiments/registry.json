@@ -1,0 +1,762 @@
+{
+  "note": "Track B1. Every experiment Mantua has run, including failed, stopped and empty ones. Append-only: a correction is a new entry that supersedes the old. Before a new experiment reads any outcome, add its entry with status draft, its family's correction and its holdouts. evidence.level is checked by server/src/lib/experiments/registry.test.ts against the fields it rests on; a level never authorizes promotion (the lifecycle criteria do).",
+  "experiments": [
+    {
+      "id": "EXP-001",
+      "title": "Market benchmark: pre-D-154 estimator and Elo vs the market",
+      "task": "002",
+      "date": "2026-11-16",
+      "question": "Does the estimator or Elo forecast better than the market consensus at kickoff - 1 h and at the close?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/2026-11-16-55dd8bc0", "docs/benchmarks/2026-11-16-47fbca49"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Point estimates only; intervals invalid."
+      },
+      "status": "superseded",
+      "supersededBy": "EXP-005",
+      "result": "Point estimates kept; intervals faulty (broken generator).",
+      "decisions": ["D-153"]
+    },
+    {
+      "id": "EXP-002",
+      "title": "All D-154 candidates vs the market, first pass",
+      "task": "003",
+      "date": "2026-11-16",
+      "question": "Which D-154 candidate is closest to the market?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/2026-11-16-525a3018"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Point estimates only; intervals invalid."
+      },
+      "status": "superseded",
+      "supersededBy": "EXP-005",
+      "result": "Intervals faulty (broken generator).",
+      "decisions": ["D-154"]
+    },
+    {
+      "id": "EXP-003",
+      "title": "D-154 estimator vs the market on held-out 2025",
+      "task": "003",
+      "date": "2026-11-16",
+      "question": "Do the D-154 weights chosen on 2020-2024 hold on 2025 against the market?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/2026-11-16-95852c99"],
+      "seed": null,
+      "holdouts": ["nfl-2025-confirmation"],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Holdout used but no multiplicity control; intervals invalid."
+      },
+      "status": "superseded",
+      "supersededBy": "EXP-005",
+      "result": "Weights confirmed on 2025; intervals faulty and recomputed in EXP-005.",
+      "decisions": ["D-154"]
+    },
+    {
+      "id": "EXP-004",
+      "title": "Favourite under-valuation, before and after",
+      "task": "003",
+      "date": "2026-11-16",
+      "question": "Do the structural fixes remove the favourite under-valuation?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/favourites-2026-11-16-18581"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Point estimates only."
+      },
+      "status": "superseded",
+      "supersededBy": "EXP-006",
+      "result": "Intervals faulty; recomputed in EXP-006.",
+      "decisions": ["D-155"]
+    },
+    {
+      "id": "EXP-005",
+      "title": "Live estimator (v_fix) and Elo vs the market, corrected intervals",
+      "task": "002",
+      "date": "2026-11-17",
+      "question": "Does the live estimator or Elo forecast better than the market consensus?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/2026-11-17-95852c99", "docs/benchmarks/2026-11-17-ad781f4c"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Bootstrap intervals over independent games; no multiplicity control."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Estimator about equal to the market; Elo worse.",
+      "decisions": ["D-153", "D-155"]
+    },
+    {
+      "id": "EXP-006",
+      "title": "Favourite under-valuation, corrected intervals",
+      "task": "003",
+      "date": "2026-11-17",
+      "question": "Do the structural fixes remove the favourite under-valuation?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/favourites-2026-11-17-18581"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "No multiplicity control."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Causes confirmed; v_fix_structural the candidate; no candidate meets the 80+ band rule.",
+      "decisions": ["D-155"]
+    },
+    {
+      "id": "EXP-007",
+      "title": "Core adjustments (Elo, home, QB, rest, travel, injuries)",
+      "task": "004",
+      "date": "2026-11-17",
+      "question": "Which adjustments earn their place walk-forward?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/adjustments-2026-11-17-18581"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Walk-forward, no multiplicity control, no market benchmark."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Elo and QB earn their place; rest, travel, non-QB injuries and team home field do not; v_adjustments recommended for shadow.",
+      "decisions": ["D-156"]
+    },
+    {
+      "id": "EXP-008",
+      "title": "Independent and specialist models vs the closing line",
+      "task": "005",
+      "date": "2026-11-17",
+      "question": "Does any of three independent models or five specialists add information beyond the closing line?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/models-2026-11-17-18581"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "No multiplicity control."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "None adds measurable information beyond the closing line.",
+      "decisions": ["D-157"]
+    },
+    {
+      "id": "EXP-009",
+      "title": "Calibration scorecards",
+      "task": "006",
+      "date": "2026-11-17",
+      "question": "How well calibrated are the market and every registered model?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/calibration-2026-11-17-3efd2cc7"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Scorecards for the closing line, 2025 consensus and every model; descriptive.",
+      "decisions": ["D-158"]
+    },
+    {
+      "id": "EXP-010",
+      "title": "Power study for the vault test",
+      "task": "007",
+      "date": "2026-11-19",
+      "question": "How many games does the vault test need for each candidate?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/power-007-2026-11-19"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Per-candidate spreads and sample sizes on development data; planning only.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-011",
+      "title": "Rehearsal of the vault pipeline on 2014-2015",
+      "task": "007",
+      "date": "2026-11-19",
+      "question": "Does the vault pipeline run end to end?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/rehearsal-007-2026-11-19"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Pipeline rehearsed on development data; nothing decided.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-012",
+      "title": "The 2006-2009 vault, evaluated once",
+      "task": "007",
+      "date": "2026-11-19",
+      "question": "Does any Mantua forecaster add information beyond the closing line on unseen games?",
+      "family": {
+        "correction": "bh",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/evaluation-plan-007.md",
+      "artifacts": ["docs/benchmarks/vault-007-2026-11-19", "docs/evaluation-plan-007.md"],
+      "seed": 20261116,
+      "holdouts": ["vault-2006-2009"],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 4,
+        "basis": "Pre-registered, untouched holdout, market benchmark, one BH family of 84 tests; bootstrap over independent games. Supports the market."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "On 890 unseen games no forecaster adds information; the market is more reliable for all 14.",
+      "decisions": ["D-159"]
+    },
+    {
+      "id": "EXP-013",
+      "title": "Synthesis engine",
+      "task": "008",
+      "date": "2026-11-20",
+      "question": "Can a weighted synthesis beat the market using only gate-passing models?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/synthesis-008-2026-11-20"],
+      "seed": 20261119,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Nested walk-forward; no multiplicity control."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Gate empty, so the synthesis is the market.",
+      "decisions": ["D-160"]
+    },
+    {
+      "id": "EXP-014",
+      "title": "Explanation layer and the week-11 slate",
+      "task": "009",
+      "date": "2026-11-20",
+      "question": "Can each model's gap to the market be split exactly by factor and labelled with its track record?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/explain-009-2026-11-20", "docs/benchmarks/slate-009-2026-w11"],
+      "seed": 20261120,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Exact attribution built; every category's record favours the market.",
+      "decisions": ["D-161"]
+    },
+    {
+      "id": "EXP-015",
+      "title": "Vault reproduction opening",
+      "task": "011",
+      "date": "2026-11-21",
+      "question": "Does the vault result reproduce?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/vault-007-reproduction-2026-11-21"],
+      "seed": 20261116,
+      "holdouts": ["vault-2006-2009"],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Logged reproduction only; nothing decided from it.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-016",
+      "title": "Stage 1 gate",
+      "task": "011",
+      "date": "2026-11-21",
+      "question": "Does any model signal pass the Stage 1 gate?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/gate-011-2026-11-21"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "No model signal beats the market; conditional pass with waivers W-1 and W-2.",
+      "decisions": ["D-163"]
+    },
+    {
+      "id": "EXP-017",
+      "title": "Expected value bias backtest",
+      "task": "014",
+      "date": "2026-11-21",
+      "question": "Is expected value biased on settled contracts with stored books?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/ev-014-2026-11-21"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "no data",
+      "supersededBy": null,
+      "result": "No settled contract had a stored book yet; not evidence either way.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-018",
+      "title": "Uncertainty checks",
+      "task": "015",
+      "date": "2026-11-21",
+      "question": "How wide is the consensus interval against line movement?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/uncertainty-015-2026-11-21"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Consensus interval narrow; line drift measured and allowed for. Training data, descriptive.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-019",
+      "title": "Transaction costs report",
+      "task": "016",
+      "date": "2026-11-22",
+      "question": "What edge does each venue's cost require?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/costs-016-2026-11-22"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Hurdle table from the committed fee schedule; delay and cost accuracy not measured locally.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-020",
+      "title": "Liquidity report",
+      "task": "017",
+      "date": "2026-11-22",
+      "question": "How deep and reliable are venue books before kickoff?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/liquidity-017-2026-11-22"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "no data",
+      "supersededBy": null,
+      "result": "No local books; the production workflow is the first real run.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-021",
+      "title": "Sizing report",
+      "task": "018",
+      "date": "2026-11-22",
+      "question": "Which Kelly fraction is best?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/sizing-018-2026-11-22"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "no data",
+      "supersededBy": null,
+      "result": "No rule placed a bet: no approved signal and no settled contracts with books.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-022",
+      "title": "Scenario report",
+      "task": "019",
+      "date": "2026-11-22",
+      "question": "How robust is each contract's expected value to scenarios?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/scenarios-019-2026-11-22"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "no data",
+      "supersededBy": null,
+      "result": "No venue tables locally.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-023",
+      "title": "Investment thesis hand review",
+      "task": "021",
+      "date": "2026-11-22",
+      "question": "Do generated theses match their structured rows?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/thesis-021-2026-11-22"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Writing and mapping checked on constructed inputs; says nothing about real theses.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-024",
+      "title": "Stage 2 gate audits",
+      "task": "029",
+      "date": "2026-11-23",
+      "question": "Are Tasks 012-033 complete and do the integrity checks pass?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": [
+        "docs/benchmarks/gate-029-2026-11-23",
+        "docs/benchmarks/gate-029-2026-11-24-rerun"
+      ],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Audit findings and fixes recorded; re-run of checks 3 to 5 on 2026-11-24.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-025",
+      "title": "Price-gap test",
+      "task": null,
+      "date": "2026-11-29",
+      "question": "Is the Polymarket executable price, after costs, a profitable gap to the consensus payout probability?",
+      "family": {
+        "correction": "none",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/benchmarks/price-gap-2026-11-29/pre-registration.md",
+      "artifacts": ["docs/benchmarks/price-gap-2026-11-29"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "economic",
+        "level": 1,
+        "basis": "Stopped before any trade; no evidence."
+      },
+      "status": "stopped",
+      "supersededBy": null,
+      "result": "Interim result with 0 trades, then stopped by the owner with no verdict. Not to be re-run; a revival is a new pre-registration.",
+      "decisions": ["D-180"]
+    },
+    {
+      "id": "EXP-026",
+      "title": "Venue-gap test",
+      "task": null,
+      "date": "2026-12-08",
+      "question": "Do venue prices and the consensus differ by more than costs often enough to matter?",
+      "family": {
+        "correction": "none",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/benchmarks/venue-gap-2026-12-08/pre-registration.md",
+      "artifacts": ["docs/benchmarks/venue-gap-2026-12-08"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "economic",
+        "level": 1,
+        "basis": "Hypothesis only."
+      },
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Pre-registration drafted, not signed; recorder only.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-027",
+      "title": "Team strength candidates (Elo, EPA efficiency)",
+      "task": "085",
+      "date": "2026-11-03",
+      "question": "Do team-strength candidates beat the legacy model on held-out games?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/tasks/085-team-strength-foundation.md"],
+      "seed": null,
+      "holdouts": ["nfl-2026-w1-8"],
+      "outOfSample": true,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Holdout but no market benchmark or multiplicity control."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Holdout Elo 0.2276 vs legacy 0.2413 Brier, interval through zero.",
+      "decisions": ["D-133"]
+    },
+    {
+      "id": "EXP-028",
+      "title": "Shadow Elo, prospective",
+      "task": "085",
+      "date": "2026-11-03",
+      "question": "Does Elo meet the predeclared promotion criteria on new games?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": "docs/shadow-promotion-criteria.md",
+      "artifacts": ["docs/shadow-promotion-criteria.md"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": true,
+      "evidence": {
+        "type": "predictive",
+        "level": 1,
+        "basis": "Running; no verdict yet."
+      },
+      "status": "running",
+      "supersededBy": null,
+      "result": "Collecting; the legacy model stays production.",
+      "decisions": ["D-134"]
+    },
+    {
+      "id": "EXP-029",
+      "title": "Prospective live calibration",
+      "task": "007",
+      "date": "2026-11-20",
+      "question": "Does any forecaster beat the market on games after the vault?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": "docs/evaluation-plan-007.md",
+      "artifacts": ["docs/evaluation-plan-007.md"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": true,
+      "prospective": true,
+      "evidence": {
+        "type": "predictive",
+        "level": 1,
+        "basis": "Running; no verdict yet."
+      },
+      "status": "running",
+      "supersededBy": null,
+      "result": "Hourly live records; interim until powered (D-163 C-4 targets 1385 / 849 / 300).",
+      "decisions": ["D-159", "D-163"]
+    },
+    {
+      "id": "EXP-030",
+      "title": "Schedule-league Elo models in shadow",
+      "task": null,
+      "date": "2026-12-15",
+      "question": "Does a per-league Elo beat the sportsbook line on each league?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": "docs/forecast/schedule-shadow-models.md",
+      "artifacts": ["docs/forecast/schedule-shadow-models.md"],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": true,
+      "prospective": true,
+      "evidence": {
+        "type": "predictive",
+        "level": 1,
+        "basis": "Running; no verdict yet."
+      },
+      "status": "running",
+      "supersededBy": null,
+      "result": "Shadow only; per-league rule of 300 games, paired Brier bootstrap, ECE at most 0.03.",
+      "decisions": []
+    }
+  ]
+}
