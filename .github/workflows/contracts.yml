@@ -189,7 +189,8 @@ jobs:
               if el:
                   sm = el["source_mapping"]
                   where = f'{sm.get("filename_relative")}#{(sm.get("lines") or [0])[0]} {el.get("name", "")}'
-              print(f'slither: {r["impact"]}/{r["confidence"]} {r["check"]} {where}')
+              print(f'slither: {r["impact"]}/{r["confidence"]} {r["check"]} {where} id={r["id"]}')
+              print("    " + r["description"].strip().splitlines()[0][:240])
           PY
           {
             echo "### Slither (report only)"
