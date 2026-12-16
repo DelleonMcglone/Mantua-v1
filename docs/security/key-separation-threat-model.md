@@ -126,6 +126,12 @@ Step 1 done 2026-12-16: the Circle settlement wallet is
 `ef36d9d9…`). The check sees it and reports only that `setSigner` is
 still to do.
 
+Step 4 done 2026-12-16, after a fork rehearsal (signer changed, operator
+unchanged, the wallet passes the permission check, others are refused):
+the owner signed `setSigner(0x3a28…0786)` from the operator key, tx
+`0x393ec6a8adf105e3416a1b3f8094c1b81d16015872085194b8d112a2c1916cfb`, Arc
+block 36737205. The check then reported "Circle can settle."
+
 Measured 2026-12-16 with the check: the one completed Circle contract call
 on Arc confirmed 3.0 s after it was created. The sweep sends settlement
 calls one after another and waits up to 90 s for each receipt.
