@@ -8,7 +8,7 @@ import { providerChainFor, providerFor } from "../lib/sports/active-provider.ts"
 import { planResolution } from "../lib/sports/resolution.ts";
 import { executePlanOnChain } from "../lib/sports/resolution-execute.ts";
 import { checkFeedFreshness } from "../lib/sports/resolution-freshness.ts";
-import { liveResolutionSubmitter, marketSignerWallet } from "../lib/sports/markets-onchain.ts";
+import { liveResolutionSubmitter } from "../lib/sports/markets-onchain.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../lib/chains.ts";
 import { drizzleResolutionLog, syncConfidenceReviews } from "../lib/sports/resolution-store.ts";
 import type { LeagueSlug, ProviderSlate, SportsDataProvider } from "../lib/sports/provider.ts";
@@ -309,8 +309,10 @@ cronResolutionRouter.get(
     }
     plans["combos"] = combos;
 
-    // Disabled only when NO chain has an authorised signer.
-    if (!chains.some((c) => marketSignerWallet(c) !== null)) {
+    // Disabled only when NO chain has a settlement submitter: the Circle
+    // wallet (D-187) or the raw key. Keyed on the raw key alone, a
+    // Circle-signed sweep would report 503 after settling.
+    if (!chains.some((c) => liveResolutionSubmitter(c) !== null)) {
       res.status(503).json({
         error: "Resolution submission disabled — no chain has an authorised signer key",
         code: "RESOLUTION_DISABLED",
