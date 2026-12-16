@@ -1,0 +1,814 @@
+{
+  "createdAt": "2026-12-16T21:05:36.027Z",
+  "consensusVersion": "task-001:median:proportional",
+  "meanWeekSize": 12.794721407624634,
+  "sigmaGain": 0.07456657580703932,
+  "sigmaPaired": 0.20792269837382873,
+  "medianDeff": {
+    "gain": 1.0672526527020354,
+    "paired": 1.0081271838075634,
+    "clv": 0.7998209601312815
+  },
+  "targets": [
+    {
+      "test": "Outcome tests (combination gain 0.005)",
+      "registered": 1385,
+      "sigma": 0.07456657580703932,
+      "delta": 0.005,
+      "medianDeff": 1.0672526527020354,
+      "maxDeff": 1.2606778043694393,
+      "clustered": {
+        "independentN": 1376,
+        "deff": 1.0672526527020354,
+        "n": 1469,
+        "clusters": 115
+      },
+      "scaled": 1479
+    },
+    {
+      "test": "Market more reliable (log-loss gap 0.02)",
+      "registered": 849,
+      "sigma": 0.20792269837382873,
+      "delta": 0.02,
+      "medianDeff": 1.0081271838075634,
+      "maxDeff": 1.201277402942901,
+      "clustered": {
+        "independentN": 849,
+        "deff": 1.0081271838075634,
+        "n": 856,
+        "clusters": 67
+      },
+      "scaled": 856
+    },
+    {
+      "test": "Closing line value (slope 0.03)",
+      "registered": 300,
+      "sigma": null,
+      "delta": null,
+      "medianDeff": 0.7998209601312815,
+      "maxDeff": 1.404397360843027,
+      "clustered": null,
+      "scaled": 300
+    }
+  ],
+  "lines": [
+    {
+      "model": "margin-rating",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000029788548224157826,
+        "clusteredVariance": 0.000029313092955201186,
+        "deff": 0.9840389915823069,
+        "effectiveN": 1443.0322498874564
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.0000045542346290120775,
+        "clusteredVariance": 0.0000043398204473436824,
+        "deff": 0.9529198209722219,
+        "effectiveN": 597.1121467695724
+      }
+    },
+    {
+      "model": "efficiency",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000028554015267111287,
+        "clusteredVariance": 0.0000306613332478951,
+        "deff": 1.0738011085681194,
+        "effectiveN": 1322.4050419295302
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000007732173931698093,
+        "clusteredVariance": 0.000009724402014234761,
+        "deff": 1.2576543285413586,
+        "effectiveN": 452.429564377942
+      }
+    },
+    {
+      "model": "team-stats-logistic",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000037805044649628045,
+        "clusteredVariance": 0.000030200082293108724,
+        "deff": 0.798837366097539,
+        "effectiveN": 1777.5833483315255
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000006105949114627362,
+        "clusteredVariance": 0.000007245753961409029,
+        "deff": 1.1866711997404564,
+        "effectiveN": 479.49255035805135
+      }
+    },
+    {
+      "model": "elo",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000028119672156001088,
+        "clusteredVariance": 0.000027219775726476887,
+        "deff": 0.9679976201524757,
+        "effectiveN": 1466.9457552760578
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000010905264068839613,
+        "clusteredVariance": 0.00000964277829568431,
+        "deff": 0.8842315266108325,
+        "effectiveN": 643.4966215024224
+      }
+    },
+    {
+      "model": "qb",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00002663584596272641,
+        "clusteredVariance": 0.000026133543727289232,
+        "deff": 0.9811418703899967,
+        "effectiveN": 1447.2932435709429
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000012598913836907286,
+        "clusteredVariance": 0.000011547756251401245,
+        "deff": 0.9165676026431121,
+        "effectiveN": 620.794361877041
+      }
+    },
+    {
+      "model": "injury",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000028810668495727236,
+        "clusteredVariance": 0.000027160300009474333,
+        "deff": 0.9427167583252134,
+        "effectiveN": 1506.2848808614644
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000009694778863473934,
+        "clusteredVariance": 0.000008970991807304217,
+        "deff": 0.9253425925065029,
+        "effectiveN": 614.9073917139519
+      }
+    },
+    {
+      "model": "rest",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00002900941956422192,
+        "clusteredVariance": 0.00002763927603604457,
+        "deff": 0.9527690126600402,
+        "effectiveN": 1490.3927196745153
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000007462305917770206,
+        "clusteredVariance": 0.0000057748364303946305,
+        "deff": 0.7738675543497681,
+        "effectiveN": 735.267936744156
+      }
+    },
+    {
+      "model": "home",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00003090544684890721,
+        "clusteredVariance": 0.000029862828098223456,
+        "deff": 0.9662642395762474,
+        "effectiveN": 1469.577307986413
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000009679336503731733,
+        "clusteredVariance": 0.000008230431049977802,
+        "deff": 0.8503094242879844,
+        "effectiveN": 669.1681683717173
+      }
+    },
+    {
+      "model": "v_adjustments",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000029550570651607026,
+        "clusteredVariance": 0.000029963467628090494,
+        "deff": 1.0139725550938223,
+        "effectiveN": 1400.4323813957747
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000012530337401964612,
+        "clusteredVariance": 0.00001077403981078292,
+        "deff": 0.8598363687392547,
+        "effectiveN": 661.7538181529853
+      }
+    },
+    {
+      "model": "v_current",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00004860374466472465,
+        "clusteredVariance": 0.00004860761621086143,
+        "deff": 1.0000796553056455,
+        "effectiveN": 1419.88689847512
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.00001378337677115642,
+        "clusteredVariance": 0.000016565172436254055,
+        "deff": 1.2018225077412756,
+        "effectiveN": 473.4476150470735
+      }
+    },
+    {
+      "model": "v_fix_structural",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00004072389610380531,
+        "clusteredVariance": 0.00004614054349644747,
+        "deff": 1.1330090661962968,
+        "effectiveN": 1253.2997681714767
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000027852088677067327,
+        "clusteredVariance": 0.000033647438734923105,
+        "deff": 1.2080759588643533,
+        "effectiveN": 470.99687385128175
+      }
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000042685921683554465,
+        "clusteredVariance": 0.000047523478526161105,
+        "deff": 1.113329094273028,
+        "effectiveN": 1275.453958137346
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000027852088677067297,
+        "clusteredVariance": 0.00003364743873492308,
+        "deff": 1.2080759588643535,
+        "effectiveN": 470.99687385128163
+      }
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000045426119873116684,
+        "clusteredVariance": 0.00005162886762111689,
+        "deff": 1.1365458411443812,
+        "effectiveN": 1249.3996709980572
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.00003415578009483309,
+        "clusteredVariance": 0.000036452846911317995,
+        "deff": 1.0672526527020354,
+        "effectiveN": 533.1446106593639
+      }
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "mode": "kickoff − 24 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00021556333088579595,
+        "clusteredVariance": 0.0002589513582962102,
+        "deff": 1.201277402942901,
+        "effectiveN": 1182.0750115845601
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.0000050832012562973325,
+        "clusteredVariance": 0.000005882946494868453,
+        "deff": 1.157331020010344,
+        "effectiveN": 491.6484481638749
+      }
+    },
+    {
+      "model": "margin-rating",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000029987936951446956,
+        "clusteredVariance": 0.00003059506722171218,
+        "deff": 1.0202458165511092,
+        "effectiveN": 1391.821438484541
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.00000369798630330638,
+        "clusteredVariance": 0.00000363913420055026,
+        "deff": 0.9840853648637098,
+        "effectiveN": 578.2018718252184
+      }
+    },
+    {
+      "model": "efficiency",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000028566583222304517,
+        "clusteredVariance": 0.000030739217437446586,
+        "deff": 1.0760550955021353,
+        "effectiveN": 1319.6350316406101
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000007732937622835513,
+        "clusteredVariance": 0.000009748742823682106,
+        "deff": 1.2606778043694393,
+        "effectiveN": 451.3445053350488
+      }
+    },
+    {
+      "model": "team-stats-logistic",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000037805044649628045,
+        "clusteredVariance": 0.000030200082293108724,
+        "deff": 0.798837366097539,
+        "effectiveN": 1777.5833483315255
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000006105949114627362,
+        "clusteredVariance": 0.000007245753961409029,
+        "deff": 1.1866711997404564,
+        "effectiveN": 479.49255035805135
+      }
+    },
+    {
+      "model": "elo",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000028119672156001088,
+        "clusteredVariance": 0.000027219775726476887,
+        "deff": 0.9679976201524757,
+        "effectiveN": 1466.9457552760578
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000010905264068839613,
+        "clusteredVariance": 0.00000964277829568431,
+        "deff": 0.8842315266108325,
+        "effectiveN": 643.4966215024224
+      }
+    },
+    {
+      "model": "qb",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00002274129463082987,
+        "clusteredVariance": 0.00002526233072098669,
+        "deff": 1.1108571930966105,
+        "effectiveN": 1278.2921232581007
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000009928208436325004,
+        "clusteredVariance": 0.000011939167582928061,
+        "deff": 1.202550053164217,
+        "effectiveN": 473.1611782002881
+      }
+    },
+    {
+      "model": "injury",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000029181642901737035,
+        "clusteredVariance": 0.000029248229939902458,
+        "deff": 1.0022818125213047,
+        "effectiveN": 1416.7672028567476
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.00000906929962835402,
+        "clusteredVariance": 0.00000955594031604647,
+        "deff": 1.0536580229603432,
+        "effectiveN": 540.0234113923846
+      }
+    },
+    {
+      "model": "rest",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00002900941956422192,
+        "clusteredVariance": 0.00002763927603604457,
+        "deff": 0.9527690126600402,
+        "effectiveN": 1490.3927196745153
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000007462305917770206,
+        "clusteredVariance": 0.0000057748364303946305,
+        "deff": 0.7738675543497681,
+        "effectiveN": 735.267936744156
+      }
+    },
+    {
+      "model": "home",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00003090544684890721,
+        "clusteredVariance": 0.000029862828098223456,
+        "deff": 0.9662642395762474,
+        "effectiveN": 1469.577307986413
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000009679336503731733,
+        "clusteredVariance": 0.000008230431049977802,
+        "deff": 0.8503094242879844,
+        "effectiveN": 669.1681683717173
+      }
+    },
+    {
+      "model": "v_adjustments",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000026034146235878985,
+        "clusteredVariance": 0.000029287914314706228,
+        "deff": 1.1249807867462562,
+        "effectiveN": 1262.2437793866843
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000009849196552021238,
+        "clusteredVariance": 0.000010344344627697264,
+        "deff": 1.050272940849618,
+        "effectiveN": 541.7639338015389
+      }
+    },
+    {
+      "model": "v_current",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00004860374466472465,
+        "clusteredVariance": 0.00004860761621086143,
+        "deff": 1.0000796553056455,
+        "effectiveN": 1419.88689847512
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.00001378337677115642,
+        "clusteredVariance": 0.000016565172436254055,
+        "deff": 1.2018225077412756,
+        "effectiveN": 473.4476150470735
+      }
+    },
+    {
+      "model": "v_fix_structural",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00004072389610380531,
+        "clusteredVariance": 0.00004614054349644747,
+        "deff": 1.1330090661962968,
+        "effectiveN": 1253.2997681714767
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000027852088677067327,
+        "clusteredVariance": 0.000033647438734923105,
+        "deff": 1.2080759588643533,
+        "effectiveN": 470.99687385128175
+      }
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000042685921683554465,
+        "clusteredVariance": 0.000047523478526161105,
+        "deff": 1.113329094273028,
+        "effectiveN": 1275.453958137346
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.000027852088677067297,
+        "clusteredVariance": 0.00003364743873492308,
+        "deff": 1.2080759588643535,
+        "effectiveN": 470.99687385128163
+      }
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.000045426119873116684,
+        "clusteredVariance": 0.00005162886762111689,
+        "deff": 1.1365458411443812,
+        "effectiveN": 1249.3996709980572
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.00003415578009483309,
+        "clusteredVariance": 0.000036452846911317995,
+        "deff": 1.0672526527020354,
+        "effectiveN": 533.1446106593639
+      }
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "mode": "kickoff − 1 h",
+      "paired": {
+        "n": 1420,
+        "clusters": 110,
+        "iidVariance": 0.00021556333088579595,
+        "clusteredVariance": 0.0002589513582962102,
+        "deff": 1.201277402942901,
+        "effectiveN": 1182.0750115845601
+      },
+      "gain": {
+        "n": 569,
+        "clusters": 44,
+        "iidVariance": 0.0000050832012562973325,
+        "clusteredVariance": 0.000005882946494868453,
+        "deff": 1.157331020010344,
+        "effectiveN": 491.6484481638749
+      }
+    }
+  ],
+  "clv": [
+    {
+      "model": "margin-rating",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 1.404397360843027
+    },
+    {
+      "model": "efficiency",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.9882266981943465
+    },
+    {
+      "model": "team-stats-logistic",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 1.0180033380443925
+    },
+    {
+      "model": "elo",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.8067167901014584
+    },
+    {
+      "model": "qb",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7153781797497277
+    },
+    {
+      "model": "injury",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7929251301611046
+    },
+    {
+      "model": "rest",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7080519470414354
+    },
+    {
+      "model": "home",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7582563862759025
+    },
+    {
+      "model": "v_adjustments",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.6986884083311778
+    },
+    {
+      "model": "v_current",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 1.0862586834673582
+    },
+    {
+      "model": "v_fix_structural",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.49341694504806877
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.4927568665844354
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 1.03143682452513
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "mode": "kickoff − 24 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.8172879447521297
+    },
+    {
+      "model": "margin-rating",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7240568557855845
+    },
+    {
+      "model": "efficiency",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.77395489763992
+    },
+    {
+      "model": "team-stats-logistic",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.8222815895810991
+    },
+    {
+      "model": "elo",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7791151247884308
+    },
+    {
+      "model": "qb",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.6856062402629554
+    },
+    {
+      "model": "injury",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.8675363729025191
+    },
+    {
+      "model": "rest",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.6725370345684312
+    },
+    {
+      "model": "home",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7676850159820039
+    },
+    {
+      "model": "v_adjustments",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.7251967173460322
+    },
+    {
+      "model": "v_current",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 1.0647040126225071
+    },
+    {
+      "model": "v_fix_structural",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.9968304106494389
+    },
+    {
+      "model": "v_fix_structural_platt",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.9729867261620515
+    },
+    {
+      "model": "v_fix_structural_beta",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 1.0632294563460758
+    },
+    {
+      "model": "v_fix_structural_isotonic",
+      "mode": "kickoff − 1 h",
+      "n": 284,
+      "clusters": 22,
+      "deff": 0.9578526951805637
+    }
+  ]
+}

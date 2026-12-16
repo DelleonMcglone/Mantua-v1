@@ -15,8 +15,12 @@ import { clvTest, type Clv } from "./clv.ts";
 import { pairedVsMarket, type Gain, type Opts } from "./combination.ts";
 import { encompassing, type Encompassing, type MarketRow } from "./encompassing.ts";
 
-/** Games per decision time each test needs before it may conclude (the plan's power targets). */
-export const TARGETS = { outcome: 1385, marketMoreReliable: 849, clv: 300 } as const;
+/**
+ * Games per decision time each test needs before it may conclude (the plan's
+ * power targets). The outcome target was 1,385 until 2026-12-16, when the
+ * owner raised it to 1,470 for games grouped by week (D-184, EXP-031).
+ */
+export const TARGETS = { outcome: 1470, marketMoreReliable: 849, clv: 300 } as const;
 
 export interface ProspectiveLine {
   model: string;
