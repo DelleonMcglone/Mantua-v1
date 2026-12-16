@@ -43,8 +43,9 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat). Done in the third PR (report §5.4).
 - [ ] Live model red-team with planted feed text against both chats (untested by this audit).
 - [x] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e. Done in the fourth PR (report §5.5): 72 → 28 advisories, 0 critical.
-- [ ] SEC-015 residual (owner): move `@privy-io/server-auth` (deprecated, nested zod 3) to `@privy-io/node`; a new auth SDK needs approval.
-- [ ] SEC-015 residual: `typescript-eslint` 8.76 (fixes lint-only `minimatch`) after fixing the 40 lines its new rules flag.
+- [x] SEC-015 residual: `@privy-io/server-auth` (deprecated, nested zod 3) moved to `@privy-io/node` 0.43.0; middleware behaviour unchanged, 7 tests (report §5.10).
+- [x] SEC-015 residual: `typescript-eslint` 8.76.0; the 42 flagged lines fixed without behaviour change, none in the frozen closure (report §5.10).
+- [ ] SEC-015 left (upstream): zod 3 under `@privy-io/react-auth` → WalletConnect `@reown/appkit-wallet`, and `drizzle-kit`'s esbuild (dev only). Wait for upstream releases.
 - [x] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner). Fifth PR: a deadline in hookData, enforced by the hook (report §5.6).
 - [x] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test. Fifth PR (report §5.6).
 - [ ] Owner: review, mine and deploy the new Dynamic Market Hook (SEC-016 + SEC-018), point `DYNAMIC_MARKET_BY_CHAIN` at it, create new markets on it. Until then both fixes are not live.

@@ -73,8 +73,8 @@ void describe("the daily portfolio summary", () => {
       },
     };
     const now = new Date("2026-12-14T13:05:00Z");
-    const first = await runDailySummary({} as DB, now, deps);
-    const second = await runDailySummary({} as DB, now, deps);
+    const first = await runDailySummary({} as unknown as DB, now, deps);
+    const second = await runDailySummary({} as unknown as DB, now, deps);
     assert.deepEqual(first, { day: "2026-12-14", usersWithActivity: 2, written: 1 });
     assert.equal(second.written, 0);
     assert.equal(stored.length, 1);

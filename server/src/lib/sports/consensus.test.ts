@@ -80,7 +80,7 @@ void describe("corroborate (B3-008)", () => {
 
   void it("is single-source when a final lacks a decisive score", () => {
     const { homeScore: _dropped, ...scoreless } = primaryEvent();
-    assert.equal(corroborate(scoreless as ProviderEvent, secondaryEvent()).kind, "single-source");
+    assert.equal(corroborate(scoreless, secondaryEvent()).kind, "single-source");
     // A tie is not decisive either — the void path handles it, not consensus.
     assert.equal(
       corroborate(primaryEvent({ homeScore: 20, awayScore: 20 }), secondaryEvent()).kind,

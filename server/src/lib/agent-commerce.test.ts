@@ -35,9 +35,7 @@ function signature(fn: AbiFunction): string {
 
 void describe("AgenticCommerce ABI ↔ vendored ERC-8183", () => {
   void it("sends exactly the reference's signatures", () => {
-    const got = Object.fromEntries(
-      AGENTIC_COMMERCE_ABI.map((fn) => [fn.name, signature(fn as AbiFunction)]),
-    );
+    const got = Object.fromEntries(AGENTIC_COMMERCE_ABI.map((fn) => [fn.name, signature(fn)]));
     assert.deepEqual(got, EXPECTED);
   });
 

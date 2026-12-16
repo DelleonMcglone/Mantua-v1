@@ -25,8 +25,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The SSE server on the API port Vite proxies `/api` to; the page's route
  *  handler lets the chat request through so the frames stream for real. */
 function sseServer(frames: () => Frame[]): Promise<{ port: number; close: () => void }> {
-  const server = createServer((req, res) => {
-    void req;
+  const server = createServer((_req, res) => {
     void (async () => {
       res.writeHead(200, {
         "content-type": "text/event-stream",
@@ -51,7 +50,6 @@ function sseServer(frames: () => Frame[]): Promise<{ port: number; close: () => 
 
 async function record(name: string, turn: { prompt: string; frames: Frame[] }) {
   const sse = await sseServer(() => turn.frames);
-  void sse.port;
   const browser = await chromium.launch();
   const context = await browser.newContext({
     viewport: SIZE,

@@ -86,7 +86,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | Rate limits                                 | Present (V09). They fail open on a Redis outage (documented in the runbook).                                                                                               |
 | SSRF                                        | Fixed for push endpoints (SEC-008) and the Circle key id (SEC-006). Research fetches use `assertApprovedUrl`; venue and provider hosts are fixed.                          |
 | Debug and verbose errors                    | Errors map to generic codes; the dev rate-limit skip applies only when `NODE_ENV=development`.                                                                             |
-| Dependencies                                | §7: 51 advisories at audit; 28 (0 critical) after the fourth PR. Residual is the Privy SDKs' nested zod 3 (SEC-015, §5.5).                                                 |
+| Dependencies                                | §7: 51 advisories at audit; 28 (0 critical) after the fourth PR; 15 after §5.10 (client wallet SDK, dev tooling).                                                          |
 | Logging without secrets                     | Fixed (SEC-009). Audit log (`logAudit`) records material trade and withdrawal events.                                                                                      |
 
 ## 4. Findings fixed on this branch
@@ -248,7 +248,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-011  | Medium   | Fixed (follow-up PR)                          | "confirm" not bound to the clicked preview                      |
 | SEC-014  | Medium   | Fixed (§5.9)                                  | CSP is report-only                                              |
 | SEC-010b | Medium   | Fixed (follow-up PR)                          | Check-then-record cap race in other agent money paths           |
-| SEC-015  | Medium   | Fixed (fourth PR), residual                   | 51 dependency advisories (2 critical, 30 high)                  |
+| SEC-015  | Medium   | Fixed (fourth PR + residual PR, §5.10)        | 51 dependency advisories (2 critical, 30 high)                  |
 | SEC-005  | Low      | Fixed                                         | Redemption report binding                                       |
 | SEC-006  | Low      | Fixed (§5.7 residual)                         | Circle key id                                                   |
 | SEC-007  | Low      | Fixed                                         | Constant-time cron secret                                       |
@@ -282,7 +282,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Exposure:** no injection sink was found, so this is missing defence in depth.
 - **Fix:** once `/api/csp-report` shows no violations, switch to the enforced `Content-Security-Policy` and add `frame-ancestors 'none'`. This is the owner's call (D-117).
 
-**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR, with a residual; see §5.5.
+**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR (§5.5); the server-side residual is fixed in §5.10. What is left is upstream of the client wallet SDK and in dev tooling.
 
 - **Where:** `npm audit --package-lock-only` reports 51: 2 critical, 30 high, 19 moderate.
 - **Critical:**
@@ -566,6 +566,45 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
   - If `VITE_GASLESS_ENABLED` is ever turned on, add the bundler and paymaster hosts from the Privy dashboard to `connect-src` first.
   - Rollback is renaming the header in `vercel.json` back to `Content-Security-Policy-Report-Only`.
 
+### 5.10 Follow-up fixes (2026-12-15): SEC-015 residual
+
+**The server's Privy SDK moves from `@privy-io/server-auth` to `@privy-io/node`.** The owner approved the move by asking for this residual.
+
+- **Why:** `@privy-io/server-auth` is deprecated. It carried two zod 3 copies (the 13-high advisory in §5.5) and an old Solana stack (`@solana/web3.js` → `jayson` → `uuid`/`stream-json`) that Mantua never used.
+- **Change:**
+  - `server/src/lib/privy.ts` builds `new PrivyClient({ appId, appSecret })` from `@privy-io/node` 0.43.0 (exact pin).
+  - It exposes the only two calls Mantua makes as `privyAuthApi`:
+    - `verifyAccessToken`, which is `utils().auth().verifyAccessToken`;
+    - `linkedAccounts`, which is `users()._get(id).linked_accounts`.
+  - `middleware/auth.ts` is now `createAttachAuth(privy)`, and `attachAuth` is that function applied to `privyAuthApi`. Its behaviour is unchanged:
+    - a soft check;
+    - the first linked `wallet` address, lower-cased;
+    - any failure leaves the request unauthenticated, with a warning in the log.
+  - The SDK's verifier checks the same things as before: ES256, issuer `privy.io`, audience equal to this app id, expiry enforced, and the key fetched from the app's JWKS.
+  - Removing the old SDK takes 49 packages out of the lockfile. Nothing in Mantua imported the top-level ones that went with it (`dotenv`, `uuid`, `@solana/web3.js`). Privy's client SDK lists its Solana peers as optional.
+- **`typescript-eslint` 8.59.0 → 8.76.0** (root dev tooling; clears the lint-only `minimatch` advisory). Its new rules flagged 42 lines. None of them is in the frozen model closure (checked with `importClosure` over every family). The fixes change no behaviour:
+  - `no-meaningless-void-operator` (12): `void x;` markers are removed. Unused parameters get the `_` prefix the unused-vars rule already allows. The unused `DOUBLE_CONFIRM_SLIPPAGE_BPS` import is dropped; `slippage.ts` still returns the same levels.
+  - `no-deprecated` (10): zod 4's `refine(…, { message })` becomes `{ error }`. Both produce the same issue text.
+  - `no-unsafe-class-instance-assignment` (15, all test stubs and the fork harness): `{} as DB` becomes `{} as unknown as DB`.
+  - `no-unnecessary-type-assertion` (4): four casts the types no longer need are removed. The now-unused `CircleBalanceLine` import goes with one of them.
+- **Tests:** new `server/src/middleware/auth-privy-node.test.ts` (7 tests).
+  - The SDK's own verifier is fed real ES256 tokens, signed with a throwaway key generated in the test:
+    - a good token passes;
+    - a wrong audience, a wrong issuer, an expired token, a token from another key and an HS256 token are all refused.
+  - The middleware, with a stub `PrivyAuthApi`:
+    - sets the user and the first wallet, lower-cased;
+    - a refused token leaves the request unauthenticated;
+    - no header, or an empty bearer, never calls Privy;
+    - a user with no wallet is authenticated without an address.
+- **`npm audit`:** `main` has 30 (11 high, 19 moderate); this branch has 15 (8 high, 7 moderate).
+  - No server package is flagged any more.
+  - The 8 high are the one zod 3 advisory on `@reown/appkit-wallet`, under `@privy-io/react-auth` → WalletConnect. 3.53.1 is the latest; npm's "fix" is a downgrade.
+  - The 7 moderate are that chain's `semver`, and `drizzle-kit`'s esbuild (a dev-only CLI; npm's "fix" is a downgrade).
+- **Not verified here:** a real Privy sign-in against Privy's servers. That needs the app secret, so it is not done locally.
+  - The JWKS fetch and the user lookup are typed SDK calls, and the verifier is tested with real signatures.
+  - After deploy, the first signed-in request shows it end to end. A failure shows as "privy token verification failed" warnings, with every route behind `requireAuth` answering 401.
+  - The rollback is reverting this PR.
+
 ## 6. Mantua-specific controls
 
 ### 6.1 Agent authorization and prompt injection
@@ -696,6 +735,10 @@ Not touched:
 | Fourth PR: client unit tests; `npm run lint` (whole repo); typecheck server and client                                                           | 641/641 pass; clean; clean                                                                                                   |
 | Fourth PR: `npm run build -w @mantua/client`                                                                                                     | built (fails without `@stripe/stripe-js`, see §5.5)                                                                          |
 | Fourth PR: `npx playwright test` (chromium, `CI=1`)                                                                                              | 165 passed. The e2e suite uses a Privy shim, so the new Privy SDK is covered by the typecheck and build, not by a real login |
+| SEC-015 residual PR: `npm audit --package-lock-only`, main / branch                                                                              | 30 (11 high, 19 moderate) / 15 (8 high, 7 moderate); no server package flagged                                               |
+| SEC-015 residual PR: `npm test -w @mantua/server`                                                                                                | tests 3785, pass 3785, fail 0 (7 new; includes `frozen-versions.test.ts`)                                                    |
+| SEC-015 residual PR: client unit tests; `npm run lint`; `npm run typecheck`                                                                      | 641/641 pass; clean; clean                                                                                                   |
+| SEC-015 residual PR: client build; `npx playwright test` (chromium, `CI=1`)                                                                      | built; 165 passed                                                                                                            |
 | `npx tsx --test src/lib/agent/execution-gate.test.ts`                                                                                            | pass 20, fail 0                                                                                                              |
 | `npm run typecheck -w @mantua/server`                                                                                                            | clean                                                                                                                        |
 | `eslint --max-warnings 0` and `prettier --check` on changed files                                                                                | clean                                                                                                                        |
@@ -743,7 +786,7 @@ Conditions before more real funds are at risk:
 
 1. **Operator:** rotate `CRON_SECRET`, `MANTUA_OPS_KEY` and `LOAD_TEST_SECRET` (SEC-009) after this PR deploys.
 2. ~~Schedule SEC-011 and SEC-010b.~~ Fixed in the follow-up PR (§5.3).
-3. ~~A dependency upgrade PR (SEC-015)~~ (fourth PR, §5.5; the Privy server SDK migration is the owner's decision) and ~~a decision on enforcing the CSP (SEC-014)~~ (enforced, §5.9).
+3. ~~A dependency upgrade PR (SEC-015)~~ (fourth PR, §5.5; the Privy server SDK migration and `typescript-eslint` in §5.10) and ~~a decision on enforcing the CSP (SEC-014)~~ (enforced, §5.9).
 4. An independent external smart-contract audit. None has been done (sign-off D2). Include the SEC-016 and SEC-018 hook changes (§5.6) before they are deployed.
 
 This audit does not replace an independent security review.

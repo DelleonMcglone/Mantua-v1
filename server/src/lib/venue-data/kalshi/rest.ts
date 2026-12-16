@@ -85,13 +85,12 @@ export interface KalshiDeps {
 
 /**
  * Build the Kalshi adapter.
- * @param permit proof that the owner's switch is on and Kalshi's written authorization is recorded
+ * @param _permit proof that the owner's switch is on and Kalshi's written authorization is recorded
  * @param d transport, clock and schedule
  * @returns the adapter (REST only)
  */
-export function kalshiAdapter(permit: KalshiPermit, d: KalshiDeps): VenueAdapter {
+export function kalshiAdapter(_permit: KalshiPermit, d: KalshiDeps): VenueAdapter {
   // The permit is the parameter's only job: no permit, no adapter.
-  void permit;
   const ticks = new Map<string, number | null>();
   return {
     venue: "kalshi",

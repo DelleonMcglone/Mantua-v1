@@ -42,7 +42,7 @@ const quoteSchema = z.object({
     .string()
     .regex(/^\d+$/)
     .refine((v) => BigInt(v) > 0n && BigInt(v) <= 100_000_000_000n, {
-      message: "stake out of range",
+      error: "stake out of range",
     }),
   chainId: chainSchema,
 });

@@ -111,14 +111,12 @@ class FakeFlagStore {
     this.failure = error;
   }
 
-  eval(script: string, keys: string[], args: (string | number)[]): Promise<unknown> {
+  eval(script: string, _keys: string[], _args: (string | number)[]): Promise<unknown> {
     if (script !== KILL_SWITCH_READ_SCRIPT) {
       return Promise.reject(
         new Error(`FakeFlagStore does not implement script: ${script.slice(0, 32)}`),
       );
     }
-    void keys;
-    void args;
     if (this.failure) return Promise.reject(this.failure);
     return Promise.resolve(this.value);
   }

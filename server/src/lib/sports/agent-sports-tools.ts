@@ -2404,7 +2404,7 @@ const marketOverviewInput = z
   })
   .strict()
   .refine((v) => v.providerEventId !== undefined || v.marketId !== undefined, {
-    message: "providerEventId or marketId is required",
+    error: "providerEventId or marketId is required",
   });
 
 /**
@@ -2516,7 +2516,7 @@ const analyzeMarketInput = z
   .strict()
   .refine(
     (v) => v.team !== undefined || v.providerEventId !== undefined || v.marketId !== undefined,
-    { message: "team, providerEventId or marketId is required" },
+    { error: "team, providerEventId or marketId is required" },
   );
 
 function recordOf(rows: readonly TeamRecordRow[]): SideFacts["record"] {

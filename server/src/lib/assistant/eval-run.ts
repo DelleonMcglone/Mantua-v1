@@ -36,7 +36,7 @@ export const EVAL_TOOLS: readonly AssistantTool[] = TOOLS.map((t) =>
         confirmIn: "/ops/preview?id=pv-eval",
       })
     : t.name === "start_paper_order"
-      ? dry(t.name, z.object({ previewId: z.string() }).strict() as AssistantTool["input"], {
+      ? dry(t.name, z.object({ previewId: z.string() }).strict(), {
           confirmIn: "/ops/preview?id=pv-eval",
           note: "Open the preview to confirm the paper order; it is not placed until you confirm there.",
         })

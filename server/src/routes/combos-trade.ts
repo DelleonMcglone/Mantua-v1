@@ -66,7 +66,7 @@ const calldataSchema = z.object({
     .string()
     .regex(/^\d+$/)
     .refine((v) => BigInt(v) > 0n && BigInt(v) <= 100_000_000_000n, {
-      message: "amount out of range",
+      error: "amount out of range",
     }),
   chainId: chainSchema,
   slippageBps: z.number().int().min(0).max(MAX_SLIPPAGE_BPS).optional(),
