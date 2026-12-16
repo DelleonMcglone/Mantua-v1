@@ -48,7 +48,7 @@ const schema = z.object({
   SCHEDULE_SHADOW_MODELS: z.enum(["0", "1"]).default("0"),
   /** Track D4 — owner's switch. "1": an ingest or settlement read from a source the
    *  data-source registry does not allow for that use is refused (lib/data-sources/use-check.ts).
-   *  Default "0" logs the refusal and carries on: Sportradar is `needs_owner` in the registry. */
+   *  Default "0" logs the refusal and carries on. Both NFL providers are cleared since D-185. */
   DATA_USE_ENFORCE: z.enum(["0", "1"]).default("0"),
   /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
    *  concept. "1": the live tick reads the venue's public game-winner quote

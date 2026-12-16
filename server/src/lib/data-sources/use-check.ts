@@ -4,11 +4,11 @@
  *
  * Each sports adapter maps to its registry entry. `checkSourceUse` never
  * throws; `guardSourceUse` logs every refusal, and refuses only when the
- * owner's switch DATA_USE_ENFORCE is "1". It is off by default because the
- * registry lists Sportradar as `needs_owner` (unsigned agreement) while the
- * NFL is served from it whenever its key is set: enforcing today would stop
- * that path. With the switch on, an ingest stores nothing from a refused
- * source, and settlement skips it and tries the next provider in the chain.
+ * owner's switch DATA_USE_ENFORCE is "1". It shipped off by default while
+ * Sportradar was `needs_owner`; the owner cleared Sportradar on 2026-12-16
+ * (D-185), so both NFL providers now pass. With the switch on, an ingest
+ * stores nothing from a refused source, and settlement skips it and tries
+ * the next provider in the chain.
  */
 
 import { env } from "../../env.ts";
