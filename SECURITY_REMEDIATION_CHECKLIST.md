@@ -45,7 +45,8 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e. Done in the fourth PR (report §5.5): 72 → 28 advisories, 0 critical.
 - [x] SEC-015 residual: `@privy-io/server-auth` (deprecated, nested zod 3) moved to `@privy-io/node` 0.43.0; middleware behaviour unchanged, 7 tests (report §5.10).
 - [x] SEC-015 residual: `typescript-eslint` 8.76.0; the 42 flagged lines fixed without behaviour change, none in the frozen closure (report §5.10).
-- [ ] SEC-015 left (upstream): zod 3 under `@privy-io/react-auth` → WalletConnect `@reown/appkit-wallet`, and `drizzle-kit`'s esbuild (dev only). Wait for upstream releases.
+- [x] SEC-015 upstream: `semver` under `@reown/appkit` pinned to 7.8.6; `@esbuild-kit`'s esbuild overridden to 0.25.12 (`drizzle-kit check` passes); `tsx` 4.23.16 (esbuild 0.28.2) (report §5.11).
+- [ ] SEC-015 left (upstream, not reachable): zod 3.22.4 in `@reown/appkit-wallet`. No size-constrained collections; forcing zod 4 breaks a frame reply (report §5.11). Re-check at each `@privy-io/react-auth` upgrade.
 - [x] SEC-016: a router with a deadline or minimum output for user-signed swaps (contract or periphery change, owner). Fifth PR: a deadline in hookData, enforced by the hook (report §5.6).
 - [x] SEC-018: hook `MarketFlow.record` must use `buysYes`; add a `yesIsToken0 = true` test. Fifth PR (report §5.6).
 - [ ] Owner: review, mine and deploy the new Dynamic Market Hook (SEC-016 + SEC-018), point `DYNAMIC_MARKET_BY_CHAIN` at it, create new markets on it. Until then both fixes are not live.
