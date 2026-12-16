@@ -25,7 +25,7 @@ export const SCORE_MODEL = "v_adjustments";
 
 /** Said beside every edge: what it is, and what it is not. */
 export const EDGE_NOTE =
-  "Edge is Mantua's probability minus the market's for the same team, in percentage points. It is calculated the same way for every game. It is a difference between a model and a price, not a guarantee and not advice: on past seasons this model has not beaten the closing line.";
+  "Model disagreement is Mantua's probability minus the market's for the same team, in percentage points. It is calculated the same way for every game. It is a difference between a model and a price, not an edge, not a guarantee and not advice: on past seasons this model has not beaten the closing line.";
 
 /**
  * @param r the replayed lifecycle log

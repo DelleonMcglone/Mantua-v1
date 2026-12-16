@@ -68,7 +68,7 @@ test("every action kind is a sentence; failed reads have no view", () => {
   );
   assert.equal(
     actionSentence(read({ suggestedAction: { kind: "hold", rationale: "" } })),
-    "The model sees no edge over the market.",
+    "The model agrees with the market.",
   );
   assert.equal(researchView(null), null);
   assert.equal(researchView({ ...read(), status: "not_found" }), null);
@@ -84,7 +84,7 @@ test("with the Mantua score on, the view shows the edge and what it is compared 
       marketBps: 6080,
       edgePoints: 3.3,
       marketSource: "sportsbook line, vig removed",
-      note: "Edge is Mantua's probability minus the market's.",
+      note: "Model disagreement is Mantua's probability minus the market's.",
     },
   };
   const v = researchView(scored);
@@ -96,7 +96,7 @@ test("with the Mantua score on, the view shows the edge and what it is compared 
   );
   assert.match(v.action, /not a trade signal/);
   assert.equal(v.rationale, "");
-  assert.equal(v.edgeNote, "Edge is Mantua's probability minus the market's.");
+  assert.equal(v.edgeNote, "Model disagreement is Mantua's probability minus the market's.");
 
   const below = researchView({
     ...scored,

@@ -275,7 +275,7 @@ function GameCard({
           <span className="font-mono font-semibold text-text">{(scoreBps / 100).toFixed(1)}%</span>
           {edges.length > 0 && (
             <>
-              {" · Edge "}
+              {" · Model disagreement "}
               {edges.map((e, i) => (
                 <span key={e.label}>
                   {i > 0 ? ", " : ""}

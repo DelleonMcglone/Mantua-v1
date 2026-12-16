@@ -122,7 +122,7 @@ export function analysisCard(a: AnalysisResult): {
         ? "Looks rich — consider the other side"
         : a.analysis.suggestedAction.kind === "no_market_price"
           ? "No market price yet"
-          : "No edge — hold";
+          : "Hold: no approved signal";
   return {
     title: `${a.team} vs ${a.opponent} (${a.side})`,
     headline,
