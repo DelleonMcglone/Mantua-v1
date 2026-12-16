@@ -728,8 +728,8 @@
       },
       "status": "running",
       "supersededBy": null,
-      "result": "Hourly live records; interim until powered (D-163 C-4 targets 1385 / 849 / 300).",
-      "decisions": ["D-159", "D-163"]
+      "result": "Hourly live records; interim until powered (targets 1,470 / 849 / 300 per decision time: D-163 C-4 as amended by D-184).",
+      "decisions": ["D-159", "D-163", "D-184"]
     },
     {
       "id": "EXP-030",
@@ -757,6 +757,29 @@
       "supersededBy": null,
       "result": "Shadow only; per-league rule of 300 games, paired Brier bootstrap, ECE at most 0.03.",
       "decisions": []
+    },
+    {
+      "id": "EXP-031",
+      "title": "Power study with games grouped by week",
+      "task": "007",
+      "date": "2026-12-16",
+      "question": "Do the C-4 prospective targets (1385 / 849 / 300) need to grow once games in the same week are not treated as independent?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": ["docs/benchmarks/power-clustered-2026-12-16"],
+      "seed": 20261116,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Median design effect by week 1.067 (outcome), 1.008 (market more reliable), 0.800 (closing line value, not allowed to shrink). Clustered targets about 1,469 / 856 / 300 against the registered 1,385 / 849 / 300. Development data only. The owner raised the outcome target to 1,470 on this result (D-184); the other targets are unchanged.",
+      "decisions": ["D-184"]
     }
   ]
 }

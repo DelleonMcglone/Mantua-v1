@@ -2727,6 +2727,9 @@ missed before it on record. The lapse on 2026-12-01 no longer applies.
 C-4 stays open and is read at each weekly report; the re-review after the
 2026 regular season is unchanged.
 
+**C-4 amended (owner, 2026-12-16, D-184):** the outcome-test target is
+1,470 games per decision time, not 1,385. The other targets are unchanged.
+
 ## D-164 — Task 012 venues: Polymarket (international) first and alone, under an extended D-139; Kalshi not until written authorization; Polymarket US not until its Market Data Agreement is accepted; Mantua's own markets when they open (draft 2026-11-21, amended the same day after the Polymarket US terms reading; signed off by the owner 2026-11-21)
 
 **Context.** Task 012 (Stage 2) reads live prices, book depth, liquidity
@@ -3693,3 +3696,32 @@ and the owner turns it on.
 The sportsbook line is the book's posted moneyline with the vig removed,
 read through the same feed the NFL line comes from (D-168). It is a
 reference, not a Mantua forecast.
+
+## D-184 — The outcome-test target is 1,470 games, for games grouped by week (owner, 2026-12-16)
+
+**Context.** The prospective targets in D-163 C-4 (and evaluation plan
+007 §8) came from a power study that treated every game as independent.
+Games in the same NFL week share news, weather and the market's mood. The
+study was re-run on the same development data with the season-week as
+the cluster (`docs/benchmarks/power-clustered-2026-12-16`, EXP-031,
+PR #481).
+
+| Test                                     |   Was | Median design effect | Largest | Grouped target |
+| ---------------------------------------- | ----: | -------------------: | ------: | -------------: |
+| Outcome tests (combination gain 0.005)   | 1,385 |                1.067 |   1.261 |    about 1,469 |
+| Market more reliable (log-loss gap 0.02) |   849 |                1.008 |   1.201 |      about 856 |
+| Closing line value (slope 0.03)          |   300 |                0.800 |   1.404 |            300 |
+
+**Decision (owner, 2026-12-16: "Raise to 1,470").** The outcome-test
+target is **1,470** games per decision time. Market-more-reliable stays
+849 and closing line value stays 300. The median design effect is used,
+not the largest.
+
+**Consequences.**
+
+- `TARGETS.outcome` in `server/src/lib/evidence/prospective.ts` is 1,470;
+  the weekly prospective report reads "interim (n of 1470)".
+- Still about five seasons per decision time. No result read so far was
+  powered under either number, so no verdict changes.
+- Earlier reports (the Stage 1 gate and evidence reports) keep 1,385 as
+  the target in force when they were written.
