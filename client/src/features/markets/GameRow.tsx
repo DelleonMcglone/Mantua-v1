@@ -158,8 +158,9 @@ export function GameRow({
           </span>
           {score.edge !== null && (
             <span data-testid="mantua-edge">
-              Edge <span className="font-mono font-semibold text-text">{score.edge} pts</span> vs
-              the price
+              Model disagreement{" "}
+              <span className="font-mono font-semibold text-text">{score.edge} pts</span> vs the
+              price
             </span>
           )}
         </div>

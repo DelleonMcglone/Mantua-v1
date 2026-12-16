@@ -42,18 +42,18 @@ export function evidenceLine(e: EvidenceItem): EvidenceLine {
 }
 
 export function actionSentence(read: AnalysisRead): string {
-  // The score's edge is shown as a number; it is not a trade signal either way.
+  // The score's model disagreement is shown as a number; it is not a trade signal either way.
   if (read.score?.status === "ok")
     return read.score.edgePoints === null
       ? "No market price yet to compare Mantua's score against."
-      : "The edge is Mantua's model against the price: a difference to weigh, not a trade signal.";
+      : "Model disagreement is Mantua's model against the price: a difference to weigh, not an edge and not a trade signal.";
   switch (read.analysis.suggestedAction.kind) {
     case "consider_buy_yes":
       return `The model sees value in ${read.team} at this price.`;
     case "consider_fade":
       return `The model leans toward ${read.opponent} at this price.`;
     case "hold":
-      return "The model sees no edge over the market.";
+      return "The model agrees with the market.";
     case "no_market_price":
       return "No market price yet to compare the model against.";
   }

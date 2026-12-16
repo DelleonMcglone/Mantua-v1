@@ -18,7 +18,7 @@ test("every upcoming game shows the Mantua score and its edge", async ({ page })
         model: "v_adjustments",
         method:
           "Mantua's model: a team rating from results, home field and the starting quarterbacks",
-        note: "Edge is Mantua's probability minus the market's for the same team.",
+        note: "Model disagreement is Mantua's probability minus the market's for the same team.",
         scores: [
           // Price 50¢ for the home team: Mantua 56.0% is +6.0 points on the home side.
           { providerEventId: "401547401", homeBps: 5600, computedAt: "2026-12-07T12:00:00.000Z" },
@@ -37,6 +37,9 @@ test("every upcoming game shows the Mantua score and its edge", async ({ page })
   await expect(scores).toHaveCount(2);
   await expect(scores.nth(0)).toContainText("56.0%");
   await expect(scores.nth(0).getByTestId("mantua-edge")).toContainText("+6.0 pts");
+  // Audit A-1 (2026-12-16): the gap is a model disagreement, never called an edge.
+  await expect(scores.nth(0).getByTestId("mantua-edge")).toContainText("Model disagreement");
+  await expect(scores.nth(0).getByTestId("mantua-edge")).not.toContainText("Edge");
   await expect(scores.nth(1)).toContainText("45.0%");
   await expect(scores.nth(1).getByTestId("mantua-edge")).toContainText("+5.0 pts");
 
