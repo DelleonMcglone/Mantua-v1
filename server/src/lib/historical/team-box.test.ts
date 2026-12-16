@@ -253,7 +253,7 @@ void test("blocking faults: no rows and over 1% rejected", () => {
   assert.deepEqual(blockingFaults(c, 3), ["more than 1% of rows rejected"]);
 });
 
-void test("planInsert: new keys insert, same hash is unchanged, a different hash is revised and not written", () => {
+void test("planInsert: new keys insert, same hash is unchanged, a different hash is revised (stored as a correction, not overwritten)", () => {
   const csv = [HEADER, ...game("1", "10", "20", 70, 60), ...game("2", "10", "20", 50, 40)].join(
     "\n",
   );
@@ -272,6 +272,19 @@ void test("planInsert: new keys insert, same hash is unchanged, a different hash
     plan.insert.map((r) => `${r.providerGameId}:${r.providerTeamId}`),
     ["2:10", "2:20"],
   );
+});
+
+void test("planInsert: a correction already stored is the latest copy, so a re-read counts it unchanged", () => {
+  const csv = [HEADER, ...game("1", "10", "20", 70, 60)].join("\n");
+  const rows = parseTeamBoxCsv(csv, 2025).rows;
+  // storedHashes gives each key its latest copy: here the stored correction.
+  const latest = new Map<string, string>(
+    rows.map((r) => [`${r.providerGameId}:${r.providerTeamId}`, r.contentHash] as const),
+  );
+  const plan = planInsert(rows, latest);
+  assert.equal(plan.unchanged, 2);
+  assert.equal(plan.revised.length, 0);
+  assert.equal(plan.insert.length, 0);
 });
 
 void test("every dataset's source may be dry-run and stored", async () => {

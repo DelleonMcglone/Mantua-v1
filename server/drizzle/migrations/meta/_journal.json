@@ -547,6 +547,13 @@
       "when": 1798416000000,
       "tag": "0077_historical_team_game_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798502400000,
+      "tag": "0078_team_game_stat_revisions",
+      "breakpoints": true
     }
   ]
 }

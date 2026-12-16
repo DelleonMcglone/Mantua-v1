@@ -184,8 +184,13 @@ async function main(): Promise<void> {
         await store.writeLog({ ...log, rowsInserted: 0, error: faults.join("; ").slice(0, 512) });
         continue;
       }
-      const { inserted } = await store.recordSeason(log, fetched.asset.updatedAt, plan.insert);
-      console.log(`   stored ${String(inserted)} rows`);
+      const { inserted, revisionsStored } = await store.recordSeason(
+        log,
+        fetched.asset.updatedAt,
+        plan.insert,
+        plan.revised,
+      );
+      console.log(`   stored ${String(inserted)} rows, ${String(revisionsStored)} corrections`);
     } catch (err) {
       failures += 1;
       const message = err instanceof Error ? err.message : String(err);

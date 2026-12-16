@@ -1569,8 +1569,10 @@ export function checkCompleteness(
 /**
  * Which parsed rows to insert, given the hashes already stored for the
  * same keys: new keys are inserted; a stored key with the same hash is
- * unchanged; a stored key with a different hash is revised and NOT
- * written (rows are insert-only; the log counts the revision).
+ * unchanged; a stored key with a different hash is revised: the first
+ * copy is not overwritten (rows are insert-only) and the corrected copy is
+ * stored in `team_game_stat_revisions`. `stored` holds each key's latest
+ * copy, so a correction already stored counts as unchanged.
  */
 export function planInsert(
   rows: readonly TeamGameRow[],
