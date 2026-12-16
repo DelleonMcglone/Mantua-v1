@@ -54,6 +54,9 @@ jobs:
         run: npm ci
       - name: Report
         run: npm run schedule-elo:report -w @mantua/server -- out=../schedule-elo-report league="$LEAGUE"
+      - name: Adversarial audit (read-only, branch audit/per-league-adversarial-2026-12-16 only)
+        if: github.ref_name == 'audit/per-league-adversarial-2026-12-16'
+        run: npm run audit:adversarial -w @mantua/server -- out=../schedule-elo-report/adversarial
       - name: Summary
         if: always()
         run: cat schedule-elo-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
