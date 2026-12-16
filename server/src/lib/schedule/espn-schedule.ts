@@ -114,7 +114,9 @@ const STATUS_BY_NAME: Partial<Record<string, ProviderEventStatus>> = {
   STATUS_FINAL_AET: "final",
   STATUS_FINAL_PEN: "final",
   STATUS_POSTPONED: "postponed",
-  STATUS_SUSPENDED: "postponed",
+  // Play began and stopped, to finish later (like a rain delay): not postponed,
+  // which settlement voids. Settlement waits for the final.
+  STATUS_SUSPENDED: "in_progress",
   STATUS_CANCELED: "cancelled",
   STATUS_ABANDONED: "cancelled",
   STATUS_FORFEIT: "final",

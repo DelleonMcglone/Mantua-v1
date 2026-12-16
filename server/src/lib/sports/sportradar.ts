@@ -154,7 +154,9 @@ const STATUS_MAP: Partial<Record<string, ProviderEventStatus>> = {
   cancelled: "cancelled",
   canceled: "cancelled",
   postponed: "postponed",
-  suspended: "postponed",
+  // Play began and stopped, to finish later: not postponed (settlement voids
+  // postponed), so it stays in progress and settlement waits for the final.
+  suspended: "in_progress",
   unnecessary: "cancelled",
   "if necessary": "unknown",
   if_necessary: "unknown",

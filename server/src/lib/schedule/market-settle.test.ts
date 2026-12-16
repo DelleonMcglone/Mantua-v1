@@ -79,6 +79,11 @@ void test("a level final score outside soccer is bad data: it waits, it never vo
 void test("a forfeit or an unknown ending waits", () => {
   assert.equal(kind(game({ finalDetail: "Final/Forfeit" }), "basketball"), "wait");
   assert.equal(kind(game({ finalDetail: "Suspended" }), "baseball"), "wait");
+  // A suspended game is mapped to in progress (not postponed): it waits for its final, never voids.
+  assert.equal(
+    kind(game({ status: "in_progress", homeScore: 2, awayScore: 1 }), "baseball"),
+    "wait",
+  );
 });
 
 void test("a cancelled or postponed game voids, as the NFL's does", () => {

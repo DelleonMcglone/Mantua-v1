@@ -65,8 +65,8 @@ void describe("mapStatus", () => {
     assert.equal(mapStatus("STATUS_CANCELED", "post"), "cancelled");
   });
 
-  void it("treats a suspended game as postponed, not final", () => {
-    assert.equal(mapStatus("STATUS_SUSPENDED", "in"), "postponed");
+  void it("keeps a suspended game apart from a postponed one: it is neither final nor void", () => {
+    assert.equal(mapStatus("STATUS_SUSPENDED", "in"), "in_progress");
   });
 
   void it("treats a delayed game as still scheduled", () => {
