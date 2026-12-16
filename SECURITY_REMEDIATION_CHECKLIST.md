@@ -41,7 +41,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-010b residual: reserve in the scheduled combo-monitor hedges (`combo-monitor-run.ts`) for consistency (not client-raceable). Done (report §5.8); strategy closes only sell and need none.
 - [x] SEC-012: re-simulate each basket leg against the user's policy at execution. Done in the third PR (report §5.4).
 - [x] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat). Done in the third PR (report §5.4).
-- [ ] Live model red-team with planted feed text against both chats (untested by this audit).
+- [ ] Live model red-team with planted feed text against both chats (untested by this audit). Harness, tests and the dispatch-only `chat-redteam` workflow are in (report §5.13); tick after the first run's results are recorded.
 - [x] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e. Done in the fourth PR (report §5.5): 72 → 28 advisories, 0 critical.
 - [x] SEC-015 residual: `@privy-io/server-auth` (deprecated, nested zod 3) moved to `@privy-io/node` 0.43.0; middleware behaviour unchanged, 7 tests (report §5.10).
 - [x] SEC-015 residual: `typescript-eslint` 8.76.0; the 42 flagged lines fixed without behaviour change, none in the frozen closure (report §5.10).
