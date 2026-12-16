@@ -21,7 +21,8 @@ process.env.PRIVY_APP_ID ??= "test-stub";
 process.env.PRIVY_APP_SECRET ??= "test-stub";
 process.env.SPORTRADAR_API_KEY = "stub-sportradar-key";
 
-const { resolutionProviderFor } = await import("./cron-resolution.ts");
+const { resolutionProviderFor, secondaryCandidates } = await import("./cron-resolution.ts");
+const { providerChainFor } = await import("../lib/sports/active-provider.ts");
 
 void describe("cron-resolution provider routing (D-104)", () => {
   void it("consults the Sportradar-backed provider for a Sportradar-covered league", () => {
@@ -30,5 +31,27 @@ void describe("cron-resolution provider routing (D-104)", () => {
 
   void it("falls back to ESPN only where the licensed provider does not cover the league", () => {
     assert.equal(resolutionProviderFor("wnba").name, "espn");
+  });
+});
+
+void describe("A6 second source for settlement", () => {
+  const names = (ps: readonly { name: string }[]) => ps.map((p) => p.name);
+
+  void it("checks a Sportradar-served NFL slate against ESPN", () => {
+    assert.deepEqual(names(secondaryCandidates(providerChainFor("nfl"), "sportradar", null)), [
+      "espn",
+    ]);
+  });
+
+  void it("has no second source when ESPN served (Sportradar down) or for an ESPN-only league", () => {
+    assert.deepEqual(secondaryCandidates(providerChainFor("nfl"), "espn", null), []);
+    assert.deepEqual(secondaryCandidates(providerChainFor("wnba"), "espn", null), []);
+  });
+
+  void it("keeps a ?dates= backfill single-source (only ESPN reads past dates)", () => {
+    assert.deepEqual(
+      secondaryCandidates(providerChainFor("nfl"), "sportradar", "20261201-20261207"),
+      [],
+    );
   });
 });
