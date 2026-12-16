@@ -99,9 +99,14 @@ In order:
 1. `npm run resolution:create-circle-signer -w @mantua/server` creates one
    SCA wallet on Arc in the configured wallet set and prints its id and
    address. It refuses if a wallet is already configured.
-2. In the Circle console, limit the Gas Station policy for this wallet to
-   the Resolver (`0x448E…5281`). The server already refuses any other
-   target.
+2. No console change. Circle's Gas Station cannot limit sponsorship to a
+   contract or a wallet: a network has one default policy, only the
+   default sponsors, and its only settings are spend limits and a list of
+   blocked addresses (Circle policy-management docs, read 2026-12-16). The
+   settlement wallet shares policy `93ca4d05…` and its daily limits with
+   the agent wallets. The Resolver-only limit is the server's: the
+   submitter calls only the Resolver, and the allowed-target check refuses
+   anything Circle is asked to call outside the known contracts.
 3. Set both variables in Vercel production and redeploy.
 4. The owner calls `setSigner(<wallet address>)` from the operator key
    (`0x4EF8…12C3`), on the rehearsal path first.
