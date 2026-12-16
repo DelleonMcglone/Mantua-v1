@@ -35,6 +35,9 @@ export const FORECAST_SOURCES = [
   /** Task 103 (D-142) — the legacy estimator's view at a shadow checkpoint,
    *  written at the same tick; read only by the shadow pairing. */
   "checkpoint",
+  /** 2026-12-15 — the schedule leagues' Elo in shadow (lib/forecast/schedule-elo);
+   *  evaluation only, read only by its report. */
+  "shadow_league",
 ] as const;
 export type ForecastSource = (typeof FORECAST_SOURCES)[number];
 

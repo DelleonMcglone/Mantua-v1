@@ -31,11 +31,17 @@ import { scoreSet } from "../../calibration/scores.ts";
 export const SHADOW_SOURCES: ReadonlySet<string> = new Set(["shadow_elo"]);
 /** Task 103 (D-142) — the legacy estimator's view written at a shadow checkpoint. */
 export const CHECKPOINT_SOURCE = "checkpoint" as const;
+/** The schedule leagues' Elo in shadow (lib/forecast/schedule-elo, 2026-12-15). */
+export const SCHEDULE_SHADOW_SOURCE = "shadow_league" as const;
 /**
  * Rows that exist for evaluation only: scored here, never in a legacy
  * section of the calibration report, never in a gate that trading reads.
  */
-export const EVALUATION_SOURCES: ReadonlySet<string> = new Set(["shadow_elo", CHECKPOINT_SOURCE]);
+export const EVALUATION_SOURCES: ReadonlySet<string> = new Set([
+  "shadow_elo",
+  CHECKPOINT_SOURCE,
+  SCHEDULE_SHADOW_SOURCE,
+]);
 
 export interface PairedGame {
   providerEventId: string;
