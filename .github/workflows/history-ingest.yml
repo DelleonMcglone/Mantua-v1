@@ -6,8 +6,8 @@ name: history-ingest
 # `store` defaults to 0: fetch, parse and check every season, store
 # nothing. Only `store=1` writes, and only for a league whose source the
 # data-source registry allows to store (NBA, NCAAM, WNBA, NCAAW, college
-# football and the NFL; MLB and the big five soccer leagues since OD-11
-# and OD-12, 2026-12-16); the script refuses the rest.
+# football and the NFL; MLB, the NHL and the big five soccer leagues
+# since OD-10..OD-12, 2026-12-16); the script refuses the rest.
 # Rows are insert-only and content-hashed, so a re-run adds nothing new.
 # The status step before and after is read-only.
 on:
@@ -16,7 +16,8 @@ on:
       league:
         description: League id
         type: choice
-        options: [nba, ncaam, wnba, ncaaw, ncaaf, nfl, mlb, epl, laliga, bundesliga, seriea, ligue1]
+        options:
+          [nba, ncaam, wnba, ncaaw, ncaaf, nfl, mlb, nhl, epl, laliga, bundesliga, seriea, ligue1]
         required: true
       seasons:
         description: "Seasons, comma-separated or a range like 2016-2025 (ending years)"

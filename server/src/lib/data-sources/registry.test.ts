@@ -71,7 +71,8 @@ void test("assertUse allows what the registry allows", () => {
 void test("assertUse refuses unknown sources, unapproved sources and unlisted uses", () => {
   assert.throws(() => assertUse("nope", "ingest_store"), DataUseRefused);
   assert.throws(() => assertUse("moneypuck", "ingest_store"), /status is needs_owner/);
-  assert.throws(() => assertUse("sdv-fastrhockey", "ingest_store"), /status is candidate/);
+  // OD-10 (2026-12-16): stored at the owner's confirmed decision.
+  assert.equal(assertUse("sdv-fastrhockey", "ingest_store").id, "sdv-fastrhockey");
   assert.throws(() => assertUse("sdv-hoopr-nba", "display"), /allowed uses/);
   assert.throws(() => assertUse("kalshi", "ingest_store"), /allowed uses/);
 });
