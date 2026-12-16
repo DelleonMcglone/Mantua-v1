@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
+import { env } from "../env.ts";
+import { recordScheduleShadow } from "../lib/forecast/schedule-elo/shadow.ts";
 import { logger } from "../lib/logger.ts";
 import { eventStatuses } from "../lib/push/live-alerts-db.ts";
 import { runGameEventAlerts } from "../lib/push/live-alerts-run.ts";
@@ -29,7 +31,8 @@ const standingsFeed = new EspnStandingsFeed();
  * in its window, and reads nothing from the feed when there is none.
  *
  * Read-only for money: no signer, no market creation, no settlement, no
- * price. It stores games and seasons, and sends the kickoff and final
+ * price. It stores games and seasons, records the schedule leagues' shadow
+ * forecasts when the owner's switch is on, and sends the kickoff and final
  * alerts of a game someone holds a position in (D-183), so the kill switch
  * (which exempts read-only crons) leaves it running. GET because Vercel
  * Cron uses GET; guarded by the shared cron secret.
@@ -74,6 +77,19 @@ cronScheduleSyncRouter.get(
     // The daily pass also refreshes the standings tables, one call a league.
     // It never changes the pass's own status: the games are what matter.
     const standings = mode === "daily" ? await syncStandings(only) : undefined;
+    // The schedule leagues' Elo in shadow (D-163): forecasts recorded at
+    // each game's 24 h and 1 h checkpoints, evaluation only. A failure is
+    // logged and never changes the pass's status.
+    const shadow =
+      env.SCHEDULE_SHADOW_MODELS === "1"
+        ? await recordScheduleShadow(db, new Date(), only).catch((err: unknown) => {
+            logger.error({ err }, "schedule-sync: shadow models failed");
+            return undefined;
+          })
+        : undefined;
+    if (shadow && Object.keys(shadow.errors).length > 0) {
+      logger.warn({ errors: shadow.errors }, "schedule-sync: shadow models failed for leagues");
+    }
     // A partial run still stored the leagues that answered; only a pass
     // where every league failed is an error for the scheduler to see.
     const total = run.results.length + failed;
@@ -82,6 +98,7 @@ cronScheduleSyncRouter.get(
       ...run,
       gameAlerts: store.sent(),
       ...(standings ? { standings } : {}),
+      ...(shadow ? { shadowModels: shadow } : {}),
     });
   },
 );

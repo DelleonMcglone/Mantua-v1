@@ -1,0 +1,66 @@
+# The schedule leagues' shadow Elo report (owner 2026-12-15, D-163).
+#
+# Read-only. For every league but the NFL: the recorded 24 h shadow
+# forecasts scored against finals and against the sportsbook line under
+# the predeclared rule (docs/forecast/schedule-shadow-models.md), and a
+# walk-forward backtest over the stored finals as evidence about the
+# settings. It never promotes or shows anything.
+# Requires the repo secret DATABASE_URL (owner).
+name: schedule-elo-report
+
+on:
+  schedule:
+    - cron: "30 13 * * 2"
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "One league id (nba, epl, ...). Empty: every league."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schedule-elo-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The script never calls Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-the-report
+      PRIVY_APP_SECRET: not-used-by-the-report
+      LEAGUE: ${{ inputs.league }}
+    steps:
+      - name: Require the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; no report."
+            exit 1
+          fi
+          case "$LEAGUE" in *[!a-z0-9]*) echo "league must be letters and digits only"; exit 1 ;; esac
+          target=$(node -e 'const u=new URL(process.env.DATABASE_URL);console.log(u.hostname+u.pathname)')
+          echo "Reading from: $target"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Report
+        run: npm run schedule-elo:report -w @mantua/server -- out=../schedule-elo-report league="$LEAGUE"
+      - name: Summary
+        if: always()
+        run: cat schedule-elo-report/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schedule-elo-report-${{ github.run_id }}
+          path: schedule-elo-report
+          retention-days: 365
