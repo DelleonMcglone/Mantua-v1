@@ -75,6 +75,7 @@
     "calibration:next-decision": "tsx src/scripts/calibration-next-decision.ts",
     "schedule:audit": "tsx src/scripts/schedule-audit.ts",
     "history:ingest": "tsx --env-file-if-exists=.env src/scripts/history-ingest.ts",
+    "history:in-play": "tsx src/scripts/history-in-play.ts",
     "history:status": "tsx --env-file-if-exists=.env src/scripts/history-status.ts",
     "serving:refresh": "tsx --env-file-if-exists=.env src/scripts/serving-refresh.ts",
     "snapshot:check": "tsx --env-file-if-exists=.env src/scripts/snapshot-check.ts",

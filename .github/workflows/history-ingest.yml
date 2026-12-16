@@ -1,7 +1,7 @@
 name: history-ingest
 
 # Multisport data strategy P0 — load published team-by-game history into
-# team_game_stats (migration 0077). Dispatch-only.
+# team_game_stats (migration 0077). Started by hand or daily (below).
 #
 # `store` defaults to 0: fetch, parse and check every season, store
 # nothing. Only `store=1` writes, and only for a league whose source the
@@ -10,7 +10,15 @@ name: history-ingest
 # OD-10..OD-12, 2026-12-16); the script refuses any source it may not store.
 # Rows are insert-only and content-hashed, so a re-run adds nothing new.
 # The status step before and after is read-only.
+#
+# It also runs once a day on a schedule (from 2026-12-16): that run stores
+# the in-play season of every league (`npm run history:in-play`, see
+# lib/historical/in-play.ts) one league after another, with store=1.
+# Dispatching with league `in-play` runs the same step by hand (seasons
+# and store are then ignored).
 on:
+  schedule:
+    - cron: "17 9 * * *"
   workflow_dispatch:
     inputs:
       league:
@@ -18,6 +26,7 @@ on:
         type: choice
         options:
           [
+            in-play,
             nba,
             ncaam,
             wnba,
@@ -38,8 +47,9 @@ on:
           ]
         required: true
       seasons:
-        description: "Seasons, comma-separated or a range like 2016-2025 (ending years)"
-        required: true
+        description: "Seasons, comma-separated or a range like 2016-2025 (ending years); ignored for in-play"
+        required: false
+        default: ""
       store:
         description: "0 = dry run, store nothing; 1 = store"
         default: "0"
@@ -75,6 +85,7 @@ jobs:
           if [ -z "$DATABASE_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
           npm run history:status -w @mantua/server
       - name: Ingest
+        if: github.event_name == 'workflow_dispatch' && inputs.league != 'in-play'
         env:
           LEAGUE: ${{ inputs.league }}
           SEASONS: ${{ inputs.seasons }}
@@ -88,6 +99,19 @@ jobs:
           fi
           if [ "$STORE" = "1" ]; then MODE=""; else MODE="--dry-run"; fi
           npm run history:ingest -w @mantua/server -- --league "$LEAGUE" --seasons "$SEASONS" $MODE
+      - name: Ingest in-play seasons (daily)
+        if: github.event_name == 'schedule' || inputs.league == 'in-play'
+        run: |
+          mapfile -t pairs < <(npm run -s history:in-play -w @mantua/server)
+          if [ "${#pairs[@]}" -eq 0 ]; then echo "No league is in play today."; exit 0; fi
+          failed=""
+          for pair in "${pairs[@]}"; do
+            read -r league season <<< "$pair"
+            echo "::group::$league $season"
+            npm run history:ingest -w @mantua/server -- --league "$league" --seasons "$season" || failed="$failed $league"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "::error::failed:$failed"; exit 1; fi
       - name: Status after
         if: always()
         run: npm run history:status -w @mantua/server
