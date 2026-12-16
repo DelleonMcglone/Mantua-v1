@@ -1,0 +1,29 @@
+{
+  "note": "Track B6. Every data set held out from model building and the experiments that have read it for a verdict. A holdout with status spent is never used to confirm anything again; a later run that reads it treats it as development data and says so. Appending a use requires an experiment entry in registry.json that lists this holdout.",
+  "holdouts": [
+    {
+      "id": "vault-2006-2009",
+      "what": "NFL seasons 2006 to 2009, every candidate fitted on 2001 to 2005 only and frozen (docs/vault/frozen.json)",
+      "status": "spent",
+      "accessLog": "docs/vault/access-log.jsonl",
+      "uses": ["EXP-012", "EXP-015"],
+      "detail": "Evaluated once under evaluation-plan-007 on 2026-11-19 (D-159). Opened a second time on 2026-11-21 for a logged reproduction only; nothing was decided from it."
+    },
+    {
+      "id": "nfl-2025-confirmation",
+      "what": "NFL season 2025, held out while the D-154 estimator weights were chosen walk-forward on 2020 to 2024",
+      "status": "spent",
+      "accessLog": null,
+      "uses": ["EXP-003"],
+      "detail": "Confirmed the D-154 weights in the market benchmark (2026-11-16). Later runs read 2025 as an ordinary walk-forward season."
+    },
+    {
+      "id": "nfl-2026-w1-8",
+      "what": "NFL 2026 weeks 1 to 8 (119 games), held out for the Task 085 team-strength candidates",
+      "status": "spent",
+      "accessLog": null,
+      "uses": ["EXP-027"],
+      "detail": "Elo 0.2276 vs legacy 0.2413 Brier, interval through zero (D-133). Shadow Elo then went prospective (D-134)."
+    }
+  ]
+}
