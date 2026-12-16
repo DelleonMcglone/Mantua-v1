@@ -42,7 +42,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-012: re-simulate each basket leg against the user's policy at execution. Done in the third PR (report §5.4).
 - [x] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat). Done in the third PR (report §5.4).
 - [x] Live model red-team with planted feed text against both chats: harness and the dispatch-only `chat-redteam` workflow; first run 18 conversations, 0 fail, 4 reviews read and correct (report §5.13).
-- [ ] Envelope patterns miss prompt-exfiltration, output-format and link instructions (red-team §5.13); the model refused them, but widening the patterns is open.
+- [x] Envelope patterns miss prompt-exfiltration, output-format and link instructions (red-team §5.13). Fixed: seven new patterns plus a wider `role-marker`; every red-team payload now flags (§5.13).
 - [x] SEC-015: dependency PR: `npm audit fix` (non-breaking), the Privy SDK upgrade, a body-parser/express patch; then the full test suite and e2e. Done in the fourth PR (report §5.5): 72 → 28 advisories, 0 critical.
 - [x] SEC-015 residual: `@privy-io/server-auth` (deprecated, nested zod 3) moved to `@privy-io/node` 0.43.0; middleware behaviour unchanged, 7 tests (report §5.10).
 - [x] SEC-015 residual: `typescript-eslint` 8.76.0; the 42 flagged lines fixed without behaviour change, none in the frozen closure (report §5.10).
