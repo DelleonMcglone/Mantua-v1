@@ -171,6 +171,14 @@ resamples, games resampled).
   | Market more reliable   | 849                     | log-loss gap 0.02      | 3 seasons                                                 |
   | Closing line value     | 300                     | slope 0.03             | rest of 2026 plus 2027 at kickoff − 24 h; sooner at − 1 h |
 
+  **Amended 2026-12-16 (owner, D-184):** the outcome-test target is
+  **1,470**, not 1,385. The power study re-run with games grouped by week
+  (`docs/benchmarks/power-clustered-2026-12-16`, EXP-031) found a median
+  design effect of 1.067 for the combination gain; 1,470 is about 1,385 ×
+  1.06. The other two targets are unchanged (design effects 1.008 and
+  0.800). Raising a target only delays a verdict; no result read so far
+  was powered under either number.
+
   The rest of 2026 holds about 136 games. Every 2026 result is interim.
 
 - **Weekly report** (`prospective:report`). Running metrics against the

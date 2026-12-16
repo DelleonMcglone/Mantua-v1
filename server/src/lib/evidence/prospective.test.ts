@@ -52,7 +52,7 @@ void describe("prospective interim lines (Task 007)", () => {
   void it("every test is interim below its pre-registered target, with the count shown", () => {
     assert.equal(lines[0].status.outcome, `interim (96 of ${String(TARGETS.outcome)})`); // only games with a decision-time market count
     assert.equal(lines[0].status.clv, `interim (0 of ${String(TARGETS.clv)})`);
-    assert.deepEqual(TARGETS, { outcome: 1385, marketMoreReliable: 849, clv: 300 });
+    assert.deepEqual(TARGETS, { outcome: 1470, marketMoreReliable: 849, clv: 300 });
   });
   void it("market tests use only games with a decision-time market, and say how many", () => {
     assert.equal(lines[0].withDecisionMarket, 96);

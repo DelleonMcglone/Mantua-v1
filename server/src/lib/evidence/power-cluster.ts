@@ -8,8 +8,9 @@
  * within-cluster correlation) is not trusted to shrink a target: the
  * independent n is kept. Normal approximation, as in power.ts. Pure.
  *
- * This only computes targets. The registered targets (D-163 C-4: 1385,
- * 849, 300) are the owner's and are not changed by it.
+ * This only computes targets. The registered targets (D-163 C-4, as
+ * amended by D-184: 1,470, 849, 300) are the owner's and are not changed
+ * by it.
  */
 import { requiredN, type PowerInput } from "./power.ts";
 
