@@ -50,3 +50,4 @@ export * from "./league-standings.ts";
 export * from "./historical.ts";
 export * from "./job-leases.ts";
 export * from "./market-rule-snapshots.ts";
+export * from "./event-revisions.ts";

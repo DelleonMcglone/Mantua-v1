@@ -642,6 +642,8 @@ export const resolutions = pgTable(
     source: varchar("source", { length: 64 }),
     /** Raw provider payloads that justified the call, for postmortems. */
     sourcePayload: jsonb("source_payload"),
+    /** Track D3 (0082) — sha256 of source_payload as canonical JSON; null before 0082. */
+    evidenceHash: varchar("evidence_hash", { length: 64 }),
     /** Address that signed the on-chain resolution. */
     signer: varchar("signer", { length: 42 }),
     txHash: varchar("tx_hash", { length: 66 }),
