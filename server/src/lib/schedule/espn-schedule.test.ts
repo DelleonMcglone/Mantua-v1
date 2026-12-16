@@ -105,6 +105,7 @@ void test("statuses: names first, then only the safe states", () => {
   assert.equal(mapScheduleStatus("STATUS_FIRST_HALF", "in", false), "in_progress");
   assert.equal(mapScheduleStatus("STATUS_FINAL_PEN", "post", true), "final");
   assert.equal(mapScheduleStatus("STATUS_POSTPONED", "post", false), "postponed");
+  assert.equal(mapScheduleStatus("STATUS_SUSPENDED", "in", false), "in_progress");
   assert.equal(mapScheduleStatus("STATUS_CANCELED", "post", false), "cancelled");
   assert.equal(mapScheduleStatus("STATUS_SOMETHING_NEW", "pre", false), "scheduled");
   assert.equal(mapScheduleStatus("STATUS_SOMETHING_NEW", "post", true), "final");

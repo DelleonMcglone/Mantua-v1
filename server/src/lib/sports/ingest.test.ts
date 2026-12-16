@@ -95,6 +95,15 @@ void describe("planMarkets (B3-006)", () => {
 });
 
 void describe("decideSettlement (B3-005 final capture)", () => {
+  void it("waits on a suspended game instead of voiding it (played later, settled on its final)", () => {
+    // the adapters map a suspension to in_progress
+    assert.equal(
+      decideSettlement(event({ status: "in_progress", homeScore: 3, awayScore: 2 }), false).kind,
+      "wait",
+    );
+    assert.equal(decideSettlement(event({ status: "postponed" }), false).kind, "void");
+  });
+
   void it("resolves a decisive final — home win is outcome 0, away win is 1", () => {
     const homeWin = decideSettlement(
       event({ status: "final", homeScore: 27, awayScore: 20 }),
