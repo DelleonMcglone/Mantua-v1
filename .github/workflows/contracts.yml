@@ -155,30 +155,30 @@ jobs:
           exit 1
 
       # Security audit CI item: slither over the contracts Mantua owns
-      # (src/; lib, test and script excluded). Report-only until its findings
-      # are triaged: M-01, L-01, L-02 and I-02 are accepted in docs/security,
-      # so a blocking run would fail on known, documented items. The
-      # checklist lands in the job summary.
+      # (contracts/slither.config.json: lib, test and script excluded).
+      # Blocking: every current result is triaged in contracts/slither.db.json
+      # with its reason, and slither's default level fails on anything else.
+      # A result's id hashes its description, file and lines, so editing a
+      # triaged site brings it back for a fresh look. Results and the
+      # checklist land in the log and the job summary.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: success() || failure()
         with:
           python-version: "3.12"
 
-      - name: Slither (report only)
+      - name: Slither
         if: success() || failure()
-        continue-on-error: true
         run: |
-          set -o pipefail
           python -m pip install --quiet "slither-analyzer==0.11.6"
+          set +e
           slither . \
-            --filter-paths "lib/|test/|script/" \
-            --exclude-dependencies \
-            --fail-none \
             --json "$RUNNER_TEMP/slither.json" \
-            --checklist > "$RUNNER_TEMP/slither.md" 2> "$RUNNER_TEMP/slither.log" || true
+            --checklist > "$RUNNER_TEMP/slither.md" 2> "$RUNNER_TEMP/slither.log"
+          status=$?
+          set -e
           tail -n 3 "$RUNNER_TEMP/slither.log"
-          # One line per result in the log (impact, confidence, detector,
-          # first source location), so a run can be read without the summary.
+          # One line per untriaged result (impact, confidence, detector,
+          # first source location, id), so a run can be read without the summary.
           python - "$RUNNER_TEMP/slither.json" <<'PY'
           import json, sys
           results = (json.load(open(sys.argv[1])).get("results") or {}).get("detectors") or []
@@ -193,6 +193,10 @@ jobs:
               print("    " + r["description"].strip().splitlines()[0][:240])
           PY
           {
-            echo "### Slither (report only)"
+            echo "### Slither"
             head -c 900000 "$RUNNER_TEMP/slither.md"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::slither reported results not in contracts/slither.db.json; triage each (fix it, or add its id with the reason) and re-run"
+          fi
+          exit "$status"

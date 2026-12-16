@@ -672,12 +672,25 @@ No SEC finding is open after §5.11; this is the checklist's CI item.
   - A positive control makes a pass mean something: `VITE_WALLETCONNECT_PROJECT_ID`, a public value read by name, must appear in `dist`.
   - It passes on `main`. Run locally with a temporary `window.__env = import.meta.env` line added to `main.tsx`, it failed and named the chunk.
   - This is the build-level twin of the source guard `vite-env-reads.test.ts` (§5.7).
-- **Slither** (`contracts.yml`, after the gating fork test):
-  - `slither-analyzer` 0.11.6 runs over `contracts/src`, with `lib/`, `test/` and `script/` excluded, and writes its checklist to the job summary.
-  - It is report-only (`continue-on-error`, `--fail-none`), because M-01, L-01, L-02 and I-02 are accepted in `docs/security` and need triage into a config before a blocking run.
-  - `actions/setup-python` is pinned to a commit SHA.
+- **Slither** (`contracts.yml`, after the gating fork test, blocking):
+  - `slither-analyzer` 0.11.6 runs over `contracts/src`. `contracts/slither.config.json` excludes `lib/`, `test/` and `script/`, and dependencies.
+  - The first run gave 28 results: 0 High, 9 Medium, 19 Low. Each one is triaged in `contracts/slither.db.json`, slither's own triage database, with its detector, location and reason.
+  - 27 match the reviewed baseline (`markets-contracts-review.md` §5, `dynamic-market-fee-review.md` §8). The Medium items are:
+    - `incorrect-equality` (zero checks on counters the contract alone moves, and "never set" sentinels);
+    - `reentrancy-no-eth` (the callees are the market's own OutcomeToken and USDC, and burns happen before the payout);
+    - `uninitialized-local` (`move` is 0 on the first swap by design);
+    - `unused-return` (only `sqrtPriceX96` is read from `getSlot0`).
+  - The sites the SEC-016/018 hook change moved were re-read before accepting them again: `MarketFlow.conditions`, `record` and `registerPool`.
+  - 1 result is new: `timestamp` in `_checkDeadline`. It is the SEC-016 deadline, so the time comparison is the intent.
+  - Contract sources are not annotated. Inline `slither-disable` comments would change the metadata hash in the bytecode, so the deployed contracts would no longer match their verified source.
+  - A result's id hashes its description, which includes file and lines. Editing a triaged site therefore brings it back for a fresh look.
+  - Any result not in the database fails the job and is printed with its id.
+  - `run-slither.sh` passes `--show-ignored-findings`, so the raw baseline in `docs/security/slither/` stays complete.
 - **Auto-merge:** the gitleaks and canary checks are required whenever they run (`requiredIfPresent`), and "Security scan" now triggers the auto-merge evaluation like CI and Browser E2E. A branch from before this change is not blocked by their absence.
-- **Not verified here:** no gitleaks or slither binary was installed on this machine. Their first runs are this PR's CI; the history count and the slither checklist are in those runs' job summaries.
+- **First CI runs:**
+  - gitleaks: the new-commit scan was clean. The history scan found 28 `generic-api-key` heuristic hits, triaged with values masked: code identifiers; `.env.example` placeholders; Foundry's public Anvil key #0 (confirmed by hash); the public Uniswap v4 Base subgraph id; X's published OAuth 1.0a signing example; and a test-only HMAC secret from a file since removed. None is a credential.
+  - slither: see above.
+- No gitleaks or slither binary was installed on this machine.
 
 ## 6. Mantua-specific controls
 

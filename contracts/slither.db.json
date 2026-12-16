@@ -1,0 +1,254 @@
+[
+  {
+    "id": "e8054ee1170b5544fdb4d02e57e678233b6b22bc694e94a994191d2f16eed020",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/MarketFlow.sol#71 conditions",
+    "description": "MarketFlow.conditions(MarketFlow.Data,IPoolManager,PoolId,IMarketStateRegistry.MarketState,SwapParams) (src/hooks/dynamic-market/MarketFlow.sol#71-98) uses a dangerous strict equality:",
+    "triage": "Sentinels, not balances: `d.lastSwap == 0` (no swap yet, so no decay) and, via RiskPolicy.isStale, `lastUpdate == 0` (never priced, so treated as stale; fail-safe). Re-checked after SEC-018."
+  },
+  {
+    "id": "9e736623d63a1f7365b46387764e8f805045d2a90a6d37582baadabca1d91cb4",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/markets/Market.sol#193 redeem",
+    "description": "Market.redeem() (src/markets/Market.sol#193-206) uses a dangerous strict equality:",
+    "triage": "Strict 0 checks on the caller's own winning balance and the market's counters, which only the market moves. False positive (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "e59c752638bd23c1a583d10135dd39ece57dadfb6bf1ee4b6b5ed5a7dd58a060",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/markets/Market.sol#213 redeemInvalid",
+    "description": "Market.redeemInvalid() (src/markets/Market.sol#213-233) uses a dangerous strict equality:",
+    "triage": "Same as redeem: 0 checks on balances and counters the market itself maintains. False positive (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "625f40be61c2d02efdd9b018c972ec73fbb38c8fbf2e5b327c847a06766a266a",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/markets/Market.sol#237 _settleIfDrained",
+    "description": "Market._settleIfDrained() (src/markets/Market.sol#237-242) uses a dangerous strict equality:",
+    "triage": "Compares the market's own counters/balances with 0 to detect a fully drained market. The contract alone decrements them; no attacker-chosen value reaches the comparison. False positive (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "8a3cb81b03a0cc332eb3c3f41b5290db8f6c922d868a6ea7d2fb0a3f140ac163",
+    "check": "reentrancy-no-eth",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#193 redeem",
+    "description": "Reentrancy in Market.redeem() (src/markets/Market.sol#193-206):",
+    "triage": "Callees are the market's own OutcomeToken (solmate ERC20, onlyMarket, no hooks) and the USDC collateral (standard ERC20, no transfer callbacks). Balances are burned and outstandingSets lowered before USDC leaves; the only later write is _settleIfDrained, which marks SETTLED and gates nothing (redemption stays open). Even a re-entered call finds nothing left to redeem (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "83907c0c159fd72af95934d01a527e89c452e7d073208cfdeebf69ffc37dd801",
+    "check": "reentrancy-no-eth",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#213 redeemInvalid",
+    "description": "Reentrancy in Market.redeemInvalid() (src/markets/Market.sol#213-233):",
+    "triage": "Callees are the market's own OutcomeToken (solmate ERC20, onlyMarket, no hooks) and the USDC collateral (standard ERC20, no transfer callbacks). Balances are burned and outstandingSets lowered before USDC leaves; the only later write is _settleIfDrained, which marks SETTLED and gates nothing (redemption stays open). Even a re-entered call finds nothing left to redeem (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "146eff8d5cab37fa180ebb07a986c24f61daa660a1c66b507412a3c425c88948",
+    "check": "uninitialized-local",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/MarketFlow.sol#128 move",
+    "description": "MarketFlow.record(MarketFlow.Data,SwapParams,bool,uint256,uint160,uint64).move (src/hooks/dynamic-market/MarketFlow.sol#128) is a local variable never initialized",
+    "triage": "Deliberate: `move` stays 0 when there is no previous price (first swap), so the EWMA gets a zero observation instead of a spurious 100% move; documented in the function's natspec. Re-checked after SEC-018 (record gained `yesIsToken0`)."
+  },
+  {
+    "id": "ffc2718bbf54f0c779ec5bb787ff2480249227ea1c419b6fa5a26059a1e3d513",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/DynamicMarketHook.sol#120 afterSwap",
+    "description": "DynamicMarketHook.afterSwap(address,PoolKey,SwapParams,BalanceDelta,bytes) (src/hooks/dynamic-market/DynamicMarketHook.sol#120-136) ignores return value by (sqrtPriceX96,None,None,None) = poolManager.getSlot0(id) (src/hooks/dynamic-market/D",
+    "triage": "Only sqrtPriceX96 is needed from getSlot0 to price the swap's USDC notional (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "02ffb0ead41a0efe26db3eddcc123fc4922886c2bfdeaac268469515be3123b3",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/MarketFlow.sol#71 conditions",
+    "description": "MarketFlow.conditions(MarketFlow.Data,IPoolManager,PoolId,IMarketStateRegistry.MarketState,SwapParams) (src/hooks/dynamic-market/MarketFlow.sol#71-98) ignores return value by (sqrtPriceX96,None,None,None) = manager.getSlot0(id) (src/hooks/d",
+    "triage": "Only sqrtPriceX96 is needed from getSlot0; tick and fees are irrelevant to the fee path (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "2fb64c755b91fa8aaa067e3f76819aefb27d37cfdfaa048129b341b4671f472f",
+    "check": "missing-zero-check",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#95 resolver_",
+    "description": "Market.constructor(bytes32,ERC20,uint64,address,string).resolver_ (src/markets/Market.sol#95) lacks a zero-check on :",
+    "triage": "MarketFactory passes its immutable `resolver`, which its constructor rejects when zero (ZeroResolver)."
+  },
+  {
+    "id": "f477e2c16b7dcdb782e1a2bd17a9dad0b750ec358890982dd8abbe03844ba1c5",
+    "check": "missing-zero-check",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/OutcomeToken.sol#25 market_",
+    "description": "OutcomeToken.constructor(string,string,uint8,address).market_ (src/markets/OutcomeToken.sol#25) lacks a zero-check on :",
+    "triage": "Market deploys each OutcomeToken with `address(this)`; never zero."
+  },
+  {
+    "id": "dcb7516f395d859f7c934644b77a9ed3fd3beb4f8dcd08d6b62be7bfc0205583",
+    "check": "reentrancy-benign",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#126 merge",
+    "description": "Reentrancy in Market.merge(uint256) (src/markets/Market.sol#126-138):",
+    "triage": "State written after a burn on the market's own OutcomeToken or a USDC transfer; neither has callbacks, and the burn-before-pay order keeps the collateral invariant through the call (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "a81fd6f33c3517b58e3bd340c929e1fd944293b587532e58bf2b3d7dff9820da",
+    "check": "reentrancy-benign",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#193 redeem",
+    "description": "Reentrancy in Market.redeem() (src/markets/Market.sol#193-206):",
+    "triage": "State written after a burn on the market's own OutcomeToken or a USDC transfer; neither has callbacks, and the burn-before-pay order keeps the collateral invariant through the call (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "b6eb84509ea28a0fbc94db611f432e79d9132dac4cd4bb426d202e8ead70a5c9",
+    "check": "reentrancy-benign",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#213 redeemInvalid",
+    "description": "Reentrancy in Market.redeemInvalid() (src/markets/Market.sol#213-233):",
+    "triage": "State written after a burn on the market's own OutcomeToken or a USDC transfer; neither has callbacks, and the burn-before-pay order keeps the collateral invariant through the call (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "56b50ee31f79a814e88d80c1b98be8402fa791cc961df7473a775b07abd1cc57",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#111 split",
+    "description": "Reentrancy in Market.split(uint256) (src/markets/Market.sol#111-123):",
+    "triage": "Event emitted after a call to a trusted contract: the market's OutcomeToken or USDC collateral (Market), or the Market itself (Resolver). Log ordering cannot be exploited (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "6d76e032f0964cbb0e2bad4db62165f2b099669b3ca420e6dbafef75f712baff",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#126 merge",
+    "description": "Reentrancy in Market.merge(uint256) (src/markets/Market.sol#126-138):",
+    "triage": "Event emitted after a call to a trusted contract: the market's OutcomeToken or USDC collateral (Market), or the Market itself (Resolver). Log ordering cannot be exploited (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "78bb5770a3fe947f282fa363a0f70c11b61f6f3cb0ba5482c61fca3c540ea0d6",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#193 redeem",
+    "description": "Reentrancy in Market.redeem() (src/markets/Market.sol#193-206):",
+    "triage": "Event emitted after a call to a trusted contract: the market's OutcomeToken or USDC collateral (Market), or the Market itself (Resolver). Log ordering cannot be exploited (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "81d637965d75d9629333ce9f6c147bd13b033fced702ce8bcd46e1b32c178aaf",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#213 redeemInvalid",
+    "description": "Reentrancy in Market.redeemInvalid() (src/markets/Market.sol#213-233):",
+    "triage": "Event emitted after a call to a trusted contract: the market's OutcomeToken or USDC collateral (Market), or the Market itself (Resolver). Log ordering cannot be exploited (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "6cbf7f3817068788dc080006a32903257f054d1a3059a83acd4a19cbccdde49b",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Resolver.sol#104 voidMarket",
+    "description": "Reentrancy in Resolver.voidMarket(bytes32) (src/markets/Resolver.sol#104-108):",
+    "triage": "Event emitted after a call to a trusted contract: the market's OutcomeToken or USDC collateral (Market), or the Market itself (Resolver). Log ordering cannot be exploited (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "98ddccb5b2b6832bdceaf4ea023995b7115d09582951a2a215c9fb489496f8ad",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Resolver.sol#96 resolve",
+    "description": "Reentrancy in Resolver.resolve(bytes32,uint8) (src/markets/Resolver.sol#96-100):",
+    "triage": "Event emitted after a call to a trusted contract: the market's OutcomeToken or USDC collateral (Market), or the Market itself (Resolver). Log ordering cannot be exploited (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "8f6179d2fca104122bcd8c77d07e73e49be567504b239b38701ca5880130adb3",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/DynamicMarketHook.sol#139 _checkDeadline",
+    "description": "DynamicMarketHook._checkDeadline(bytes) (src/hooks/dynamic-market/DynamicMarketHook.sol#139-144) uses timestamp for comparisons",
+    "triage": "SEC-016: the swap deadline is a time comparison by design (`block.timestamp > deadline` reverts). Validator skew of a few seconds is irrelevant at the deadline granularity the client signs (minutes)."
+  },
+  {
+    "id": "f4c4ab09b0e1667e88505ea73ff88e2ea04f4fc5115aca6b82d635c9e082088a",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/MarketFlow.sol#152 _capAdd",
+    "description": "MarketFlow._capAdd(uint256,uint256) (src/hooks/dynamic-market/MarketFlow.sol#152-155) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "d1f6e44f330ec3419748175615183dabe025d9c1c1aa86239aef627a0cff94b2",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/MarketFlow.sol#71 conditions",
+    "description": "MarketFlow.conditions(MarketFlow.Data,IPoolManager,PoolId,IMarketStateRegistry.MarketState,SwapParams) (src/hooks/dynamic-market/MarketFlow.sol#71-98) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "f9dff6cc862491562458931b4a9e072354f3920e6ac138519eb4a3bce5797b93",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/MarketStateRegistry.sol#63 registerPool",
+    "description": "MarketStateRegistry.registerPool(PoolId,uint64,uint64,bool,uint8,bool) (src/hooks/dynamic-market/MarketStateRegistry.sol#63-84) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "9effc0c20e94db1af19159305f9f54efc1fbc964c62c423a9471f21a98824751",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#154 freeze",
+    "description": "Market.freeze() (src/markets/Market.sol#154-162) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "a5fee6e64fa8a6e3906857bcceacbe8ba5d3eb41d6f4ef51fb08bbb5519d9f46",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/Market.sol#251 isTradeable",
+    "description": "Market.isTradeable() (src/markets/Market.sol#251-253) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "e092401406ae07bf3b4fa86e16d684d332597755125a4023023a1f845e33ae9a",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/MarketFactory.sol#48 createMarket",
+    "description": "MarketFactory.createMarket(bytes32,uint64,string) (src/markets/MarketFactory.sol#48-60) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "b619b8d803fc691dffa2a09bb6eab330f1963a979893c6e8bb99fe8c56371f92",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/MarketFactory.sol#65 createMarketIfAbsent",
+    "description": "MarketFactory.createMarketIfAbsent(bytes32,uint64,string) (src/markets/MarketFactory.sol#65-79) uses timestamp for comparisons",
+    "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  }
+]
