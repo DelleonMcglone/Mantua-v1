@@ -46,6 +46,10 @@ const schema = z.object({
    *  and 1 h checkpoints, from the schedule sync's live pass. Shadow rows
    *  are evaluation only (D-163): never shown, never traded on. */
   SCHEDULE_SHADOW_MODELS: z.enum(["0", "1"]).default("0"),
+  /** Track D4 — owner's switch. "1": an ingest or settlement read from a source the
+   *  data-source registry does not allow for that use is refused (lib/data-sources/use-check.ts).
+   *  Default "0" logs the refusal and carries on: Sportradar is `needs_owner` in the registry. */
+  DATA_USE_ENFORCE: z.enum(["0", "1"]).default("0"),
   /** Task 100 (D-139, D-140) — the Polymarket evaluation ledger, proof of
    *  concept. "1": the live tick reads the venue's public game-winner quote
    *  at the 24 h and 1 h checkpoints into `venue_observations`, internal

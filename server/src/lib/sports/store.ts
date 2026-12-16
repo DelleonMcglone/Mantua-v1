@@ -15,6 +15,8 @@
  * a known event, that is corruption to escalate, not data to apply.
  */
 
+import { guardSourceUse } from "../data-sources/use-check.ts";
+import { recordEventRevisions, type EventCopy } from "./event-revisions.ts";
 import { RULE_SETS, hashedTerms, ruleHash, type RuleSetId } from "../settlement-rules/rulebook.ts";
 import { eq, and, inArray, isNull, ne, or, asc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -132,8 +134,33 @@ export async function upsertEvents(
   league: LeagueSlug,
   batch: readonly VenueEvent[],
 ): Promise<UpsertResult> {
-  const leagueId = await ensureLeague(db, league);
   const result: UpsertResult = { inserted: 0, updated: 0, sideConflicts: [] };
+  // Track D4 — the registry must allow storing this source (enforced only under DATA_USE_ENFORCE).
+  if (!guardSourceUse(provider, "ingest_store", "sports ingest")) return result;
+  const leagueId = await ensureLeague(db, league);
+  // Track D1 — the stored copy of every row written, for the revision log.
+  const copies: EventCopy[] = [];
+  const copyOf = (r: {
+    id: string;
+    status: string;
+    homeScore: number | null;
+    awayScore: number | null;
+    startsAt: Date;
+  }) => ({
+    eventId: r.id,
+    provider,
+    status: r.status,
+    homeScore: r.homeScore,
+    awayScore: r.awayScore,
+    startsAt: r.startsAt,
+  });
+  const written = {
+    id: events.id,
+    status: events.status,
+    homeScore: events.homeScore,
+    awayScore: events.awayScore,
+    startsAt: events.startsAt,
+  };
 
   for (const e of batch) {
     // R-012 — identity in three steps: the row this provider owns, then a
@@ -160,7 +187,7 @@ export async function upsertEvents(
     const awayTeamId = teamIds.get(e.away.key) ?? null;
 
     if (!existing) {
-      await db
+      const inserted = await db
         .insert(events)
         .values({
           leagueId,
@@ -184,7 +211,9 @@ export async function upsertEvents(
           neutralSite: e.venue?.neutralSite ?? null,
           lastPolledAt: new Date(),
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning(written);
+      copies.push(...inserted.map(copyOf));
       result.inserted += 1;
       continue;
     }
@@ -204,7 +233,7 @@ export async function upsertEvents(
       continue;
     }
 
-    await db
+    const updated = await db
       .update(events)
       .set({
         // `unknown` never overwrites a real status: absence of information
@@ -234,10 +263,13 @@ export async function upsertEvents(
         lastPolledAt: new Date(),
         updatedAt: sql`now()`,
       })
-      .where(eq(events.id, existing.id));
+      .where(eq(events.id, existing.id))
+      .returning(written);
+    copies.push(...updated.map(copyOf));
     result.updated += 1;
   }
 
+  await recordEventRevisions(db, copies);
   return result;
 }
 

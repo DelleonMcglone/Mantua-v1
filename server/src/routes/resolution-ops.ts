@@ -28,6 +28,7 @@
  * wires the real drizzle store and on-chain submitter.
  */
 
+import { checkEvidenceHash } from "../lib/sports/evidence-hash.ts";
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { db } from "../db/client.ts";
@@ -157,6 +158,11 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
               ? { opensAt: r.disputeWindowOpensAt, closesAt: r.disputeWindowClosesAt }
               : null,
           sourcePayloadSummary: summarizeSourcePayload(r.sourcePayload),
+          // Track D3: does the stored bundle still match the hash written with it?
+          evidence: checkEvidenceHash({
+            sourcePayload: r.sourcePayload,
+            evidenceHash: r.evidenceHash ?? null,
+          }),
           createdAt: r.createdAt,
         })),
         pending: pending.map((p) => ({
