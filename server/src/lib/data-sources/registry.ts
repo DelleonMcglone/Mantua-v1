@@ -376,8 +376,8 @@ export const DATA_SOURCES: readonly DataSource[] = [
     leagues: ["nhl"],
     licence: "CC-BY-4.0",
     licenceCheck: {
-      on: "2026-12-15",
-      how: "GitHub licence of sportsdataverse/fastRhockey-nhl-data",
+      on: "2026-12-16",
+      how: "GitHub licence of sportsdataverse/fastRhockey-nhl-data (2026-12-15); NHL.com terms of service, last updated 2025-10-29, read 2026-12-16",
     },
     attribution: "Data from SportsDataverse (sportsdataverse.org), licensed under CC BY 4.0.",
     commercial: "permitted_with_conditions",
@@ -385,9 +385,9 @@ export const DATA_SOURCES: readonly DataSource[] = [
     uses: [],
     cost: "free",
     ownerDecision: ["OD-10"],
-    upstream: "NHL API (not ESPN): its own terms are unread",
+    upstream: "NHL API (not ESPN), under the NHL.com terms of service",
     notes:
-      "Team and player box scores, shots, play-by-play, 2010 onward (season = ending year). Upstream is the NHL's own API, which no decision covers, so storing is not approved; dry runs may profile it. NHL ids, not ESPN's: joining Mantua's events needs a crosswalk. Dates only, no start times.",
+      "Team and player box scores, shots, play-by-play, 2010 onward (season = ending year). The NHL.com terms (section 7) allow only non-commercial, informational, personal use and forbid copying NHL Content or entering it into a database without written permission; they do not name statistics or the API. The owner approved OD-10 on 2026-12-16 before this was read, so storing is held until the owner confirms with it in view. NHL ids, not ESPN's; dates only, no start times.",
   },
   {
     id: "sdv-cfbfastr-espn",
@@ -719,10 +719,32 @@ export const DATA_SOURCES: readonly DataSource[] = [
   },
   {
     id: "openfootball",
-    name: "openfootball (football.json and champions-league)",
+    name: "openfootball football.json: the big five leagues",
     kind: "historical_dataset",
     url: "https://github.com/openfootball/football.json",
-    leagues: ["epl", "laliga", "bundesliga", "seriea", "ligue1", "ligamx", "ucl", "uel", "mls"],
+    leagues: ["epl", "laliga", "bundesliga", "seriea", "ligue1"],
+    licence: 'CC0-1.0 (public domain: "use as you please with no restrictions whatsoever")',
+    licenceCheck: {
+      on: "2026-12-15",
+      how: "GitHub licences (CC0-1.0) of openfootball/football.json and openfootball/champions-league, and the football.json README",
+    },
+    attribution: null,
+    commercial: "permitted",
+    status: "approved",
+    uses: ["ingest_store", "model_training"],
+    cost: "free",
+    ownerDecision: ["OD-12"],
+    approvedBy:
+      "owner, 2026-12-16 (OD-12): storing and research for the big five leagues, where every finished season checks complete. CC0, no conditions",
+    notes:
+      "Community-maintained fixtures and results, one file per league-season: date, local kick-off time with no zone, team names (no ids), half-time, full-time, extra-time and penalty scores; no stats. Big five from 2010-2014 on. No accuracy guarantee. Liga MX, the Champions League, the Europa League and MLS are the separate entry openfootball-other, not approved.",
+  },
+  {
+    id: "openfootball-other",
+    name: "openfootball: Liga MX, Champions League, Europa League and MLS",
+    kind: "historical_dataset",
+    url: "https://github.com/openfootball/football.json",
+    leagues: ["ligamx", "ucl", "uel", "mls"],
     licence: 'CC0-1.0 (public domain: "use as you please with no restrictions whatsoever")',
     licenceCheck: {
       on: "2026-12-15",
@@ -735,7 +757,7 @@ export const DATA_SOURCES: readonly DataSource[] = [
     cost: "free",
     ownerDecision: ["OD-12"],
     notes:
-      "Community-maintained fixtures and results, one file per league-season: date, local kick-off time with no zone, team names (no ids), half-time, full-time, extra-time and penalty scores; no stats. Big five from 2010-2014 on; Europa League 2020-21 on (champions-league repo, Football.TXT text, each file stating its match count); Liga MX, Champions League and MLS patchy (MLS 2025 mostly unscored). No accuracy guarantee: a 2024-25 Champions League shootout is recorded 4-4. Dry runs may profile it; storing waits on the owner (OD-12).",
+      "The same licence as the big five, left out of the OD-12 approval (2026-12-16) because the coverage is patchy: Liga MX, Champions League and MLS have unscored or missing matches (MLS 2025 mostly unscored; a 2024-25 Champions League shootout is recorded 4-4), and the Europa League (champions-league repo, Football.TXT) starts in 2020-21. Dry runs may profile it; storing needs the owner.",
   },
   {
     id: "retrosheet",
@@ -749,12 +771,14 @@ export const DATA_SOURCES: readonly DataSource[] = [
     attribution:
       'The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at "www.retrosheet.org".',
     commercial: "permitted_with_conditions",
-    status: "candidate",
-    uses: [],
+    status: "approved",
+    uses: ["ingest_store", "model_training"],
     cost: "free",
     ownerDecision: ["OD-11"],
+    approvedBy:
+      "owner, 2026-12-16 (OD-11): storing and research, on the condition that Retrosheet's statement (attribution) appears prominently wherever the data or a product built on it is shown",
     notes:
-      "One line per regular-season game, 1871 onward, with both teams' batting, pitching and fielding totals and each team's game number. Retrosheet team codes (NYA), not ESPN ids; dates and a day/night flag, no start times. Dry runs may profile it; storing waits on the owner (OD-11). No guarantee of accuracy; corrections are published.",
+      "One line per regular-season game, 1871 onward, with both teams' batting, pitching and fielding totals and each team's game number. Retrosheet team codes (NYA), not ESPN ids; dates and a day/night flag, no start times. Storing approved by the owner 2026-12-16 (OD-11); display needs the statement shown prominently. No guarantee of accuracy; corrections are published.",
   },
   {
     id: "nhl-web-api",

@@ -163,8 +163,10 @@ void test("downloadUrl unpacks a zip, hashes the published bytes and keeps Last-
   );
 });
 
-void test("Retrosheet may be dry-run but not stored; the MLB Stats API may not even be profiled", () => {
+void test("Retrosheet may be stored (OD-11); the MLB Stats API may not even be profiled", () => {
   assert.equal(assertProfile("retrosheet").id, "retrosheet");
-  assert.throws(() => assertUse("retrosheet", "ingest_store"), /status is candidate/);
+  // OD-11 (2026-12-16): stored, with Retrosheet's statement as the condition.
+  const r = assertUse("retrosheet", "ingest_store");
+  assert.match(r.attribution ?? "", /copyrighted by Retrosheet/);
   assert.throws(() => assertProfile("mlb-stats-api"), /commercial use not permitted/);
 });
