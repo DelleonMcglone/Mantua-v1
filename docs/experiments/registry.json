@@ -780,6 +780,29 @@
       "supersededBy": null,
       "result": "Median design effect by week 1.067 (outcome), 1.008 (market more reliable), 0.800 (closing line value, not allowed to shrink). Clustered targets about 1,469 / 856 / 300 against the registered 1,385 / 849 / 300. Development data only. The owner raised the outcome target to 1,470 on this result (D-184); the other targets are unchanged.",
       "decisions": ["D-184"]
+    },
+    {
+      "id": "EXP-032",
+      "title": "Market-anchored likelihood-ratio harness",
+      "task": null,
+      "date": "2026-12-16",
+      "question": "Does any evidence, as a log likelihood ratio applied to the market's log-odds, lower out-of-sample log loss against the market under expanding-window chronological validation?",
+      "family": {
+        "correction": "holm",
+        "role": "exploratory"
+      },
+      "preregistration": null,
+      "artifacts": ["server/src/lib/harness/lr-harness.ts"],
+      "seed": 20261216,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": null,
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Harness built (server/src/lib/harness/lr-harness.ts, Track C6); not run on any data. Shadow only; a run needs its evidence inputs named and a pre-registration first. No vault season.",
+      "decisions": []
     }
   ]
 }

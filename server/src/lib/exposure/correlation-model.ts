@@ -33,7 +33,12 @@ export interface GameMeta {
   home: string;
   away: string;
   week: string;
+  /** Track C5 — the game's league; a game without one is read as the NFL (the only league exposure stores today). */
+  league?: string;
 }
+
+/** The league the Task 024 correlation estimates were fitted on (NFL model errors). */
+export const CORRELATION_MODEL_LEAGUE = "nfl";
 /** Used when no model is given: every pair of games independent. */
 export const INDEPENDENT = "independent";
 export const MODEL_URL = new URL(
@@ -80,6 +85,24 @@ export function homeRho(m: CorrelationModel | null, a: GameMeta, b: GameMeta): n
 }
 
 /**
+ * Track C5 — the correlation between two games' home results with a model per league.
+ * Games of different leagues are independent, and a league with no fitted model is
+ * shrunk all the way to zero: no estimate is borrowed from another league.
+ * @param models each league's correlation model (null = independent)
+ */
+export function leagueHomeRho(
+  models: ReadonlyMap<string, CorrelationModel | null>,
+  a: GameMeta,
+  b: GameMeta,
+): number {
+  if (a.gameId === b.gameId) return 1;
+  const la = a.league ?? CORRELATION_MODEL_LEAGUE;
+  const lb = b.league ?? CORRELATION_MODEL_LEAGUE;
+  if (la !== lb) return 0;
+  return homeRho(models.get(la) ?? null, a, b);
+}
+
+/**
  * The correlation between a portfolio's exposures to two games: the home-result correlation
  * carried through each game's direction.
  * @param direction each game's net direction: +1 when the portfolio gains on the home team, −1 on the away team
@@ -92,6 +115,7 @@ export function exposureRho(
   return (a, b) => {
     const [ga, gb] = [games.get(a), games.get(b)];
     if (!ga || !gb) return 0;
-    return homeRho(m, ga, gb) * (direction.get(a) ?? 1) * (direction.get(b) ?? 1);
+    const rho = leagueHomeRho(new Map([[CORRELATION_MODEL_LEAGUE, m]]), ga, gb);
+    return rho * (direction.get(a) ?? 1) * (direction.get(b) ?? 1);
   };
 }

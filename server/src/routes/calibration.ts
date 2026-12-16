@@ -1,3 +1,4 @@
+import { clvSliceReport, type ClvSliceReport } from "../lib/forecast/clv-slices.ts";
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
@@ -59,6 +60,8 @@ export interface CalibrationReport extends SliceReport {
   calibrationCandidates: CandidateGrid;
   /** Task 083 — signed closing-line value, executable vs reference-only. */
   clv: ClvReport;
+  /** Track C1 — CLV by league, horizon, probability band and model, week-resampled intervals. */
+  clvSlices: ClvSliceReport;
   /** Task 083 — historical simulation on executable pool quotes only; nothing executed. */
   tradeSimulation: SimReport;
   /** Task 087 — shadow models paired with the legacy view, against the predeclared criteria. */
@@ -128,6 +131,9 @@ export function buildCalibrationReport(
         })),
     ),
     clv: clvReport(records),
+    // Track C1 — CLV by league, horizon, probability band and model version,
+    // week-resampled intervals and missing-quote counts. Supporting evidence only.
+    clvSlices: clvSliceReport(records, { resamples: 500 }),
     tradeSimulation: simulateTrades(records).report,
     shadow: shadowReport(all),
     hitl: hitlReport(records),

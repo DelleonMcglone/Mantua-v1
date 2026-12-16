@@ -78,3 +78,17 @@ void test("the walker does find the score where it is meant to be used", () => {
   const closure = runtimeClosure(resolve(LIB, "lifecycle/public-scores.ts"));
   assert.ok(closure.has(SCORE[0]));
 });
+
+void test("no decision module can reach the research harnesses (Track C6)", () => {
+  const research = readdirSync(resolve(LIB, "harness"))
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+    .map((f) => resolve(LIB, "harness", f));
+  assert.ok(research.length > 0);
+  const leaks: string[] = [];
+  for (const entry of decisionEntries()) {
+    const closure = runtimeClosure(entry);
+    for (const r of research)
+      if (closure.has(r)) leaks.push(`${relative(SRC, entry)} → ${relative(SRC, r)}`);
+  }
+  assert.deepEqual(leaks, [], `a research harness reaches a decision path:\n${leaks.join("\n")}`);
+});
