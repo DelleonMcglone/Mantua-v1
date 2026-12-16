@@ -9,16 +9,16 @@ void describe("source use at ingest and settlement (Track D4)", () => {
     for (const id of Object.values(PROVIDER_SOURCE)) assert.ok(ids.has(id), id);
   });
 
-  void it("allows ESPN to be stored and reports Sportradar as not yet allowed", () => {
+  void it("allows both NFL providers to be stored (Sportradar cleared under D-185)", () => {
     assert.deepEqual(checkSourceUse("espn", "ingest_store"), { ok: true });
-    const sr = checkSourceUse("sportradar", "ingest_store");
-    assert.equal(sr.ok, false);
+    assert.deepEqual(checkSourceUse("sportradar", "ingest_store"), { ok: true });
+    assert.equal(checkSourceUse("sportradar", "redistribute").ok, false);
     assert.equal(checkSourceUse("nobody", "ingest_store").ok, false);
   });
 
   void it("refuses only when enforcement is on", () => {
-    assert.equal(guardSourceUse("espn", "ingest_store", "test", true), true);
-    assert.equal(guardSourceUse("sportradar", "ingest_store", "test", false), true);
-    assert.equal(guardSourceUse("sportradar", "ingest_store", "test", true), false);
+    assert.equal(guardSourceUse("sportradar", "ingest_store", "test", true), true);
+    assert.equal(guardSourceUse("nobody", "ingest_store", "test", false), true);
+    assert.equal(guardSourceUse("nobody", "ingest_store", "test", true), false);
   });
 });

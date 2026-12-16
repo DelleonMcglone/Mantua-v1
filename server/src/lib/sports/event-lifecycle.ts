@@ -3,13 +3,13 @@
  * revisions (Track D1), over the market contract's one-way machine
  * (OPEN → FROZEN → RESOLVED → SETTLED, or INVALID).
  *
- * The feeds give six statuses; ESPN reports a game stopped part-way
+ * Until 2026-12-16 the adapters reported a game stopped part-way
  * (STATUS_SUSPENDED) as `postponed`, the same word as a game that never
- * started. This module tells them apart from the history: a `postponed`
- * copy after the game was seen in progress, or with a score, is
- * `suspended`. Settlement voids `postponed` (`provider.ts` isVoidStatus,
- * pinned by the Track A rulebook digest), so a suspended game that later
- * resumes would be voided; every such case is marked for review here.
+ * started, and settlement voids `postponed`. Since then a suspension is
+ * read as `in_progress` and settles on its final. This module still tells
+ * them apart in the history: a `postponed` copy after the game was seen in
+ * progress, or with a score, is `suspended`, and is marked for review, so
+ * any game voided that way before the fix can be found.
  *
  * Read-only: nothing here changes a status, a market or a settlement. Pure.
  */

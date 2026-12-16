@@ -59,7 +59,9 @@ const STATUS_BY_NAME: Partial<Record<string, ProviderEventStatus>> = {
   STATUS_FINAL_OVERTIME: "final",
   STATUS_POSTPONED: "postponed",
   STATUS_CANCELED: "cancelled",
-  STATUS_SUSPENDED: "postponed",
+  // Play began and stopped, to finish later: not postponed (settlement voids
+  // postponed), so it stays in progress and settlement waits for the final.
+  STATUS_SUSPENDED: "in_progress",
   STATUS_DELAYED: "scheduled",
 };
 

@@ -274,7 +274,7 @@ void describe("mapSportradarStatus (S-003)", () => {
     assert.equal(mapSportradarStatus("closed"), "final");
     assert.equal(mapSportradarStatus("cancelled"), "cancelled");
     assert.equal(mapSportradarStatus("postponed"), "postponed");
-    assert.equal(mapSportradarStatus("suspended"), "postponed");
+    assert.equal(mapSportradarStatus("suspended"), "in_progress");
     assert.equal(mapSportradarStatus("unnecessary"), "cancelled");
   });
 

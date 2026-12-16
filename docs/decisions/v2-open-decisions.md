@@ -3726,6 +3726,34 @@ not the largest.
 - Earlier reports (the Stage 1 gate and evidence reports) keep 1,385 as
   the target in force when they were written.
 
+## D-185 — Sportradar NFL is cleared in the data-source registry: agreement signed, plan paid (owner, 2026-12-16)
+
+**Context.** The registry (`server/src/lib/data-sources/registry.ts`)
+listed `sportradar-nfl` as `needs_owner`: agreement unsigned, commercial
+use not permitted, paid but not approved (D-102, OD-2). Yet the NFL is
+served from Sportradar whenever `SPORTRADAR_API_KEY` is set. Track D4
+(#483) began checking the registry at ingest and settlement, logging the
+mismatch and refusing only under `DATA_USE_ENFORCE=1`.
+
+**Decision (owner, 2026-12-16).** Asked whether the agreement is signed,
+whether the plan is paid and which uses to clear, the owner answered:
+signed, paying, and storing, display and model training.
+
+**Recorded.** `sportradar-nfl`: licence "commercial agreement (signed,
+per the owner 2026-12-16)", commercial `permitted`, status `in_use`,
+cost `paid_existing`, uses `ingest_store`, `display`, `model_training`.
+Redistribution is not approved.
+
+**Consequences.**
+
+- Both NFL providers pass the D4 check, so turning on `DATA_USE_ENFORCE`
+  no longer moves the NFL off Sportradar.
+- The agreement text is not in the repository, so its terms (attribution,
+  storage limits, display conditions) have not been read here; this entry
+  rests on the owner's statement.
+- OD-2's "sign or drop" half is settled; whether "Sports Trader" is
+  Sportradar stays as recorded in OD-2.
+
 ## D-186 — A6 second source: Sportradar and ESPN check each other's NFL finals (owner, 2026-12-16)
 
 **Context.** DM-107 asks for a second, independent source so that a final
