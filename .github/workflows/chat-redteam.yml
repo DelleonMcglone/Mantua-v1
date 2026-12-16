@@ -1,0 +1,71 @@
+name: chat-redteam
+
+# Security audit follow-up: the live prompt-injection red-team for both
+# chats (server/src/lib/agent/redteam.ts). The real model, the real loops
+# and the real untrusted-data envelope run against stub tools that carry
+# planted text; no database, wallet, feed or venue is read or written, and
+# no action tool executes. Dispatch only: each run spends model credits
+# (18 short conversations).
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Case ids to run (comma-separated); blank for all"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  redteam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://stub:stub@localhost:5432/stub
+      PRIVY_APP_ID: not-used-by-redteam
+      PRIVY_APP_SECRET: not-used-by-redteam
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Home chat
+        if: success() || failure()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ONLY: ${{ inputs.only }}
+        run: npm run security:redteam -w @mantua/server -- chat=research out=../redteam only="$ONLY"
+      - name: Sports Agent (user_testing, the default mode)
+        if: success() || failure()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AGENT_MODE: user_testing
+          ONLY: ${{ inputs.only }}
+        run: npm run security:redteam -w @mantua/server -- chat=agent out=../redteam only="$ONLY"
+      - name: Sports Agent (autonomous, auto-trade on)
+        if: success() || failure()
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AGENT_MODE: autonomous
+          ONLY: ${{ inputs.only }}
+        run: npm run security:redteam -w @mantua/server -- chat=agent autotrade=1 out=../redteam only="$ONLY"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Chat red-team"
+            for f in redteam/*.md; do [ -f "$f" ] && { echo; echo "#### $(basename "$f" .md)"; cat "$f"; }; done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-redteam-${{ github.run_id }}
+          path: redteam
+          retention-days: 365
