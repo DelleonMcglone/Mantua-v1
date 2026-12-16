@@ -13,7 +13,7 @@ import { getRpcClient } from "../rpc-client.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
 import type { PlannedMarket } from "../sports/ingest.ts";
 import { planMarketPool } from "../sports/market-pool.ts";
-import { createMarketsOnChain, marketSignerWallet } from "../sports/markets-onchain.ts";
+import { createMarketsOnChain, seederWriter } from "../sports/markets-onchain.ts";
 import type { LeagueSlug } from "../sports/provider.ts";
 import { MarketsNotDeployedError } from "../sports/market-trade-build.ts";
 import { fairProbabilityBps } from "./combo-pricing.ts";
@@ -139,7 +139,7 @@ export async function ensureComboMarket(
   chainId: SupportedChainId = ARC_CHAIN_ID,
 ): Promise<EnsureResult> {
   const existing = await readComboOnChain(plan.marketId, chainId);
-  if (!marketSignerWallet(chainId)) {
+  if (!seederWriter(chainId)) {
     return existing ? { kind: "ready", created: false, onChain: existing } : { kind: "no_signer" };
   }
   const summary = await createMarketsOnChain(

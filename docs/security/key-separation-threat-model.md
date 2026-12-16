@@ -135,3 +135,24 @@ block 36737205. The check then reported "Circle can settle."
 Measured 2026-12-16 with the check: the one completed Circle contract call
 on Arc confirmed 3.0 s after it was created. The sweep sends settlement
 calls one after another and waits up to 90 s for each receipt.
+
+## 7. Keeper and seeder keys (D-188)
+
+The keeper uses `KEEPER_PRIVATE_KEY` and skips every tick until the
+registry's `keeper()` is that key's address. The seeder is a Circle wallet
+(`SEEDER_WALLET_ID`, `SEEDER_ADDRESS`) used for creation, registration,
+seeding, reband and reclaim. It calls only the markets contracts, each
+simulated first, and counts a call only on a confirmed receipt.
+
+In order, each checked with `npm run markets:key-check -w @mantua/server`:
+
+1. Generate the keeper key: Keychain service `mantua-keeper-key`, Vercel
+   sensitive.
+2. `npm run markets:create-circle-seeder` and set both seeder variables in
+   Vercel.
+3. Rehearse on an Arc fork: `setKeeper(keeper)`,
+   `proposeOperator(seeder)`, `acceptOperator()` from the seeder.
+4. The owner sends `setKeeper` and `proposeOperator` from the deployer key.
+5. `npm run markets:accept-registry-operator` (the seeder accepts, through
+   Circle).
+6. Fund the keeper with gas USDC and the seeder with operating USDC.

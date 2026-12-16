@@ -19,3 +19,9 @@ regexes = [
   '''postgres(?:ql)?://[^\s:@/]+:[^\s@/]+@(?:localhost|127\.0\.0\.1)(?::\d+)?/''',
   '''(?i)\b(?:local-dev-stub|ci-stub|test-stub)\b''',
 ]
+
+[[allowlists]]
+description = "Public on-chain addresses (not secrets): the Arc deployer / registry operator 0x4EF8…12C3, used as a fixture in registry-keeper.test.ts (flagged in commit f767ea6 only because the variable was named KEY; reviewed 2026-12-16)"
+regexes = [
+  '''(?i)0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3''',
+]

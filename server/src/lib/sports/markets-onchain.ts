@@ -25,13 +25,14 @@ import {
 } from "../../db/schema/index.ts";
 import { logAudit } from "../audit.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
-import { registerDynamicTargets } from "../circle/allowed-targets.ts";
+import { isAllowedTarget, registerDynamicTargets } from "../circle/allowed-targets.ts";
 import {
   awaitReceipt,
   createAgentContractExecution,
   executeAgentCalldata,
 } from "../circle/execute.ts";
 import { circleResolutionSubmitter } from "./circle-resolution-signer.ts";
+import { type MarketWriter, circleMarketWriter, rawKeyMarketWriter } from "./market-writer.ts";
 import { logger } from "../logger.ts";
 import { getRpcClient } from "../rpc-client.ts";
 import {
@@ -160,13 +161,98 @@ function seedTargetLiquidity(seed: bigint): bigint {
   return (seed * 9n) / 20n;
 }
 
-async function writeAndWait(
+/** The raw-key writer over a signer wallet: simulate from its account,
+ *  write, wait for the receipt (the pre-separation behaviour). */
+export function rawWriterFor(
   wallet: NonNullable<ReturnType<typeof marketSignerWallet>>,
-  request: unknown,
   chainId: SupportedChainId,
-): Promise<void> {
-  const tx = await wallet.writeContract(request as never);
-  await getRpcClient(chainId).waitForTransactionReceipt({ hash: tx });
+): MarketWriter {
+  const client = getRpcClient(chainId);
+  return rawKeyMarketWriter({
+    address: wallet.account.address,
+    simulate: async (call) => {
+      const { request } = await client.simulateContract({
+        account: wallet.account,
+        address: call.address,
+        abi: call.abi as never,
+        functionName: call.functionName,
+        args: call.args as never,
+      });
+      return request;
+    },
+    write: (request) => wallet.writeContract(request as never),
+    waitForReceipt: async (hash) => {
+      await client.waitForTransactionReceipt({ hash });
+    },
+  });
+}
+
+/** How long one seeder call waits for its Circle receipt. */
+const CIRCLE_SEEDER_RECEIPT_MS = 90_000;
+
+/**
+ * Threat model step 4 (owner, 2026-12-16) — the writer for market
+ * creation, pool registration and opening, seeding, reband and reclaim.
+ * The Circle seeder wallet when SEEDER_WALLET_ID and SEEDER_ADDRESS are
+ * set (it must also be the MarketStateRegistry operator: registerPool is
+ * operator-only); otherwise the raw MARKET_SIGNER_PRIVATE_KEY, as before;
+ * null when neither is available.
+ *
+ * The Circle seeder calls only the markets contracts: the static allowlist
+ * (factory, collateral, periphery), this chain's registry, PoolManager and
+ * hook, and Market / outcome-token addresses this module read from the
+ * factory on chain (`allowSeederTargets`).
+ */
+export function seederWriter(chainId: SupportedChainId = ARC_CHAIN_ID): MarketWriter | null {
+  const walletId = env.SEEDER_WALLET_ID;
+  const address = env.SEEDER_ADDRESS as `0x${string}` | undefined;
+  if (walletId && address) {
+    const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
+    if (!dm) return null;
+    allowSeederTargets([dm.registry, dm.poolManager, dm.hook]);
+    const client = getRpcClient(chainId);
+    return circleMarketWriter({
+      address,
+      allowTarget: (a) => isAllowedTarget(a),
+      simulate: async (call) => {
+        await client.simulateContract({
+          account: address,
+          address: call.address,
+          abi: call.abi as never,
+          functionName: call.functionName,
+          args: call.args as never,
+        });
+      },
+      create: (to, callData) => createAgentContractExecution({ walletId, to, callData }),
+      awaitReceipt: (id) => awaitReceipt(id, { timeoutMs: CIRCLE_SEEDER_RECEIPT_MS }),
+    });
+  }
+  const wallet = marketSignerWallet(chainId);
+  return wallet ? rawWriterFor(wallet, chainId) : null;
+}
+
+/** Contract addresses the seeder may call: from this chain's config, or
+ *  read from our factory on chain. Never from user input. */
+function allowSeederTargets(addrs: readonly (string | null | undefined)[]): void {
+  registerDynamicTargets(addrs);
+}
+
+/**
+ * Threat model step 3 (owner, 2026-12-16) — the MarketStateRegistry
+ * keeper's own key (KEEPER_PRIVATE_KEY, Vercel sensitive). It can only
+ * write the three keeper fields. Unset → the raw MARKET_SIGNER key, as
+ * before. The keeper run checks the registry's on-chain keeper() before
+ * writing, so a key that is not the keeper writes nothing.
+ */
+export function keeperWallet(chainId: SupportedChainId = ARC_CHAIN_ID) {
+  const key = env.KEEPER_PRIVATE_KEY;
+  if (!key) return marketSignerWallet(chainId);
+  if (!DYNAMIC_MARKET_BY_CHAIN[chainId]) return null;
+  return createWalletClient({
+    account: privateKeyToAccount(key as `0x${string}`),
+    chain: arc,
+    transport: http(env.ARC_RPC_URL),
+  });
 }
 
 /**
@@ -179,7 +265,7 @@ async function writeAndWait(
  * liquidity check: already-seeded pools are skipped.
  */
 async function seedPoolLiquidity(
-  wallet: NonNullable<ReturnType<typeof marketSignerWallet>>,
+  writer: MarketWriter,
   marketAddress: `0x${string}`,
   plan: ReturnType<typeof planMarketPool>,
   chainId: SupportedChainId,
@@ -208,34 +294,29 @@ async function seedPoolLiquidity(
   const splitAmount = delta * 2n;
 
   const approveThenCall = async (token: `0x${string}`, spender: `0x${string}`, amount: bigint) => {
-    const { request } = await client.simulateContract({
-      account: wallet.account,
+    await writer.send({
       address: token,
       abi: ERC20_APPROVE_ABI,
       functionName: "approve",
       args: [spender, amount],
     });
-    await writeAndWait(wallet, request, chainId);
   };
 
   // 1. Split USDC into YES + NO (NO stays with the signer; only the
   //    YES/USDC pool exists — DM-101's complementary market covers NO).
   await approveThenCall(cfg.markets.collateral, marketAddress, splitAmount);
-  const { request: splitReq } = await client.simulateContract({
-    account: wallet.account,
+  await writer.send({
     address: marketAddress,
     abi: MARKET_SPLIT_ABI,
     functionName: "split",
     args: [splitAmount],
   });
-  await writeAndWait(wallet, splitReq, chainId);
 
   // 2. LP: approve both sides to the liquidity router and add.
   const yesToken = plan.yesIsToken0 ? plan.key.currency0 : plan.key.currency1;
   await approveThenCall(yesToken, cfg.periphery.poolModifyLiquidityTest, splitAmount);
   await approveThenCall(cfg.markets.collateral, cfg.periphery.poolModifyLiquidityTest, splitAmount);
-  const { request: lpReq } = await client.simulateContract({
-    account: wallet.account,
+  await writer.send({
     address: cfg.periphery.poolModifyLiquidityTest,
     abi: LP_ROUTER_ABI,
     functionName: "modifyLiquidity",
@@ -250,7 +331,6 @@ async function seedPoolLiquidity(
       "0x",
     ],
   });
-  await writeAndWait(wallet, lpReq, chainId);
   return true;
 }
 
@@ -262,7 +342,7 @@ async function seedPoolLiquidity(
  * consults the registry.
  */
 async function bootstrapMarketPool(
-  wallet: NonNullable<ReturnType<typeof marketSignerWallet>>,
+  writer: MarketWriter,
   marketAddress: `0x${string}`,
   m: PlannedMarket,
   chainId: SupportedChainId,
@@ -284,6 +364,7 @@ async function bootstrapMarketPool(
     abi: MARKET_ABI,
     functionName: "noToken",
   });
+  allowSeederTargets([yesToken, noToken]);
   const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, m.openingProbability);
 
   const registered = await client.readContract({
@@ -293,8 +374,7 @@ async function bootstrapMarketPool(
     args: [plan.poolId],
   });
   if (!registered) {
-    const { request } = await client.simulateContract({
-      account: wallet.account,
+    await writer.send({
       address: cfg.dm.registry,
       abi: REGISTRY_ABI,
       functionName: "registerPool",
@@ -308,20 +388,15 @@ async function bootstrapMarketPool(
         m.playoffs,
       ],
     });
-    const tx = await wallet.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: tx });
   }
 
   try {
-    const { request } = await client.simulateContract({
-      account: wallet.account,
+    await writer.send({
       address: cfg.dm.poolManager,
       abi: POOL_MANAGER_INIT_ABI,
       functionName: "initialize",
       args: [plan.key, plan.sqrtPriceX96],
     });
-    const tx = await wallet.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: tx });
     logger.info(
       { marketId: m.marketId, poolId: plan.poolId, probability: m.openingProbability },
       "markets: pool opened at implied probability",
@@ -344,8 +419,8 @@ export async function createMarketsOnChain(
   /** Task 072 — combo pools seed from their own budget (COMBO_SEED_USDC). */
   seedRaw?: bigint,
 ): Promise<MarketCreationSummary | null> {
-  const wallet = marketSignerWallet(chainId);
-  if (!wallet) return null;
+  const writer = seederWriter(chainId);
+  if (!writer) return null;
   const cfg = marketsCfg(chainId);
   const client = getRpcClient(chainId);
 
@@ -373,15 +448,12 @@ export async function createMarketsOnChain(
       if (marketAddress !== "0x0000000000000000000000000000000000000000") {
         summary.existed += 1;
       } else {
-        const { request } = await client.simulateContract({
-          account: wallet.account,
+        const txHash = await writer.send({
           address: cfg.markets.factory,
           abi: MARKET_FACTORY_ABI,
           functionName: "createMarketIfAbsent",
           args: [m.marketId, BigInt(m.kickoffTimestamp), m.label],
         });
-        const txHash = await wallet.writeContract(request);
-        await client.waitForTransactionReceipt({ hash: txHash });
         marketAddress = await client.readContract({
           address: cfg.markets.factory,
           abi: MARKET_FACTORY_ABI,
@@ -394,9 +466,10 @@ export async function createMarketsOnChain(
       }
       // Pool bootstrap + seed run for existing markets too — a
       // half-completed earlier sweep heals on the next tick.
-      const boot = await bootstrapMarketPool(wallet, marketAddress, m, chainId);
+      allowSeederTargets([marketAddress]);
+      const boot = await bootstrapMarketPool(writer, marketAddress, m, chainId);
       if (boot.opened) summary.poolsOpened += 1;
-      if (await seedPoolLiquidity(wallet, marketAddress, boot.plan, chainId, seedRaw)) {
+      if (await seedPoolLiquidity(writer, marketAddress, boot.plan, chainId, seedRaw)) {
         summary.poolsSeeded += 1;
       }
       summary.details.push({
@@ -435,22 +508,19 @@ export function liveResolutionSubmitter(
   const wallet = marketSignerWallet(chainId);
   if (!wallet) return null;
   const cfg = marketsCfg(chainId);
-  const client = getRpcClient(chainId);
+  const writer = rawWriterFor(wallet, chainId);
 
   const write = async (
     functionName: "freeze" | "resolve" | "voidMarket",
     args: readonly unknown[],
   ): Promise<string> => {
-    const { request } = await client.simulateContract({
-      account: wallet.account,
+    const txHash = await writer.send({
       address: cfg.markets.resolver,
       abi: RESOLVER_CONTRACT_ABI,
       functionName,
       // viem's tuple-typed args don't unify across the three overloads here.
-      args: args as never,
+      args: args,
     });
-    const txHash = await wallet.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: txHash });
     return txHash;
   };
 
@@ -571,12 +641,12 @@ export async function reclaimSettledMarkets(
   candidates: readonly ReclaimCandidate[],
   chainId: SupportedChainId = ARC_CHAIN_ID,
 ): Promise<ReclaimSummary | null> {
-  const wallet = marketSignerWallet(chainId);
-  if (!wallet) return null;
+  const writer = seederWriter(chainId);
+  if (!writer) return null;
   const cfg = marketsCfg(chainId);
   const client = getRpcClient(chainId);
   const lpRouter = cfg.periphery.poolModifyLiquidityTest;
-  const signer = wallet.account.address;
+  const signer = writer.address;
 
   const summary: ReclaimSummary = {
     scanned: 0,
@@ -596,6 +666,7 @@ export async function reclaimSettledMarkets(
         args: [m.marketId as `0x${string}`],
       });
       if (market === "0x0000000000000000000000000000000000000000") continue;
+      allowSeederTargets([market]);
       const state = await client.readContract({
         address: market,
         abi: MARKET_ABI,
@@ -612,6 +683,7 @@ export async function reclaimSettledMarkets(
           abi: MARKET_ABI,
           functionName: "yesToken",
         }))) as `0x${string}`;
+      allowSeederTargets([yesToken]);
       const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
 
       for (const range of SEED_RANGES) {
@@ -622,8 +694,7 @@ export async function reclaimSettledMarkets(
           args: [plan.poolId, positionKey(lpRouter, -range, range)],
         });
         if (positionLiquidity === 0n) continue;
-        const { request } = await client.simulateContract({
-          account: wallet.account,
+        await writer.send({
           address: lpRouter,
           abi: LP_ROUTER_ABI,
           functionName: "modifyLiquidity",
@@ -638,7 +709,6 @@ export async function reclaimSettledMarkets(
             "0x",
           ],
         });
-        await writeAndWait(wallet, request, chainId);
         summary.liquidityWithdrawn += 1;
       }
 
@@ -663,13 +733,11 @@ export async function reclaimSettledMarkets(
       const fn = state === 4 ? "redeemInvalid" : "redeem";
       if (yesBal > 0n || noBal > 0n) {
         try {
-          const { request } = await client.simulateContract({
-            account: wallet.account,
+          await writer.send({
             address: market,
             abi: MARKET_ABI,
             functionName: fn,
           });
-          await writeAndWait(wallet, request, chainId);
           summary.redeemed += 1;
         } catch {
           // Holding only the losing side is normal — nothing to redeem.
@@ -730,11 +798,11 @@ export async function rebandOpenMarkets(
   candidates: readonly ReclaimCandidate[],
   chainId: SupportedChainId = ARC_CHAIN_ID,
 ): Promise<RebandSummary | null> {
-  const wallet = marketSignerWallet(chainId);
-  if (!wallet) return null;
+  const writer = seederWriter(chainId);
+  if (!writer) return null;
   const cfg = marketsCfg(chainId);
   const client = getRpcClient(chainId);
-  const signer = wallet.account.address;
+  const signer = writer.address;
 
   const summary: RebandSummary = {
     scanned: 0,
@@ -747,14 +815,12 @@ export async function rebandOpenMarkets(
   };
 
   const approveThenWait = async (token: `0x${string}`, spender: `0x${string}`, amount: bigint) => {
-    const { request } = await client.simulateContract({
-      account: wallet.account,
+    await writer.send({
       address: token,
       abi: ERC20_APPROVE_ABI,
       functionName: "approve",
       args: [spender, amount],
     });
-    await writeAndWait(wallet, request, chainId);
   };
   const balanceOf = (token: `0x${string}`) =>
     client.readContract({
@@ -774,6 +840,7 @@ export async function rebandOpenMarkets(
         args: [m.marketId as `0x${string}`],
       });
       if (market === "0x0000000000000000000000000000000000000000") continue;
+      allowSeederTargets([market]);
       const state = await client.readContract({
         address: market,
         abi: MARKET_ABI,
@@ -787,6 +854,7 @@ export async function rebandOpenMarkets(
           abi: MARKET_ABI,
           functionName: "yesToken",
         }))) as `0x${string}`;
+      allowSeederTargets([yesToken]);
       const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
       const [sqrtPriceX96] = await client.readContract({
         address: cfg.periphery.stateView,
@@ -818,14 +886,12 @@ export async function rebandOpenMarkets(
       if (swap.inputIsYes) {
         // Sell leg: split USDC into amountIn YES + NO, then sell the YES.
         await approveThenWait(cfg.markets.collateral, market, amountIn);
-        const { request: splitReq } = await client.simulateContract({
-          account: wallet.account,
+        await writer.send({
           address: market,
           abi: MARKET_SPLIT_ABI,
           functionName: "split",
           args: [amountIn],
         });
-        await writeAndWait(wallet, splitReq, chainId);
         await approveThenWait(yesToken, cfg.periphery.poolSwapTest, amountIn);
       } else {
         // Buy leg: spend USDC directly.
@@ -834,8 +900,7 @@ export async function rebandOpenMarkets(
 
       // Exact-input swap with the limit at the target: the pool walks to
       // the band edge and stops; surplus input simply goes unspent.
-      const { request: swapReq } = await client.simulateContract({
-        account: wallet.account,
+      await writer.send({
         address: cfg.periphery.poolSwapTest,
         abi: POOL_SWAP_TEST_ABI,
         functionName: "swap",
@@ -850,7 +915,6 @@ export async function rebandOpenMarkets(
           "0x",
         ],
       });
-      await writeAndWait(wallet, swapReq, chainId);
       if (swap.inputIsYes) summary.soldDown += 1;
       else summary.boughtUp += 1;
 
@@ -866,14 +930,12 @@ export async function rebandOpenMarkets(
       const [yesBal, noBal] = await Promise.all([balanceOf(yesToken), balanceOf(noToken)]);
       const mergeable = yesBal < noBal ? yesBal : noBal;
       if (mergeable > 0n) {
-        const { request: mergeReq } = await client.simulateContract({
-          account: wallet.account,
+        await writer.send({
           address: market,
           abi: MARKET_SPLIT_ABI,
           functionName: "merge",
           args: [mergeable],
         });
-        await writeAndWait(wallet, mergeReq, chainId);
         summary.merged += 1;
       }
       logger.info(
