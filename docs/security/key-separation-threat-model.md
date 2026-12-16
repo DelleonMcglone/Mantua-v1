@@ -77,8 +77,12 @@ only way to recover.
 Each step is reversible by the operator until step 6. Test each on the
 rehearsal path first (Stage 3 plan, D-169..D-176).
 
-## 5. Open questions for the owner
+## 5. Owner answers (D-187, 2026-12-16)
 
-- Multisig or a single offline owner key for the Resolver operator?
-- Circle developer-controlled wallet or a cloud KMS for the signer?
-- Acceptable settlement delay if the signer moves to a slower signing path?
+- Resolver operator: a single offline owner key, the deployer key
+  (`0x4EF8…12C3`), used only to rotate the signer. No multisig.
+- Signer: a Circle developer-controlled wallet with a policy limited to
+  the Resolver. No cloud KMS.
+- Signed attestations (step 6): after an independent contract review.
+- Still open: the acceptable settlement delay on the Circle signing path.
+  This is measured when the server path is built, before `setSigner`.
