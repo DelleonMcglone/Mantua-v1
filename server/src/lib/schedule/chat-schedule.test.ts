@@ -128,7 +128,28 @@ void test("nothing the tool returns is a probability, and the note says why", ()
     "",
   );
   assert.equal(/prob|odds|bps|line/i.test(JSON.stringify(out)), false);
-  assert.match(CHAT_SCHEDULE_NOTE, /no market and no model/);
+  assert.match(CHAT_SCHEDULE_NOTE, /no forecast model on show/);
+  assert.match(CHAT_SCHEDULE_NOTE, /never as Mantua's view/);
+});
+
+void test("a game still to be played carries the book's line; a played one does not", () => {
+  const window = { from: "2026-12-01", to: "2026-12-31" };
+  const line = { lineHomeBps: 6_240, lineBook: "DraftKings", lineAt: NOW };
+  const [ahead] = chatGames([row(line)], window, "", "").games;
+  assert.deepEqual(ahead.bookLine, { home: 62, away: 38, book: "DraftKings" });
+  const soccer = chatGames(
+    [row({ ...line, lineHomeBps: 4_500, lineDrawBps: 2_700 })],
+    window,
+    "",
+    "",
+  ).games[0];
+  assert.deepEqual(soccer.bookLine, { home: 45, away: 28, draw: 27, book: "DraftKings" });
+  for (const status of ["in_progress", "final"]) {
+    assert.equal(
+      chatGames([row({ ...line, status })], window, "", "").games[0].bookLine,
+      undefined,
+    );
+  }
 });
 
 const standingsRow = (rank: number, team: string, abbreviation: string) => ({

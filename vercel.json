@@ -54,6 +54,10 @@
       "schedule": "15 10 * * *"
     },
     {
+      "path": "/api/cron/schedule-markets",
+      "schedule": "40 10 * * *"
+    },
+    {
       "path": "/api/cron/strategies",
       "schedule": "45 11 * * *"
     },

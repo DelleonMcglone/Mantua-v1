@@ -1,0 +1,54 @@
+# Open markets on schedule leagues (D-183), run by hand.
+#
+# GET /api/cron/schedule-markets plans the markets every schedule league's
+# stored games qualify for (a recent sportsbook line, a start inside three
+# days; three markets for soccer, two otherwise) and creates the new ones
+# for the leagues the owner's SCHEDULE_MARKET_LEAGUES switch names ("all"
+# since 2026-12-15). Each new market seeds its pool with MARKET_SEED_USDC
+# of the operator's USDC, returned when the game settles. One pass opens
+# at most SCHEDULE_MARKETS_PER_RUN (24), soonest games first.
+#
+# Scheduling: the Vercel cron runs it once a day (vercel.json, 10:40 UTC,
+# after the daily schedule sync). Vercel Hobby crons are daily only and
+# GitHub's own `schedule:` proved unreliable on this repo (live-sync.yml),
+# so the cadence that keeps up with a full slate is a cron-job.org job,
+# set up by the owner:
+#   GET https://mantua.ai/api/cron/schedule-markets   every 15 minutes
+#   Authorization: Bearer <CRON_SECRET>
+# This workflow is the one-click run: after a deploy, or to open one
+# league now. With the switch off it creates nothing and only reports.
+#
+# Requires the repo Actions secret CRON_SECRET.
+name: schedule-markets
+
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: "League id (nba, epl, ncaam, ...). Empty: every league."
+        required: false
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: schedule-markets
+  cancel-in-progress: false
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open schedule markets
+        env:
+          LEAGUE: ${{ inputs.league }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -eu
+          case "$LEAGUE" in *[!a-z0-9]*) echo "league must be letters and digits only"; exit 1 ;; esac
+          URL="https://mantua.ai/api/cron/schedule-markets"
+          [ -z "$LEAGUE" ] || URL="$URL?league=$LEAGUE"
+          # 207 is a partial pass (some creations failed): print it and fail.
+          code=$(curl -sS -m 290 -o out.json -w '%{http_code}' -H "Authorization: Bearer $CRON_SECRET" "$URL")
+          jq -c '{ok, switch, signer, leagues: (.leagues | map_values(if has("error") then {error} else {open, games, planned, existing, deferred, sent, failures: (.creation.failures // [] | length)} end))}' out.json || cat out.json
+          [ "$code" = "200" ] || { echo "HTTP $code"; exit 1; }

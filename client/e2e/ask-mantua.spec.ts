@@ -91,7 +91,7 @@ test("Start Research opens the same assistant and asks the day's prompt once", a
   await expect(section.getByRole("heading", { name: "Mantua Intelligence" })).toBeVisible();
   // Schedule-only leagues are not offered as markets.
   await expect(page.getByTestId("research-coverage")).toHaveText(
-    "Markets you can trade: NFL. Other leagues are schedules and facts only.",
+    "Markets you can trade: NFL. Other leagues show schedules, facts and odds, with markets on games that have a sportsbook line.",
   );
   await section.getByRole("button", { name: "Start Research" }).click();
   const panel = page.getByTestId("ask-mantua-panel");

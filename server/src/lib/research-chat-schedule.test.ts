@@ -65,7 +65,7 @@ async function run(call: { name: string; input: Record<string, unknown> }) {
 }
 
 void describe("the home-page chat and the schedule leagues", () => {
-  void it("offers the schedule tool for the other leagues, never the NFL, with the facts-only rule", async () => {
+  void it("offers the schedule tool for the other leagues, never the NFL, with the odds-not-forecast rule", async () => {
     const { sent } = await run({ name: "get_league_schedule", input: { league: "nfl" } });
     const tool = sent[0]?.tools?.find((t) => t.name === "get_league_schedule");
     assert.ok(tool, "get_league_schedule is offered");
@@ -78,8 +78,10 @@ void describe("the home-page chat and the schedule leagues", () => {
     assert.match(system, /get_league_schedule/);
     assert.match(
       system,
-      /Never give a probability, odds, a pick, a lean or an edge for a game in these leagues/,
+      /Never give Mantua's own probability, a pick, a lean or an edge for a game in these leagues/,
     );
+    // Odds are allowed only as the book's or the market's.
+    assert.match(system, /bookLine from get_league_schedule, named as that sportsbook's odds/);
     // The NFL tools are still there and unchanged in name.
     for (const name of ["get_nfl_schedule", "get_sports_slate"]) {
       assert.ok(

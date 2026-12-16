@@ -891,3 +891,12 @@ The audit checked the spec's ten acceptance criteria, every remaining NFL-only b
 Still NFL only: **social posts**, as the owner set them aside on 2026-11-29.
 
 **Not applicable.** Mantua's forecast, calibration, probability gaps, the Mantua score and the slate intelligence rest on the NFL model (D-163).
+
+## Markets on, facts and odds (owner, 2026-12-15)
+
+The owner turned the market switch on for every schedule league: `SCHEDULE_MARKET_LEAGUES=all` on production (Vercel, set 2026-12-15), college included. They accepted the seed float this needs: `MARKET_SEED_USDC` (10 USDC) a market, roughly 700 to 800 markets over the three-day window on a full December slate, about 7,000 USDC out at once and returned as games settle. The cap of `SCHEDULE_MARKETS_PER_RUN` (24) new markets a pass stays.
+
+- **Who calls the opener.** Nothing called `GET /api/cron/schedule-markets` before. A Vercel cron now runs it daily at 10:40 UTC, after the daily schedule sync, and the `schedule-markets` workflow runs it by hand (optionally one league). One pass a day opens at most 24 markets, which is far fewer than a full slate. The cadence that keeps up is a cron-job.org job every 15 minutes, which only the owner can create (same header as the live pass: `Authorization: Bearer <CRON_SECRET>`).
+- **Odds on every game.** A game with no market yet shows the sportsbook's line under its teams ("DraftKings line POR 22% DEN 78%", plus the Draw in soccer), from the stored line the slate already served (`referenceLine`). It is the book's moneyline with the vig removed, labelled by its book, not tradable, and gone once the game has a market (the market's own prices show) or is over.
+- **Home chat.** `get_league_schedule` gives a game still to be played its `bookLine` (percent, with the book). The prompt lets the assistant quote it as that book's odds and the Mantua market price from `get_sports_slate`. It still never gives Mantua's own probability, a pick, a lean or an edge off the NFL.
+- **Models.** The owner chose shadow first (D-163 kept): per-league forecasting models are built and recorded, not shown, until each passes a predeclared promotion test. That work is its own change.

@@ -53,8 +53,8 @@ export function MantuaIntelligence({
           </p>
           <p className="text-[11px] leading-snug text-text-mute" data-testid="research-coverage">
             {TRADABLE.length > 0
-              ? `Markets you can trade: ${TRADABLE.join(", ")}. Other leagues are schedules and facts only.`
-              : "Leagues shown are schedules and facts only."}
+              ? `Markets you can trade: ${TRADABLE.join(", ")}. Other leagues show schedules, facts and odds, with markets on games that have a sportsbook line.`
+              : "Leagues show schedules, facts and odds."}
           </p>
           <div className="mt-auto pt-1">
             <Button size="sm" className="h-10 md:h-9" onClick={onStartResearch}>
