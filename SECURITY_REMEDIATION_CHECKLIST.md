@@ -53,4 +53,4 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 - [x] SEC-006 residual: key id pin, rate limit on refused deliveries, negative key cache (report §5.7).
 - [x] SEC-017: bound JSON-RPC batch length in `/api/rpc`; consider restricting CORS. Done in the fourth PR (report §5.5).
 - [x] Info items in report §5.2 SEC-019: fixed or accepted (report §5.7). HSTS `preload` is the owner's decision.
-- [ ] CI: install gitleaks (history scan) and slither. Add a `VITE_CANARY` build check that fails if a canary value appears in `client/dist` (the source-level guard `vite-env-reads.test.ts` is in since §5.7).
+- [x] CI: gitleaks on new commits (blocking; history report-only), the client build canary (blocking), slither (blocking; 28 results triaged in `contracts/slither.db.json`) (report §5.12).
