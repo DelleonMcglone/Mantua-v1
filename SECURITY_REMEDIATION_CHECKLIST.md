@@ -38,7 +38,7 @@ This is the companion to `SECURITY_AUDIT_REPORT.md`. Ticked items are done on br
 
 - [x] SEC-011: bind "confirm" to `previewId` (client `ConfirmRow` plus the server gate); refuse a mismatch. Done in the follow-up PR (report §5.3).
 - [x] SEC-010b: use `reserveSpending` + `provisionalSpendingUsd` for agent trade buys, basket legs, commerce and agent combos. Done in the follow-up PR via `reservedSpend` (report §5.3).
-- [ ] SEC-010b residual: reserve in the scheduled combo-monitor hedges (`combo-monitor-run.ts`) for consistency (not client-raceable).
+- [x] SEC-010b residual: reserve in the scheduled combo-monitor hedges (`combo-monitor-run.ts`) for consistency (not client-raceable). Done (report §5.8); strategy closes only sell and need none.
 - [x] SEC-012: re-simulate each basket leg against the user's policy at execution. Done in the third PR (report §5.4).
 - [x] SEC-013: wrap every provider-text tool result in the untrusted-data envelope by default (Sports Agent and home chat). Done in the third PR (report §5.4).
 - [ ] Live model red-team with planted feed text against both chats (untested by this audit).

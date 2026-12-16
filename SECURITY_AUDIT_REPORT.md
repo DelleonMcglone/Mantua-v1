@@ -372,7 +372,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - finalizer plans for both kinds, with and without a reservation;
   - a source guard that no agent money path calls `checkSpendingCap(` or `recordSpending(` any more.
 - **Residual:**
-  - `combo-monitor-run.ts` hedges and `strategy-execute.ts` still check without reserving. Both run from the server's own schedule, not from a user request, so they cannot be raced from the client.
+  - `combo-monitor-run.ts` hedges and `strategy-execute.ts` still check without reserving. Both run from the server's own schedule, not from a user request, so they cannot be raced from the client. Hedges reserve since §5.8; strategy closes only sell, so they spend no cap.
   - `guardSpend` (user-signed calldata) is unchanged; it is soft by design.
   - If `createAgentContractExecution` throws after Circle accepted the request (a lost response), the reservation is handed back for a trade that may still run. This is the same as the SEC-002 send path and is bounded by Circle's idempotency key.
 
@@ -536,6 +536,26 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
 - **HSTS `preload`:** submitting the domain to the preload list is hard to undo; the owner's decision.
 - **Positions read:** `GET /api/markets/positions?address=` reads public chain data.
 - **Market contracts:** M-01, L-01, L-02, I-02 and the INVALID `outstandingSets = 1` bookkeeping stay as documented in `docs/security`.
+
+### 5.8 Follow-up fixes (2026-12-15, SEC-010b residual)
+
+**SEC-010b residual: scheduled combo hedges reserve the cap.**
+
+- **Change** (`lib/combos/combo-monitor-run.ts`):
+  - The monitor's hedge buy ran `checkSpendingCap`, then sent the swap, and the finalizer recorded the spend at confirmation. That is the check-then-record window SEC-010b closed elsewhere.
+  - It now goes through `reservedHedgeBuy`, which uses `reservedSpend`, the same path the agent's own buys and combos use:
+    - the cap is reserved before the swap is sent;
+    - the `combo_trade` payload carries `provisionalSpendingUsd`, so the finalizer keeps the reservation on confirm (no second record) and reverses it on a revert;
+    - a failure before submission reverses it at once;
+    - an unknown outcome is left to the finalizer.
+  - The finalizer already supported this payload (§5.3), so it is unchanged.
+- **`strategy-execute.ts` is not changed:** it only sells (it closes positions for USDC), and its `strategy_close` finalizer records no spend. Its cap check holds a close when the wallet is capped out. Reserving there would use up headroom for money that is not spent.
+- **Tests:** `lib/combos/hedge-reservation.test.ts`, 5 tests:
+  - the reservation happens before the swap, and the payload carries it;
+  - a cap refusal sends nothing;
+  - a failure before submission reverses the reservation;
+  - a failure after submission leaves it to the finalizer;
+  - the real finalizer plan keeps it on confirm and reverses exactly 25 USD on a revert.
 
 ### 5.9 Follow-up fixes (2026-12-15, SEC-014)
 
@@ -756,6 +776,8 @@ Not touched:
 | SEC-019 PR: `npm test -w @mantua/client`                                                                                                         | tests 646, pass 646, fail 0 (5 new); 13 related e2e tests pass                                                               |
 | SEC-019 PR: client build with `VITE_ZZ_AUDIT_CANARY` set, grep of `dist`                                                                         | before: 2 chunks; after: 0                                                                                                   |
 | SEC-019 PR: typecheck server and client, `npm run lint`                                                                                          | clean                                                                                                                        |
+| SEC-010b residual PR: `npm test -w @mantua/server`                                                                                               | tests 3778, pass 3778, fail 0, skipped 0 (5 new)                                                                             |
+| SEC-010b residual PR: server typecheck; eslint and prettier on changed files                                                                     | clean                                                                                                                        |
 | Fifth PR: server typecheck; eslint and prettier on changed files; `forge fmt`                                                                    | clean                                                                                                                        |
 | SEC-014 PR: `npm run e2e:csp -w @mantua/client` (production build, enforced CSP from `vercel.json`)                                              | 166 passed; reports: the canary's only                                                                                       |
 | SEC-014 PR: `csp.test.ts`, `csp-report.test.ts`; typecheck server and client; eslint and prettier on changed files                               | 8/8 and route tests pass; clean                                                                                              |
