@@ -14,11 +14,11 @@ const POOL = `0x${"ab".repeat(32)}` as const;
 const MARKET = `0x${"cd".repeat(32)}` as const;
 const db = {} as unknown as DB;
 
-const KEY = "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3";
+const SIGNER_ADDRESS = "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3";
 
 function fakeDeps(
   state: { registered: boolean; eventState: number; lastUpdate: bigint },
-  onChainKeeper: string = KEY.toLowerCase(),
+  onChainKeeper: string = SIGNER_ADDRESS.toLowerCase(),
 ) {
   const calls: { fn: string; args?: readonly unknown[] }[] = [];
   const client = {
@@ -38,7 +38,7 @@ function fakeDeps(
     },
   } as unknown as KeeperDeps["client"];
   const wallet = {
-    account: { address: KEY },
+    account: { address: SIGNER_ADDRESS },
     writeContract: () => {
       calls.push({ fn: "write" });
       return Promise.resolve("0xhash");
