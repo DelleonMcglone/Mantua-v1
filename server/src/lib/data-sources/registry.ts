@@ -754,12 +754,14 @@ export const DATA_SOURCES: readonly DataSource[] = [
     },
     attribution: null,
     commercial: "permitted",
-    status: "candidate",
-    uses: [],
+    status: "approved",
+    uses: ["ingest_store", "model_training"],
     cost: "free",
     ownerDecision: ["OD-12"],
+    approvedBy:
+      "owner, 2026-12-16 (OD-12, extended): storing and research for Liga MX, the Champions League, the Europa League and MLS too, knowing the coverage is patchy. CC0, no conditions",
     notes:
-      "The same licence as the big five, left out of the OD-12 approval (2026-12-16) because the coverage is patchy: Liga MX, Champions League and MLS have unscored or missing matches (MLS 2025 mostly unscored; a 2024-25 Champions League shootout is recorded 4-4), and the Europa League (champions-league repo, Football.TXT) starts in 2020-21. Dry runs may profile it; storing needs the owner.",
+      "The same licence as the big five, left out of the OD-12 approval (2026-12-16) because the coverage is patchy: Liga MX, Champions League and MLS have unscored or missing matches (MLS 2025 mostly unscored; a 2024-25 Champions League shootout is recorded 4-4), and the Europa League (champions-league repo, Football.TXT) starts in 2020-21. The owner extended OD-12 to these on 2026-12-16; only scored matches are stored, and a season with unscored matches is marked incomplete.",
   },
   {
     id: "retrosheet",
