@@ -291,6 +291,12 @@ const schema = z.object({
    *  Sent as `Authorization: Bearer <key>`; absent → those routes are 503. */
   MANTUA_OPS_KEY: z.string().min(16).optional(),
 
+  /** Track A1 — the key behind the settlement-changing resolution routes
+   *  (`POST /api/ops/resolution/hold|release|override`). Kept apart from
+   *  CRON_SECRET, which third-party schedulers hold. Absent, or equal to
+   *  CRON_SECRET → those routes are 503. */
+  RESOLUTION_OPS_KEY: z.string().min(32).optional(),
+
   /** Shared secret guarding the auto-rebalance cron endpoint. Vercel Cron sends
    *  it as `Authorization: Bearer <CRON_SECRET>`; an external scheduler can use
    *  the same header. Absent → the endpoint is disabled (503). */

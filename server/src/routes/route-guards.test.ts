@@ -17,6 +17,7 @@ const GUARDS = [
   "requireAuth",
   "requireCronSecret",
   "requireOpsAuth",
+  "requireResolutionOpsKey",
   "verifyCircleWebhook",
   "verifyFiatWebhook",
   "freeAnalystQuota",

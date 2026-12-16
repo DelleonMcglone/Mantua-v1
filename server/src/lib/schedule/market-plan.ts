@@ -1,9 +1,10 @@
 /**
  * Which markets a schedule league's stored games would get (D-183, phase 2).
  *
- * PURE, AND NOTHING CALLS IT TO CREATE A MARKET YET. It turns stored games
- * into the same `PlannedMarket` shape the NFL planner produces, so the one
- * on-chain creation path can take them later, behind the owner's switch.
+ * Pure. It turns stored games into the same `PlannedMarket` shape the NFL
+ * planner produces, and `market-run.ts` hands them to the one on-chain
+ * creation path, behind the owner's switch `SCHEDULE_MARKET_LEAGUES`
+ * (D-183; set to all leagues since 2026-12-15).
  *
  * The owner's rules (2026-12-15), each enforced here and nowhere else:
  * - A market opens only where a sportsbook line exists for the game. A
