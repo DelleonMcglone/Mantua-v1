@@ -106,8 +106,8 @@ void describe("market probability alerts", () => {
       },
     };
     const now = new Date("2026-12-14T12:00:00Z");
-    assert.equal(await runProbabilityAlerts({} as DB, now, deps), 1);
-    assert.equal(await runProbabilityAlerts({} as DB, now, deps), 0);
+    assert.equal(await runProbabilityAlerts({} as unknown as DB, now, deps), 1);
+    assert.equal(await runProbabilityAlerts({} as unknown as DB, now, deps), 0);
     assert.equal(stored[0]?.title, "Eagles win probability rose 6 points");
   });
 });

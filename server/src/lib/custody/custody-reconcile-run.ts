@@ -4,12 +4,7 @@ import { getCircleClient } from "../circle/client.ts";
 import { logger } from "../logger.ts";
 import { getToken } from "../tokens.ts";
 import { usdcBalanceOf } from "./custody-chain.ts";
-import {
-  circleUsdcRaw,
-  reconcileWallet,
-  type CircleBalanceLine,
-  type WalletReconciliation,
-} from "./custody-reconcile.ts";
+import { circleUsdcRaw, reconcileWallet, type WalletReconciliation } from "./custody-reconcile.ts";
 import { institutionWallets } from "./custody-store.ts";
 
 /**
@@ -32,9 +27,7 @@ export async function reconcileInstitution(
       const [circleRaw, chainRaw] = await Promise.all([
         client
           .getWalletTokenBalance({ id: w.circleWalletId })
-          .then((res) =>
-            circleUsdcRaw((res.data?.tokenBalances ?? []) as CircleBalanceLine[], usdc),
-          )
+          .then((res) => circleUsdcRaw(res.data?.tokenBalances ?? [], usdc))
           .catch((err: unknown) => {
             logger.warn({ err, wallet: w.address }, "custody: Circle balance read failed");
             return null;

@@ -124,7 +124,7 @@ export async function keeperStep(
   expect: StepExpect,
 ): Promise<boolean> {
   await fork.setTime(at);
-  const r = await runRegistryKeeper({} as DB, ARC_CHAIN_ID, at, false, deps);
+  const r = await runRegistryKeeper({} as unknown as DB, ARC_CHAIN_ID, at, false, deps);
   const s = await fork.state();
   const tick = typeof r === "object" ? r : null;
   const got = {

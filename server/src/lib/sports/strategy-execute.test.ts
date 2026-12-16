@@ -79,9 +79,8 @@ function makeDeps(overrides: {
       }),
     agentMarketTrade:
       overrides.agentMarketTrade ??
-      ((args) => {
+      ((_args) => {
         calls.push("trade");
-        void args;
         return Promise.resolve({
           txHash: "0xtrade",
           circleTxId: "c1",

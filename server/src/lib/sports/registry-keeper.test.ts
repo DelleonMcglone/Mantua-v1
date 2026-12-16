@@ -12,7 +12,7 @@ import { runRegistryKeeper, type KeeperDeps } from "./registry-keeper.ts";
 
 const POOL = `0x${"ab".repeat(32)}` as const;
 const MARKET = `0x${"cd".repeat(32)}` as const;
-const db = {} as DB;
+const db = {} as unknown as DB;
 
 function fakeDeps(state: { registered: boolean; eventState: number; lastUpdate: bigint }) {
   const calls: { fn: string; args?: readonly unknown[] }[] = [];

@@ -1,9 +1,4 @@
-import {
-  DEFAULT_SLIPPAGE_BPS,
-  DOUBLE_CONFIRM_SLIPPAGE_BPS,
-  MAX_SLIPPAGE_BPS,
-  WARNING_SLIPPAGE_BPS,
-} from "./constants.ts";
+import { DEFAULT_SLIPPAGE_BPS, MAX_SLIPPAGE_BPS, WARNING_SLIPPAGE_BPS } from "./constants.ts";
 import { SafetyError } from "./errors.ts";
 
 export type SlippageWarning = "ok" | "warn" | "double_confirm";
@@ -31,7 +26,6 @@ export function classifySlippage(bps: number): SlippageWarning {
   if (bps < WARNING_SLIPPAGE_BPS) return "warn";
   // WARNING_SLIPPAGE_BPS == DOUBLE_CONFIRM_SLIPPAGE_BPS == 100 — anything ≥ 1%
   // up to MAX_SLIPPAGE_BPS requires double-confirmation.
-  void DOUBLE_CONFIRM_SLIPPAGE_BPS;
   return "double_confirm";
 }
 

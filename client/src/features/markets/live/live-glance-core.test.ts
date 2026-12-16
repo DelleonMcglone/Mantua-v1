@@ -76,8 +76,6 @@ void describe("live glance (MX-003)", () => {
       outcomeIndex: 0,
     });
     const { homeScore: _hs, homeWinProbabilityBps: _p, ...noScore } = live;
-    void _hs;
-    void _p;
     const [bare] = glanceRows([noScore], null);
     assert.equal(bare.score, null);
     assert.deepEqual(bare.priceCents, { home: null, away: null });

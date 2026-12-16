@@ -58,7 +58,7 @@ export function encodeSqrtPriceX96({ amount0Raw, amount1Raw }: EncodeArgs): bigi
   const denom = amount0Raw;
   const ratioX192 = numerator / denom;
   const sqrtPriceX96 = sqrtBigInt(ratioX192);
-  void Q96; // referenced for documentation; sqrtPriceX96 = sqrt(ratioX192) since 2^192 = (2^96)^2
+  // sqrtPriceX96 = sqrt(ratioX192), since 2^192 = (2^96)^2 (Q96 above).
   if (sqrtPriceX96 < MIN_SQRT_PRICE_X96 || sqrtPriceX96 > MAX_SQRT_PRICE_X96) {
     throw new Error(
       `sqrtPriceX96 ${sqrtPriceX96.toString()} outside v4 bounds — choose a different initial price`,

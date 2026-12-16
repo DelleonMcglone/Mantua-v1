@@ -41,7 +41,7 @@ const bodySchema = z.object({
     .string()
     .regex(/^\d+$/)
     .refine((v) => BigInt(v) > 0n && BigInt(v) <= 100_000_000_000n, {
-      message: "amount out of range",
+      error: "amount out of range",
     }),
   /** Execution chain — omitted means Arc (back-compat). */
   chainId: z.number().int().refine(isSupportedChainId, "Unsupported chainId").optional(),
