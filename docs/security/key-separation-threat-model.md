@@ -110,6 +110,12 @@ In order:
    Circle wallet, readiness, and how long recent Circle contract calls on
    Arc took to confirm.
 
+Step 1 done 2026-12-16: the Circle settlement wallet is
+`c6101645-663b-5723-80c4-64e29d9b0f62`, address
+`0x3a287d9f20ea73b5a4f03ccb08663dd89c030786` (SCA on Arc, wallet set
+`ef36d9d9…`). The check sees it and reports only that `setSigner` is
+still to do.
+
 Measured 2026-12-16 with the check: the one completed Circle contract call
 on Arc confirmed 3.0 s after it was created. The sweep sends settlement
 calls one after another and waits up to 90 s for each receipt.
