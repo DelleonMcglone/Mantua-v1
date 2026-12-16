@@ -3,10 +3,13 @@
  * `get_league_schedule` tool: when teams play, a team's results, a day's
  * games, and whether the league is in season. Database only; no feed call.
  *
- * Facts only (owner's call, 2026-12-14). No probability, forecast, pick or
- * price leaves here, because no model is approved and no market is open
- * for any league but the NFL; the result says so in `note`, so the model
- * has the reason in front of it. The NFL is refused: it has its own tools.
+ * Facts and odds (owner, 2026-12-15; was facts only since 2026-12-14). A
+ * game still to be played carries the sportsbook's line when one is
+ * stored, the book's view with the vig removed. No Mantua probability,
+ * forecast or pick leaves here: no model is approved for these leagues
+ * (any that is built runs in shadow, D-163), and `note` says so, so the
+ * model has the reason in front of it. The NFL is refused: it has its own
+ * tools.
  *
  * Times are Eastern, like `get_nfl_schedule`: `from` and `to` are Eastern
  * calendar days and every game carries `startEastern`, so the model never
@@ -19,7 +22,7 @@ import { publicLeague } from "./leagues-read.ts";
 import { readStandings } from "./standings-store.ts";
 import type { LeagueStandings, StandingsGroup } from "./standings.ts";
 import { SCHEDULE_LEAGUES, isScheduleLeagueId, registryLeague } from "./registry.ts";
-import { scheduleChangeNote } from "./slate-read.ts";
+import { referenceLine, scheduleChangeNote } from "./slate-read.ts";
 import {
   CHANGE_NOTE_WINDOW_MS,
   readGameWindows,
@@ -42,7 +45,7 @@ export const CHAT_SCHEDULE_LEAGUES: readonly string[] = SCHEDULE_LEAGUES.filter(
 ).map((l) => l.leagueId);
 
 export const CHAT_SCHEDULE_NOTE =
-  "Facts only. Mantua has no market and no model for this league yet: do not give a probability, a pick, a lean or an edge for these games.";
+  "Facts and odds. Mantua has no forecast model on show for this league: do not give Mantua's own probability, a pick, a lean or an edge for these games. A game's bookLine is the sportsbook's moneyline with the vig removed: quote it as that book's odds, never as Mantua's view. A Mantua market price for a game comes only from get_sports_slate.";
 
 export interface ChatScheduleGame {
   /** "Sat 2026-12-19 15:00 EST": the day, date and time to quote. For a
@@ -84,6 +87,10 @@ export interface ChatScheduleGame {
    *  shootout score; the higher one went through. Both or neither. */
   homeShootout?: number;
   awayShootout?: number;
+  /** For a game still to be played: the sportsbook's moneyline with the
+   *  vig removed, as percentages, and the book that posted it. The book's
+   *  odds, never a Mantua forecast. `draw` only where a game can end level. */
+  bookLine?: { home: number; away: number; draw?: number; book: string | null };
 }
 
 export interface ChatSchedule {
@@ -221,6 +228,22 @@ export function conferenceTeams(
 /** The rows inside the Eastern window that match the team, as the tool's
  *  games. `rankedOnly` keeps the games with a ranked side (college);
  *  `inConference` keeps the games with a side among those teams. */
+/** The stored sportsbook line, for a game still to be played. */
+function chatBookLine(r: ScheduleSlateRow): Pick<ChatScheduleGame, "bookLine"> {
+  if (r.status !== "scheduled" || typeof r.lineHomeBps !== "number") return {};
+  const { referenceLine: line } = referenceLine(r);
+  if (!line) return {};
+  const pct = (bps: number) => Math.round(bps / 100);
+  return {
+    bookLine: {
+      home: pct(line.homeBps),
+      away: pct(line.awayBps),
+      ...(typeof line.drawBps === "number" ? { draw: pct(line.drawBps) } : {}),
+      book: line.book,
+    },
+  };
+}
+
 export function chatGames(
   rows: readonly ScheduleSlateRow[],
   window: { from: string; to: string },
@@ -296,6 +319,7 @@ export function chatGames(
         : {}),
       ...ranked("homeRank", r.homeRank),
       ...ranked("awayRank", r.awayRank),
+      ...chatBookLine(r),
     })),
   };
 }

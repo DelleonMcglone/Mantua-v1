@@ -78,8 +78,10 @@ export const DOCS_GROUPS: DocsGroup[] = [
             </P>
             <P>
               Mantua also lists schedules, results and standings for other leagues, among them the
-              NBA, MLB, NHL, college sports and soccer. Those pages are facts only: they carry no
-              odds and nothing on them can be traded.
+              NBA, MLB, NHL, college sports and soccer. Those pages show facts and odds: a game with
+              a sportsbook line gets a Mantua market you can trade, and until it opens the page
+              shows the sportsbook&apos;s line, labelled as the book&apos;s. Mantua has no forecast
+              model for these leagues on show yet.
             </P>
 
             <H>Non-custodial by design</H>

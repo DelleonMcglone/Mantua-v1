@@ -9,6 +9,7 @@ import { DRAW_SIDE, formatSidePrice, hasDrawMarket, sideName } from "../side-pri
 import type { Side } from "../trade-ticket-core.ts";
 import { SOCCER_LEAGUES } from "../sports.ts";
 import type { SlateEvent } from "../use-slate.ts";
+import { bookLineView } from "./book-line.ts";
 import { GameFactsPanel } from "./GameFactsPanel.tsx";
 import { finalLabel, gameStateLabel, liveWords, scheduleChangeLine } from "./league-info.ts";
 
@@ -28,8 +29,9 @@ function homeListedFirst(leagueId: string): boolean {
  *
  * A game with open markets (D-183) carries a price for each side, shown on
  * the same buttons as the NFL row; a tap puts that side in the ticket. A
- * soccer game has a third side, the Draw. A game with no market shows no
- * price and no prediction, and the card says a market is pending.
+ * soccer game has a third side, the Draw. A game with no market shows the
+ * sportsbook's line when one is stored, labelled by its book and not
+ * tradable, never a prediction; the card says a market is pending.
  */
 export function ScheduleGameRow({
   event,
@@ -126,6 +128,7 @@ export function ScheduleGameRow({
     side: 0 as const,
   };
   const rows = homeListedFirst(league) ? [home, away] : [away, home];
+  const bookLine = bookLineView(event, homeListedFirst(league));
   return (
     <div
       ref={card}
@@ -280,6 +283,21 @@ export function ScheduleGameRow({
           </button>
           {tradeable && comboButton(DRAW_SIDE, "the draw")}
         </div>
+      )}
+      {bookLine && (
+        <p
+          data-testid="book-line"
+          className="mt-1 flex flex-wrap items-baseline gap-x-3 text-[12px] text-text-dim"
+        >
+          <span className="text-[10px] font-medium uppercase tracking-wider text-text-mute">
+            {bookLine.title}
+          </span>
+          {bookLine.parts.map((p) => (
+            <span key={p.label} className="font-mono">
+              {p.label} {p.percent}%
+            </span>
+          ))}
+        </p>
       )}
       <button
         type="button"

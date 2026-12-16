@@ -29,6 +29,15 @@ export interface SlateEvent {
   /** Schedule leagues only (D-183): a game with open markets carries each
    *  market's own price in bps; `drawBps` only where it has a Draw market. */
   marketPrices?: { homeBps: number; awayBps: number; drawBps?: number };
+  /** Schedule leagues only: the sportsbook's moneyline, vig removed, read
+   *  before the start. The book's view, never a Mantua price. */
+  referenceLine?: {
+    homeBps: number;
+    drawBps?: number;
+    awayBps: number;
+    book: string | null;
+    at?: number;
+  };
   /** Schedule leagues only: the game's start moved, or it was postponed
    *  and is back on. Seconds; `previousStartsAt` is absent when the start
    *  did not move. */
