@@ -1,3 +1,4 @@
+import { guardSourceUse } from "../lib/data-sources/use-check.ts";
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logAudit } from "../lib/audit.ts";
@@ -53,6 +54,12 @@ async function resolutionSlateFor(
   // the S-022 reconciliation precheck keeps its footing.
   let lastErr: unknown = null;
   for (const provider of providerChainFor(league)) {
+    // Track D4 — settlement reads finals only from a source the registry allows
+    // (enforced only under DATA_USE_ENFORCE; otherwise logged).
+    if (!guardSourceUse(provider.name, "ingest_store", "settlement")) {
+      lastErr = new Error(`data use refused for ${provider.name}`);
+      continue;
+    }
     if (dates !== null && provider.name !== "espn") {
       logger.warn(
         { league, provider: provider.name, dates },

@@ -11,6 +11,8 @@
  * table's unique key, so a re-run can never duplicate a game, and a row is
  * rewritten only when something about the game changed.
  */
+import { guardSourceUse } from "../data-sources/use-check.ts";
+import { recordEventRevisions } from "../sports/event-revisions.ts";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
@@ -219,6 +221,8 @@ export async function upsertScheduleGames(
 ): Promise<UpsertCounts> {
   const counts: UpsertCounts = { inserted: 0, updated: 0 };
   if (batch.length === 0) return counts;
+  // Track D4 — the registry must allow storing this source (enforced only under DATA_USE_ENFORCE).
+  if (!guardSourceUse(PROVIDER, "ingest_store", "schedule ingest")) return counts;
   const leagueId = await ensureScheduleLeague(db, league);
   const teamIds = await upsertScheduleTeams(
     db,
@@ -347,11 +351,30 @@ export async function upsertScheduleGames(
                  ${events.lineHomeBps}, ${events.lineDrawBps},
                  ${events.homeTeamId}, ${events.awayTeamId})`,
         })
-        .returning({ inserted: sql<boolean>`(xmax = 0)` });
+        .returning({
+          inserted: sql<boolean>`(xmax = 0)`,
+          id: events.id,
+          status: events.status,
+          homeScore: events.homeScore,
+          awayScore: events.awayScore,
+          startsAt: events.startsAt,
+        });
       for (const row of written) {
         if (row.inserted) counts.inserted += 1;
         else counts.updated += 1;
       }
+      // Track D1 — rows the statement left untouched are not returned, and need no revision.
+      await recordEventRevisions(
+        db,
+        written.map((r) => ({
+          eventId: r.id,
+          provider: PROVIDER,
+          status: r.status,
+          homeScore: r.homeScore,
+          awayScore: r.awayScore,
+          startsAt: r.startsAt,
+        })),
+      );
       counts.changes = (counts.changes ?? 0) + (await logScheduleChanges(db, league, changes));
     }
   }

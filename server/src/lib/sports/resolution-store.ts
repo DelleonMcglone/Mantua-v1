@@ -10,6 +10,7 @@
  * the chain has not done.
  */
 
+import { evidenceHash } from "./evidence-hash.ts";
 import { and, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
@@ -61,6 +62,7 @@ function appendHistory(state: string, at: Date, reason: string) {
 export function drizzleResolutionLog(db: DB, chainId = 5042): ResolutionLogWriter {
   return {
     async record(entry: ResolutionRecord): Promise<void> {
+      const sourcePayload = entry.evidence ?? { providerEventId: entry.providerEventId };
       await db.insert(resolutions).values({
         marketId: entry.marketId,
         winningOutcomeIndex: entry.outcome,
@@ -69,7 +71,9 @@ export function drizzleResolutionLog(db: DB, chainId = 5042): ResolutionLogWrite
         // S-026: the full evidence bundle IS the source payload. Pre-040
         // behaviour (bare provider event id) remains the fallback so a void
         // without context still writes an honest row.
-        sourcePayload: entry.evidence ?? { providerEventId: entry.providerEventId },
+        sourcePayload,
+        // Track D3: the bundle's fingerprint, so a later change to it shows.
+        evidenceHash: evidenceHash(sourcePayload),
         signer: entry.signer,
         txHash: entry.txHash,
         confidenceState: entry.confidenceState ?? null,
