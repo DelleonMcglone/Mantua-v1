@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logAudit } from "../lib/audit.ts";
+import { drizzleLeaseStore, RESOLUTION_LEASE, withJobLease } from "../lib/job-lease.ts";
 import { logger } from "../lib/logger.ts";
 import { providerChainFor, providerFor } from "../lib/sports/active-provider.ts";
 import { planResolution } from "../lib/sports/resolution.ts";
@@ -111,6 +112,10 @@ async function resolutionSlateFor(
 cronResolutionRouter.get(
   "/api/cron/resolution",
   requireCronSecret,
+  // Track A2 — the daily cron and the resolution-backfill workflow both hit
+  // this route; the lease keeps two sweeps (or a sweep and an override)
+  // from submitting at once. A second caller gets 409 JOB_BUSY.
+  withJobLease({ ...RESOLUTION_LEASE, store: () => drizzleLeaseStore(db) }),
   async (req: Request, res: Response) => {
     // Optional ?dates=YYYYMMDD-YYYYMMDD: settle games from a past window
     // that already rotated off the provider's current scoreboard (e.g. the
@@ -179,7 +184,7 @@ cronResolutionRouter.get(
             },
           };
           if (submitter && log) {
-            const { summary, onChainMarkets } = await executePlanOnChain({
+            const { summary, onChainMarkets, ruleGate } = await executePlanOnChain({
               plan,
               submitter,
               log,
@@ -192,6 +197,7 @@ cronResolutionRouter.get(
             perChain[String(chainId)] = {
               ...planned,
               onChainMarkets,
+              ruleGate,
               executed: summary,
             };
           } else {

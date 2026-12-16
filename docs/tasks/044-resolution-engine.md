@@ -95,7 +95,11 @@ no ink.
 
 New internal router, mounted in `app.ts`, authenticated with
 `requireCronSecret` — the exact posture of every cron/admin internal route
-(Bearer `CRON_SECRET`; 503 when unset). Dependency-injected
+(Bearer `CRON_SECRET`; 503 when unset). **Amended 2026-12-16 (Track A1):**
+the three `POST` routes below now need Bearer `RESOLUTION_OPS_KEY` instead
+(503 when unset or equal to `CRON_SECRET`); the `GET` stays on the cron
+secret. The override also waits for the `resolution` lease (Track A2,
+409 `JOB_BUSY` while a sweep runs). Dependency-injected
 (`createResolutionOpsRouter`) so tests fake the store/submitter/log seams.
 
 - `POST /api/ops/resolution/hold` / `release` — mandatory `note`

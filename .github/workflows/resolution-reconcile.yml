@@ -1,0 +1,55 @@
+# Track A2 — read-only reconciliation of market state, database vs chain.
+#
+# For every Arc market not settled in the database, and every market
+# touched in the last `days`, compares the database state with the
+# market contract's state and fails when the database claims more than the
+# chain (or a terminal conflict, or a market missing after it traded).
+# Lags where the chain is ahead are listed as warnings.
+#
+# Read-only: the connection is opened with default_transaction_read_only
+# and only view calls go to the chain. Writes nothing, signs nothing.
+# Manual only.
+name: resolution-reconcile
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Also check settled markets touched in the last N days"
+        required: false
+        default: "30"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resolution-reconcile
+  cancel-in-progress: true
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PRIVY_APP_ID: not-used-by-reconcile
+      PRIVY_APP_SECRET: not-used-by-reconcile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Reconcile
+        env:
+          DAYS: ${{ inputs.days }}
+        run: npm run resolution:reconcile -w @mantua/server -- "days=${DAYS:-30}"

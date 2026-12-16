@@ -21,6 +21,7 @@ process.env.PRIVY_APP_SECRET ??= "test-stub";
 // 401" rather than only "unconfigured → 503". Never a real credential.
 process.env.MANTUA_OPS_KEY = "synthetic-ops-key-for-tests-0123456789abcdef";
 process.env.CRON_SECRET = "synthetic-cron-secret-for-tests-0123456789ab";
+process.env.RESOLUTION_OPS_KEY = "synthetic-resolution-ops-key-for-tests-0123";
 
 const { createMarketFillsRouter } = await import("./routes/market-fills.ts");
 type MarketFillsDeps = import("./routes/market-fills.ts").MarketFillsDeps;

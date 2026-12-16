@@ -20,10 +20,13 @@ process.env.DATABASE_URL ??= "postgres://stub:stub@localhost:5432/stub";
 process.env.PRIVY_APP_ID ??= "test-stub";
 process.env.PRIVY_APP_SECRET ??= "test-stub";
 process.env.CRON_SECRET = "ops-test-secret";
+process.env.RESOLUTION_OPS_KEY = "resolution-ops-test-key-0123456789abcdef";
+const OPS_KEY = process.env.RESOLUTION_OPS_KEY;
 
 const { createResolutionOpsRouter, summarizeSourcePayload } = await import("./resolution-ops.ts");
 const { authorizeManualOverride } = await import("../lib/sports/resolution-criteria.ts");
 const { db } = await import("../db/client.ts");
+const { resolutionOpsKey } = await import("../middleware/resolution-ops-auth.ts");
 
 type OpsStore = Parameters<typeof createResolutionOpsRouter>[0] extends
   | { store?: infer S }
@@ -93,10 +96,16 @@ function fakeSubmitter(calls: string[]) {
   };
 }
 
+/** A lease that is always free, unless a test passes its own. */
+const freeLease = {
+  acquire: () => Promise.resolve(true),
+  release: () => Promise.resolve(),
+};
+
 function serve(deps: Deps): Promise<string> {
   const app = express();
   app.use(express.json());
-  app.use(createResolutionOpsRouter(deps));
+  app.use(createResolutionOpsRouter({ leaseStore: () => freeLease, ...deps }));
   return new Promise((resolve) => {
     const server = app.listen(0, "127.0.0.1", () => {
       servers.push(server);
@@ -107,7 +116,7 @@ function serve(deps: Deps): Promise<string> {
   });
 }
 
-function post(origin: string, path: string, body: unknown, secret = "ops-test-secret") {
+function post(origin: string, path: string, body: unknown, secret = OPS_KEY) {
   return fetch(`${origin}/api/ops/resolution${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${secret}` },
@@ -124,6 +133,45 @@ void describe("resolution ops — auth posture", () => {
     }
     const res = await post(origin, "/hold", { providerEventId: "x", note: "n" }, "wrong");
     assert.equal(res.status, 401);
+  });
+
+  void it("Track A1: the cron secret cannot hold, release or override", async () => {
+    const origin = await serve({ store: fakeStore() });
+    for (const path of ["/hold", "/release", "/override"]) {
+      const res = await post(origin, path, { providerEventId: "x", note: "n" }, "ops-test-secret");
+      assert.equal(res.status, 401, path);
+    }
+  });
+
+  void it("Track A1: the resolution ops key does not open the read (cron) route", async () => {
+    const origin = await serve({ store: fakeStore() });
+    const res = await fetch(`${origin}/api/ops/resolution`, {
+      headers: { authorization: `Bearer ${OPS_KEY}` },
+    });
+    assert.equal(res.status, 401);
+  });
+
+  void it("Track A2: the override waits for a running sweep (409 JOB_BUSY)", async () => {
+    const origin = await serve({
+      store: fakeStore(),
+      leaseStore: () => ({
+        acquire: () => Promise.resolve(false),
+        release: () => Promise.resolve(),
+      }),
+    });
+    const res = await post(origin, "/override", {
+      marketId: MARKET_ID,
+      action: "void",
+      note: "n",
+    });
+    assert.equal(res.status, 409);
+  });
+
+  void it("Track A1: a key equal to the cron secret, or none, disables the routes", () => {
+    assert.equal(resolutionOpsKey(undefined, "c"), undefined);
+    assert.equal(resolutionOpsKey("same-secret", "same-secret"), undefined);
+    assert.equal(resolutionOpsKey("own-key", "same-secret"), "own-key");
+    assert.equal(resolutionOpsKey("own-key", undefined), "own-key");
   });
 });
 

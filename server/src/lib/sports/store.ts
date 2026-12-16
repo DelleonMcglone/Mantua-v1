@@ -15,6 +15,7 @@
  * a known event, that is corruption to escalate, not data to apply.
  */
 
+import { RULE_SETS, hashedTerms, ruleHash, type RuleSetId } from "../settlement-rules/rulebook.ts";
 import { eq, and, inArray, isNull, ne, or, asc, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DB } from "../../db/client.ts";
@@ -23,6 +24,7 @@ import {
   gamePlays,
   injuries,
   leagues,
+  marketRuleSnapshots,
   markets,
   players,
   sports,
@@ -1130,7 +1132,11 @@ export async function upsertMarketRows(
   provider: string,
   details: readonly OnChainMarketDetail[],
   chainId = 5042,
+  /** Track A3 — the settlement terms these markets open under. */
+  ruleSetId: RuleSetId = "nfl-moneyline",
 ): Promise<number> {
+  const rules = RULE_SETS[ruleSetId];
+  const rulesHash = ruleHash(rules);
   let written = 0;
   for (const d of details) {
     const recomputed = computeMarketId({
@@ -1182,6 +1188,18 @@ export async function upsertMarketRows(
           updatedAt: new Date(),
         },
       });
+    // Track A3 — record the terms once; a later sweep never replaces them
+    // (the table is insert-only, so conflict means already recorded).
+    await db
+      .insert(marketRuleSnapshots)
+      .values({
+        marketId: d.marketId,
+        ruleSetId,
+        ruleVersion: rules.version,
+        ruleHash: rulesHash,
+        terms: hashedTerms(rules),
+      })
+      .onConflictDoNothing({ target: marketRuleSnapshots.marketId });
     written += 1;
   }
   return written;

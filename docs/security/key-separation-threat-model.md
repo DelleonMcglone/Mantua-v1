@@ -1,0 +1,84 @@
+# Settlement keys: threat model and separation plan (Track A5)
+
+Written 2026-12-16 for the strategy gap analysis
+(`docs/strategy/quant-and-market-infrastructure-gap-analysis.md`, Track A).
+This is a plan only. No key, contract, role or environment variable was
+changed to write it. Every step below needs the owner, and any contract
+change needs an independent security review first.
+
+## 1. Today
+
+One externally owned account does five jobs on Arc:
+
+| Job                                     | Where                                                                    | Power                                         |
+| --------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
+| Resolver `signer`                       | `contracts/src/markets/Resolver.sol` (`onlyAuthorized`)                  | freeze, resolve, void any market              |
+| Resolver `operator`                     | same (`onlyOperator`)                                                    | rotate the signer, also `onlyAuthorized`      |
+| Dynamic market hook operator and keeper | `server/src/lib/v4-contracts.ts` (`operator` = `keeper` = `0x4EF8…12C3`) | fee inputs, pause                             |
+| Market creator and seeder               | `server/src/lib/sports/markets-onchain.ts`                               | creates markets, seeds and reclaims liquidity |
+| Server hot key                          | `MARKET_SIGNER_PRIVATE_KEY` in Vercel (`server/src/env.ts`)              | all of the above, from any server instance    |
+
+Resolution is a plain contract call from that address. Nothing binds a
+resolution to a rule hash, a chain, an evidence bundle or a nonce, and the
+D-104 dispute window is enforced by the server, not on chain (security
+review I-02).
+
+Related exposures fixed or reduced in Track A:
+
+- A1: the manual override, hold and release now need `RESOLUTION_OPS_KEY`,
+  no longer the `CRON_SECRET` that cron-job.org and GitHub Actions hold.
+- A2: one settlement run at a time (lease), and a read-only database vs
+  chain reconciliation report.
+- A3: a market is never settled by the server under terms it did not open
+  with.
+
+## 2. Threats
+
+| #   | Threat                                          | Today's result                                                                                                                   | Detect                                                                               |
+| --- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| T1  | Hot key leaked (Vercel env, logs, a dependency) | Attacker freezes and resolves any market wrongly in two transactions, with no on-chain delay; can also move fee inputs and pause | `Resolved` events with a caller and no matching `resolutions` row; A2 reconciliation |
+| T2  | Server compromised (code or env)                | Same as T1, plus the server's own gates are bypassed                                                                             | Same                                                                                 |
+| T3  | Wrong outcome from the single feed (ESPN)       | Settles wrongly after the dispute window unless an operator holds it                                                             | Correction monitoring (not built, D3)                                                |
+| T4  | Operator mistake through the override           | Wrong market settled; audited                                                                                                    | Audit log, A2                                                                        |
+| T5  | Key lost                                        | No settlement, no rotation (operator is the same key)                                                                            | Settlement stops                                                                     |
+
+T1 and T5 are the worst: one secret is both the thing to protect and the
+only way to recover.
+
+## 3. Target separation
+
+| Role                                      | Holder                                                                                                            | Why                                                   |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Resolver `operator` (rotates the signer)  | Owner-held key or a 2-of-3 multisig, offline                                                                      | Recovery survives a server compromise                 |
+| Resolver `signer` (freeze, resolve, void) | A managed signing key (Circle developer-controlled wallet, or a cloud KMS), called only by the settlement service | The raw key never sits in an env var                  |
+| Hook keeper (fee inputs)                  | Its own key, separate from the signer                                                                             | A fee key leak cannot settle markets, and the reverse |
+| Market creator and seeder                 | Its own funded key                                                                                                | Holds operating USDC; no settlement power             |
+
+## 4. Steps, in order
+
+1. Inventory: confirm on chain which address holds each role today
+   (read-only calls to `Resolver.signer()`, `Resolver.operator()`, the hook
+   operator and keeper). Record them here.
+2. Move the Resolver `operator` to an owner-held key or multisig
+   (`setOperator` is two-step). No server change. This alone fixes T5 and
+   limits T1 to "settle wrongly until rotated".
+3. Give the keeper its own key (hook `operator` call; check whether the hook
+   allows it without a redeploy).
+4. Give creation and seeding their own key, and change the server to use it
+   for those paths only (`markets-onchain.ts`).
+5. Move the signer to a managed key. The server already sends Arc
+   transactions through Circle (`server/src/lib/circle/execute.ts`), so a
+   developer-controlled wallet with a policy restricted to the Resolver is
+   the likely route; check its signing latency against the sweep.
+6. Later, and only with a contract review: signed attestations bound to
+   chain id, contract, market id, outcome, rule hash (A3) and a nonce, and
+   an on-chain delay between freeze and resolve.
+
+Each step is reversible by the operator until step 6. Test each on the
+rehearsal path first (Stage 3 plan, D-169..D-176).
+
+## 5. Open questions for the owner
+
+- Multisig or a single offline owner key for the Resolver operator?
+- Circle developer-controlled wallet or a cloud KMS for the signer?
+- Acceptable settlement delay if the signer moves to a slower signing path?
