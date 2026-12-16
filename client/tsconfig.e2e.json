@@ -6,5 +6,10 @@
     "noEmit": true,
     "composite": false
   },
-  "include": ["e2e", "playwright.config.ts", "playwright.mobile.config.ts"]
+  "include": [
+    "e2e",
+    "playwright.config.ts",
+    "playwright.mobile.config.ts",
+    "playwright.csp.config.ts"
+  ]
 }

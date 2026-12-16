@@ -17,7 +17,7 @@ import type { DB } from "../../db/client.ts";
 import type { ProviderEvent, ProviderSlate, ProviderTeam } from "./provider.ts";
 
 const NOW = 1_800_000_000;
-const DB_STUB = {} as DB; // the injected deps never touch it
+const DB_STUB = {} as unknown as DB; // the injected deps never touch it
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
 

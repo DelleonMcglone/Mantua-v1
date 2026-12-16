@@ -139,7 +139,7 @@ export const policyPatchSchema = z
     paper: paperPolicySchema.partial().strict().optional(),
   })
   .strict()
-  .refine((v) => Object.keys(v).length > 0, { message: "empty patch" });
+  .refine((v) => Object.keys(v).length > 0, { error: "empty patch" });
 export type PolicyPatch = z.infer<typeof policyPatchSchema>;
 
 /** A partial parse yields `undefined` for absent keys; spreading those would

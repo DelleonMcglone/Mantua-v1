@@ -21,7 +21,7 @@ void describe("makeForecastSink", () => {
   void it("appends one row per successful analysis, with the tool call in the snapshot", async () => {
     const rows: NewForecastRow[] = [];
     const sink = makeForecastSink(
-      {} as DB,
+      {} as unknown as DB,
       {
         userId: "u",
         sessionId: "s",
@@ -51,7 +51,7 @@ void describe("makeForecastSink", () => {
 
   void it("a failing write never throws into the tool turn", async () => {
     const sink = makeForecastSink(
-      {} as DB,
+      {} as unknown as DB,
       {
         userId: null,
         sessionId: null,
@@ -104,7 +104,7 @@ void describe("coalescedInsert (Task 079, F-1)", () => {
         return Promise.resolve();
       },
     });
-    await insert({} as DB, row("2026-10-29T12:00:00Z"));
+    await insert({} as unknown as DB, row("2026-10-29T12:00:00Z"));
     assert.equal(inserted, 0);
     // The window is one hour back from the row's own timestamp.
     assert.equal(asked[0]?.toISOString(), "2026-10-29T11:00:00.000Z");
@@ -119,7 +119,7 @@ void describe("coalescedInsert (Task 079, F-1)", () => {
         return Promise.resolve();
       },
     });
-    await insert({} as DB, row("2026-10-29T12:00:00Z"));
+    await insert({} as unknown as DB, row("2026-10-29T12:00:00Z"));
     assert.equal(inserted, 1);
   });
 

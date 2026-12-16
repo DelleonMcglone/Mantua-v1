@@ -10,8 +10,16 @@ import { cleanEnv } from "./env.ts";
 
 // `import.meta.env` only exists under Vite — node-based test runners load
 // this module too (via hook-recommendations et al.), so read defensively.
-const viteEnv: Record<string, string | undefined> =
-  (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+// SEC-019: read the ONE named key. Vite replaces `import.meta.env.VITE_X`
+// with its value; reading `import.meta.env` as a whole object instead
+// inlines every VITE_* variable into the bundle.
+function readArcRpcUrl(): string | undefined {
+  try {
+    return import.meta.env.VITE_ARC_RPC_URL as string | undefined;
+  } catch {
+    return undefined; // not under Vite (node test runner)
+  }
+}
 
 /**
  * Arc Mainnet RPC order. The same-origin server proxy (`/api/rpc`) goes
@@ -22,7 +30,7 @@ const viteEnv: Record<string, string | undefined> =
  * contexts where `window` is undefined); a `VITE_ARC_RPC_URL` override
  * goes first.
  */
-const arcRpcOverride = cleanEnv(viteEnv["VITE_ARC_RPC_URL"]);
+const arcRpcOverride = cleanEnv(readArcRpcUrl());
 const rpcProxyUrl = typeof window === "undefined" ? null : `${window.location.origin}/api/rpc`;
 const ARC_RPC_URLS = [
   ...(arcRpcOverride ? [arcRpcOverride] : []),
@@ -102,7 +110,7 @@ export function getExplorerAddressUrl(chainId: SupportedChainId, address: string
  * in `client/.env.local`.
  */
 export function getRpcUrl(chainId: SupportedChainId): string {
-  const override = cleanEnv(viteEnv["VITE_ARC_RPC_URL"]);
+  const override = cleanEnv(readArcRpcUrl());
   return override || CHAIN_INFO[chainId].defaultRpcUrl;
 }
 
@@ -115,8 +123,7 @@ export function getRpcUrl(chainId: SupportedChainId): string {
  * and a `VITE_ARC_RPC_URL` override first.
  * Use this instead of `http(getRpcUrl(chainId))`.
  */
-export function getRpcTransport(chainId: SupportedChainId): FallbackTransport {
-  void chainId;
+export function getRpcTransport(_chainId: SupportedChainId): FallbackTransport {
   return fallback(
     // SEC-017 — the /api/rpc proxy refuses batches over 100 calls.
     ARC_RPC_URLS.map((url) =>

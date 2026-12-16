@@ -50,7 +50,7 @@ void test("the tool covers every schedule league and never the NFL", () => {
 
 void test("the NFL and an unknown league are refused before any read", async () => {
   // No database is touched: a read would throw on this stand-in.
-  const db = {} as Parameters<typeof readLeagueScheduleForChat>[0];
+  const db = {} as unknown as Parameters<typeof readLeagueScheduleForChat>[0];
   const nfl = await readLeagueScheduleForChat(db, { league: "nfl" }, NOW);
   assert.ok("error" in nfl);
   assert.match(nfl.error, /get_nfl_schedule/);
@@ -163,7 +163,7 @@ const stored = (groups: number, rowsEach: number) => () =>
       ),
     })),
   });
-const noDb = {} as Parameters<typeof readLeagueStandingsForChat>[0];
+const noDb = {} as unknown as Parameters<typeof readLeagueStandingsForChat>[0];
 
 void test("standings: a league with a few tables returns them all, with the season and the facts-only note", async () => {
   const out = await readLeagueStandingsForChat(noDb, { league: "nba" }, stored(2, 15));

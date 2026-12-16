@@ -16,7 +16,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
   - **Medium:** 5 (SEC-001, SEC-003, SEC-004; SEC-011 and SEC-010b in a follow-up PR)
   - **Low:** 5 (SEC-005 to SEC-008, SEC-010)
   - **Test infrastructure:** 3 items (the shared receipt fixture and the updated fill tests)
-- Open findings are listed in §5.2 with owners and fixes. None is Critical. SEC-011 (confirm bound to the clicked card) and SEC-010b (atomic cap on the remaining agent money paths) were fixed in a follow-up PR (§5.3); the open Medium item is now SEC-014 (CSP, owner decision). SEC-015 (dependencies) and SEC-017 (`/api/rpc`) were fixed in a fourth PR (§5.5); the SEC-015 residual is the deprecated Privy server SDK, an owner decision.
+- Open findings are listed in §5.2 with owners and fixes. None is Critical. SEC-011 (confirm bound to the clicked card) and SEC-010b (atomic cap on the remaining agent money paths) were fixed in a follow-up PR (§5.3); SEC-014 (CSP) is enforced since §5.9, so no Medium item is open. SEC-015 (dependencies) and SEC-017 (`/api/rpc`) were fixed in a fourth PR (§5.5); the SEC-015 residual is the deprecated Privy server SDK, an owner decision.
 - **Test suite:** 3,643 tests passed before the fixes and 3,671 after (28 new). There are 0 failures and 1 skip (pre-existing), and the server typecheck and lint are clean.
 - **Launch recommendation: Conditional** (see §10). Two things must happen before more real money is at risk:
   1. The operator rotates the credentials that request logs may have captured (SEC-009).
@@ -56,14 +56,14 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | V03 | API keys in frontend           | **No issue found.** One Info item (F-2).                                                                                       | Every client `VITE_*` variable is intentionally public (Privy app id, WalletConnect id, RPC URL, gasless flag and policy id). The built `client/dist` has 0 hits for `sk-ant`, `sk_live`, `-----BEGIN`, `AKIA`, `xox[bp]`, `ghp_`, and none of the server secret names. Source maps are off. Caveat: the build was made without production `VITE_*` values.                                                                                                                                                     |
 | V04 | Client-side price trust        | **Fixed (SEC-001).** Trades are already priced on the server.                                                                  | Market and combo trades are quoted on the server; the client sends only the amount, direction and slippage (at most 500 bps). Paper trades are quoted on the server; the client sends only the amount. `/api/markets/fills` used to store client-reported amounts and market: fixed. User-signed calldata now carries a deadline for the hook (SEC-016, §5.6); it is enforced once the owner redeploys the hook.                                                                                                |
 | V05 | Negative or invalid quantities | **No issue found** on the server routes reviewed.                                                                              | zod schemas: fills `^\d{1,30}$`; paper `positive().max(1e6)` (rejects NaN, Infinity, negatives); agent trade `0 < amount <= 10000`; agent send must parse to a positive value; cap at most $50k. Money ledger uses `numeric`; token amounts are bigint. Negative test: fills reject `-1`, `1.5`, `NaN`, `Infinity`, `1e30`, 31 digits and empty. Open Info: paper amounts have no decimal-precision bound.                                                                                                      |
-| V06 | Payment webhooks               | **Fixed (SEC-006, Low).** The core is sound.                                                                                   | Circle webhook: signature over the raw body before `express.json`; fails closed; dedup on `notificationId`; exactly-once pending→final claim; ledger effects come from the server-stored payload, never from the webhook body. Fixed: the unauthenticated key-id header reached an API-key-authenticated URL. No fiat or card webhooks exist.                                                                                                                                                                   |
+| V06 | Payment webhooks               | **Fixed (SEC-006, Low).** The core is sound.                                                                                   | Circle webhook: signature over the raw body before `express.json`; fails closed; dedup on `notificationId`; exactly-once pending→final claim; ledger effects come from the server-stored payload, never from the webhook body. Fixed: the unauthenticated key-id header reached an API-key-authenticated URL; since §5.7 the key id can be pinned, misses are cached and refused deliveries are rate-limited. No fiat or card webhooks exist.                                                                   |
 | V07 | Coupon reuse                   | **Not applicable.**                                                                                                            | No coupons, promotions, referrals or rewards exist (searched client and server). The beta access code is a static gate (10 tries per 15 minutes per IP, HttpOnly cookie) that grants no value.                                                                                                                                                                                                                                                                                                                  |
 | V08 | Role escalation at signup      | **No issue found.**                                                                                                            | There is no app-level role field. Users are created server-side from the Privy id. Operator access is a separate key. Institution roles: `canAssignRole` lets only an owner grant owner, at least one owner remains, and the patch schema is `.strict()` (`institution-members*.ts`). Agent profile fields are strict (handle `^[a-z0-9_]{3,24}$`).                                                                                                                                                             |
 | V09 | Login and OTP rate limits      | **Delegated / partial.**                                                                                                       | Login, OTP and wallet signature challenges are handled by Privy, so nonce, expiry and OTP limits are Privy's (untested here). App limits: global 1000 requests per 15 minutes per IP; writes 20 per minute; beta code 10 per 15 minutes; anonymous analyst 3 per day and support 10 per day. They use the shared Upstash store when configured and fail open on a Redis outage (documented).                                                                                                                    |
 | V10 | Prompt injection               | **Fixed (SEC-003, SEC-004, SEC-011, SEC-012, SEC-013).** No open item.                                                         | The LLM proposes and a deterministic gate decides. Confirmation is minted from the user's own typed message (never voice), single-use, with TTL and tool + args-hash match; market and combo executions are drift-checked; mode comes from env. No secrets are in model context, and no tool takes a URL. Details in §6.1.                                                                                                                                                                                      |
-| V11 | XSS in user fields             | **No issue found.**                                                                                                            | No `dangerouslySetInnerHTML`, `innerHTML`, `eval` or markdown/HTML renderer in the client. Model text renders as React text, and only `https?://` URLs become links. Comments: zod 1–400 characters, rendered as text. Push: the service worker shows title and body as text. Open Info: model-written https links can be phishing links (no XSS).                                                                                                                                                              |
+| V11 | XSS in user fields             | **No issue found.**                                                                                                            | No `dangerouslySetInnerHTML`, `innerHTML`, `eval` or markdown/HTML renderer in the client. Model text renders as React text, and only `https?://` URLs become links. Comments: zod 1–400 characters, rendered as text. Push: the service worker shows title and body as text. Since §5.7 a URL is a link only when it is https on a known host; others show as text.                                                                                                                                            |
 | V12 | Unsafe file uploads            | **Not applicable.**                                                                                                            | No multipart parser, upload route or blob storage in server, client or `api/`. The server parses JSON only (100 kB default), plus the raw-body webhook (1 MB).                                                                                                                                                                                                                                                                                                                                                  |
-| V13 | Exposed .env / .git            | **No issue found.** Medium open item SEC-014 (CSP report-only).                                                                | Vercel serves only `client/dist`; the `/(.*)` rewrite serves `index.html` only; there are no maps. No committed `.env`, `.pem` or `.key` files (`git ls-files`); `.env*` and `*.pem` are gitignored. Headers: nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy, HSTS. The CSP is still `Content-Security-Policy-Report-Only` (`vercel.json:103`). No `.vercelignore` (Info).                                                                                                               |
+| V13 | Exposed .env / .git            | **No issue found.** SEC-014 fixed (§5.9): the CSP is enforced.                                                                 | Vercel serves only `client/dist`; the `/(.*)` rewrite serves `index.html` only; there are no maps. No committed `.env`, `.pem` or `.key` files (`git ls-files`); `.env*` and `*.pem` are gitignored. Headers: nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy, HSTS. The CSP is enforced (`Content-Security-Policy`, §5.9). COOP and a `.vercelignore` added (§5.7).                                                                                                                      |
 | V14 | SQL injection                  | **No issue found.**                                                                                                            | All queries go through the Drizzle builder or parameterized `sql` templates. `sql.raw` and `sql.identifier` appear only with constant table lists (`lib/paper-trading/shadow.ts`, `lib/odds/restore.ts`) or in operator scripts (`scripts/*-prod-audit.ts`, `lib/gate2/prod-reads.ts`), never with request input. SEC-003's test checks that the owner id is bound as a parameter.                                                                                                                              |
 
 ### Hardening checklist coverage
@@ -82,11 +82,11 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | HTTPS / HSTS                                | HSTS on the SPA and on secure API requests. No `preload` (Info).                                                                                                           |
 | CSRF                                        | Not applicable to the API: bearer-token auth, no ambient cookie credentials.                                                                                               |
 | CORS                                        | No CORS on the API (same origin). `/api/rpc` was `*`; now own host, Privy and dev localhost only, batches capped (SEC-017, §5.5).                                          |
-| CSP and headers                             | CSP is report-only (SEC-014). Other headers are present.                                                                                                                   |
+| CSP and headers                             | CSP enforced since §5.9 (SEC-014). Other headers are present.                                                                                                              |
 | Rate limits                                 | Present (V09). They fail open on a Redis outage (documented in the runbook).                                                                                               |
 | SSRF                                        | Fixed for push endpoints (SEC-008) and the Circle key id (SEC-006). Research fetches use `assertApprovedUrl`; venue and provider hosts are fixed.                          |
 | Debug and verbose errors                    | Errors map to generic codes; the dev rate-limit skip applies only when `NODE_ENV=development`.                                                                             |
-| Dependencies                                | §7: 51 advisories at audit; 28 (0 critical) after the fourth PR. Residual is the Privy SDKs' nested zod 3 (SEC-015, §5.5).                                                 |
+| Dependencies                                | §7: 51 advisories at audit; 28 (0 critical) after the fourth PR; 15 after §5.10 (client wallet SDK, dev tooling).                                                          |
 | Logging without secrets                     | Fixed (SEC-009). Audit log (`logAudit`) records material trade and withdrawal events.                                                                                      |
 
 ## 4. Findings fixed on this branch
@@ -246,11 +246,11 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-003  | Medium   | Fixed                                         | Chat session ownership                                          |
 | SEC-004  | Medium   | Fixed                                         | Trade confirmed via action preview                              |
 | SEC-011  | Medium   | Fixed (follow-up PR)                          | "confirm" not bound to the clicked preview                      |
-| SEC-014  | Medium   | **Open** (owner decision D-117)               | CSP is report-only                                              |
+| SEC-014  | Medium   | Fixed (§5.9)                                  | CSP is report-only                                              |
 | SEC-010b | Medium   | Fixed (follow-up PR)                          | Check-then-record cap race in other agent money paths           |
-| SEC-015  | Medium   | Fixed (fourth PR), residual                   | 51 dependency advisories (2 critical, 30 high)                  |
+| SEC-015  | Medium   | Fixed (fourth PR + residual PR, §5.10)        | 51 dependency advisories (2 critical, 30 high)                  |
 | SEC-005  | Low      | Fixed                                         | Redemption report binding                                       |
-| SEC-006  | Low      | Fixed (partial)                               | Circle key id                                                   |
+| SEC-006  | Low      | Fixed (§5.7 residual)                         | Circle key id                                                   |
 | SEC-007  | Low      | Fixed                                         | Constant-time cron secret                                       |
 | SEC-008  | Low      | Fixed                                         | Push endpoint SSRF                                              |
 | SEC-012  | Low      | Fixed (third PR)                              | Basket executes without re-simulation or policy re-check        |
@@ -258,7 +258,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | SEC-016  | Low      | Fixed in code (fifth PR); needs hook redeploy | User-signed calldata has no deadline                            |
 | SEC-018  | Low      | Fixed in code (fifth PR); needs hook redeploy | Hook directional premium reversed when YES is token0            |
 | SEC-017  | Info     | Fixed (fourth PR)                             | `/api/rpc` CORS `*`, unbounded batch length                     |
-| SEC-019  | Info     | Open                                          | Misc. (below)                                                   |
+| SEC-019  | Info     | Fixed or accepted (§5.7)                      | Misc. (below)                                                   |
 
 ### 5.2 Open findings
 
@@ -276,13 +276,13 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Exposure:** these buy market positions. Funds stay in the user's own positions, so the exposure is lower than a send to an arbitrary address.
 - **Fix:** move each path to `reserveSpending` with `provisionalSpendingUsd`, and reverse on failure.
 
-**SEC-014 (Medium): the CSP is report-only.**
+**SEC-014 (Medium): the CSP is report-only.** Fixed in §5.9: the CSP is enforced.
 
 - **Where:** `vercel.json:103`.
 - **Exposure:** no injection sink was found, so this is missing defence in depth.
 - **Fix:** once `/api/csp-report` shows no violations, switch to the enforced `Content-Security-Policy` and add `frame-ancestors 'none'`. This is the owner's call (D-117).
 
-**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR, with a residual; see §5.5.
+**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR (§5.5); the server-side residual is fixed in §5.10. What is left is upstream of the client wallet SDK and in dev tooling.
 
 - **Where:** `npm audit --package-lock-only` reports 51: 2 critical, 30 high, 19 moderate.
 - **Critical:**
@@ -314,7 +314,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Impact:** the fee stays inside the clamped band, so no funds are at risk.
 - **Fix:** record into `buy` when `buysYes`, and add a test with `yesIsToken0 = true`. Needs a redeploy (owner), so it was not changed here. It is not in `docs/security/findings.md`.
 
-**SEC-006 residual (Low):**
+**SEC-006 residual (Low):** fixed in §5.7.
 
 - enforce `keyId === CIRCLE_WEBHOOK_KEY_ID`;
 - rate-limit the webhook route;
@@ -322,7 +322,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 
 **SEC-017 (Info):** Fixed in the fourth PR; see §5.5. `/api/rpc` sends `Access-Control-Allow-Origin: *` and allows unbounded JSON-RPC batch arrays. Its upstream URLs are fixed and its methods allowlisted (it does relay `eth_sendRawTransaction`, which is signed client-side). The risk is quota abuse.
 
-**SEC-019 (Info):**
+**SEC-019 (Info):** fixed or accepted in §5.7.
 
 - **Client:** `client/src/lib/chains.ts` and `client/src/lib/gasless/config.ts` read `import.meta.env` as a whole object, which may inline every `VITE_*` value. Only public values exist, but `VITE_` names must never hold secrets (a CI canary test is recommended).
 - **Headers:** HSTS has no `preload`; the SPA has no COOP header; there is no `.vercelignore`.
@@ -511,6 +511,32 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
 3. Point `DYNAMIC_MARKET_BY_CHAIN` at it.
 4. Create new markets on it.
 
+### 5.7 Follow-up fixes (2026-12-15, SEC-019 and the SEC-006 residual)
+
+**SEC-006 residual: the Circle webhook.**
+
+- **Key id pin:** when `CIRCLE_WEBHOOK_KEY_ID` is set, a delivery whose `X-Circle-Key-Id` differs (case-insensitive) is refused before any fetch, with a warning log (`webhookKeyIdAllowed`, `lib/circle/webhook-verify.ts`). Unset or empty keeps today's behaviour, so the pin turns on only when the owner sets the value.
+- **Negative cache:** a key lookup that answers 4xx, or 200 without a `publicKey`, is remembered for 5 minutes (at most 256 ids), so a replayed bad id costs one Circle call, not one per request. A 5xx or a network error is not cached, so a Circle outage cannot lock out a real key.
+- **Rate limit:** `webhookFailureRateLimiter` (`middleware/rate-limit.ts`) runs before the raw-body parser: 30 refused deliveries a minute per IP, shared store, and `skipSuccessfulRequests`, so accepted deliveries never count and a Circle burst is never throttled.
+- **Owner check:** before setting `CIRCLE_WEBHOOK_KEY_ID`, confirm it against the `X-Circle-Key-Id` header of a real delivery. A stale value refuses every webhook, and the poller becomes the only finalizer.
+- **Tests:** `lib/circle/webhook-hardening.test.ts`, 6 tests: the pin logic; another well-formed id refused with 0 fetches; a 404 cached, then refetched after the TTL; a 503 not cached; the limiter answers 429 on the 4th refused delivery and never counts a 200.
+
+**SEC-019 (Info): fixed in code.**
+
+- **Client env inlining:** `chains.ts` and `gasless/config.ts` now read each `VITE_*` key by name. A canary build (`VITE_ZZ_AUDIT_CANARY`) showed the value in 2 chunks before and in 0 after. `client/src/lib/vite-env-reads.test.ts` fails if any client file reads `import.meta.env` as a whole object again.
+- **Headers:** the SPA sends `Cross-Origin-Opener-Policy: same-origin-allow-popups` (`same-origin` would break Privy's login and wallet popups). A `.vercelignore` keeps `.env*`, keys, Foundry outputs and `demo-video/` out of a CLI deploy; `docs/` stays, because the server reads its JSON at runtime. Test: `lib/security/csp.test.ts`.
+- **Links:** chat text links a URL only when it is https on a known host (`client/src/lib/link-policy.ts`: Mantua, Arcscan, Polymarket, Kalshi, ESPN, Sportradar, nflverse, GitHub, and their subdomains) and has no `user@` part; any other URL is shown as plain text. `PredictionMarketCard` links only https URLs on Polymarket or Kalshi. Test: `link-policy.test.ts`, 3 tests (look-alike hosts, `http:`, `javascript:`, credentials).
+- **Paper:** `/api/paper/trade` and `/quote` refuse an amount with more than 6 decimals (`hasAtMostSixDecimals`); the Sports Agent's paper tool cuts a thesis to 2000 characters before using it, the bound the route and the store already applied.
+- **Cap raise:** `capRaiseAttested` (`lib/agent-wallet.ts`) refuses a raise from a spoken message, the V-009 rule. The Sports Agent prompt and tool text are unchanged, so the forecast model version hash is unchanged.
+- **Public profile:** `/api/agents/:handle` answers `Cache-Control: no-store`. Visibility was already read fresh per request; only the ledger computation is shared for a minute, so a profile made private answers 404 on the next request.
+- **Tests:** `lib/sec019.test.ts`, 5 tests (amount precision, spoken and typed cap raises); `routes/agents-public.test.ts` gained the header test.
+
+**SEC-019: accepted, not changed.**
+
+- **HSTS `preload`:** submitting the domain to the preload list is hard to undo; the owner's decision.
+- **Positions read:** `GET /api/markets/positions?address=` reads public chain data.
+- **Market contracts:** M-01, L-01, L-02, I-02 and the INVALID `outstandingSets = 1` bookkeeping stay as documented in `docs/security`.
+
 ### 5.8 Follow-up fixes (2026-12-15, SEC-010b residual)
 
 **SEC-010b residual: scheduled combo hedges reserve the cap.**
@@ -530,6 +556,74 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
   - a failure before submission reverses the reservation;
   - a failure after submission leaves it to the finalizer;
   - the real finalizer plan keeps it on confirm and reverses exactly 25 USD on a revert.
+
+### 5.9 Follow-up fixes (2026-12-15, SEC-014)
+
+**SEC-014: the CSP is enforced.**
+
+- **Change:**
+  - `vercel.json` now sends `Content-Security-Policy` instead of `Content-Security-Policy-Report-Only`. The value is still built by `server/src/lib/security/csp.ts`, and a test keeps the two identical.
+  - The policy adds `frame-ancestors 'none'` (it only takes effect when enforced; it matches `X-Frame-Options: DENY`).
+  - `connect-src` adds `https://rpc.walletconnect.org` and `https://rpc.walletconnect.com`, the chain RPC a WalletConnect session uses. They appear in the production bundle and in Reown's CSP guidance.
+  - Violations still post to `/api/csp-report`.
+  - `script-src` adds `https://js.stripe.com` and `https://crypto-js.stripe.com`, and `frame-src`/`child-src` add `https://js.stripe.com`, from the production reports below.
+- **Production reports (read-only, at the owner's request, 2026-12-15):**
+  - Vercel keeps only about the last 27 minutes of logs, so this is a sample, not the whole report-only period.
+  - It held 17 `/api/csp-report` requests carrying 34 violations, all on `/`: `script-src-elem` for `crypto-js.stripe.com` (12) and `js.stripe.com` (12), and `frame-src` for `js.stripe.com` (10).
+  - They come from Privy 3.53 (SEC-015), which loads Stripe's crypto onramp (`@stripe/crypto`) on every page. The browser suite shims Privy, so it could not see them.
+  - Enforcing without these hosts would have blocked that code in production. Both are now allowed; no other directive or host was reported.
+- **Proof, local** (`client/playwright.csp.config.ts`, `npm run e2e:csp -w @mantua/client`):
+  - the production build is served by `vite preview` with the exact header from `vercel.json`; only `report-uri` points at a local collector, because the specs' own `/api` mocks would swallow reports;
+  - the whole desktop browser suite passes under it: 166 tests (165 specs plus a canary);
+  - the canary makes one deliberate violation and waits until its report reaches the collector, which proves the suite can see violations;
+  - the teardown fails the run on any other report. There were none.
+- **CI:** a new job, `csp e2e (chromium, production build, enforced CSP)`, runs that suite on every PR. `auto-merge.yml` requires it whenever a PR's own `e2e.yml` runs it, so branches from before the job are not blocked.
+- **Not covered locally:**
+  - The browser suite shims the Privy SDK, so Privy's real login iframe, Google and email login, the embedded wallet, and WalletConnect and Coinbase connections are not exercised. Their hosts follow Privy's and Reown's published CSP lists.
+  - Production evidence covers only the retained log window (above); a rarer flow, such as WalletConnect or a funding onramp, may not have run in it.
+  - Blocked third-party telemetry (Coinbase `cca-lite`, `as.coinbase.com`) degrades silently and is not allowed on purpose.
+- **Owner notes:**
+  - If `VITE_GASLESS_ENABLED` is ever turned on, add the bundler and paymaster hosts from the Privy dashboard to `connect-src` first.
+  - Rollback is renaming the header in `vercel.json` back to `Content-Security-Policy-Report-Only`.
+
+### 5.10 Follow-up fixes (2026-12-15): SEC-015 residual
+
+**The server's Privy SDK moves from `@privy-io/server-auth` to `@privy-io/node`.** The owner approved the move by asking for this residual.
+
+- **Why:** `@privy-io/server-auth` is deprecated. It carried two zod 3 copies (the 13-high advisory in §5.5) and an old Solana stack (`@solana/web3.js` → `jayson` → `uuid`/`stream-json`) that Mantua never used.
+- **Change:**
+  - `server/src/lib/privy.ts` builds `new PrivyClient({ appId, appSecret })` from `@privy-io/node` 0.43.0 (exact pin).
+  - It exposes the only two calls Mantua makes as `privyAuthApi`:
+    - `verifyAccessToken`, which is `utils().auth().verifyAccessToken`;
+    - `linkedAccounts`, which is `users()._get(id).linked_accounts`.
+  - `middleware/auth.ts` is now `createAttachAuth(privy)`, and `attachAuth` is that function applied to `privyAuthApi`. Its behaviour is unchanged:
+    - a soft check;
+    - the first linked `wallet` address, lower-cased;
+    - any failure leaves the request unauthenticated, with a warning in the log.
+  - The SDK's verifier checks the same things as before: ES256, issuer `privy.io`, audience equal to this app id, expiry enforced, and the key fetched from the app's JWKS.
+  - Removing the old SDK takes 49 packages out of the lockfile. Nothing in Mantua imported the top-level ones that went with it (`dotenv`, `uuid`, `@solana/web3.js`). Privy's client SDK lists its Solana peers as optional.
+- **`typescript-eslint` 8.59.0 → 8.76.0** (root dev tooling; clears the lint-only `minimatch` advisory). Its new rules flagged 42 lines. None of them is in the frozen model closure (checked with `importClosure` over every family). The fixes change no behaviour:
+  - `no-meaningless-void-operator` (12): `void x;` markers are removed. Unused parameters get the `_` prefix the unused-vars rule already allows. The unused `DOUBLE_CONFIRM_SLIPPAGE_BPS` import is dropped; `slippage.ts` still returns the same levels.
+  - `no-deprecated` (10): zod 4's `refine(…, { message })` becomes `{ error }`. Both produce the same issue text.
+  - `no-unsafe-class-instance-assignment` (15, all test stubs and the fork harness): `{} as DB` becomes `{} as unknown as DB`.
+  - `no-unnecessary-type-assertion` (4): four casts the types no longer need are removed. The now-unused `CircleBalanceLine` import goes with one of them.
+- **Tests:** new `server/src/middleware/auth-privy-node.test.ts` (7 tests).
+  - The SDK's own verifier is fed real ES256 tokens, signed with a throwaway key generated in the test:
+    - a good token passes;
+    - a wrong audience, a wrong issuer, an expired token, a token from another key and an HS256 token are all refused.
+  - The middleware, with a stub `PrivyAuthApi`:
+    - sets the user and the first wallet, lower-cased;
+    - a refused token leaves the request unauthenticated;
+    - no header, or an empty bearer, never calls Privy;
+    - a user with no wallet is authenticated without an address.
+- **`npm audit`:** `main` has 30 (11 high, 19 moderate); this branch has 15 (8 high, 7 moderate).
+  - No server package is flagged any more.
+  - The 8 high are the one zod 3 advisory on `@reown/appkit-wallet`, under `@privy-io/react-auth` → WalletConnect. 3.53.1 is the latest; npm's "fix" is a downgrade.
+  - The 7 moderate are that chain's `semver`, and `drizzle-kit`'s esbuild (a dev-only CLI; npm's "fix" is a downgrade).
+- **Not verified here:** a real Privy sign-in against Privy's servers. That needs the app secret, so it is not done locally.
+  - The JWKS fetch and the user lookup are typed SDK calls, and the verifier is tested with real signatures.
+  - After deploy, the first signed-in request shows it end to end. A failure shows as "privy token verification failed" warnings, with every route behind `requireAuth` answering 401.
+  - The rollback is reverting this PR.
 
 ## 6. Mantua-specific controls
 
@@ -661,6 +755,10 @@ Not touched:
 | Fourth PR: client unit tests; `npm run lint` (whole repo); typecheck server and client                                                           | 641/641 pass; clean; clean                                                                                                   |
 | Fourth PR: `npm run build -w @mantua/client`                                                                                                     | built (fails without `@stripe/stripe-js`, see §5.5)                                                                          |
 | Fourth PR: `npx playwright test` (chromium, `CI=1`)                                                                                              | 165 passed. The e2e suite uses a Privy shim, so the new Privy SDK is covered by the typecheck and build, not by a real login |
+| SEC-015 residual PR: `npm audit --package-lock-only`, main / branch                                                                              | 30 (11 high, 19 moderate) / 15 (8 high, 7 moderate); no server package flagged                                               |
+| SEC-015 residual PR: `npm test -w @mantua/server`                                                                                                | tests 3785, pass 3785, fail 0 (7 new; includes `frozen-versions.test.ts`)                                                    |
+| SEC-015 residual PR: client unit tests; `npm run lint`; `npm run typecheck`                                                                      | 641/641 pass; clean; clean                                                                                                   |
+| SEC-015 residual PR: client build; `npx playwright test` (chromium, `CI=1`)                                                                      | built; 165 passed                                                                                                            |
 | `npx tsx --test src/lib/agent/execution-gate.test.ts`                                                                                            | pass 20, fail 0                                                                                                              |
 | `npm run typecheck -w @mantua/server`                                                                                                            | clean                                                                                                                        |
 | `eslint --max-warnings 0` and `prettier --check` on changed files                                                                                | clean                                                                                                                        |
@@ -674,9 +772,15 @@ Not touched:
 | Fifth PR (SEC-016, SEC-018): `forge test --offline` (main checkout's `lib`)                                                                      | 249 passed, 0 failed (7 new; 4 existing flow tests corrected)                                                                |
 | Fifth PR: the same suite with the old `record` rule                                                                                              | 6 failed, including the new directional-premium test (1500 vs 900 pips)                                                      |
 | Fifth PR: `npm test -w @mantua/server`                                                                                                           | tests 3727, pass 3727, fail 0 (includes `frozen-versions.test.ts`)                                                           |
+| SEC-019 PR: `npm test -w @mantua/server`                                                                                                         | tests 3735, pass 3735, fail 0, skipped 0 (12 new)                                                                            |
+| SEC-019 PR: `npm test -w @mantua/client`                                                                                                         | tests 646, pass 646, fail 0 (5 new); 13 related e2e tests pass                                                               |
+| SEC-019 PR: client build with `VITE_ZZ_AUDIT_CANARY` set, grep of `dist`                                                                         | before: 2 chunks; after: 0                                                                                                   |
+| SEC-019 PR: typecheck server and client, `npm run lint`                                                                                          | clean                                                                                                                        |
 | SEC-010b residual PR: `npm test -w @mantua/server`                                                                                               | tests 3778, pass 3778, fail 0, skipped 0 (5 new)                                                                             |
 | SEC-010b residual PR: server typecheck; eslint and prettier on changed files                                                                     | clean                                                                                                                        |
 | Fifth PR: server typecheck; eslint and prettier on changed files; `forge fmt`                                                                    | clean                                                                                                                        |
+| SEC-014 PR: `npm run e2e:csp -w @mantua/client` (production build, enforced CSP from `vercel.json`)                                              | 166 passed; reports: the canary's only                                                                                       |
+| SEC-014 PR: `csp.test.ts`, `csp-report.test.ts`; typecheck server and client; eslint and prettier on changed files                               | 8/8 and route tests pass; clean                                                                                              |
 | Runtime route enumeration of the Express stack                                                                                                   | 158 routes, §2                                                                                                               |
 
 ### Not tested (marked, not claimed)
@@ -704,7 +808,7 @@ Conditions before more real funds are at risk:
 
 1. **Operator:** rotate `CRON_SECRET`, `MANTUA_OPS_KEY` and `LOAD_TEST_SECRET` (SEC-009) after this PR deploys.
 2. ~~Schedule SEC-011 and SEC-010b.~~ Fixed in the follow-up PR (§5.3).
-3. ~~A dependency upgrade PR (SEC-015)~~ (fourth PR, §5.5; the Privy server SDK migration is the owner's decision) and a decision on enforcing the CSP (SEC-014).
+3. ~~A dependency upgrade PR (SEC-015)~~ (fourth PR, §5.5; the Privy server SDK migration and `typescript-eslint` in §5.10) and ~~a decision on enforcing the CSP (SEC-014)~~ (enforced, §5.9).
 4. An independent external smart-contract audit. None has been done (sign-off D2). Include the SEC-016 and SEC-018 hook changes (§5.6) before they are deployed.
 
 This audit does not replace an independent security review.
