@@ -54,7 +54,7 @@ import { type HomePromptId } from "./components/shell/HomeMenu.tsx";
 import { AskMantua } from "./features/ask/AskMantua.tsx";
 import { MantuaIntelligence } from "./features/ask/MantuaIntelligence.tsx";
 import { dropWaiting, sendToAsk } from "./features/ask/ask-bus.ts";
-import { askContext } from "./features/ask/ask-context.ts";
+import { askContext, contextShown } from "./features/ask/ask-context.ts";
 import { usage } from "./lib/usage.ts";
 import type { OpenSource } from "./lib/usage-core.ts";
 import {
@@ -246,6 +246,9 @@ export default function App() {
   });
   const [route, setRoute] = useState<Route>(boot.route);
   // The floating Ask Mantua assistant: open or not, and which conversation.
+  // The page offer's label when the last question was sent ("" with no
+  // offer, null before any): the offer strip hides after a question.
+  const [askedWith, setAskedWith] = useState<string | null>(null);
   const [askStored, setAsk] = useState<AskState>(() => {
     let stored: string | null = null;
     try {
@@ -631,6 +634,14 @@ export default function App() {
     void logout();
   };
 
+  /** What the page behind offers the assistant (the "On this page" strip). */
+  const pageContext = askContext({
+    routeKind: route.kind,
+    game: focusGame,
+    league: route.kind === "market" ? routeLeague(route.sport, route.scheduleLeague) : null,
+    featured: featuredGame ? featuredOffer(featuredGame) : null,
+    authenticated,
+  });
   /** Open Ask Mantua on a conversation, optionally sending it a message. */
   const openAssistant = (
     view: AskView,
@@ -648,6 +659,7 @@ export default function App() {
   };
   /** Send a conversation a message, and count it (the count, never the text). */
   const say = (view: AskView, text: string, spoken = false) => {
+    setAskedWith(pageContext?.label ?? "");
     usage.message(view);
     sendToAsk(view, text, spoken);
   };
@@ -719,13 +731,6 @@ export default function App() {
     requestPortfolioTab("agent");
     setRoute({ kind: "profile" });
   };
-  const pageContext = askContext({
-    routeKind: route.kind,
-    game: focusGame,
-    league: route.kind === "market" ? routeLeague(route.sport, route.scheduleLeague) : null,
-    featured: featuredGame ? featuredOffer(featuredGame) : null,
-    authenticated,
-  });
   const homeActions: HomeActions = {
     onStartResearch: startResearch,
     onLogin: handleConnect,
@@ -810,7 +815,7 @@ export default function App() {
         showAgent={authenticated}
         accountKey={user?.id ?? "signed-out"}
         onSubmit={handleCommand}
-        context={pageContext}
+        context={contextShown(pageContext, askedWith) ? pageContext : null}
         onContext={() => {
           if (!pageContext) return;
           usage.contextUsed();
