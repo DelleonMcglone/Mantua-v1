@@ -81,8 +81,57 @@ rehearsal path first (Stage 3 plan, D-169..D-176).
 
 - Resolver operator: a single offline owner key, the deployer key
   (`0x4EF8…12C3`), used only to rotate the signer. No multisig.
-- Signer: a Circle developer-controlled wallet with a policy limited to
-  the Resolver. No cloud KMS.
+- Signer: a Circle developer-controlled wallet, limited to the Resolver.
+  No cloud KMS. Circle cannot scope a Gas Station policy to a contract, so
+  the limit is enforced by the server (§6, step 2).
 - Signed attestations (step 6): after an independent contract review.
-- Still open: the acceptable settlement delay on the Circle signing path.
-  This is measured when the server path is built, before `setSigner`.
+- Settlement delay on the Circle signing path: measured when the server
+  path was built (§6).
+
+## 6. Switching settlement to the Circle signer (D-187)
+
+The server path is built (`server/src/lib/sports/circle-resolution-signer.ts`,
+wired in `liveResolutionSubmitter`). With `RESOLUTION_SIGNER_WALLET_ID` and
+`RESOLUTION_SIGNER_ADDRESS` set, freeze, resolve and voidMarket go through
+the Circle wallet, only to the Resolver. Each call is simulated from the
+wallet's address first and counts only on a confirmed receipt. The raw key
+is never used for settlement while these are set. Until
+`Resolver.signer()` is the wallet's address, every settlement call is
+refused with the reason, and nothing is sent.
+
+In order:
+
+1. `npm run resolution:create-circle-signer -w @mantua/server` creates one
+   SCA wallet on Arc in the configured wallet set and prints its id and
+   address. It refuses if a wallet is already configured.
+2. No console change. Circle's Gas Station cannot limit sponsorship to a
+   contract or a wallet: a network has one default policy, only the
+   default sponsors, and its only settings are spend limits and a list of
+   blocked addresses (Circle policy-management docs, read 2026-12-16). The
+   settlement wallet shares policy `93ca4d05…` and its daily limits with
+   the agent wallets. The Resolver-only limit is the server's: the
+   submitter calls only the Resolver, and the allowed-target check refuses
+   anything Circle is asked to call outside the known contracts.
+3. Set both variables in Vercel production and redeploy.
+4. The owner calls `setSigner(<wallet address>)` from the operator key
+   (`0x4EF8…12C3`), on the rehearsal path first.
+5. `npm run resolution:circle-signer-check -w @mantua/server` must show
+   "Circle can settle." It is read-only: it shows the Resolver's roles, the
+   Circle wallet, readiness, and how long recent Circle contract calls on
+   Arc took to confirm.
+
+Step 1 done 2026-12-16: the Circle settlement wallet is
+`c6101645-663b-5723-80c4-64e29d9b0f62`, address
+`0x3a287d9f20ea73b5a4f03ccb08663dd89c030786` (SCA on Arc, wallet set
+`ef36d9d9…`). The check sees it and reports only that `setSigner` is
+still to do.
+
+Step 4 done 2026-12-16, after a fork rehearsal (signer changed, operator
+unchanged, the wallet passes the permission check, others are refused):
+the owner signed `setSigner(0x3a28…0786)` from the operator key, tx
+`0x393ec6a8adf105e3416a1b3f8094c1b81d16015872085194b8d112a2c1916cfb`, Arc
+block 36737205. The check then reported "Circle can settle."
+
+Measured 2026-12-16 with the check: the one completed Circle contract call
+on Arc confirmed 3.0 s after it was created. The sweep sends settlement
+calls one after another and waits up to 90 s for each receipt.
