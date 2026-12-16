@@ -16,7 +16,8 @@
 #   solc-select install 0.8.26 && solc-select use 0.8.26
 #
 # This script is intentionally ignorant of triage — every finding goes
-# raw to docs/security/slither/. Triage + classification into
+# raw to docs/security/slither/ (--show-ignored-findings overrides the
+# contracts/slither.db.json triage that CI applies). Triage + classification into
 # docs/security/findings.md is a separate task (P5-018+).
 
 set -euo pipefail
@@ -36,6 +37,7 @@ slither . \
   --foundry-out-directory out \
   --filter-paths "lib/|test/|script/" \
   --no-fail-pedantic \
+  --show-ignored-findings \
   --json "../$OUT_DIR/markets-dynamic-market.json" \
   > "../$OUT_DIR/markets-dynamic-market.txt" 2>&1 || true
 

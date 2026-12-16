@@ -108,11 +108,14 @@ function soccerFolder(league: SoccerLeague, season: number): string {
   return `${String(season)}-${String((season + 1) % 100).padStart(2, "0")}`;
 }
 
+const BIG_FIVE = new Set<string>(["epl", "laliga", "bundesliga", "seriea", "ligue1"]);
+
 function soccerDatasets(): Record<SoccerLeague, TeamBoxDataset> {
   const out = {} as Record<SoccerLeague, TeamBoxDataset>;
   for (const [league, code] of Object.entries(SOCCER_CODES) as [SoccerLeague, string][]) {
     out[league] = {
-      sourceId: "openfootball",
+      // OD-12 approved the big five only; the rest are a separate candidate.
+      sourceId: BIG_FIVE.has(league) ? "openfootball" : "openfootball-other",
       leagueSlug: league,
       releaseTag: `openfootball_${code}`,
       format: "openfootball",
@@ -209,7 +212,7 @@ export const TEAM_BOX_DATASETS: Readonly<Record<TeamBoxLeague, TeamBoxDataset>> 
   ...soccerDatasets(),
   // The Europa League is only in openfootball's text format (2020-21 on).
   uel: {
-    sourceId: "openfootball",
+    sourceId: "openfootball-other",
     leagueSlug: "uel",
     releaseTag: "openfootball_el",
     format: "openfootball_txt",

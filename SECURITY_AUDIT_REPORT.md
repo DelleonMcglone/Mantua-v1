@@ -654,6 +654,44 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
 - **Next step:** this goes away when WalletConnect moves `@reown/appkit-wallet` to zod 4 and Privy ships it. Re-check at each `@privy-io/react-auth` upgrade.
 - **`npm audit`:** `main` has 15 (8 high, 7 moderate); this branch has 10 (10 high, 0 moderate). The 10 are that one zod advisory and the packages that depend on it, including `@privy-io/react-auth`; with the moderate ones gone, npm lists them all as high.
 
+### 5.12 Follow-up (2026-12-15): security scanners in CI
+
+No SEC finding is open after §5.11; this is the checklist's CI item.
+
+- **gitleaks** (`.github/workflows/security-scan.yml`, job "gitleaks (secrets in new commits)"):
+  - It runs the MIT gitleaks CLI 8.30.1, downloaded from the GitHub release and checked against the release's sha256 before use. The gitleaks GitHub Action is not used: its license changed at v2.
+  - It scans the commits a PR adds (`base..head`) or a push to `main` adds, and fails on a finding. A manual run with `full_history` scans every ref.
+  - Every run also scans the full history report-only, writing rule and file counts to the job summary. History was reviewed by the audit (§8: no production credential).
+  - `--redact` keeps any matched value out of the logs.
+  - `.gitleaks.toml` extends the default rules with the reviewed exceptions only:
+    - the repo's own secret-scanner test fixtures (`secret-scan.test.ts`);
+    - localhost database URLs;
+    - `local-dev-stub`, `ci-stub` and `test-stub`.
+- **Client build canary** (`scripts/security/build-canary.sh`, job "client build canary (no unread VITE\_\* in dist)"):
+  - It builds the client with `VITE_ZZ_AUDIT_CANARY`, which no code reads, and fails if that value appears in `client/dist`.
+  - A positive control makes a pass mean something: `VITE_WALLETCONNECT_PROJECT_ID`, a public value read by name, must appear in `dist`.
+  - It passes on `main`. Run locally with a temporary `window.__env = import.meta.env` line added to `main.tsx`, it failed and named the chunk.
+  - This is the build-level twin of the source guard `vite-env-reads.test.ts` (§5.7).
+- **Slither** (`contracts.yml`, after the gating fork test, blocking):
+  - `slither-analyzer` 0.11.6 runs over `contracts/src`. `contracts/slither.config.json` excludes `lib/`, `test/` and `script/`, and dependencies.
+  - The first run gave 28 results: 0 High, 9 Medium, 19 Low. Each one is triaged in `contracts/slither.db.json`, slither's own triage database, with its detector, location and reason.
+  - 27 match the reviewed baseline (`markets-contracts-review.md` §5, `dynamic-market-fee-review.md` §8). The Medium items are:
+    - `incorrect-equality` (zero checks on counters the contract alone moves, and "never set" sentinels);
+    - `reentrancy-no-eth` (the callees are the market's own OutcomeToken and USDC, and burns happen before the payout);
+    - `uninitialized-local` (`move` is 0 on the first swap by design);
+    - `unused-return` (only `sqrtPriceX96` is read from `getSlot0`).
+  - The sites the SEC-016/018 hook change moved were re-read before accepting them again: `MarketFlow.conditions`, `record` and `registerPool`.
+  - 1 result is new: `timestamp` in `_checkDeadline`. It is the SEC-016 deadline, so the time comparison is the intent.
+  - Contract sources are not annotated. Inline `slither-disable` comments would change the metadata hash in the bytecode, so the deployed contracts would no longer match their verified source.
+  - A result's id hashes its description, which includes file and lines. Editing a triaged site therefore brings it back for a fresh look.
+  - Any result not in the database fails the job and is printed with its id.
+  - `run-slither.sh` passes `--show-ignored-findings`, so the raw baseline in `docs/security/slither/` stays complete.
+- **Auto-merge:** the gitleaks and canary checks are required whenever they run (`requiredIfPresent`), and "Security scan" now triggers the auto-merge evaluation like CI and Browser E2E. A branch from before this change is not blocked by their absence.
+- **First CI runs:**
+  - gitleaks: the new-commit scan was clean. The history scan found 28 `generic-api-key` heuristic hits, triaged with values masked: code identifiers; `.env.example` placeholders; Foundry's public Anvil key #0 (confirmed by hash); the public Uniswap v4 Base subgraph id; X's published OAuth 1.0a signing example; and a test-only HMAC secret from a file since removed. None is a credential.
+  - slither: see above.
+- No gitleaks or slither binary was installed on this machine.
+
 ### 5.13 Follow-up (2026-12-15): live model red-team harness
 
 The checklist item "live model red-team with planted feed text against both chats" needs model calls, which the audit never made. This PR adds a harness that makes them under controlled conditions.

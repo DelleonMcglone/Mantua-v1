@@ -20,7 +20,7 @@ name: auto-merge
 
 on:
   workflow_run:
-    workflows: [CI, Browser E2E]
+    workflows: [CI, Browser E2E, Security scan]
     types: [completed]
 
 permissions:
@@ -67,7 +67,13 @@ jobs:
             // SEC-014 — required whenever the PR's own e2e.yml runs it (its jobs
             // start together, so it exists by the time the two above are green);
             // a branch from before the job existed is not blocked by its absence.
-            const requiredIfPresent = ["csp e2e (chromium, production build, enforced CSP)"];
+            // Security audit CI item: the gitleaks scan of new commits and the
+            // client build canary count the same way.
+            const requiredIfPresent = [
+              "csp e2e (chromium, production build, enforced CSP)",
+              "gitleaks (secrets in new commits)",
+              "client build canary (no unread VITE_* in dist)",
+            ];
             const { owner, repo } = context.repo;
             const sha = context.payload.workflow_run.head_sha;
 
