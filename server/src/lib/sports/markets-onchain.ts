@@ -26,7 +26,12 @@ import {
 import { logAudit } from "../audit.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
 import { registerDynamicTargets } from "../circle/allowed-targets.ts";
-import { executeAgentCalldata } from "../circle/execute.ts";
+import {
+  awaitReceipt,
+  createAgentContractExecution,
+  executeAgentCalldata,
+} from "../circle/execute.ts";
+import { circleResolutionSubmitter } from "./circle-resolution-signer.ts";
 import { logger } from "../logger.ts";
 import { getRpcClient } from "../rpc-client.ts";
 import {
@@ -423,6 +428,10 @@ export async function createMarketsOnChain(
 export function liveResolutionSubmitter(
   chainId: SupportedChainId = ARC_CHAIN_ID,
 ): ResolutionSubmitter | null {
+  // D-187: with the Circle settlement wallet configured, settlement is
+  // signed there and never by the raw key, even when that key is set.
+  const circle = circleSettlementSubmitter(chainId);
+  if (circle) return circle;
   const wallet = marketSignerWallet(chainId);
   if (!wallet) return null;
   const cfg = marketsCfg(chainId);
@@ -462,6 +471,43 @@ export function liveResolutionSubmitter(
     resolve: (auth) => write("resolve", [auth.marketId, auth.outcome]),
     void: (marketId) => write("voidMarket", [marketId]),
   };
+}
+
+const RESOLVER_SIGNER_ABI = parseAbi(["function signer() view returns (address)"]);
+
+/** How long a settlement call waits for its Circle receipt. */
+const CIRCLE_SETTLEMENT_RECEIPT_MS = 90_000;
+
+/**
+ * D-187 — the Circle-signed submitter, or null when the Circle settlement
+ * wallet is not configured (RESOLUTION_SIGNER_WALLET_ID and
+ * RESOLUTION_SIGNER_ADDRESS) or the chain has no Resolver.
+ */
+export function circleSettlementSubmitter(
+  chainId: SupportedChainId = ARC_CHAIN_ID,
+): ResolutionSubmitter | null {
+  const walletId = env.RESOLUTION_SIGNER_WALLET_ID;
+  const address = env.RESOLUTION_SIGNER_ADDRESS as `0x${string}` | undefined;
+  const resolver = MARKETS_BY_CHAIN[chainId]?.resolver;
+  if (!walletId || !address || !resolver) return null;
+  const client = getRpcClient(chainId);
+  return circleResolutionSubmitter({
+    address,
+    resolver,
+    readSigner: () =>
+      client.readContract({ address: resolver, abi: RESOLVER_SIGNER_ABI, functionName: "signer" }),
+    simulate: async (functionName, args) => {
+      await client.simulateContract({
+        account: address,
+        address: resolver,
+        abi: RESOLVER_CONTRACT_ABI,
+        functionName,
+        args: args as never,
+      });
+    },
+    create: (to, callData) => createAgentContractExecution({ walletId, to, callData }),
+    awaitReceipt: (id) => awaitReceipt(id, { timeoutMs: CIRCLE_SETTLEMENT_RECEIPT_MS }),
+  });
 }
 
 /**

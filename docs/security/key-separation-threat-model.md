@@ -82,3 +82,34 @@ rehearsal path first (Stage 3 plan, D-169..D-176).
 - Multisig or a single offline owner key for the Resolver operator?
 - Circle developer-controlled wallet or a cloud KMS for the signer?
 - Acceptable settlement delay if the signer moves to a slower signing path?
+
+## 6. Switching settlement to the Circle signer (D-187)
+
+The server path is built (`server/src/lib/sports/circle-resolution-signer.ts`,
+wired in `liveResolutionSubmitter`). With `RESOLUTION_SIGNER_WALLET_ID` and
+`RESOLUTION_SIGNER_ADDRESS` set, freeze, resolve and voidMarket go through
+the Circle wallet, only to the Resolver. Each call is simulated from the
+wallet's address first and counts only on a confirmed receipt. The raw key
+is never used for settlement while these are set. Until
+`Resolver.signer()` is the wallet's address, every settlement call is
+refused with the reason, and nothing is sent.
+
+In order:
+
+1. `npm run resolution:create-circle-signer -w @mantua/server` creates one
+   SCA wallet on Arc in the configured wallet set and prints its id and
+   address. It refuses if a wallet is already configured.
+2. In the Circle console, limit the Gas Station policy for this wallet to
+   the Resolver (`0x448E…5281`). The server already refuses any other
+   target.
+3. Set both variables in Vercel production and redeploy.
+4. The owner calls `setSigner(<wallet address>)` from the operator key
+   (`0x4EF8…12C3`), on the rehearsal path first.
+5. `npm run resolution:circle-signer-check -w @mantua/server` must show
+   "Circle can settle." It is read-only: it shows the Resolver's roles, the
+   Circle wallet, readiness, and how long recent Circle contract calls on
+   Arc took to confirm.
+
+Measured 2026-12-16 with the check: the one completed Circle contract call
+on Arc confirmed 3.0 s after it was created. The sweep sends settlement
+calls one after another and waits up to 90 s for each receipt.

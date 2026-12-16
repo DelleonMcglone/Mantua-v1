@@ -301,6 +301,17 @@ const schema = z.object({
    *  CRON_SECRET → those routes are 503. */
   RESOLUTION_OPS_KEY: z.string().min(32).optional(),
 
+  /** D-187 — the Circle developer-controlled wallet that signs settlement
+   *  (freeze / resolve / voidMarket on the Resolver). Both set → settlement
+   *  goes through Circle and never through MARKET_SIGNER_PRIVATE_KEY; it
+   *  refuses until `Resolver.signer()` is this address (the owner's
+   *  setSigner). Either unset → the raw-key path, as before D-187. */
+  RESOLUTION_SIGNER_WALLET_ID: z.uuid().optional(),
+  RESOLUTION_SIGNER_ADDRESS: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/)
+    .optional(),
+
   /** Shared secret guarding the auto-rebalance cron endpoint. Vercel Cron sends
    *  it as `Authorization: Bearer <CRON_SECRET>`; an external scheduler can use
    *  the same header. Absent → the endpoint is disabled (503). */

@@ -13,6 +13,8 @@
     "circle:generate-secret": "tsx src/scripts/circle-generate-secret.ts",
     "circle:register-secret": "tsx --env-file-if-exists=.env src/scripts/circle-register-secret.ts",
     "circle:preflight": "tsx --env-file-if-exists=.env src/scripts/circle-preflight.ts",
+    "resolution:circle-signer-check": "tsx --env-file-if-exists=.env src/scripts/resolution-circle-signer-check.ts",
+    "resolution:create-circle-signer": "tsx --env-file-if-exists=.env src/scripts/resolution-create-circle-signer.ts",
     "circle:id-smoke": "tsx --env-file-if-exists=.env src/scripts/circle-id-smoke.ts",
     "circle:e2e": "tsx --env-file-if-exists=.env src/scripts/circle-e2e.ts",
     "load:spike": "tsx --env-file-if-exists=.env src/scripts/load-test.ts",
