@@ -21,7 +21,7 @@ repository did not have was the strategy's two foundations for research:
 
 1. **A data-source registry** with licence, attribution, commercial status
    and owner decision per source. **Built here**
-   (`server/src/lib/data-sources/registry.ts`, 33 sources), with a rights
+   (`server/src/lib/data-sources/registry.ts`, 34 sources), with a rights
    gate (`assertUse`) that an ingestion path calls before it fetches.
 2. **Historical statistics for any league but the NFL.** **Built here for
    NBA, men's and women's college basketball and the WNBA**: SportsDataverse team box scores
@@ -342,6 +342,19 @@ about 1.5 MB and each NCAAM file about 7.3 MB (release listing, 2026-12-12).
 Ten seasons of both are about 90 MB of downloads and roughly 145,000 rows.
 
 ## 5. Owner decisions needed
+
+Decided 2026-12-16: the owner approved OD-10, OD-11 and OD-12. OD-11
+(Retrosheet, MLB) and OD-12 (openfootball, the big five leagues as
+written) are recorded in the registry as approved and stored. OD-10 is
+held for the NHL: the NHL.com terms of service, read the same day after
+the approval, allow only "non-commercial, informational, personal use"
+and forbid entering NHL Content "into a database" without written
+permission. They do not name statistics or the API, but the reading
+matches MLB's own Stats API, so the NHL is not stored until the owner
+confirms with this in view. OD-10's CollegeFootballData half has nothing
+built to store. Liga MX, the Champions League, the Europa League and MLS
+stay out (their own registry entry, `openfootball-other`), as OD-12 left
+them.
 
 | #     | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Why it is the owner's                               | Recommendation                                                                                                                 |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |

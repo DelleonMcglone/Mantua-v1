@@ -119,7 +119,12 @@ void test("a double round robin expects 2 x (teams - 1) games each; unscored mat
   assert.match(c.findings.join(), /1 matches without a score/);
 });
 
-void test("openfootball may be dry-run but not stored", () => {
-  assert.equal(assertProfile("openfootball").id, "openfootball");
-  assert.throws(() => assertUse("openfootball", "ingest_store"), /status is candidate/);
+void test("OD-12: the big five may be stored; Liga MX, the Champions League, the Europa League and MLS only dry-run", () => {
+  assert.equal(assertUse("openfootball", "ingest_store").id, "openfootball");
+  assert.equal(TEAM_BOX_DATASETS.epl.sourceId, "openfootball");
+  for (const l of ["ligamx", "ucl", "uel", "mls"] as const) {
+    assert.equal(TEAM_BOX_DATASETS[l].sourceId, "openfootball-other");
+  }
+  assert.equal(assertProfile("openfootball-other").id, "openfootball-other");
+  assert.throws(() => assertUse("openfootball-other", "ingest_store"), /status is candidate/);
 });
