@@ -1,0 +1,73 @@
+name: history-ingest
+
+# Multisport data strategy P0 — load published team-by-game history into
+# team_game_stats (migration 0077). Dispatch-only.
+#
+# `store` defaults to 0: fetch, parse and check every season, store
+# nothing. Only `store=1` writes, and only for a league whose source the
+# data-source registry allows to store (NBA, NCAAM, WNBA, NCAAW, college
+# football and the NFL as of 2026-12-15); the script refuses the rest.
+# Rows are insert-only and content-hashed, so a re-run adds nothing new.
+# The status step before and after is read-only.
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: League id
+        type: choice
+        options: [nba, ncaam, wnba, ncaaw, ncaaf, nfl]
+        required: true
+      seasons:
+        description: "Seasons, comma-separated or a range like 2016-2025 (ending years)"
+        required: true
+      store:
+        description: "0 = dry run, store nothing; 1 = store"
+        default: "0"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: history-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PRIVY_APP_ID: not-used-by-history-ingest
+      PRIVY_APP_SECRET: not-used-by-history-ingest
+      DATABASE_QUERY_TIMEOUT_MS: "60000"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Status before
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          npm run history:status -w @mantua/server
+      - name: Ingest
+        env:
+          LEAGUE: ${{ inputs.league }}
+          SEASONS: ${{ inputs.seasons }}
+          STORE: ${{ inputs.store }}
+        run: |
+          case "$SEASONS" in
+            *[!0-9,-]*) echo "::error::seasons may hold only digits, commas and one range"; exit 1 ;;
+          esac
+          if [[ "$SEASONS" =~ ^([0-9]{4})-([0-9]{4})$ ]]; then
+            SEASONS=$(seq -s, "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+          fi
+          if [ "$STORE" = "1" ]; then MODE=""; else MODE="--dry-run"; fi
+          npm run history:ingest -w @mantua/server -- --league "$LEAGUE" --seasons "$SEASONS" $MODE
+      - name: Status after
+        if: always()
+        run: npm run history:status -w @mantua/server
