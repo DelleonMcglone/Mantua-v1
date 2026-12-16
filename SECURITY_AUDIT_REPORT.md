@@ -86,7 +86,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 | Rate limits                                 | Present (V09). They fail open on a Redis outage (documented in the runbook).                                                                                               |
 | SSRF                                        | Fixed for push endpoints (SEC-008) and the Circle key id (SEC-006). Research fetches use `assertApprovedUrl`; venue and provider hosts are fixed.                          |
 | Debug and verbose errors                    | Errors map to generic codes; the dev rate-limit skip applies only when `NODE_ENV=development`.                                                                             |
-| Dependencies                                | §7: 51 advisories at audit; 28 (0 critical) after the fourth PR; 15 after §5.10 (client wallet SDK, dev tooling).                                                          |
+| Dependencies                                | §7: 51 at audit; 28 after the fourth PR; 15 after §5.10; 10 after §5.11 (one zod advisory, not reachable).                                                                 |
 | Logging without secrets                     | Fixed (SEC-009). Audit log (`logAudit`) records material trade and withdrawal events.                                                                                      |
 
 ## 4. Findings fixed on this branch
@@ -282,7 +282,7 @@ This report follows `mantua-security-audit.md`, the owner's audit spec. It is a 
 - **Exposure:** no injection sink was found, so this is missing defence in depth.
 - **Fix:** once `/api/csp-report` shows no violations, switch to the enforced `Content-Security-Policy` and add `frame-ancestors 'none'`. This is the owner's call (D-117).
 
-**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR (§5.5); the server-side residual is fixed in §5.10. What is left is upstream of the client wallet SDK and in dev tooling.
+**SEC-015 (Medium): dependency advisories.** Fixed in the fourth PR (§5.5), the server-side residual in §5.10, and the upstream semver and esbuild copies in §5.11. One advisory remains (zod 3 inside Reown's wallet frame): it is not reachable, and the only override available breaks wallet replies (§5.11).
 
 - **Where:** `npm audit --package-lock-only` reports 51: 2 critical, 30 high, 19 moderate.
 - **Critical:**
@@ -625,6 +625,35 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
   - After deploy, the first signed-in request shows it end to end. A failure shows as "privy token verification failed" warnings, with every route behind `requireAuth` answering 401.
   - The rollback is reverting this PR.
 
+### 5.11 Follow-up fixes (2026-12-15): SEC-015 upstream residual
+
+**Fixed: the nested `semver` and `esbuild` copies.**
+
+- **`semver` under `@reown/appkit`** (ReDoS, `>=7.0.0 <7.8.6`):
+  - A root `overrides` entry pins `@reown/appkit`'s copy from 7.7.2 to 7.8.6, a patch release in the same major.
+  - npm would not re-resolve the locked nested copy on its own; it deduped it onto the root `semver` 6.3.2, which `npm ls` marks invalid. The lockfile therefore gets the nested 7.8.6 entry, with the registry's integrity hash.
+  - `npm ls` then reports nothing missing or invalid, a second `npm install --package-lock-only` leaves the lockfile unchanged, and `npm ci` installs from it.
+- **`esbuild` under `@esbuild-kit/core-utils`** (dev server CORS, `<=0.24.2`):
+  - `drizzle-kit` 0.31.10 loads `drizzle.config.ts` through `@esbuild-kit/esm-loader`, which pinned esbuild 0.18.20. 0.31.11, the latest stable, still does. npm's "fix" is a downgrade to 0.18.1.
+  - An override points that copy at the root esbuild 0.25.12, which is outside both esbuild advisories.
+  - `drizzle-kit check` loads the config and passes ("Everything's fine"). `drizzle-kit generate` loads the config and schema and reaches the schema diff, then stops at an interactive prompt that needs a TTY.
+- **`esbuild` under `tsx`** (dev server file read, `>=0.27.3 <0.28.1`): `tsx` 4.21.0 → 4.23.16 brings esbuild 0.28.2. The server tests and scripts run on it.
+- Only dev tooling and one wallet dependency changed; no Mantua code changed.
+
+**Left: `zod` 3.22.4 under `@reown/appkit-wallet`** (memory use validating oversized constrained collections, `<4.6.6`). It is not changed, for two reasons.
+
+- **Not reachable.**
+  - The advisory needs a schema with a size constraint on a collection.
+  - `@reown/appkit-wallet` is the only package in the Privy/WalletConnect tree that imports its own zod. Its schema file (`W3mFrameSchema.js`) has no `min`, `max`, `length`, `nonempty` or `size` call; its collections are unconstrained `z.array` and `z.record`.
+  - No other package in the Privy, WalletConnect or Reown trees imports zod.
+- **The override would change wallet behaviour.**
+  - zod 3 has no patched release, so the only fix is forcing zod 4 on Reown's schemas.
+  - A differential run checked this. It loaded Reown's schema file against zod 3.22.4 and against zod 4.6.7, and generated 7,979 messages: every union branch, with and without optional fields, plus mutations (each key dropped, wrong types, unknown keys).
+  - 6 results differ. All come from one change: zod 3 treats a missing key whose schema is `z.any()` as optional, and zod 4 rejects it.
+  - One of the 6 is in the frame's replies. An `RPC_REQUEST_SUCCESS` with no `payload` is accepted today and refused under zod 4. Reown's `registerFrameEventHandler` drops a refused reply, so that wallet request would never resolve.
+- **Next step:** this goes away when WalletConnect moves `@reown/appkit-wallet` to zod 4 and Privy ships it. Re-check at each `@privy-io/react-auth` upgrade.
+- **`npm audit`:** `main` has 15 (8 high, 7 moderate); this branch has 10 (10 high, 0 moderate). The 10 are that one zod advisory and the packages that depend on it, including `@privy-io/react-auth`; with the moderate ones gone, npm lists them all as high.
+
 ## 6. Mantua-specific controls
 
 ### 6.1 Agent authorization and prompt injection
@@ -759,6 +788,11 @@ Not touched:
 | SEC-015 residual PR: `npm test -w @mantua/server`                                                                                                | tests 3785, pass 3785, fail 0 (7 new; includes `frozen-versions.test.ts`)                                                    |
 | SEC-015 residual PR: client unit tests; `npm run lint`; `npm run typecheck`                                                                      | 641/641 pass; clean; clean                                                                                                   |
 | SEC-015 residual PR: client build; `npx playwright test` (chromium, `CI=1`)                                                                      | built; 165 passed                                                                                                            |
+| SEC-015 upstream PR: `npm audit`, main / branch                                                                                                  | 15 (8 high, 7 moderate) / 10 (one zod advisory and its dependents)                                                           |
+| SEC-015 upstream PR: `npm ls`; lockfile re-resolve; `npm ci`                                                                                     | no missing or invalid; unchanged; installs                                                                                   |
+| SEC-015 upstream PR: `drizzle-kit check`; zod 3 vs 4 differential (7,979 samples)                                                                | "Everything's fine"; 6 differences (`z.any()` keys)                                                                          |
+| SEC-015 upstream PR: server / client tests; lint; typecheck; build                                                                               | 3810/3810; 646/646; clean; clean; built                                                                                      |
+| SEC-015 upstream PR: `npx playwright test`; `npm run e2e:csp` (`CI=1`)                                                                           | 165 passed; 166 passed                                                                                                       |
 | `npx tsx --test src/lib/agent/execution-gate.test.ts`                                                                                            | pass 20, fail 0                                                                                                              |
 | `npm run typecheck -w @mantua/server`                                                                                                            | clean                                                                                                                        |
 | `eslint --max-warnings 0` and `prettier --check` on changed files                                                                                | clean                                                                                                                        |
