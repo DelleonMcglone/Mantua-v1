@@ -252,147 +252,156 @@
     "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
   },
   {
-    "id": "c6ee3a91564cf8cb88a7f6f66bf36007ee1ab762a9d1c38a826a5fbe3a1d4cdf",
+    "id": "b5064cac895f5841470e76da6a5e34b28a9c26f3df34fd44e2f5cff529128838",
     "check": "arbitrary-send-erc20",
     "impact": "High",
     "confidence": "High",
-    "location": "src/markets/SeederLiquidityRouter.sol#164 _clear",
-    "description": "SeederLiquidityRouter._clear(Currency,address) (src/markets/SeederLiquidityRouter.sol#164-173) uses arbitrary from in transferFrom: ERC20(Currency.unwrap(currency)).safeTransferFrom(operator,address(manager),uint256(- owed)) (src/markets/SeederLiquidityRouter.sol#168)",
-    "triage": "Not arbitrary: `operator` is the msg.sender of modifyLiquidity, which reverts NotOperator unless it equals registry.operator(); it reaches _clear only through unlockCallback, which reverts NotPoolManager unless called by the PoolManager, which calls back only the router that unlocked. Tokens are pulled only from the operator, on its own call. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L185-L194",
+    "description": "SeederLiquidityRouter._clear(Currency,address) (src/markets/SeederLiquidityRouter.sol#185-194) uses arbitrary from in transferFrom: ERC20(Currency.unwrap(currency)).safeTransferFrom(operator,address(manager),uint256(- owed)) (src/markets/SeederLiquidityRouter.sol#189)\n",
+    "triage": "Not arbitrary: `operator` is the msg.sender of modifyLiquidity, which reverts NotOperator unless it equals registry.operator(); it reaches _clear only through unlockCallback, which reverts NotPoolManager unless called by the PoolManager, which calls back only the router that unlocked. Tokens are pulled only from the operator, on its own call. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "801a698422e4d5effd541e0deb68a8c7bda92844c4462d356238619c79c3c414",
+    "id": "6216ced5cff25f6653648c4f179768ef40201d27163f3e7933ed1e8dfd6bac45",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L169-L178",
+    "description": "OperatorRecovery.cancel() (src/hooks/dynamic-market/OperatorRecovery.sol#169-178) uses a dangerous strict equality:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#175)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "6312aca4b8d877e5e1d4fa612ae51032d11957734f7426415221f93f0b68875e",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L181-L195",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#181-195) uses a dangerous strict equality:\n\t- p.kind == Kind.RotateRecovery (src/hooks/dynamic-market/OperatorRecovery.sol#189)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "6443c9da014c3cbea67cefc30183f62f7f51ac5d9ea2a0fce086f89ae21acd10",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L181-L195",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#181-195) uses a dangerous strict equality:\n\t- p.kind == Kind.ReplacePrimary (src/hooks/dynamic-market/OperatorRecovery.sol#187)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "bc6cdf6a3174b55119ca451e446cb5793afadb542384caf01d5c9966795e18a3",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L181-L195",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#181-195) uses a dangerous strict equality:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#183)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "4f7017d2c81ab178bbf856bd52faf0cfa6a9b78fe63b01ec6bba6847f4b33813",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
-    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by manager.swap(key,SwapParams({zeroForOne:zeroForOne,amountSpecified:- 1,sqrtPriceLimitX96:guard.target}),hookData) (src/markets/SeederLiquidityRouter.sol#153-155)",
-    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L168-L180",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#168-180) ignores return value by (price,None,None,None) = manager.getSlot0(id) (src/markets/SeederLiquidityRouter.sol#169)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "9015da7c8900849b18cb12a29e7f94c205822593b1734e8c42c9231f9d7057b9",
+    "id": "79d2e80dbea811618e3acdffc000b8a7e891a7cba265abbb7f1301c8aa26fb79",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
-    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by manager.initialize(key,guard.target) (src/markets/SeederLiquidityRouter.sol#150)",
-    "triage": "The returned tick is not needed: the price is re-read from slot0 and bounds-checked right after. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L168-L180",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#168-180) ignores return value by manager.initialize(key,guard.target) (src/markets/SeederLiquidityRouter.sol#171)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "9e1dc25c9d5ee6704b2fdb164a4fac525c843ce225bd129a8047db28ac58c18a",
+    "id": "800b109aafcc80462dc1c55f7783a6d8b937414307027ec1a0b3f31b113ce08e",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
-    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by (price,None,None,None) = manager.getSlot0(id) (src/markets/SeederLiquidityRouter.sol#148)",
-    "triage": "Only sqrtPriceX96 is needed for the price guard; tick and fees are not used. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L168-L180",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#168-180) ignores return value by (price,None,None,None) = manager.getSlot0(id) (src/markets/SeederLiquidityRouter.sol#178)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "afc9de49444c4c30bdd04581c5ba7264cacab29296d2f6a14ae63ee3b119f8b7",
+    "id": "9fc735c0be9b7682e6f43cfbf550567d3af0dff5f6e4860afc65c1ac8a2f390d",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
-    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by (price,None,None,None) = manager.getSlot0(id) (src/markets/SeederLiquidityRouter.sol#157)",
-    "triage": "Only sqrtPriceX96 is needed for the price guard; tick and fees are not used. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L141-L159",
+    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#141-159) ignores return value by (before,None,None) = manager.getPositionInfo(id,address(this),data.params.tickLower,data.params.tickUpper,data.params.salt) (src/markets/SeederLiquidityRouter.sol#146-148)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "b3aa29e50375237c2f42ce840b0e65e31cd87236a99410d7a99b9c2bc54641c9",
+    "id": "d2d6903211651c626629bee4b37a30266d04f3d1c17a2109142cf5391e991651",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#120 unlockCallback",
-    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#120-138) ignores return value by (before,None,None) = manager.getPositionInfo(id,address(this),data.params.tickLower,data.params.tickUpper,data.params.salt) (src/markets/SeederLiquidityRouter.sol#125-127)",
-    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L185-L194",
+    "description": "SeederLiquidityRouter._clear(Currency,address) (src/markets/SeederLiquidityRouter.sol#185-194) ignores return value by manager.settle() (src/markets/SeederLiquidityRouter.sol#190)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "eb826491c42226fea1b753d704e83331f02b2f28f8cad23c5ad9cd73d19a9a57",
+    "id": "d36a969c28de22ffdaa16e389241168da50a4ba836c7d9f5db7333a4c0596b9f",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#120 unlockCallback",
-    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#120-138) ignores return value by (delta,None) = manager.modifyLiquidity(data.key,data.params,data.hookData) (src/markets/SeederLiquidityRouter.sol#128)",
-    "triage": "Settlement reads the manager's own ledger (currencyDelta), which already includes accrued fees, so the fee return is redundant. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L141-L159",
+    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#141-159) ignores return value by (afterLiquidity,None,None) = manager.getPositionInfo(id,address(this),data.params.tickLower,data.params.tickUpper,data.params.salt) (src/markets/SeederLiquidityRouter.sol#150-152)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "ee57cf3e3d2cce75fc2a196cc8e429757d02da10fef25aecb2121305284db36a",
+    "id": "d5cf5565c01e50b479fc70cf79c13078399561f8d27efe10e82d5e94e14685ed",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#164 _clear",
-    "description": "SeederLiquidityRouter._clear(Currency,address) (src/markets/SeederLiquidityRouter.sol#164-173) ignores return value by manager.settle() (src/markets/SeederLiquidityRouter.sol#169)",
-    "triage": "The amount is fixed before the call (sync, transfer exactly -owed, settle); the manager reverts the unlock if any delta is left unsettled. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L141-L159",
+    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#141-159) ignores return value by (delta,None) = manager.modifyLiquidity(data.key,data.params,data.hookData) (src/markets/SeederLiquidityRouter.sol#149)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "fe85605c152db563f57df1836829fd0aa8a6b58d467d263a18020f5fe9866883",
+    "id": "f23dec95ef3e15ae5a61e074172ea966bad8cb6ea6ce7b75118d9bdede6c7fe3",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#120 unlockCallback",
-    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#120-138) ignores return value by (afterLiquidity,None,None) = manager.getPositionInfo(id,address(this),data.params.tickLower,data.params.tickUpper,data.params.salt) (src/markets/SeederLiquidityRouter.sol#129-131)",
-    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L168-L180",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#168-180) ignores return value by manager.swap(key,SwapParams({zeroForOne:zeroForOne,amountSpecified:- 1,sqrtPriceLimitX96:guard.target}),hookData) (src/markets/SeederLiquidityRouter.sol#174-176)\n",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "e29d62db36cc1e7ff1135d3d6152776975b035bfb990c203ab12b6c2986d043a",
+    "id": "9c59cfefdb3986d533136e7338e28f0802d20dbffc8febc94ebecf25efa2fa47",
     "check": "reentrancy-events",
     "impact": "Low",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#98 modifyLiquidity",
-    "description": "Reentrancy in SeederLiquidityRouter.modifyLiquidity(PoolKey,ModifyLiquidityParams,bytes,SeederLiquidityRouter.PriceGuard) (src/markets/SeederLiquidityRouter.sol#98-116):",
-    "triage": "The event records the settled delta, which exists only after unlock returns. Operator-only entry; the router keeps no state; the PoolManager lock prevents a nested unlock. v2 (review F-1 price guard), 2026-12-17."
+    "location": "src/markets/SeederLiquidityRouter.sol#L119-L137",
+    "description": "Reentrancy in SeederLiquidityRouter.modifyLiquidity(PoolKey,ModifyLiquidityParams,bytes,SeederLiquidityRouter.PriceGuard) (src/markets/SeederLiquidityRouter.sol#119-137):\n\tExternal calls:\n\t- delta = abi.decode(manager.unlock(abi.encode(CallbackData(msg.sender,key,params,hookData,guard))),(BalanceDelta)) (src/markets/SeederLiquidityRouter.sol#131-133)\n\tEvent emitted after the call(s):\n\t- LiquidityM",
+    "triage": "The event records the settled delta, which exists only after unlock returns. Operator-only entry; the router keeps no state; the PoolManager lock prevents a nested unlock. v2 (review F-1 price guard), 2026-12-17. Re-triaged for v3 (review F-8/F-17): the line moved; the code path is unchanged except that the payer is `seeder()` (the operator, or the recovery contract's primary)."
   },
   {
-    "id": "76daba57e24d4e4225701487f366ea4b7bdee732fcb4093d5b4169978346c2c7",
-    "check": "incorrect-equality",
-    "impact": "Medium",
-    "confidence": "High",
-    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L173-L184",
-    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#173-184) uses a dangerous strict equality:\n\t- p.kind == Kind.ReplacePrimary (src/hooks/dynamic-market/OperatorRecovery.sol#179)\n",
-    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
-  },
-  {
-    "id": "3dff5fc28e4dca21357abf1bd45d53d2ba76f494255abf6cfe28e95eb1de3d0b",
+    "id": "10d815aba12baf7c2f99cc913e1776901fcf23a0498b32809b04115af40284c2",
     "check": "timestamp",
     "impact": "Low",
     "confidence": "Medium",
-    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L173-L184",
-    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#173-184) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#175)\n\t- block.timestamp < p.readyAt (src/hooks/dynamic-market/OperatorRecovery.sol#176)\n\t- p.kind == Kind.ReplacePrimary (src/hooks/dynamic-market/OperatorRecovery.sol#179)\n",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L169-L178",
+    "description": "OperatorRecovery.cancel() (src/hooks/dynamic-market/OperatorRecovery.sol#169-178) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- msg.sender != recovery (src/hooks/dynamic-market/OperatorRecovery.sol#170)\n\t- msg.sender != primary (src/hooks/dynamic-market/OperatorRecovery.sol#171)\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#175)\n",
     "triage": "The recovery delay (at least 48 h) is meant to be timestamp-based; seconds of skew do not matter. The other flagged comparisons are address and enum checks. Review F-17."
   },
   {
-    "id": "7799277504a25d4454219d7aa4a6b5878ca5aaa1b435635d94b037fd1d58bd9d",
-    "check": "incorrect-equality",
-    "impact": "Medium",
-    "confidence": "High",
-    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L173-L184",
-    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#173-184) uses a dangerous strict equality:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#175)\n",
-    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
-  },
-  {
-    "id": "ea7a0a76d26e9d8c7818843640af2201925c63a3b0524d6864f5c67b04a043be",
-    "check": "incorrect-equality",
-    "impact": "Medium",
-    "confidence": "High",
-    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L161-L170",
-    "description": "OperatorRecovery.cancel() (src/hooks/dynamic-market/OperatorRecovery.sol#161-170) uses a dangerous strict equality:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#167)\n",
-    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
-  },
-  {
-    "id": "993c53909c5b02beeaa53dff77b2848f1de1b1438b3ab159743206df525cbfa6",
+    "id": "54d707babe25db166586d1eaa3199f9bea004f192df465850b436c8e90bbac61",
     "check": "timestamp",
     "impact": "Low",
     "confidence": "Medium",
-    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L187-L191",
-    "description": "OperatorRecovery.rotateRecoveryKey(address) (src/hooks/dynamic-market/OperatorRecovery.sol#187-191) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- next == address(0) || next == primary (src/hooks/dynamic-market/OperatorRecovery.sol#188)\n",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L181-L195",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#181-195) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#183)\n\t- block.timestamp < p.readyAt (src/hooks/dynamic-market/OperatorRecovery.sol#184)\n\t- p.kind == Kind.ReplacePrimary (src/hooks/dynamic-market/OperatorRecovery.sol#187)\n\t- p.kind == Kind.",
     "triage": "The recovery delay (at least 48 h) is meant to be timestamp-based; seconds of skew do not matter. The other flagged comparisons are address and enum checks. Review F-17."
   },
   {
-    "id": "b5db49b90d7b259b651ca75afda5b99ef17bf4f62e7b2654880650567cdb959c",
+    "id": "c83b78dd3e050e2800be9cb2eb69b35f3302d9f082ff754dfb91b77b45a18ffd",
     "check": "timestamp",
     "impact": "Low",
     "confidence": "Medium",
-    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L161-L170",
-    "description": "OperatorRecovery.cancel() (src/hooks/dynamic-market/OperatorRecovery.sol#161-170) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- msg.sender != primary (src/hooks/dynamic-market/OperatorRecovery.sol#163)\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#167)\n",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L157-L165",
+    "description": "OperatorRecovery.initiate(OperatorRecovery.Kind,address) (src/hooks/dynamic-market/OperatorRecovery.sol#157-165) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- kind == Kind.None || target == address(0) || target == recovery || target == primary (src/hooks/dynamic-market/OperatorRecovery.sol#158)\n",
     "triage": "The recovery delay (at least 48 h) is meant to be timestamp-based; seconds of skew do not matter. The other flagged comparisons are address and enum checks. Review F-17."
   }
 ]

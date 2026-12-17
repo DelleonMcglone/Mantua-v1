@@ -595,6 +595,23 @@ export interface DynamicMarketDeployment {
   readonly operator: `0x${string}`;
   /** Keeper = the market resolver key (spec §0.1). */
   readonly keeper: `0x${string}`;
+  /**
+   * Review F-17 — the OperatorRecovery contract when it holds the registry's
+   * operator seat, else null. While set, the seeder's operator calls
+   * (registerPool, setPaused) go through it as its `primary`; reads stay on
+   * the registry. Null on every chain until the owner approves the v3
+   * stack (docs/security/market-stack-v3-manifest.md).
+   */
+  readonly operatorRecovery?: `0x${string}` | null;
+}
+
+/**
+ * Where the seeder sends an operator write (registerPool, setPaused): the
+ * recovery contract when one holds the seat, otherwise the registry. Both
+ * expose the same function signatures.
+ */
+export function operatorWriteTarget(dm: DynamicMarketDeployment): `0x${string}` {
+  return dm.operatorRecovery ?? dm.registry;
 }
 
 /**

@@ -26,7 +26,9 @@ import {MarketStateRegistry} from "./MarketStateRegistry.sol";
 ///      locked, so a mistaken change is easy to stop, and a compromised
 ///      primary cannot block its own replacement once the recovery key has
 ///      acted. The recovery key is the root of trust: a stolen recovery key
-///      takes over after the delay (the residual risk the doc records).
+///      takes over after the delay unless someone holding it cancels (the
+///      residual risk the doc records). Rotating the recovery key itself
+///      waits the same delay (review N4).
 contract OperatorRecovery {
     error NotPrimary();
     error NotRecovery();
@@ -40,7 +42,11 @@ contract OperatorRecovery {
     enum Kind {
         None,
         ReplacePrimary,
-        HandOverSeat
+        HandOverSeat,
+        /// Review N4: the recovery key rotates only after the delay, and the
+        /// rotation can be cancelled, so a stolen key cannot lock the owner
+        /// out at once.
+        RotateRecovery
     }
 
     struct Pending {
@@ -149,7 +155,9 @@ contract OperatorRecovery {
     /// @notice Start replacing the primary, or handing the operator seat to
     ///         `target` (a migration). Completes after `delay`.
     function initiate(Kind kind, address target) external onlyRecovery {
-        if (kind == Kind.None || target == address(0) || target == recovery) revert ZeroAddress();
+        if (kind == Kind.None || target == address(0) || target == recovery || target == primary) {
+            revert ZeroAddress();
+        }
         if (pending.kind != Kind.None) revert AlreadyPending();
         uint64 readyAt = uint64(block.timestamp) + delay;
         pending = Pending(kind, target, readyAt);
@@ -178,15 +186,11 @@ contract OperatorRecovery {
         emit ChangeCompleted(p.kind, p.target);
         if (p.kind == Kind.ReplacePrimary) {
             primary = p.target;
+        } else if (p.kind == Kind.RotateRecovery) {
+            emit RecoveryKeyRotated(recovery, p.target);
+            recovery = p.target;
         } else {
             registry.proposeOperator(p.target);
         }
-    }
-
-    /// @notice The recovery key rotates itself (it is the root of trust).
-    function rotateRecoveryKey(address next) external onlyRecovery {
-        if (next == address(0) || next == primary) revert ZeroAddress();
-        emit RecoveryKeyRotated(recovery, next);
-        recovery = next;
     }
 }

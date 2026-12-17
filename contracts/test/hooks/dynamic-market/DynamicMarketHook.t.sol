@@ -275,7 +275,7 @@ contract DynamicMarketHookTest is Test {
         hook.beforeSwap(trader, key, _swap(-1e6), "");
     }
 
-    function test_swapRevertsWhenResolvedAndWhenVoided() public {
+    function test_swapRevertsWhenResolved() public {
         _register();
         vm.prank(keeper);
         registry.updateMarket(id, 5000, 8000, I.EventState.RESOLVED);
@@ -283,6 +283,19 @@ contract DynamicMarketHookTest is Test {
         vm.expectRevert(MarketErrors.MarketResolved.selector);
         hook.beforeSwap(trader, key, _swap(-1e6), "");
 
+        // Review F-8: RESOLVED is absorbing; it cannot become VOID (or
+        // anything else) afterwards.
+        vm.prank(keeper);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                MarketErrors.TerminalState.selector, uint8(I.EventState.RESOLVED), uint8(I.EventState.VOID)
+            )
+        );
+        registry.updateMarket(id, 5000, 8000, I.EventState.VOID);
+    }
+
+    function test_swapRevertsWhenVoided() public {
+        _register();
         vm.prank(keeper);
         registry.updateMarket(id, 5000, 8000, I.EventState.VOID);
         vm.prank(address(manager));

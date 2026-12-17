@@ -26,7 +26,11 @@ import { logger } from "../logger.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
 import { REGISTRY_ABI } from "../markets-contracts.ts";
 import { getRpcClient } from "../rpc-client.ts";
-import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
+import {
+  DYNAMIC_MARKET_BY_CHAIN,
+  operatorWriteTarget,
+  type DynamicMarketDeployment,
+} from "../v4-contracts.ts";
 import type { MarketWriter } from "./market-writer.ts";
 import { seederWriter } from "./markets-onchain.ts";
 import { listHaltCandidates } from "./store.ts";
@@ -201,11 +205,7 @@ export async function runHaltWatchdog(
   // Only the registry operator can pause. A writer that is some other key
   // (the market-signer fallback) would revert on every tick; say so loudly
   // instead.
-  const operator = await client.readContract({
-    address: dm.registry,
-    abi: REGISTRY_ABI,
-    functionName: "operator",
-  });
+  const operator = await actingOperator(client, dm);
   if (operator.toLowerCase() !== writer.address.toLowerCase()) {
     if (plan.length > 0) {
       logger.error(
@@ -232,7 +232,7 @@ export async function runHaltWatchdog(
   for (const p of plan) {
     try {
       const hash = await writer.send({
-        address: dm.registry,
+        address: operatorWriteTarget(dm),
         abi: REGISTRY_ABI,
         functionName: "setPaused",
         args: [p.poolId, true],
@@ -250,4 +250,37 @@ export async function runHaltWatchdog(
   }
   for (const a of watchdogAlerts({ kind: "ran", failures: result.failures })) alert(a);
   return result;
+}
+
+const RECOVERY_PRIMARY_ABI = [
+  {
+    type: "function",
+    name: "primary",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "address" }],
+  },
+] as const;
+
+/**
+ * Review F-17 — the key that acts as operator: the registry's operator, or,
+ * while the configured recovery contract holds the seat, its primary.
+ */
+export async function actingOperator(
+  client: Pick<PublicClient, "readContract">,
+  dm: DynamicMarketDeployment,
+): Promise<`0x${string}`> {
+  const operator = await client.readContract({
+    address: dm.registry,
+    abi: REGISTRY_ABI,
+    functionName: "operator",
+  });
+  if (dm.operatorRecovery && operator.toLowerCase() === dm.operatorRecovery.toLowerCase()) {
+    return client.readContract({
+      address: dm.operatorRecovery,
+      abi: RECOVERY_PRIMARY_ABI,
+      functionName: "primary",
+    });
+  }
+  return operator;
 }

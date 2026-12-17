@@ -79,10 +79,7 @@ contract OperatorRecoveryTest is Test {
         rec.emergencyPause();
         vm.prank(seeder);
         vm.expectRevert(OperatorRecovery.NotRecovery.selector);
-        rec.initiate(OperatorRecovery.Kind.ReplacePrimary, seeder);
-        vm.prank(seeder);
-        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
-        rec.rotateRecoveryKey(seeder);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, stranger);
     }
 
     function test_emergencyPauseStopsEverythingAndLocksThePrimaryOut() public {
@@ -179,15 +176,50 @@ contract OperatorRecoveryTest is Test {
         assertEq(rec.recovery(), offline);
     }
 
-    function test_theRecoveryKeyRotatesItself() public {
+    function test_theRecoveryKeyRotatesOnlyAfterTheDelay_N4() public {
         address fresh = makeAddr("freshOffline");
         vm.prank(offline);
-        rec.rotateRecoveryKey(fresh);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, fresh);
+        // Not yet: the old key still rules, the new one has no power.
+        vm.prank(fresh);
+        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
+        rec.emergencyPause();
+        vm.warp(block.timestamp + DELAY);
+        rec.complete();
+        assertEq(rec.recovery(), fresh);
         vm.prank(offline);
         vm.expectRevert(OperatorRecovery.NotRecovery.selector);
         rec.emergencyPause();
         vm.prank(fresh);
         rec.emergencyPause();
         assertTrue(rec.locked());
+    }
+
+    function test_aStolenRecoveryKeysRotationCanBeStopped_N4() public {
+        // A thief starts a rotation without locking: the primary cancels it.
+        address thief = makeAddr("thief");
+        vm.prank(offline);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, thief);
+        vm.prank(seeder);
+        rec.cancel();
+        // A thief who locks first: the owner's own copy of the key cancels.
+        vm.startPrank(offline);
+        rec.emergencyPause();
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, thief);
+        rec.cancel();
+        vm.stopPrank();
+        vm.warp(block.timestamp + DELAY);
+        vm.expectRevert(OperatorRecovery.NothingPending.selector);
+        rec.complete();
+        assertEq(rec.recovery(), offline);
+    }
+
+    function test_noChangeMayTargetTheOtherKey() public {
+        vm.startPrank(offline);
+        vm.expectRevert(OperatorRecovery.ZeroAddress.selector);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, seeder);
+        vm.expectRevert(OperatorRecovery.ZeroAddress.selector);
+        rec.initiate(OperatorRecovery.Kind.ReplacePrimary, offline);
+        vm.stopPrank();
     }
 }

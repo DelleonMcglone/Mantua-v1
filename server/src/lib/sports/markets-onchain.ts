@@ -64,7 +64,11 @@ import {
   RESOLVER_CONTRACT_ABI,
   STATE_VIEW_ABI,
 } from "../markets-contracts.ts";
-import { DYNAMIC_MARKET_BY_CHAIN, POOL_SWAP_TEST_ABI } from "../v4-contracts.ts";
+import {
+  DYNAMIC_MARKET_BY_CHAIN,
+  operatorWriteTarget,
+  POOL_SWAP_TEST_ABI,
+} from "../v4-contracts.ts";
 import { planMarketPool } from "./market-pool.ts";
 import { assertUsdcCollateral } from "./market-trade-build.ts";
 import { planRebandSwap } from "./reband.ts";
@@ -479,7 +483,8 @@ async function bootstrapMarketPool(
   });
   if (!registered) {
     await writer.send({
-      address: cfg.dm.registry,
+      // Review F-17: through the recovery contract when it holds the seat.
+      address: operatorWriteTarget(cfg.dm),
       abi: REGISTRY_ABI,
       functionName: "registerPool",
       args: [

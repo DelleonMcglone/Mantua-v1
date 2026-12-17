@@ -96,6 +96,7 @@ contract MarketStateRegistry is IMarketStateRegistry {
         if (!s.registered) revert MarketErrors.PoolNotRegistered();
         if (modelProbability > MAX_BPS) revert MarketErrors.ProbabilityOutOfRange(modelProbability);
         if (confidence > MAX_BPS) revert MarketErrors.ConfidenceOutOfRange(confidence);
+        _requireForward(s.eventState, eventState);
 
         s.modelProbability = modelProbability;
         s.confidence = confidence;
@@ -103,6 +104,21 @@ contract MarketStateRegistry is IMarketStateRegistry {
         s.lastUpdate = uint64(block.timestamp);
 
         emit MarketUpdated(poolId, modelProbability, confidence, eventState);
+    }
+
+    /// @dev Review F-8 — finality is one-way, enforced here rather than by an
+    ///      off-chain watchdog. FINAL may move only to RESOLVED or VOID (the
+    ///      settlement outcome); RESOLVED and VOID are absorbing. Every
+    ///      non-terminal state may move anywhere, as before (a postponed game
+    ///      can go back to PRE_GAME, a live game can become VOID).
+    function _requireForward(EventState current, EventState next) private pure {
+        if (current == EventState.FINAL) {
+            if (next != EventState.RESOLVED && next != EventState.VOID) {
+                revert MarketErrors.TerminalState(uint8(current), uint8(next));
+            }
+        } else if (current == EventState.RESOLVED || current == EventState.VOID) {
+            revert MarketErrors.TerminalState(uint8(current), uint8(next));
+        }
     }
 
     // ─── Pause (§24) ─────────────────────────────────────────────────────

@@ -62,6 +62,16 @@ const ANVIL = {
   seeder: "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
 } as const;
 
+/**
+ * `--stack=v3` (review F-8 + F-17): deploy the redeployment candidate on the
+ * fork with its own script (contracts/script/DeployMarketStackV3.s.sol) —
+ * registry with one-way finality, OperatorRecovery holding the operator
+ * seat, the hook, router v3 — and run the whole lifecycle on it, plus a
+ * recovery from a lost primary between settlement and reclaim.
+ */
+const STACK: "deployed" | "v3" = process.argv.includes("--stack=v3") ? "v3" : "deployed";
+const RECOVERY_DELAY_SECONDS = 72 * 3600;
+
 const KEEP = ["PATH", "HOME", "TMPDIR", "USER", "SHELL", "LANG", "ARC_ANVIL", "KEEPER_FORK_URL"];
 for (const k of Object.keys(process.env))
   if (!KEEP.includes(k)) Reflect.deleteProperty(process.env, k);
@@ -223,68 +233,143 @@ async function main() {
       `registry operator ${realOperator} · keeper ${realKeeper} · resolver signer ${resolverSigner}`,
     );
     for (const a of [realOperator, realKeeper, resolverSigner]) await setUsdc(a, 5n * USDC);
-    const opWallet = await impersonated(realOperator);
-    await client.waitForTransactionReceipt({
-      hash: await opWallet.writeContract({
-        address: dm.registry,
-        abi: REGISTRY_ABI,
-        functionName: "proposeOperator",
-        args: [seeder],
-      }),
-    });
-    await setUsdc(seeder, 100n * USDC);
-    const seederWalletLocal = createWalletClient({
-      account: privateKeyToAccount(ANVIL.seeder),
-      chain: arc,
-      transport: http(FORK_RPC),
-    });
-    await client.waitForTransactionReceipt({
-      hash: await seederWalletLocal.writeContract({
-        address: dm.registry,
-        abi: REGISTRY_ABI,
-        functionName: "acceptOperator",
-      }),
-    });
-    (dm as { operator: `0x${string}` }).operator = seeder;
-
-    // R-1: deploy the owned SeederLiquidityRouter on the fork (any account
-    // may deploy it; it trusts only the registry operator) and point the
-    // in-memory config at it. Production keeps it null until the owner
-    // deploys it on Arc.
-    // Use the router deployed on Arc when the fork has it (the real
-    // contract under test); otherwise deploy the built artifact.
-    const configured = periphery.seederLiquidityRouter;
-    let seederRouter: `0x${string}`;
-    if (configured && (await client.getCode({ address: configured }))?.length) {
-      seederRouter = configured;
-      note(`SeederLiquidityRouter: the deployed contract ${seederRouter}`);
-    } else {
-      const { readFileSync, existsSync } = await import("node:fs");
-      const artifact = new URL(
-        "../../../contracts/out/SeederLiquidityRouter.sol/SeederLiquidityRouter.json",
-        import.meta.url,
-      );
-      if (!existsSync(artifact)) {
-        throw new Error(
-          "SeederLiquidityRouter artifact missing: run `forge build --root contracts`",
-        );
-      }
-      const routerJson = JSON.parse(readFileSync(artifact, "utf8")) as {
-        abi: readonly unknown[];
-        bytecode: { object: Hex };
+    let seederRouter: `0x${string}` = ZERO;
+    /** Deploy the v3 stack with its forge script and point the in-memory
+     *  config at it. The deployer is anvil #4; the recovery key anvil #3. */
+    const deployV3 = async () => {
+      const { generatePrivateKey, privateKeyToAccount: toAccount } = await import("viem/accounts");
+      const { execFileSync } = await import("node:child_process");
+      // Fresh keys: anvil's public default accounts carry code on Arc
+      // mainnet (delegations), which the deploy script refuses as the
+      // recovery key, as it should.
+      const keys = {
+        deployer: generatePrivateKey(),
+        recovery: generatePrivateKey(),
+        next: generatePrivateKey(),
       };
-      const routerDeploy = await traderWallet.deployContract({
-        abi: routerJson.abi,
-        bytecode: routerJson.bytecode.object,
-        args: [dm.poolManager, dm.registry],
-      });
-      const routerReceipt = await client.waitForTransactionReceipt({ hash: routerDeploy });
-      if (!routerReceipt.contractAddress)
-        throw new Error("SeederLiquidityRouter deploy failed on the fork");
-      seederRouter = routerReceipt.contractAddress;
+      const keyOf = (role: keyof typeof keys) => keys[role];
+      const deployer = toAccount(keys.deployer);
+      const recoveryKey = toAccount(keys.recovery);
+      await setUsdc(deployer.address, 20n * USDC);
+      await setUsdc(recoveryKey.address, 5n * USDC);
+      const out = execFileSync(
+        "forge",
+        [
+          "script",
+          "script/DeployMarketStackV3.s.sol",
+          "--root",
+          new URL("../../../contracts", import.meta.url).pathname,
+          "--rpc-url",
+          FORK_RPC,
+          "--broadcast",
+          "--private-key",
+          keyOf("deployer"),
+          "--slow",
+        ],
+        {
+          cwd: new URL("../../../contracts", import.meta.url).pathname,
+          env: {
+            ...process.env,
+            POOL_MANAGER: dm.poolManager,
+            KEEPER: realKeeper,
+            SEEDER: seeder,
+            RECOVERY_KEY: recoveryKey.address,
+          },
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          maxBuffer: 64 * 1024 * 1024,
+        },
+      );
+      const addr = (label: string) => {
+        const m = new RegExp(`${label}\\s+(0x[0-9a-fA-F]{40})`).exec(out);
+        if (!m?.[1]) throw new Error(`deploy script printed no ${label}:\n${out.slice(-2000)}`);
+        return m[1] as `0x${string}`;
+      };
+      const deployed = {
+        registry: addr("MarketStateRegistry"),
+        recovery: addr("OperatorRecovery"),
+        hook: addr("DynamicMarketHook"),
+        router: addr("SeederLiquidityRouter"),
+        recoveryKey,
+        keyOf,
+      };
+      const mutable = dm as { -readonly [K in keyof typeof dm]: (typeof dm)[K] };
+      mutable.registry = deployed.registry;
+      mutable.hook = deployed.hook;
+      mutable.operatorRecovery = deployed.recovery;
+      mutable.operator = seeder;
       (periphery as { seederLiquidityRouter: `0x${string}` | null }).seederLiquidityRouter =
-        seederRouter;
-      note(`SeederLiquidityRouter deployed on the fork at ${seederRouter}`);
+        deployed.router;
+      seederRouter = deployed.router;
+      note(
+        `v3 stack (DeployMarketStackV3.s.sol, fresh deployer ${deployer.address}): registry ${deployed.registry} · recovery ${deployed.recovery} · hook ${deployed.hook} · router ${deployed.router}`,
+      );
+      return deployed;
+    };
+    const v3 = STACK === "v3" ? await deployV3() : null;
+    if (!v3) {
+      const opWallet = await impersonated(realOperator);
+      await client.waitForTransactionReceipt({
+        hash: await opWallet.writeContract({
+          address: dm.registry,
+          abi: REGISTRY_ABI,
+          functionName: "proposeOperator",
+          args: [seeder],
+        }),
+      });
+      await setUsdc(seeder, 100n * USDC);
+      const seederWalletLocal = createWalletClient({
+        account: privateKeyToAccount(ANVIL.seeder),
+        chain: arc,
+        transport: http(FORK_RPC),
+      });
+      await client.waitForTransactionReceipt({
+        hash: await seederWalletLocal.writeContract({
+          address: dm.registry,
+          abi: REGISTRY_ABI,
+          functionName: "acceptOperator",
+        }),
+      });
+      (dm as { operator: `0x${string}` }).operator = seeder;
+
+      // R-1: deploy the owned SeederLiquidityRouter on the fork (any account
+      // may deploy it; it trusts only the registry operator) and point the
+      // in-memory config at it. Production keeps it null until the owner
+      // deploys it on Arc.
+      // Use the router deployed on Arc when the fork has it (the real
+      // contract under test); otherwise deploy the built artifact.
+      const configured = periphery.seederLiquidityRouter;
+      if (configured && (await client.getCode({ address: configured }))?.length) {
+        seederRouter = configured;
+        note(`SeederLiquidityRouter: the deployed contract ${seederRouter}`);
+      } else {
+        const { readFileSync, existsSync } = await import("node:fs");
+        const artifact = new URL(
+          "../../../contracts/out/SeederLiquidityRouter.sol/SeederLiquidityRouter.json",
+          import.meta.url,
+        );
+        if (!existsSync(artifact)) {
+          throw new Error(
+            "SeederLiquidityRouter artifact missing: run `forge build --root contracts`",
+          );
+        }
+        const routerJson = JSON.parse(readFileSync(artifact, "utf8")) as {
+          abi: readonly unknown[];
+          bytecode: { object: Hex };
+        };
+        const routerDeploy = await traderWallet.deployContract({
+          abi: routerJson.abi,
+          bytecode: routerJson.bytecode.object,
+          args: [dm.poolManager, dm.registry],
+        });
+        const routerReceipt = await client.waitForTransactionReceipt({ hash: routerDeploy });
+        if (!routerReceipt.contractAddress)
+          throw new Error("SeederLiquidityRouter deploy failed on the fork");
+        seederRouter = routerReceipt.contractAddress;
+        (periphery as { seederLiquidityRouter: `0x${string}` | null }).seederLiquidityRouter =
+          seederRouter;
+        note(`SeederLiquidityRouter deployed on the fork at ${seederRouter}`);
+      }
     }
     // Reset to exactly 100 USDC after the acceptOperator gas.
     await setUsdc(seeder, 100n * USDC);
@@ -295,12 +380,16 @@ async function main() {
       abi: REGISTRY_ABI,
       functionName: "operator",
     });
+    const { actingOperator } = await import("../lib/sports/halt-watchdog.ts");
+    const acting = await actingOperator(client, dm);
     check(
-      "1 fork up, seeder is registry operator, 100 USDC",
+      v3
+        ? "1 v3 stack deployed by its script; recovery holds the seat, seeder is primary"
+        : "1 fork up, seeder is registry operator, 100 USDC",
       writer !== null &&
         writer.kind === "raw-key" &&
         writer.address === seeder &&
-        opNow === seeder &&
+        (v3 ? opNow === v3.recovery && acting === seeder : opNow === seeder) &&
         (await usdcOf(seeder)) === 100n * USDC &&
         (await native(seeder)) === 100n * USDC * WEI_PER_RAW,
       `fork ${FORK_RPC} block ${String(await client.getBlockNumber())} · seeder ${seeder} (anvil #2) · erc20 ${usd(await usdcOf(seeder))} = native/1e12`,
@@ -682,15 +771,38 @@ async function main() {
     {
       const { runHaltWatchdog } = await import("../lib/sports/halt-watchdog.ts");
       const { toFunctionSelector } = await import("viem");
-      const reopen = await keeperWallet.writeContract({
-        address: dm.registry,
-        abi: REGISTRY_ABI,
-        functionName: "updateMarket",
-        args: [home.poolId, 5_000, 10_000, EVENT_STATE.LIVE],
-        chain: keeperWallet.chain,
-        account: keeperWallet.account,
-      });
-      await client.waitForTransactionReceipt({ hash: reopen });
+      // v3 (F-8 on chain): the registry refuses the write outright.
+      let reopenWrite = "written";
+      if (v3) {
+        try {
+          await client.simulateContract({
+            account: keeperWallet.account,
+            address: dm.registry,
+            abi: [
+              ...REGISTRY_ABI,
+              ...parseAbi(["error TerminalState(uint8 current, uint8 requested)"]),
+            ],
+            functionName: "updateMarket",
+            args: [home.poolId, 5_000, 10_000, EVENT_STATE.LIVE],
+          });
+          reopenWrite = "SUCCEEDED";
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          reopenWrite = /TerminalState/.test(msg)
+            ? "reverts TerminalState"
+            : `reverts (${msg.slice(0, 80)})`;
+        }
+      } else {
+        const reopen = await keeperWallet.writeContract({
+          address: dm.registry,
+          abi: REGISTRY_ABI,
+          functionName: "updateMarket",
+          args: [home.poolId, 5_000, 10_000, EVENT_STATE.LIVE],
+          chain: keeperWallet.chain,
+          account: keeperWallet.account,
+        });
+        await client.waitForTransactionReceipt({ hash: reopen });
+      }
       const reopened = await client.readContract({
         address: dm.registry,
         abi: REGISTRY_ABI,
@@ -747,14 +859,18 @@ async function main() {
             : `reverts (${msg.slice(0, 120)})`;
       }
       check(
-        "6e reopened after FINAL by the keeper key → operator halts it; keeper cannot unpause (review F-8)",
-        reopened.eventState === EVENT_STATE.LIVE &&
+        v3
+          ? "6e v3: the keeper key cannot reopen a FINAL pool; the watchdog still pauses it (F-8)"
+          : "6e reopened after FINAL by the keeper key → operator halts it; keeper cannot unpause (review F-8)",
+        (v3
+          ? reopenWrite === "reverts TerminalState" && reopened.eventState === EVENT_STATE.FINAL
+          : reopened.eventState === EVENT_STATE.LIVE) &&
           typeof halt === "object" &&
           halt.paused === 2 &&
           after.every((st) => st.paused) &&
           keeperUnpause === "reverts" &&
           swap.startsWith("reverts"),
-        `reopened state ${String(reopened.eventState)} · halt ${typeof halt === "object" ? `paused ${String(halt.paused)}` : halt} · keeper unpause ${keeperUnpause} · swap ${swap}`,
+        `keeper LIVE write ${reopenWrite} · state ${String(reopened.eventState)} · halt ${typeof halt === "object" ? `paused ${String(halt.paused)}` : halt} · keeper unpause ${keeperUnpause} · swap ${swap}`,
       );
     }
 
@@ -927,27 +1043,192 @@ async function main() {
       );
     }
 
+    // ── R. v3: recovery from a lost primary (review F-17) ────────────────
+    // The seeder's key is lost after settlement, with the seed still in the
+    // pools. The offline recovery key pauses and locks, starts a primary
+    // replacement, waits the full 72 hours, and completes; the new primary
+    // then runs the server's reclaim (step 8) and seeds a new game (step R4).
+    let actor: `0x${string}` = seeder;
+    let active: NonNullable<typeof writer> = writer;
+    if (v3) {
+      const RECOVERY = parseAbi([
+        "function emergencyPause()",
+        "function releaseLock()",
+        "function initiate(uint8 kind, address target)",
+        "function complete()",
+        "function cancel()",
+        "function primary() view returns (address)",
+        "function setGlobalPaused(bool paused)",
+        "error NotReady()",
+        "error Locked()",
+      ]);
+      const ROUTER_SEEDER = parseAbi(["function seeder() view returns (address)"]);
+      const recoveryWallet = createWalletClient({
+        account: v3.recoveryKey,
+        chain: arc,
+        transport: http(FORK_RPC),
+      });
+      const newSeeder = privateKeyToAccount(v3.keyOf("next"));
+      const sendRec = async (
+        functionName: "emergencyPause" | "releaseLock" | "complete",
+        args: readonly unknown[] = [],
+      ) =>
+        client.waitForTransactionReceipt({
+          hash: await recoveryWallet.writeContract({
+            address: v3.recovery,
+            abi: RECOVERY,
+            functionName,
+            args: args as never,
+          }),
+        });
+      const revertName = async (
+        account: `0x${string}`,
+        functionName: string,
+        args: readonly unknown[] = [],
+      ) => {
+        try {
+          await client.simulateContract({
+            account,
+            address: v3.recovery,
+            abi: RECOVERY,
+            functionName: functionName as never,
+            args: args,
+          });
+          return "SUCCEEDED";
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          return /NotReady/.test(msg) ? "NotReady" : /Locked/.test(msg) ? "Locked" : "other";
+        }
+      };
+      await sendRec("emergencyPause");
+      const initiatedAt = await forkNow();
+      await client.waitForTransactionReceipt({
+        hash: await recoveryWallet.writeContract({
+          address: v3.recovery,
+          abi: RECOVERY,
+          functionName: "initiate",
+          args: [1, newSeeder.address], // Kind.ReplacePrimary
+        }),
+      });
+      const lostCancel = await revertName(seeder, "cancel");
+      const lostUnpause = await revertName(seeder, "setGlobalPaused", [false]);
+      const paused = await client.readContract({
+        address: dm.registry,
+        abi: parseAbi(["function globalPaused() view returns (bool)"]),
+        functionName: "globalPaused",
+      });
+      check(
+        "R1 recovery key pauses and locks; the lost primary cannot cancel or unpause",
+        paused && lostCancel === "Locked" && lostUnpause === "Locked",
+        `globalPaused ${String(paused)} · lost key cancel → ${lostCancel} · unpause → ${lostUnpause}`,
+      );
+      await warpTo(initiatedAt + RECOVERY_DELAY_SECONDS - 2);
+      const early = await revertName(v3.recoveryKey.address, "complete");
+      await warpTo(initiatedAt + RECOVERY_DELAY_SECONDS + 1);
+      await sendRec("complete");
+      const primaryNow = await client.readContract({
+        address: v3.recovery,
+        abi: RECOVERY,
+        functionName: "primary",
+      });
+      const routerSeeder = await client.readContract({
+        address: seederRouter,
+        abi: ROUTER_SEEDER,
+        functionName: "seeder",
+      });
+      // The lost key can no longer withdraw the seed.
+      let lostWithdraw = "SUCCEEDED";
+      try {
+        const plan = planMarketPool(home.yesToken, markets.collateral, dm.hook, 0.5);
+        await client.simulateContract({
+          account: seeder,
+          address: seederRouter,
+          abi: (await import("../lib/markets-contracts.ts")).SEEDER_ROUTER_ABI,
+          functionName: "modifyLiquidity",
+          args: [
+            plan.key,
+            {
+              tickLower: -887_220,
+              tickUpper: 887_220,
+              liquidityDelta: -1n,
+              salt: `0x${"00".repeat(32)}`,
+            },
+            "0x",
+            { target: 0n, min: 0n, max: 0n },
+          ],
+        });
+      } catch (err) {
+        lostWithdraw =
+          err instanceof Error && /NotOperator/.test(err.message) ? "NotOperator" : "reverts";
+      }
+      check(
+        "R2 after the 72-hour delay the new primary controls the seed; the lost key cannot",
+        early === "NotReady" &&
+          primaryNow === newSeeder.address &&
+          routerSeeder === newSeeder.address &&
+          lostWithdraw !== "SUCCEEDED",
+        `complete at delay − 2 s → ${early} · primary ${primaryNow} · router.seeder() ${routerSeeder} · lost key withdraw → ${lostWithdraw}`,
+      );
+      // The owner's runbook: release the lock, and the new primary resumes.
+      await sendRec("releaseLock");
+      await setUsdc(newSeeder.address, 100n * USDC);
+      const newWallet = createWalletClient({
+        account: newSeeder,
+        chain: arc,
+        transport: http(FORK_RPC),
+      });
+      await client.waitForTransactionReceipt({
+        hash: await newWallet.writeContract({
+          address: v3.recovery,
+          abi: RECOVERY,
+          functionName: "setGlobalPaused",
+          args: [false],
+        }),
+      });
+      // Point the server at the new primary's key (as the owner would set
+      // the new signer in Vercel).
+      (env as { MARKET_SIGNER_PRIVATE_KEY?: string }).MARKET_SIGNER_PRIVATE_KEY = v3.keyOf("next");
+      (dm as { operator: `0x${string}` }).operator = newSeeder.address;
+      const next = onchain.seederWriter(CHAIN);
+      if (!next || next.address !== newSeeder.address)
+        throw new Error("no writer for the new primary");
+      active = next;
+      actor = newSeeder.address;
+    }
+
     // ── 8. Liquidity reclamation ──────────────────────────────────────────
-    const before8 = await usdcOf(seeder);
-    const nonce8 = await nonce(seeder);
+    const before8 = await usdcOf(actor);
+    const nonce8 = await nonce(actor);
     const reclaim = await onchain.reclaimSettledMarkets(
       [home, away].map((d) => ({ marketId: d.marketId, yesToken: d.yesToken, noToken: d.noToken })),
       CHAIN,
       openCapital,
     );
-    const after8 = await usdcOf(seeder);
+    const after8 = await usdcOf(actor);
     const reclaimedRows = mem.rows.filter((r) => r.kind === "seed");
     const returnedSum = reclaimedRows.reduce((s, r) => s + (r.returnedRaw ?? 0n), 0n);
-    const left = await Promise.all([home.yesToken, away.noToken].map((t) => erc20(t, seeder)));
+    const left = await Promise.all([home.yesToken, away.noToken].map((t) => erc20(t, actor)));
+    // v3 after recovery: the new primary holds only what the pools paid
+    // back (home YES won, so home redeems; away's winning NO is the
+    // complement the lost primary kept from the split, and stays there).
+    if (v3) {
+      const stranded = await erc20(away.noToken, seeder);
+      const strandedHome = await erc20(home.noToken, seeder);
+      note(
+        `recovery residual: the lost primary still holds the split complements — away NO (winner) ${usd(stranded)}, home NO (loser) ${usd(strandedHome)}; recovery moves pool positions, not tokens in the lost wallet`,
+      );
+    }
     check(
-      "8a reclaim withdraws seed LP and redeems the seeder's winners",
+      v3
+        ? "8a reclaim by the new primary: both positions withdrawn, its winners redeemed"
+        : "8a reclaim withdraws seed LP and redeems the seeder's winners",
       reclaim !== null &&
         reclaim.capital === "open" &&
         reclaim.liquidityWithdrawn === 2 &&
-        reclaim.redeemed === 2 &&
+        reclaim.redeemed === (v3 ? 1 : 2) &&
         reclaim.failures.length === 0 &&
         left.every((b) => b === 0n),
-      `withdrawn ${String(reclaim?.liquidityWithdrawn)} · redeemed ${String(reclaim?.redeemed)} · failures ${JSON.stringify(reclaim?.failures ?? [])} · txs ${String((await nonce(seeder)) - nonce8)}`,
+      `withdrawn ${String(reclaim?.liquidityWithdrawn)} · redeemed ${String(reclaim?.redeemed)} · failures ${JSON.stringify(reclaim?.failures ?? [])} · txs ${String((await nonce(actor)) - nonce8)}`,
     );
     check(
       "8b commitments reclaimed with measured returnedRaw",
@@ -975,7 +1256,9 @@ async function main() {
     // realized P&L on chain is its balance after reclaim minus before
     // seeding, with that gas added back.
     const haltGasRaw = haltGasWei / WEI_PER_RAW;
-    const chainPnl = after8 - before3 + haltGasRaw;
+    // v3: the seed was spent by the lost primary and returned to the new
+    // one, so the chain P&L is (returned to the new primary) − (spent).
+    const chainPnl = v3 ? after8 - before8 - drop : after8 - before3 + haltGasRaw;
     check(
       "8c capital report: realized P&L matches the chain",
       report.realizedPnlRaw === chainPnl && report.outstandingRaw === 0n,
@@ -1001,11 +1284,11 @@ async function main() {
       const failPlanned = planMarkets(failEvent, Math.floor(Date.now() / 1000), CHAIN);
       const sendPhases: string[] = [];
       const watching = {
-        address: writer.address,
-        kind: writer.kind,
-        async send(call: Parameters<typeof writer.send>[0]) {
+        address: active.address,
+        kind: active.kind,
+        async send(call: Parameters<typeof active.send>[0]) {
           try {
-            return await writer.send(call);
+            return await active.send(call);
           } catch (err) {
             sendPhases.push(err instanceof MarketSendError ? err.phase : "other");
             throw err;
@@ -1013,8 +1296,8 @@ async function main() {
         },
       };
       const rows9 = mem.rows.length;
-      const nonce9 = await nonce(seeder);
-      const bal9 = await usdcOf(seeder);
+      const nonce9 = await nonce(actor);
+      const bal9 = await usdcOf(actor);
       const failRun = await onchain.createMarketsOnChain(failPlanned, CHAIN, SEED_RAW, {
         writer: watching,
         openCapital,
@@ -1031,54 +1314,77 @@ async function main() {
           newRows.every((r) => r.status === "failed" && r.spentRaw === 0n) &&
           totals.reservedRaw === 0n &&
           totals.exposureRaw === 0n &&
-          (await nonce(seeder)) === nonce9 &&
-          (await usdcOf(seeder)) === bal9,
-        `phases ${sendPhases.join(",")} · rows ${newRows.map((r) => r.status).join(",")} · reserved ${usd(totals.reservedRaw)} exposure ${usd(totals.exposureRaw)} · txs ${String((await nonce(seeder)) - nonce9)} · error "${(failRun?.failures[0]?.error ?? "").split("\n")[0]?.slice(0, 90) ?? ""}"`,
+          (await nonce(actor)) === nonce9 &&
+          (await usdcOf(actor)) === bal9,
+        `phases ${sendPhases.join(",")} · rows ${newRows.map((r) => r.status).join(",")} · reserved ${usd(totals.reservedRaw)} exposure ${usd(totals.exposureRaw)} · txs ${String((await nonce(actor)) - nonce9)} · error "${(failRun?.failures[0]?.error ?? "").split("\n")[0]?.slice(0, 90) ?? ""}"`,
       );
     }
 
     const alertIds = [...new Set(alerts.map((a) => a.id))];
     note(`engine alerts raised: ${alertIds.length ? alertIds.join(", ") : "none"}`);
 
+    // ── R4. v3: the new primary seeds a new game through the server ──────
+    if (v3) {
+      const t4 = await forkNow();
+      const event4: ProviderEvent = {
+        ...event,
+        providerEventId: "fork-rehearsal-game-0003-after-recovery",
+        startsAt: t4 + 2 * 3600,
+      };
+      const planned4 = planMarkets(event4, t4, CHAIN);
+      const b4 = await usdcOf(actor);
+      const run4 = await onchain.createMarketsOnChain(planned4, CHAIN, SEED_RAW, {
+        writer: active,
+        openCapital,
+      });
+      check(
+        "R4 the new primary seeds a new game through the server after recovery",
+        run4 !== null && run4.created === 2 && run4.poolsSeeded === 2 && run4.failures.length === 0,
+        `created ${String(run4?.created)} · seeded ${String(run4?.poolsSeeded)} · failures ${JSON.stringify(run4?.failures ?? [])} · new primary spent ${usd(b4 - (await usdcOf(actor)))}`,
+      );
+    }
+
     // ── Diagnostic replay (not a pass/fail step) ──────────────────────────
-    // Back to the fork state before step 3, and step 3 again with the
-    // engine's block-number read uncached, to separate the two causes of a
-    // 3c mismatch: viem's 4 s eth_blockNumber cache on the server client
-    // (live.ts `blockNumber`), and per-game reservation reading every
-    // ticket's balanceBefore before any market's work.
-    const server = getRpcClient(CHAIN);
-    note(
-      `diagnostic: server client cacheTime ${String(server.cacheTime)} ms; getBlockNumber() ${String(await server.getBlockNumber())} vs uncached ${String(await server.getBlockNumber({ cacheTime: 0 }))}`,
-    );
-    await rpc("evm_revert", [snapshot]);
-    await setUsdc(seeder, 100n * USDC);
-    const mem2 = memoryStore(() => new Date());
-    const alerts2: CapitalAlert[] = [];
-    const deps2 = {
-      ...deps,
-      store: mem2.store,
-      lease: memoryLease(),
-      alert: (_c: number, a: CapitalAlert) => alerts2.push(a),
-      balances: {
-        ...deps.balances,
-        blockNumber: () => server.getBlockNumber({ cacheTime: 0 }),
-      },
-    };
-    const b0 = await usdcOf(seeder);
-    const replay = await onchain.createMarketsOnChain(planned, CHAIN, SEED_RAW, {
-      writer,
-      openCapital: async (a) => {
-        await mine();
-        return openCapitalPass(deps2, CHAIN, a);
-      },
-    });
-    const b1 = await usdcOf(seeder);
-    const r2 = mem2.rows.filter((r) => r.kind === "seed");
-    note(
-      `diagnostic replay of step 3 with uncached block reads: created ${String(replay?.created)} · seeder drop ${usd(b0 - b1)} · per-market spentRaw ${r2.map((r) => usd(r.spentRaw ?? 0n)).join(" + ")} = ${usd(r2.reduce((s, r) => s + (r.spentRaw ?? 0n), 0n))} · statuses ${r2.map((r) => r.status).join(",")}`,
-    );
-    for (const a of alerts2.filter((x) => x.id === "seeder_unexplained_balance_change")) {
-      note(`diagnostic replay alert: ${a.title}: ${a.detail}`);
+    if (!v3) {
+      // Back to the fork state before step 3, and step 3 again with the
+      // engine's block-number read uncached, to separate the two causes of a
+      // 3c mismatch: viem's 4 s eth_blockNumber cache on the server client
+      // (live.ts `blockNumber`), and per-game reservation reading every
+      // ticket's balanceBefore before any market's work.
+      const server = getRpcClient(CHAIN);
+      note(
+        `diagnostic: server client cacheTime ${String(server.cacheTime)} ms; getBlockNumber() ${String(await server.getBlockNumber())} vs uncached ${String(await server.getBlockNumber({ cacheTime: 0 }))}`,
+      );
+      await rpc("evm_revert", [snapshot]);
+      await setUsdc(seeder, 100n * USDC);
+      const mem2 = memoryStore(() => new Date());
+      const alerts2: CapitalAlert[] = [];
+      const deps2 = {
+        ...deps,
+        store: mem2.store,
+        lease: memoryLease(),
+        alert: (_c: number, a: CapitalAlert) => alerts2.push(a),
+        balances: {
+          ...deps.balances,
+          blockNumber: () => server.getBlockNumber({ cacheTime: 0 }),
+        },
+      };
+      const b0 = await usdcOf(seeder);
+      const replay = await onchain.createMarketsOnChain(planned, CHAIN, SEED_RAW, {
+        writer,
+        openCapital: async (a) => {
+          await mine();
+          return openCapitalPass(deps2, CHAIN, a);
+        },
+      });
+      const b1 = await usdcOf(seeder);
+      const r2 = mem2.rows.filter((r) => r.kind === "seed");
+      note(
+        `diagnostic replay of step 3 with uncached block reads: created ${String(replay?.created)} · seeder drop ${usd(b0 - b1)} · per-market spentRaw ${r2.map((r) => usd(r.spentRaw ?? 0n)).join(" + ")} = ${usd(r2.reduce((s, r) => s + (r.spentRaw ?? 0n), 0n))} · statuses ${r2.map((r) => r.status).join(",")}`,
+      );
+      for (const a of alerts2.filter((x) => x.id === "seeder_unexplained_balance_change")) {
+        note(`diagnostic replay alert: ${a.title}: ${a.detail}`);
+      }
     }
   } finally {
     stop();
