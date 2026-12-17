@@ -83,3 +83,72 @@ export function parseScheduleLine(
 export function awayBps(line: { homeBps: number; drawBps?: number | null | undefined }): number {
   return 10_000 - line.homeBps - (line.drawBps ?? 0);
 }
+
+/** One book's line at one moment, vig removed. */
+export interface BookPrices {
+  homeBps: number;
+  drawBps?: number;
+  awayBps: number;
+}
+
+/** Every book the feed posts for a game: its opening and its latest line. */
+export interface BookLine {
+  book: string;
+  open?: BookPrices;
+  current?: BookPrices;
+}
+
+function normalize(
+  home: number | null,
+  away: number | null,
+  draw: number | null,
+  threeWay: boolean,
+): BookPrices | undefined {
+  if (home === null || away === null) return undefined;
+  if (threeWay && draw === null) return undefined;
+  const total = home + away + (draw ?? 0);
+  if (!(total > 1) || total > 1.5) return undefined;
+  const homeBps = Math.round((home / total) * 10_000);
+  const drawBps = draw === null ? undefined : Math.round((draw / total) * 10_000);
+  const awayBps = 10_000 - homeBps - (drawBps ?? 0);
+  for (const bps of [homeBps, awayBps, ...(drawBps === undefined ? [] : [drawBps])]) {
+    if (bps < MIN_BPS || bps > MAX_BPS) return undefined;
+  }
+  return { homeBps, awayBps, ...(drawBps !== undefined ? { drawBps } : {}) };
+}
+
+function pricesAt(moneyline: Rec | null, at: "open" | "close", threeWay: boolean) {
+  const side = (s: "home" | "away" | "draw") => {
+    const odds = text(rec(rec(moneyline?.[s])?.[at])?.["odds"]);
+    return odds === null ? null : americanToProbability(odds);
+  };
+  return normalize(side("home"), side("away"), threeWay ? side("draw") : null, threeWay);
+}
+
+/**
+ * Audit A-3: every book's opening and latest moneyline, for the line
+ * history. The same strictness as `parseScheduleLine` (moneylines only,
+ * all three soccer prices, a real vig, 1%–99%); a book with neither line
+ * usable is left out. Market rules read `parseScheduleLine`, not this.
+ */
+export function parseScheduleBookLines(competition: unknown, threeWay: boolean): BookLine[] {
+  const odds = rec(competition)?.["odds"];
+  if (!Array.isArray(odds)) return [];
+  const out: BookLine[] = [];
+  const seen = new Set<string>();
+  for (const o of odds) {
+    const entry = rec(o);
+    if (!entry) continue;
+    const name = text(rec(entry["provider"])?.["name"]);
+    if (name === null) continue;
+    const book = name.replace(/\s+/g, " ").trim().slice(0, MAX_BOOK);
+    if (seen.has(book)) continue;
+    const moneyline = rec(entry["moneyline"]);
+    const open = pricesAt(moneyline, "open", threeWay);
+    const current = pricesAt(moneyline, "close", threeWay) ?? open;
+    if (!open && !current) continue;
+    seen.add(book);
+    out.push({ book, ...(open ? { open } : {}), ...(current ? { current } : {}) });
+  }
+  return out;
+}

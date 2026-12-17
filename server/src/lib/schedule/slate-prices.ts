@@ -17,7 +17,7 @@
  * Fail open, as live-odds.ts does: a read that fails leaves the game
  * without a price. Nothing here is ever a default or a guess.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { events, leagues, markets } from "../../db/schema/index.ts";
 import type { PublicEvent, PublicSlate } from "../sports/public-slate.ts";
@@ -46,6 +46,9 @@ export async function readMarketOutcomes(
         eq(markets.chainId, chainId),
         eq(markets.marketType, "moneyline"),
         eq(events.provider, SCHEDULE_PROVIDER),
+        // D-189: a market whose seed is not confirmed is not listed: the
+        // game keeps its "market pending" state until it is funded.
+        isNotNull(markets.fundedAt),
         inArray(events.providerEventId, [...providerEventIds]),
       ),
     );
@@ -73,6 +76,9 @@ export async function readMarketLeagues(db: DB, chainId: number): Promise<string
         eq(markets.chainId, chainId),
         eq(markets.marketType, "moneyline"),
         eq(events.provider, SCHEDULE_PROVIDER),
+        // D-189: a market whose seed is not confirmed is not listed: the
+        // game keeps its "market pending" state until it is funded.
+        isNotNull(markets.fundedAt),
       ),
     );
   return rows.map((r) => r.league);

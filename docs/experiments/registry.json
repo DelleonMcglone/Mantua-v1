@@ -753,8 +753,8 @@
         "level": 1,
         "basis": "Running; no verdict yet."
       },
-      "status": "running",
-      "supersededBy": null,
+      "status": "superseded",
+      "supersededBy": "EXP-034",
       "result": "Shadow only; per-league rule of 300 games, paired Brier bootstrap, ECE at most 0.03.",
       "decisions": []
     },
@@ -803,6 +803,67 @@
       "supersededBy": null,
       "result": "Harness built (server/src/lib/harness/lr-harness.ts, Track C6); not run on any data. Shadow only; a run needs its evidence inputs named and a pre-registration first. No vault season.",
       "decisions": []
+    },
+    {
+      "id": "EXP-033",
+      "title": "Schedule-league Elo v2, seeded from team history, in shadow",
+      "task": null,
+      "date": "2026-12-17",
+      "question": "Does seeding each league's Elo with three years of stored team history improve its prospective forecasts against the sportsbook line, compared with v1?",
+      "family": {
+        "correction": "holm",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/forecast/schedule-shadow-models.md",
+      "artifacts": [
+        "server/src/lib/forecast/schedule-elo/history.ts",
+        "server/src/lib/forecast/schedule-elo/shadow.ts",
+        "server/src/lib/forecast/schedule-elo/rule-v2.ts"
+      ],
+      "seed": 20261217,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": true,
+      "evidence": {
+        "type": "predictive",
+        "level": 1,
+        "basis": "Not started; records from the first pass after merge."
+      },
+      "status": "running",
+      "supersededBy": null,
+      "result": "Audit A-2. Same settings as v1; history before the forecast only; no forecast for a league whose history keys match under 90% of its teams. Judged by rule v2 in the same Holm family as v1. No vault season; no promotion.",
+      "decisions": ["D-190"]
+    },
+    {
+      "id": "EXP-034",
+      "title": "Schedule-league Elo v1 in shadow, judged by rule v2",
+      "task": null,
+      "date": "2026-12-17",
+      "question": "Does a per-league Elo (v1) beat the sportsbook line on each league, under rule v2?",
+      "family": {
+        "correction": "holm",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/forecast/schedule-shadow-models.md",
+      "artifacts": [
+        "server/src/lib/forecast/schedule-elo/rule-v2.ts",
+        "docs/forecast/schedule-shadow-models.md"
+      ],
+      "seed": 20261217,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": true,
+      "prospective": true,
+      "evidence": {
+        "type": "predictive",
+        "level": 1,
+        "basis": "Running; no league near 300 paired games."
+      },
+      "status": "running",
+      "supersededBy": null,
+      "result": "Supersedes EXP-030's rule before any paired game was scored under it (audit A-5, D-190): 300 paired games; day-resampled one-sided p, Holm across every league and version at 0.05; calibration slope CI contains 1 and intercept CI contains 0. v1's recorded forecasts carry over unchanged; rule v1 is still printed for comparison.",
+      "decisions": ["D-190"]
     }
   ]
 }

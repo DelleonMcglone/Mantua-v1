@@ -21,7 +21,12 @@
 import { mapEspnSeasonType, parseVenue } from "../sports/espn.ts";
 import type { ProviderEventStatus, SeasonType } from "../sports/provider.ts";
 import { ResilientJson } from "../sports/resilience.ts";
-import { parseScheduleLine, type ScheduleLine } from "./line.ts";
+import {
+  type BookLine,
+  parseScheduleBookLines,
+  parseScheduleLine,
+  type ScheduleLine,
+} from "./line.ts";
 import type { RegistryLeague } from "./registry.ts";
 import type {
   CalendarEntry,
@@ -67,6 +72,8 @@ export interface ScheduleEvent {
   /** The sportsbook line, only on a game still to be played and only when
    *  the feed posts a usable moneyline (see line.ts). */
   line?: ScheduleLine;
+  /** Audit A-3: each book's opening and latest line, for the line history. */
+  bookLines?: BookLine[];
   homeScore?: number;
   awayScore?: number;
   seasonType: SeasonType | null;
@@ -277,6 +284,8 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     status === "scheduled"
       ? parseScheduleLine(competition, league.sportId === "soccer")
       : undefined;
+  const bookLines =
+    status === "scheduled" ? parseScheduleBookLines(competition, league.sportId === "soccer") : [];
 
   return {
     providerEventId,
@@ -297,6 +306,7 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     ...(finalDetail !== "" ? { finalDetail } : {}),
     ...(shootout ? { homeShootout, awayShootout } : {}),
     ...(line ? { line } : {}),
+    ...(bookLines.length > 0 ? { bookLines } : {}),
     ...(homeRank !== undefined ? { homeRank } : {}),
     ...(awayRank !== undefined ? { awayRank } : {}),
   };

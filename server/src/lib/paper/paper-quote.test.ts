@@ -7,7 +7,8 @@ process.env.PRIVY_APP_ID ??= "test-stub";
 process.env.PRIVY_APP_SECRET ??= "test-stub";
 
 const { quotePaperTrade } = await import("./paper-quote.ts");
-const { MarketClosedError, NoMarketError } = await import("../sports/market-trade-build.ts");
+const { MarketClosedError, MarketUnfundedError, NoMarketError } =
+  await import("../sports/market-trade-build.ts");
 type Deps = import("./paper-quote.ts").PaperQuoteDeps;
 type EventRead = import("./paper-quote.ts").PaperEventRead;
 
@@ -111,6 +112,22 @@ describe("quotePaperTrade", () => {
     assert.equal(q.tradable.ok, true);
     assert.equal(q.fillSource, "reference");
     assert.match(q.note ?? "", /reference line/);
+  });
+
+  it("D-189: an unfunded pool's price is never used; the fallback prices from the line", async () => {
+    const q = await quotePaperTrade(
+      deps({
+        event: () => Promise.resolve(event({ marketIds: { 0: MARKET, 1: null } })),
+        // A stored pool price on an unfunded market: not a tradable price.
+        pool: () => Promise.resolve({ priceBps: 5000, depthUsdc: 0 }),
+        poolQuote: () => Promise.reject(new MarketUnfundedError("401", "not funded")),
+      }),
+      { providerEventId: "401", outcomeIndex: 0, direction: "buy", amount: 25 },
+    );
+    assert.equal(q.tradable.ok, true);
+    assert.equal(q.fillSource, "reference");
+    assert.equal(q.referencePriceBps, 6200, "the sportsbook line, not the pool's 5000");
+    assert.equal(q.referenceSource, "reference");
   });
 
   it("is closed when the builder says the market is closed, final, or 12 h past kickoff", async () => {

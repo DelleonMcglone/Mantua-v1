@@ -22,6 +22,7 @@ import type { MarketTradeQuote } from "../sports/market-trade-build.ts";
 import {
   MarketClosedError,
   MarketDataOutageError,
+  MarketUnfundedError,
   MarketsNotDeployedError,
   NoMarketError,
 } from "../sports/market-trade-build.ts";
@@ -375,6 +376,8 @@ export async function quotePaperTrade(
   }
 
   let fill: PaperFillMath | null = null;
+
+  let poolPriceUsable = true;
   let note: string | null = null;
   if (marketId) {
     try {
@@ -392,7 +395,14 @@ export async function quotePaperTrade(
       if (err instanceof MarketDataOutageError && args.direction === "buy") {
         return untradable({ ok: false, code: "closed", reason: err.message });
       }
-      if (err instanceof NoMarketError || err instanceof MarketsNotDeployedError) {
+      if (
+        err instanceof NoMarketError ||
+        err instanceof MarketsNotDeployedError ||
+        err instanceof MarketUnfundedError
+      ) {
+        // D-189: an unfunded pool's price is no price anyone can trade at;
+        // the fallback below prices from the line, never from it.
+        if (err instanceof MarketUnfundedError) poolPriceUsable = false;
         note = "No tradable pool for this market yet; priced from the reference line.";
       } else {
         note = `Pool quote unavailable (${err instanceof Error ? err.message : String(err)}); priced from the reference line.`;
@@ -433,7 +443,8 @@ export async function quotePaperTrade(
   }
 
   // Last resort: the sportsbook line. Indicative, never executable.
-  if (referencePriceBps === null) {
+  const lineBps = poolPriceUsable ? referencePriceBps : bookBps;
+  if (lineBps === null) {
     const tried = candidates
       .filter((c) => c.status !== "ok")
       .map((c) => c.reason)
@@ -447,9 +458,12 @@ export async function quotePaperTrade(
           : "This game has no price yet.",
     });
   }
-  fill = referenceFill(args.direction, args.amount, referencePriceBps);
+  fill = referenceFill(args.direction, args.amount, lineBps);
   return {
     ...common,
+    ...(poolPriceUsable
+      ? {}
+      : { referencePriceBps: lineBps, referenceSource: "reference" as const }),
     tradable: { ok: true },
     fill,
     fillSource: "reference",

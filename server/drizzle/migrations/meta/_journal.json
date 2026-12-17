@@ -589,6 +589,13 @@
       "when": 1798934400000,
       "tag": "0083_seeder_capital",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1799020800000,
+      "tag": "0084_event_line_history",
+      "breakpoints": true
     }
   ]
 }
