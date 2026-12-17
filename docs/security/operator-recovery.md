@@ -10,10 +10,10 @@ The `MarketStateRegistry` operator is one Circle developer-controlled wallet, th
 
 `contracts/src/hooks/dynamic-market/OperatorRecovery.sol` takes the registry's operator seat and splits it between two keys:
 
-| Key | Who holds it | What it can do | What it cannot do |
-| --- | --- | --- | --- |
-| **primary** | the Circle seeder wallet (today's operator) | register pools; pause and unpause pools; the global pause; set the keeper | move the operator seat; change the recovery key; unpause or set the keeper while locked |
-| **recovery** | an **offline** key: a hardware wallet or an encrypted Foundry keystore on a machine that never runs the server, unlocked only by the owner | `emergencyPause` (global pause and lock, at once); release the lock; after the delay, replace the primary or hand the seat to a new address; rotate itself | call any other registry function; act on anything without the delay except pausing |
+| Key          | Who holds it                                                                                                                               | What it can do                                                                                                                                             | What it cannot do                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **primary**  | the Circle seeder wallet (today's operator)                                                                                                | register pools; pause and unpause pools; the global pause; set the keeper                                                                                  | move the operator seat; change the recovery key; unpause or set the keeper while locked |
+| **recovery** | an **offline** key: a hardware wallet or an encrypted Foundry keystore on a machine that never runs the server, unlocked only by the owner | `emergencyPause` (global pause and lock, at once); release the lock; after the delay, replace the primary or hand the seat to a new address; rotate itself | call any other registry function; act on anything without the delay except pausing      |
 
 Anyone can call `complete()` once a change's delay has passed. There is no generic "execute" function: each allowed registry call has its own function.
 

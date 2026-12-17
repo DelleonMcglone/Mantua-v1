@@ -64,6 +64,7 @@ The router itself held up. No one but the registry operator can add, remove or c
   - The NFL and schedule rule sets move to version 2 with the new terms.
 
 - **F-4, F-5, F-7, F-8: fixed** (PR for branch `fix-review-mediums`). F-8 is closed off-chain, by an operator halt; the on-chain one-way rule needs a redeploy of the market stack, which is the owner's call. Details below.
+- **F-6, F-9 to F-16 and F-18's freshness stamp: fixed** (branch `fix-review-remaining`), with the owner's decisions on F-10 and F-11. **F-17: prepared and tested, not deployed.** **F-8 on chain: assessed, not redeployed.** Details below. The external third-party review stays mandatory before activation.
 
 ## Medium findings F-4, F-5, F-7, F-8: remediation record
 
@@ -163,6 +164,149 @@ Low residuals it left open, all recorded here for the owner:
 ### Found while fixing: voids could wait forever
 
 A void waits out the dispute window (F-3). But a called-off game has no `resolution_reviews` row (rows start at a final), so the window was never saved and every pass reopened it. `drizzleDisputeWindow.open` now inserts the row that carries the window, with the outcome `void`, when none exists.
+
+## Remaining findings: remediation record (second round, 2026-12-17)
+
+Branch `fix-review-remaining`, after #501. Each entry gives the root cause, what changed, the regression tests and the residual risk.
+
+### F-6: soccer finals after extra time or penalties
+
+- **Root cause.** The ending was read from the status detail only. A soccer final whose feed said "FT" after extra time, or that named the ending only in the status name, settled as a regular-time result.
+- **Change.** `finalEnding` (`schedule/espn-schedule.ts`) reads the detail first, then the status name (`STATUS_FINAL_AET` gives AET, `STATUS_FINAL_PEN` gives PEN, overtime gives `Final/OT`), then a shootout. A soccer final that is not plainly regular time is `unconfirmed`, and settlement holds it.
+- **Tests.** `espn-schedule.test.ts` "review F-6", including `Final/2OT` kept as is.
+- **Residual.** It depends on the feed's labels. A wrong label that looks like regular time is still trusted; the store-agreement rule and the dispute window are the backstop.
+
+### F-9: a crashed pass blocks the seeder
+
+- **Root cause.** The capital lease was never renewed, and a reservation made before the pool id was known could not be reconciled.
+- **Change.**
+  - `LeaseStore.renew`: each reservation renews the lease, and a pass that lost it is refused (`lease_lost`).
+  - `reconcile` reads a missing pool id from the chain (`seedPoolIdOf`). A market never created means nothing was seeded, so the row is marked `failed` and the capital released.
+- **Tests.** `engine.test.ts` "review F-9 and F-12".
+- **Residual.** A row whose chain read fails stays unverified (fails closed) until the next pass or the owner's `resolve`.
+
+### F-10: combos can use up the seeder (owner decision)
+
+- **Root cause.** Combos reserved capital as ordinary seeds, under the same limits.
+- **Change.**
+  - Every commitment carries a `scope` (migration 0087), `standard` or `combo`. Each scope has its own limits (`SEEDER_STANDARD_*`, `SEEDER_COMBO_*`), checked after and in addition to the global ones.
+  - Standard defaults to the global limits. **Combo defaults to zero.**
+  - While the combo allocation has no room for one seed, no combo market is created on chain: callers get the existing "no capacity" answer.
+  - Simulated combo pricing and previews do not use the seeder and are unchanged.
+- **Tests.** `engine.test.ts` "review F-10" (zero by default, separate counting, the global limit still binding, env defaults); `combo-market.test.ts`.
+- **Residual.** None for capital. Users asking for a real combo get "no capacity" during the pilot.
+
+### F-11: the ops key alone could settle any market (owner decision)
+
+- **Root cause.** One secret, held by the server and the owner, authorized any override.
+- **Change.**
+  - An override takes three steps: the ops key proposes; the owner signs the exact proposal offline; the ops key executes.
+  - The proposal is bound to the chain, market, action, outcome, evidence hash, a random nonce and a validity window. The window opens after a review delay (30 minutes by default, 10 at least) and lasts 24 hours.
+  - The owner's key is a Foundry keystore unlocked by a typed password. The server holds only its address, `OVERRIDE_OWNER_ADDRESS`, and refuses one equal to any server signing key.
+  - Execution checks the request against the row, the row against its own message, and the signature. It then uses the authorization atomically **before** sending.
+  - Every step and refusal is audited. The table (migration 0088) refuses deletes and any change to a used, cancelled or bound field.
+  - Without the owner address, overrides are closed.
+  - Runbook: `docs/ops/readiness/settlement-override.md`.
+- **Tests.** `resolution-ops.test.ts` "review F-11", covering:
+  - closed without an owner, or with a server key as owner;
+  - the review delay, then one use, then a replay refused;
+  - a stranger's signature;
+  - another outcome, market or action;
+  - expiry;
+  - cancel;
+  - an edited stored row;
+  - the cron secret refused.
+
+  A `cast wallet sign` signature was checked to verify under viem. Migration 0088 was applied to Postgres 16, and each forbidden change refused.
+
+- **Residual.** The owner's machine while the keystore is unlocked; one person, not two. Raw-key recovery outside the route stays possible for the resolver signer's holder (D-104).
+
+### F-12: reclaim marked done on failure
+
+- **Change.**
+  - `reclaimSettledMarkets` calls `reclaimed` only when the market's reclaim had no failure. Otherwise `reclaimIncomplete` keeps it committed, adds what came back to `returnedRaw`, and raises `seeder_reclaim_incomplete`.
+  - Redeem swallows only `NothingToRedeem`.
+- **Tests.** `engine.test.ts`; rehearsal 8a and 8b.
+
+### F-13: reverted receipts counted as success
+
+- **Change.** The raw-key writer, the keeper and agent commerce throw on `receipt.status !== "success"`.
+- **Tests.** `registry-keeper.test.ts` "review F-13"; every rehearsal step uses the raw writer.
+
+### F-14: lease released on disconnect; hold set mid-pass ignored
+
+- **Change.**
+  - The job lease is released on `finish` only; a disconnected client leaves it held until the TTL.
+  - `DisputeWindowGate.heldNow` re-reads the hold right before each submit. A failed read counts as held.
+- **Tests.** `job-lease.test.ts`, `resolution-dispute-window.test.ts` "review F-14".
+
+### F-15: the seeder shared the agent's address-only allowlist
+
+- **Change.** `seeder-call-policy.ts` allows the Circle seeder exactly these calls:
+  - `createMarketIfAbsent` on the factory;
+  - `registerPool` and `setPaused` on the registry;
+  - `initialize` on the PoolManager;
+  - `modifyLiquidity` on the seeder router;
+  - `swap` on the swap router;
+  - `split`, `merge`, `redeem` and `redeemInvalid` on factory-made markets;
+  - `approve` only to those spenders.
+
+  A USDC `transfer`, an approval to a stranger, role changes and the retired routers are refused.
+
+- **Tests.** `seeder-call-policy.test.ts`.
+- **Residual.** Circle's entity secret can still sign outside this code (F-18).
+
+### F-16: append-only records could be rewritten
+
+- **Change.** Migration 0086 makes:
+  - `resolutions` refuse UPDATE, DELETE and TRUNCATE;
+  - `resolution_reviews` refuse DELETE and TRUNCATE;
+  - the ledgers (`ledger_events`, `pnl_records`, `trade_calls`, `theses`, `portfolio_audit_log`, `market_rule_snapshots`, `event_revisions`) refuse TRUNCATE, which their row triggers did not see.
+- **Tests.** Applied to Postgres 16; each forbidden statement refused, and the migration re-runs cleanly. No server code updates or deletes these rows.
+- **Residual.** The database owner role can drop a trigger. A separate migration role is an owner action on Neon.
+
+### F-17: no operator recovery (owner decision: prepare and test only)
+
+`OperatorRecovery.sol` is prepared and tested (11 Foundry tests, Slither triaged), not deployed. Its design, the runbooks, the migration steps and the residual risks are in `docs/security/operator-recovery.md`. The main residual: the offline recovery key is the root of trust.
+
+### F-18: the smaller notes
+
+- **A wrong pending operator.** Confirmed, low. Re-proposing overwrites it, and the seat moves only when the pending address accepts. Runbook: the operator re-proposes itself. No code change.
+- **`seedPoolLiquidity`'s router check.** Already fails closed before the split (fixed in #499).
+- **Schedule freshness satisfied itself.** Confirmed and fixed. The settlement pass stamped its slate with the time of planning, so a cached read always looked fresh. It now carries each read's own fetch time, and the oldest one counts (`market-run.ts`).
+- **Circle entity scope.** Confirmed, not fixable in code. The fix is a separate Circle entity for the seeder, an owner action. It is recorded as an owner acceptance item on the activation checklist.
+
+### Watchdog isolation and alerting
+
+- **Alerts.** The halt watchdog now raises two critical alerts:
+  - `halt_watchdog_blocked`: finished pools are unpaused and there is no operator signer;
+  - `halt_watchdog_failed`: a read or a pause failed.
+
+  A watchdog throwing inside live-sync raises the second.
+
+- **Isolation.** It has its own route, `/api/cron/halt-watchdog`. Any alert makes the route answer 500, so the scheduler's failure notice is a second channel. A daily Vercel cron is the backstop. The 5-minute cadence is a cron-job.org job, which is the owner's to add.
+- **Tests.** `halt-watchdog.test.ts`, 8 tests.
+
+### F-8 on chain
+
+Assessed in `docs/security/f8-onchain-finality-assessment.md`:
+
+- FINAL and VOID become absorbing in the registry;
+- the registry, hook and router are redeployed, with new pools;
+- markets, the Resolver and the factory are unchanged;
+- about 0.1 to 0.2 USDC of gas and a day of work;
+- cheapest before activation, while nothing is funded.
+
+Not redeployed.
+
+### Checks run after this round
+
+- Server suite: 4,045 pass, 0 fail.
+- Typecheck and eslint on the changed files: clean.
+- Frozen-model check: pass.
+- Foundry: 276 pass.
+- Slither: 0 untriaged results; 8 new informational results on `OperatorRecovery`, triaged.
+- Fork rehearsal: 21 of 21 (`lifecycle-rehearsal.md` §5).
 
 ## Fixes, in order
 

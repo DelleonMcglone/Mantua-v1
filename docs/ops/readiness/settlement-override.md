@@ -18,6 +18,7 @@ Without `OVERRIDE_OWNER_ADDRESS`, overrides are **closed**: the routes answer 50
    ```
 
    Keep a second copy of the keystore file and password apart from the first. This key never goes into Vercel, `.env`, GitHub or a chat.
+
 2. Put its **address** (public) in Vercel as `OVERRIDE_OWNER_ADDRESS` and redeploy.
 3. Optional settings:
    - `OVERRIDE_REVIEW_DELAY_MINUTES` (default 30, minimum 10);
@@ -36,6 +37,7 @@ Without `OVERRIDE_OWNER_ADDRESS`, overrides are **closed**: the routes answer 50
    ```
 
    The answer holds the authorization id and the exact message to sign. The message names the chain, market, action, outcome, the evidence hash, a nonce and the validity window. An audit row is written.
+
 2. **Review and sign** on your machine:
 
    ```bash
@@ -43,6 +45,7 @@ Without `OVERRIDE_OWNER_ADDRESS`, overrides are **closed**: the routes answer 50
    ```
 
    The script shows every line of the message. Then `cast` asks for the keystore password, and the script prints the signature.
+
 3. **Wait out the review delay.** It starts when the proposal is made. Executing early answers 425 `REVIEW_DELAY`.
 4. **Execute** with the ops key, the same market, action and outcome, the authorization id and the signature:
 

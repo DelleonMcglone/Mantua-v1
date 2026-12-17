@@ -25,13 +25,13 @@ Optionally also forbid a return to PRE_GAME from LIVE. The hook needs no logic c
 
 Feasible, and a small change. But the hook holds the registry address as an **immutable**, the router v2 holds the registry, and every pool's `PoolKey` names the hook. So the fix means a new stack.
 
-| Contract | Change | Why |
-| --- | --- | --- |
-| `MarketStateRegistry` | new (the fix) | the rule lives here |
-| `DynamicMarketHook` | redeploy, same code | immutable registry address; its address must be mined for the v4 permission bits (CREATE2 salt search, off chain, free) |
-| `SeederLiquidityRouter` | redeploy, same code | it reads the registry (v2 checks registered pools and the price guard) |
-| Pools | new pools for every market | the hook address is part of the PoolKey |
-| `MarketFactory`, `Resolver`, outcome tokens, existing markets | **unchanged** | they do not reference the hook or registry |
+| Contract                                                      | Change                     | Why                                                                                                                     |
+| ------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `MarketStateRegistry`                                         | new (the fix)              | the rule lives here                                                                                                     |
+| `DynamicMarketHook`                                           | redeploy, same code        | immutable registry address; its address must be mined for the v4 permission bits (CREATE2 salt search, off chain, free) |
+| `SeederLiquidityRouter`                                       | redeploy, same code        | it reads the registry (v2 checks registered pools and the price guard)                                                  |
+| Pools                                                         | new pools for every market | the hook address is part of the PoolKey                                                                                 |
+| `MarketFactory`, `Resolver`, outcome tokens, existing markets | **unchanged**              | they do not reference the hook or registry                                                                              |
 
 ## Cost
 
