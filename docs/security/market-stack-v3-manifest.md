@@ -41,6 +41,22 @@ After broadcasting, it checks every role below and the hook address, and stops o
 
 **Simulated against Arc mainnet (2026-12-16, not broadcast):** every check passed. The addresses depend on the deployer's nonce at broadcast time, so they will differ.
 
+### Final dry run (2026-12-16, commit `dea94404`, deployer nonce 25)
+
+The real inputs: seeder `0x77Cb5d60837FBbCb0d7Ea2fcb4C36FFaB26781ba` (a Circle smart-contract wallet); keeper `0xcC42C2E5D269708E8263bf28c9b8Ba4Ae104D6b0`; recovery `0xCEe2aC5a89C450D81756e0b8232233475c6b5a26` (no code, nonce 0, zero balance on Arc); delay 259,200 s (72 hours). Every check in the script passed.
+
+| #   | Transaction                                                             | Address (if sent at nonce 25)                                    | Gas           |
+| --- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------- |
+| 1   | create `MarketStateRegistry(0x4EF8…12C3, 0xcC42…D6b0)`                  | `0x902F0325C6CCdB0B70A9EB956081bBec7a17f276`                     | 847,415       |
+| 2   | create `OperatorRecovery(registry, 0x77Cb…81ba, 0xCEe2…5a26, 259200)`   | `0xeA7140cBEEd3eeF6e46964f74a855f879d97de21`                     | 1,099,729     |
+| 3   | `registry.proposeOperator(OperatorRecovery)`                            |                                                                  | 64,962        |
+| 4   | `OperatorRecovery.acceptOperatorSeat()`                                 |                                                                  | 46,309        |
+| 5   | CREATE2 `DynamicMarketHook(PoolManager, registry)`, salt `0x…15cd`      | `0xC5C3ac62e02a421de102C1d67a00BeA1c5cB68c0` (low bits `0x28C0`) | 2,461,088     |
+| 6   | create `SeederLiquidityRouter(PoolManager, registry, OperatorRecovery)` | `0x6E77BC024D7e2a8bc0E5E5C489Fa128C07a1C258`                     | 1,528,664     |
+|     | **total**                                                               |                                                                  | **6,048,167** |
+
+Cost: **0.151 USDC** at 25 gwei (the gas price at the time), and at most 0.284 USDC at Foundry's 47 gwei assumption. The deployer holds 0.3025 USDC. The addresses hold only if the deployer sends nothing else first.
+
 ## 2. Permission assignments after deployment
 
 | Contract                 | Role             | Address                                                                                                                                                                                                        |
