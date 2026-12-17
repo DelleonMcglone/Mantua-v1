@@ -285,7 +285,7 @@ export interface EngineDeps {
   /** Review F-9 — a market's pool id from the chain, for a reservation a
    *  crashed pass left without one: "absent" when the market was never
    *  created (so nothing was seeded), null when it cannot be read. */
-  poolIdOf?(marketId: string): Promise<string | "absent" | null>;
+  poolIdOf?(marketId: string): Promise<`0x${string}` | "absent" | null>;
   config: EngineConfig;
   /** Gas the transactions burned (receipts); null when unreadable. Best
    *  effort: an operating-cost record, never a gate. */

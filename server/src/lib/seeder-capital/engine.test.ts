@@ -425,9 +425,8 @@ void describe("seeder capital engine (D-189)", () => {
 
     void it("a crashed reservation with no pool id heals from the chain", async () => {
       const h = harness();
-      const POOL2 = `0x${"c2".repeat(32)}`;
-      h.deps.poolIdOf = (m) =>
-        Promise.resolve(m === M1.toLowerCase() || m === M1 ? POOL2 : "absent");
+      const POOL2: `0x${string}` = `0x${"c2".repeat(32)}`;
+      h.deps.poolIdOf = (m) => Promise.resolve(m.toLowerCase() === M1 ? POOL2 : "absent");
       const p1 = opened(await openCapitalPass(h.deps, 5042, SEEDER));
       await ticket(p1, M1);
       await ticket(p1, M2);
@@ -472,8 +471,9 @@ void describe("seeder capital engine (D-189)", () => {
         amountRaw: USDC,
         scope: "combo",
       });
-      assert.ok(combo.kind === "refused" && combo.refusal === "allocation_limit");
-      assert.match(combo.kind === "refused" ? combo.detail : "", /combo allocation/);
+      if (combo.kind !== "refused") throw new Error("expected a refusal");
+      assert.equal(combo.refusal, "allocation_limit");
+      assert.match(combo.detail, /combo allocation/);
       const game = await pass.reserve({ marketId: M2, kind: "seed", amountRaw: USDC });
       assert.equal(game.kind, "ticket");
       await pass.close();
@@ -565,8 +565,10 @@ void describe("seeder capital engine (D-189)", () => {
         dailyDeployLimitRaw: 0n,
         maxExposureRaw: 0n,
       });
-      assert.equal(cfg.policy.allocations?.standard?.maxExposureRaw, 80n * USDC);
-      assert.equal(cfg.policy.allocations?.standard?.maxActiveMarkets, 8);
+      const standard = cfg.policy.allocations.standard;
+      assert.ok(standard);
+      assert.equal(standard.maxExposureRaw, 80n * USDC);
+      assert.equal(standard.maxActiveMarkets, 8);
       const on = engineConfigFromEnv({
         SEEDER_COMBO_MAX_ACTIVE_MARKETS: "2",
         SEEDER_COMBO_MAX_EXPOSURE_USDC: "40",
