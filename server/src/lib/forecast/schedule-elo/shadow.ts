@@ -16,11 +16,21 @@
  *
  * Off unless the owner's `SCHEDULE_SHADOW_MODELS` switch is "1".
  */
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm";
 import type { DB } from "../../../db/client.ts";
 import { forecasts, type NewForecastRow } from "../../../db/schema/forecasts.ts";
 import { events, leagues } from "../../../db/schema/markets.ts";
+import { teamGameStats } from "../../../db/schema/historical.ts";
 import { SCHEDULE_LEAGUES, type RegistryLeague } from "../../schedule/registry.ts";
+import {
+  HISTORY_SEASONS,
+  MIN_KEY_MATCH,
+  historyFinals,
+  keyMatch,
+  mergeFinals,
+  scheduleEloV2Version,
+} from "./history.ts";
+import { regulationResultUnknown } from "./regulation.ts";
 import { SCHEDULE_SHADOW_SOURCE } from "../team-strength/shadow-report.ts";
 import { PROVIDER } from "../../schedule/store.ts";
 export { SCHEDULE_SHADOW_SOURCE };
@@ -71,8 +81,8 @@ export function planLeagueShadow(
   ratings: LeagueRatings,
   recorded: ReadonlyMap<string, ReadonlySet<ShadowCheckpoint>>,
   now: Date,
+  version: string = scheduleEloVersion(leagueId, params),
 ): NewForecastRow[] {
-  const version = scheduleEloVersion(leagueId, params);
   const nowSeconds = now.getTime() / 1000;
   const out: NewForecastRow[] = [];
   for (const g of games) {
@@ -227,6 +237,90 @@ export async function leagueFinals(db: DB, leagueId: string, now: Date): Promise
   }));
 }
 
+/**
+ * v2's inputs (audit A-2, A-4): the schedule's own finals with their game
+ * ids, minus soccer games decided after 90 minutes, seeded with the stored
+ * team history of the last HISTORY_SEASONS years that was available before
+ * `now`. Null when the history's team keys do not match the schedule's.
+ */
+export async function leagueFinalsV2(
+  db: DB,
+  league: RegistryLeague,
+  now: Date,
+): Promise<{ finals: EloFinal[]; keyMatch: number } | null> {
+  const leagueId = league.leagueId;
+  const own = await db
+    .select({
+      gameId: events.providerEventId,
+      startsAt: events.startsAt,
+      home: events.homeTeamKey,
+      away: events.awayTeamKey,
+      homeScore: events.homeScore,
+      awayScore: events.awayScore,
+      neutral: events.neutralSite,
+      finalDetail: events.finalDetail,
+    })
+    .from(events)
+    .innerJoin(leagues, eq(events.leagueId, leagues.id))
+    .where(
+      and(
+        eq(leagues.slug, leagueId),
+        eq(events.provider, PROVIDER),
+        eq(events.status, "final"),
+        lte(events.startsAt, now),
+        isNotNull(events.homeScore),
+        isNotNull(events.awayScore),
+        isNotNull(events.homeTeamKey),
+        isNotNull(events.awayTeamKey),
+        or(isNull(events.seasonType), ne(events.seasonType, "preseason")),
+      ),
+    )
+    .orderBy(asc(events.startsAt));
+  const schedule = own
+    .filter((r) => !regulationResultUnknown(leagueId, r.finalDetail))
+    .map((r) => ({
+      gameId: r.gameId,
+      startsAt: Math.floor(r.startsAt.getTime() / 1000),
+      home: r.home as string,
+      away: r.away as string,
+      homeScore: r.homeScore as number,
+      awayScore: r.awayScore as number,
+      neutral: r.neutral === true,
+    }));
+  const from = new Date(now.getTime() - HISTORY_SEASONS * 365 * 86_400_000);
+  const hist = await db
+    .select({
+      providerGameId: teamGameStats.providerGameId,
+      providerTeamId: teamGameStats.providerTeamId,
+      providerOpponentId: teamGameStats.providerOpponentId,
+      teamAbbreviation: teamGameStats.teamAbbreviation,
+      isHome: teamGameStats.isHome,
+      teamScore: teamGameStats.teamScore,
+      opponentScore: teamGameStats.opponentScore,
+      startsAt: teamGameStats.gameStartsAt,
+      seasonType: teamGameStats.seasonType,
+    })
+    .from(teamGameStats)
+    .where(
+      and(
+        eq(teamGameStats.leagueSlug, leagueId),
+        gte(teamGameStats.gameStartsAt, from),
+        lt(teamGameStats.gameStartsAt, now),
+        lte(teamGameStats.availableAt, now),
+      ),
+    );
+  const history = historyFinals(
+    leagueId,
+    league.teamKeyBy,
+    hist.map((r) => ({ ...r, startsAt: Math.floor(r.startsAt.getTime() / 1000) })),
+  );
+  // The teams the schedule has seen in its own finals must be in the history.
+  const teams = new Set(schedule.flatMap((g) => [g.home, g.away]));
+  const match = keyMatch(teams, history);
+  if (match < MIN_KEY_MATCH) return null;
+  return { finals: mergeFinals(history, schedule), keyMatch: match };
+}
+
 async function recordedCheckpoints(
   db: DB,
   version: string,
@@ -295,6 +389,42 @@ export async function recordScheduleShadow(
     } catch (err) {
       pass.errors[league.leagueId] = err instanceof Error ? err.message : String(err);
     }
+    // v2 (audit A-2) runs on its own: its failure never touches v1's rows.
+    try {
+      const written = await recordLeagueV2(db, league, params, now);
+      if (written > 0) pass.written[`${league.leagueId}:v2`] = written;
+    } catch (err) {
+      pass.errors[`${league.leagueId}:v2`] = err instanceof Error ? err.message : String(err);
+    }
   }
   return pass;
+}
+
+/** One league's v2 checkpoints; the number of rows written. */
+async function recordLeagueV2(
+  db: DB,
+  league: RegistryLeague,
+  params: LeagueEloParams,
+  now: Date,
+): Promise<number> {
+  const version = scheduleEloV2Version(league.leagueId, params);
+  const games = await upcoming(db, league.leagueId, now);
+  if (games.length === 0) return 0;
+  const recorded = await recordedCheckpoints(
+    db,
+    version,
+    games.map((g) => g.providerEventId),
+  );
+  const due = games.filter((g) => {
+    const cp = shadowCheckpoint((g.startsAt - now.getTime() / 1000) / 3600);
+    return cp !== null && !recorded.get(g.providerEventId)?.has(cp);
+  });
+  if (due.length === 0) return 0;
+  const inputs = await leagueFinalsV2(db, league, now);
+  if (inputs === null) return 0; // history keys do not match: no v2 number
+  const ratings = rateLeague(inputs.finals, params);
+  const rows = planLeagueShadow(league.leagueId, params, due, ratings, recorded, now, version);
+  if (rows.length === 0) return 0;
+  await db.insert(forecasts).values(rows);
+  return rows.length;
 }
