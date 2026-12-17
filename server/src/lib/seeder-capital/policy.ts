@@ -22,6 +22,68 @@ export interface CapitalPolicy {
   dailyDeployLimitRaw: bigint;
   /** Capital out at once: committed and not reclaimed, plus in flight. */
   maxExposureRaw: bigint;
+  /** Review F-10 — each allocation's own limits, inside the global ones
+   *  above. Not listed: game markets get the global limits, combos none. */
+  allocations?: Partial<Record<CapitalScope, ScopeLimits>>;
+}
+
+/** Review F-10 — what a commitment's capital is for. */
+export type CapitalScope = "standard" | "combo";
+
+export interface ScopeLimits {
+  maxActiveMarkets: number;
+  dailyDeployLimitRaw: bigint;
+  maxExposureRaw: bigint;
+}
+
+/** One allocation's usage, from the commitments recorded under it. */
+export interface ScopeUsage {
+  exposureRaw: bigint;
+  activeMarkets: number;
+  deployedTodayRaw: bigint;
+}
+
+/** The limits an allocation has. Not configured: game markets get the
+ *  global limits, combos get none (fails closed). */
+export function scopeLimits(policy: CapitalPolicy, scope: CapitalScope): ScopeLimits {
+  const set = policy.allocations?.[scope];
+  if (set) return set;
+  if (scope === "standard") {
+    return {
+      maxActiveMarkets: policy.maxActiveMarkets,
+      dailyDeployLimitRaw: policy.dailyDeployLimitRaw,
+      maxExposureRaw: policy.maxExposureRaw,
+    };
+  }
+  return { maxActiveMarkets: 0, dailyDeployLimitRaw: 0n, maxExposureRaw: 0n };
+}
+
+/** Whether an allocation can take one more commitment (global limits are
+ *  checked separately, by `decideCommitment`; both must pass). `newMarket`
+ *  is false for a top-up of a market already counted. */
+export function decideAllocation(
+  policy: CapitalPolicy,
+  scope: CapitalScope,
+  usage: ScopeUsage,
+  amountRaw: bigint,
+  newMarket = true,
+): Decision {
+  const l = scopeLimits(policy, scope);
+  const refuse = (detail: string): Decision => ({
+    ok: false,
+    refusal: "allocation_limit",
+    detail: `${scope} allocation: ${detail}`,
+  });
+  if (newMarket && usage.activeMarkets + 1 > l.maxActiveMarkets) {
+    return refuse(`${String(usage.activeMarkets)} active of ${String(l.maxActiveMarkets)}`);
+  }
+  if (usage.deployedTodayRaw + amountRaw > l.dailyDeployLimitRaw) {
+    return refuse(`${fmt(usage.deployedTodayRaw)} deployed today of ${fmt(l.dailyDeployLimitRaw)}`);
+  }
+  if (usage.exposureRaw + amountRaw > l.maxExposureRaw) {
+    return refuse(`${fmt(usage.exposureRaw)} out of ${fmt(l.maxExposureRaw)}`);
+  }
+  return { ok: true };
 }
 
 export interface CapitalState {
@@ -56,6 +118,7 @@ export type Refusal =
   | "max_active_markets"
   | "daily_limit"
   | "exposure_limit"
+  | "allocation_limit"
   | "invalid_amount";
 
 export type Decision = { ok: true } | { ok: false; refusal: Refusal; detail: string };

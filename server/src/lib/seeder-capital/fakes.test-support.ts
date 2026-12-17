@@ -26,6 +26,7 @@ interface Row extends CommitmentRow {
   committedAt: Date | null;
   reclaimedAt: Date | null;
   error: string | null;
+  scope?: string;
 }
 
 export function memoryStore(clock: () => Date) {
@@ -36,8 +37,10 @@ export function memoryStore(clock: () => Date) {
   let seq = 0;
   const live = (s: CommitmentStatus) => s === "reserved" || s === "committed" || s === "unverified";
   const store: CapitalStore = {
-    async totals(chainId, now, staleMs) {
-      const mine = rows.filter((r) => r.chainId === chainId);
+    async totals(chainId, now, staleMs, scope) {
+      const mine = rows.filter(
+        (r) => r.chainId === chainId && (scope === undefined || (r.scope ?? "standard") === scope),
+      );
       const dayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
       let reserved = 0n;
       let committed = 0n;
@@ -102,6 +105,7 @@ export function memoryStore(clock: () => Date) {
         id,
         chainId: r.chainId,
         marketId,
+        scope: r.scope ?? "standard",
         poolId: r.poolId,
         kind: r.kind,
         status: "reserved",

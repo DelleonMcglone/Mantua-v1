@@ -622,6 +622,8 @@ export async function createMarketsOnChain(
           kind: status === "partial" ? "topup" : "seed",
           amountRaw: ceiling,
           leagueId: m.league,
+          // Review F-10: combos count against their own allocation.
+          scope: m.marketType === "combo" ? "combo" : "standard",
         });
         if (r.kind === "skip") continue;
         if (r.kind === "refused") {

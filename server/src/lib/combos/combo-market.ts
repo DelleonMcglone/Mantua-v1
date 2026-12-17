@@ -23,6 +23,8 @@ import type { LeagueSlug } from "../sports/provider.ts";
 import { MarketsNotDeployedError } from "../sports/market-trade-build.ts";
 import { fairProbabilityBps } from "./combo-pricing.ts";
 import { comboLabel, comboPlayoffs, comboStartsAt, type LegCandidate } from "./combo-rules.ts";
+import { engineConfigFromEnv, SEED_CEILING_FACTOR } from "../seeder-capital/engine.ts";
+import { scopeLimits } from "../seeder-capital/policy.ts";
 
 /**
  * Task 072 / CB-005 — the conjunction market on chain. Planned like any
@@ -144,9 +146,23 @@ export async function readComboOnChain(
   };
 }
 
+/** Review F-10 — whether the seeder may put real liquidity into combos:
+ *  the combo allocation has room for at least one market and one seed. */
+export function comboLiquidityAllowed(
+  e: Record<string, string | undefined> = process.env,
+): boolean {
+  const combo = scopeLimits(engineConfigFromEnv(e).policy, "combo");
+  const seed = BigInt(env.COMBO_SEED_USDC) * SEED_CEILING_FACTOR;
+  return (
+    combo.maxActiveMarkets > 0 && combo.dailyDeployLimitRaw >= seed && combo.maxExposureRaw >= seed
+  );
+}
+
 export type EnsureResult =
   | { kind: "ready"; created: boolean; onChain: ComboOnChain }
   | { kind: "no_signer" }
+  /** Review F-10: the combo allocation has no room (zero for the pilot). */
+  | { kind: "no_allocation" }
   | { kind: "failed"; error: string };
 
 /** Create the combo market, pool and seed when absent; idempotent. */
@@ -162,6 +178,13 @@ export async function ensureComboMarket(
   if (existing?.funded === true) return { kind: "ready", created: false, onChain: existing };
   if (!seederWriter(chainId)) {
     return existing ? { kind: "ready", created: false, onChain: existing } : { kind: "no_signer" };
+  }
+  // Review F-10: with no combo allocation, create nothing on chain (a
+  // market that could never be funded would only cost gas).
+  if (!comboLiquidityAllowed()) {
+    return existing
+      ? { kind: "ready", created: false, onChain: existing }
+      : { kind: "no_allocation" };
   }
   const summary = await createMarketsOnChain(
     [plannedMarketFor(plan)],

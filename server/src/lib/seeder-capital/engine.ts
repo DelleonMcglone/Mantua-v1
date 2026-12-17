@@ -30,7 +30,9 @@ import {
   afterCommitment,
   type CapitalPolicy,
   type CapitalState,
+  decideAllocation,
   decideCommitment,
+  type CapitalScope,
   DEFAULT_PRIORITY,
   fmt,
   type FundingCandidate,
@@ -90,6 +92,17 @@ export const DEFAULT_POLICY: CapitalPolicy = {
   maxActiveMarkets: 10,
   dailyDeployLimitRaw: 100n * USDC,
   maxExposureRaw: 200n * USDC,
+  // Review F-10 (owner, 2026-12-17): game markets may use the whole global
+  // limit; real combo liquidity is zero for the pilot. Simulated combos do
+  // not use the seeder and are unaffected.
+  allocations: {
+    standard: {
+      maxActiveMarkets: 10,
+      dailyDeployLimitRaw: 100n * USDC,
+      maxExposureRaw: 200n * USDC,
+    },
+    combo: { maxActiveMarkets: 0, dailyDeployLimitRaw: 0n, maxExposureRaw: 0n },
+  },
 };
 
 export function engineConfigFromEnv(e: Record<string, string | undefined>): EngineConfig {
@@ -120,12 +133,35 @@ export function engineConfigFromEnv(e: Record<string, string | undefined>): Engi
   return {
     live: e["SEEDER_LIVE"] === "1",
     envPaused: e["SEEDER_CAPITAL_PAUSED"] === "1",
-    policy: {
-      minReserveRaw: usdc("SEEDER_MIN_RESERVE_USDC", DEFAULT_POLICY.minReserveRaw),
-      maxActiveMarkets: int("SEEDER_MAX_ACTIVE_MARKETS", DEFAULT_POLICY.maxActiveMarkets),
-      dailyDeployLimitRaw: usdc("SEEDER_DAILY_DEPLOY_USDC", DEFAULT_POLICY.dailyDeployLimitRaw),
-      maxExposureRaw: usdc("SEEDER_MAX_EXPOSURE_USDC", DEFAULT_POLICY.maxExposureRaw),
-    },
+    policy: (() => {
+      const maxActiveMarkets = int("SEEDER_MAX_ACTIVE_MARKETS", DEFAULT_POLICY.maxActiveMarkets);
+      const dailyDeployLimitRaw = usdc(
+        "SEEDER_DAILY_DEPLOY_USDC",
+        DEFAULT_POLICY.dailyDeployLimitRaw,
+      );
+      const maxExposureRaw = usdc("SEEDER_MAX_EXPOSURE_USDC", DEFAULT_POLICY.maxExposureRaw);
+      return {
+        minReserveRaw: usdc("SEEDER_MIN_RESERVE_USDC", DEFAULT_POLICY.minReserveRaw),
+        maxActiveMarkets,
+        dailyDeployLimitRaw,
+        maxExposureRaw,
+        // Review F-10: the standard allocation defaults to the global
+        // limits; the combo allocation defaults to zero. Both stay inside
+        // the global limits whatever they are set to.
+        allocations: {
+          standard: {
+            maxActiveMarkets: int("SEEDER_STANDARD_MAX_ACTIVE_MARKETS", maxActiveMarkets),
+            dailyDeployLimitRaw: usdc("SEEDER_STANDARD_DAILY_DEPLOY_USDC", dailyDeployLimitRaw),
+            maxExposureRaw: usdc("SEEDER_STANDARD_MAX_EXPOSURE_USDC", maxExposureRaw),
+          },
+          combo: {
+            maxActiveMarkets: int("SEEDER_COMBO_MAX_ACTIVE_MARKETS", 0),
+            dailyDeployLimitRaw: usdc("SEEDER_COMBO_DAILY_DEPLOY_USDC", 0n),
+            maxExposureRaw: usdc("SEEDER_COMBO_MAX_EXPOSURE_USDC", 0n),
+          },
+        },
+      };
+    })(),
     priority,
     gasCooldownMs: int("SEEDER_GAS_COOLDOWN_MINUTES", 60) * 60_000,
     staleMs: 15 * 60_000,
@@ -297,6 +333,8 @@ export interface CapitalPass {
     amountRaw: bigint;
     leagueId?: string | null;
     poolId?: string | null;
+    /** Review F-10 — the allocation it counts against; default standard. */
+    scope?: CapitalScope;
   }): Promise<ReserveResult>;
   /**
    * R-3: call right before a ticket's own sends. Re-reads the balance so the
@@ -507,6 +545,13 @@ export async function openCapitalPass(
       state = { ...state, balanceRaw: before };
       const recheck = decideCommitment(cfg.policy, state, input.amountRaw);
       if (!recheck.ok) return { kind: "refused", refusal: recheck.refusal, detail: recheck.detail };
+      // Review F-10: the allocation's own limits, read fresh from the store
+      // (this pass's earlier reservations included).
+      const scope: CapitalScope = input.scope ?? "standard";
+      const usage = await deps.store.totals(chainId, deps.now(), cfg.staleMs, scope);
+      const alreadyCounted = (await deps.store.live(chainId)).some((c) => c.marketId === marketId);
+      const fits = decideAllocation(cfg.policy, scope, usage, input.amountRaw, !alreadyCounted);
+      if (!fits.ok) return { kind: "refused", refusal: fits.refusal, detail: fits.detail };
       // Review F-9: a long pass keeps its lease; a pass that lost it (its
       // lease expired and another pass took it) commits nothing more.
       if (deps.lease.renew) {
@@ -529,6 +574,7 @@ export async function openCapitalPass(
         leagueId: input.leagueId ?? null,
         poolId: input.poolId ?? null,
         reservedRaw: input.amountRaw,
+        scope,
       });
       if (!id) {
         return { kind: "refused", refusal: "duplicate", detail: "a live seed commitment exists" };

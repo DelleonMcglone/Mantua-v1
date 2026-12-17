@@ -9,6 +9,8 @@ import { MarketSendError } from "../sports/market-writer.ts";
 import {
   type CapitalPass,
   isGasStationExhausted,
+  DEFAULT_POLICY,
+  engineConfigFromEnv,
   openCapitalPass,
   type OpenResult,
   verifiedBalance,
@@ -459,4 +461,122 @@ void describe("seeder capital engine (D-189)", () => {
       await pass.close();
     });
   });
+
+  void describe("review F-10 — separate allocations", () => {
+    void it("real combo liquidity is refused by default; a game market is not", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const combo = await pass.reserve({
+        marketId: M1,
+        kind: "seed",
+        amountRaw: USDC,
+        scope: "combo",
+      });
+      assert.ok(combo.kind === "refused" && combo.refusal === "allocation_limit");
+      assert.match(combo.kind === "refused" ? combo.detail : "", /combo allocation/);
+      const game = await pass.reserve({ marketId: M2, kind: "seed", amountRaw: USDC });
+      assert.equal(game.kind, "ticket");
+      await pass.close();
+    });
+
+    void it("each allocation counts only its own commitments", async () => {
+      const h = harness({
+        config: {
+          policy: {
+            ...h0Policy(),
+            allocations: {
+              standard: {
+                maxActiveMarkets: 1,
+                dailyDeployLimitRaw: 100n * USDC,
+                maxExposureRaw: 100n * USDC,
+              },
+              combo: {
+                maxActiveMarkets: 1,
+                dailyDeployLimitRaw: 100n * USDC,
+                maxExposureRaw: 100n * USDC,
+              },
+            },
+          },
+        },
+      });
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      assert.equal(
+        (await pass.reserve({ marketId: M1, kind: "seed", amountRaw: USDC })).kind,
+        "ticket",
+      );
+      // The standard allocation is full; the combo one is not.
+      const M3 = `0x${"a3".repeat(32)}`;
+      const second = await pass.reserve({ marketId: M3, kind: "seed", amountRaw: USDC });
+      assert.ok(second.kind === "refused" && second.refusal === "allocation_limit");
+      const combo = await pass.reserve({
+        marketId: M2,
+        kind: "seed",
+        amountRaw: USDC,
+        scope: "combo",
+      });
+      assert.equal(combo.kind, "ticket");
+      assert.equal(h.mem.rows.find((r) => r.marketId === M2.toLowerCase())?.scope, "combo");
+      await pass.close();
+    });
+
+    void it("an allocation larger than the global limit is still held to the global limit", async () => {
+      const h = harness({
+        config: {
+          policy: {
+            ...h0Policy(),
+            maxExposureRaw: 20n * USDC,
+            allocations: {
+              standard: {
+                maxActiveMarkets: 10,
+                dailyDeployLimitRaw: 100n * USDC,
+                maxExposureRaw: 100n * USDC,
+              },
+              combo: {
+                maxActiveMarkets: 10,
+                dailyDeployLimitRaw: 1000n * USDC,
+                maxExposureRaw: 1000n * USDC,
+              },
+            },
+          },
+        },
+      });
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      assert.equal(
+        (await pass.reserve({ marketId: M1, kind: "seed", amountRaw: 15n * USDC })).kind,
+        "ticket",
+      );
+      const over = await pass.reserve({
+        marketId: M2,
+        kind: "seed",
+        amountRaw: 10n * USDC,
+        scope: "combo",
+      });
+      assert.ok(over.kind === "refused" && over.refusal === "exposure_limit");
+      await pass.close();
+    });
+
+    void it("the env defaults: standard = the global limits, combo = zero", () => {
+      const cfg = engineConfigFromEnv({
+        SEEDER_MAX_EXPOSURE_USDC: "80",
+        SEEDER_MAX_ACTIVE_MARKETS: "8",
+      });
+      assert.deepEqual(cfg.policy.allocations?.combo, {
+        maxActiveMarkets: 0,
+        dailyDeployLimitRaw: 0n,
+        maxExposureRaw: 0n,
+      });
+      assert.equal(cfg.policy.allocations?.standard?.maxExposureRaw, 80n * USDC);
+      assert.equal(cfg.policy.allocations?.standard?.maxActiveMarkets, 8);
+      const on = engineConfigFromEnv({
+        SEEDER_COMBO_MAX_ACTIVE_MARKETS: "2",
+        SEEDER_COMBO_MAX_EXPOSURE_USDC: "40",
+        SEEDER_COMBO_DAILY_DEPLOY_USDC: "40",
+      });
+      assert.equal(on.policy.allocations?.combo?.maxExposureRaw, 40n * USDC);
+    });
+  });
 });
+
+function h0Policy() {
+  return { ...DEFAULT_POLICY };
+}

@@ -37,6 +37,9 @@ export const seederCapitalCommitments = pgTable(
     /** The pass that reserved it (job lease holder). */
     runId: varchar("run_id", { length: 64 }).notNull(),
     leagueId: varchar("league_id", { length: 32 }),
+    /** Review F-10 — which allocation the capital counts against:
+     *  `standard` (game markets) or `combo`. */
+    scope: varchar("scope", { length: 16 }).notNull().default("standard"),
     /** The market's YES/USDC pool, for reconciliation's liquidity read. */
     poolId: varchar("pool_id", { length: 66 }),
     /** The most this commitment can spend (approval ceilings). */
