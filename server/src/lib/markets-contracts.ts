@@ -22,6 +22,12 @@ export interface MarketsDeployment {
 export interface MarketsPeriphery {
   poolSwapTest: `0x${string}` | null;
   poolModifyLiquidityTest: `0x${string}` | null;
+  /** R-1 — the seeder's own liquidity router (contracts/src/markets/
+   *  SeederLiquidityRouter.sol): only the registry operator can change its
+   *  positions. Null until the owner deploys it; while null, no market is
+   *  seeded and no seed is reclaimed. Never seed through
+   *  poolModifyLiquidityTest: anyone can withdraw positions it holds. */
+  seederLiquidityRouter: `0x${string}` | null;
   stateView: `0x${string}`;
   quoter: `0x${string}`;
   positionDescriptor: `0x${string}` | null;
@@ -56,6 +62,8 @@ export const MARKETS_PERIPHERY_BY_CHAIN: Partial<Record<SupportedChainId, Market
     quoter: "0x1791972C76a8Bcb9da83E50B9435612590a0102f",
     positionDescriptor: "0x6A8Ce701aB14a2909F22a18063426fEE016A36da",
     positionManager: "0x17a69A23F3c0F7F0dCA6391f967C020BaC0906da",
+    // R-1: pending the owner's deployment (DeploySeederLiquidityRouter.s.sol).
+    seederLiquidityRouter: null,
   },
 };
 

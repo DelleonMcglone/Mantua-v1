@@ -62,6 +62,7 @@ const SYNTHETIC_PERIPHERY: MarketsPeriphery = {
   quoter: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   positionDescriptor: null,
   positionManager: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  seederLiquidityRouter: null,
 };
 
 /** Run with Base's DM/periphery entries replaced (undefined = absent),
