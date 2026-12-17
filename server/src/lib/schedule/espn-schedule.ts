@@ -274,10 +274,13 @@ export function parseScheduleEvent(raw: unknown, league: RegistryLeague): Schedu
     status === "in_progress"
       ? asText(type?.["shortDetail"]).replace(/\s+/g, " ").trim().slice(0, MAX_LIVE_DETAIL)
       : "";
-  const finalDetail = status === "final" ? parseFinalDetail(type?.["shortDetail"]) : "";
   const homeShootout = status === "final" ? shootoutScore(homeRaw["shootoutScore"]) : undefined;
   const awayShootout = status === "final" ? shootoutScore(awayRaw["shootoutScore"]) : undefined;
   const shootout = homeShootout !== undefined && awayShootout !== undefined;
+  const finalDetail =
+    status === "final"
+      ? finalEnding(type?.["name"], type?.["shortDetail"], shootout, league.sportId === "soccer")
+      : "";
   const homeRank = parseRank(homeRaw, league);
   const awayRank = parseRank(awayRaw, league);
   const line =
@@ -333,6 +336,38 @@ export function parseFinalDetail(shortDetail: unknown): string {
   const text = asText(shortDetail).replace(/\s+/g, " ").trim();
   if (text === "" || /^(final|ft|full time)$/i.test(text)) return "";
   return text.slice(0, MAX_FINAL_DETAIL);
+}
+
+/** Status names that say a game ended in regular time. */
+const REGULAR_TIME_FINALS = new Set(["STATUS_FINAL", "STATUS_FULL_TIME"]);
+/** Status names that say how a game ended past regular time. */
+const ENDING_BY_STATUS: Partial<Record<string, string>> = {
+  STATUS_FINAL_AET: "AET",
+  STATUS_FINAL_PEN: "PEN",
+  STATUS_FINAL_OVERTIME: "Final/OT",
+};
+
+/**
+ * Review F-6 — how a final game ended: the short detail when it says
+ * anything past "Final"/"FT", else the status NAME (`STATUS_FINAL_AET`,
+ * `STATUS_FINAL_PEN`) or a shootout score. A soccer final whose name is not a plain
+ * regular-time final and whose detail says nothing reads "unconfirmed", so
+ * the 90-minute market waits for review instead of settling on what may be
+ * a 120-minute score.
+ */
+export function finalEnding(
+  name: unknown,
+  shortDetail: unknown,
+  shootout: boolean,
+  soccer: boolean,
+): string {
+  const detail = parseFinalDetail(shortDetail);
+  if (detail !== "") return detail;
+  const byName = ENDING_BY_STATUS[asText(name)];
+  if (byName !== undefined) return byName;
+  if (shootout) return "PEN";
+  if (soccer && !REGULAR_TIME_FINALS.has(asText(name))) return "unconfirmed";
+  return "";
 }
 
 /** The longest event name kept. */

@@ -69,6 +69,22 @@ void describe("withJobLease (Track A2)", () => {
     assert.equal((await fetch(`${origin}/job`)).status, 200);
   });
 
+  void it("review F-14: a client that disconnects does not free the lease mid-run", async () => {
+    const store = memoryStore();
+    let finish!: () => void;
+    const gate = new Promise<void>((r) => (finish = r));
+    const origin = await serve(store, gate);
+    const ac = new AbortController();
+    const first = fetch(`${origin}/job`, { signal: ac.signal }).catch(() => null);
+    await new Promise((r) => setTimeout(r, 50));
+    ac.abort(); // like `curl -m 280`
+    await first;
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(store.rows.size, 1, "still held while the handler works");
+    assert.equal((await fetch(`${origin}/job`)).status, 409);
+    finish();
+  });
+
   void it("takes over a lease whose holder died (expired)", async () => {
     const store = memoryStore();
     store.rows.set("resolution", {

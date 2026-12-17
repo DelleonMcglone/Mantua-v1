@@ -17,7 +17,7 @@ import {
   openCapitalPass,
   type OpenResult,
 } from "./engine.ts";
-import { seederPositionLiquidity } from "../sports/seeder-position.ts";
+import { seedPoolIdOf, seederPositionLiquidity } from "../sports/seeder-position.ts";
 import { drizzleCapitalStore } from "./store.ts";
 
 const ERC20_BALANCE_ABI = [
@@ -56,6 +56,8 @@ export function liveEngineDeps(chainId: SupportedChainId): EngineDeps | null {
       nativeBalance: (address, block) => rpc.getBalance({ address, blockNumber: block }),
     },
     // Review F-7: the seeder router's own position, not the pool's total.
+    // Review F-9: heal a crashed pass's reservation that never learned its pool.
+    poolIdOf: (marketId) => seedPoolIdOf(marketId, chainId),
     poolFunded: async (poolId, targetLiquidity) =>
       (await seederPositionLiquidity(poolId as `0x${string}`, chainId)) >= targetLiquidity,
     gasCost: async (hashes) => {

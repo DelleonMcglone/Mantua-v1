@@ -9,7 +9,15 @@
  */
 import { encodePacked, keccak256 } from "viem";
 import type { SupportedChainId } from "../chains.ts";
-import { MARKETS_PERIPHERY_BY_CHAIN, STATE_VIEW_ABI } from "../markets-contracts.ts";
+import {
+  MARKET_ABI,
+  MARKET_FACTORY_ABI,
+  MARKETS_BY_CHAIN,
+  MARKETS_PERIPHERY_BY_CHAIN,
+  STATE_VIEW_ABI,
+} from "../markets-contracts.ts";
+import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
+import { planMarketPool } from "./market-pool.ts";
 import { getRpcClient } from "../rpc-client.ts";
 
 /** The seed's full-range ticks and salt (the router opens every seed so). */
@@ -48,4 +56,32 @@ export async function seederPositionLiquidity(
     functionName: "getPositionLiquidity",
     args: [poolId, positionKey(router, -SEED_TICK, SEED_TICK)],
   });
+}
+
+/**
+ * Review F-9 — a market's pool id read from the chain: "absent" when the
+ * factory has no market for the id (it was never created), null when the
+ * markets are not deployed on this chain.
+ */
+export async function seedPoolIdOf(
+  marketId: string,
+  chainId: SupportedChainId,
+): Promise<`0x${string}` | "absent" | null> {
+  const markets = MARKETS_BY_CHAIN[chainId];
+  const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
+  if (!markets || !dm) return null;
+  const client = getRpcClient(chainId);
+  const market = await client.readContract({
+    address: markets.factory,
+    abi: MARKET_FACTORY_ABI,
+    functionName: "marketOf",
+    args: [marketId as `0x${string}`],
+  });
+  if (market === "0x0000000000000000000000000000000000000000") return "absent";
+  const yesToken = await client.readContract({
+    address: market,
+    abi: MARKET_ABI,
+    functionName: "yesToken",
+  });
+  return planMarketPool(yesToken, markets.collateral, dm.hook, 0.5).poolId;
 }

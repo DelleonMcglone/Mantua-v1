@@ -46,6 +46,9 @@ export interface CommitmentRow {
   spentRaw: bigint | null;
   txHashes: string[];
   reservedAt: Date;
+  /** USDC returned so far by reclaiming (review F-12: a reclaim can land in
+   *  parts). */
+  returnedRaw?: bigint | null;
 }
 
 /** What the engine needs from storage; `drizzleCapitalStore` is the real
@@ -266,5 +269,6 @@ function toRow(r: typeof commitments.$inferSelect): CommitmentRow {
     spentRaw: r.spentRaw == null ? null : BigInt(r.spentRaw),
     txHashes: r.txHashes,
     reservedAt: r.reservedAt,
+    returnedRaw: r.returnedRaw == null ? null : BigInt(r.returnedRaw),
   };
 }

@@ -183,6 +183,9 @@ export function memoryLease(): LeaseStore & { holders: Map<string, string> } {
     async release(name, holder) {
       if (holders.get(name) === holder) holders.delete(name);
     },
+    async renew(name, holder) {
+      return holders.get(name) === holder;
+    },
   };
 }
 

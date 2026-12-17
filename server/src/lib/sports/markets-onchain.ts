@@ -277,7 +277,9 @@ export function rawWriterFor(
     },
     write: (request) => wallet.writeContract(request as never),
     waitForReceipt: async (hash) => {
-      await client.waitForTransactionReceipt({ hash });
+      // Review F-13: a mined but reverted transaction is a failure.
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error(`transaction reverted: ${hash}`);
     },
   });
 }
@@ -899,6 +901,7 @@ export async function reclaimSettledMarkets(
       summary.scanned += 1;
       // A holder: the first send (inside the writer) records the balance.
       const measure: { before: bigint | null | undefined } = { before: undefined };
+      let failure: string | null = null;
       const measured: MarketWriter = {
         address: writer.address,
         kind: writer.kind,
@@ -989,20 +992,25 @@ export async function reclaimSettledMarkets(
               functionName: fn,
             });
             summary.redeemed += 1;
-          } catch {
+          } catch (err) {
             // Holding only the losing side is normal — nothing to redeem.
+            // Review F-12: any other failure is a failed reclaim.
+            const text = err instanceof Error ? err.message : String(err);
+            if (!/NothingToRedeem/.test(text)) throw err;
           }
         }
       } catch (err) {
-        summary.failures.push({
-          marketId: m.marketId,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        failure = err instanceof Error ? err.message : String(err);
+        summary.failures.push({ marketId: m.marketId, error: failure });
       }
       const before = measure.before;
       if (before !== undefined) {
         const after = await pass.balance();
-        await pass.reclaimed(m.marketId, before !== null && after !== null ? after - before : null);
+        const returned = before !== null && after !== null ? after - before : null;
+        // Review F-12: a reclaim that failed part way stays open, with what
+        // came back recorded, so the next pass finishes it.
+        if (failure === null) await pass.reclaimed(m.marketId, returned);
+        else await pass.reclaimIncomplete(m.marketId, returned, failure);
       }
     }
   } finally {

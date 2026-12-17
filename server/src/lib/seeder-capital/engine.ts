@@ -193,7 +193,8 @@ export type CapitalAlertId =
   | "seeder_commitment_unverified"
   | "seeder_partial_funding"
   | "seeder_unexplained_balance_change"
-  | "seeder_paused";
+  | "seeder_paused"
+  | "seeder_reclaim_incomplete";
 
 export interface CapitalAlert {
   id: CapitalAlertId;
@@ -245,6 +246,10 @@ export interface EngineDeps {
   balances: BalanceReads;
   /** Liquidity of a pool and the target it must reach to be funded. */
   poolFunded(poolId: string, targetLiquidity: bigint): Promise<boolean>;
+  /** Review F-9 — a market's pool id from the chain, for a reservation a
+   *  crashed pass left without one: "absent" when the market was never
+   *  created (so nothing was seeded), null when it cannot be read. */
+  poolIdOf?(marketId: string): Promise<string | "absent" | null>;
   config: EngineConfig;
   /** Gas the transactions burned (receipts); null when unreadable. Best
    *  effort: an operating-cost record, never a gate. */
@@ -264,7 +269,7 @@ export interface Ticket {
 export type ReserveResult =
   | { kind: "ticket"; ticket: Ticket }
   | { kind: "skip"; reason: string }
-  | { kind: "refused"; refusal: Refusal | "duplicate"; detail: string };
+  | { kind: "refused"; refusal: Refusal | "duplicate" | "lease_lost"; detail: string };
 
 /** What the caller observed doing the work for one ticket. */
 export interface WorkResult {
@@ -307,6 +312,9 @@ export interface CapitalPass {
   marketStatus(marketId: string): Promise<"none" | "funded" | "partial" | "inflight">;
   /** Record USDC returned by reclaiming a settled market. */
   reclaimed(marketId: string, returnedRaw: bigint | null): Promise<void>;
+  /** Review F-12 — a reclaim that failed part way: add what came back and
+   *  keep the commitment open, so the next reclaim pass finishes it. */
+  reclaimIncomplete(marketId: string, returnedRaw: bigint | null, error: string): Promise<void>;
   /** A verified balance now, or null (fail closed). */
   balance(): Promise<bigint | null>;
   close(): Promise<void>;
@@ -499,6 +507,20 @@ export async function openCapitalPass(
       state = { ...state, balanceRaw: before };
       const recheck = decideCommitment(cfg.policy, state, input.amountRaw);
       if (!recheck.ok) return { kind: "refused", refusal: recheck.refusal, detail: recheck.detail };
+      // Review F-9: a long pass keeps its lease; a pass that lost it (its
+      // lease expired and another pass took it) commits nothing more.
+      if (deps.lease.renew) {
+        const kept = await deps.lease
+          .renew(leaseName, runId, deps.now(), cfg.staleMs)
+          .catch(() => false);
+        if (!kept) {
+          return {
+            kind: "refused",
+            refusal: "lease_lost",
+            detail: "the capital lease expired; this pass commits nothing more",
+          };
+        }
+      }
       const id = await deps.store.reserve({
         chainId,
         marketId,
@@ -689,9 +711,11 @@ export async function openCapitalPass(
       );
       let first = true;
       for (const c of mine) {
+        // Review F-12: add to what earlier, incomplete reclaims returned.
+        const prior = c.returnedRaw ?? 0n;
         await deps.store.update(c.id, {
           status: "reclaimed",
-          ...(returnedRaw === null ? {} : { returnedRaw: first ? returnedRaw : 0n }),
+          ...(returnedRaw === null ? {} : { returnedRaw: first ? prior + returnedRaw : prior }),
           ...(returnedRaw === null ? { error: "returned amount unverified" } : {}),
         });
         first = false;
@@ -708,6 +732,23 @@ export async function openCapitalPass(
           "seeder capital: reclaimed",
         );
       }
+    },
+    async reclaimIncomplete(marketId, returnedRaw, error) {
+      const rows = await deps.store.live(chainId);
+      const first = rows.find(
+        (c) => c.marketId === marketId.toLowerCase() && c.status === "committed",
+      );
+      if (!first) return;
+      await deps.store.update(first.id, {
+        ...(returnedRaw === null ? {} : { returnedRaw: (first.returnedRaw ?? 0n) + returnedRaw }),
+        error: `reclaim incomplete: ${error}`.slice(0, 500),
+      });
+      alert({
+        id: "seeder_reclaim_incomplete",
+        severity: "warn",
+        title: "Seeder reclaim failed part way; the next pass retries",
+        detail: `${marketId}: ${error}`.slice(0, 300),
+      });
     },
     balance: readBalance,
     async close() {
@@ -743,9 +784,27 @@ async function reconcile(
   );
   for (const c of open) {
     let funded = false;
-    if (c.kind !== "reband" && c.poolId) {
+    let poolId = c.poolId;
+    // Review F-9: a pass that crashed before it learned the pool id left a
+    // row nothing could heal. Read the pool id from the chain; a market that
+    // was never created means nothing was split or seeded.
+    if (c.kind !== "reband" && !poolId && deps.poolIdOf) {
+      const found = await deps.poolIdOf(c.marketId).catch(() => null);
+      if (found === "absent" && c.status === "reserved") {
+        await deps.store.update(c.id, {
+          status: "failed",
+          error: "pass ended before the market was created: nothing seeded",
+        });
+        continue;
+      }
+      if (found !== null && found !== "absent") {
+        poolId = found;
+        await deps.store.update(c.id, { poolId });
+      }
+    }
+    if (c.kind !== "reband" && poolId) {
       try {
-        funded = await deps.poolFunded(c.poolId, c.reservedRaw / SEED_CEILING_FACTOR);
+        funded = await deps.poolFunded(poolId, c.reservedRaw / SEED_CEILING_FACTOR);
       } catch {
         funded = false;
       }

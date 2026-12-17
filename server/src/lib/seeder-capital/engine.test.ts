@@ -408,4 +408,55 @@ void describe("seeder capital engine (D-189)", () => {
       await pass.close();
     });
   });
+
+  void describe("review F-9 and F-12", () => {
+    void it("a pass that lost its lease commits nothing more", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      // The lease expired and another pass took it.
+      h.lease.holders.set("seeder-capital:5042", "another-run");
+      const r = await pass.reserve({ marketId: M1, kind: "seed", amountRaw: USDC });
+      assert.ok(r.kind === "refused" && r.refusal === "lease_lost");
+      assert.equal(h.mem.rows.length, 0);
+      await pass.close();
+    });
+
+    void it("a crashed reservation with no pool id heals from the chain", async () => {
+      const h = harness();
+      const POOL2 = `0x${"c2".repeat(32)}`;
+      h.deps.poolIdOf = (m) =>
+        Promise.resolve(m === M1.toLowerCase() || m === M1 ? POOL2 : "absent");
+      const p1 = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      await ticket(p1, M1);
+      await ticket(p1, M2);
+      await p1.close(); // crash: both reserved, neither knows its pool
+      h.chain.fundedPools.add(POOL2);
+      h.advance(16 * 60_000);
+      const p2 = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const byMarket = (m: string) => h.mem.rows.find((r) => r.marketId === m.toLowerCase());
+      // M1's market exists and its pool is funded: committed.
+      assert.equal(byMarket(M1)?.status, "committed");
+      assert.equal(byMarket(M1)?.poolId, POOL2);
+      // M2's market was never created: nothing was seeded, capital released.
+      assert.equal(byMarket(M2)?.status, "failed");
+      assert.equal(p2.blockedReason(), null);
+      await p2.close();
+    });
+
+    void it("a reclaim that failed part way stays open and adds up", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const t = await ticket(pass);
+      h.chain.balance -= 16n * USDC;
+      await pass.settle(t, { txHashes: ["0x1"], poolFunded: true, poolId: POOL });
+      await pass.reclaimIncomplete(M1, 10n * USDC, "redeem reverted");
+      assert.equal(h.mem.rows[0]?.status, "committed");
+      assert.equal(h.mem.rows[0]?.returnedRaw, 10n * USDC);
+      assert.ok(h.alerts.some((a) => a.id === "seeder_reclaim_incomplete"));
+      await pass.reclaimed(M1, 7n * USDC);
+      assert.equal(h.mem.rows[0]?.status, "reclaimed");
+      assert.equal(h.mem.rows[0]?.returnedRaw, 17n * USDC);
+      await pass.close();
+    });
+  });
 });

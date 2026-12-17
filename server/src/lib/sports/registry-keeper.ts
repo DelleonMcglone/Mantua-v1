@@ -127,7 +127,9 @@ export async function runRegistryKeeper(
         args: [w.poolId, w.modelProbability, w.confidence, w.eventState],
       });
       const hash = await wallet.writeContract(request);
-      await client.waitForTransactionReceipt({ hash });
+      // Review F-13: a mined but reverted write is a failure, not a write.
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error(`updateMarket reverted: ${hash}`);
       result.written += 1;
       result.writes.push({
         marketId: w.marketId,
