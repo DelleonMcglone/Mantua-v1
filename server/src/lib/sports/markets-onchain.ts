@@ -610,7 +610,18 @@ export async function createMarketsOnChain(
         continue;
       }
 
-      for (const { m, ticket } of work) {
+      for (const { m, ticket: reserved } of work) {
+        // R-3: measure this market from the balance just before its own sends.
+        const ticket = await pass.begin(reserved);
+        if (ticket === null) {
+          await pass.release(reserved, "balance unverified before the work");
+          summary.capital.refused.push({
+            gameKey: candidate.gameKey,
+            refusal: "balance_unverified",
+            detail: `${m.marketId}: balance unverified before the work`,
+          });
+          continue;
+        }
         const tracked = trackingWriter(writer);
         let error: unknown = undefined;
         // A holder: assigned inside the work closure below.
