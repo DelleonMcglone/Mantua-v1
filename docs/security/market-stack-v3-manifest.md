@@ -143,4 +143,4 @@ The owner approves:
 - [ ] the recovery key creation (owner) and the deployer top-up of 0.2 USDC (optional);
 - [ ] the broadcast (§4 step 2), signed by the owner;
 - [ ] the configuration PR (§5);
-- [ ] the isolated seeder entity first, or the current seeder wallet as primary.
+- [x] the primary: **the current seeder wallet `0x77Cb…81ba`** (owner decision 2026-12-16). Circle isolation stays open (`circle-credential-isolation.md`); moving it later uses `ReplacePrimary` with the 72-hour delay.
