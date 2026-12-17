@@ -280,3 +280,7 @@ The `report` command derives:
   reclaim. Returns are measured as the balance change around each market;
   an outside transfer at that moment is counted as returned, and the next
   pass's unexplained-change check does not catch it.
+
+## 9. Seed liquidity custody (R-1)
+
+Found by the 2026-12-17 fork rehearsal: seed liquidity held by v4's public `PoolModifyLiquidityTest` could be withdrawn by anyone. The fix is `SeederLiquidityRouter`. Only the registry's current operator (the seeder) can change its positions, so custody of the seed follows the registry operator role. It is designed and tested, and not yet deployed; until it is, the server seeds nothing. See `docs/security/seeder-liquidity-router.md`.
