@@ -111,6 +111,19 @@ export class MarketClosedError extends Error {
  * open-but-clamped (the hook's fee/cap ladder); exits (sells) still build,
  * so existing positions are never trapped by the halt.
  */
+/**
+ * D-189 — a buy into a market whose seed liquidity is not confirmed. Not a
+ * MarketClosedError: paper trading falls back to outside prices for it.
+ */
+export class MarketUnfundedError extends Error {
+  readonly providerEventId: string;
+  constructor(providerEventId: string, reason: string) {
+    super(`Market for ${providerEventId} is not open for buying yet: ${reason}.`);
+    this.name = "MarketUnfundedError";
+    this.providerEventId = providerEventId;
+  }
+}
+
 export class MarketDataOutageError extends Error {
   constructor(providerEventId: string, detail: string) {
     super(
@@ -147,12 +160,16 @@ export interface TradeGateRow {
   lastPolledAtMs: number | null;
   /** markets.state for this exact market, when a row exists. */
   marketState: string | null;
+  /** D-189 — markets.funded_at is set: the pool's seed is confirmed at its
+   *  target. False for no row, an unfunded or a partly funded market. */
+  funded: boolean;
 }
 
 export type Tradability =
   | { kind: "open" }
   | { kind: "closed"; reason: string }
-  | { kind: "halted"; reason: string };
+  | { kind: "halted"; reason: string }
+  | { kind: "unfunded"; reason: string };
 
 /**
  * D-103 tradability, pure and tested:
@@ -183,6 +200,11 @@ export function assessMarketTradability(
   if (nowMs >= gate.startsAtMs + MAX_EVENT_DURATION_SECONDS * 1000) {
     return { kind: "closed", reason: "the event's maximum duration has elapsed" };
   }
+  // D-189 — no buy into a pool whose seed is not confirmed at target. A
+  // sell (an exit) is never blocked by funding.
+  if (direction === "buy" && !gate.funded) {
+    return { kind: "unfunded", reason: "the market's liquidity is not funded yet" };
+  }
   const inPlay = gate.status === "in_progress" || nowMs >= gate.startsAtMs;
   if (inPlay && direction === "buy") {
     const age = gate.lastPolledAtMs === null ? null : nowMs - gate.lastPolledAtMs;
@@ -209,6 +231,7 @@ async function loadTradeGate(
       startsAt: events.startsAt,
       lastPolledAt: events.lastPolledAt,
       marketState: marketsTable.state,
+      fundedAt: marketsTable.fundedAt,
     })
     .from(events)
     .leftJoin(
@@ -224,6 +247,7 @@ async function loadTradeGate(
     startsAtMs: row.startsAt.getTime(),
     lastPolledAtMs: row.lastPolledAt?.getTime() ?? null,
     marketState: row.marketState ?? null,
+    funded: row.fundedAt != null,
   };
 }
 
@@ -443,7 +467,14 @@ export async function buildMarketTrade(
     if (verdict.kind === "halted") {
       throw new MarketDataOutageError(args.providerEventId, verdict.reason);
     }
+    if (verdict.kind === "unfunded") {
+      throw new MarketUnfundedError(args.providerEventId, verdict.reason);
+    }
   } else {
+    // An event our ingestion never saw has no funding record: fail closed.
+    if (args.direction === "buy") {
+      throw new MarketUnfundedError(args.providerEventId, "no funding record for this market");
+    }
     const startsAt = await client.readContract({
       address: marketAddress,
       abi: MARKET_STARTS_AT_ABI,

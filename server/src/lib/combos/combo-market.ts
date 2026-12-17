@@ -13,7 +13,11 @@ import { getRpcClient } from "../rpc-client.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
 import type { PlannedMarket } from "../sports/ingest.ts";
 import { planMarketPool } from "../sports/market-pool.ts";
-import { createMarketsOnChain, seederWriter } from "../sports/markets-onchain.ts";
+import {
+  createMarketsOnChain,
+  seederWriter,
+  seedTargetLiquidityFor,
+} from "../sports/markets-onchain.ts";
 import type { LeagueSlug } from "../sports/provider.ts";
 import { MarketsNotDeployedError } from "../sports/market-trade-build.ts";
 import { fairProbabilityBps } from "./combo-pricing.ts";
@@ -81,6 +85,8 @@ export interface ComboOnChain {
   state: (typeof STATE_NAMES)[number];
   /** Live YES price of the combo pool, bps; null before the pool trades. */
   markBps: number | null;
+  /** D-189 — the pool holds its seed target; null when unreadable. */
+  funded: boolean | null;
 }
 
 /** Null when the factory has no market for this id. */
@@ -119,12 +125,25 @@ export async function readComboOnChain(
   } catch {
     markBps = null; // unpriced: reported as such, never guessed
   }
+  let funded: boolean | null;
+  try {
+    const liquidity = await client.readContract({
+      address: periphery.stateView,
+      abi: STATE_VIEW_ABI,
+      functionName: "getLiquidity",
+      args: [plan.poolId],
+    });
+    funded = liquidity >= seedTargetLiquidityFor(BigInt(env.COMBO_SEED_USDC));
+  } catch {
+    funded = null; // unreadable: buys refuse (fail closed)
+  }
   return {
     marketAddress,
     yesToken,
     poolId: plan.poolId,
     state: STATE_NAMES[stateIndex] ?? "OPEN",
     markBps,
+    funded,
   };
 }
 
@@ -149,6 +168,18 @@ export async function ensureComboMarket(
   );
   const failure = summary?.failures.at(0);
   if (failure) return { kind: "failed", error: failure.error };
+  // D-189 — the capital engine decides whether the combo can be funded.
+  if (summary && summary.capital.status !== "open") {
+    return {
+      kind: "failed",
+      error: `seeder capital ${summary.capital.status}: ${summary.capital.detail ?? ""}`,
+    };
+  }
+  const refused = summary?.capital.refused.at(0);
+  if (refused) return { kind: "failed", error: `seeder capital refused: ${refused.detail}` };
+  if (summary && (summary.capital.partial > 0 || summary.capital.unverified > 0)) {
+    return { kind: "failed", error: "the combo pool's seed is not confirmed" };
+  }
   const onChain = await readComboOnChain(plan.marketId, chainId);
   if (!onChain) return { kind: "failed", error: "combo market absent after creation" };
   return { kind: "ready", created: (summary?.created ?? 0) > 0, onChain };

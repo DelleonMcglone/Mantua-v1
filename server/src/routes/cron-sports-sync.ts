@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { logger } from "../lib/logger.ts";
+import { readFundingMeta } from "../lib/seeder-capital/meta.ts";
 import { recordMarketObservations } from "../lib/sports/market-observations.ts";
 import {
   activeBreakerState,
@@ -152,7 +153,12 @@ cronSportsSyncRouter.get(
             nowSeconds,
             chainId,
           );
-          const creation = await createMarketsOnChain(plan.planned, chainId);
+          const creation = await createMarketsOnChain(plan.planned, chainId, undefined, {
+            meta: await readFundingMeta(
+              db,
+              plan.planned.map((m) => m.providerEventId),
+            ),
+          });
           // Markets rows must exist before settlement can log (FK): persist
           // everything the sweep touched, every tick.
           const marketRows = creation

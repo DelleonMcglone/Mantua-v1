@@ -35,6 +35,37 @@ export interface MarketWriter {
   send(call: ContractCall): Promise<`0x${string}`>;
 }
 
+/**
+ * D-189 — a send that failed, with the step it failed at, so the capital
+ * engine knows what may have reached the chain:
+ * - `simulate`: refused before anything was sent;
+ * - `submit`: the transaction may or may not have been accepted;
+ * - `receipt`: it was submitted and its outcome is unknown, or it failed.
+ */
+export type SendPhase = "simulate" | "submit" | "receipt";
+export class MarketSendError extends Error {
+  readonly phase: SendPhase;
+  /** Circle transaction id or tx hash, when one was assigned. */
+  readonly ref: string | null;
+  override readonly cause: unknown;
+  constructor(phase: SendPhase, cause: unknown, ref: string | null = null) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "MarketSendError";
+    this.phase = phase;
+    this.cause = cause;
+    this.ref = ref;
+  }
+}
+
+async function phase<T>(p: SendPhase, f: () => Promise<T>, ref: string | null = null): Promise<T> {
+  try {
+    return await f();
+  } catch (err) {
+    if (err instanceof MarketSendError || err instanceof SeederTargetRefusedError) throw err;
+    throw new MarketSendError(p, err, ref);
+  }
+}
+
 /** The Circle writer refused a target outside the seeder's contracts. */
 export class SeederTargetRefusedError extends Error {
   readonly target: string;
@@ -61,14 +92,14 @@ export function circleMarketWriter(deps: CircleWriterDeps): MarketWriter {
     kind: "circle",
     async send(call) {
       if (!deps.allowTarget(call.address)) throw new SeederTargetRefusedError(call.address);
-      await deps.simulate(call);
+      await phase("simulate", () => deps.simulate(call));
       const callData = encodeFunctionData({
         abi: call.abi as Abi,
         functionName: call.functionName,
         args: call.args ?? [],
       });
-      const { id } = await deps.create(call.address, callData);
-      const { txHash } = await deps.awaitReceipt(id);
+      const { id } = await phase("submit", () => deps.create(call.address, callData));
+      const { txHash } = await phase("receipt", () => deps.awaitReceipt(id), `circle:${id}`);
       return txHash as `0x${string}`;
     },
   };
@@ -87,9 +118,9 @@ export function rawKeyMarketWriter(deps: RawKeyWriterDeps): MarketWriter {
     address: deps.address,
     kind: "raw-key",
     async send(call) {
-      const request = await deps.simulate(call);
-      const hash = await deps.write(request);
-      await deps.waitForReceipt(hash);
+      const request = await phase("simulate", () => deps.simulate(call));
+      const hash = await phase("submit", () => deps.write(request));
+      await phase("receipt", () => deps.waitForReceipt(hash), hash);
       return hash;
     },
   };

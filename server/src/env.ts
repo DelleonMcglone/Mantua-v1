@@ -310,6 +310,33 @@ const schema = z.object({
   /** Key separation (owner, 2026-12-16). The MarketStateRegistry keeper's
    *  own key (writes the three keeper fields only). Unset → the raw
    *  MARKET_SIGNER key, as before. Vercel sensitive. */
+  /** D-189 — seeder capital engine. SEEDER_LIVE=1 is the owner's activation
+   *  switch: unset, no capital is ever committed, whatever else is set.
+   *  SEEDER_CAPITAL_PAUSED=1 is the deploy-time emergency pause (the DB
+   *  pause, `seeder:capital-pause`, needs no deploy). Limits are USDC
+   *  amounts ("100", "2.5"); unset → the engine's conservative defaults. */
+  SEEDER_LIVE: z.enum(["0", "1"]).optional(),
+  SEEDER_CAPITAL_PAUSED: z.enum(["0", "1"]).optional(),
+  SEEDER_MIN_RESERVE_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_DAILY_DEPLOY_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_MAX_EXPOSURE_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_LOW_BALANCE_ALERT_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_MAX_ACTIVE_MARKETS: z.string().regex(/^\d+$/).optional(),
+  SEEDER_GAS_COOLDOWN_MINUTES: z.string().regex(/^\d+$/).optional(),
+  /** JSON: league weights and event/demand bonuses (policy.ts PriorityConfig). */
+  SEEDER_PRIORITY: z.string().max(2000).optional(),
   KEEPER_PRIVATE_KEY: z
     .string()
     .regex(/^0x[a-fA-F0-9]{64}$/)

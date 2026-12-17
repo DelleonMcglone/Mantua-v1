@@ -14,6 +14,7 @@ import { db } from "../../db/client.ts";
 import { scheduleMarketSlates, scheduleSlate } from "../../routes/sports-slate.ts";
 import { querySide, searchMarkets } from "../agent/read-tools.ts";
 import { getMarketOverview, type SportsToolsDb } from "../sports/agent-sports-tools.ts";
+import type { PublicSlate } from "../sports/public-slate.ts";
 import { readProductionWeather } from "../weather/game-weather.ts";
 import type { ScheduleSummaryGame } from "../sports/market-summary.ts";
 import { isScheduleLeagueId, registryLeague, SCHEDULE_LEAGUES } from "./registry.ts";
@@ -43,14 +44,25 @@ export async function scheduleAnalysisFor(
   ) {
     const team = input["team"].slice(0, 80);
     const { slates } = await scheduleMarketSlates([league]);
-    const row = searchMarkets(slates, { query: team, limit: 1 }, Date.now()).rows.at(0);
-    const event = row
-      ? slates.flatMap((s) => s.events).find((e) => e.providerEventId === row.providerEventId)
-      : undefined;
+    const find = (from: readonly PublicSlate[]) => {
+      const row = searchMarkets(from, { query: team, limit: 1 }, Date.now()).rows.at(0);
+      return row
+        ? from.flatMap((s) => s.events).find((e) => e.providerEventId === row.providerEventId)
+        : undefined;
+    };
+    // D-189 — research does not wait for a funded market: a game with no
+    // market (none created, or the seeder short of capital) is found in
+    // the league's stored schedule and analysed from its facts.
+    let event = find(slates);
+    if (!event) {
+      const reg = registryLeague(league);
+      const schedule = reg ? await scheduleSlate(reg, undefined) : null;
+      if (schedule && !("error" in schedule)) event = find([schedule]);
+    }
     if (!event) {
       return {
         status: "not_found",
-        note: `No ${league} game with a market matches "${team}". Check the name with mantua_search_markets.`,
+        note: `No ${league} game matches "${team}". Check the name with mantua_search_markets.`,
       };
     }
     providerEventId = event.providerEventId;
