@@ -111,6 +111,8 @@ export const REGISTRY_ABI = parseAbi([
   "function updateMarket(bytes32 poolId, uint16 modelProbability, uint16 confidence, uint8 eventState)",
   "struct MarketState { uint16 modelProbability; uint16 confidence; uint8 eventState; uint64 kickoffTimestamp; uint64 resolutionTimestamp; bool registered; bool paused; uint64 lastUpdate; bool yesIsToken0; uint8 outcomeDecimals; bool playoffs; }",
   "function marketState(bytes32 poolId) view returns (MarketState)",
+  // Review F-8 — the operator's halt for a finished game (halt-watchdog.ts).
+  "function setPaused(bytes32 poolId, bool paused)",
 ]);
 
 /**

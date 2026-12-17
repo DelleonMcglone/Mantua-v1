@@ -1,3 +1,4 @@
+import { runHaltWatchdog } from "../lib/sports/halt-watchdog.ts";
 import { Router, type Request, type Response } from "express";
 import { isolate } from "../lib/lifecycle/isolate.ts";
 import { db } from "../db/client.ts";
@@ -254,6 +255,13 @@ cronLiveSyncRouter.get(
       return { error: err instanceof Error ? err.message : String(err) };
     });
 
+    // Review F-8 — the operator pauses every finished game's pool, so a
+    // stolen or silent keeper key cannot keep it trading.
+    const haltWatchdog: unknown = await runHaltWatchdog(db, ARC_CHAIN_ID).catch((err: unknown) => {
+      logger.error({ err }, "live-sync: halt watchdog failed");
+      return { error: err instanceof Error ? err.message : String(err) };
+    });
+
     const priceSnapshot: unknown = await snapshotMarketPoolPrices(db, ARC_CHAIN_ID)
       .then((snap) => snap ?? "disabled (markets not deployed on this chain)")
       .catch((err: unknown) => {
@@ -305,6 +313,7 @@ cronLiveSyncRouter.get(
       breakers: activeBreakerState(),
       feeds: feedFreshnessSnapshot(),
       keeper,
+      haltWatchdog,
       paperSettlement,
       priceSnapshot,
       positionAlerts,

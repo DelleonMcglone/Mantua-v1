@@ -45,6 +45,15 @@ Related exposures fixed or reduced in Track A:
 T1 and T5 are the worst: one secret is both the thing to protect and the
 only way to recover.
 
+### Added after the independent review (2026-12-17)
+
+| #   | Threat                                                             | Result after the fixes                                                                                                                                                                                              | Detect                                                                       |
+| --- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| T6  | Keeper key stolen: writes LIVE after FINAL to reopen trading (F-8) | The halt watchdog pauses every finished game's pool through the operator on the same tick; the keeper key cannot unpause. Residual: seconds between FINAL and the pause. The on-chain fix needs a redeploy (owner). | `haltWatchdog` in the live-sync result; `MarketUpdated` after FINAL on chain |
+| T7  | Someone else's liquidity stands in for the seed (F-7)              | Closed: "funded" reads only the seeder router's own position                                                                                                                                                        | Rehearsal 3d                                                                 |
+| T8  | One feed down, settlement drops to the other (F-5)                 | Closed for two-feed leagues: the pass holds, and after the timeout a person settles through the audited override. One-feed leagues stay single-source by configuration                                              | `resolution_reviews` in `PENDING_RECONCILIATION` / `MANUAL_REVIEW`           |
+| T9  | A corrected winner settles on an old dispute window (F-4)          | Closed: the window is keyed on the outcome and restarts on a change; holds carry over                                                                                                                               | Review history "winner changed"                                              |
+
 ## 3. Target separation
 
 | Role                                      | Holder                                                                                                            | Why                                                   |

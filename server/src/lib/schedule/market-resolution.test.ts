@@ -249,3 +249,18 @@ void test("a game missing from the feed read is held; only unsettled markets are
   const one = plan(NBA, feed(), stored({ outcomes: [1] }));
   assert.deepEqual(outcomes(one.submissions), [[1, "resolve", 1]]);
 });
+
+test("review F-4: schedule resolves carry the game's winner, so a corrected final gets its own window", async () => {
+  const { windowOutcome } = await import("../sports/resolution.ts");
+  const home = plan(NBA, feed(), stored()).submissions;
+  assert.ok(home.length > 0);
+  assert.ok(home.every((s) => windowOutcome(s) === "winner:0"));
+  // ESPN corrects the final; the stored game agrees.
+  const flipped = plan(
+    NBA,
+    feed({ homeScore: 100, awayScore: 102 }),
+    stored({ homeScore: 100, awayScore: 102 }),
+  ).submissions;
+  assert.ok(flipped.length > 0);
+  assert.ok(flipped.every((s) => windowOutcome(s) === "winner:1"));
+});

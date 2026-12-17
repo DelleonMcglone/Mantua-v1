@@ -17,6 +17,7 @@ import {
   openCapitalPass,
   type OpenResult,
 } from "./engine.ts";
+import { seederPositionLiquidity } from "../sports/seeder-position.ts";
 import { drizzleCapitalStore } from "./store.ts";
 
 const ERC20_BALANCE_ABI = [
@@ -26,16 +27,6 @@ const ERC20_BALANCE_ABI = [
     stateMutability: "view",
     inputs: [{ name: "account", type: "address" }],
     outputs: [{ name: "", type: "uint256" }],
-  },
-] as const;
-
-const STATE_VIEW_LIQUIDITY_ABI = [
-  {
-    type: "function",
-    name: "getLiquidity",
-    stateMutability: "view",
-    inputs: [{ name: "poolId", type: "bytes32" }],
-    outputs: [{ name: "liquidity", type: "uint128" }],
   },
 ] as const;
 
@@ -64,15 +55,9 @@ export function liveEngineDeps(chainId: SupportedChainId): EngineDeps | null {
         }),
       nativeBalance: (address, block) => rpc.getBalance({ address, blockNumber: block }),
     },
-    poolFunded: async (poolId, targetLiquidity) => {
-      const liquidity = await rpc.readContract({
-        address: periphery.stateView,
-        abi: STATE_VIEW_LIQUIDITY_ABI,
-        functionName: "getLiquidity",
-        args: [poolId as `0x${string}`],
-      });
-      return liquidity >= targetLiquidity;
-    },
+    // Review F-7: the seeder router's own position, not the pool's total.
+    poolFunded: async (poolId, targetLiquidity) =>
+      (await seederPositionLiquidity(poolId as `0x${string}`, chainId)) >= targetLiquidity,
     gasCost: async (hashes) => {
       let total = 0n;
       for (const h of hashes) {

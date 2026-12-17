@@ -1,3 +1,4 @@
+import { seederPositionLiquidity } from "../sports/seeder-position.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
 import { env } from "../../env.ts";
 import { computeComboMarketId } from "../market-id.ts";
@@ -127,12 +128,8 @@ export async function readComboOnChain(
   }
   let funded: boolean | null;
   try {
-    const liquidity = await client.readContract({
-      address: periphery.stateView,
-      abi: STATE_VIEW_ABI,
-      functionName: "getLiquidity",
-      args: [plan.poolId],
-    });
+    // Review F-7: the seeder router's own position, not the pool's total.
+    const liquidity = await seederPositionLiquidity(plan.poolId, chainId);
     funded = liquidity >= seedTargetLiquidityFor(BigInt(env.COMBO_SEED_USDC));
   } catch {
     funded = null; // unreadable: buys refuse (fail closed)

@@ -440,6 +440,17 @@ async function main() {
         spentSum === drop,
       `seeder ${usd(before3)} → ${usd(after3)} (drop ${usd(drop)}) · Σ spentRaw ${usd(spentSum)} · ceiling ${usd(ceiling)}/market`,
     );
+    // Review F-7: "funded" is read from the seeder router's own position,
+    // never the pool's total, so someone else's liquidity cannot stand in.
+    {
+      const { seederPositionLiquidity } = await import("../lib/sports/seeder-position.ts");
+      const own = await Promise.all(details.map((d) => seederPositionLiquidity(d.poolId, CHAIN)));
+      check(
+        "3d funded is measured on the seeder's own position (review F-7)",
+        own.length === 2 && own.every((l) => l >= target),
+        `seeder position liquidity ${own.map(String).join("/")} ≥ target ${target.toString()}`,
+      );
+    }
     if (spentSum !== drop) {
       note(
         `per-market measured spend: ${seedRows.map((r) => `${r.marketId.slice(0, 10)}… ${usd(r.spentRaw ?? 0n)}`).join("; ")}`,
@@ -664,6 +675,89 @@ async function main() {
       `tick ${typeof tick === "object" ? `written ${String(tick.written)} failures ${JSON.stringify(tick.failures)}` : tick} · eventState ${states.map((s) => s.eventState).join("/")}`,
     );
 
+    let haltGasWei = 0n;
+    // ── 6e. Review F-8: a stolen keeper key reopens the pool after FINAL;
+    // the operator's halt closes it for good, and the keeper key cannot
+    // lift it. Trading then reverts MarketPaused.
+    {
+      const { runHaltWatchdog } = await import("../lib/sports/halt-watchdog.ts");
+      const { toFunctionSelector } = await import("viem");
+      const reopen = await keeperWallet.writeContract({
+        address: dm.registry,
+        abi: REGISTRY_ABI,
+        functionName: "updateMarket",
+        args: [home.poolId, 5_000, 10_000, EVENT_STATE.LIVE],
+        chain: keeperWallet.chain,
+        account: keeperWallet.account,
+      });
+      await client.waitForTransactionReceipt({ hash: reopen });
+      const reopened = await client.readContract({
+        address: dm.registry,
+        abi: REGISTRY_ABI,
+        functionName: "marketState",
+        args: [home.poolId],
+      });
+      const halt = await runHaltWatchdog({} as unknown as DB, CHAIN, {
+        writer,
+        client,
+        candidates: () => Promise.resolve(keeperRows as never),
+      });
+      const after = await Promise.all(
+        [home, away].map((d) =>
+          client.readContract({
+            address: dm.registry,
+            abi: REGISTRY_ABI,
+            functionName: "marketState",
+            args: [d.poolId],
+          }),
+        ),
+      );
+      if (typeof halt === "object") haltGasWei = await gasOf(halt.txHashes);
+      let keeperUnpause = "SUCCEEDED";
+      try {
+        await client.simulateContract({
+          account: keeperWallet.account,
+          address: dm.registry,
+          abi: REGISTRY_ABI,
+          functionName: "setPaused",
+          args: [home.poolId, false],
+        });
+      } catch {
+        keeperUnpause = "reverts";
+      }
+      let swap = "SUCCEEDED";
+      try {
+        const buy = await buildMarketSwap({
+          chainId: CHAIN,
+          slippageBps: 300,
+          marketId: home.marketId,
+          marketAddress: home.marketAddress,
+          yesToken: home.yesToken,
+          direction: "buy",
+          amountRaw: USDC / 10n,
+          subject: `game ${event.providerEventId}`,
+          nowSeconds: await forkNow(),
+        });
+        await client.call({ account: trader.address, to: buy.to, data: buy.data });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        swap =
+          msg.includes("MarketPaused") || msg.includes(toFunctionSelector("MarketPaused()"))
+            ? "reverts MarketPaused"
+            : `reverts (${msg.slice(0, 120)})`;
+      }
+      check(
+        "6e reopened after FINAL by the keeper key → operator halts it; keeper cannot unpause (review F-8)",
+        reopened.eventState === EVENT_STATE.LIVE &&
+          typeof halt === "object" &&
+          halt.paused === 2 &&
+          after.every((st) => st.paused) &&
+          keeperUnpause === "reverts" &&
+          swap.startsWith("reverts"),
+        `reopened state ${String(reopened.eventState)} · halt ${typeof halt === "object" ? `paused ${String(halt.paused)}` : halt} · keeper unpause ${keeperUnpause} · swap ${swap}`,
+      );
+    }
+
     const signerWallet = await impersonated(resolverSigner);
     const sentByResolver: string[] = [];
     const submitter = circleResolutionSubmitter({
@@ -707,13 +801,13 @@ async function main() {
     });
     const windows = new Map<
       string,
-      { opensAt: Date; closesAt: Date; heldAt: null; holdNote: null }
+      { opensAt: Date; closesAt: Date; outcome: string; heldAt: null; holdNote: null }
     >();
     const gate = {
       windowSeconds: env.RESOLUTION_DISPUTE_WINDOW_SECONDS,
       stateFor: (id: string) => windows.get(id) ?? null,
-      open: (id: string, opensAt: Date, closesAt: Date) => {
-        windows.set(id, { opensAt, closesAt, heldAt: null, holdNote: null });
+      open: (id: string, opensAt: Date, closesAt: Date, outcome: string) => {
+        windows.set(id, { opensAt, closesAt, outcome, heldAt: null, holdNote: null });
         return Promise.resolve();
       },
     };
@@ -876,13 +970,16 @@ async function main() {
       volumeRaw,
       after8,
     );
-    // The seeder had no other flows between step 3 and step 8, so its
-    // realized P&L on chain is its balance after reclaim minus before seeding.
-    const chainPnl = after8 - before3;
+    // The seeder's only other flow between step 3 and step 8 is the gas of
+    // the operator halt in 6e (review F-8), which is not seed capital; its
+    // realized P&L on chain is its balance after reclaim minus before
+    // seeding, with that gas added back.
+    const haltGasRaw = haltGasWei / WEI_PER_RAW;
+    const chainPnl = after8 - before3 + haltGasRaw;
     check(
       "8c capital report: realized P&L matches the chain",
       report.realizedPnlRaw === chainPnl && report.outstandingRaw === 0n,
-      `report: deployed ${usd(report.deployedRaw)} · returned ${usd(returnedSum)} · realized P&L ${usd(report.realizedPnlRaw)} | chain: spent ${usd(drop)} · returned ${usd(after8 - before8)} · P&L ${usd(chainPnl)} · gas recorded ${usd(report.operatingCostWei / WEI_PER_RAW)} · volume ${usd(report.volumeRaw)}`,
+      `report: deployed ${usd(report.deployedRaw)} · returned ${usd(returnedSum)} · realized P&L ${usd(report.realizedPnlRaw)} | chain: spent ${usd(drop)} · returned ${usd(after8 - before8)} · P&L ${usd(chainPnl)} · halt gas ${usd(haltGasRaw)} · gas recorded ${usd(report.operatingCostWei / WEI_PER_RAW)} · volume ${usd(report.volumeRaw)}`,
     );
 
     // ── 9. A creation that reverts at simulate ────────────────────────────

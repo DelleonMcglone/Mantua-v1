@@ -50,7 +50,7 @@ The router itself held up. No one but the registry operator can add, remove or c
 
 ## Fix status
 
-- **F-1: fixed in code; needs the owner's deploy.** Router v2 sets the price atomically and checks the bounds. The server sends the guard on every add, and v1 is retired. Proved by 6 new Foundry tests and the fork rehearsal (19 of 19, with v2 deployed on the fork).
+- **F-1: fixed and deployed.** Router v2 sets the price atomically and checks the bounds. The server sends the guard on every add, and v1 is retired. Proved by 6 new Foundry tests and the fork rehearsal. v2 was deployed by the owner on 2026-12-17 at `0xcC4eaF450b19De4D68c8f88Aae7768598fED05A3` (#500).
 - **F-2: fixed.**
   - The creation result carries `funded`, and `upsertMarketRows` writes `funded_at` with the row.
   - Unfunded rows go back to the creation pass.
@@ -62,6 +62,107 @@ The router itself held up. No one but the registry operator can add, remove or c
   - The schedule path needs the stored game to agree.
   - Voids wait out the dispute window, and an operator hold stops them.
   - The NFL and schedule rule sets move to version 2 with the new terms.
+
+- **F-4, F-5, F-7, F-8: fixed** (PR for branch `fix-review-mediums`). F-8 is closed off-chain, by an operator halt; the on-chain one-way rule needs a redeploy of the market stack, which is the owner's call. Details below.
+
+## Medium findings F-4, F-5, F-7, F-8: remediation record
+
+### F-4: the dispute window belongs to the event, not the winner
+
+- **Root cause.** The window was stored per game (`resolution_reviews.dispute_window_*`) with no record of the outcome it was waited out for. The executor's gate asked only "is there an elapsed window for this game?". A review that stayed `VERIFIED` while its winner changed was never updated, because the store wrote only on a state change.
+- **Affected components.** `server/src/lib/sports/resolution.ts` (`windowGate`, `DisputeWindowGate`), `server/src/lib/sports/resolution-store.ts` (`drizzleDisputeWindow`, `syncConfidenceReviews`), `resolution_reviews`.
+- **Remediation.**
+  - Migration `0085` adds `dispute_window_outcome` (`winner:<0|1|2>` or `void`).
+  - The gate keys each window on the outcome it would settle. A different outcome (a flipped winner, or a resolve turning into a void) starts a fresh full window.
+  - An operator hold carries over the restart.
+  - A window recorded before this change has no outcome and counts as different, so old rows err toward delay.
+  - The review row now records a winner change even when its state does not move, with a history entry.
+- **Regression tests.** `resolution-dispute-window.test.ts`, "review F-4": windows are keyed on the winner; a winner that flips after the window elapsed starts a fresh window; a hold carries over the restart; a window without an outcome counts as different.
+- **Residual risk.** A winner that flips back and forth restarts the window each time, which delays settlement but never shortens a wait. Corrections that arrive after the on-chain resolve are out of scope: the contract is final.
+
+### F-5: the two-source rule quietly drops to one source
+
+- **Root cause.** `planResolution` derived its policy from whether a second slate arrived this pass (`secondary ? "dual-source" : "single-source"`), not from the league's configuration. When the second feed threw, the primary fell over to ESPN, or the call was a `?dates=` backfill, the pass ran as single-source. The confidence machine then saw a "policy-exempt" final and could move a pending review to `VERIFIED`.
+- **Affected components.** `server/src/lib/sports/resolution.ts` (`planResolution`), `server/src/routes/cron-resolution.ts`.
+- **Remediation.**
+  - The cron passes `secondaryRequired` = the league has two feeds configured (`providerChainFor(league).length > 1`).
+  - With it, a pass without the second slate records the policy as `dual-source` and the corroboration as `single-source` ("second source required for this league but unavailable this pass").
+  - Every resolve and every void of that league is held on such a pass.
+  - Its reviews stay `PENDING_RECONCILIATION`. After the reconciliation timeout they go to `MANUAL_REVIEW`, where a person settles through the audited override.
+  - A league configured with ESPN alone stays single-source, as before, and says so in its evidence.
+- **This replaces the owner's A6 fallback** ("with one feed down, settlement is single-source"). A feed outage now delays settlement and asks a person, instead of settling on one feed.
+- **Regression tests.** `resolution-dispute-window.test.ts`, "review F-5": a resolve is held when the second feed is missing; so is a void; a pending review stays pending (the observation is `single_source_final`); a one-feed league still settles.
+- **Residual risk.**
+  - A `?dates=` backfill of a two-feed league can no longer settle automatically. Stuck games go to manual review and the override.
+  - The schedule leagues settle through their own path (stored game plus fresh read, F-3). They have one feed by configuration, which is a separate, known gap (G1: non-NFL leagues stay at weight 0 until they have a second source).
+
+### F-7: third-party liquidity counts as funded
+
+- **Root cause.** Every "is this pool funded?" read used `StateView.getLiquidity(poolId)`, the pool's total active liquidity, which counts anyone's position.
+- **Affected components.** `server/src/lib/sports/markets-onchain.ts` (`poolAtTarget`, `seedPoolLiquidity`), `server/src/lib/seeder-capital/live.ts` (`poolFunded`), `server/src/lib/combos/combo-market.ts`.
+- **Remediation.** A new module, `server/src/lib/sports/seeder-position.ts`, reads `getPositionLiquidity` for the seeder router's own full-range position: the key is the router's address, ±887,220 ticks and a zero salt, exactly as router v2 holds it. All four reads use it. With no router configured it reads 0, so nothing counts as funded.
+- **Regression tests.**
+  - `seeder-position.test.ts`: the key matches v4's `calculatePositionKey` for the router, and differs for any other owner.
+  - Fork rehearsal check **3d**: the seeder's own position holds the target on both pools.
+  - Check **5c**: the old public test router holds nothing.
+- **Residual risk.** None known for the funded decision. Someone else's liquidity can still trade in the pool, which is how an open pool works.
+
+### F-8: a stolen keeper key can reopen trading after FINAL
+
+- **Root cause.** `MarketStateRegistry.updateMarket` (keeper-only) accepts any `eventState`, including LIVE after FINAL. The hook halts only on FINAL, RESOLVED or VOID, or after the 12-hour backstop. The server's keeper never downgrades a terminal state, but a stolen key bypasses the server.
+- **Affected components.** On chain: `MarketStateRegistry`, `DynamicMarketHook` (deployed, and the hook holds the registry address as an immutable). Server: `server/src/lib/sports/halt-watchdog.ts` (new), `server/src/routes/cron-live-sync.ts`, `REGISTRY_ABI`.
+- **Remediation, without a redeploy.**
+  - On every live-sync tick (every 5 minutes), after the keeper, the halt watchdog reads each candidate pool.
+  - It **pauses through the registry operator** every registered, unpaused pool whose stored game is `final` or `cancelled`.
+  - Only the operator can unpause, so the keeper key cannot undo it.
+  - A pause blocks swaps and liquidity adds. Removals and redemptions are not hooked, so the seed is still reclaimed and holders are still paid (proved in the rehearsal: 7a, 8a and 8b run after the pause).
+  - Without the operator's Circle wallet configured, it signs nothing and logs an error for each finished pool left unpaused.
+- **Regression tests.**
+  - `halt-watchdog.test.ts`: the plan, a reopened pool paused by the operator, disabled without a signer, an already-paused pool left alone.
+  - Fork rehearsal check **6e**: the real keeper key writes LIVE after FINAL; the watchdog pauses both pools; the keeper key's `setPaused(false)` reverts; a buy is refused.
+  - On chain, a paused pool reverting swaps and the keeper not being able to pause are covered by `DynamicMarketHook.t.sol::test_swapRevertsWhenPaused` and `MarketStateRegistry.t.sol::test_keeperCannotPause`.
+- **Residual risk.**
+  - **A short window.** The pause lands on the same tick as the keeper's FINAL write, so a reopen can trade only in the seconds between the two, or for at most one tick if a pause fails and is retried. Until the feed reports the final, the pool is LIVE anyway, as in normal play. Bounded by the trade cap and the dynamic fee.
+  - The watchdog depends on the operator's Circle wallet. That is the same wallet that seeds, so it is configured exactly when markets exist.
+  - Each finished pool costs one operator transaction.
+  - The full fix, making FINAL one-way in `updateMarket`, needs a redeploy of the registry, hook and pools: the owner's decision.
+
+### Independent verification of these fixes
+
+A fresh reviewer, given the findings and the diff but not the author's conclusions, re-checked the four fixes read-only. Its first pass returned F-5 and F-7 **closed**, F-4 and F-8 **partially closed**, and the void-window change **sound**. It found:
+
+| Defect                                                                                                                                              | Severity   | Fix                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| Schedule-league resolves carried no winner, so every window keyed as `winner:unknown` and a corrected final skipped its window (proved with a test) | Medium     | `planScheduleResolution` sets `gameWinner`; test in `market-resolution.test.ts`                                     |
+| A winner change after one market of a pair resolved would settle the other on the new winner                                                        | Medium-low | A winner change on a `RESOLVED` review escalates it to `MANUAL_REVIEW`                                              |
+| The watchdog never saw markets the database already marks resolved                                                                                  | Medium-low | `listHaltCandidates`: the keeper's pools plus resolved markets whose game started in the last 14 days               |
+| Postponed games were not paused                                                                                                                     | Low        | `postponed` added (the keeper already writes it as VOID)                                                            |
+| A signer that is not the registry operator would fail every tick, quietly                                                                           | Low        | The watchdog checks `registry.operator()` first and refuses, with an error log                                      |
+| A single-source pass could overwrite the review's recorded winner                                                                                   | Low        | Only a pass that could settle records a winner change, and never on `MANUAL_REVIEW` or `DISPUTED`                   |
+| The row inserted for a void window starts `VERIFIED` / `dual-source`, even for one-feed leagues                                                     | Low        | Not changed: it only records the window. Settlement still goes through `planResolution`, which holds. **Residual.** |
+
+It also noted test gaps, which remain:
+
+- The store's `ne(outcome)` reopen clause, the winner-change branch and the void-row insert have no database tests (the suite runs on a stub database).
+- F-7's callers are covered only by rehearsal check 3d.
+- The live-sync and cron wiring have no route tests.
+
+**Second pass (same reviewer, on the fixes above): F-4, F-5, F-7 and F-8 all Closed.** It re-ran its schedule-league proof, which now fails as it should: the window restarts and nothing resolves.
+
+Low residuals it left open, all recorded here for the owner:
+
+- **14-day watch on resolved markets.** A resolved pool older than that is not watched. This is safe as long as every seed is reclaimed within 14 days. The activation checklist now checks that reclaim happens.
+- **A false "postponed" read pauses a pool for good.** The status comes from one feed. This costs liveness, not safety; the operator can unpause.
+- **The void-window row starts `VERIFIED`.** A postponed game that is later played and never gets its second-source check stalls instead of being escalated. Safe, because settlement still holds.
+- **RPC load.** The watchdog reads each candidate pool every tick. A failed read now skips only that pool (fixed after this pass, with a test).
+- **No database tests** for `listHaltCandidates`, the `RESOLVED` → `MANUAL_REVIEW` escalation, or the void-row insert. No route test for the `secondaryRequired` wiring.
+- **Watchdog failures are logged at error level but not routed to an alert.**
+
+**This is not a third-party audit.** The same model family wrote and reviewed the code; the package's requirement for an external reviewer still stands.
+
+### Found while fixing: voids could wait forever
+
+A void waits out the dispute window (F-3). But a called-off game has no `resolution_reviews` row (rows start at a final), so the window was never saved and every pass reopened it. `drizzleDisputeWindow.open` now inserts the row that carries the window, with the outcome `void`, when none exists.
 
 ## Fixes, in order
 

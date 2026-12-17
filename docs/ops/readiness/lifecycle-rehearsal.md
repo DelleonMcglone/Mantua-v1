@@ -48,6 +48,17 @@ Run 2026-12-17 on local forks of Arc Mainnet (`arc-anvil`, which emulates Arc's 
 
 **One deviation.** `reclaimSettledMarkets` always uses `seederWriter()`, which needs Circle or a raw key. So on the fork, the registry operator role was handed to an anvil dev account (fork only). Creation, seeding and reclaim ran through the production raw-key writer as that account.
 
+## 4. After the independent review's fixes (2026-12-17): 21 of 21
+
+Re-run on an Arc mainnet fork, with the deployed router v2 (`0xcC4e…05A3`), the production registry, hook, keeper and Resolver signer, and the main commit plus the fixes for F-4, F-5, F-7 and F-8. **PASS, 21 of 21.** Two checks are new:
+
+| Check                                                                 | Result | Evidence                                                                                                                 |
+| --------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| 3d "Funded" is measured on the seeder's own position (F-7)            | pass   | seeder position liquidity 4,500,000 on both pools, equal to the target                                                   |
+| 6e Keeper key reopens a pool after FINAL; the operator halts it (F-8) | pass   | the keeper's LIVE write lands; the watchdog pauses both pools; the keeper's `setPaused(false)` reverts; a buy is refused |
+
+Every other check passes as before. Redemption (7a and 7b) and reclaim (8a and 8b) now run on paused pools, which shows that a pause does not trap holders or the seed. Check 8c counts the operator's two pause transactions (0.001296 USDC of gas) as an operating cost, not seed capital.
+
 ## Findings
 
 | ID  | Severity     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                                         | Proposed fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
