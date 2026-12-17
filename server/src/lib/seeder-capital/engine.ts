@@ -293,6 +293,13 @@ export interface CapitalPass {
     leagueId?: string | null;
     poolId?: string | null;
   }): Promise<ReserveResult>;
+  /**
+   * R-3: call right before a ticket's own sends. Re-reads the balance so the
+   * spend is measured from this market's start, not from when the ticket
+   * was reserved (a game reserves all its markets first, then works them in
+   * turn). Null when the balance cannot be verified: release the ticket.
+   */
+  begin(ticket: Ticket): Promise<Ticket | null>;
   settle(ticket: Ticket, result: WorkResult): Promise<Settled>;
   /** Give back a ticket whose work never started (nothing was sent). */
   release(ticket: Ticket, why: string): Promise<void>;
@@ -526,6 +533,15 @@ export async function openCapitalPass(
           balanceBefore: before,
         },
       };
+    },
+    async begin(ticket) {
+      const before = await readBalance();
+      if (before === null) {
+        state = { ...state, balanceRaw: null };
+        return null;
+      }
+      state = { ...state, balanceRaw: before };
+      return { ...ticket, balanceBefore: before };
     },
     async settle(ticket, result) {
       if (result.poolId) await deps.store.update(ticket.id, { poolId: result.poolId });
