@@ -3863,6 +3863,15 @@ chain yet, so nothing had to be migrated.
 - The seeder shares the Circle Gas Station policy's daily limits with the
   agent wallets and the settlement signer.
 
+**On chain (2026-12-16).**
+
+- The registry's keeper is now `0xcC42…D6b0`.
+- The registry's operator is now the seeder Circle wallet `0x77cb…81ba`.
+- The keeper has 1 USDC for gas.
+- The seeder is not funded yet, so its Vercel variables are held back until it is.
+
+Transactions are listed in the threat model §7.
+
 ## D-189 — Seeder capital engine: every seeder spend is checked, reserved, limited and recorded; production stays off (owner, 2026-12-16)
 
 **Context.** Market creation sent seeding transactions without checking the
