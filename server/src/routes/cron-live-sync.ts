@@ -274,7 +274,10 @@ cronLiveSyncRouter.get(
       }
       return { error };
     });
-    await recordHeartbeat(db, HALT_WATCHDOG_HEARTBEAT, watchdogAlertCount === 0, {
+    // Only a real run counts (see cron-halt-watchdog.ts).
+    const watchdogRan =
+      typeof haltWatchdog === "object" && haltWatchdog !== null && !("error" in haltWatchdog);
+    await recordHeartbeat(db, HALT_WATCHDOG_HEARTBEAT, watchdogAlertCount === 0 && watchdogRan, {
       via: "live-sync",
       alerts: watchdogAlertCount,
     }).catch((err: unknown) => {

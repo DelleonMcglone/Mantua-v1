@@ -85,7 +85,13 @@ export function evaluateAlerts(input: AlertInput): Alert[] {
   // funded markets are live; a warning before, so the setup is visible.
   if (input.haltWatchdog) {
     const { lastOkAgeMs, fundedMarketsLive } = input.haltWatchdog;
-    if (lastOkAgeMs === null || lastOkAgeMs > HALT_WATCHDOG_STALE_MS) {
+    // Before funded markets are live, a watchdog that has never run is
+    // expected (no operator signer yet); one that ran and stopped is not.
+    const neverRan = lastOkAgeMs === null;
+    if (
+      (neverRan && fundedMarketsLive) ||
+      (lastOkAgeMs !== null && lastOkAgeMs > HALT_WATCHDOG_STALE_MS)
+    ) {
       alerts.push({
         id: "halt_watchdog_stale",
         severity: fundedMarketsLive ? "critical" : "warn",

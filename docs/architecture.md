@@ -4108,6 +4108,24 @@ Spec: `docs/specs/dynamic-market-hook.md`. Code:
 `docs/security/dynamic-market-hook-review.md`. Deploy:
 `deploy/dynamic-market/`.
 
+#### Roles and the v3 stack (reviews F-8, F-17; prepared, not deployed)
+
+The deployed stack (registry `0xEA8c…c7a6`, hook `0x5E9a…28c0`, router v2 `0xcC4e…05A3`) has two roles on the registry:
+
+- the **operator**, the Circle seeder wallet, which registers and pauses pools and seeds through the router;
+- the **keeper**, which writes event state and live prices.
+
+The prepared **v3 stack** (`contracts/script/DeployMarketStackV3.s.sol`; manifest `docs/security/market-stack-v3-manifest.md`) changes three things:
+
+1. **One-way finality.** `MarketStateRegistry` refuses any write that leaves FINAL except to RESOLVED or VOID, and any write after RESOLVED or VOID. No role can reopen a finished pool.
+2. **The operator seat is held by `OperatorRecovery`.**
+   - Its _primary_ (the seeder) does the day-to-day writes through it.
+   - An offline _recovery_ key can pause and lock at once.
+   - After 72 hours, the recovery key can replace the primary, set the keeper, rotate itself or hand the seat on.
+3. **`SeederLiquidityRouter` v3 follows the recovery contract.** The seeder is the primary while unlocked, nobody while locked, and the registry operator if the seat has moved elsewhere.
+
+On the server, `lib/sports/operator-routing.ts` reads who acts as operator and where its writes go from the chain on every call. Seeding, the halt watchdog and the key check all use it. `DynamicMarketDeployment.operatorRecovery` is null until v3 is deployed and configured, and with null everything goes to the registry exactly as before. The halt watchdog stays, with its own dead-man's switch (`halt_watchdog_stale`, migration 0089).
+
 The eight questions §43 requires answering:
 
 1. **One hook instance across many markets.** v4 allows one hook per pool key,

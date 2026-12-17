@@ -284,8 +284,12 @@ void describe("halt_watchdog_stale (dead-man's switch, review F-8 follow-up)", (
     assert.equal(stale({ lastOkAgeMs: null, fundedMarketsLive: true })?.severity, "critical");
   });
 
-  void it("only warns before funded markets are live", () => {
-    assert.equal(stale({ lastOkAgeMs: null, fundedMarketsLive: false })?.severity, "warn");
+  void it("only warns before funded markets are live, and only once it had been running", () => {
+    assert.equal(
+      stale({ lastOkAgeMs: HALT_WATCHDOG_STALE_MS + 1, fundedMarketsLive: false })?.severity,
+      "warn",
+    );
+    assert.equal(stale({ lastOkAgeMs: null, fundedMarketsLive: false }), undefined);
   });
 
   void it("is not evaluated when the input does not carry it", () => {

@@ -11,6 +11,7 @@ import { getCircleClient } from "../lib/circle/client.ts";
 import { REGISTRY_ABI } from "../lib/markets-contracts.ts";
 import { getRpcClient } from "../lib/rpc-client.ts";
 import { keyReadiness } from "../lib/sports/key-readiness.ts";
+import { actingOperator } from "../lib/sports/operator-routing.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../lib/v4-contracts.ts";
 
 async function main(): Promise<number> {
@@ -24,6 +25,9 @@ async function main(): Promise<number> {
     read("pendingOperator"),
     read("keeper"),
   ]);
+  // Review F-17 / re-check: with v3 the seat is held by OperatorRecovery,
+  // and the acting operator is its primary.
+  const acting = await actingOperator(rpc, dm);
   const keeperKey = env.KEEPER_PRIVATE_KEY
     ? privateKeyToAccount(env.KEEPER_PRIVATE_KEY as `0x${string}`).address
     : null;
@@ -37,6 +41,7 @@ async function main(): Promise<number> {
   console.log("\nMarket key separation\n");
   console.log(`  Registry            ${dm.registry}`);
   console.log(`  operator            ${operator}`);
+  if (acting !== operator) console.log(`  acting (primary)    ${acting}`);
   console.log(`  pending operator    ${pending}`);
   console.log(`  keeper              ${keeper}`);
   console.log(`  keeper key address  ${keeperKey ?? "(KEEPER_PRIVATE_KEY unset)"}`);
@@ -46,7 +51,7 @@ async function main(): Promise<number> {
     seederAddress: env.SEEDER_ADDRESS ?? null,
     seederCircleAddress,
     registryKeeper: keeper,
-    registryOperator: operator,
+    registryOperator: acting,
     registryPendingOperator: pending,
   });
   console.log(

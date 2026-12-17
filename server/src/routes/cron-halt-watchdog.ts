@@ -34,8 +34,9 @@ cronHaltWatchdogRouter.get(
         },
       });
       const ok = alerts === 0;
-      // Dead-man's switch: a run that stops happening pages too.
-      await recordHeartbeat(db, HALT_WATCHDOG_HEARTBEAT, ok, {
+      // Dead-man's switch: only a real run (not "disabled …") counts as
+      // success, so a watchdog that cannot act pages like one that stopped.
+      await recordHeartbeat(db, HALT_WATCHDOG_HEARTBEAT, ok && typeof result === "object", {
         via: "route",
         alerts,
         result,

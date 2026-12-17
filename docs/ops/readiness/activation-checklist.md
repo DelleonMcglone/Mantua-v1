@@ -9,21 +9,22 @@ Every box needs evidence: a link, a command output or a signed line. "Owner" mea
 - [ ] `npm run seeder:capital -w @mantua/server -- status` against production prints reserve, limits, live = no, paused = no, and no unverified commitments.
 - [ ] On-chain roles match `security-review-package.md` §3. Read them with `cast call`:
   - Resolver signer = the Circle signer;
-  - registry operator = the seeder;
+  - registry operator = the seeder (with v3: the `OperatorRecovery`, whose primary is the seeder);
   - registry keeper = the keeper.
 - [ ] `npm run markets:key-check -w @mantua/server` on production shows the keeper, seeder and signer as three different addresses.
 - [ ] The kill-switch drill (incident runbook §13) was run in the last 30 days, and the seeder pause drill was run once (see `emergency-shutdown.md`, step S1).
 - [ ] Alerts reach a person: `/api/ops/alerts` is watched, and the `seeder_*` and `halt_watchdog_*` alerts are routed (`monitoring-plan.md`).
-- [ ] The fork rehearsal (`lifecycle-rehearsal.md`) passes on the main commit being activated. It has 21 checks, including the review's attacks: 3d (F-7) and 6e (F-8). Last run: 21 of 21 on 2026-12-17 (§5).
+- [ ] The fork rehearsal (`lifecycle-rehearsal.md`) passes on the main commit being activated. It has 21 checks on the deployed stack, including the review's attacks: 3d (F-7) and 6e (F-8), and 24 on v3 (`lifecycle:fork-rehearsal:v3`), including the recovery checks R1, R2 and R4. Last run: 21 of 21 and 24 of 24 on 2026-12-16 (§6).
 - [ ] The internal review's findings are fixed (`independent-review-2026-12-17.md`): F-1 to F-16, plus F-18's confirmed weakness (the schedule freshness stamp). Three items are left to the owner:
-  - **F-17:** the operator recovery contract is prepared, not deployed. Approve and deploy it, or accept in writing that the operator stays one wallet.
-  - **F-8 on chain:** the on-chain finality rule needs a stack redeploy (`f8-onchain-finality-assessment.md`). Approve it before activation, or accept the watchdog window in writing.
-  - **F-18 Circle scope:** the entity secret signs for every wallet in the entity. Accept in writing, or move the seeder to its own Circle entity.
+  - **F-8 on chain and F-17 recovery:** both are built into the v3 stack, tested (Foundry 292 tests; fork rehearsal v3 24 of 24), and **not deployed**. Approve `docs/security/market-stack-v3-manifest.md` and deploy before activation, or accept in writing the watchdog window (F-8) and a single operator wallet (F-17).
+  - **F-18 Circle scope:** the entity secret signs for every wallet in the entity. Decide on `docs/security/circle-credential-isolation.md` (separate seeder and settlement entities, ideally before the v3 deploy), or accept in writing.
 - [ ] Migrations 0085 to 0088 are applied: `dispute_window_outcome`, the settlement record guards, `seeder_capital_commitments.scope` and `override_authorizations`. Check: the Vercel build log shows "migrations applied successfully".
 - [ ] **Owner override key (F-11).** The owner created the offline keystore and set its public address as `OVERRIDE_OWNER_ADDRESS` in Vercel. One override was proposed, signed and executed end to end on a fork or staging (`settlement-override.md`). Until then, manual overrides are closed.
 - [ ] **Combo allocation (F-10).** `SEEDER_COMBO_*` is unset in production, so real combo liquidity is zero. `seeder:capital status` shows the combo allocation as 0.
-- [ ] **Halt watchdog cadence.** A cron-job.org job calls `/api/cron/halt-watchdog` every 5 minutes with the cron secret (an owner action; free). The job's failure notice goes to the owner. The daily Vercel cron is only a backstop.
-- [ ] Router v2 (`0xcC4eaF450b19De4D68c8f88Aae7768598fED05A3`) is the configured `seederLiquidityRouter`, and v1 (`0xbAB0…710e`) holds nothing.
+- [ ] **Halt watchdog cadence.** The cron-job.org job in `halt-watchdog-cron.md` §1 calls `/api/cron/halt-watchdog` every 5 minutes with the cron secret (an owner action; free), and its failure, recovery and auto-disable notices go to the owner. The verification in §4 was done, with its date recorded here. The daily Vercel cron is only a backstop.
+- [ ] **Watchdog dead-man's switch.** Migration 0089 (`ops_heartbeats`) is applied, and `/api/ops/alerts` shows no `halt_watchdog_stale`. After `SEEDER_LIVE=1`, a stale watchdog is critical and the alert probe pages.
+- [ ] The configured `seederLiquidityRouter` is router v3 if the v3 stack was deployed (its address from the manifest), otherwise router v2 (`0xcC4eaF450b19De4D68c8f88Aae7768598fED05A3`). Router v1 (`0xbAB0…710e`) holds nothing.
+- [ ] If v3 is deployed: the recovery key is held offline in two copies (owner); `registry.operator()` is the `OperatorRecovery`; `recovery.primary()` is the seeder; `router.seeder()` equals it; and the event monitor alerts on `EmergencyPaused`, `ChangeInitiated` and `ChangeCancelled`.
 
 ## B. Settlement readiness
 
