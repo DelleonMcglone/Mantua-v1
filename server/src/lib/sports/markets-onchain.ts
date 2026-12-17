@@ -10,6 +10,7 @@
  * burning gas, matching `executeResolution`'s isolation contract.
  */
 
+import { allowSeederContracts, seederMayCall } from "./seeder-call-policy.ts";
 import { positionKey, SEED_SALT, SEED_TICK, seederPositionLiquidity } from "./seeder-position.ts";
 import { recordActivity } from "../activity.ts";
 import { createWalletClient, http, parseAbi } from "viem";
@@ -26,7 +27,7 @@ import {
 } from "../../db/schema/index.ts";
 import { logAudit } from "../audit.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
-import { isAllowedTarget, registerDynamicTargets } from "../circle/allowed-targets.ts";
+import { registerDynamicTargets } from "../circle/allowed-targets.ts";
 import {
   awaitReceipt,
   createAgentContractExecution,
@@ -306,11 +307,11 @@ export function seederWriter(chainId: SupportedChainId = ARC_CHAIN_ID): MarketWr
   if (walletId && address) {
     const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
     if (!dm) return null;
-    allowSeederTargets([dm.registry, dm.poolManager, dm.hook]);
     const client = getRpcClient(chainId);
     return circleMarketWriter({
       address,
-      allowTarget: (a) => isAllowedTarget(a),
+      // Review F-15: the seeder's own address + function list.
+      allowTarget: (_a, call) => seederMayCall(chainId, call),
       simulate: async (call) => {
         await client.simulateContract({
           account: address,
@@ -330,8 +331,12 @@ export function seederWriter(chainId: SupportedChainId = ARC_CHAIN_ID): MarketWr
 
 /** Contract addresses the seeder may call: from this chain's config, or
  *  read from our factory on chain. Never from user input. */
-function allowSeederTargets(addrs: readonly (string | null | undefined)[]): void {
+function allowSeederTargets(
+  addrs: readonly (string | null | undefined)[],
+  chainId: SupportedChainId = ARC_CHAIN_ID,
+): void {
   registerDynamicTargets(addrs);
+  allowSeederContracts(chainId, addrs);
 }
 
 /**
@@ -463,7 +468,7 @@ async function bootstrapMarketPool(
     abi: MARKET_ABI,
     functionName: "noToken",
   });
-  allowSeederTargets([yesToken, noToken]);
+  allowSeederTargets([yesToken, noToken], chainId);
   const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, m.openingProbability);
 
   const registered = await client.readContract({
@@ -686,7 +691,7 @@ export async function createMarketsOnChain(
             }
             // Pool bootstrap + seed run for existing markets too — a
             // half-completed earlier sweep heals on the next tick.
-            allowSeederTargets([marketAddress]);
+            allowSeederTargets([marketAddress], chainId);
             const boot = await bootstrapMarketPool(writer, marketAddress, m, chainId);
             if (boot.opened) summary.poolsOpened += 1;
             poolId = boot.plan.poolId;
@@ -918,7 +923,7 @@ export async function reclaimSettledMarkets(
           args: [m.marketId as `0x${string}`],
         });
         if (market === "0x0000000000000000000000000000000000000000") continue;
-        allowSeederTargets([market]);
+        allowSeederTargets([market], chainId);
         const state = await client.readContract({
           address: market,
           abi: MARKET_ABI,
@@ -935,7 +940,7 @@ export async function reclaimSettledMarkets(
             abi: MARKET_ABI,
             functionName: "yesToken",
           }))) as `0x${string}`;
-        allowSeederTargets([yesToken]);
+        allowSeederTargets([yesToken], chainId);
         const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
 
         for (const range of SEED_RANGES) {
@@ -1130,7 +1135,7 @@ export async function rebandOpenMarkets(
         args: [m.marketId as `0x${string}`],
       });
       if (market === "0x0000000000000000000000000000000000000000") continue;
-      allowSeederTargets([market]);
+      allowSeederTargets([market], chainId);
       const state = await client.readContract({
         address: market,
         abi: MARKET_ABI,
@@ -1144,7 +1149,7 @@ export async function rebandOpenMarkets(
           abi: MARKET_ABI,
           functionName: "yesToken",
         }))) as `0x${string}`;
-      allowSeederTargets([yesToken]);
+      allowSeederTargets([yesToken], chainId);
       const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
       const [sqrtPriceX96] = await client.readContract({
         address: cfg.periphery.stateView,

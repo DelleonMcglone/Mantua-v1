@@ -49,6 +49,7 @@ import { institutionWithdrawalsRouter } from "./routes/institution-withdrawals.t
 import { institutionWithdrawalsDecideRouter } from "./routes/institution-withdrawals-decide.ts";
 import { institutionReportsRouter } from "./routes/institution-reports.ts";
 import { cronResolutionRouter } from "./routes/cron-resolution.ts";
+import { cronHaltWatchdogRouter } from "./routes/cron-halt-watchdog.ts";
 import { resolutionOpsRouter } from "./routes/resolution-ops.ts";
 import { circleWebhookRouter } from "./routes/circle-webhook.ts";
 import { agentSendRouter } from "./routes/agent-send.ts";
@@ -169,6 +170,7 @@ app.use(activityRouter);
 app.use(portfolioEconomicsRouter);
 app.use(cronStrategiesRouter);
 app.use(cronResolutionRouter);
+app.use(cronHaltWatchdogRouter);
 // Task 072 (Phase 16) — combo tickets: builder reads, the single-transaction
 // trade path, and the fifteen-minute monitor tick.
 app.use(combosRouter);

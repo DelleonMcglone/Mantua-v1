@@ -79,7 +79,9 @@ export class SeederTargetRefusedError extends Error {
 export interface CircleWriterDeps {
   address: `0x${string}`;
   /** Whether the seeder may call this address. */
-  allowTarget(address: `0x${string}`): boolean;
+  /** Review F-15 — the whole call (address and function), not just the
+   *  address. */
+  allowTarget(address: `0x${string}`, call: ContractCall): boolean;
   /** eth_call from `address`; throws on revert. */
   simulate(call: ContractCall): Promise<void>;
   create(to: `0x${string}`, callData: `0x${string}`): Promise<{ id: string }>;
@@ -91,7 +93,9 @@ export function circleMarketWriter(deps: CircleWriterDeps): MarketWriter {
     address: deps.address,
     kind: "circle",
     async send(call) {
-      if (!deps.allowTarget(call.address)) throw new SeederTargetRefusedError(call.address);
+      if (!deps.allowTarget(call.address, call)) {
+        throw new SeederTargetRefusedError(call.address);
+      }
       await phase("simulate", () => deps.simulate(call));
       const callData = encodeFunctionData({
         abi: call.abi as Abi,

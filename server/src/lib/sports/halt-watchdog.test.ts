@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { toHex } from "viem";
 import type { DB } from "../../db/client.ts";
+import type { Alert } from "../alerts.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
 import type { ContractCall, MarketWriter } from "./market-writer.ts";
 import { planHalts, runHaltWatchdog, type HaltCandidate, type HaltInput } from "./halt-watchdog.ts";
@@ -133,5 +134,53 @@ void describe("review F-8 — runHaltWatchdog", () => {
     assert.equal(r.paused, 1);
     assert.deepEqual(sent[0]?.args, [pool(2), true]);
     assert.equal(r.failures.length, 1);
+  });
+
+  void it("pages when blocked with an unpaused finished pool, and when a pause fails", async () => {
+    const pages: Alert[] = [];
+    await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
+      writer: null,
+      client: registry(OPERATOR) as never,
+      candidates: () => Promise.resolve([candidate(1, "final")]),
+      alert: (a) => pages.push(a),
+    });
+    const { writer } = recordingWriter();
+    await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
+      writer,
+      client: registry(market(7)) as never,
+      candidates: () => Promise.resolve([candidate(1, "final")]),
+      alert: (a) => pages.push(a),
+    });
+    const failing: MarketWriter = {
+      address: OPERATOR,
+      kind: "circle",
+      send: () => Promise.reject(new Error("gas station exhausted")),
+    };
+    await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
+      writer: failing,
+      client: registry(OPERATOR) as never,
+      candidates: () => Promise.resolve([candidate(1, "final")]),
+      alert: (a) => pages.push(a),
+    });
+    assert.deepEqual(
+      pages.map((p) => [p.id, p.severity]),
+      [
+        ["halt_watchdog_blocked", "critical"],
+        ["halt_watchdog_blocked", "critical"],
+        ["halt_watchdog_failed", "critical"],
+      ],
+    );
+    assert.match(pages[2]?.detail ?? "", /gas station exhausted/);
+  });
+
+  void it("stays quiet when blocked but nothing finished is unpaused", async () => {
+    const pages: Alert[] = [];
+    await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
+      writer: null,
+      client: registry(OPERATOR, true) as never,
+      candidates: () => Promise.resolve([candidate(1, "final")]),
+      alert: (a) => pages.push(a),
+    });
+    assert.deepEqual(pages, []);
   });
 });

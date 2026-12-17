@@ -92,6 +92,9 @@ export interface ScheduleRead {
   facts: SeasonFacts | null;
   /** Served from the stale cache because the feed failed. */
   delayed: boolean;
+  /** Review F-18 — when the answer was fetched from the feed (epoch ms),
+   *  not when it was handed over: a cached answer keeps its own age. */
+  fetchedAt: number;
 }
 
 /** Scoreboard query parameters, e.g. `{ dates: "202612" }`. */
@@ -647,6 +650,7 @@ export class EspnScheduleFeed implements ScheduleFeed {
       events: parseScheduleEvents(res.value, league),
       facts: parseSeasonFacts(res.value, league, res.fetchedAt),
       delayed: res.delayed,
+      fetchedAt: res.fetchedAt,
     };
   }
 
