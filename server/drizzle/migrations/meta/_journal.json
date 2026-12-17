@@ -617,6 +617,13 @@
       "when": 1799280000000,
       "tag": "0087_seeder_capital_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1799366400000,
+      "tag": "0088_override_authorizations",
+      "breakpoints": true
     }
   ]
 }

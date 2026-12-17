@@ -53,3 +53,4 @@ export * from "./market-rule-snapshots.ts";
 export * from "./event-revisions.ts";
 export * from "./event-lines.ts";
 export * from "./seeder-capital.ts";
+export * from "./override-authorizations.ts";
