@@ -251,29 +251,41 @@ async function main() {
     // may deploy it; it trusts only the registry operator) and point the
     // in-memory config at it. Production keeps it null until the owner
     // deploys it on Arc.
-    const { readFileSync, existsSync } = await import("node:fs");
-    const artifact = new URL(
-      "../../../contracts/out/SeederLiquidityRouter.sol/SeederLiquidityRouter.json",
-      import.meta.url,
-    );
-    if (!existsSync(artifact)) {
-      throw new Error("SeederLiquidityRouter artifact missing: run `forge build --root contracts`");
+    // Use the router deployed on Arc when the fork has it (the real
+    // contract under test); otherwise deploy the built artifact.
+    const configured = periphery.seederLiquidityRouter;
+    let seederRouter: `0x${string}`;
+    if (configured && (await client.getCode({ address: configured }))?.length) {
+      seederRouter = configured;
+      note(`SeederLiquidityRouter: the deployed contract ${seederRouter}`);
+    } else {
+      const { readFileSync, existsSync } = await import("node:fs");
+      const artifact = new URL(
+        "../../../contracts/out/SeederLiquidityRouter.sol/SeederLiquidityRouter.json",
+        import.meta.url,
+      );
+      if (!existsSync(artifact)) {
+        throw new Error(
+          "SeederLiquidityRouter artifact missing: run `forge build --root contracts`",
+        );
+      }
+      const routerJson = JSON.parse(readFileSync(artifact, "utf8")) as {
+        abi: readonly unknown[];
+        bytecode: { object: Hex };
+      };
+      const routerDeploy = await traderWallet.deployContract({
+        abi: routerJson.abi,
+        bytecode: routerJson.bytecode.object,
+        args: [dm.poolManager, dm.registry],
+      });
+      const routerReceipt = await client.waitForTransactionReceipt({ hash: routerDeploy });
+      if (!routerReceipt.contractAddress)
+        throw new Error("SeederLiquidityRouter deploy failed on the fork");
+      seederRouter = routerReceipt.contractAddress;
+      (periphery as { seederLiquidityRouter: `0x${string}` | null }).seederLiquidityRouter =
+        seederRouter;
+      note(`SeederLiquidityRouter deployed on the fork at ${seederRouter}`);
     }
-    const routerJson = JSON.parse(readFileSync(artifact, "utf8")) as {
-      abi: readonly unknown[];
-      bytecode: { object: Hex };
-    };
-    const routerDeploy = await traderWallet.deployContract({
-      abi: routerJson.abi,
-      bytecode: routerJson.bytecode.object,
-      args: [dm.poolManager, dm.registry],
-    });
-    const routerReceipt = await client.waitForTransactionReceipt({ hash: routerDeploy });
-    const seederRouter = routerReceipt.contractAddress;
-    if (!seederRouter) throw new Error("SeederLiquidityRouter deploy failed on the fork");
-    (periphery as { seederLiquidityRouter: `0x${string}` | null }).seederLiquidityRouter =
-      seederRouter;
-    note(`SeederLiquidityRouter deployed on the fork at ${seederRouter}`);
     // Reset to exactly 100 USDC after the acceptOperator gas.
     await setUsdc(seeder, 100n * USDC);
     await mine();

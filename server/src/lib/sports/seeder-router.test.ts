@@ -44,8 +44,18 @@ void describe("seeder liquidity router (R-1)", () => {
     }
   });
 
+  void it("Arc uses the router deployed 2026-12-17", () => {
+    assert.equal(
+      seederLiquidityRouter(ARC_CHAIN_ID)?.toLowerCase(),
+      "0xbab0dd0a59206bb66d4eb0de11506a61817d710e",
+    );
+  });
+
   void it("without it, creation refuses before anything is sent or reserved", async () => {
-    if (seederLiquidityRouter(ARC_CHAIN_ID)) return; // configured: covered by the fork rehearsal
+    const periphery = MARKETS_PERIPHERY_BY_CHAIN[ARC_CHAIN_ID];
+    assert.ok(periphery);
+    const deployed = periphery.seederLiquidityRouter;
+    periphery.seederLiquidityRouter = null;
     let opened = false;
     const summary = await createMarketsOnChain([planned], ARC_CHAIN_ID, 10_000_000n, {
       writer,
@@ -59,5 +69,6 @@ void describe("seeder liquidity router (R-1)", () => {
     assert.equal(summary.capital.detail, NO_SEEDER_ROUTER);
     assert.equal(summary.submitted, 0);
     assert.equal(opened, false);
+    periphery.seederLiquidityRouter = deployed;
   });
 });

@@ -1,6 +1,15 @@
 # SeederLiquidityRouter: closing R-1
 
-Status: **designed, built and tested; NOT deployed.** Deployment is the owner's decision: one transaction from any account, with no role or funds changed. Until it is deployed and its address configured, the server refuses to seed any market (fail closed).
+Status: **deployed on Arc Mainnet 2026-12-17** at `0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e` (tx `0x4a53f055ccd241aefeed4051138d58a82679bfe70bc4141dcc26a9be546abd63`, block 36754450, by the deployer, gas 0.0288 USDC). Checks:
+
+- `manager()` and `registry()` match the deployed PoolManager and registry;
+- the runtime bytecode equals the build outside the six immutable slots;
+- a call from an unrelated address reverts `NotOperator()`;
+- Sourcify full match, and the source is shown verified on Arcscan.
+
+Seeding still needs the activation checklist (`SEEDER_LIVE` and the seeder variables are not set).
+
+Original status: **designed, built and tested; NOT deployed.** Deployment is the owner's decision: one transaction from any account, with no role or funds changed. Until it is deployed and its address configured, the server refuses to seed any market (fail closed).
 
 ## 1. The finding (R-1, critical)
 

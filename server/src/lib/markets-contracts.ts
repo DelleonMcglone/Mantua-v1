@@ -62,8 +62,11 @@ export const MARKETS_PERIPHERY_BY_CHAIN: Partial<Record<SupportedChainId, Market
     quoter: "0x1791972C76a8Bcb9da83E50B9435612590a0102f",
     positionDescriptor: "0x6A8Ce701aB14a2909F22a18063426fEE016A36da",
     positionManager: "0x17a69A23F3c0F7F0dCA6391f967C020BaC0906da",
-    // R-1: pending the owner's deployment (DeploySeederLiquidityRouter.s.sol).
-    seederLiquidityRouter: null,
+    // R-1: deployed 2026-12-17 by the deployer (tx 0x4a53f055…abd63, block
+    // 36754450); manager() = the DM PoolManager, registry() = the
+    // MarketStateRegistry; runtime bytecode equals the build outside the
+    // immutables; Sourcify full match, Arcscan verified.
+    seederLiquidityRouter: "0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e",
   },
 };
 
