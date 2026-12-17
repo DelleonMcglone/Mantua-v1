@@ -253,7 +253,7 @@ export async function syncConfidenceReviews(
           winningOutcomeIndex: winner,
           reason,
           updatedAt: now,
-          history: appendHistory(existing.state as ConfidenceState, now, reason),
+          history: appendHistory(existing.state, now, reason),
         })
         .where(eq(resolutionReviews.id, existing.id));
       result.changed.push({

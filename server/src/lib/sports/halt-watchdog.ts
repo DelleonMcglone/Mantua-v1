@@ -61,6 +61,8 @@ export interface HaltWatchdogResult {
   checked: number;
   planned: number;
   paused: number;
+  /** The setPaused transactions, for the audit trail and gas accounting. */
+  txHashes: `0x${string}`[];
   failures: { marketId: string; error: string }[];
 }
 
@@ -105,17 +107,19 @@ export async function runHaltWatchdog(
     checked: inputs.length,
     planned: plan.length,
     paused: 0,
+    txHashes: [],
     failures: [],
   };
   for (const p of plan) {
     try {
-      await writer.send({
+      const hash = await writer.send({
         address: dm.registry,
         abi: REGISTRY_ABI,
         functionName: "setPaused",
         args: [p.poolId, true],
       });
       result.paused += 1;
+      result.txHashes.push(hash);
     } catch (err) {
       const error = err instanceof Error ? err.message : String(err);
       logger.error(

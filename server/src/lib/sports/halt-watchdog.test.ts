@@ -1,14 +1,18 @@
 /** Review F-8 — the operator halt for finished games (halt-watchdog.ts). */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { toHex } from "viem";
 import type { DB } from "../../db/client.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
 import type { ContractCall, MarketWriter } from "./market-writer.ts";
 import { planHalts, runHaltWatchdog, type HaltInput } from "./halt-watchdog.ts";
 import type { KeeperCandidateRow } from "./store.ts";
 
-const pool = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as `0x${string}`;
-const market = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as `0x${string}`;
+/** The watchdog reads candidates through the injected port; no DB is used. */
+const NO_DB = null as unknown as DB;
+
+const pool = (n: number) => toHex(n, { size: 32 });
+const market = (n: number) => toHex(n, { size: 20 });
 
 function input(n: number, eventStatus: string, paused = false, registered = true): HaltInput {
   return { marketId: market(n), poolId: pool(n), eventStatus, onChain: { registered, paused } };
@@ -42,7 +46,7 @@ function candidate(n: number, eventStatus: string): KeeperCandidateRow {
     eventStatus,
     startsAt: new Date(0),
     homeWinProbabilityBps: null,
-  } as KeeperCandidateRow;
+  };
 }
 
 void describe("review F-8 — runHaltWatchdog", () => {
@@ -62,7 +66,7 @@ void describe("review F-8 — runHaltWatchdog", () => {
         return Promise.resolve(pool(1000));
       },
     };
-    const r = await runHaltWatchdog({} as DB, ARC_CHAIN_ID, {
+    const r = await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
       writer,
       client: reopened as never,
       candidates: () => Promise.resolve([candidate(1, "final"), candidate(2, "in_progress")]),
@@ -74,7 +78,7 @@ void describe("review F-8 — runHaltWatchdog", () => {
   });
 
   void it("without the operator signer it signs nothing and reports disabled", async () => {
-    const r = await runHaltWatchdog({} as DB, ARC_CHAIN_ID, {
+    const r = await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
       writer: null,
       client: reopened as never,
       candidates: () => Promise.resolve([candidate(1, "final")]),
@@ -84,7 +88,7 @@ void describe("review F-8 — runHaltWatchdog", () => {
 
   void it("an already-paused pool is left alone", async () => {
     const sent: ContractCall[] = [];
-    const r = await runHaltWatchdog({} as DB, ARC_CHAIN_ID, {
+    const r = await runHaltWatchdog(NO_DB, ARC_CHAIN_ID, {
       writer: {
         address: market(99),
         kind: "circle",
