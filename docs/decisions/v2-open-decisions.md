@@ -3927,3 +3927,67 @@ for the controls and their threats.
   1. the independent security review;
   2. the owner funds the seeder;
   3. the owner sets the seeder variables and `SEEDER_LIVE=1`.
+
+## D-190 — Per-league audit findings A-1 to A-5 fixed; promotion rule v2 adopted before any paired game (owner, 2026-12-17)
+
+**Context.** The read-only adversarial audit of 2026-12-16
+(`docs/audits/2026-12-16-per-league-adversarial-audit.md`, branch
+`audit/per-league-adversarial-2026-12-16`) found every schedule league
+Inconclusive. It listed five findings, A-1 to A-5, and no remediation was
+approved then. On 2026-12-17 the owner asked for A-1 to A-5 to be fixed,
+under the standing limits:
+
+- no frozen model file edited;
+- no holdout reused;
+- no promotion;
+- no new paid service.
+
+**What changed.**
+
+- **A-1 (High), model disagreement.** Already done in #476 and #477: the
+  Mantua score's gap is called "model disagreement", and the chat never
+  ranks games by it. Nothing more here.
+- **A-2 (High), underconfident season start.** A new shadow version,
+  `elo-league-v2-…-hist3`, with the same settings as v1:
+  - its ratings are seeded with three years of `team_game_stats` that were
+    available before each forecast;
+  - a league whose history keys match under 90% of its teams gets no v2
+    number;
+  - v1 keeps recording unchanged, so its record is not lost;
+  - registered as EXP-033.
+- **A-3 (Medium), thin line data.** `event_line_history` (migration 0084,
+  append-only) stores every book's opening line, and each change of its
+  latest line, from the feed already read. No new source or spend. The
+  report gains a line coverage table: opening lines, books per game, and
+  lead time from the last line read to the start.
+- **A-4 (Medium), soccer extra time.** A soccer game ending in extra time
+  or penalties has no stored 90-minute result. It is left out of every
+  score and out of v2's inputs. v1's inputs are part of its fixed version
+  and are unchanged. Settlement already holds such games for a person;
+  that is not changed here.
+- **A-5 (Medium), the rule.** Rule v2 (`schedule-shadow-rule-v2`) replaces
+  v1 as the rule a league must pass (EXP-034 supersedes EXP-030). It was
+  decided while no league had a paired game under it. A league passes
+  when it has:
+  - 300 paired games;
+  - a model − line Brier better than the line, by a day-resampled
+    one-sided p, Holm-adjusted across every league and version at 0.05;
+  - a calibration slope interval that contains 1 and an intercept
+    interval that contains 0 (also day-resampled).
+
+  ECE is reported with no threshold, and rule v1's verdict is still
+  printed beside v2's.
+
+**Consequences.**
+
+- Nothing is promoted or shown, and no league is closer to a verdict. The
+  counts are unchanged and C-4 is unaffected.
+- Migration 0084 is additive and applies on merge.
+- v2 starts recording on the first schedule pass after deploy, under the
+  existing `SCHEDULE_SHADOW_MODELS` switch.
+
+**Left open.**
+
+- The audit's A-6 to A-10.
+- The settlement-side extra-time hardening (carry ESPN's status name), in
+  the operational readiness report as G3.
