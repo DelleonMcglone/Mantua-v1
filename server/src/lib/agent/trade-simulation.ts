@@ -2,6 +2,7 @@ import type { MarketTradeQuote } from "../sports/market-trade-build.ts";
 import {
   MarketClosedError,
   MarketDataOutageError,
+  MarketUnfundedError,
   MarketsNotDeployedError,
   NoMarketError,
 } from "../sports/market-trade-build.ts";
@@ -60,7 +61,7 @@ export interface SimulationDeps {
   id: () => string;
 }
 
-export type Tradability = "open" | "closed" | "halted" | "no_market" | "not_deployed";
+export type Tradability = "open" | "closed" | "halted" | "no_market" | "not_deployed" | "unfunded";
 
 export interface TradeSimulation {
   simulationId: string;
@@ -136,6 +137,8 @@ function tradabilityFromError(err: unknown): { tradability: Tradability; reason:
   if (err instanceof MarketClosedError) return { tradability: "closed", reason: err.message };
   if (err instanceof MarketDataOutageError) return { tradability: "halted", reason: err.message };
   if (err instanceof NoMarketError) return { tradability: "no_market", reason: err.message };
+  // D-189: the pool's seed is not confirmed; buys wait until it is.
+  if (err instanceof MarketUnfundedError) return { tradability: "unfunded", reason: err.message };
   if (err instanceof MarketsNotDeployedError)
     return { tradability: "not_deployed", reason: err.message };
   throw err;

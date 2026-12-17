@@ -16,7 +16,7 @@ process.env.PRIVY_APP_SECRET ??= "test-stub";
 
 const { MATERIAL_PRICE_MOVE_BPS, SIMULATION_TTL_MS, materialDrift, simulateMarketTrade } =
   await import("./trade-simulation.ts");
-const { MarketClosedError } = await import("../sports/market-trade-build.ts");
+const { MarketClosedError, MarketUnfundedError } = await import("../sports/market-trade-build.ts");
 
 /**
  * Phase 8 / A-025, A-030 — the simulation's verdict and the drift rule,
@@ -130,6 +130,17 @@ void describe("simulateMarketTrade", () => {
     assert.equal(sim.estimate, null);
     assert.match(sim.blockers[0] ?? "", /closed/);
     assert.equal(sim.walletPolicy.usdcBalance, 50);
+  });
+
+  void it("D-189: an unfunded market is a blocker, not a tool error", async () => {
+    const sim = await simulateMarketTrade(
+      deps({ quote: () => Promise.reject(new MarketUnfundedError("401", "not funded")) }),
+      ARGS,
+      5042,
+    );
+    assert.equal(sim.executable, false);
+    assert.equal(sim.market.tradability, "unfunded");
+    assert.match(sim.blockers[0] ?? "", /not open for buying yet/);
   });
 
   void it("blocks on balance, then on the daily cap", async () => {

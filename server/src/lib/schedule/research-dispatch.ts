@@ -62,7 +62,7 @@ export async function scheduleAnalysisFor(
     if (!event) {
       return {
         status: "not_found",
-        note: `No ${league} game matches "${team}". Check the name with mantua_search_markets.`,
+        note: `No ${league} game matches "${team}". Check the team name and the league.`,
       };
     }
     providerEventId = event.providerEventId;
