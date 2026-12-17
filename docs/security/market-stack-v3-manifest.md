@@ -1,6 +1,6 @@
 # Market stack v3: deployment manifest (for owner approval)
 
-**Status: prepared, NOT deployed.** No mainnet transaction has been sent. Every on-chain step below is signed by the owner, in the owner's own Terminal, after the owner approves this manifest. The external third-party security audit stays mandatory before live activation, whether or not v3 is deployed.
+**Status: approved by the owner 2026-12-16, NOT deployed.** Next: the owner creates the recovery key (§3 step 2), then the dry run, then the owner-signed broadcast. No mainnet transaction has been sent. Every on-chain step below is signed by the owner, in the owner's own Terminal, after the owner approves this manifest. The external third-party security audit stays mandatory before live activation, whether or not v3 is deployed.
 
 What v3 brings:
 
@@ -139,7 +139,7 @@ Contracts cannot be deleted. An abandoned stack with no registered, seeded pools
 
 The owner approves:
 
-- [ ] the contracts and permission assignments in §1–§2;
+- [x] the contracts and permission assignments in §1–§2 — **approved by the owner 2026-12-16** (in chat). No transaction is sent until the recovery key exists and the owner signs the broadcast;
 - [ ] the recovery key creation (owner) and the deployer top-up of 0.2 USDC (optional);
 - [ ] the broadcast (§4 step 2), signed by the owner;
 - [ ] the configuration PR (§5);
