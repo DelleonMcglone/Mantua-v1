@@ -706,6 +706,9 @@ export const resolutionReviews = pgTable(
      *  a later re-verification opens a fresh window. */
     disputeWindowOpensAt: timestamp("dispute_window_opens_at", { withTimezone: true }),
     disputeWindowClosesAt: timestamp("dispute_window_closes_at", { withTimezone: true }),
+    /** Review F-4: the outcome the window was opened for ("winner:N" or
+     *  "void"). A pass that would settle another outcome restarts it. */
+    disputeWindowOutcome: varchar("dispute_window_outcome", { length: 16 }),
     /** D-104 operator hold: while set, the elapsed window does NOT submit.
      *  Written only by the authenticated ops route, always with a note. */
     operatorHoldAt: timestamp("operator_hold_at", { withTimezone: true }),

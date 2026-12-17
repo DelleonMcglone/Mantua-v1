@@ -10,8 +10,9 @@
  * burning gas, matching `executeResolution`'s isolation contract.
  */
 
+import { positionKey, SEED_SALT, SEED_TICK, seederPositionLiquidity } from "./seeder-position.ts";
 import { recordActivity } from "../activity.ts";
-import { createWalletClient, encodePacked, http, keccak256, parseAbi } from "viem";
+import { createWalletClient, http, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { arc } from "../arc-chain.ts";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
@@ -206,7 +207,6 @@ const RESOLUTION_WINDOW_SECONDS = 4 * 3600;
  *  pools that was any bet over ~$0.50. Full range means a quote
  *  always succeeds; a large bet pays visible slippage instead of erroring,
  *  which is the right failure mode for a thin book. */
-const SEED_TICK = 887_220;
 /** Target pool liquidity per seed budget: the split burns half the budget
  *  into YES+NO, the LP leg pairs YES with the remaining USDC, and 1.8×
  *  headroom keeps the amounts affordable at any in-range opening price.
@@ -229,19 +229,14 @@ export function seedSpendCeiling(seed: bigint): bigint {
   return SEED_CEILING_FACTOR * seedTargetLiquidity(seed);
 }
 
-/** Whether a pool holds the liquidity its seed targets. */
+/** Whether the seeder's own position holds the liquidity its seed targets
+ *  (review F-7: someone else's liquidity never counts). */
 async function poolAtTarget(
   poolId: `0x${string}`,
   seed: bigint,
   chainId: SupportedChainId,
 ): Promise<boolean> {
-  const liquidity = await getRpcClient(chainId).readContract({
-    address: marketsCfg(chainId).periphery.stateView,
-    abi: STATE_VIEW_ABI,
-    functionName: "getLiquidity",
-    args: [poolId],
-  });
-  return liquidity >= seedTargetLiquidity(seed);
+  return (await seederPositionLiquidity(poolId, chainId)) >= seedTargetLiquidity(seed);
 }
 
 /** A writer that remembers every hash it sent, for the capital record. */
@@ -377,14 +372,9 @@ async function seedPoolLiquidity(
   const lpRouter = seederLiquidityRouter(chainId);
   if (!lpRouter) throw new Error(NO_SEEDER_ROUTER);
   const cfg = marketsCfg(chainId);
-  const client = getRpcClient(chainId);
 
-  const liquidity = await client.readContract({
-    address: cfg.periphery.stateView,
-    abi: STATE_VIEW_ABI,
-    functionName: "getLiquidity",
-    args: [plan.poolId],
-  });
+  // Review F-7: the seeder's own position, not the pool's total.
+  const liquidity = await seederPositionLiquidity(plan.poolId, chainId);
   // Heal to target, don't just fire once: a pool seeded under an older
   // (thinner) sizing, or while the signer was short, deepens on the next
   // sweep instead of being skipped forever.
@@ -840,23 +830,10 @@ export function circleSettlementSubmitter(
  *  (current sizing) and the legacy ±11520 band. A pool can hold a position
  *  at each (band seed + full-range top-up), so reclaim checks both. */
 const SEED_RANGES: readonly number[] = [887_220, 11_520];
-const SEED_SALT = `0x${"00".repeat(32)}` as const;
 
 const ERC20_BALANCE_OF_ABI = parseAbi([
   "function balanceOf(address account) view returns (uint256)",
 ]);
-
-/** v4 Position.calculatePositionKey: keccak256(abi.encodePacked(owner,
- *  tickLower, tickUpper, salt)). Owner is the LP router — the test router
- *  holds every position opened through it. */
-function positionKey(owner: `0x${string}`, tickLower: number, tickUpper: number): `0x${string}` {
-  return keccak256(
-    encodePacked(
-      ["address", "int24", "int24", "bytes32"],
-      [owner, tickLower, tickUpper, SEED_SALT],
-    ),
-  );
-}
 
 export interface ReclaimCandidate {
   marketId: string;

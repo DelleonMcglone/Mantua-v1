@@ -1,0 +1,129 @@
+/**
+ * Review F-8 — a finished game's pool stays closed, whatever the keeper
+ * key writes.
+ *
+ * The hook halts a pool on FINAL, RESOLVED or VOID, but `updateMarket`
+ * accepts any state, so a stolen keeper key can write LIVE after FINAL and
+ * reopen trading; a keeper that goes silent after a game leaves the pool
+ * open until the 12-hour backstop. The deployed registry cannot be changed
+ * without redeploying the market stack, so this closes the gap with a role
+ * the keeper key does not hold: the registry OPERATOR pauses every pool
+ * whose stored game is final or cancelled. Only the operator can unpause,
+ * so the keeper key cannot undo it.
+ *
+ * A pause blocks swaps and liquidity adds (the hook's `requireTradeable`);
+ * removals and redemptions are not hooked, so the seed can still be
+ * reclaimed and holders still paid.
+ *
+ * Runs on the live-sync tick after the keeper. The operator is the Circle
+ * seeder wallet (D-188); without its configuration this signs nothing and
+ * logs an error for every finished pool left unpaused.
+ */
+import type { DB } from "../../db/client.ts";
+import type { PublicClient } from "viem";
+import { logger } from "../logger.ts";
+import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
+import { REGISTRY_ABI } from "../markets-contracts.ts";
+import { getRpcClient } from "../rpc-client.ts";
+import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
+import type { MarketWriter } from "./market-writer.ts";
+import { seederWriter } from "./markets-onchain.ts";
+import { listKeeperCandidates, type KeeperCandidateRow } from "./store.ts";
+
+/** Stored statuses after which a pool must never trade again. */
+const FINISHED = new Set(["final", "cancelled"]);
+
+export interface HaltInput {
+  marketId: `0x${string}`;
+  poolId: `0x${string}`;
+  eventStatus: string;
+  onChain: { registered: boolean; paused: boolean } | null;
+}
+
+/** The pools to pause: registered, not yet paused, and their game is over. */
+export function planHalts(inputs: readonly HaltInput[]): HaltInput[] {
+  return inputs.filter(
+    (i) =>
+      FINISHED.has(i.eventStatus) &&
+      i.onChain !== null &&
+      i.onChain.registered &&
+      !i.onChain.paused,
+  );
+}
+
+export interface HaltWatchdogDeps {
+  writer: MarketWriter | null;
+  client: Pick<PublicClient, "readContract">;
+  candidates: (db: DB, chainId: SupportedChainId) => Promise<KeeperCandidateRow[]>;
+}
+
+export interface HaltWatchdogResult {
+  checked: number;
+  planned: number;
+  paused: number;
+  failures: { marketId: string; error: string }[];
+}
+
+export async function runHaltWatchdog(
+  db: DB,
+  chainId: SupportedChainId = ARC_CHAIN_ID,
+  deps: Partial<HaltWatchdogDeps> = {},
+): Promise<HaltWatchdogResult | "disabled (not deployed)" | "disabled (no operator signer)"> {
+  const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
+  if (!dm) return "disabled (not deployed)";
+  const client = deps.client ?? getRpcClient(chainId);
+  const rows = await (deps.candidates ?? listKeeperCandidates)(db, chainId);
+  const finished = rows.filter((r) => FINISHED.has(r.eventStatus));
+  const inputs: HaltInput[] = await Promise.all(
+    finished.map(async (r) => {
+      const s = await client.readContract({
+        address: dm.registry,
+        abi: REGISTRY_ABI,
+        functionName: "marketState",
+        args: [r.poolId],
+      });
+      return {
+        marketId: r.marketId,
+        poolId: r.poolId,
+        eventStatus: r.eventStatus,
+        onChain: { registered: s.registered, paused: s.paused },
+      };
+    }),
+  );
+  const plan = planHalts(inputs);
+  const writer = deps.writer === undefined ? seederWriter(chainId) : deps.writer;
+  if (!writer) {
+    if (plan.length > 0) {
+      logger.error(
+        { chainId, unpaused: plan.map((p) => p.marketId) },
+        "halt watchdog: finished pools are not paused and no operator signer is configured (review F-8)",
+      );
+    }
+    return "disabled (no operator signer)";
+  }
+  const result: HaltWatchdogResult = {
+    checked: inputs.length,
+    planned: plan.length,
+    paused: 0,
+    failures: [],
+  };
+  for (const p of plan) {
+    try {
+      await writer.send({
+        address: dm.registry,
+        abi: REGISTRY_ABI,
+        functionName: "setPaused",
+        args: [p.poolId, true],
+      });
+      result.paused += 1;
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      logger.error(
+        { marketId: p.marketId, poolId: p.poolId, err },
+        "halt watchdog: setPaused failed",
+      );
+      result.failures.push({ marketId: p.marketId, error });
+    }
+  }
+  return result;
+}

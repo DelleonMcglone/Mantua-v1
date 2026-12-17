@@ -102,10 +102,10 @@ export function secondaryCandidates(
 
 /**
  * The second source's slate, or null for single-source settlement. A
- * second source that fails is logged loudly and the pass settles on the
- * primary alone (the owner's A6 choice: with one feed down, settlement is
- * single-source, as it was before A6). A slate that loads but lacks the
- * game, or is not yet final, holds that game (planResolution, dual-source).
+ * second source that fails is logged loudly. Review F-5 replaces the A6
+ * fallback (settle on the primary alone): planResolution holds that pass
+ * for any league with two feeds configured. A slate that loads but lacks
+ * the game, or is not yet final, also holds that game.
  */
 async function secondarySlateFor(
   league: LeagueSlug,
@@ -119,7 +119,7 @@ async function secondarySlateFor(
     } catch (err) {
       logger.error(
         { league, primary: primaryProvider, secondary: provider.name, err },
-        "resolution: second source failed — settling single-source this pass",
+        "resolution: second source failed — holding settlement this pass (review F-5)",
       );
     }
   }
@@ -161,9 +161,12 @@ async function secondarySlateFor(
  * along so operators can see what *would* have settled.
  *
  * A6 / DM-107: the second source is the other feed in the chain
- * (`secondarySlateFor`). With it, only agreement resolves; without it (one
- * feed down, ESPN serving, or a `?dates=` backfill) the criteria gate and
- * evidence bundles record the single-source policy explicitly.
+ * (`secondarySlateFor`). Only agreement resolves. Review F-5: a league with
+ * two feeds configured holds every resolve and void on a pass without the
+ * second (one feed down, ESPN serving, or a `?dates=` backfill); its reviews
+ * stay PENDING_RECONCILIATION until the timeout hands them to a person, who
+ * settles through the audited override. A league configured with ESPN alone
+ * stays single-source, recorded as such in the evidence.
  */
 cronResolutionRouter.get(
   "/api/cron/resolution",
@@ -218,7 +221,10 @@ cronResolutionRouter.get(
         for (const chainId of chains) {
           const submitter = liveResolutionSubmitter(chainId);
           const log = submitter ? drizzleResolutionLog(db, chainId) : null;
-          const plan = planResolution(effectiveSlate, secondary, nowSeconds, chainId);
+          // Review F-5: a league with two feeds configured never settles on one.
+          const plan = planResolution(effectiveSlate, secondary, nowSeconds, chainId, {
+            secondaryRequired: providerChainFor(league).length > 1,
+          });
 
           // S-024 — advance the persisted confidence machine on this pass's
           // assessments and sweep the reconciliation timeout. Runs in dry-run

@@ -707,13 +707,13 @@ async function main() {
     });
     const windows = new Map<
       string,
-      { opensAt: Date; closesAt: Date; heldAt: null; holdNote: null }
+      { opensAt: Date; closesAt: Date; outcome: string; heldAt: null; holdNote: null }
     >();
     const gate = {
       windowSeconds: env.RESOLUTION_DISPUTE_WINDOW_SECONDS,
       stateFor: (id: string) => windows.get(id) ?? null,
-      open: (id: string, opensAt: Date, closesAt: Date) => {
-        windows.set(id, { opensAt, closesAt, heldAt: null, holdNote: null });
+      open: (id: string, opensAt: Date, closesAt: Date, outcome: string) => {
+        windows.set(id, { opensAt, closesAt, outcome, heldAt: null, holdNote: null });
         return Promise.resolve();
       },
     };

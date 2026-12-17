@@ -66,6 +66,9 @@ export interface MarketSubmission {
    *  where the game has one) — the gate
    *  re-derives the two-vocabulary mapping from it. Present for resolves. */
   marketOutcomeIndex?: number;
+  /** The game's winning side (0 home, 1 away, 2 draw) this resolve settles;
+   *  the dispute window is keyed on it (review F-4). Present for resolves. */
+  gameWinner?: number;
   /** The evidence this submission was planned from. */
   context?: SettlementContext;
 }
@@ -196,6 +199,16 @@ export function matchSecondary(
   );
 }
 
+/** Review F-5 — why a dual-source league holds on a pass with one feed. */
+export const SECOND_SOURCE_MISSING =
+  "second source required for this league but unavailable this pass";
+
+export interface PlanOptions {
+  /** The league has a second feed configured (review F-5): without its
+   *  slate, hold rather than settle on one source. */
+  secondaryRequired?: boolean;
+}
+
 /**
  * Plan one settlement pass over a slate.
  *
@@ -212,9 +225,16 @@ export function planResolution(
   secondary: ProviderSlate | null,
   nowSeconds: number = Math.floor(Date.now() / 1000),
   chainId?: number,
+  opts: PlanOptions = {},
 ): ResolutionPlan {
   const plan: ResolutionPlan = { freezes: [], submissions: [], held: [], assessments: [] };
-  const policy: CorroborationPolicy = secondary ? "dual-source" : "single-source";
+  // Review F-5: a league with a second feed configured is dual-source by
+  // configuration, not by whether that feed answered this pass. A pass
+  // without it (the feed threw, the primary fell over to ESPN, a `?dates=`
+  // backfill) settles nothing and voids nothing; the reviews stay pending
+  // and the reconciliation timeout hands them to a person.
+  const required = opts.secondaryRequired === true;
+  const policy: CorroborationPolicy = secondary || required ? "dual-source" : "single-source";
   const slateMeta: SlateMeta = {
     provider: primary.provider,
     fetchedAt: primary.fetchedAt,
@@ -253,7 +273,11 @@ export function planResolution(
 
     const settlement = decideSettlement(event, primary.delayed);
     const secondaryEvent = secondary ? matchSecondary(event, secondary) : null;
-    const check = secondary ? corroborate(event, secondaryEvent) : null;
+    const check: Corroboration | null = secondary
+      ? corroborate(event, secondaryEvent)
+      : required
+        ? { kind: "single-source", reason: SECOND_SOURCE_MISSING }
+        : null;
 
     // S-024: every final on a FRESH slate gets an assessment, held or not —
     // the review rows are the memory of what each pass observed. A delayed
@@ -279,8 +303,8 @@ export function planResolution(
       // Review F-3: with a second source configured, a void needs it too —
       // one bad read (a brief POSTPONED, a 0-0 "final") must not cancel
       // every holder's payout.
-      if (secondary) {
-        const why = voidNotConfirmed(event, secondaryEvent);
+      if (secondary || required) {
+        const why = secondary ? voidNotConfirmed(event, secondaryEvent) : SECOND_SOURCE_MISSING;
         if (why !== null) {
           plan.held.push({ providerEventId: event.providerEventId, reason: why });
           continue;
@@ -325,6 +349,7 @@ export function planResolution(
       ...marketActionsFor(event.providerEventId, settlement.winningOutcomeIndex, chainId).map(
         (s) => ({
           ...s,
+          gameWinner: settlement.winningOutcomeIndex,
           context: {
             event,
             secondaryEvent,
@@ -417,6 +442,9 @@ export interface ExecutionSummary {
 export interface DisputeWindowState {
   opensAt: Date;
   closesAt: Date;
+  /** Review F-4: the outcome the window was opened for (`windowOutcome`);
+   *  null on a row from before it was recorded, which counts as different. */
+  outcome: string | null;
   /** Operator park (ops route). While set, an elapsed window never submits. */
   heldAt: Date | null;
   holdNote: string | null;
@@ -433,7 +461,14 @@ export interface DisputeWindowGate {
   /** The configured RESOLUTION_DISPUTE_WINDOW_SECONDS. */
   windowSeconds: number;
   stateFor(providerEventId: string): DisputeWindowState | null;
-  open(providerEventId: string, opensAt: Date, closesAt: Date): Promise<void>;
+  /** Open, or restart for a different outcome (review F-4). Keeps any
+   *  operator hold. */
+  open(providerEventId: string, opensAt: Date, closesAt: Date, outcome: string): Promise<void>;
+}
+
+/** Review F-4 — what a dispute window is waiting out: one winner, or a void. */
+export function windowOutcome(s: Pick<MarketSubmission, "kind" | "gameWinner">): string {
+  return s.kind === "void" ? "void" : `winner:${String(s.gameWinner ?? "unknown")}`;
 }
 
 /** Window lifecycle moments the caller audits (window open / hold /
@@ -525,11 +560,16 @@ export async function executeResolution(
     let window: DisputeWindowState | null = null;
     if (opts.disputeWindow) {
       const gate = opts.disputeWindow;
-      const existing = gate.stateFor(s.providerEventId);
+      const outcome = windowOutcome(s);
+      const found = gate.stateFor(s.providerEventId);
+      // Review F-4: a window waited out for one outcome says nothing about
+      // another. A changed winner (or a resolve turning into a void) starts
+      // a fresh window; an operator hold carries over.
+      const existing = found !== null && found.outcome === outcome ? found : null;
       if (!existing) {
         const opensAt = new Date(nowSeconds * 1000);
         const closesAt = new Date((nowSeconds + gate.windowSeconds) * 1000);
-        await gate.open(s.providerEventId, opensAt, closesAt);
+        await gate.open(s.providerEventId, opensAt, closesAt, outcome);
         summary.windowsOpened += 1;
         await opts.onWindowEvent?.({
           kind: "opened",
@@ -541,7 +581,17 @@ export async function executeResolution(
         if (gate.windowSeconds > 0) return "wait";
         // Zero window (tests/dev, warned at boot): opened for the
         // record, elapsed immediately — fall through to submit.
-        window = { opensAt, closesAt, heldAt: null, holdNote: null };
+        window = {
+          opensAt,
+          closesAt,
+          outcome,
+          heldAt: found?.heldAt ?? null,
+          holdNote: found?.holdNote ?? null,
+        };
+        if (window.heldAt !== null) {
+          summary.heldByOperator += 1;
+          return "wait";
+        }
       } else {
         window = existing;
         const base = {

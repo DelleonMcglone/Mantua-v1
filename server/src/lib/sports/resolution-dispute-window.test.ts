@@ -23,6 +23,8 @@ import assert from "node:assert/strict";
 import {
   executeResolution,
   planResolution,
+  SECOND_SOURCE_MISSING,
+  windowOutcome,
   type DisputeWindowEvent,
   type DisputeWindowGate,
   type DisputeWindowState,
@@ -30,9 +32,13 @@ import {
   type ResolutionSubmitter,
 } from "./resolution.ts";
 import type { ProviderEvent, ProviderSlate } from "./provider.ts";
+import { observationFor, nextConfidenceState } from "./resolution-confidence.ts";
 
 const NOW = 1_800_000_000;
 const WINDOW = 900;
+
+/** The window key for the default event's outcome (home 27-20). */
+const HOME_WINS = "winner:0";
 
 function event(overrides: Partial<ProviderEvent> = {}): ProviderEvent {
   return {
@@ -88,9 +94,18 @@ function fakeGate(windowSeconds: number, preloaded: Map<string, DisputeWindowSta
   const gate: DisputeWindowGate = {
     windowSeconds,
     stateFor: (id) => states.get(id) ?? null,
-    open(id, opensAt, closesAt) {
+    open(id, opensAt, closesAt, outcome) {
       opened.push(id);
-      if (!states.has(id)) states.set(id, { opensAt, closesAt, heldAt: null, holdNote: null });
+      const prior = states.get(id);
+      if (prior?.outcome !== outcome) {
+        states.set(id, {
+          opensAt,
+          closesAt,
+          outcome,
+          heldAt: prior?.heldAt ?? null,
+          holdNote: prior?.holdNote ?? null,
+        });
+      }
       return Promise.resolve();
     },
   };
@@ -135,7 +150,7 @@ void describe("executeResolution — D-104 dispute window", () => {
     const opensAt = new Date((NOW - 300) * 1000);
     const closesAt = new Date((NOW - 300 + WINDOW) * 1000);
     const preloaded = new Map<string, DisputeWindowState>([
-      ["401671789", { opensAt, closesAt, heldAt: null, holdNote: null }],
+      ["401671789", { opensAt, closesAt, outcome: HOME_WINS, heldAt: null, holdNote: null }],
     ]);
     const plan = planResolution(slate([event()]), null, NOW);
     const { submitter, calls } = fakeSubmitter();
@@ -161,7 +176,13 @@ void describe("executeResolution — D-104 dispute window", () => {
     const preloaded = new Map<string, DisputeWindowState>([
       [
         "401671789",
-        { opensAt, closesAt, heldAt: new Date((NOW - 60) * 1000), holdNote: "suspicious final" },
+        {
+          opensAt,
+          closesAt,
+          outcome: HOME_WINS,
+          heldAt: new Date((NOW - 60) * 1000),
+          holdNote: "suspicious final",
+        },
       ],
     ]);
     const plan = planResolution(slate([event()]), null, NOW);
@@ -189,7 +210,7 @@ void describe("executeResolution — D-104 dispute window", () => {
     const opensAt = new Date((NOW - 2 * WINDOW) * 1000);
     const closesAt = new Date((NOW - WINDOW) * 1000);
     const preloaded = new Map<string, DisputeWindowState>([
-      ["401671789", { opensAt, closesAt, heldAt: null, holdNote: null }],
+      ["401671789", { opensAt, closesAt, outcome: HOME_WINS, heldAt: null, holdNote: null }],
     ]);
     const plan = planResolution(slate([event()]), null, NOW);
     const { submitter } = fakeSubmitter();
@@ -218,7 +239,7 @@ void describe("executeResolution — D-104 dispute window", () => {
     const opensAt = new Date((NOW - 2 * WINDOW) * 1000);
     const closesAt = new Date((NOW - WINDOW) * 1000);
     const preloaded = new Map<string, DisputeWindowState>([
-      ["401671789", { opensAt, closesAt, heldAt: null, holdNote: null }],
+      ["401671789", { opensAt, closesAt, outcome: HOME_WINS, heldAt: null, holdNote: null }],
     ]);
     const plan = planResolution(slate([event()]), null, NOW);
     const { submitter, calls } = fakeSubmitter();
@@ -311,5 +332,130 @@ void describe("executeResolution — D-104 dispute window", () => {
     assert.equal(summary.heldByOperator, 0);
     assert.equal(records.length, 2);
     assert.equal(records[0].disputeWindow, undefined);
+  });
+});
+
+void describe("review F-4 — the dispute window belongs to the outcome", () => {
+  void it("keys windows on the winner, and a void apart", () => {
+    assert.equal(windowOutcome({ kind: "resolve", gameWinner: 0 }), "winner:0");
+    assert.equal(windowOutcome({ kind: "resolve", gameWinner: 1 }), "winner:1");
+    assert.equal(windowOutcome({ kind: "void" }), "void");
+  });
+
+  void it("a winner that flips after the window elapsed starts a fresh window", async () => {
+    // Window opened for the home win and long elapsed.
+    const opensAt = new Date((NOW - WINDOW - 600) * 1000);
+    const closesAt = new Date((NOW - 600) * 1000);
+    const { gate, states } = fakeGate(
+      WINDOW,
+      new Map([
+        ["401671789", { opensAt, closesAt, outcome: HOME_WINS, heldAt: null, holdNote: null }],
+      ]),
+    );
+    // The final is corrected: the away side won.
+    const plan = planResolution(slate([event({ homeScore: 17, awayScore: 20 })]), null, NOW);
+    const { submitter, calls } = fakeSubmitter();
+    const { records, log } = fakeLog();
+    const summary = await executeResolution(plan, submitter, log, "espn", {
+      nowSeconds: NOW,
+      disputeWindow: gate,
+    });
+    assert.equal(summary.resolved, 0, "the new winner waits out its own window");
+    assert.equal(summary.windowsOpened, 1);
+    assert.equal(records.length, 0);
+    assert.ok(!calls.some((c) => c.startsWith("resolve")));
+    const w = states.get("401671789");
+    assert.ok(w);
+    assert.equal(w.outcome, "winner:1");
+    assert.equal(w.closesAt.getTime(), (NOW + WINDOW) * 1000);
+  });
+
+  void it("an operator hold carries over the restart", async () => {
+    const opensAt = new Date((NOW - WINDOW - 600) * 1000);
+    const closesAt = new Date((NOW - 600) * 1000);
+    const heldAt = new Date((NOW - 60) * 1000);
+    const { gate, states } = fakeGate(
+      0,
+      new Map([
+        ["401671789", { opensAt, closesAt, outcome: HOME_WINS, heldAt, holdNote: "check" }],
+      ]),
+    );
+    const plan = planResolution(slate([event({ homeScore: 17, awayScore: 20 })]), null, NOW);
+    const { submitter } = fakeSubmitter();
+    const { records, log } = fakeLog();
+    // Even with a zero window (elapsed at once), the hold stops the submit.
+    const summary = await executeResolution(plan, submitter, log, "espn", {
+      nowSeconds: NOW,
+      disputeWindow: gate,
+    });
+    assert.equal(summary.resolved, 0);
+    assert.equal(records.length, 0);
+    assert.equal(states.get("401671789")?.heldAt, heldAt);
+  });
+
+  void it("a window from before outcomes were recorded counts as different", async () => {
+    const opensAt = new Date((NOW - WINDOW - 600) * 1000);
+    const closesAt = new Date((NOW - 600) * 1000);
+    const { gate } = fakeGate(
+      WINDOW,
+      new Map([["401671789", { opensAt, closesAt, outcome: null, heldAt: null, holdNote: null }]]),
+    );
+    const plan = planResolution(slate([event()]), null, NOW);
+    const { submitter } = fakeSubmitter();
+    const { log } = fakeLog();
+    const summary = await executeResolution(plan, submitter, log, "espn", {
+      nowSeconds: NOW,
+      disputeWindow: gate,
+    });
+    assert.equal(summary.resolved, 0);
+    assert.equal(summary.windowsOpened, 1);
+  });
+});
+
+void describe("review F-5 — a league with two feeds never settles on one", () => {
+  const required = { secondaryRequired: true };
+
+  void it("holds a resolve when the second feed is missing this pass", () => {
+    const plan = planResolution(slate([event()]), null, NOW, undefined, required);
+    assert.equal(plan.submissions.length, 0);
+    assert.deepEqual(
+      plan.held.map((h) => h.reason),
+      [`corroboration single-source: ${SECOND_SOURCE_MISSING}`],
+    );
+    assert.equal(plan.assessments[0]?.policy, "dual-source");
+  });
+
+  void it("holds a void when the second feed is missing this pass", () => {
+    const plan = planResolution(
+      slate([event({ status: "cancelled" })]),
+      null,
+      NOW,
+      undefined,
+      required,
+    );
+    assert.equal(plan.submissions.length, 0);
+    assert.deepEqual(
+      plan.held.map((h) => h.reason),
+      [SECOND_SOURCE_MISSING],
+    );
+  });
+
+  void it("a pending review stays pending on such a pass", () => {
+    const plan = planResolution(slate([event()]), null, NOW, undefined, required);
+    const a = plan.assessments[0];
+    assert.ok(a);
+    const obs = observationFor(a.corroboration, a.policy, 0);
+    assert.equal(obs.kind, "single_source_final");
+    assert.equal(
+      nextConfidenceState("PENDING_RECONCILIATION", obs).state,
+      "PENDING_RECONCILIATION",
+    );
+    assert.notEqual(nextConfidenceState(null, obs).state, "VERIFIED");
+  });
+
+  void it("a league configured with one feed still settles on it", () => {
+    const plan = planResolution(slate([event()]), null, NOW);
+    assert.ok(plan.submissions.length > 0);
+    assert.equal(plan.assessments[0]?.policy, "single-source");
   });
 });

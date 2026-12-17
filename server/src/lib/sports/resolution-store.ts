@@ -242,6 +242,25 @@ export async function syncConfidenceReviews(
         state: step.state,
         reason: step.reason,
       });
+    } else if (!step.changed && winner >= 0 && existing.winningOutcomeIndex !== winner) {
+      // Review F-4: the winner moved while the state did not (VERIFIED on
+      // both reads). Record it; the window gate restarts the window, since
+      // it is keyed on the outcome.
+      const reason = `winner changed from ${String(existing.winningOutcomeIndex)} to ${String(winner)}`;
+      await db
+        .update(resolutionReviews)
+        .set({
+          winningOutcomeIndex: winner,
+          reason,
+          updatedAt: now,
+          history: appendHistory(existing.state as ConfidenceState, now, reason),
+        })
+        .where(eq(resolutionReviews.id, existing.id));
+      result.changed.push({
+        providerEventId: a.providerEventId,
+        state: existing.state as ConfidenceState,
+        reason,
+      });
     } else if (step.changed) {
       await db
         .update(resolutionReviews)
@@ -255,7 +274,12 @@ export async function syncConfidenceReviews(
           // never auto-relaxes) opens a fresh window rather than inheriting
           // one that ran down while the outcome was contested.
           ...(step.state === "DISPUTED"
-            ? { disputedAt: now, disputeWindowOpensAt: null, disputeWindowClosesAt: null }
+            ? {
+                disputedAt: now,
+                disputeWindowOpensAt: null,
+                disputeWindowClosesAt: null,
+                disputeWindowOutcome: null,
+              }
             : {}),
           ...(step.state === "MANUAL_REVIEW" ? { escalatedAt: now } : {}),
           history: appendHistory(step.state, now, step.reason),
@@ -346,6 +370,7 @@ export async function loadDisputeWindows(
       providerEventId: resolutionReviews.providerEventId,
       opensAt: resolutionReviews.disputeWindowOpensAt,
       closesAt: resolutionReviews.disputeWindowClosesAt,
+      outcome: resolutionReviews.disputeWindowOutcome,
       heldAt: resolutionReviews.operatorHoldAt,
       holdNote: resolutionReviews.operatorHoldNote,
     })
@@ -361,6 +386,7 @@ export async function loadDisputeWindows(
     out.set(r.providerEventId, {
       opensAt: r.opensAt,
       closesAt: r.closesAt,
+      outcome: r.outcome,
       heldAt: r.heldAt,
       holdNote: r.holdNote,
     });
@@ -388,22 +414,58 @@ export function drizzleDisputeWindow(
   return {
     windowSeconds,
     stateFor: (providerEventId) => states.get(providerEventId) ?? null,
-    async open(providerEventId, opensAt, closesAt) {
-      states.set(providerEventId, { opensAt, closesAt, heldAt: null, holdNote: null });
-      await db
+    async open(providerEventId, opensAt, closesAt, outcome) {
+      const prior = states.get(providerEventId);
+      states.set(providerEventId, {
+        opensAt,
+        closesAt,
+        outcome,
+        heldAt: prior?.heldAt ?? null,
+        holdNote: prior?.holdNote ?? null,
+      });
+      // Open a window that is not open, or restart one opened for another
+      // outcome (review F-4). An open window for THIS outcome is never
+      // touched, so a concurrent pass cannot shorten it.
+      const updated = await db
         .update(resolutionReviews)
         .set({
           disputeWindowOpensAt: opensAt,
           disputeWindowClosesAt: closesAt,
+          disputeWindowOutcome: outcome,
           updatedAt: opensAt,
         })
         .where(
           and(
             eq(resolutionReviews.providerEventId, providerEventId),
             eq(resolutionReviews.chainId, chainId),
-            isNull(resolutionReviews.disputeWindowOpensAt),
+            or(
+              isNull(resolutionReviews.disputeWindowOpensAt),
+              isNull(resolutionReviews.disputeWindowOutcome),
+              ne(resolutionReviews.disputeWindowOutcome, outcome),
+            ),
           ),
-        );
+        )
+        .returning({ id: resolutionReviews.id });
+      if (updated.length > 0) return;
+      // A void of a called-off game has no review row (reviews start at a
+      // final). Without one the window would never persist and the void
+      // would wait forever; insert the row that carries it.
+      await db
+        .insert(resolutionReviews)
+        .values({
+          providerEventId,
+          chainId,
+          state: "VERIFIED",
+          policy: "dual-source",
+          reason: `dispute window opened for ${outcome}`,
+          disputeWindowOpensAt: opensAt,
+          disputeWindowClosesAt: closesAt,
+          disputeWindowOutcome: outcome,
+          history: [
+            { state: "VERIFIED", at: opensAt.toISOString(), reason: `window opened: ${outcome}` },
+          ],
+        })
+        .onConflictDoNothing();
     },
   };
 }
