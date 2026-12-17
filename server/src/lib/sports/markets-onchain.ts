@@ -10,6 +10,7 @@
  * burning gas, matching `executeResolution`'s isolation contract.
  */
 
+import { allowSeederContracts, seederMayCall } from "./seeder-call-policy.ts";
 import { positionKey, SEED_SALT, SEED_TICK, seederPositionLiquidity } from "./seeder-position.ts";
 import { recordActivity } from "../activity.ts";
 import { createWalletClient, http, parseAbi } from "viem";
@@ -26,7 +27,7 @@ import {
 } from "../../db/schema/index.ts";
 import { logAudit } from "../audit.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
-import { isAllowedTarget, registerDynamicTargets } from "../circle/allowed-targets.ts";
+import { registerDynamicTargets } from "../circle/allowed-targets.ts";
 import {
   awaitReceipt,
   createAgentContractExecution,
@@ -277,7 +278,9 @@ export function rawWriterFor(
     },
     write: (request) => wallet.writeContract(request as never),
     waitForReceipt: async (hash) => {
-      await client.waitForTransactionReceipt({ hash });
+      // Review F-13: a mined but reverted transaction is a failure.
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error(`transaction reverted: ${hash}`);
     },
   });
 }
@@ -304,11 +307,11 @@ export function seederWriter(chainId: SupportedChainId = ARC_CHAIN_ID): MarketWr
   if (walletId && address) {
     const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
     if (!dm) return null;
-    allowSeederTargets([dm.registry, dm.poolManager, dm.hook]);
     const client = getRpcClient(chainId);
     return circleMarketWriter({
       address,
-      allowTarget: (a) => isAllowedTarget(a),
+      // Review F-15: the seeder's own address + function list.
+      allowTarget: (_a, call) => seederMayCall(chainId, call),
       simulate: async (call) => {
         await client.simulateContract({
           account: address,
@@ -328,8 +331,12 @@ export function seederWriter(chainId: SupportedChainId = ARC_CHAIN_ID): MarketWr
 
 /** Contract addresses the seeder may call: from this chain's config, or
  *  read from our factory on chain. Never from user input. */
-function allowSeederTargets(addrs: readonly (string | null | undefined)[]): void {
+function allowSeederTargets(
+  addrs: readonly (string | null | undefined)[],
+  chainId: SupportedChainId = ARC_CHAIN_ID,
+): void {
   registerDynamicTargets(addrs);
+  allowSeederContracts(chainId, addrs);
 }
 
 /**
@@ -461,7 +468,7 @@ async function bootstrapMarketPool(
     abi: MARKET_ABI,
     functionName: "noToken",
   });
-  allowSeederTargets([yesToken, noToken]);
+  allowSeederTargets([yesToken, noToken], chainId);
   const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, m.openingProbability);
 
   const registered = await client.readContract({
@@ -615,6 +622,8 @@ export async function createMarketsOnChain(
           kind: status === "partial" ? "topup" : "seed",
           amountRaw: ceiling,
           leagueId: m.league,
+          // Review F-10: combos count against their own allocation.
+          scope: m.marketType === "combo" ? "combo" : "standard",
         });
         if (r.kind === "skip") continue;
         if (r.kind === "refused") {
@@ -684,7 +693,7 @@ export async function createMarketsOnChain(
             }
             // Pool bootstrap + seed run for existing markets too — a
             // half-completed earlier sweep heals on the next tick.
-            allowSeederTargets([marketAddress]);
+            allowSeederTargets([marketAddress], chainId);
             const boot = await bootstrapMarketPool(writer, marketAddress, m, chainId);
             if (boot.opened) summary.poolsOpened += 1;
             poolId = boot.plan.poolId;
@@ -899,6 +908,7 @@ export async function reclaimSettledMarkets(
       summary.scanned += 1;
       // A holder: the first send (inside the writer) records the balance.
       const measure: { before: bigint | null | undefined } = { before: undefined };
+      let failure: string | null = null;
       const measured: MarketWriter = {
         address: writer.address,
         kind: writer.kind,
@@ -915,7 +925,7 @@ export async function reclaimSettledMarkets(
           args: [m.marketId as `0x${string}`],
         });
         if (market === "0x0000000000000000000000000000000000000000") continue;
-        allowSeederTargets([market]);
+        allowSeederTargets([market], chainId);
         const state = await client.readContract({
           address: market,
           abi: MARKET_ABI,
@@ -932,7 +942,7 @@ export async function reclaimSettledMarkets(
             abi: MARKET_ABI,
             functionName: "yesToken",
           }))) as `0x${string}`;
-        allowSeederTargets([yesToken]);
+        allowSeederTargets([yesToken], chainId);
         const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
 
         for (const range of SEED_RANGES) {
@@ -989,20 +999,24 @@ export async function reclaimSettledMarkets(
               functionName: fn,
             });
             summary.redeemed += 1;
-          } catch {
+          } catch (err) {
             // Holding only the losing side is normal — nothing to redeem.
+            // Review F-12: any other failure is a failed reclaim.
+            if (!isNothingToRedeem(err)) throw err;
           }
         }
       } catch (err) {
-        summary.failures.push({
-          marketId: m.marketId,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        failure = err instanceof Error ? err.message : String(err);
+        summary.failures.push({ marketId: m.marketId, error: failure });
       }
       const before = measure.before;
       if (before !== undefined) {
         const after = await pass.balance();
-        await pass.reclaimed(m.marketId, before !== null && after !== null ? after - before : null);
+        const returned = before !== null && after !== null ? after - before : null;
+        // Review F-12: a reclaim that failed part way stays open, with what
+        // came back recorded, so the next pass finishes it.
+        if (failure === null) await pass.reclaimed(m.marketId, returned);
+        else await pass.reclaimIncomplete(m.marketId, returned, failure);
       }
     }
   } finally {
@@ -1122,7 +1136,7 @@ export async function rebandOpenMarkets(
         args: [m.marketId as `0x${string}`],
       });
       if (market === "0x0000000000000000000000000000000000000000") continue;
-      allowSeederTargets([market]);
+      allowSeederTargets([market], chainId);
       const state = await client.readContract({
         address: market,
         abi: MARKET_ABI,
@@ -1136,7 +1150,7 @@ export async function rebandOpenMarkets(
           abi: MARKET_ABI,
           functionName: "yesToken",
         }))) as `0x${string}`;
-      allowSeederTargets([yesToken]);
+      allowSeederTargets([yesToken], chainId);
       const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
       const [sqrtPriceX96] = await client.readContract({
         address: cfg.periphery.stateView,
@@ -1623,4 +1637,20 @@ export async function filterPlanToExistingMarkets(
     held: plan.held,
     assessments: plan.assessments,
   };
+}
+
+/**
+ * Review N1 — whether a redeem failed only because the seeder holds nothing
+ * redeemable (the losing side). Walks the error chain for the decoded
+ * `NothingToRedeem` revert (MARKET_ABI declares it), then the message.
+ */
+export function isNothingToRedeem(err: unknown): boolean {
+  let e: unknown = err;
+  for (let i = 0; i < 8 && e instanceof Error; i++) {
+    const named = (e as { data?: { errorName?: unknown } }).data?.errorName;
+    if (named === "NothingToRedeem") return true;
+    if (/NothingToRedeem/.test(e.message)) return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
 }

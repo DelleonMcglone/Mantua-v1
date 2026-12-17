@@ -89,6 +89,10 @@ export const MARKET_ABI = parseAbi([
   "function state() view returns (uint8)",
   "function redeem()",
   "function redeemInvalid()",
+  // Review N1: declared so a revert decodes to its name (the reclaim pass
+  // tells a losing side's harmless revert from a real failure).
+  "error NothingToRedeem()",
+  "error NotRedeemable()",
 ]);
 
 export const POOL_MANAGER_INIT_ABI = parseAbi([

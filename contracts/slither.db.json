@@ -340,5 +340,59 @@
     "location": "src/markets/SeederLiquidityRouter.sol#98 modifyLiquidity",
     "description": "Reentrancy in SeederLiquidityRouter.modifyLiquidity(PoolKey,ModifyLiquidityParams,bytes,SeederLiquidityRouter.PriceGuard) (src/markets/SeederLiquidityRouter.sol#98-116):",
     "triage": "The event records the settled delta, which exists only after unlock returns. Operator-only entry; the router keeps no state; the PoolManager lock prevents a nested unlock. v2 (review F-1 price guard), 2026-12-17."
+  },
+  {
+    "id": "76daba57e24d4e4225701487f366ea4b7bdee732fcb4093d5b4169978346c2c7",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L173-L184",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#173-184) uses a dangerous strict equality:\n\t- p.kind == Kind.ReplacePrimary (src/hooks/dynamic-market/OperatorRecovery.sol#179)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "3dff5fc28e4dca21357abf1bd45d53d2ba76f494255abf6cfe28e95eb1de3d0b",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L173-L184",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#173-184) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#175)\n\t- block.timestamp < p.readyAt (src/hooks/dynamic-market/OperatorRecovery.sol#176)\n\t- p.kind == Kind.ReplacePrimary (src/hooks/dynamic-market/OperatorRecovery.sol#179)\n",
+    "triage": "The recovery delay (at least 48 h) is meant to be timestamp-based; seconds of skew do not matter. The other flagged comparisons are address and enum checks. Review F-17."
+  },
+  {
+    "id": "7799277504a25d4454219d7aa4a6b5878ca5aaa1b435635d94b037fd1d58bd9d",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L173-L184",
+    "description": "OperatorRecovery.complete() (src/hooks/dynamic-market/OperatorRecovery.sol#173-184) uses a dangerous strict equality:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#175)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "ea7a0a76d26e9d8c7818843640af2201925c63a3b0524d6864f5c67b04a043be",
+    "check": "incorrect-equality",
+    "impact": "Medium",
+    "confidence": "High",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L161-L170",
+    "description": "OperatorRecovery.cancel() (src/hooks/dynamic-market/OperatorRecovery.sol#161-170) uses a dangerous strict equality:\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#167)\n",
+    "triage": "Enum comparison (`Kind.None`, `Kind.ReplacePrimary`), not a balance or timestamp equality. Review F-17 recovery contract."
+  },
+  {
+    "id": "993c53909c5b02beeaa53dff77b2848f1de1b1438b3ab159743206df525cbfa6",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L187-L191",
+    "description": "OperatorRecovery.rotateRecoveryKey(address) (src/hooks/dynamic-market/OperatorRecovery.sol#187-191) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- next == address(0) || next == primary (src/hooks/dynamic-market/OperatorRecovery.sol#188)\n",
+    "triage": "The recovery delay (at least 48 h) is meant to be timestamp-based; seconds of skew do not matter. The other flagged comparisons are address and enum checks. Review F-17."
+  },
+  {
+    "id": "b5db49b90d7b259b651ca75afda5b99ef17bf4f62e7b2654880650567cdb959c",
+    "check": "timestamp",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/hooks/dynamic-market/OperatorRecovery.sol#L161-L170",
+    "description": "OperatorRecovery.cancel() (src/hooks/dynamic-market/OperatorRecovery.sol#161-170) uses timestamp for comparisons\n\tDangerous comparisons:\n\t- msg.sender != primary (src/hooks/dynamic-market/OperatorRecovery.sol#163)\n\t- p.kind == Kind.None (src/hooks/dynamic-market/OperatorRecovery.sol#167)\n",
+    "triage": "The recovery delay (at least 48 h) is meant to be timestamp-based; seconds of skew do not matter. The other flagged comparisons are address and enum checks. Review F-17."
   }
 ]

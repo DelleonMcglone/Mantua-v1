@@ -436,6 +436,18 @@ export function drizzleDisputeWindow(
   return {
     windowSeconds,
     stateFor: (providerEventId) => states.get(providerEventId) ?? null,
+    async heldNow(providerEventId) {
+      const rows = await db
+        .select({ heldAt: resolutionReviews.operatorHoldAt })
+        .from(resolutionReviews)
+        .where(
+          and(
+            eq(resolutionReviews.providerEventId, providerEventId),
+            eq(resolutionReviews.chainId, chainId),
+          ),
+        );
+      return rows.some((r) => r.heldAt !== null);
+    },
     async open(providerEventId, opensAt, closesAt, outcome) {
       const prior = states.get(providerEventId);
       states.set(providerEventId, {

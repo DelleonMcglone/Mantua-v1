@@ -88,6 +88,7 @@ void test("a run stores what it read, skips a failed month, and touches nothing 
           events: [event("stale", "2026-12-05T00:00Z")],
           facts: null,
           delayed: true,
+          fetchedAt: 0,
         });
       }
       return Promise.resolve({
@@ -98,6 +99,7 @@ void test("a run stores what it read, skips a failed month, and touches nothing 
         ],
         facts: null,
         delayed: false,
+        fetchedAt: 0,
       });
     },
   };

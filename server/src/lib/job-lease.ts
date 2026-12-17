@@ -18,6 +18,9 @@ export interface LeaseStore {
   acquire(name: string, holder: string, now: Date, ttlMs: number): Promise<boolean>;
   /** Give it back, only if this holder still has it. */
   release(name: string, holder: string): Promise<void>;
+  /** Review F-9 — extend the lease if this holder still has it; false when
+   *  it was lost (expired and taken by another holder). */
+  renew?(name: string, holder: string, now: Date, ttlMs: number): Promise<boolean>;
 }
 
 export function drizzleLeaseStore(db: DB): LeaseStore {
@@ -37,6 +40,14 @@ export function drizzleLeaseStore(db: DB): LeaseStore {
     },
     async release(name, holder) {
       await db.delete(jobLeases).where(and(eq(jobLeases.name, name), eq(jobLeases.holder, holder)));
+    },
+    async renew(name, holder, now, ttlMs) {
+      const rows = await db
+        .update(jobLeases)
+        .set({ expiresAt: new Date(now.getTime() + ttlMs) })
+        .where(and(eq(jobLeases.name, name), eq(jobLeases.holder, holder)))
+        .returning({ holder: jobLeases.holder });
+      return rows.length === 1;
     },
   };
 }
@@ -84,8 +95,12 @@ export function withJobLease(opts: LeaseOptions): RequestHandler {
             );
           });
         };
+        // Review F-14: release only when the response is sent. A client that
+        // disconnects (`curl -m 280`) closes the socket while the handler is
+        // still working; releasing then would let a second run overlap this
+        // one. A run whose response never finishes keeps the lease until
+        // its TTL, which errs toward waiting.
         res.on("finish", release);
-        res.on("close", release);
         next();
       },
       (err: unknown) => {

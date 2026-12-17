@@ -13,6 +13,7 @@
     "circle:generate-secret": "tsx src/scripts/circle-generate-secret.ts",
     "circle:register-secret": "tsx --env-file-if-exists=.env src/scripts/circle-register-secret.ts",
     "circle:preflight": "tsx --env-file-if-exists=.env src/scripts/circle-preflight.ts",
+    "override:sign": "tsx src/scripts/override-sign.ts",
     "seeder:capital": "tsx --env-file-if-exists=.env src/scripts/seeder-capital.ts",
     "resolution:circle-signer-check": "tsx --env-file-if-exists=.env src/scripts/resolution-circle-signer-check.ts",
     "resolution:create-circle-signer": "tsx --env-file-if-exists=.env src/scripts/resolution-create-circle-signer.ts",

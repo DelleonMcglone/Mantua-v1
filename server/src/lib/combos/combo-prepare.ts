@@ -81,6 +81,9 @@ export async function prepareComboMarket(
   }
   const ensured = await ensureComboMarket(plan, input.chainId);
   if (ensured.kind === "no_signer") return { kind: "no_signer", plan };
+  // Review F-10: no real combo liquidity in the pilot; answered as no
+  // capacity, which callers already handle.
+  if (ensured.kind === "no_allocation") return { kind: "capacity", open, limit: 0 };
   if (ensured.kind === "failed") return { kind: "failed", plan, error: ensured.error };
   return { kind: "ready", plan, created: ensured.created, onChain: ensured.onChain };
 }

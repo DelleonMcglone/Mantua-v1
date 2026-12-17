@@ -112,4 +112,17 @@ void describe("runRegistryKeeper (injected deps)", () => {
     assert.equal(r, "disabled (no signer)");
     assert.equal(calls.length, 0);
   });
+
+  void it("review F-13: a mined but reverted write is a failure, not a write", async () => {
+    const { deps } = fakeDeps({ registered: true, eventState: 0, lastUpdate: 0n });
+    deps.client.waitForTransactionReceipt = (() =>
+      Promise.resolve({
+        status: "reverted",
+      })) as unknown as KeeperDeps["client"]["waitForTransactionReceipt"];
+    const r = await runRegistryKeeper(db, ARC_CHAIN_ID, 1_000, false, deps);
+    assert.ok(typeof r === "object");
+    assert.equal(r.written, 0);
+    assert.equal(r.failures.length, 1);
+    assert.match(r.failures[0]?.error ?? "", /reverted/);
+  });
 });

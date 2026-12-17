@@ -459,3 +459,28 @@ void describe("review F-5 — a league with two feeds never settles on one", () 
     assert.equal(plan.assessments[0]?.policy, "single-source");
   });
 });
+
+void describe("review F-14 — a hold set while the pass runs stops the submit", () => {
+  void it("re-reads the hold right before submitting", async () => {
+    const opensAt = new Date((NOW - WINDOW - 600) * 1000);
+    const closesAt = new Date((NOW - 600) * 1000);
+    const { gate } = fakeGate(
+      WINDOW,
+      new Map([
+        ["401671789", { opensAt, closesAt, outcome: HOME_WINS, heldAt: null, holdNote: null }],
+      ]),
+    );
+    // The preloaded view says no hold; the operator set one since.
+    gate.heldNow = () => Promise.resolve(true);
+    const plan = planResolution(slate([event()]), null, NOW);
+    const { submitter, calls } = fakeSubmitter();
+    const { records, log } = fakeLog();
+    const summary = await executeResolution(plan, submitter, log, "espn", {
+      nowSeconds: NOW,
+      disputeWindow: gate,
+    });
+    assert.equal(summary.resolved, 0);
+    assert.equal(records.length, 0);
+    assert.ok(!calls.some((c) => c.startsWith("resolve")));
+  });
+});

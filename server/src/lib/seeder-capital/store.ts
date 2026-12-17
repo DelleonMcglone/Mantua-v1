@@ -6,6 +6,7 @@
  */
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
+import type { CapitalScope } from "./policy.ts";
 import { markets } from "../../db/schema/markets.ts";
 import {
   seederCapitalCommitments as commitments,
@@ -46,12 +47,16 @@ export interface CommitmentRow {
   spentRaw: bigint | null;
   txHashes: string[];
   reservedAt: Date;
+  /** USDC returned so far by reclaiming (review F-12: a reclaim can land in
+   *  parts). */
+  returnedRaw?: bigint | null;
 }
 
 /** What the engine needs from storage; `drizzleCapitalStore` is the real
  *  one, tests pass an in-memory fake with the same semantics. */
 export interface CapitalStore {
-  totals(chainId: number, now: Date, staleMs: number): Promise<CapitalTotals>;
+  /** Review F-10: with `scope`, only that allocation's commitments. */
+  totals(chainId: number, now: Date, staleMs: number, scope?: CapitalScope): Promise<CapitalTotals>;
   control(chainId: number): Promise<ControlRow | null>;
   setControl(chainId: number, patch: Partial<ControlRow> & { setBy: string }): Promise<void>;
   /** Insert a reservation; false when a live seed commitment for this
@@ -64,6 +69,7 @@ export interface CapitalStore {
     leagueId: string | null;
     poolId: string | null;
     reservedRaw: bigint;
+    scope?: CapitalScope;
   }): Promise<string | null>;
   update(
     id: string,
@@ -93,7 +99,7 @@ const big = (v: string | null | undefined): bigint => (v == null ? 0n : BigInt(v
 
 export function drizzleCapitalStore(db: DB): CapitalStore {
   return {
-    async totals(chainId, now, staleMs) {
+    async totals(chainId, now, staleMs, scope) {
       const dayStart = new Date(
         Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
       );
@@ -107,7 +113,11 @@ export function drizzleCapitalStore(db: DB): CapitalStore {
           stale: sql<string>`count(*) filter (where ${commitments.status} in ('reserved','unverified') and ${commitments.reservedAt} < ${staleBefore})`,
         })
         .from(commitments)
-        .where(eq(commitments.chainId, chainId));
+        .where(
+          scope === undefined
+            ? eq(commitments.chainId, chainId)
+            : and(eq(commitments.chainId, chainId), eq(commitments.scope, scope)),
+        );
       const r = rows.at(0);
       const reservedRaw = big(r?.reserved);
       return {
@@ -152,6 +162,7 @@ export function drizzleCapitalStore(db: DB): CapitalStore {
           leagueId: r.leagueId,
           poolId: r.poolId,
           reservedRaw: r.reservedRaw.toString(),
+          scope: r.scope ?? "standard",
         })
         .onConflictDoNothing()
         .returning({ id: commitments.id });
@@ -266,5 +277,6 @@ function toRow(r: typeof commitments.$inferSelect): CommitmentRow {
     spentRaw: r.spentRaw == null ? null : BigInt(r.spentRaw),
     txHashes: r.txHashes,
     reservedAt: r.reservedAt,
+    returnedRaw: r.returnedRaw == null ? null : BigInt(r.returnedRaw),
   };
 }

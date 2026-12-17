@@ -185,7 +185,9 @@ export async function createJobFromAgentWallet(args: {
   });
   // ERC-8183 assigns `++jobCounter`, so the new job's id IS the counter
   // after this tx. Wait for the receipt first so the read reflects it.
-  await client.waitForTransactionReceipt({ hash: txHash });
+  const receipt = await client.waitForTransactionReceipt({ hash: txHash });
+  // Review F-13: a reverted create must not read someone else's job id.
+  if (receipt.status !== "success") throw new Error(`createJob reverted: ${txHash}`);
   const jobId = await client.readContract({
     address: contract,
     abi: AGENTIC_COMMERCE_ABI,

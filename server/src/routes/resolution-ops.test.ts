@@ -27,6 +27,55 @@ const { createResolutionOpsRouter, summarizeSourcePayload } = await import("./re
 const { authorizeManualOverride } = await import("../lib/sports/resolution-criteria.ts");
 const { db } = await import("../db/client.ts");
 const { resolutionOpsKey } = await import("../middleware/resolution-ops-auth.ts");
+const { memoryOverrideAuthStore } = await import("../lib/sports/override-authorization.ts");
+const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
+
+// Review F-11 — the owner's offline key (a throwaway one in tests).
+const OWNER = privateKeyToAccount(generatePrivateKey());
+const STRANGER = privateKeyToAccount(generatePrivateKey());
+const DELAY_MS = 30 * 60_000;
+
+/** A movable clock and the owner-approval deps on it. */
+function ownerAuth(start = NOW) {
+  const clock = { t: start.getTime() };
+  const authStore = memoryOverrideAuthStore();
+  return {
+    clock,
+    authStore,
+    deps: {
+      now: () => new Date(clock.t),
+      authStore,
+      overrideAuth: () => ({
+        ownerAddress: OWNER.address,
+        serverSigners: ["0x000000000000000000000000000000000000dEaD"],
+        reviewDelayMs: DELAY_MS,
+        ttlMs: 24 * 3_600_000,
+      }),
+    },
+  };
+}
+
+/** Propose, wait out the delay, sign as `signer`: the execute fields. */
+async function approve(
+  origin: string,
+  clock: { t: number },
+  body: Record<string, unknown>,
+  signer = OWNER,
+) {
+  const res = await post(origin, "/override/propose", {
+    note: "verified on the league's official site",
+    evidence: "https://www.nfl.com/games/example — final 24-17",
+    ...body,
+  });
+  assert.equal(res.status, 200, await res.clone().text());
+  const p = (await res.json()) as { authorizationId: string; message: string };
+  clock.t += DELAY_MS + 60_000;
+  return {
+    authorizationId: p.authorizationId,
+    ownerSignature: await signer.signMessage({ message: p.message }),
+    message: p.message,
+  };
+}
 
 type OpsStore = Parameters<typeof createResolutionOpsRouter>[0] extends
   | { store?: infer S }
@@ -252,25 +301,36 @@ void describe("POST /api/ops/resolution/hold + /release (D-104 operator hold)", 
 
 void describe("POST /api/ops/resolution/override (D-104 manual override)", () => {
   void it("503s when no authorised signer is configured (same posture as the cron)", async () => {
-    const origin = await serve({ store: fakeStore(), submitterFor: () => null });
+    const a = ownerAuth();
+    const origin = await serve({ store: fakeStore(), submitterFor: () => null, ...a.deps });
     const res = await post(origin, "/override", {
       marketId: MARKET_ID,
       action: "resolve",
       outcome: 0,
-      note: "n",
+      authorizationId: "00000000-0000-4000-8000-000000000001",
+      ownerSignature: `0x${"11".repeat(65)}`,
     });
     assert.equal(res.status, 503);
     assert.equal(((await res.json()) as { code?: string }).code, "RESOLUTION_DISABLED");
   });
 
-  void it("refuses without a note, without an outcome for resolve, and on a bad marketId", async () => {
+  void it("refuses without an owner approval, without an outcome for resolve, and on a bad marketId", async () => {
     const calls: string[] = [];
-    const origin = await serve({ store: fakeStore(), submitterFor: () => fakeSubmitter(calls) });
+    const a = ownerAuth();
+    const origin = await serve({
+      store: fakeStore(),
+      submitterFor: () => fakeSubmitter(calls),
+      ...a.deps,
+    });
+    const approval = {
+      authorizationId: "00000000-0000-4000-8000-000000000001",
+      ownerSignature: `0x${"11".repeat(65)}`,
+    };
     for (const body of [
-      { marketId: MARKET_ID, action: "resolve", outcome: 0 }, // no note
-      { marketId: MARKET_ID, action: "resolve", note: "n" }, // no outcome
-      { marketId: "0x123", action: "void", note: "n" }, // malformed id
-      { marketId: MARKET_ID, action: "resolve", outcome: 2, note: "n" }, // bad outcome
+      { marketId: MARKET_ID, action: "resolve", outcome: 0, note: "n" }, // ops key alone
+      { marketId: MARKET_ID, action: "resolve", ...approval }, // no outcome
+      { marketId: "0x123", action: "void", ...approval }, // malformed id
+      { marketId: MARKET_ID, action: "resolve", outcome: 2, ...approval }, // bad outcome
     ]) {
       const res = await post(origin, "/override", body);
       assert.equal(res.status, 400, JSON.stringify(body));
@@ -280,15 +340,20 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
 
   void it("404s an unknown market and 409s a market not in a resolvable state", async () => {
     const calls: string[] = [];
+    const approval = {
+      authorizationId: "00000000-0000-4000-8000-000000000001",
+      ownerSignature: `0x${"11".repeat(65)}`,
+    };
     const origin404 = await serve({
       store: fakeStore({ marketContext: () => Promise.resolve(null) }),
       submitterFor: () => fakeSubmitter(calls),
+      ...ownerAuth().deps,
     });
     const res404 = await post(origin404, "/override", {
       marketId: MARKET_ID,
       action: "resolve",
       outcome: 0,
-      note: "n",
+      ...approval,
     });
     assert.equal(res404.status, 404);
 
@@ -298,12 +363,13 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
           marketContext: () => Promise.resolve({ state, providerEventId: "401671789" }),
         }),
         submitterFor: () => fakeSubmitter(calls),
+        ...ownerAuth().deps,
       });
       const res = await post(origin, "/override", {
         marketId: MARKET_ID,
         action: "resolve",
         outcome: 0,
-        note: "n",
+        ...approval,
       });
       assert.equal(res.status, 409, state);
       assert.equal(((await res.json()) as { code?: string }).code, "MARKET_NOT_RESOLVABLE");
@@ -315,7 +381,9 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
     const calls: string[] = [];
     const records: Record<string, unknown>[] = [];
     const settled: unknown[] = [];
+    const a = ownerAuth();
     const origin = await serve({
+      ...a.deps,
       store: fakeStore({
         markManuallyResolved: (id, chainId, txHash, note, at) => {
           settled.push([id, chainId, txHash, note, at]);
@@ -329,15 +397,15 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
           return Promise.resolve();
         },
       }),
-      now: () => NOW,
     });
 
-    const res = await post(origin, "/override", {
-      marketId: MARKET_ID,
-      action: "resolve",
-      outcome: 1,
+    const req = { marketId: MARKET_ID, action: "resolve", outcome: 1 };
+    const approval = await approve(origin, a.clock, {
+      ...req,
       note: "provider outage; verified final on official league site",
     });
+    const executedAt = new Date(a.clock.t);
+    const res = await post(origin, "/override", { ...req, ...approval });
     assert.equal(res.status, 200);
     const body = (await res.json()) as { txHash?: string; explorerUrl?: string };
     assert.equal(body.txHash, "0xtxmanual");
@@ -357,6 +425,9 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
     const evidence = records[0]["evidence"] as Record<string, unknown>;
     assert.equal(evidence["kind"], "manual-override");
     assert.equal(evidence["providerEventId"], "401671789");
+    const approvedBy = evidence["approvedBy"] as Record<string, unknown>;
+    assert.equal(approvedBy["authorizationId"], approval.authorizationId);
+    assert.equal(approvedBy["ownerAddress"], OWNER.address);
 
     assert.deepEqual(settled, [
       [
@@ -364,21 +435,25 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
         5042,
         "0xtxmanual",
         "provider outage; verified final on official league site",
-        NOW,
+        executedAt,
       ],
     ]);
 
-    assert.equal(audits.length, 1);
-    assert.equal(audits[0].outcome, "success");
-    assert.equal(audits[0].txHash, "0xtxmanual");
-    assert.match(audits[0].reason ?? "", /manual override \(resolve\)/);
+    // One audit row for the proposal, one for the execution.
+    assert.equal(audits.length, 2);
+    assert.match(audits[0]?.reason ?? "", /override proposed \(resolve\)/);
+    assert.equal(audits[1]?.outcome, "success");
+    assert.equal(audits[1]?.txHash, "0xtxmanual");
+    assert.match(audits[1]?.reason ?? "", /manual override \(resolve\)/);
   });
 
   void it("manual void: submitter.void, null outcome, review left alone (confidence-exempt)", async () => {
     const calls: string[] = [];
     const records: Record<string, unknown>[] = [];
     let reviewTouched = false;
+    const a = ownerAuth();
     const origin = await serve({
+      ...a.deps,
       store: fakeStore({
         markManuallyResolved: () => {
           reviewTouched = true;
@@ -393,11 +468,9 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
         },
       }),
     });
-    const res = await post(origin, "/override", {
-      marketId: MARKET_ID,
-      action: "void",
-      note: "game abandoned mid-play",
-    });
+    const req = { marketId: MARKET_ID, action: "void" };
+    const approval = await approve(origin, a.clock, { ...req, note: "game abandoned mid-play" });
+    const res = await post(origin, "/override", { ...req, ...approval });
     assert.equal(res.status, 200);
     assert.ok(calls.includes("void"));
     assert.equal(records[0]["kind"], "void");
@@ -408,7 +481,9 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
 
   void it("a submitter failure is a 502 with a failure audit row and no record ink", async () => {
     const records: unknown[] = [];
+    const a = ownerAuth();
     const origin = await serve({
+      ...a.deps,
       store: fakeStore(),
       submitterFor: () => ({
         signerAddress: () => "0xSIGNER",
@@ -423,17 +498,131 @@ void describe("POST /api/ops/resolution/override (D-104 manual override)", () =>
         },
       }),
     });
-    const res = await post(origin, "/override", {
-      marketId: MARKET_ID,
-      action: "resolve",
-      outcome: 0,
-      note: "n",
-    });
+    const req = { marketId: MARKET_ID, action: "resolve", outcome: 0 };
+    const approval = await approve(origin, a.clock, req);
+    const res = await post(origin, "/override", { ...req, ...approval });
     assert.equal(res.status, 502);
     assert.equal(((await res.json()) as { code?: string }).code, "SUBMIT_FAILED");
     assert.equal(records.length, 0, "no resolutions row without a landed tx");
-    assert.equal(audits.length, 1);
-    assert.equal(audits[0].outcome, "failure");
+    assert.equal(audits.length, 2);
+    assert.equal(audits[1]?.outcome, "failure");
+  });
+});
+
+void describe("review F-11 — owner approval for overrides", () => {
+  async function setup() {
+    const calls: string[] = [];
+    const a = ownerAuth();
+    const origin = await serve({
+      ...a.deps,
+      store: fakeStore(),
+      submitterFor: () => fakeSubmitter(calls),
+      logFor: () => ({ record: () => Promise.resolve() }),
+    });
+    return { calls, a, origin };
+  }
+  const REQ = { marketId: MARKET_ID, action: "resolve", outcome: 0 };
+
+  void it("is closed without an owner address, or with one the server can sign with", async () => {
+    for (const ownerAddress of [null, "0x000000000000000000000000000000000000dEaD"]) {
+      const origin = await serve({
+        store: fakeStore(),
+        submitterFor: () => fakeSubmitter([]),
+        authStore: memoryOverrideAuthStore(),
+        overrideAuth: () => ({
+          ownerAddress,
+          serverSigners: ["0x000000000000000000000000000000000000dEaD"],
+          reviewDelayMs: DELAY_MS,
+          ttlMs: 3_600_000,
+        }),
+      });
+      const res = await post(origin, "/override/propose", { ...REQ, note: "n", evidence: "e" });
+      assert.equal(res.status, 503);
+      assert.equal(((await res.json()) as { code?: string }).code, "OWNER_AUTH_NOT_CONFIGURED");
+    }
+  });
+
+  void it("refuses during the review delay, then settles once; a replay is refused", async () => {
+    const { calls, a, origin } = await setup();
+    const res = await post(origin, "/override/propose", {
+      ...REQ,
+      note: "n",
+      evidence: "box score",
+    });
+    const p = (await res.json()) as { authorizationId: string; message: string };
+    const sig = await OWNER.signMessage({ message: p.message });
+    const body = { ...REQ, authorizationId: p.authorizationId, ownerSignature: sig };
+    const early = await post(origin, "/override", body);
+    assert.equal(early.status, 425);
+    assert.equal(((await early.json()) as { code?: string }).code, "REVIEW_DELAY");
+    a.clock.t += DELAY_MS;
+    assert.equal((await post(origin, "/override", body)).status, 200);
+    const replay = await post(origin, "/override", body);
+    assert.equal(replay.status, 409);
+    assert.equal(((await replay.json()) as { code?: string }).code, "AUTHORIZATION_USED");
+    assert.equal(calls.filter((c) => c.startsWith("resolve")).length, 1);
+  });
+
+  void it("refuses a signature from anyone but the owner (the ops key holder included)", async () => {
+    const { calls, a, origin } = await setup();
+    const approval = await approve(origin, a.clock, REQ, STRANGER);
+    const res = await post(origin, "/override", { ...REQ, ...approval });
+    assert.equal(res.status, 403);
+    assert.equal(((await res.json()) as { code?: string }).code, "OWNER_SIGNATURE_INVALID");
+    assert.equal(calls.length, 0);
+    assert.equal(audits.at(-1)?.outcome, "failure");
+  });
+
+  void it("settles only what was signed: another outcome, market or action is refused", async () => {
+    const { calls, a, origin } = await setup();
+    const approval = await approve(origin, a.clock, REQ);
+    for (const other of [
+      { ...REQ, outcome: 1 },
+      { ...REQ, marketId: `0x${"cd".repeat(32)}` },
+      { marketId: MARKET_ID, action: "void" },
+    ]) {
+      const res = await post(origin, "/override", { ...other, ...approval });
+      assert.equal(res.status, 403, JSON.stringify(other));
+      assert.equal(((await res.json()) as { code?: string }).code, "AUTHORIZATION_MISMATCH");
+    }
+    assert.equal(calls.length, 0);
+  });
+
+  void it("refuses an expired or cancelled approval", async () => {
+    const { a, origin } = await setup();
+    const approval = await approve(origin, a.clock, REQ);
+    a.clock.t += 25 * 3_600_000;
+    const expired = await post(origin, "/override", { ...REQ, ...approval });
+    assert.equal(expired.status, 410);
+
+    const second = await approve(origin, a.clock, REQ);
+    const cancel = await post(origin, "/override/cancel", {
+      authorizationId: second.authorizationId,
+      note: "proposed by mistake",
+    });
+    assert.equal(cancel.status, 200);
+    const res = await post(origin, "/override", { ...REQ, ...second });
+    assert.equal(res.status, 409);
+    assert.equal(((await res.json()) as { code?: string }).code, "AUTHORIZATION_CANCELLED");
+  });
+
+  void it("binds the evidence: an edited stored row no longer verifies", async () => {
+    const { a, origin } = await setup();
+    const approval = await approve(origin, a.clock, REQ);
+    const row = a.authStore.rows.get(approval.authorizationId);
+    assert.ok(row);
+    row.evidence = "something else";
+    const res = await post(origin, "/override", { ...REQ, ...approval });
+    assert.equal(res.status, 403);
+    assert.equal(((await res.json()) as { code?: string }).code, "AUTHORIZATION_TAMPERED");
+  });
+
+  void it("the cron secret cannot propose or cancel", async () => {
+    const { origin } = await setup();
+    for (const path of ["/override/propose", "/override/cancel"]) {
+      const res = await post(origin, path, {}, "ops-test-secret");
+      assert.equal(res.status, 401, path);
+    }
   });
 });
 

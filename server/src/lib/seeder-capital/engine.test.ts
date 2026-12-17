@@ -9,6 +9,8 @@ import { MarketSendError } from "../sports/market-writer.ts";
 import {
   type CapitalPass,
   isGasStationExhausted,
+  DEFAULT_POLICY,
+  engineConfigFromEnv,
   openCapitalPass,
   type OpenResult,
   verifiedBalance,
@@ -408,4 +410,175 @@ void describe("seeder capital engine (D-189)", () => {
       await pass.close();
     });
   });
+
+  void describe("review F-9 and F-12", () => {
+    void it("a pass that lost its lease commits nothing more", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      // The lease expired and another pass took it.
+      h.lease.holders.set("seeder-capital:5042", "another-run");
+      const r = await pass.reserve({ marketId: M1, kind: "seed", amountRaw: USDC });
+      assert.ok(r.kind === "refused" && r.refusal === "lease_lost");
+      assert.equal(h.mem.rows.length, 0);
+      await pass.close();
+    });
+
+    void it("a crashed reservation with no pool id heals from the chain", async () => {
+      const h = harness();
+      const POOL2: `0x${string}` = `0x${"c2".repeat(32)}`;
+      h.deps.poolIdOf = (m) => Promise.resolve(m.toLowerCase() === M1 ? POOL2 : "absent");
+      const p1 = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      await ticket(p1, M1);
+      await ticket(p1, M2);
+      await p1.close(); // crash: both reserved, neither knows its pool
+      h.chain.fundedPools.add(POOL2);
+      h.advance(16 * 60_000);
+      const p2 = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const byMarket = (m: string) => h.mem.rows.find((r) => r.marketId === m.toLowerCase());
+      // M1's market exists and its pool is funded: committed.
+      assert.equal(byMarket(M1)?.status, "committed");
+      assert.equal(byMarket(M1)?.poolId, POOL2);
+      // M2's market was never created: nothing was seeded, capital released.
+      assert.equal(byMarket(M2)?.status, "failed");
+      assert.equal(p2.blockedReason(), null);
+      await p2.close();
+    });
+
+    void it("a reclaim that failed part way stays open and adds up", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const t = await ticket(pass);
+      h.chain.balance -= 16n * USDC;
+      await pass.settle(t, { txHashes: ["0x1"], poolFunded: true, poolId: POOL });
+      await pass.reclaimIncomplete(M1, 10n * USDC, "redeem reverted");
+      assert.equal(h.mem.rows[0]?.status, "committed");
+      assert.equal(h.mem.rows[0]?.returnedRaw, 10n * USDC);
+      assert.ok(h.alerts.some((a) => a.id === "seeder_reclaim_incomplete"));
+      await pass.reclaimed(M1, 7n * USDC);
+      assert.equal(h.mem.rows[0]?.status, "reclaimed");
+      assert.equal(h.mem.rows[0]?.returnedRaw, 17n * USDC);
+      await pass.close();
+    });
+  });
+
+  void describe("review F-10 — separate allocations", () => {
+    void it("real combo liquidity is refused by default; a game market is not", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const combo = await pass.reserve({
+        marketId: M1,
+        kind: "seed",
+        amountRaw: USDC,
+        scope: "combo",
+      });
+      if (combo.kind !== "refused") throw new Error("expected a refusal");
+      assert.equal(combo.refusal, "allocation_limit");
+      assert.match(combo.detail, /combo allocation/);
+      const game = await pass.reserve({ marketId: M2, kind: "seed", amountRaw: USDC });
+      assert.equal(game.kind, "ticket");
+      await pass.close();
+    });
+
+    void it("each allocation counts only its own commitments", async () => {
+      const h = harness({
+        config: {
+          policy: {
+            ...h0Policy(),
+            allocations: {
+              standard: {
+                maxActiveMarkets: 1,
+                dailyDeployLimitRaw: 100n * USDC,
+                maxExposureRaw: 100n * USDC,
+              },
+              combo: {
+                maxActiveMarkets: 1,
+                dailyDeployLimitRaw: 100n * USDC,
+                maxExposureRaw: 100n * USDC,
+              },
+            },
+          },
+        },
+      });
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      assert.equal(
+        (await pass.reserve({ marketId: M1, kind: "seed", amountRaw: USDC })).kind,
+        "ticket",
+      );
+      // The standard allocation is full; the combo one is not.
+      const M3 = `0x${"a3".repeat(32)}`;
+      const second = await pass.reserve({ marketId: M3, kind: "seed", amountRaw: USDC });
+      assert.ok(second.kind === "refused" && second.refusal === "allocation_limit");
+      const combo = await pass.reserve({
+        marketId: M2,
+        kind: "seed",
+        amountRaw: USDC,
+        scope: "combo",
+      });
+      assert.equal(combo.kind, "ticket");
+      assert.equal(h.mem.rows.find((r) => r.marketId === M2.toLowerCase())?.scope, "combo");
+      await pass.close();
+    });
+
+    void it("an allocation larger than the global limit is still held to the global limit", async () => {
+      const h = harness({
+        config: {
+          policy: {
+            ...h0Policy(),
+            maxExposureRaw: 20n * USDC,
+            allocations: {
+              standard: {
+                maxActiveMarkets: 10,
+                dailyDeployLimitRaw: 100n * USDC,
+                maxExposureRaw: 100n * USDC,
+              },
+              combo: {
+                maxActiveMarkets: 10,
+                dailyDeployLimitRaw: 1000n * USDC,
+                maxExposureRaw: 1000n * USDC,
+              },
+            },
+          },
+        },
+      });
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      assert.equal(
+        (await pass.reserve({ marketId: M1, kind: "seed", amountRaw: 15n * USDC })).kind,
+        "ticket",
+      );
+      const over = await pass.reserve({
+        marketId: M2,
+        kind: "seed",
+        amountRaw: 10n * USDC,
+        scope: "combo",
+      });
+      assert.ok(over.kind === "refused" && over.refusal === "exposure_limit");
+      await pass.close();
+    });
+
+    void it("the env defaults: standard = the global limits, combo = zero", () => {
+      const cfg = engineConfigFromEnv({
+        SEEDER_MAX_EXPOSURE_USDC: "80",
+        SEEDER_MAX_ACTIVE_MARKETS: "8",
+      });
+      assert.deepEqual(cfg.policy.allocations?.combo, {
+        maxActiveMarkets: 0,
+        dailyDeployLimitRaw: 0n,
+        maxExposureRaw: 0n,
+      });
+      const standard = cfg.policy.allocations.standard;
+      assert.ok(standard);
+      assert.equal(standard.maxExposureRaw, 80n * USDC);
+      assert.equal(standard.maxActiveMarkets, 8);
+      const on = engineConfigFromEnv({
+        SEEDER_COMBO_MAX_ACTIVE_MARKETS: "2",
+        SEEDER_COMBO_MAX_EXPOSURE_USDC: "40",
+        SEEDER_COMBO_DAILY_DEPLOY_USDC: "40",
+      });
+      assert.equal(on.policy.allocations?.combo?.maxExposureRaw, 40n * USDC);
+    });
+  });
 });
+
+function h0Policy() {
+  return { ...DEFAULT_POLICY };
+}

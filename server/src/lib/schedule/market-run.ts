@@ -173,12 +173,17 @@ export async function runScheduleSettlement(
         .slice(0, SETTLE_MAX_DAYS);
       const events: ScheduleEvent[] = [];
       let delayed = false;
+      // Review F-18: the slate is as old as its oldest read. Stamping it
+      // with the time of planning let a cached answer pass the freshness
+      // check by construction.
+      let fetchedAt = Number.POSITIVE_INFINITY;
       for (const dates of days) {
         const read = await feed.read(league, { dates });
         events.push(...read.events);
         delayed = delayed || read.delayed;
+        fetchedAt = Math.min(fetchedAt, read.fetchedAt);
       }
-      const fetchedAt = Date.now();
+      if (!Number.isFinite(fetchedAt)) fetchedAt = 0;
       if (delayed) {
         logger.error(
           { league: leagueId },

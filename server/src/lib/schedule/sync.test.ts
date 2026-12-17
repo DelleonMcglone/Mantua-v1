@@ -159,6 +159,7 @@ void test("an active league stores its window of games and clears any next seaso
         : [game("b", "2027-01-02T23:00Z")],
     facts: facts(),
     delayed: false,
+    fetchedAt: 0,
   }));
   const { store, saved } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("nba"), NOW);
@@ -191,6 +192,7 @@ void test("between seasons it looks ahead and stops at the first real game", asy
         events: [game("spring", "2027-02-20T18:00Z", { seasonType: "preseason" })],
         facts: next,
         delayed: false,
+        fetchedAt: 0,
       };
     if (month === "202703") {
       return {
@@ -201,9 +203,10 @@ void test("between seasons it looks ahead and stops at the first real game", asy
         ],
         facts: next,
         delayed: false,
+        fetchedAt: 0,
       };
     }
-    return { events: [], facts: over, delayed: false };
+    return { events: [], facts: over, delayed: false, fetchedAt: 0 };
   });
   const { store, saved } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("mlb"), NOW);
@@ -223,7 +226,12 @@ void test("between seasons it looks ahead and stops at the first real game", asy
 
 void test("a look-ahead that finds nothing leaves the stored next season alone", async () => {
   const over = facts({ endsAt: at("2026-11-05T07:59Z"), calendar: { kind: "none" } });
-  const { feed, asked } = fakeFeed(() => ({ events: [], facts: over, delayed: false }));
+  const { feed, asked } = fakeFeed(() => ({
+    events: [],
+    facts: over,
+    delayed: false,
+    fetchedAt: 0,
+  }));
   const { store, saved } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("wnba"), NOW);
   assert.equal(result.status, "OFFSEASON");
@@ -243,6 +251,7 @@ void test("a cup between matchdays is not between seasons", async () => {
         : [game("next", "2027-01-19T17:45Z")],
     facts: cup,
     delayed: false,
+    fetchedAt: 0,
   }));
   const { store, saved } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("ucl"), NOW);
@@ -256,6 +265,7 @@ void test("the NFL's season is read but none of its games is written", async () 
     events: [game("nfl1", "2026-12-14T18:00Z")],
     facts: facts(),
     delayed: false,
+    fetchedAt: 0,
   }));
   const { store, saved } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("nfl"), NOW);
@@ -270,6 +280,7 @@ void test("the NFL's national networks are set on its stored games, nothing else
     events: [listed, game("nfl2", "2026-12-14T18:00Z")],
     facts: facts(),
     delayed: false,
+    fetchedAt: 0,
   }));
   const { store, saved } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("nfl"), NOW);
@@ -288,13 +299,13 @@ void test("one failed window is counted, not fatal; no season at all is", async 
   const { feed } = fakeFeed((query) =>
     query["dates"] === "202701"
       ? new Error("down")
-      : { events: [game("a", "2026-12-14T23:00Z")], facts: facts(), delayed: false },
+      : { events: [game("a", "2026-12-14T23:00Z")], facts: facts(), delayed: false, fetchedAt: 0 },
   );
   const { store } = fakeStore();
   const result = await syncLeagueDaily(feed, store, league("nba"), NOW);
   assert.equal(result.failedCalls, 1);
   assert.equal(result.games, 1);
-  const dead = fakeFeed(() => ({ events: [], facts: null, delayed: false }));
+  const dead = fakeFeed(() => ({ events: [], facts: null, delayed: false, fetchedAt: 0 }));
   await assert.rejects(syncLeagueDaily(dead.feed, store, league("nba"), NOW));
 });
 
@@ -302,7 +313,12 @@ void test("a daily run covers every registry league and isolates a failing one",
   const { feed } = fakeFeed((_q, l) =>
     l.leagueId === "nhl"
       ? new Error("nhl down")
-      : { events: [game(`${l.leagueId}-1`, "2026-12-14T23:00Z")], facts: facts(), delayed: false },
+      : {
+          events: [game(`${l.leagueId}-1`, "2026-12-14T23:00Z")],
+          facts: facts(),
+          delayed: false,
+          fetchedAt: 0,
+        },
   );
   const { store, saved } = fakeStore();
   const run = await runScheduleSync(feed, store, "daily", NOW);
@@ -317,6 +333,7 @@ void test("a live run reads only leagues with a game on, and only today", async 
     events: [game("a", "2026-12-14T01:00Z", { status: "in_progress" })],
     facts: facts(),
     delayed: false,
+    fetchedAt: 0,
   }));
   // "nfl" in the list is ignored: its games belong to the NFL pipeline.
   const { store, saved } = fakeStore(["nba", "nfl"]);

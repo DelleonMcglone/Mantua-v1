@@ -300,6 +300,17 @@ const schema = z.object({
    *  CRON_SECRET, which third-party schedulers hold. Absent, or equal to
    *  CRON_SECRET → those routes are 503. */
   RESOLUTION_OPS_KEY: z.string().min(32).optional(),
+  /** Review F-11 — the owner's PUBLIC address whose offline signature every
+   *  settlement override needs, on top of RESOLUTION_OPS_KEY. The private
+   *  key is never in the server. Unset → overrides are closed (503). */
+  OVERRIDE_OWNER_ADDRESS: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/)
+    .optional(),
+  /** Minutes between proposing an override and executing it (min 10). */
+  OVERRIDE_REVIEW_DELAY_MINUTES: z.coerce.number().int().min(10).max(10_080).default(30),
+  /** Hours an approved override stays usable after its delay. */
+  OVERRIDE_AUTH_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
 
   /** D-187 — the Circle developer-controlled wallet that signs settlement
    *  (freeze / resolve / voidMarket on the Resolver). Both set → settlement
@@ -334,6 +345,27 @@ const schema = z.object({
     .regex(/^\d+(\.\d{1,6})?$/)
     .optional(),
   SEEDER_MAX_ACTIVE_MARKETS: z.string().regex(/^\d+$/).optional(),
+  /** Review F-10 — per-allocation limits inside the global ones. Standard
+   *  (game markets) defaults to the global limits; combo defaults to 0
+   *  (no real combo liquidity in the pilot). */
+  SEEDER_STANDARD_MAX_ACTIVE_MARKETS: z.string().regex(/^\d+$/).optional(),
+  SEEDER_STANDARD_DAILY_DEPLOY_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_STANDARD_MAX_EXPOSURE_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_COMBO_MAX_ACTIVE_MARKETS: z.string().regex(/^\d+$/).optional(),
+  SEEDER_COMBO_DAILY_DEPLOY_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
+  SEEDER_COMBO_MAX_EXPOSURE_USDC: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .optional(),
   SEEDER_GAS_COOLDOWN_MINUTES: z.string().regex(/^\d+$/).optional(),
   /** JSON: league weights and event/demand bonuses (policy.ts PriorityConfig). */
   SEEDER_PRIORITY: z.string().max(2000).optional(),

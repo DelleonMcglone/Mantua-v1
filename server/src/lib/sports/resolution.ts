@@ -461,6 +461,9 @@ export interface DisputeWindowGate {
   /** The configured RESOLUTION_DISPUTE_WINDOW_SECONDS. */
   windowSeconds: number;
   stateFor(providerEventId: string): DisputeWindowState | null;
+  /** Review F-14 — read the operator hold again right before a submit, so
+   *  a hold set while this pass runs still stops it. */
+  heldNow?(providerEventId: string): Promise<boolean>;
   /** Open, or restart for a different outcome (review F-4). Keeps any
    *  operator hold. */
   open(providerEventId: string, opensAt: Date, closesAt: Date, outcome: string): Promise<void>;
@@ -610,6 +613,12 @@ export async function executeResolution(
           await opts.onWindowEvent?.({ kind: "awaiting", ...base });
           return "wait";
         }
+      }
+      // Review F-14: the hold was read when the pass started; a hold set
+      // since then must still stop the submit.
+      if (gate.heldNow && (await gate.heldNow(s.providerEventId).catch(() => true))) {
+        summary.heldByOperator += 1;
+        return "wait";
       }
       await opts.onWindowEvent?.({
         kind: "elapsed",

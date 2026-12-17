@@ -30,6 +30,7 @@
 
 import { checkEvidenceHash } from "../lib/sports/evidence-hash.ts";
 import { Router, type Request, type Response } from "express";
+import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
@@ -43,7 +44,19 @@ import {
 import { ARCSCAN_WEB } from "../lib/arcscan.ts";
 import { ARC_CHAIN_ID, isSupportedChainId, type SupportedChainId } from "../lib/chains.ts";
 import { logger } from "../lib/logger.ts";
-import { liveResolutionSubmitter } from "../lib/sports/markets-onchain.ts";
+import {
+  keeperWallet,
+  liveResolutionSubmitter,
+  marketSignerWallet,
+} from "../lib/sports/markets-onchain.ts";
+import {
+  checkOwnerApproval,
+  configProblem,
+  drizzleOverrideAuthStore,
+  proposeOverride,
+  type OverrideAuthConfig,
+  type OverrideAuthStore,
+} from "../lib/sports/override-authorization.ts";
 import {
   authorizeManualOverride,
   type ManualOverrideEvidence,
@@ -64,6 +77,31 @@ export interface ResolutionOpsDeps {
   now: () => Date;
   /** Track A2 — the lease shared with the settlement sweep. */
   leaseStore: () => LeaseStore;
+  /** Review F-11 — owner approvals for overrides. */
+  authStore: OverrideAuthStore;
+  overrideAuth: (chainId: SupportedChainId) => OverrideAuthConfig;
+}
+
+/** Review F-11 — the live config: the owner's address from the env, and
+ *  every address this server can sign with, which the owner's must not be. */
+function liveOverrideAuth(chainId: SupportedChainId): OverrideAuthConfig {
+  const signers = [
+    liveResolutionSubmitter(chainId)?.signerAddress(),
+    env.RESOLUTION_SIGNER_ADDRESS,
+    env.SEEDER_ADDRESS,
+    keeperWallet(chainId)?.account.address,
+    marketSignerWallet(chainId)?.account.address,
+    // Review N3: the admin key the server also holds.
+    env.MANTUA_ADMIN_PRIVATE_KEY
+      ? privateKeyToAccount(env.MANTUA_ADMIN_PRIVATE_KEY as `0x${string}`).address
+      : undefined,
+  ].filter((a): a is string => typeof a === "string" && a.length > 0);
+  return {
+    ownerAddress: env.OVERRIDE_OWNER_ADDRESS ?? null,
+    serverSigners: signers,
+    reviewDelayMs: env.OVERRIDE_REVIEW_DELAY_MINUTES * 60_000,
+    ttlMs: env.OVERRIDE_AUTH_TTL_HOURS * 3_600_000,
+  };
 }
 
 const chainIdSchema = z.number().int().refine(isSupportedChainId, "Unsupported chainId").optional();
@@ -75,20 +113,45 @@ const holdSchema = z.object({
   chainId: chainIdSchema,
 });
 
-const overrideSchema = z
+const overrideFields = {
+  marketId: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+  action: z.enum(["resolve", "void"]),
+  /** Market vocabulary: 0 = this market's YES won, 1 = its NO won. */
+  outcome: z.union([z.literal(0), z.literal(1)]).optional(),
+  chainId: chainIdSchema,
+};
+const needsOutcome = {
+  error: 'outcome (0|1) is required for action "resolve"',
+  path: ["outcome"],
+};
+
+/** Review F-11 — step 1: the ops key proposes; the owner signs the result. */
+const proposeSchema = z
   .object({
-    marketId: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
-    action: z.enum(["resolve", "void"]),
-    /** Market vocabulary: 0 = this market's YES won, 1 = its NO won. */
-    outcome: z.union([z.literal(0), z.literal(1)]).optional(),
+    ...overrideFields,
     /** Mandatory operator justification (D-104). */
     note: z.string().trim().min(1).max(2000),
-    chainId: chainIdSchema,
+    /** What was checked (links, quotes, the official result). Bound into
+     *  the owner's signature by its hash. */
+    evidence: z.string().trim().min(1).max(4000),
   })
-  .refine((v) => v.action !== "resolve" || v.outcome !== undefined, {
-    error: 'outcome (0|1) is required for action "resolve"',
-    path: ["outcome"],
-  });
+  .refine((v) => v.action !== "resolve" || v.outcome !== undefined, needsOutcome);
+
+/** Step 3: the ops key executes with the owner's signature. */
+const overrideSchema = z
+  .object({
+    ...overrideFields,
+    authorizationId: z.uuid(),
+    ownerSignature: z.string().regex(/^0x[a-fA-F0-9]{130}$/),
+    /** Ignored: the approved note is the one recorded. */
+    note: z.string().max(2000).optional(),
+  })
+  .refine((v) => v.action !== "resolve" || v.outcome !== undefined, needsOutcome);
+
+const cancelSchema = z.object({
+  authorizationId: z.uuid(),
+  note: z.string().trim().min(1).max(2000),
+});
 
 /** Market states an operator override may act on. RESOLVED/SETTLED/INVALID
  *  markets are already settled — overriding them would double-resolve. */
@@ -127,6 +190,8 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
     logFor: overrides.logFor ?? ((chainId) => drizzleResolutionLog(db, chainId)),
     now: overrides.now ?? (() => new Date()),
     leaseStore: overrides.leaseStore ?? (() => drizzleLeaseStore(db)),
+    authStore: overrides.authStore ?? drizzleOverrideAuthStore(db),
+    overrideAuth: overrides.overrideAuth ?? liveOverrideAuth,
   };
   const router = Router();
 
@@ -259,6 +324,109 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
     },
   );
 
+  // ── Review F-11 — owner approval, step 1: propose ─────────────────────
+  router.post(
+    "/api/ops/resolution/override/propose",
+    requireResolutionOpsKey,
+    async (req: Request, res: Response) => {
+      const parsed = proposeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res
+          .status(400)
+          .json({ error: "Invalid request", code: "BAD_REQUEST", details: parsed.error.issues });
+        return;
+      }
+      const { action, note, evidence } = parsed.data;
+      const chainId = parsed.data.chainId ?? ARC_CHAIN_ID;
+      const cfg = deps.overrideAuth(chainId);
+      const problem = configProblem(cfg);
+      if (problem) {
+        res.status(503).json({ error: problem, code: "OWNER_AUTH_NOT_CONFIGURED" });
+        return;
+      }
+      const ctx = await deps.store.marketContext(parsed.data.marketId);
+      if (!ctx) {
+        res.status(404).json({ error: "Unknown market", code: "MARKET_NOT_FOUND" });
+        return;
+      }
+      if (!RESOLVABLE_STATES.has(ctx.state)) {
+        res.status(409).json({
+          error: `Market is ${ctx.state} — not in a resolvable state`,
+          code: "MARKET_NOT_RESOLVABLE",
+          state: ctx.state,
+        });
+        return;
+      }
+      const proposal = proposeOverride(
+        {
+          chainId,
+          marketId: parsed.data.marketId,
+          action,
+          outcome: action === "resolve" ? (parsed.data.outcome ?? null) : null,
+        },
+        evidence,
+        note,
+        deps.now(),
+        cfg,
+      );
+      const id = await deps.authStore.create(proposal);
+      await logAudit({
+        action: "market_resolution",
+        outcome: "success",
+        reason: `override proposed (${action}): ${note}`,
+        params: {
+          marketId: proposal.marketId,
+          op: "override-propose",
+          kind: action,
+          outcome: proposal.outcome,
+          authorizationId: id,
+          evidenceHash: proposal.evidenceHash,
+          notBefore: proposal.notBefore.toISOString(),
+          expiresAt: proposal.expiresAt.toISOString(),
+        },
+        chainId,
+      });
+      res.json({
+        ok: true,
+        authorizationId: id,
+        message: proposal.message,
+        // Review N5: what the owner is approving, in words, beside the hash.
+        evidence: proposal.evidence,
+        note: proposal.note,
+        providerEventId: ctx.providerEventId,
+        notBefore: proposal.notBefore.toISOString(),
+        expiresAt: proposal.expiresAt.toISOString(),
+        sign: "npm run override:sign -w @mantua/server (owner, offline key)",
+      });
+    },
+  );
+
+  router.post(
+    "/api/ops/resolution/override/cancel",
+    requireResolutionOpsKey,
+    async (req: Request, res: Response) => {
+      const parsed = cancelSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res
+          .status(400)
+          .json({ error: "Invalid request", code: "BAD_REQUEST", details: parsed.error.issues });
+        return;
+      }
+      const ok = await deps.authStore.cancel(parsed.data.authorizationId, deps.now());
+      await logAudit({
+        action: "market_resolution",
+        outcome: ok ? "success" : "failure",
+        reason: `override authorization cancel: ${parsed.data.note}`,
+        params: { op: "override-cancel", authorizationId: parsed.data.authorizationId },
+      });
+      if (!ok) {
+        res.status(409).json({ error: "Not open (unknown, used or cancelled)", code: "NOT_OPEN" });
+        return;
+      }
+      res.json({ ok: true });
+    },
+  );
+
   // ── D-104 — audited manual override ────────────────────────────────────
   router.post(
     "/api/ops/resolution/override",
@@ -273,9 +441,16 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
           .json({ error: "Invalid request", code: "BAD_REQUEST", details: parsed.error.issues });
         return;
       }
-      const { action, note } = parsed.data;
+      const { action } = parsed.data;
       const marketId = parsed.data.marketId as `0x${string}`;
       const chainId = parsed.data.chainId ?? ARC_CHAIN_ID;
+      // Review F-11: the ops key alone settles nothing.
+      const authCfg = deps.overrideAuth(chainId);
+      const problem = configProblem(authCfg);
+      if (problem) {
+        res.status(503).json({ error: problem, code: "OWNER_AUTH_NOT_CONFIGURED" });
+        return;
+      }
 
       const submitter = deps.submitterFor(chainId);
       if (!submitter) {
@@ -301,26 +476,72 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
       }
 
       const at = deps.now();
+      const auth = await deps.authStore.get(parsed.data.authorizationId);
+      const approval = await checkOwnerApproval({
+        auth,
+        request: {
+          chainId,
+          marketId,
+          action,
+          outcome: action === "resolve" ? (parsed.data.outcome ?? null) : null,
+        },
+        signature: parsed.data.ownerSignature as `0x${string}`,
+        ownerAddress: authCfg.ownerAddress as `0x${string}`,
+        now: at,
+      });
+      if (!approval.ok || !auth) {
+        const refusal = approval.ok
+          ? { status: 404, code: "AUTHORIZATION_NOT_FOUND", error: "no such authorization" }
+          : approval;
+        await logAudit({
+          action: "market_resolution",
+          outcome: "failure",
+          reason: `override refused (${refusal.code}): ${refusal.error}`,
+          params: {
+            marketId,
+            op: "override",
+            kind: action,
+            authorizationId: parsed.data.authorizationId,
+          },
+          chainId,
+        });
+        res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
+        return;
+      }
+      // One use: claimed atomically before anything is sent, so a replay (or
+      // two concurrent calls) cannot settle twice.
+      if (!(await deps.authStore.consume(auth.id, at))) {
+        res.status(409).json({ error: "authorization already used", code: "AUTHORIZATION_USED" });
+        return;
+      }
+      const note = auth.note;
+      const approvedBy = {
+        authorizationId: auth.id,
+        evidenceHash: auth.evidenceHash,
+        nonce: auth.nonce,
+        ownerAddress: authCfg.ownerAddress,
+        ownerSignature: parsed.data.ownerSignature,
+      };
       try {
         // Same in-line freeze sweep as the automated executor: the Resolver
         // requires FROZEN before resolve/void, and freeze is idempotent.
         await submitter.freeze(marketId).catch(() => null);
 
         let txHash: string;
-        let evidence: ManualOverrideEvidence;
+        let evidence: ManualOverrideEvidence & { approvedBy: typeof approvedBy };
         if (action === "resolve") {
           const outcome = parsed.data.outcome as 0 | 1;
           // The ONLY authorization mint outside the criteria gate — the
           // deliberate, note-carrying D-104 operator path.
-          const auth = authorizeManualOverride({
+          const minted = authorizeManualOverride({
             marketId,
             outcome,
             providerEventId: ctx.providerEventId,
             note,
             nowSeconds: Math.floor(at.getTime() / 1000),
           });
-          txHash = await submitter.resolve(auth);
-          evidence = auth.evidence;
+          txHash = await submitter.resolve(minted);
+          evidence = { ...minted.evidence, approvedBy };
         } else {
           txHash = await submitter.void(marketId);
           evidence = {
@@ -331,6 +552,7 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
             outcome: null,
             note,
             decidedAt: at.toISOString(),
+            approvedBy,
           };
         }
 
@@ -363,6 +585,8 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
             kind: action,
             outcome: action === "resolve" ? parsed.data.outcome : null,
             providerEventId: ctx.providerEventId,
+            authorizationId: auth.id,
+            evidenceHash: auth.evidenceHash,
           },
           txHash,
           chainId,

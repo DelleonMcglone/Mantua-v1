@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  finalEnding,
   parseFinalDetail,
   shootoutScore,
   mapScheduleStatus,
@@ -498,4 +499,21 @@ void test("a soccer game needs a draw price to carry a line", () => {
   const parsed = parseScheduleEvents({ events: [withOdds(TWO_WAY, true)] }, league("epl"));
   assert.equal(parsed[0]?.status, "scheduled");
   assert.equal(parsed[0]?.line, undefined);
+});
+
+test("review F-6: a soccer ending comes from the status name and shootout, never only the detail", () => {
+  // AET / PEN by name, even when the short detail is missing or plain.
+  assert.equal(finalEnding("STATUS_FINAL_AET", "", false, true), "AET");
+  assert.equal(finalEnding("STATUS_FINAL_PEN", "FT", false, true), "PEN");
+  // A detail that says more than "Final" is kept as the feed wrote it.
+  assert.equal(finalEnding("STATUS_FINAL_OVERTIME", "Final/2OT", false, false), "Final/2OT");
+  // A shootout score alone says penalties.
+  assert.equal(finalEnding("STATUS_FINAL", "", true, true), "PEN");
+  // A plain regular-time final settles.
+  assert.equal(finalEnding("STATUS_FULL_TIME", "FT", false, true), "");
+  assert.equal(finalEnding("STATUS_FINAL", "", false, true), "");
+  // An unknown final name with no detail waits in soccer…
+  assert.equal(finalEnding("STATUS_SOMETHING_NEW", "", false, true), "unconfirmed");
+  // …but not in sports where the final score is the result.
+  assert.equal(finalEnding("STATUS_SOMETHING_NEW", "", false, false), "");
 });

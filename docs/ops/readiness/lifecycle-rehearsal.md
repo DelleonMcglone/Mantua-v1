@@ -59,6 +59,23 @@ Re-run on an Arc mainnet fork, with the deployed router v2 (`0xcC4e…05A3`), th
 
 Every other check passes as before. Redemption (7a and 7b) and reclaim (8a and 8b) now run on paused pools, which shows that a pause does not trap holders or the seed. Check 8c counts the operator's two pause transactions (0.001296 USDC of gas) as an operating cost, not seed capital.
 
+## 5. After the second remediation round (2026-12-17): 21 of 21
+
+Re-run on an Arc mainnet fork at block 36,772,191, on branch `fix-review-remaining` (fixes for F-6 and F-9 to F-16, the F-18 freshness stamp, and watchdog alerting). **PASS, 21 of 21.**
+
+Paths the round changed, and the checks that exercised them:
+
+- **Reclaim (F-12): 8a and 8b.** The seeder withdraws and redeems. The commitment is marked `reclaimed` only after a reclaim with no failure. The losing side's `NothingToRedeem` is the only redeem error swallowed.
+- **Raw-key receipts (F-13): every step.** The raw-key writer now throws on a reverted receipt, and no step regressed.
+- **Halt watchdog (F-8 follow-up): 6e.** It pauses both pools and raises no alert, because nothing failed.
+
+Not exercised on the fork, but covered by unit tests:
+
+- the Circle-only seeder call policy (F-15), because the fork signs with anvil keys, not Circle;
+- the combo allocation (F-10);
+- the owner-signed override (F-11), which is a route test with a real secp256k1 signature;
+- migrations 0086 and 0088, which were applied to a scratch Postgres 16 and tried against each forbidden change.
+
 ## Findings
 
 | ID  | Severity     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                                         | Proposed fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |

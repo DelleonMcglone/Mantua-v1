@@ -21,6 +21,7 @@
  */
 import type { DB } from "../../db/client.ts";
 import type { PublicClient } from "viem";
+import type { Alert } from "../alerts.ts";
 import { logger } from "../logger.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "../chains.ts";
 import { REGISTRY_ABI } from "../markets-contracts.ts";
@@ -62,6 +63,69 @@ export interface HaltWatchdogDeps {
   writer: MarketWriter | null;
   client: Pick<PublicClient, "readContract">;
   candidates: (db: DB, chainId: SupportedChainId) => Promise<HaltCandidate[]>;
+  /** Where alerts go; default: the structured `event: "alert"` log line the
+   *  log drain pages on. */
+  alert: (a: Alert) => void;
+}
+
+const RUNBOOK = "docs/ops/readiness/emergency-shutdown.md (S1), then pause the pool by hand";
+
+/** The structured alert line (the live-sync convention). */
+export function logWatchdogAlert(a: Alert): void {
+  logger[a.severity === "critical" ? "error" : "warn"](
+    {
+      event: "alert",
+      alertId: a.id,
+      severity: a.severity,
+      title: a.title,
+      detail: a.detail,
+      runbook: a.runbook,
+    },
+    `alert: ${a.title}`,
+  );
+}
+
+/**
+ * Review F-8 follow-up — what the watchdog pages on. Pure.
+ *  - `halt_watchdog_blocked` (critical): finished pools are unpaused and the
+ *    watchdog cannot pause them (no signer, or the signer is not the
+ *    registry operator).
+ *  - `halt_watchdog_failed` (critical): a state read or a setPaused failed.
+ */
+export function watchdogAlerts(
+  outcome:
+    | { kind: "blocked"; reason: string; unpaused: readonly string[] }
+    | { kind: "ran"; failures: readonly { marketId: string; error: string }[] },
+): Alert[] {
+  if (outcome.kind === "blocked") {
+    if (outcome.unpaused.length === 0) return [];
+    return [
+      {
+        id: "halt_watchdog_blocked",
+        severity: "critical",
+        title: "Finished markets are tradeable and the halt watchdog cannot pause them",
+        detail: `${outcome.reason}; unpaused: ${outcome.unpaused.slice(0, 10).join(", ")}`.slice(
+          0,
+          500,
+        ),
+        runbook: RUNBOOK,
+      },
+    ];
+  }
+  if (outcome.failures.length === 0) return [];
+  return [
+    {
+      id: "halt_watchdog_failed",
+      severity: "critical",
+      title: "Halt watchdog could not check or pause every finished market",
+      detail: outcome.failures
+        .slice(0, 5)
+        .map((f) => `${f.marketId}: ${f.error}`)
+        .join("; ")
+        .slice(0, 500),
+      runbook: RUNBOOK,
+    },
+  ];
 }
 
 export interface HaltWatchdogResult {
@@ -85,6 +149,7 @@ export async function runHaltWatchdog(
 > {
   const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
   if (!dm) return "disabled (not deployed)";
+  const alert = deps.alert ?? logWatchdogAlert;
   const client = deps.client ?? getRpcClient(chainId);
   const rows = await (deps.candidates ?? listHaltCandidates)(db, chainId);
   const finished = rows.filter((r) => FINISHED.has(r.eventStatus));
@@ -124,6 +189,13 @@ export async function runHaltWatchdog(
         "halt watchdog: finished pools are not paused and no operator signer is configured (review F-8)",
       );
     }
+    for (const a of watchdogAlerts({
+      kind: "blocked",
+      reason: "no operator signer",
+      unpaused: plan.map((p) => p.marketId),
+    })) {
+      alert(a);
+    }
     return "disabled (no operator signer)";
   }
   // Only the registry operator can pause. A writer that is some other key
@@ -140,6 +212,13 @@ export async function runHaltWatchdog(
         { chainId, operator, signer: writer.address, unpaused: plan.map((p) => p.marketId) },
         "halt watchdog: finished pools are not paused and the signer is not the registry operator (review F-8)",
       );
+    }
+    for (const a of watchdogAlerts({
+      kind: "blocked",
+      reason: "the signer is not the registry operator",
+      unpaused: plan.map((p) => p.marketId),
+    })) {
+      alert(a);
     }
     return "disabled (signer is not the registry operator)";
   }
@@ -169,5 +248,6 @@ export async function runHaltWatchdog(
       result.failures.push({ marketId: p.marketId, error });
     }
   }
+  for (const a of watchdogAlerts({ kind: "ran", failures: result.failures })) alert(a);
   return result;
 }
