@@ -20,7 +20,7 @@ Run 2026-12-17 on local forks of Arc Mainnet (`arc-anvil`, which emulates Arc's 
 5. the final gives FINAL;
 6. FINAL is never rewritten.
 
-## 3. Server paths end to end: 15 of 18 checks PASS, 3 FAIL
+## 3. Server paths end to end: 15 of 18 at first; 18 of 18 after the #495 fixes
 
 `npm run lifecycle:fork-rehearsal -w @mantua/server`, branch `lifecycle-fork-rehearsal` (commit e30f7b8, not yet merged). The script:
 
@@ -58,7 +58,11 @@ Run 2026-12-17 on local forks of Arc Mainnet (`arc-anvil`, which emulates Arc's 
 | R-4 | Low          | The raw-key writer does not check the receipt status, so a reverted transaction is counted as sent (simulate-first mostly covers it)                                                                                                                                                                                                                                                                                                                      | `markets-onchain.ts:263-265`                                                                                                  | Throw a `MarketSendError("receipt")` on `status !== "success"`                                                                                                                                                                                                                                                                                                               |
 | R-5 | Note         | The hook marks quotes `stale` until the keeper's first write                                                                                                                                                                                                                                                                                                                                                                                              | —                                                                                                                             | none; expected                                                                                                                                                                                                                                                                                                                                                               |
 
-With R-2 and R-3 fixed, 3c, 8b and 8c are expected to pass, and the rehearsal becomes the regression test for the capital engine. R-1 blocks any funded market, whatever the limits. The 80 USDC limit bounds the loss, but it does not stop it.
+**Update, 2026-12-17:** R-2 and R-3 are fixed in #495, and the rehearsal passes 18 of 18:
+
+- recorded spend 12.552170 + 11.911814 USDC equals the chain's 24.463984 drop;
+- `returnedRaw` totals 24.115268, matching the chain;
+- realized P&L is −0.348716 in both the report and on the chain. R-1 blocks any funded market, whatever the limits. The 80 USDC limit bounds the loss, but it does not stop it.
 
 ## Testnet
 

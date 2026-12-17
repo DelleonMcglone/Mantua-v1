@@ -5,7 +5,7 @@ Prepared 2026-12-17 for the owner. It answers the brief of 2026-12-17: prepare t
 **Verdict:** **Not ready to activate funded markets.** The code, controls and runbooks are in place, and the lifecycle works on a fork. Four blockers remain:
 
 1. **a critical finding from the fork rehearsal: anyone can withdraw the seed liquidity (R-1).** It needs a new owned liquidity router, which means a contract deployment and the owner's decision;
-2. two capital-engine measurement bugs (R-2, R-3), which make recorded spend and P&L wrong;
+2. ~~two capital-engine measurement bugs (R-2, R-3)~~: fixed in #495; the fork rehearsal now passes 18 of 18;
 3. the independent security review;
 4. the owner's decision on the NFL fail-open (G5);
 5. the owner's funding and activation switch.
@@ -28,18 +28,18 @@ Model signals stay off regardless: C-4 is about five seasons away.
 
 ## Completed
 
-| Requirement                                   | Evidence                                                                                                                                                                                                               |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PR #491 (capital engine) merged with CI green | Merged 2026-12-17 00:33Z. gitleaks, typecheck, lint, test, browser e2e, mobile e2e, client build canary and csp e2e all passed.                                                                                        |
-| Migration 0083 applied in production          | Vercel build log of the #491 deploy, "migrations applied successfully", 00:34Z                                                                                                                                         |
-| Production seeder disabled                    | `vercel env ls production`: no `SEEDER_*`, no `MARKET_SIGNER_PRIVATE_KEY`. With no writer and `live: false`, creation stops before any transaction (`markets-onchain.ts:542-546`). `MarketFactory.marketCount()` = 0.  |
-| PR #490                                       | Already merged 2026-12-17 00:03Z (commit 6bd0b79), not open                                                                                                                                                            |
-| Unfunded markets refused everywhere           | PR #492, merged 00:48Z (`league-operations-check.md`)                                                                                                                                                                  |
-| Audit A-1 to A-5                              | A-1 done earlier (#476, #477). A-2 to A-5 in PR #493 (D-190): merged 00:56Z with every check green; migration 0084 applied in the production build at 00:57Z.                                                          |
-| Lifecycle rehearsals                          | 249 contract tests pass, including the Arc-fork lifecycle. The keeper fork proof passes 6 of 6. The server-path fork rehearsal passes 15 of 18 checks; the 3 failures are bugs R-2 and R-3 (`lifecycle-rehearsal.md`). |
-| Seeder config 20 / 8 / 80 / 80 prepared       | `seeder-config-proposed.md`, checked through the engine's own parser                                                                                                                                                   |
-| Every league works without funded markets     | `league-operations-check.md`                                                                                                                                                                                           |
-| Shadow evaluation running                     | See below                                                                                                                                                                                                              |
+| Requirement                                   | Evidence                                                                                                                                                                                                                                                                    |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR #491 (capital engine) merged with CI green | Merged 2026-12-17 00:33Z. gitleaks, typecheck, lint, test, browser e2e, mobile e2e, client build canary and csp e2e all passed.                                                                                                                                             |
+| Migration 0083 applied in production          | Vercel build log of the #491 deploy, "migrations applied successfully", 00:34Z                                                                                                                                                                                              |
+| Production seeder disabled                    | `vercel env ls production`: no `SEEDER_*`, no `MARKET_SIGNER_PRIVATE_KEY`. With no writer and `live: false`, creation stops before any transaction (`markets-onchain.ts:542-546`). `MarketFactory.marketCount()` = 0.                                                       |
+| PR #490                                       | Already merged 2026-12-17 00:03Z (commit 6bd0b79), not open                                                                                                                                                                                                                 |
+| Unfunded markets refused everywhere           | PR #492, merged 00:48Z (`league-operations-check.md`)                                                                                                                                                                                                                       |
+| Audit A-1 to A-5                              | A-1 done earlier (#476, #477). A-2 to A-5 in PR #493 (D-190): merged 00:56Z with every check green; migration 0084 applied in the production build at 00:57Z.                                                                                                               |
+| Lifecycle rehearsals                          | 249 contract tests pass, including the Arc-fork lifecycle. The keeper fork proof passes 6 of 6. The server-path fork rehearsal passed 15 of 18 checks; the 3 failures were bugs R-2 and R-3. Both are fixed in #495, and it now passes 18 of 18 (`lifecycle-rehearsal.md`). |
+| Seeder config 20 / 8 / 80 / 80 prepared       | `seeder-config-proposed.md`, checked through the engine's own parser                                                                                                                                                                                                        |
+| Every league works without funded markets     | `league-operations-check.md`                                                                                                                                                                                                                                                |
+| Shadow evaluation running                     | See below                                                                                                                                                                                                                                                                   |
 
 ## Shadow evaluation (item 7)
 
@@ -53,14 +53,14 @@ Read-only: no model was promoted, no holdout touched, no frozen file changed.
 
 ## Outstanding blockers
 
-| #   | Blocker                                                                                                | Owner of the next step                                                                   | Why it blocks                                                                         |
-| --- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| B0  | **R-1: seed liquidity can be withdrawn by anyone.** Seeds sit in v4's public test router's position.   | Owner, to approve an owned liquidity router (or PositionManager) and its deployment      | Any seeded market's capital can be taken; limits bound the loss but do not prevent it |
-| B0b | **R-2 and R-3: capital engine spend measurement** (stale block number; second market charged for both) | Code fix, then rerun the fork rehearsal to 18 of 18                                      | Wrong spend blocks the pass and corrupts P&L, the daily limit and exposure            |
-| B1  | **Independent security review** of the scope in `security-review-package.md`                           | Owner, to choose and engage a reviewer (a paid service: needs the owner's authorization) | No external review has been done; real user money would sit in these contracts        |
-| B2  | **G5: the NFL fails open to one source** when Sportradar is down                                       | Owner, to decide: fix (a settlement code change) or accept for the pilot                 | The only dual-source league can still settle on one source                            |
-| B3  | Funding: 100 USDC to the seeder                                                                        | Owner                                                                                    | Needed to use the 80/80 limits with the 20 reserve                                    |
-| B4  | `SEEDER_LIVE=1`                                                                                        | Owner, last, after B1 to B3 and the checklist                                            | The activation switch                                                                 |
+| #   | Blocker                                                                                              | Owner of the next step                                                                   | Why it blocks                                                                         |
+| --- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| B0  | **R-1: seed liquidity can be withdrawn by anyone.** Seeds sit in v4's public test router's position. | Owner, to approve an owned liquidity router (or PositionManager) and its deployment      | Any seeded market's capital can be taken; limits bound the loss but do not prevent it |
+| B0b | ~~R-2 and R-3: capital engine spend measurement~~                                                    | **Fixed in #495**: the fork rehearsal passes 18 of 18                                    | —                                                                                     |
+| B1  | **Independent security review** of the scope in `security-review-package.md`                         | Owner, to choose and engage a reviewer (a paid service: needs the owner's authorization) | No external review has been done; real user money would sit in these contracts        |
+| B2  | **G5: the NFL fails open to one source** when Sportradar is down                                     | Owner, to decide: fix (a settlement code change) or accept for the pilot                 | The only dual-source league can still settle on one source                            |
+| B3  | Funding: 100 USDC to the seeder                                                                      | Owner                                                                                    | Needed to use the 80/80 limits with the 20 reserve                                    |
+| B4  | `SEEDER_LIVE=1`                                                                                      | Owner, last, after B1 to B3 and the checklist                                            | The activation switch                                                                 |
 
 **Not blockers for an NFL-only pilot, but blockers for other leagues:**
 
@@ -79,7 +79,7 @@ Read-only: no model was promoted, no holdout touched, no frozen file changed.
    - consider Circle's transaction policies per wallet (no new service).
 4. **The override key.** `RESOLUTION_OPS_KEY` can force a result. It is in the owner's Keychain and Vercel. Who can read Vercel production is the real control.
 5. **The keeper's raw key** in Vercel. Bounded: the keeper writes three registry fields only. It can mislead the hook's state (fees, freeze), but cannot move funds.
-6. **The capital engine is new** (one day old). It has 30 unit tests, but the fork rehearsal found two measurement bugs (R-2, R-3). It has not run with real money. Mitigation: the small limits, daily reports against the explorer, and the S1 pause.
+6. **The capital engine is new** (one day old). The fork rehearsal found two measurement bugs (R-2, R-3), both fixed in #495 with tests; the rehearsal now passes 18 of 18. It has not run with real money. Mitigation: the small limits, daily reports against the explorer, and the S1 pause.
 7. **No external audit** of the contracts at all (Phase 10 sign-offs were internal, 2026-10-01).
 
 ## What was not done, on purpose
