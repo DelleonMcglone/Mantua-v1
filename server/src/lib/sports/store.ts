@@ -1420,3 +1420,44 @@ export async function listKeeperCandidates(db: DB, chainId: number): Promise<Kee
       : [],
   );
 }
+
+/** Review F-8 — how far back the halt watchdog still watches a market that
+ *  has already resolved: long enough for any seed to be reclaimed. */
+export const HALT_LOOKBACK_DAYS = 14;
+
+/**
+ * Review F-8 — the pools the halt watchdog checks: every pool the keeper
+ * watches, plus pools whose market already resolved (the keeper drops
+ * those) for games in the last HALT_LOOKBACK_DAYS. A stolen keeper key
+ * could otherwise reopen a resolved pool whose pause never landed.
+ */
+export async function listHaltCandidates(
+  db: DB,
+  chainId: number,
+): Promise<{ marketId: `0x${string}`; poolId: `0x${string}`; eventStatus: string }[]> {
+  const rows = await db
+    .select({ marketId: markets.marketId, poolId: markets.poolId, eventStatus: events.status })
+    .from(markets)
+    .innerJoin(events, eq(markets.eventId, events.id))
+    .where(
+      and(
+        eq(markets.chainId, chainId),
+        sql`${markets.poolId} is not null`,
+        or(
+          sql`${markets.state} not in ('RESOLVED', 'SETTLED', 'INVALID')`,
+          sql`${events.startsAt} > now() - make_interval(days => ${HALT_LOOKBACK_DAYS})`,
+        ),
+      ),
+    );
+  return rows.flatMap((r) =>
+    r.poolId
+      ? [
+          {
+            marketId: r.marketId as `0x${string}`,
+            poolId: r.poolId as `0x${string}`,
+            eventStatus: r.eventStatus,
+          },
+        ]
+      : [],
+  );
+}

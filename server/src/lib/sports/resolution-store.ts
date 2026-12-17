@@ -242,25 +242,47 @@ export async function syncConfidenceReviews(
         state: step.state,
         reason: step.reason,
       });
-    } else if (!step.changed && winner >= 0 && existing.winningOutcomeIndex !== winner) {
-      // Review F-4: the winner moved while the state did not (VERIFIED on
-      // both reads). Record it; the window gate restarts the window, since
-      // it is keyed on the outcome.
-      const reason = `winner changed from ${String(existing.winningOutcomeIndex)} to ${String(winner)}`;
+    } else if (
+      !step.changed &&
+      winner >= 0 &&
+      existing.winningOutcomeIndex !== winner &&
+      (obs.kind === "corroborated_final" || obs.kind === "policy_exempt_final") &&
+      existing.state !== "MANUAL_REVIEW" &&
+      existing.state !== "DISPUTED"
+    ) {
+      // Review F-4: the winner moved while the state did not. Only a pass
+      // that could settle (both sources agree, or a one-feed league) may
+      // record it. On a VERIFIED row the window gate restarts the window,
+      // which is keyed on the outcome. On a RESOLVED row one market of the
+      // pair already settled on the old winner, so settling the other on
+      // the new one would pay both sides or neither: hand it to a person.
+      const escalate = existing.state === "RESOLVED";
+      const reason = escalate
+        ? `winner changed from ${String(existing.winningOutcomeIndex)} to ${String(winner)} after a market resolved — manual review`
+        : `winner changed from ${String(existing.winningOutcomeIndex)} to ${String(winner)}`;
+      const state: ConfidenceState = escalate
+        ? "MANUAL_REVIEW"
+        : (existing.state as ConfidenceState);
       await db
         .update(resolutionReviews)
         .set({
           winningOutcomeIndex: winner,
           reason,
           updatedAt: now,
-          history: appendHistory(existing.state, now, reason),
+          ...(escalate ? { state, escalatedAt: now } : {}),
+          history: appendHistory(state, now, reason),
         })
         .where(eq(resolutionReviews.id, existing.id));
-      result.changed.push({
-        providerEventId: a.providerEventId,
-        state: existing.state as ConfidenceState,
-        reason,
-      });
+      result.changed.push({ providerEventId: a.providerEventId, state, reason });
+      if (escalate) {
+        result.escalated.push(a.providerEventId);
+        logger.error(
+          { providerEventId: a.providerEventId, reason },
+          "resolution: winner changed after a market resolved — escalated to MANUAL_REVIEW",
+        );
+      }
+      result.states.set(a.providerEventId, state);
+      continue;
     } else if (step.changed) {
       await db
         .update(resolutionReviews)

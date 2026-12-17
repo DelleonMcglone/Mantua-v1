@@ -194,6 +194,8 @@ export function planScheduleResolution(input: ScheduleResolutionInput): Resoluti
           kind: "resolve",
           outcome: m.outcome === settlement.winningOutcomeIndex ? OUTCOME_YES : OUTCOME_NO,
           marketOutcomeIndex: m.outcome,
+          // Review F-4: the dispute window is keyed on the game's winner.
+          gameWinner: settlement.winningOutcomeIndex,
           context,
         }),
       ),

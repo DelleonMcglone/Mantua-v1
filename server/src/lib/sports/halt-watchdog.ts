@@ -28,10 +28,17 @@ import { getRpcClient } from "../rpc-client.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
 import type { MarketWriter } from "./market-writer.ts";
 import { seederWriter } from "./markets-onchain.ts";
-import { listKeeperCandidates, type KeeperCandidateRow } from "./store.ts";
+import { listHaltCandidates } from "./store.ts";
 
-/** Stored statuses after which a pool must never trade again. */
-const FINISHED = new Set(["final", "cancelled"]);
+/** Stored statuses after which a pool must never trade again. Postponed
+ *  matches the keeper, which writes it as the terminal VOID. */
+const FINISHED = new Set(["final", "cancelled", "postponed"]);
+
+export interface HaltCandidate {
+  marketId: `0x${string}`;
+  poolId: `0x${string}`;
+  eventStatus: string;
+}
 
 export interface HaltInput {
   marketId: `0x${string}`;
@@ -54,7 +61,7 @@ export function planHalts(inputs: readonly HaltInput[]): HaltInput[] {
 export interface HaltWatchdogDeps {
   writer: MarketWriter | null;
   client: Pick<PublicClient, "readContract">;
-  candidates: (db: DB, chainId: SupportedChainId) => Promise<KeeperCandidateRow[]>;
+  candidates: (db: DB, chainId: SupportedChainId) => Promise<HaltCandidate[]>;
 }
 
 export interface HaltWatchdogResult {
@@ -70,15 +77,21 @@ export async function runHaltWatchdog(
   db: DB,
   chainId: SupportedChainId = ARC_CHAIN_ID,
   deps: Partial<HaltWatchdogDeps> = {},
-): Promise<HaltWatchdogResult | "disabled (not deployed)" | "disabled (no operator signer)"> {
+): Promise<
+  | HaltWatchdogResult
+  | "disabled (not deployed)"
+  | "disabled (no operator signer)"
+  | "disabled (signer is not the registry operator)"
+> {
   const dm = DYNAMIC_MARKET_BY_CHAIN[chainId];
   if (!dm) return "disabled (not deployed)";
   const client = deps.client ?? getRpcClient(chainId);
-  const rows = await (deps.candidates ?? listKeeperCandidates)(db, chainId);
+  const rows = await (deps.candidates ?? listHaltCandidates)(db, chainId);
   const finished = rows.filter((r) => FINISHED.has(r.eventStatus));
-  const inputs: HaltInput[] = await Promise.all(
-    finished.map(async (r) => {
-      const s = await client.readContract({
+  // One failed read skips only that pool this tick, not every pause.
+  const reads = await Promise.allSettled(
+    finished.map(async (r): Promise<HaltInput> => {
+      const st = await client.readContract({
         address: dm.registry,
         abi: REGISTRY_ABI,
         functionName: "marketState",
@@ -88,10 +101,20 @@ export async function runHaltWatchdog(
         marketId: r.marketId,
         poolId: r.poolId,
         eventStatus: r.eventStatus,
-        onChain: { registered: s.registered, paused: s.paused },
+        onChain: { registered: st.registered, paused: st.paused },
       };
     }),
   );
+  const inputs: HaltInput[] = [];
+  const readFailures: { marketId: string; error: string }[] = [];
+  reads.forEach((res, k) => {
+    if (res.status === "fulfilled") inputs.push(res.value);
+    else {
+      const error = res.reason instanceof Error ? res.reason.message : String(res.reason);
+      logger.error({ marketId: finished[k]?.marketId, error }, "halt watchdog: state read failed");
+      readFailures.push({ marketId: finished[k]?.marketId ?? "?", error });
+    }
+  });
   const plan = planHalts(inputs);
   const writer = deps.writer === undefined ? seederWriter(chainId) : deps.writer;
   if (!writer) {
@@ -103,12 +126,29 @@ export async function runHaltWatchdog(
     }
     return "disabled (no operator signer)";
   }
+  // Only the registry operator can pause. A writer that is some other key
+  // (the market-signer fallback) would revert on every tick; say so loudly
+  // instead.
+  const operator = await client.readContract({
+    address: dm.registry,
+    abi: REGISTRY_ABI,
+    functionName: "operator",
+  });
+  if (operator.toLowerCase() !== writer.address.toLowerCase()) {
+    if (plan.length > 0) {
+      logger.error(
+        { chainId, operator, signer: writer.address, unpaused: plan.map((p) => p.marketId) },
+        "halt watchdog: finished pools are not paused and the signer is not the registry operator (review F-8)",
+      );
+    }
+    return "disabled (signer is not the registry operator)";
+  }
   const result: HaltWatchdogResult = {
     checked: inputs.length,
     planned: plan.length,
     paused: 0,
     txHashes: [],
-    failures: [],
+    failures: [...readFailures],
   };
   for (const p of plan) {
     try {
