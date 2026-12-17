@@ -14,7 +14,12 @@
  * teams (below MIN_KEY_MATCH) gets no v2 forecast at all rather than a
  * forecast seeded from the wrong teams.
  */
-import { LEAGUE_ELO_PARAMS, SCHEDULE_ELO_MODEL, type EloFinal, type LeagueEloParams } from "./model.ts";
+import {
+  LEAGUE_ELO_PARAMS,
+  SCHEDULE_ELO_MODEL,
+  type EloFinal,
+  type LeagueEloParams,
+} from "./model.ts";
 
 export const SCHEDULE_ELO_MODEL_V2 = "elo-league-v2";
 /** Seasons of history before the forecast used to seed the ratings. */
@@ -85,10 +90,7 @@ export function historyFinals(
 }
 
 /** The share of `scheduleTeams` that appear in the history's finals. */
-export function keyMatch(
-  scheduleTeams: ReadonlySet<string>,
-  history: readonly EloFinal[],
-): number {
+export function keyMatch(scheduleTeams: ReadonlySet<string>, history: readonly EloFinal[]): number {
   if (scheduleTeams.size === 0) return 0;
   const known = new Set<string>();
   for (const g of history) {

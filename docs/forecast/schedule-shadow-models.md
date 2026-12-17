@@ -13,15 +13,15 @@ Owner, 2026-12-15: build a forecasting model for every league and market, shadow
 
 The settings were set before any result was looked at, from published sport-by-sport Elo practice. They are not fit to Mantua's data, and changing one is a new version.
 
-| Leagues | K | Home | Carry | Min games | Draw |
-|---|---:|---:|---:|---:|---:|
-| NBA | 20 | 100 | 0.75 | 10 | |
-| WNBA | 20 | 80 | 0.75 | 8 | |
-| MLB | 4 | 24 | 0.67 | 15 | |
-| NHL | 6 | 35 | 0.70 | 10 | |
-| College football | 25 | 55 | 0.60 | 5 | |
-| College basketball (men, women) | 25 | 85 | 0.60 | 8 | |
-| Soccer (MLS, the big five, Liga MX, Champions League, Europa League) | 20 | 65 | 0.80 | 8 | 0.26 |
+| Leagues                                                              |   K | Home | Carry | Min games | Draw |
+| -------------------------------------------------------------------- | --: | ---: | ----: | --------: | ---: |
+| NBA                                                                  |  20 |  100 |  0.75 |        10 |      |
+| WNBA                                                                 |  20 |   80 |  0.75 |         8 |      |
+| MLB                                                                  |   4 |   24 |  0.67 |        15 |      |
+| NHL                                                                  |   6 |   35 |  0.70 |        10 |      |
+| College football                                                     |  25 |   55 |  0.60 |         5 |      |
+| College basketball (men, women)                                      |  25 |   85 |  0.60 |         8 |      |
+| Soccer (MLS, the big five, Liga MX, Champions League, Europa League) |  20 |   65 |  0.80 |         8 | 0.26 |
 
 ## Recording (shadow)
 
@@ -43,12 +43,53 @@ A league that passes becomes a candidate. Promotion, and showing its number, are
 
 Expectation, stated now: published research and Mantua's own NFL work (D-155, Tasks 003 to 008) found that ratings like these rarely beat the closing line. "Not better than the line" is the likely result for most leagues, and the report will say so.
 
+## Rule v2 (audit A-5, decided 2026-12-17 before any league had a paired game under it)
+
+`RULE_V2_VERSION = schedule-shadow-rule-v2`, in `server/src/lib/forecast/schedule-elo/rule-v2.ts`. It replaces v1 as the rule a league must pass, because:
+
+- v1's "ECE at most 0.03 at 300 games" is passed by a perfectly calibrated model only about 4% of the time;
+- v1 resamples games one at a time, though games on the same day are not independent;
+- v1 makes 16 league claims with no correction.
+
+On the prospective 24-hour forecasts, for each league and model version:
+
+1. At least 300 paired games. Unchanged.
+2. Better than the line. The mean of (model − line) Brier gets a one-sided p-value from a bootstrap that resamples whole days. The p-values of every league and version that has reached 300 are Holm-adjusted together, and a claim passes when its adjusted p is at most 0.05.
+3. Calibrated. The day-resampled 95% intervals of the calibration slope (logistic regression of the home result on logit p) must contain 1, and of the intercept must contain 0. ECE is reported with no threshold.
+
+The report prints v1's verdict beside v2's so the change is visible. A pass is still only a candidate for the owner.
+
+## v2 model: seeded from team history (audit A-2)
+
+`elo-league-v2-<league>-…-hist3`, recorded beside v1 under the same switch, with the same settings. Differences:
+
+- Before the schedule's own finals, the ratings are fed the last three years of `team_game_stats` that were available before the forecast.
+- History team ids are mapped to the schedule's keys by the registry's `teamKeyBy`.
+- A league where fewer than 90% of the schedule's teams are found in the history gets no v2 forecast at all, rather than one seeded from the wrong teams.
+
+v1 keeps recording unchanged, so its record is not lost. Code: `history.ts`; the `leagueFinalsV2` and `recordLeagueV2` functions in `shadow.ts`.
+
+## Soccer settles on 90 minutes (audit A-4)
+
+A soccer game whose ending says extra time or penalties (`final_detail` such as "AET" or "FT-Pens") has no stored 90-minute result. It is left out of every score in the report and out of v2's inputs (`regulation.ts`). v1's inputs are unchanged, as part of its fixed version.
+
+## Line history (audit A-3)
+
+The sync stores every book's opening line once, and each change of its latest line, in `event_line_history` (migration 0084, append-only; `lib/schedule/line-history.ts`). The report adds a line coverage table per league:
+
+- games;
+- games with an opening line;
+- books per game;
+- hours between the last line read and the start.
+
+This makes "closing" measurable instead of assumed.
+
 ## Report
 
 `npm run schedule-elo:report -w @mantua/server -- [out=<dir>] [league=<id>]`, or the `schedule-elo-report` workflow (weekly on Tuesday, or by hand; needs the repo secret `DATABASE_URL`). Read-only. For each league it writes the prospective score and verdict, plus the walk-forward backtest over the stored finals.
 
 ## Not done here
 
-- The ratings use only what the schedule store holds for each league (results from the ESPN history loads). Deeper history in `team_game_stats` (NBA, college, WNBA) is not joined in, because its team keys differ. The NHL, MLB and soccer history sources wait on OD-10, OD-11 and OD-12.
+- v1 uses only what the schedule store holds for each league. v2 (above) joins `team_game_stats` where its team keys match the schedule's; a league where they do not match gets no v2 forecast.
 - No injuries, rest, travel or line movement.
 - Nothing is shown. Showing a league's number needs the rule above and the owner.

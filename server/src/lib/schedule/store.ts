@@ -11,6 +11,7 @@
  * table's unique key, so a re-run can never duplicate a game, and a row is
  * rewritten only when something about the game changed.
  */
+import { recordLineHistory } from "./line-history.ts";
 import { guardSourceUse } from "../data-sources/use-check.ts";
 import { recordEventRevisions } from "../sports/event-revisions.ts";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -377,6 +378,21 @@ export async function upsertScheduleGames(
       );
       counts.changes = (counts.changes ?? 0) + (await logScheduleChanges(db, league, changes));
     }
+  }
+  // Audit A-3: the line history. Its failure never fails the sync.
+  try {
+    await recordLineHistory(
+      db,
+      PROVIDER,
+      league.leagueId,
+      batch.flatMap((e) =>
+        e.bookLines && e.bookLines.length > 0
+          ? [{ providerEventId: e.providerEventId, startsAt: e.startsAt, books: e.bookLines }]
+          : [],
+      ),
+    );
+  } catch (err) {
+    logger.warn({ err, league: league.leagueId }, "schedule: line history not written");
   }
   return counts;
 }
