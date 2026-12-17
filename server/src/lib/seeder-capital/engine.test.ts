@@ -233,6 +233,37 @@ void describe("seeder capital engine (D-189)", () => {
       await pass.close();
     });
 
+    void it("R-3: a game's markets are each charged only their own spend", async () => {
+      // Both markets of a game are reserved first, then worked in turn: the
+      // second must be measured from the balance after the first, not from
+      // when it was reserved (which charged it for both markets).
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const t1 = await ticket(pass, M1);
+      const t2 = await ticket(pass, M2);
+      const b1 = await pass.begin(t1);
+      assert.ok(b1);
+      h.chain.balance -= 12n * USDC;
+      assert.equal(await pass.settle(b1, { txHashes: ["0xa"], poolFunded: true }), "funded");
+      const b2 = await pass.begin(t2);
+      assert.ok(b2);
+      h.chain.balance -= 12n * USDC;
+      assert.equal(await pass.settle(b2, { txHashes: ["0xb"], poolFunded: true }), "funded");
+      const spent = h.mem.rows.map((r) => r.spentRaw);
+      assert.deepEqual(spent, [12n * USDC, 12n * USDC]);
+      assert.ok(!h.alerts.some((a) => a.severity === "critical"), JSON.stringify(h.alerts));
+      await pass.close();
+    });
+
+    void it("R-3: begin refuses when the balance cannot be verified", async () => {
+      const h = harness();
+      const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));
+      const t = await ticket(pass);
+      h.chain.failReads = true;
+      assert.equal(await pass.begin(t), null);
+      await pass.close();
+    });
+
     void it("a revert before anything was sent releases the capital", async () => {
       const h = harness();
       const pass = opened(await openCapitalPass(h.deps, 5042, SEEDER));

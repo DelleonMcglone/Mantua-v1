@@ -50,7 +50,9 @@ export function liveEngineDeps(chainId: SupportedChainId): EngineDeps | null {
     store: drizzleCapitalStore(db),
     lease: drizzleLeaseStore(db),
     balances: {
-      blockNumber: () => rpc.getBlockNumber(),
+      // R-2: never a cached block number (viem caches 4 s by default, and Arc's
+      // chain has no blockTime), or a read right after a send sees the old balance.
+      blockNumber: () => rpc.getBlockNumber({ cacheTime: 0 }),
       blockTimestamp: async (block) => (await rpc.getBlock({ blockNumber: block })).timestamp,
       erc20Balance: (address, block) =>
         rpc.readContract({
