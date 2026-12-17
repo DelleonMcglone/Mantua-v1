@@ -51,3 +51,4 @@ export * from "./historical.ts";
 export * from "./job-leases.ts";
 export * from "./market-rule-snapshots.ts";
 export * from "./event-revisions.ts";
+export * from "./seeder-capital.ts";

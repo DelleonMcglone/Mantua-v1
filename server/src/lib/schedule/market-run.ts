@@ -19,6 +19,7 @@ import {
 } from "../sports/markets-onchain.ts";
 import { executePlanOnChain } from "../sports/resolution-execute.ts";
 import { drizzleResolutionLog, syncConfidenceReviews } from "../sports/resolution-store.ts";
+import { readFundingMeta } from "../seeder-capital/meta.ts";
 import { upsertMarketRows } from "../sports/store.ts";
 import type { ScheduleEvent, ScheduleFeed } from "./espn-schedule.ts";
 import {
@@ -110,7 +111,16 @@ export async function openLeagueMarkets(
   if (!opts.open || take.length === 0) return out;
   // The on-chain code types `league` for the two original leagues and
   // never reads it; the id is carried as it is.
-  const summary = await createMarketsOnChain(take as unknown as PlannedMarket[], opts.chainId);
+  const meta = await readFundingMeta(
+    db,
+    take.map((m) => m.providerEventId),
+  );
+  const summary = await createMarketsOnChain(
+    take as unknown as PlannedMarket[],
+    opts.chainId,
+    undefined,
+    { meta },
+  );
   if (!summary) return out; // no signer
   const { details, ...rest } = summary;
   out.sent = take.length;

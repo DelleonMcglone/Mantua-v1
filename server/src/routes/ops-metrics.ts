@@ -1,4 +1,5 @@
 import { Router, type Request, type Response } from "express";
+import { seederCapitalAlerts } from "../lib/seeder-capital/alerts.ts";
 import { slotAlerts } from "../lib/lifecycle/slot-alert.ts";
 import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/alerts.ts";
 import { feeScheduleAlerts } from "../lib/costs/monitor.ts";
@@ -59,6 +60,8 @@ export interface OpsDeps {
   exposure?: () => Promise<Alert[]>;
   /** Task 026: risk policy limits, drawdown levels and responses, from the latest risk status snapshots. */
   risk?: () => Promise<Alert[]>;
+  /** D-189: seeder balance, unverified commitments, pause and Gas Station cooldown. */
+  seederCapital?: () => Promise<Alert[]>;
   now: () => number;
 }
 
@@ -80,6 +83,7 @@ export function defaultOpsDeps(): OpsDeps {
     pnl: () => pnlAlerts(db),
     exposure: () => exposureAlerts(db),
     risk: () => riskAlerts(db),
+    seederCapital: () => seederCapitalAlerts(db),
     now: () => Date.now(),
   };
 }
@@ -94,6 +98,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
   const pnl = deps.pnl ? await deps.pnl().catch(() => null) : null;
   const exposure = deps.exposure ? await deps.exposure().catch(() => null) : null;
   const risk = deps.risk ? await deps.risk().catch(() => null) : null;
+  const seeder = deps.seederCapital ? await deps.seederCapital().catch(() => null) : null;
   return [
     ...evaluateAlerts(input),
     ...(slot ? slotAlerts(slot, SLOT) : []),
@@ -104,6 +109,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
     ...(pnl ?? []),
     ...(exposure ?? []),
     ...(risk ?? []),
+    ...(seeder ?? []),
   ];
 }
 

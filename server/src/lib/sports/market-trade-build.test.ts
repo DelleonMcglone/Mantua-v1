@@ -211,6 +211,7 @@ describe("assessMarketTradability (D-103 in-play window + P-012 outage halt)", (
       startsAtMs: NOW_MS + 3_600_000,
       lastPolledAtMs: NOW_MS - 60_000,
       marketState: "OPEN",
+      funded: true,
       ...overrides,
     };
   }
@@ -218,6 +219,12 @@ describe("assessMarketTradability (D-103 in-play window + P-012 outage halt)", (
   it("pre-game: open for both directions", () => {
     assert.deepEqual(assessMarketTradability(gate(), "buy", NOW_MS), { kind: "open" });
     assert.deepEqual(assessMarketTradability(gate(), "sell", NOW_MS), { kind: "open" });
+  });
+
+  it("D-189: refuses a buy into an unfunded or partly funded market; a sell still exits", () => {
+    const unfunded = gate({ funded: false });
+    assert.equal(assessMarketTradability(unfunded, "buy", NOW_MS).kind, "unfunded");
+    assert.deepEqual(assessMarketTradability(unfunded, "sell", NOW_MS), { kind: "open" });
   });
 
   it("IN PLAY with a fresh feed: open — kickoff no longer closes the window", () => {
