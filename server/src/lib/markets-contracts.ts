@@ -62,10 +62,13 @@ export const MARKETS_PERIPHERY_BY_CHAIN: Partial<Record<SupportedChainId, Market
     quoter: "0x1791972C76a8Bcb9da83E50B9435612590a0102f",
     positionDescriptor: "0x6A8Ce701aB14a2909F22a18063426fEE016A36da",
     positionManager: "0x17a69A23F3c0F7F0dCA6391f967C020BaC0906da",
-    // Review F-1: the v1 router (0xbAB0…710e, deployed 2026-12-17) has no
-    // price guard, so a seed through it can be front-run. Retired; null
-    // until the owner deploys v2 (DeploySeederLiquidityRouter.s.sol).
-    seederLiquidityRouter: null,
+    // v2 (review F-1 price guard): deployed 2026-12-17 by the deployer
+    // (tx 0x6f6ebdb2…4107, block 36764719). manager() and registry() are
+    // the DM PoolManager and MarketStateRegistry; runtime bytecode equals
+    // the build outside the immutables; a stranger reverts NotOperator(),
+    // an unguarded add BadPriceGuard(); Sourcify full match. v1 (0xbAB0…)
+    // is retired: see RETIRED_SEEDER_ROUTERS.
+    seederLiquidityRouter: "0xcC4eaF450b19De4D68c8f88Aae7768598fED05A3",
   },
 };
 

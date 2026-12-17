@@ -15,9 +15,17 @@
 > - the reviewers' attack (an empty-pool price push, or a front-run `initialize`) now earns the attacker nothing;
 > - foreign liquidity at a bad price makes the add revert, not lose value.
 >
-> **v2 is not deployed.** The owner deploys it with the same script and command as in §6, then a PR sets its address. Until then, the server seeds nothing.
+> **v2 deployed 2026-12-17** at `0xcC4eaF450b19De4D68c8f88Aae7768598fED05A3` (tx `0x6f6ebdb270d3cee4a7782a84db593304d595e7916c8491ab5229b88ab6b64107`, block 36764719, by the deployer, gas 0.0326 USDC). Checks:
+>
+> - `manager()` and `registry()` match the deployed PoolManager and registry;
+> - the runtime bytecode equals the build outside the immutables;
+> - a stranger's call reverts `NotOperator()`;
+> - the operator's add without a guard reverts `BadPriceGuard()`;
+> - Sourcify full match.
+>
+> The server uses v2. Seeding still needs the activation checklist.
 
-Status: **deployed on Arc Mainnet 2026-12-17** at `0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e` (tx `0x4a53f055ccd241aefeed4051138d58a82679bfe70bc4141dcc26a9be546abd63`, block 36754450, by the deployer, gas 0.0288 USDC). Checks:
+v1 status (retired): **deployed on Arc Mainnet 2026-12-17** at `0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e` (tx `0x4a53f055ccd241aefeed4051138d58a82679bfe70bc4141dcc26a9be546abd63`, block 36754450, by the deployer, gas 0.0288 USDC). Checks:
 
 - `manager()` and `registry()` match the deployed PoolManager and registry;
 - the runtime bytecode equals the build outside the six immutable slots;
