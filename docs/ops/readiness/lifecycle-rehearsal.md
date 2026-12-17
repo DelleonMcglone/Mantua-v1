@@ -1,0 +1,65 @@
+# Full market lifecycle rehearsals (Arc Mainnet fork)
+
+Run 2026-12-17 on local forks of Arc Mainnet (`arc-anvil`, which emulates Arc's native USDC). The forks carried no real funds, no real keys, no Circle calls and no on-chain changes on mainnet.
+
+## 1. Contract-level lifecycle: PASS
+
+`forge test --root contracts` on main's contracts: **249 of 249 pass.** This includes:
+
+- `test/integration/MarketLifecycleForkE2E.t.sol`: on an Arc fork, create, split, open the hooked pool, add LP, trade before kickoff, trade in play, freeze on final, resolve, redeem 1:1, market solvent;
+- `test/e2e/FullLifecycle.t.sol`: the same journey locally, plus a postponed game returning all collateral.
+
+## 2. Keeper against the deployed registry: PASS
+
+`npm run keeper:fork-proof -w @mantua/server`, 6 of 6 steps:
+
+1. the opening state;
+2. no change, so no write;
+3. a refresh after 600 s;
+4. kickoff gives LIVE at the provider's probability;
+5. the final gives FINAL;
+6. FINAL is never rewritten.
+
+## 3. Server paths end to end: 15 of 18 checks PASS, 3 FAIL
+
+`npm run lifecycle:fork-rehearsal -w @mantua/server`, branch `lifecycle-fork-rehearsal` (commit e30f7b8, not yet merged). The script:
+
+- runs the production code (`createMarketsOnChain`, the D-189 capital engine with an in-memory store, `buildMarketSwap`, settlement with the real dispute window, `reclaimSettledMarkets`) against the fork;
+- removes every environment variable from its own process except a short allowlist, so no real secret is visible;
+- refuses any RPC but the fork.
+
+**Policy:** reserve 20, 8 markets, daily 80, exposure 80 (the prepared configuration). The seeder is funded with 100 USDC on the fork.
+
+| Step                                             | Result   | Numbers                                                                                                                     |
+| ------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 1 Fork up, seeder funded                         | pass     | 100 USDC                                                                                                                    |
+| 2 Refusal below the reserve                      | pass     | at 30 USDC: `reserve_floor`; 0 transactions, 0 commitments                                                                  |
+| 3a Create, open and seed (home and away markets) | pass     | 2 markets, 2 pools, 16 transactions                                                                                         |
+| 3b Commitments committed, `funded_at` set        | pass     | 2 committed                                                                                                                 |
+| 3c Recorded spend equals the chain               | **FAIL** | chain −24.463984 USDC; recorded 0 + 24.463984; the second market is over its 18 USDC ceiling, which raises a critical alert |
+| 4 Second pass for the same game                  | pass     | 0 commitments, 0 transactions, balance unchanged                                                                            |
+| 5 Trading                                        | pass     | buy 1 USDC gives 1.292294 YES; sell 0.646147 YES gives 0.560968 USDC                                                        |
+| 6 Keeper FINAL, then settlement                  | pass     | freeze opens the 900 s window; a pass inside it waits; after it, home YES wins                                              |
+| 7 Redemption                                     | pass     | 0.646147 YES redeems 0.646147 USDC; the losing side reverts `NothingToRedeem`                                               |
+| 8a Reclaim                                       | pass     | 4 transactions; seeder gets back 24.115268 USDC                                                                             |
+| 8b `returnedRaw` recorded                        | **FAIL** | recorded 0 + 0                                                                                                              |
+| 8c Reported P&L equals the chain                 | **FAIL** | report −24.463984; chain −0.348716                                                                                          |
+| 9 A send that reverts at simulate                | pass     | marked failed, spend 0, reservation released, 0 transactions                                                                |
+
+**One deviation.** `reclaimSettledMarkets` always uses `seederWriter()`, which needs Circle or a raw key. So on the fork, the registry operator role was handed to an anvil dev account (fork only). Creation, seeding and reclaim ran through the production raw-key writer as that account.
+
+## Findings
+
+| ID  | Severity     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                                         | Proposed fix                                                                                                                                                                                                                                                                                                                                                                 |
+| --- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-1 | **Critical** | **Anyone can withdraw the seed liquidity.** Seeds are added through v4's public `PoolModifyLiquidityTest` router, so the position's owner is the router (salt 0). The router settles with whoever calls it, and the hook has no remove-liquidity check (permissions `0x28C0`: no `beforeRemoveLiquidity`; `beforeAddLiquidity` ignores the caller). On the fork, a stranger's call withdrawing all 4,500,000 liquidity simulated successfully (not sent). | `markets-onchain.ts:396-408`, `:805`; `v4-core/src/test/PoolModifyLiquidityTest.sol:49`, `:91-92`; `DynamicMarketHook.sol:77` | Seed through a liquidity router the seeder owns: a small `SeederLiquidityRouter` that accepts calls only from the registry operator and holds its own positions; or v4's PositionManager, where the position is an NFT owned by the seeder. Either is a new contract deployment and a change to `markets-onchain.ts`: **the owner's decision.** It is not a fix to the hook. |
+| R-2 | High         | The balance read can use a block number up to 4 s old (viem's default cache; Arc's chain has no `blockTime`), so spend right after a transaction reads as 0                                                                                                                                                                                                                                                                                               | `server/src/lib/seeder-capital/live.ts:53`                                                                                    | `getBlockNumber({ cacheTime: 0 })`                                                                                                                                                                                                                                                                                                                                           |
+| R-3 | High         | The capital engine reserves every market of a game first, then measures each market's spend from that one starting balance, so the second market is charged for both. It goes over its ceiling every time, which blocks the rest of the pass and makes P&L, daily and exposure numbers wrong.                                                                                                                                                             | `markets-onchain.ts:578-611`; `engine.ts:570`                                                                                 | Measure each market from the balance just before its own sends                                                                                                                                                                                                                                                                                                               |
+| R-4 | Low          | The raw-key writer does not check the receipt status, so a reverted transaction is counted as sent (simulate-first mostly covers it)                                                                                                                                                                                                                                                                                                                      | `markets-onchain.ts:263-265`                                                                                                  | Throw a `MarketSendError("receipt")` on `status !== "success"`                                                                                                                                                                                                                                                                                                               |
+| R-5 | Note         | The hook marks quotes `stale` until the keeper's first write                                                                                                                                                                                                                                                                                                                                                                                              | —                                                                                                                             | none; expected                                                                                                                                                                                                                                                                                                                                                               |
+
+With R-2 and R-3 fixed, 3c, 8b and 8c are expected to pass, and the rehearsal becomes the regression test for the capital engine. R-1 blocks any funded market, whatever the limits. The 80 USDC limit bounds the loss, but it does not stop it.
+
+## Testnet
+
+No Arc testnet run was made: the contracts are not deployed on Arc testnet, and the fork exercises the deployed mainnet contracts directly. A testnet deployment would add a second set of contract addresses to maintain without testing anything the fork does not.
