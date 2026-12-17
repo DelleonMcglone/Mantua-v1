@@ -146,9 +146,9 @@ void describe("decideSettlement (B3-005 final capture)", () => {
     assert.equal(action.kind, "wait");
   });
 
-  void it("still voids on delayed data — void returns collateral, it cannot pick a wrong winner", () => {
-    const action = decideSettlement(event({ status: "postponed" }), true);
-    assert.equal(action.kind, "void");
+  void it("review F-3: delayed data never voids; a fresh read does", () => {
+    assert.equal(decideSettlement(event({ status: "postponed" }), true).kind, "wait");
+    assert.equal(decideSettlement(event({ status: "postponed" }), false).kind, "void");
   });
 
   void it("waits on a final missing either score", () => {

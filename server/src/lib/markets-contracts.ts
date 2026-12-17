@@ -62,11 +62,10 @@ export const MARKETS_PERIPHERY_BY_CHAIN: Partial<Record<SupportedChainId, Market
     quoter: "0x1791972C76a8Bcb9da83E50B9435612590a0102f",
     positionDescriptor: "0x6A8Ce701aB14a2909F22a18063426fEE016A36da",
     positionManager: "0x17a69A23F3c0F7F0dCA6391f967C020BaC0906da",
-    // R-1: deployed 2026-12-17 by the deployer (tx 0x4a53f055…abd63, block
-    // 36754450); manager() = the DM PoolManager, registry() = the
-    // MarketStateRegistry; runtime bytecode equals the build outside the
-    // immutables; Sourcify full match, Arcscan verified.
-    seederLiquidityRouter: "0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e",
+    // Review F-1: the v1 router (0xbAB0…710e, deployed 2026-12-17) has no
+    // price guard, so a seed through it can be front-run. Retired; null
+    // until the owner deploys v2 (DeploySeederLiquidityRouter.s.sol).
+    seederLiquidityRouter: null,
   },
 };
 
@@ -138,6 +137,33 @@ export const MARKET_SPLIT_ABI = parseAbi([
 export const ERC20_APPROVE_ABI = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
 ]);
+
+/** Seeder routers that must never be configured again (review F-1). */
+export const RETIRED_SEEDER_ROUTERS: readonly `0x${string}`[] = [
+  "0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e", // v1: no price guard
+];
+
+/** SeederLiquidityRouter v2: every add carries a price guard. */
+export const SEEDER_ROUTER_ABI = parseAbi([
+  "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",
+  "struct ModifyLiquidityParams { int24 tickLower; int24 tickUpper; int256 liquidityDelta; bytes32 salt; }",
+  "struct PriceGuard { uint160 target; uint160 min; uint160 max; }",
+  "function modifyLiquidity(PoolKey key, ModifyLiquidityParams params, bytes hookData, PriceGuard guard) returns (int256)",
+  "error NotOperator()",
+  "error BadPriceGuard()",
+  "error PriceOutOfBounds(uint160 sqrtPriceX96, uint160 min, uint160 max)",
+]);
+
+/** Removals carry no guard (the router ignores it for them). */
+export const NO_PRICE_GUARD = { target: 0n, min: 0n, max: 0n } as const;
+
+/**
+ * The guard for a seed or top-up: land at `target`, refuse outside ±1% of
+ * its sqrt price (about ±2% of the price).
+ */
+export function seedPriceGuard(target: bigint): { target: bigint; min: bigint; max: bigint } {
+  return { target, min: (target * 99n) / 100n, max: (target * 101n) / 100n };
+}
 
 export const LP_ROUTER_ABI = parseAbi([
   "struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }",

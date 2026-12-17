@@ -158,6 +158,11 @@ export async function ensureComboMarket(
   chainId: SupportedChainId = ARC_CHAIN_ID,
 ): Promise<EnsureResult> {
   const existing = await readComboOnChain(plan.marketId, chainId);
+  // Review F-2: a combo has no `markets` row, so its funded state is the
+  // chain's. An already-funded combo needs no pass: running one would
+  // reserve a top-up and fail whenever capacity is used up or the engine is
+  // paused, making a tradeable combo look broken.
+  if (existing?.funded === true) return { kind: "ready", created: false, onChain: existing };
   if (!seederWriter(chainId)) {
     return existing ? { kind: "ready", created: false, onChain: existing } : { kind: "no_signer" };
   }

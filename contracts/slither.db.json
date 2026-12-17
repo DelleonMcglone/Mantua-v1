@@ -252,57 +252,93 @@
     "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
   },
   {
-    "id": "3b9ffa4bbbf0ac6a15f2f274aab96553b2c1b5fecc23e67042de995e282ebdfb",
+    "id": "c6ee3a91564cf8cb88a7f6f66bf36007ee1ab762a9d1c38a826a5fbe3a1d4cdf",
     "check": "arbitrary-send-erc20",
     "impact": "High",
     "confidence": "High",
-    "location": "src/markets/SeederLiquidityRouter.sol#111 _clear",
-    "description": "SeederLiquidityRouter._clear(Currency,address) uses arbitrary from in transferFrom",
-    "triage": "Not arbitrary: `operator` is the msg.sender of modifyLiquidity, which reverts NotOperator unless it equals registry.operator(); it reaches _clear only through unlockCallback, which reverts NotPoolManager unless called by the PoolManager, and the manager calls back only the address that called unlock (this router). So tokens are pulled only from the operator, on the operator's own call (tests: stranger/keeper refused, callback manager-only). Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+    "location": "src/markets/SeederLiquidityRouter.sol#164 _clear",
+    "description": "SeederLiquidityRouter._clear(Currency,address) (src/markets/SeederLiquidityRouter.sol#164-173) uses arbitrary from in transferFrom: ERC20(Currency.unwrap(currency)).safeTransferFrom(operator,address(manager),uint256(- owed)) (src/markets/SeederLiquidityRouter.sol#168)",
+    "triage": "Not arbitrary: `operator` is the msg.sender of modifyLiquidity, which reverts NotOperator unless it equals registry.operator(); it reaches _clear only through unlockCallback, which reverts NotPoolManager unless called by the PoolManager, which calls back only the router that unlocked. Tokens are pulled only from the operator, on its own call. v2 (review F-1 price guard), 2026-12-17."
   },
   {
-    "id": "4b2fd11f6186f90d70ca06ab2f1d9816cddbf5700402758980d4d33398c4fd3e",
+    "id": "801a698422e4d5effd541e0deb68a8c7bda92844c4462d356238619c79c3c414",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#89 unlockCallback",
-    "description": "unlockCallback ignores return values of manager.getPositionInfo (after)",
-    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by manager.swap(key,SwapParams({zeroForOne:zeroForOne,amountSpecified:- 1,sqrtPriceLimitX96:guard.target}),hookData) (src/markets/SeederLiquidityRouter.sol#153-155)",
+    "triage": "The 1-unit re-centring swap's delta is settled by _clear from the manager's own ledger (currencyDelta); its return is redundant. The price it reaches is re-read and bounds-checked. v2 (review F-1 price guard), 2026-12-17."
   },
   {
-    "id": "9618f7f4af7644458af27ae08b2e673b7407e2c5ecf300b2cbdb2bd7afae1e72",
+    "id": "9015da7c8900849b18cb12a29e7f94c205822593b1734e8c42c9231f9d7057b9",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#89 unlockCallback",
-    "description": "unlockCallback ignores return values of manager.getPositionInfo (before)",
-    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by manager.initialize(key,guard.target) (src/markets/SeederLiquidityRouter.sol#150)",
+    "triage": "The returned tick is not needed: the price is re-read from slot0 and bounds-checked right after. v2 (review F-1 price guard), 2026-12-17."
   },
   {
-    "id": "5588d92f041c4dee7538349c082c6e933bbe9595a750018e9312c3dac76e0ea7",
+    "id": "9e1dc25c9d5ee6704b2fdb164a4fac525c843ce225bd129a8047db28ac58c18a",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#89 unlockCallback",
-    "description": "unlockCallback ignores feesAccrued from manager.modifyLiquidity",
-    "triage": "Intentional: settlement reads the manager's own ledger (TransientStateLibrary.currencyDelta), which already includes accrued fees, so the fee return is redundant. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by (price,None,None,None) = manager.getSlot0(id) (src/markets/SeederLiquidityRouter.sol#148)",
+    "triage": "Only sqrtPriceX96 is needed for the price guard; tick and fees are not used. v2 (review F-1 price guard), 2026-12-17."
   },
   {
-    "id": "ae029eeef2b8bc78a167e03061d24a1efd9936c0c7b1110defd101b7cb390132",
+    "id": "afc9de49444c4c30bdd04581c5ba7264cacab29296d2f6a14ae63ee3b119f8b7",
     "check": "unused-return",
     "impact": "Medium",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#111 _clear",
-    "description": "_clear ignores the amount returned by manager.settle()",
-    "triage": "The amount paid is fixed before the call (sync, transfer exactly -owed, settle); the manager's unlock-end check reverts the whole call if any delta is left unsettled. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+    "location": "src/markets/SeederLiquidityRouter.sol#147 _guardPrice",
+    "description": "SeederLiquidityRouter._guardPrice(PoolId,PoolKey,SeederLiquidityRouter.PriceGuard,bytes) (src/markets/SeederLiquidityRouter.sol#147-159) ignores return value by (price,None,None,None) = manager.getSlot0(id) (src/markets/SeederLiquidityRouter.sol#157)",
+    "triage": "Only sqrtPriceX96 is needed for the price guard; tick and fees are not used. v2 (review F-1 price guard), 2026-12-17."
   },
   {
-    "id": "34773920cc70b2bfe19c32e6b782ad31fdb6bfd8b972199815cd8f1c3cb1e182",
+    "id": "b3aa29e50375237c2f42ce840b0e65e31cd87236a99410d7a99b9c2bc54641c9",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#120 unlockCallback",
+    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#120-138) ignores return value by (before,None,None) = manager.getPositionInfo(id,address(this),data.params.tickLower,data.params.tickUpper,data.params.salt) (src/markets/SeederLiquidityRouter.sol#125-127)",
+    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. v2 (review F-1 price guard), 2026-12-17."
+  },
+  {
+    "id": "eb826491c42226fea1b753d704e83331f02b2f28f8cad23c5ad9cd73d19a9a57",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#120 unlockCallback",
+    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#120-138) ignores return value by (delta,None) = manager.modifyLiquidity(data.key,data.params,data.hookData) (src/markets/SeederLiquidityRouter.sol#128)",
+    "triage": "Settlement reads the manager's own ledger (currencyDelta), which already includes accrued fees, so the fee return is redundant. v2 (review F-1 price guard), 2026-12-17."
+  },
+  {
+    "id": "ee57cf3e3d2cce75fc2a196cc8e429757d02da10fef25aecb2121305284db36a",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#164 _clear",
+    "description": "SeederLiquidityRouter._clear(Currency,address) (src/markets/SeederLiquidityRouter.sol#164-173) ignores return value by manager.settle() (src/markets/SeederLiquidityRouter.sol#169)",
+    "triage": "The amount is fixed before the call (sync, transfer exactly -owed, settle); the manager reverts the unlock if any delta is left unsettled. v2 (review F-1 price guard), 2026-12-17."
+  },
+  {
+    "id": "fe85605c152db563f57df1836829fd0aa8a6b58d467d263a18020f5fe9866883",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#120 unlockCallback",
+    "description": "SeederLiquidityRouter.unlockCallback(bytes) (src/markets/SeederLiquidityRouter.sol#120-138) ignores return value by (afterLiquidity,None,None) = manager.getPositionInfo(id,address(this),data.params.tickLower,data.params.tickUpper,data.params.salt) (src/markets/SeederLiquidityRouter.sol#129-131)",
+    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. v2 (review F-1 price guard), 2026-12-17."
+  },
+  {
+    "id": "e29d62db36cc1e7ff1135d3d6152776975b035bfb990c203ab12b6c2986d043a",
     "check": "reentrancy-events",
     "impact": "Low",
     "confidence": "Medium",
-    "location": "src/markets/SeederLiquidityRouter.sol#74 modifyLiquidity",
-    "description": "Reentrancy in SeederLiquidityRouter.modifyLiquidity: event emitted after manager.unlock",
-    "triage": "The event records the settled delta, which exists only after unlock returns. The entry is operator-only, the router holds no state that a reentrant call could corrupt, and the PoolManager's lock prevents a nested unlock. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+    "location": "src/markets/SeederLiquidityRouter.sol#98 modifyLiquidity",
+    "description": "Reentrancy in SeederLiquidityRouter.modifyLiquidity(PoolKey,ModifyLiquidityParams,bytes,SeederLiquidityRouter.PriceGuard) (src/markets/SeederLiquidityRouter.sol#98-116):",
+    "triage": "The event records the settled delta, which exists only after unlock returns. Operator-only entry; the router keeps no state; the PoolManager lock prevents a nested unlock. v2 (review F-1 price guard), 2026-12-17."
   }
 ]

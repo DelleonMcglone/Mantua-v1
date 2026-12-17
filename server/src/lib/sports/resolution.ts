@@ -20,7 +20,7 @@ import { logger } from "../logger.ts";
 import { computeMarketId } from "../market-id.ts";
 import { type Corroboration, type CorroborationPolicy, corroborate } from "./consensus.ts";
 import { type SettlementAction, decideSettlement } from "./ingest.ts";
-import { MAX_EVENT_DURATION_SECONDS } from "./provider.ts";
+import { isVoidStatus, MAX_EVENT_DURATION_SECONDS } from "./provider.ts";
 import type { ProviderEvent, ProviderSlate } from "./provider.ts";
 import { type ConfidenceState, inlineConfidence } from "./resolution-confidence.ts";
 import {
@@ -160,6 +160,29 @@ export function voidActionsFor(providerEventId: string, chainId?: number): Marke
   }));
 }
 
+/**
+ * Review F-3: does the second source back the primary's void? A called-off
+ * game must be called off there too; a tie must be a final with the same
+ * level score. Null = confirmed; otherwise the reason to hold.
+ */
+export function voidNotConfirmed(
+  primary: ProviderEvent,
+  secondary: ProviderEvent | null,
+): string | null {
+  if (!secondary) return "void not confirmed: the second source does not have the game";
+  if (isVoidStatus(primary.status)) {
+    return isVoidStatus(secondary.status)
+      ? null
+      : `void not confirmed: the second source says ${secondary.status}`;
+  }
+  const tied =
+    secondary.status === "final" &&
+    secondary.homeScore !== undefined &&
+    secondary.homeScore === secondary.awayScore &&
+    secondary.homeScore === primary.homeScore;
+  return tied ? null : "tie not confirmed by the second source";
+}
+
 /** Find the secondary provider's row for the same game, by team keys. */
 export function matchSecondary(
   primary: ProviderEvent,
@@ -253,6 +276,16 @@ export function planResolution(
     }
 
     if (settlement.kind === "void") {
+      // Review F-3: with a second source configured, a void needs it too —
+      // one bad read (a brief POSTPONED, a 0-0 "final") must not cancel
+      // every holder's payout.
+      if (secondary) {
+        const why = voidNotConfirmed(event, secondaryEvent);
+        if (why !== null) {
+          plan.held.push({ providerEventId: event.providerEventId, reason: why });
+          continue;
+        }
+      }
       plan.submissions.push(
         ...voidActionsFor(event.providerEventId, chainId).map((s) => ({
           ...s,
@@ -481,6 +514,64 @@ export async function executeResolution(
     await opts.onRejected?.(rejection);
   };
 
+  /**
+   * D-104 window gate, for resolves AND (review F-3) voids: the first pass
+   * opens the window and submits nothing; later passes submit only once it
+   * has elapsed and no operator hold exists.
+   */
+  const windowGate = async (
+    s: MarketSubmission,
+  ): Promise<"wait" | { window: DisputeWindowState | null }> => {
+    let window: DisputeWindowState | null = null;
+    if (opts.disputeWindow) {
+      const gate = opts.disputeWindow;
+      const existing = gate.stateFor(s.providerEventId);
+      if (!existing) {
+        const opensAt = new Date(nowSeconds * 1000);
+        const closesAt = new Date((nowSeconds + gate.windowSeconds) * 1000);
+        await gate.open(s.providerEventId, opensAt, closesAt);
+        summary.windowsOpened += 1;
+        await opts.onWindowEvent?.({
+          kind: "opened",
+          providerEventId: s.providerEventId,
+          marketId: s.marketId,
+          opensAt,
+          closesAt,
+        });
+        if (gate.windowSeconds > 0) return "wait";
+        // Zero window (tests/dev, warned at boot): opened for the
+        // record, elapsed immediately — fall through to submit.
+        window = { opensAt, closesAt, heldAt: null, holdNote: null };
+      } else {
+        window = existing;
+        const base = {
+          providerEventId: s.providerEventId,
+          marketId: s.marketId,
+          opensAt: existing.opensAt,
+          closesAt: existing.closesAt,
+        };
+        if (existing.heldAt !== null) {
+          summary.heldByOperator += 1;
+          await opts.onWindowEvent?.({ kind: "held", ...base, holdNote: existing.holdNote });
+          return "wait";
+        }
+        if (nowSeconds * 1000 < existing.closesAt.getTime()) {
+          summary.awaitingWindow += 1;
+          await opts.onWindowEvent?.({ kind: "awaiting", ...base });
+          return "wait";
+        }
+      }
+      await opts.onWindowEvent?.({
+        kind: "elapsed",
+        providerEventId: s.providerEventId,
+        marketId: s.marketId,
+        opensAt: window.opensAt,
+        closesAt: window.closesAt,
+      });
+    }
+    return { window };
+  };
+
   for (const marketId of plan.freezes) {
     try {
       await submitter.freeze(marketId);
@@ -553,57 +644,18 @@ export async function executeResolution(
         // gate opens the window (no submit, no log ink); later passes submit
         // only once it has elapsed, the confidence state is still good (the
         // gate above re-checked it this pass), and no operator hold exists.
-        // Voids never reach this branch — they are window-exempt (B4-005).
-        if (opts.disputeWindow) {
-          const gate = opts.disputeWindow;
-          const existing = gate.stateFor(s.providerEventId);
-          if (!existing) {
-            const opensAt = new Date(nowSeconds * 1000);
-            const closesAt = new Date((nowSeconds + gate.windowSeconds) * 1000);
-            await gate.open(s.providerEventId, opensAt, closesAt);
-            summary.windowsOpened += 1;
-            await opts.onWindowEvent?.({
-              kind: "opened",
-              providerEventId: s.providerEventId,
-              marketId: s.marketId,
-              opensAt,
-              closesAt,
-            });
-            if (gate.windowSeconds > 0) continue;
-            // Zero window (tests/dev, warned at boot): opened for the
-            // record, elapsed immediately — fall through to submit.
-            window = { opensAt, closesAt, heldAt: null, holdNote: null };
-          } else {
-            window = existing;
-            const base = {
-              providerEventId: s.providerEventId,
-              marketId: s.marketId,
-              opensAt: existing.opensAt,
-              closesAt: existing.closesAt,
-            };
-            if (existing.heldAt !== null) {
-              summary.heldByOperator += 1;
-              await opts.onWindowEvent?.({ kind: "held", ...base, holdNote: existing.holdNote });
-              continue;
-            }
-            if (nowSeconds * 1000 < existing.closesAt.getTime()) {
-              summary.awaitingWindow += 1;
-              await opts.onWindowEvent?.({ kind: "awaiting", ...base });
-              continue;
-            }
-          }
-          await opts.onWindowEvent?.({
-            kind: "elapsed",
-            providerEventId: s.providerEventId,
-            marketId: s.marketId,
-            opensAt: window.opensAt,
-            closesAt: window.closesAt,
-          });
-        }
+        const gated = await windowGate(s);
+        if (gated === "wait") continue;
+        window = gated.window;
 
         txHash = await submitter.resolve(verdict.auth);
         evidence = verdict.auth.evidence;
       } else {
+        // Review F-3: a void cancels every holder's payout for good, so it
+        // waits out the same window, and an operator hold stops it.
+        const gated = await windowGate(s);
+        if (gated === "wait") continue;
+        window = gated.window;
         txHash = await submitter.void(s.marketId);
         evidence = s.context
           ? {

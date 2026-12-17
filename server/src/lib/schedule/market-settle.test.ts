@@ -104,3 +104,9 @@ void test("nothing settles on a game not final, missing a score, or on stale dat
   assert.equal(kind(game({ homeScore: 1.5 }), "soccer"), "wait");
   assert.equal(kind(game(), "basketball", true), "wait");
 });
+
+void test("review F-3: a stale stored game never voids", () => {
+  const g = game({ status: "postponed", homeScore: null, awayScore: null });
+  assert.equal(decideScheduleSettlement(g, "baseball", true).kind, "wait");
+  assert.equal(decideScheduleSettlement(g, "baseball", false).kind, "void");
+});

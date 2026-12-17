@@ -1207,6 +1207,8 @@ export async function upsertMarketRows(
         noToken: d.noToken,
         poolId: d.poolId,
         openingProbability: d.openingProbability.toFixed(5),
+        // Review F-2: the engine confirmed the seed before this row existed.
+        ...(d.funded === true ? { fundedAt: new Date() } : {}),
       })
       .onConflictDoUpdate({
         target: markets.marketId,
@@ -1217,6 +1219,8 @@ export async function upsertMarketRows(
           // Write-once binding: backfill a null, never overwrite a value.
           provider: sql`coalesce(${markets.provider}, ${provider})`,
           providerEventId: sql`coalesce(${markets.providerEventId}, ${d.providerEventId})`,
+          // Set once, never cleared.
+          ...(d.funded === true ? { fundedAt: sql`coalesce(${markets.fundedAt}, now())` } : {}),
           updatedAt: new Date(),
         },
       });

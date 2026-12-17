@@ -55,10 +55,11 @@ export function decideScheduleSettlement(
   sportId: string,
   stale: boolean,
 ): SettlementAction {
+  // Review F-3: stale data decides nothing, a void included.
+  if (stale) return { kind: "wait", reason: "stored game may be out of date; refusing to settle" };
   if (game.status === "cancelled" || game.status === "postponed") {
     return { kind: "void", providerEventId: game.providerEventId };
   }
-  if (stale) return { kind: "wait", reason: "stored game may be out of date; refusing to settle" };
   if (game.status !== "final") {
     return { kind: "wait", reason: `status is ${game.status}, not final` };
   }

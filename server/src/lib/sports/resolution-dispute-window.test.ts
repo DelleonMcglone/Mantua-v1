@@ -263,21 +263,39 @@ void describe("executeResolution — D-104 dispute window", () => {
     assert.ok(seen.some((e) => e.kind === "elapsed"));
   });
 
-  void it("voids are window-exempt (B4-005): a cancelled game settles immediately", async () => {
+  void it("review F-3: a void waits out the window, and an operator hold stops it", async () => {
     const plan = planResolution(slate([event({ status: "cancelled" })]), null, NOW);
     const { submitter, calls } = fakeSubmitter();
     const { records, log } = fakeLog();
-    const { gate, opened } = fakeGate(WINDOW);
+    const { gate, opened, states } = fakeGate(WINDOW);
 
-    const summary = await executeResolution(plan, submitter, log, "espn", {
+    const first = await executeResolution(plan, submitter, log, "espn", {
       nowSeconds: NOW,
       disputeWindow: gate,
     });
+    assert.equal(first.voided, 0, "the first pass only opens the window");
+    assert.equal(opened.length, 1);
+    assert.equal(calls.filter((c) => c === "void").length, 0);
 
-    assert.equal(summary.voided, 2);
-    assert.equal(opened.length, 0, "no window for voids");
+    // An operator holds it: past the window, still nothing.
+    const w = states.get("401547") ?? [...states.values()].at(0);
+    assert.ok(w);
+    for (const k of states.keys()) states.set(k, { ...w, heldAt: new Date(), holdNote: "check" });
+    const held = await executeResolution(plan, submitter, log, "espn", {
+      nowSeconds: NOW + WINDOW + 1,
+      disputeWindow: gate,
+    });
+    assert.equal(held.voided, 0);
+    assert.equal(held.heldByOperator, 2);
+
+    // Released: after the window, the void lands.
+    for (const k of states.keys()) states.set(k, { ...w, heldAt: null, holdNote: null });
+    const done = await executeResolution(plan, submitter, log, "espn", {
+      nowSeconds: NOW + WINDOW + 1,
+      disputeWindow: gate,
+    });
+    assert.equal(done.voided, 2);
     assert.equal(records.length, 2);
-    assert.equal(calls.filter((c) => c === "void").length, 2);
   });
 
   void it("without a configured gate the legacy immediate-submit contract holds", async () => {

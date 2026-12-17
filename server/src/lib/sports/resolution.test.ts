@@ -137,9 +137,56 @@ void describe("planResolution", () => {
     assert.equal(plan.held.length, 1);
   });
 
-  void it("still voids on a delayed slate — void cannot pick a wrong winner", () => {
+  void it("review F-3: a delayed slate never voids", () => {
     const plan = planResolution(slate([event({ status: "postponed" })], true), null, NOW);
-    assert.equal(plan.submissions.filter((s) => s.kind === "void").length, 2);
+    assert.equal(plan.submissions.filter((s) => s.kind === "void").length, 0);
+  });
+
+  void it("review F-3: with a second source, a void needs it to agree", () => {
+    const second = (e: ProviderEvent): ProviderSlate => ({
+      provider: "secondprovider",
+      league: "nfl",
+      events: [e],
+      delayed: false,
+      fetchedAt: NOW * 1000,
+    });
+    const voids = (p: ReturnType<typeof planResolution>) =>
+      p.submissions.filter((s) => s.kind === "void").length;
+    // Postponed on one source, in progress on the other: hold.
+    const contra = planResolution(
+      slate([event({ status: "postponed" })]),
+      second(event({ providerEventId: "s", status: "in_progress" })),
+      NOW,
+    );
+    assert.equal(voids(contra), 0);
+    assert.match(contra.held.at(0)?.reason ?? "", /void not confirmed/);
+    // Both say postponed: void.
+    assert.equal(
+      voids(
+        planResolution(
+          slate([event({ status: "postponed" })]),
+          second(event({ providerEventId: "s", status: "postponed" })),
+          NOW,
+        ),
+      ),
+      2,
+    );
+    // A 0-0 "final" against a 20-17 final: hold; the same tie: void.
+    const tie = event({ status: "final", homeScore: 20, awayScore: 20 });
+    assert.equal(
+      voids(
+        planResolution(
+          slate([tie]),
+          second(event({ providerEventId: "s", status: "final", homeScore: 20, awayScore: 17 })),
+          NOW,
+        ),
+      ),
+      0,
+    );
+    assert.equal(
+      voids(planResolution(slate([tie]), second(event({ ...tie, providerEventId: "s" })), NOW)),
+      2,
+    );
   });
 
   // ─── D-103 freeze sweep (task 047) ──────────────────────────────────────
@@ -492,19 +539,17 @@ void describe("S-025 — executeResolution routes every resolve through the crit
     assert.deepEqual(seen[0], ["confidence_verified"]);
   });
 
-  void it("voids bypass the gate — returning collateral cannot pick a wrong winner", async () => {
+  void it("a void has no winner for the criteria gate to check; a delayed slate plans none", async () => {
     const { submitter } = fakeSubmitter();
     const { log, records } = fakeLog();
-    // Delayed slate: resolves are impossible, voids still go (B4-005).
-    const plan = planResolution(slate([event({ status: "cancelled" })], true), null, NOW);
-
-    const summary = await executeResolution(plan, submitter, log, "espn", {
-      nowSeconds: NOW + 20 * 60, // stale by every measure
-    });
-
+    const fresh = planResolution(slate([event({ status: "cancelled" })]), null, NOW);
+    const summary = await executeResolution(fresh, submitter, log, "espn", { nowSeconds: NOW });
     assert.equal(summary.voided, 2);
     assert.equal(summary.rejected.length, 0);
     assert.equal(records.length, 2);
+    // Review F-3: delayed data plans no void at all.
+    const delayed = planResolution(slate([event({ status: "cancelled" })], true), null, NOW);
+    assert.equal(delayed.submissions.length, 0);
   });
 });
 

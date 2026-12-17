@@ -49,7 +49,9 @@ import {
 } from "./market-redeem.ts";
 import {
   ERC20_APPROVE_ABI,
-  LP_ROUTER_ABI,
+  NO_PRICE_GUARD,
+  SEEDER_ROUTER_ABI,
+  seedPriceGuard,
   MARKETS_BY_CHAIN,
   MARKETS_PERIPHERY_BY_CHAIN,
   MARKET_ABI,
@@ -147,6 +149,12 @@ export interface OnChainMarketDetail {
   noToken: `0x${string}`;
   poolId: `0x${string}`;
   openingProbability: number;
+  /**
+   * Review F-2: the capital engine confirmed this market's seed. The row
+   * does not exist yet when the engine settles, so the caller's upsert
+   * writes `markets.funded_at` from this.
+   */
+  funded?: boolean;
 }
 
 export interface MarketCreationSummary {
@@ -365,6 +373,9 @@ async function seedPoolLiquidity(
 ): Promise<boolean> {
   const seed = seedRaw;
   if (seed === 0n) return false;
+  // Fail closed before any spend (review F-18).
+  const lpRouter = seederLiquidityRouter(chainId);
+  if (!lpRouter) throw new Error(NO_SEEDER_ROUTER);
   const cfg = marketsCfg(chainId);
   const client = getRpcClient(chainId);
 
@@ -405,14 +416,12 @@ async function seedPoolLiquidity(
   });
 
   // 2. LP: approve both sides to the seeder's own router and add (R-1).
-  const lpRouter = seederLiquidityRouter(chainId);
-  if (!lpRouter) throw new Error(NO_SEEDER_ROUTER);
   const yesToken = plan.yesIsToken0 ? plan.key.currency0 : plan.key.currency1;
   await approveThenCall(yesToken, lpRouter, splitAmount);
   await approveThenCall(cfg.markets.collateral, lpRouter, splitAmount);
   await writer.send({
     address: lpRouter,
-    abi: LP_ROUTER_ABI,
+    abi: SEEDER_ROUTER_ABI,
     functionName: "modifyLiquidity",
     args: [
       plan.key,
@@ -423,6 +432,10 @@ async function seedPoolLiquidity(
         salt: `0x${"00".repeat(32)}`,
       },
       "0x",
+      // Review F-1: the router opens or re-centres an empty pool at the
+      // planned price inside the same unlock, and refuses the add outside
+      // ±1% of it, so a price pushed before the seed cannot be traded back.
+      seedPriceGuard(plan.sqrtPriceX96),
     ],
   });
   return true;
@@ -716,7 +729,7 @@ export async function createMarketsOnChain(
         if (outcome === "funded") summary.capital.funded += 1;
         else if (outcome === "partial") summary.capital.partial += 1;
         else if (outcome === "unverified") summary.capital.unverified += 1;
-        if (out.detail) summary.details.push(out.detail);
+        if (out.detail) summary.details.push({ ...out.detail, funded: outcome === "funded" });
       }
     }
   } finally {
@@ -955,7 +968,7 @@ export async function reclaimSettledMarkets(
           if (positionLiquidity === 0n) continue;
           await measured.send({
             address: lpRouter,
-            abi: LP_ROUTER_ABI,
+            abi: SEEDER_ROUTER_ABI,
             functionName: "modifyLiquidity",
             args: [
               plan.key,
@@ -966,6 +979,7 @@ export async function reclaimSettledMarkets(
                 salt: SEED_SALT,
               },
               "0x",
+              NO_PRICE_GUARD,
             ],
           });
           summary.liquidityWithdrawn += 1;
