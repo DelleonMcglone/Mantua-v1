@@ -246,6 +246,46 @@ async function main() {
       }),
     });
     (dm as { operator: `0x${string}` }).operator = seeder;
+
+    // R-1: deploy the owned SeederLiquidityRouter on the fork (any account
+    // may deploy it; it trusts only the registry operator) and point the
+    // in-memory config at it. Production keeps it null until the owner
+    // deploys it on Arc.
+    // Use the router deployed on Arc when the fork has it (the real
+    // contract under test); otherwise deploy the built artifact.
+    const configured = periphery.seederLiquidityRouter;
+    let seederRouter: `0x${string}`;
+    if (configured && (await client.getCode({ address: configured }))?.length) {
+      seederRouter = configured;
+      note(`SeederLiquidityRouter: the deployed contract ${seederRouter}`);
+    } else {
+      const { readFileSync, existsSync } = await import("node:fs");
+      const artifact = new URL(
+        "../../../contracts/out/SeederLiquidityRouter.sol/SeederLiquidityRouter.json",
+        import.meta.url,
+      );
+      if (!existsSync(artifact)) {
+        throw new Error(
+          "SeederLiquidityRouter artifact missing: run `forge build --root contracts`",
+        );
+      }
+      const routerJson = JSON.parse(readFileSync(artifact, "utf8")) as {
+        abi: readonly unknown[];
+        bytecode: { object: Hex };
+      };
+      const routerDeploy = await traderWallet.deployContract({
+        abi: routerJson.abi,
+        bytecode: routerJson.bytecode.object,
+        args: [dm.poolManager, dm.registry],
+      });
+      const routerReceipt = await client.waitForTransactionReceipt({ hash: routerDeploy });
+      if (!routerReceipt.contractAddress)
+        throw new Error("SeederLiquidityRouter deploy failed on the fork");
+      seederRouter = routerReceipt.contractAddress;
+      (periphery as { seederLiquidityRouter: `0x${string}` | null }).seederLiquidityRouter =
+        seederRouter;
+      note(`SeederLiquidityRouter deployed on the fork at ${seederRouter}`);
+    }
     // Reset to exactly 100 USDC after the acceptOperator gas.
     await setUsdc(seeder, 100n * USDC);
     await mine();
@@ -529,52 +569,58 @@ async function main() {
       check("5 trading", false, err instanceof Error ? err.message.slice(0, 300) : String(err));
     }
 
-    // Observation (not a pass/fail step): who can pull the seed liquidity?
-    // Seeds sit in the shared PoolModifyLiquidityTest router's position
-    // (owner = router, salt 0), so the position is not bound to the seeder.
+    // R-1: the seed sits in the seeder's own router, and nobody else can
+    // pull it. The old public test router holds nothing of the seeder's.
     {
-      const lpRouter = periphery.poolModifyLiquidityTest;
-      if (lpRouter) {
-        const plan = planMarketPool(home.yesToken, markets.collateral, dm.hook, 0.5);
-        const { keccak256, encodePacked } = await import("viem");
-        const key = keccak256(
+      const { keccak256, encodePacked } = await import("viem");
+      const plan = planMarketPool(home.yesToken, markets.collateral, dm.hook, 0.5);
+      const posKey = (owner: `0x${string}`) =>
+        keccak256(
           encodePacked(
             ["address", "int24", "int24", "bytes32"],
-            [lpRouter, -887_220, 887_220, `0x${"00".repeat(32)}`],
+            [owner, -887_220, 887_220, `0x${"00".repeat(32)}`],
           ),
         );
-        const posLiq = await client.readContract({
+      const liqOf = (owner: `0x${string}`) =>
+        client.readContract({
           address: periphery.stateView,
           abi: STATE_VIEW_ABI,
           functionName: "getPositionLiquidity",
-          args: [plan.poolId, key],
+          args: [plan.poolId, posKey(owner)],
         });
-        try {
-          await client.simulateContract({
-            account: trader.address,
-            address: lpRouter,
-            abi: (await import("../lib/markets-contracts.ts")).LP_ROUTER_ABI,
-            functionName: "modifyLiquidity",
-            args: [
-              plan.key,
-              {
-                tickLower: -887_220,
-                tickUpper: 887_220,
-                liquidityDelta: -posLiq,
-                salt: `0x${"00".repeat(32)}`,
-              },
-              "0x",
-            ],
-          });
-          note(
-            `! OBSERVATION: a non-seeder account (the trader) can withdraw the seeder's ${posLiq.toString()} seed liquidity through the shared PoolModifyLiquidityTest router (eth_call succeeded; nothing sent)`,
-          );
-        } catch (err) {
-          note(
-            `observation: non-seeder withdrawal of the seed position reverts (${err instanceof Error ? err.message.split("\n")[0] : String(err)})`,
-          );
-        }
+      const inRouter = await liqOf(seederRouter);
+      const inTestRouter = periphery.poolModifyLiquidityTest
+        ? await liqOf(periphery.poolModifyLiquidityTest)
+        : 0n;
+      let strangerReverted = false;
+      let reason = "";
+      try {
+        await client.simulateContract({
+          account: trader.address,
+          address: seederRouter,
+          abi: (await import("../lib/markets-contracts.ts")).LP_ROUTER_ABI,
+          functionName: "modifyLiquidity",
+          args: [
+            plan.key,
+            {
+              tickLower: -887_220,
+              tickUpper: 887_220,
+              liquidityDelta: -inRouter,
+              salt: `0x${"00".repeat(32)}`,
+            },
+            "0x",
+          ],
+        });
+      } catch (err) {
+        strangerReverted = true;
+        reason =
+          err instanceof Error ? (err.message.match(/NotOperator|reverted[^\n]*/)?.[0] ?? "") : "";
       }
+      check(
+        "5c seed held by the owned router; a stranger cannot withdraw it",
+        inRouter > 0n && inTestRouter === 0n && strangerReverted,
+        `owned-router liquidity ${inRouter.toString()} · test-router liquidity ${inTestRouter.toString()} · stranger withdrawal ${strangerReverted ? `reverts (${reason})` : "SUCCEEDED"}`,
+      );
     }
 
     // ── 6. Outcome: keeper FINAL, then settlement with the dispute window ─

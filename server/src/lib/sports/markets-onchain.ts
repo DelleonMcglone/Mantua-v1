@@ -102,15 +102,28 @@ function marketsCfg(chainId: SupportedChainId) {
   if (!markets || !periphery || !dm) {
     throw new Error(`Sports markets are not deployed on chain ${String(chainId)}`);
   }
-  const { poolSwapTest, poolModifyLiquidityTest } = periphery;
-  if (!poolSwapTest || !poolModifyLiquidityTest) {
+  const { poolSwapTest } = periphery;
+  if (!poolSwapTest) {
     throw new Error(`Sports-market routers are not deployed on chain ${String(chainId)}`);
   }
   // C-004 — every seed/reclaim/reband leg splits, LPs, and merges the
   // deployment's collateral; refuse a deployment not denominated in the
   // chain's canonical USDC.
   assertUsdcCollateral(chainId, markets.collateral);
-  return { markets, periphery: { ...periphery, poolSwapTest, poolModifyLiquidityTest }, dm };
+  return { markets, periphery: { ...periphery, poolSwapTest }, dm };
+}
+
+/** R-1 — the message when the seeder's owned liquidity router is missing. */
+export const NO_SEEDER_ROUTER =
+  "no owned liquidity router (R-1): the seeder never seeds through a public router";
+
+/**
+ * R-1 — the seeder's own liquidity router, or null. Seed liquidity goes
+ * only through it: v4's PoolModifyLiquidityTest lets any caller withdraw
+ * the positions it holds.
+ */
+export function seederLiquidityRouter(chainId: SupportedChainId): `0x${string}` | null {
+  return MARKETS_PERIPHERY_BY_CHAIN[chainId]?.seederLiquidityRouter ?? null;
 }
 
 /**
@@ -391,12 +404,14 @@ async function seedPoolLiquidity(
     args: [splitAmount],
   });
 
-  // 2. LP: approve both sides to the liquidity router and add.
+  // 2. LP: approve both sides to the seeder's own router and add (R-1).
+  const lpRouter = seederLiquidityRouter(chainId);
+  if (!lpRouter) throw new Error(NO_SEEDER_ROUTER);
   const yesToken = plan.yesIsToken0 ? plan.key.currency0 : plan.key.currency1;
-  await approveThenCall(yesToken, cfg.periphery.poolModifyLiquidityTest, splitAmount);
-  await approveThenCall(cfg.markets.collateral, cfg.periphery.poolModifyLiquidityTest, splitAmount);
+  await approveThenCall(yesToken, lpRouter, splitAmount);
+  await approveThenCall(cfg.markets.collateral, lpRouter, splitAmount);
   await writer.send({
-    address: cfg.periphery.poolModifyLiquidityTest,
+    address: lpRouter,
     abi: LP_ROUTER_ABI,
     functionName: "modifyLiquidity",
     args: [
@@ -524,6 +539,12 @@ export async function createMarketsOnChain(
     capital: { status: "open", detail: null, funded: 0, partial: 0, unverified: 0, refused: [] },
   };
   if (todo.length === 0) return summary;
+  // R-1: refuse before any market is created or capital reserved.
+  if (!seederLiquidityRouter(chainId)) {
+    summary.capital.status = "blocked";
+    summary.capital.detail = NO_SEEDER_ROUTER;
+    return summary;
+  }
   if (seed <= 0n) {
     summary.capital.status = "blocked";
     summary.capital.detail = "the seed amount is 0: no market is created without funding";
@@ -860,7 +881,9 @@ export async function reclaimSettledMarkets(
   if (!writer) return null;
   const cfg = marketsCfg(chainId);
   const client = getRpcClient(chainId);
-  const lpRouter = cfg.periphery.poolModifyLiquidityTest;
+  // R-1: seeds live in the seeder's own router; nothing to reclaim without it.
+  const lpRouter = seederLiquidityRouter(chainId);
+  if (!lpRouter) return null;
   const signer = writer.address;
 
   const summary: ReclaimSummary = {
