@@ -1002,8 +1002,7 @@ export async function reclaimSettledMarkets(
           } catch (err) {
             // Holding only the losing side is normal — nothing to redeem.
             // Review F-12: any other failure is a failed reclaim.
-            const text = err instanceof Error ? err.message : String(err);
-            if (!/NothingToRedeem/.test(text)) throw err;
+            if (!isNothingToRedeem(err)) throw err;
           }
         }
       } catch (err) {
@@ -1638,4 +1637,20 @@ export async function filterPlanToExistingMarkets(
     held: plan.held,
     assessments: plan.assessments,
   };
+}
+
+/**
+ * Review N1 — whether a redeem failed only because the seeder holds nothing
+ * redeemable (the losing side). Walks the error chain for the decoded
+ * `NothingToRedeem` revert (MARKET_ABI declares it), then the message.
+ */
+export function isNothingToRedeem(err: unknown): boolean {
+  let e: unknown = err;
+  for (let i = 0; i < 8 && e instanceof Error; i++) {
+    const named = (e as { data?: { errorName?: unknown } }).data?.errorName;
+    if (named === "NothingToRedeem") return true;
+    if (/NothingToRedeem/.test(e.message)) return true;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return false;
 }

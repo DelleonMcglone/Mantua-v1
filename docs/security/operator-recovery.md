@@ -57,6 +57,13 @@ Anyone can call `complete()` once a change's delay has passed. There is no gener
    - The Circle Gas Station policy lists the contract.
 5. Re-run the fork rehearsal against a fork with the contract in place.
 
+**Blocking requirement found by the independent re-check (N2).** `SeederLiquidityRouter` lets only `registry.operator()` add or remove seed liquidity, and pays withdrawals to that address. Once this contract holds the seat, the Circle wallet can neither seed nor reclaim, and the contract has no way to forward `modifyLiquidity` or move tokens. So **the seat must not move while the deployed router v2 is in use**. One of these must happen first:
+
+- redeploy the router so it authorizes `OperatorRecovery.primary()`, with a matching Foundry test. This fits the F-8 stack redeploy;
+- or give this contract a forwarding `modifyLiquidity` that pays the primary, with its own tests.
+
+Until then, moving the seat would strand the seed until a 72-hour handover back.
+
 ## Tests
 
 `contracts/test/hooks/dynamic-market/OperatorRecovery.t.sol`: 11 tests against the real `MarketStateRegistry`:
@@ -75,6 +82,9 @@ Anyone can call `complete()` once a change's delay has passed. There is no gener
 - recovery-key rotation.
 
 ## Limitations and residual risk
+
+- **A compromised primary acts at once until the recovery key locks.** It can unpause pools or set a hostile keeper. The lock stops it from then on, but not before.
+- **A stolen recovery key cannot be stopped on chain.** `rotateRecoveryKey` takes effect at once, so a thief can rotate the key away from the owner, lock, and start a takeover. Neither the owner's copy nor the primary can then cancel, and the 72-hour delay gives time only to warn users and let markets settle. Two copies protect against loss, not theft. If this is unacceptable, the rotation should also wait the delay and be cancellable by the primary while unlocked: a contract change before deployment.
 
 - **The recovery key is the root of trust.** If it is stolen, the thief can pause everything at once, which is a denial of service but loses no funds. After the delay it can also replace the primary or take the seat. The 72-hour delay and the `ChangeInitiated` event are the window to react in. With the lock on, the primary cannot cancel, so the response is to move users' attention away and let markets settle. Mitigation: keep the key offline, keep two copies, and alert on `ChangeInitiated` and `EmergencyPaused`.
 - **Mutual compromise** (both keys) cannot be resolved on chain. The way out is a new stack.

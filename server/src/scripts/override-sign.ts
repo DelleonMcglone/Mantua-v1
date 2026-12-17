@@ -16,7 +16,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { recoverMessageAddress } from "viem";
+import { keccak256, recoverMessageAddress, toBytes } from "viem";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -26,13 +26,29 @@ function arg(name: string): string | undefined {
 async function main(): Promise<void> {
   const file = process.argv.slice(2).find((a) => !a.startsWith("--") && a !== arg("--account"));
   if (!file) throw new Error("usage: override:sign <proposal.json> [--account <name>]");
-  const proposal = JSON.parse(readFileSync(file, "utf8")) as { message?: unknown };
+  const proposal = JSON.parse(readFileSync(file, "utf8")) as {
+    message?: unknown;
+    evidence?: unknown;
+    note?: unknown;
+    providerEventId?: unknown;
+  };
   if (
     typeof proposal.message !== "string" ||
     !proposal.message.startsWith("mantua-settlement-override/1\n")
   ) {
     throw new Error("not an override proposal (no mantua-settlement-override/1 message)");
   }
+  // Review N5: show the evidence itself, and check it is what the hash binds.
+  const evidence = typeof proposal.evidence === "string" ? proposal.evidence : null;
+  const line = proposal.message.split("\n").find((l) => l.startsWith("evidence: "));
+  if (!evidence || line !== `evidence: ${keccak256(toBytes(evidence))}`) {
+    throw new Error(
+      "the proposal's evidence text does not match the hash in the message; do not sign",
+    );
+  }
+  process.stderr.write(
+    `\nGame (provider event): ${typeof proposal.providerEventId === "string" ? proposal.providerEventId : "unknown"}\nNote: ${typeof proposal.note === "string" ? proposal.note : ""}\nEvidence:\n${evidence}\n\nCheck the market id on the explorer before signing.\n`,
+  );
   const account = arg("--account") ?? "mantua-override-owner";
   process.stderr.write(
     `\nYou are approving:\n\n${proposal.message}\n\nCheck every line before typing the password.\n\n`,

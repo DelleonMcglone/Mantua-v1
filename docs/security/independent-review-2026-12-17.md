@@ -299,9 +299,24 @@ Assessed in `docs/security/f8-onchain-finality-assessment.md`:
 
 Not redeployed.
 
+### Independent re-check of the second round
+
+A fresh read-only reviewer, given the diff and the questions but not the author's conclusions, returned F-6, F-9, F-10, F-11, F-13, F-14, F-15, F-16, the F-18 freshness stamp and the watchdog **closed**, and found:
+
+| #   | Severity     | Defect                                                                                                                                                                                                                                                                    | Fix                                                                                                                                                  |
+| --- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | Medium       | The F-12 change told a losing side's redeem revert apart by its name, but `MARKET_ABI` did not declare `NothingToRedeem`, so viem never named it: every settled market where the seeder holds losing tokens would stay `committed` and count against exposure for 14 days | fixed: the ABI declares the errors, and `isNothingToRedeem` walks the decoded error chain; `reclaim-redeem.test.ts` uses viem's real revert decoding |
+| N2  | High, latent | Moving the operator seat to `OperatorRecovery` would lock the seeder out of router v2 (it accepts only `registry.operator()`), stranding the seed                                                                                                                         | documented as a blocking migration requirement in `operator-recovery.md` and the F-8 assessment; nothing is deployed                                 |
+| N3  | Low          | `MANTUA_ADMIN_PRIVATE_KEY`'s address was not in the owner-address check                                                                                                                                                                                                   | fixed                                                                                                                                                |
+| N4  | Low (doc)    | The recovery doc understated a stolen recovery key (it can rotate itself at once) and omitted that a compromised primary acts until the lock                                                                                                                              | documented                                                                                                                                           |
+| N5  | Low          | The owner signed without seeing the evidence text                                                                                                                                                                                                                         | fixed: the proposal returns the evidence, note and game, and `override:sign` shows them and refuses if the evidence does not match the signed hash   |
+| N6  | Info         | A used authorization is spent even if the transaction fails                                                                                                                                                                                                               | by design (safe); documented in the runbook                                                                                                          |
+
+Residuals it named: F-15 checks functions but not their arguments; hold and release still need only the ops key (they can delay settlement, not settle); a crashed function keeps the resolution lease up to its 10-minute TTL.
+
 ### Checks run after this round
 
-- Server suite: 4,045 pass, 0 fail.
+- Server suite: 4,046 pass, 0 fail (after the re-check fixes).
 - Typecheck and eslint on the changed files: clean.
 - Frozen-model check: pass.
 - Foundry: 276 pass.

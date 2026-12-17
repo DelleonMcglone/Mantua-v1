@@ -33,6 +33,8 @@ Feasible, and a small change. But the hook holds the registry address as an **im
 | Pools                                                         | new pools for every market | the hook address is part of the PoolKey                                                                                 |
 | `MarketFactory`, `Resolver`, outcome tokens, existing markets | **unchanged**              | they do not reference the hook or registry                                                                              |
 
+If the F-17 recovery contract is also adopted, the redeployed router must authorize the recovery contract's `primary()` rather than `registry.operator()` (re-check N2); otherwise the seeder cannot seed or reclaim once the seat moves.
+
 ## Cost
 
 - **Gas:** the registry (2.4 KB), hook (7.9 KB) and router (4.8 KB) are about 15 KB of runtime code in all. Router v2 alone cost 0.0326 USDC. Estimate **0.1–0.2 USDC**, plus pool initialization and registration per market (cents).

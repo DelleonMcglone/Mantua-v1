@@ -30,6 +30,7 @@
 
 import { checkEvidenceHash } from "../lib/sports/evidence-hash.ts";
 import { Router, type Request, type Response } from "express";
+import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
@@ -90,6 +91,10 @@ function liveOverrideAuth(chainId: SupportedChainId): OverrideAuthConfig {
     env.SEEDER_ADDRESS,
     keeperWallet(chainId)?.account.address,
     marketSignerWallet(chainId)?.account.address,
+    // Review N3: the admin key the server also holds.
+    env.MANTUA_ADMIN_PRIVATE_KEY
+      ? privateKeyToAccount(env.MANTUA_ADMIN_PRIVATE_KEY as `0x${string}`).address
+      : undefined,
   ].filter((a): a is string => typeof a === "string" && a.length > 0);
   return {
     ownerAddress: env.OVERRIDE_OWNER_ADDRESS ?? null,
@@ -385,6 +390,10 @@ export function createResolutionOpsRouter(overrides: Partial<ResolutionOpsDeps> 
         ok: true,
         authorizationId: id,
         message: proposal.message,
+        // Review N5: what the owner is approving, in words, beside the hash.
+        evidence: proposal.evidence,
+        note: proposal.note,
+        providerEventId: ctx.providerEventId,
         notBefore: proposal.notBefore.toISOString(),
         expiresAt: proposal.expiresAt.toISOString(),
         sign: "npm run override:sign -w @mantua/server (owner, offline key)",
