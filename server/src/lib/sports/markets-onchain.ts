@@ -33,6 +33,13 @@ import {
 } from "../circle/execute.ts";
 import { circleResolutionSubmitter } from "./circle-resolution-signer.ts";
 import { type MarketWriter, circleMarketWriter, rawKeyMarketWriter } from "./market-writer.ts";
+import {
+  type FundingCandidate,
+  type OpenResult,
+  SEED_CEILING_FACTOR,
+  type Ticket,
+} from "../seeder-capital/engine.ts";
+import { openSeederCapital } from "../seeder-capital/live.ts";
 import { logger } from "../logger.ts";
 import { getRpcClient } from "../rpc-client.ts";
 import {
@@ -140,6 +147,32 @@ export interface MarketCreationSummary {
    *  log FK-requires a markets row, so rows must exist before settlement. */
   details: OnChainMarketDetail[];
   failures: { marketId: string; error: string }[];
+  /** D-189 — what the capital engine allowed this pass. */
+  capital: {
+    status: "open" | "busy" | "error" | "blocked";
+    detail: string | null;
+    funded: number;
+    partial: number;
+    unverified: number;
+    refused: { gameKey: string; refusal: string; detail: string }[];
+  };
+}
+
+/** Event and demand inputs to the funding order, per game. */
+export interface FundingMeta {
+  ranked: boolean;
+  nationalBroadcast: boolean;
+  /** Recent interest in the game (views, questions); 0 when unknown. */
+  demand: number;
+}
+
+export interface CreationOptions {
+  /** By providerEventId. Games without an entry score on league and time. */
+  meta?: ReadonlyMap<string, FundingMeta>;
+  /** Tests: the capital pass to use instead of the live one. */
+  openCapital?: (seeder: `0x${string}`) => Promise<OpenResult>;
+  /** Tests: the writer to use instead of the configured seeder. */
+  writer?: MarketWriter | null;
 }
 
 /** Four-hour window mirrors the test harness; resolution can run later —
@@ -159,6 +192,52 @@ const SEED_TICK = 887_220;
  *  (The previous seed/3 sizing used ~15% of what the budget could buy.) */
 function seedTargetLiquidity(seed: bigint): bigint {
   return (seed * 9n) / 20n;
+}
+
+/** The pool liquidity a seed of `seed` targets (exported for readers that
+ *  judge whether a pool is funded). */
+export function seedTargetLiquidityFor(seed: bigint): bigint {
+  return seedTargetLiquidity(seed);
+}
+
+/** D-189 — the most one seed can spend: its two approval ceilings, the
+ *  split (2 × target) and the LP's USDC leg (2 × target). The engine
+ *  reserves this much, so a commitment can never spend past its
+ *  reservation. */
+export function seedSpendCeiling(seed: bigint): bigint {
+  return SEED_CEILING_FACTOR * seedTargetLiquidity(seed);
+}
+
+/** Whether a pool holds the liquidity its seed targets. */
+async function poolAtTarget(
+  poolId: `0x${string}`,
+  seed: bigint,
+  chainId: SupportedChainId,
+): Promise<boolean> {
+  const liquidity = await getRpcClient(chainId).readContract({
+    address: marketsCfg(chainId).periphery.stateView,
+    abi: STATE_VIEW_ABI,
+    functionName: "getLiquidity",
+    args: [poolId],
+  });
+  return liquidity >= seedTargetLiquidity(seed);
+}
+
+/** A writer that remembers every hash it sent, for the capital record. */
+function trackingWriter(inner: MarketWriter): { writer: MarketWriter; hashes: string[] } {
+  const hashes: string[] = [];
+  return {
+    hashes,
+    writer: {
+      address: inner.address,
+      kind: inner.kind,
+      async send(call) {
+        const hash = await inner.send(call);
+        hashes.push(hash);
+        return hash;
+      },
+    },
+  };
 }
 
 /** The raw-key writer over a signer wallet: simulate from its account,
@@ -409,20 +488,27 @@ async function bootstrapMarketPool(
 }
 
 /**
- * Idempotent on-chain sweep: one `createMarketIfAbsent` per planned market.
- * The factory's absent-check makes re-runs free of duplicates, so this can
- * ride every sports-sync tick.
+ * Idempotent on-chain sweep: one `createMarketIfAbsent` per planned market,
+ * under the seeder capital engine (D-189). Nothing is created that the
+ * engine has not first reserved capital for: games are ordered by
+ * priority, every market of a game is reserved before any transaction
+ * (a game opens whole or not at all), and each market is settled from the
+ * balance and pool the chain then shows. A market whose pool did not reach
+ * its seed target stays unfunded (`markets.funded_at` null) and is not
+ * tradable; a later pass tops it up.
  */
 export async function createMarketsOnChain(
   planned: readonly PlannedMarket[],
   chainId: SupportedChainId = ARC_CHAIN_ID,
   /** Task 072 — combo pools seed from their own budget (COMBO_SEED_USDC). */
   seedRaw?: bigint,
+  opts: CreationOptions = {},
 ): Promise<MarketCreationSummary | null> {
-  const writer = seederWriter(chainId);
+  const writer = opts.writer !== undefined ? opts.writer : seederWriter(chainId);
   if (!writer) return null;
   const cfg = marketsCfg(chainId);
   const client = getRpcClient(chainId);
+  const seed = seedRaw ?? BigInt(env.MARKET_SEED_USDC);
 
   const now = Math.floor(Date.now() / 1000);
   const todo = creatableMarkets(planned, now);
@@ -435,59 +521,174 @@ export async function createMarketsOnChain(
     poolsSeeded: 0,
     details: [],
     failures: [],
+    capital: { status: "open", detail: null, funded: 0, partial: 0, unverified: 0, refused: [] },
   };
+  if (todo.length === 0) return summary;
+  if (seed <= 0n) {
+    summary.capital.status = "blocked";
+    summary.capital.detail = "the seed amount is 0: no market is created without funding";
+    return summary;
+  }
 
-  for (const m of todo) {
-    try {
-      let marketAddress = await client.readContract({
-        address: cfg.markets.factory,
-        abi: MARKET_FACTORY_ABI,
-        functionName: "marketOf",
-        args: [m.marketId],
-      });
-      if (marketAddress !== "0x0000000000000000000000000000000000000000") {
-        summary.existed += 1;
-      } else {
-        const txHash = await writer.send({
-          address: cfg.markets.factory,
-          abi: MARKET_FACTORY_ABI,
-          functionName: "createMarketIfAbsent",
-          args: [m.marketId, BigInt(m.kickoffTimestamp), m.label],
-        });
-        marketAddress = await client.readContract({
-          address: cfg.markets.factory,
-          abi: MARKET_FACTORY_ABI,
-          functionName: "marketOf",
-          args: [m.marketId],
-        });
-        summary.submitted += 1;
-        summary.created += 1;
-        logger.info({ marketId: m.marketId, label: m.label, txHash }, "markets: created on-chain");
-      }
-      // Pool bootstrap + seed run for existing markets too — a
-      // half-completed earlier sweep heals on the next tick.
-      allowSeederTargets([marketAddress]);
-      const boot = await bootstrapMarketPool(writer, marketAddress, m, chainId);
-      if (boot.opened) summary.poolsOpened += 1;
-      if (await seedPoolLiquidity(writer, marketAddress, boot.plan, chainId, seedRaw)) {
-        summary.poolsSeeded += 1;
-      }
-      summary.details.push({
-        marketId: m.marketId,
-        providerEventId: m.providerEventId,
-        outcomeIndex: m.outcomeIndex,
-        marketAddress,
-        yesToken: boot.yesToken,
-        noToken: boot.noToken,
-        poolId: boot.plan.poolId,
-        openingProbability: m.openingProbability,
-      });
-    } catch (err) {
-      summary.failures.push({
-        marketId: m.marketId,
-        error: err instanceof Error ? err.message : String(err),
+  const opened = await (opts.openCapital ?? ((a) => openSeederCapital(chainId, a)))(writer.address);
+  if (opened.kind !== "open") {
+    summary.capital.status = opened.kind;
+    summary.capital.detail =
+      opened.kind === "error" ? opened.reason : "another job holds the seeder's capital lease";
+    return summary;
+  }
+  const pass = opened.pass;
+  try {
+    const blocked = pass.blockedReason();
+    if (blocked) {
+      summary.capital.status = "blocked";
+      summary.capital.detail = blocked;
+      return summary;
+    }
+    const ceiling = seedSpendCeiling(seed);
+    const games = new Map<string, PlannedMarket[]>();
+    for (const m of todo) {
+      const list = games.get(m.providerEventId) ?? [];
+      list.push(m);
+      games.set(m.providerEventId, list);
+    }
+    const candidates: FundingCandidate[] = [...games].map(([gameKey, ms]) => {
+      const first = ms[0];
+      const meta = opts.meta?.get(gameKey);
+      return {
+        gameKey,
+        leagueId: first.league,
+        marketIds: ms.map((m) => m.marketId),
+        startsAtSeconds: first.kickoffTimestamp,
+        ranked: meta?.ranked ?? false,
+        nationalBroadcast: meta?.nationalBroadcast ?? false,
+        demand: meta?.demand ?? 0,
+      };
+    });
+    const plan = pass.plan(candidates, ceiling);
+    for (const r of plan.refused) {
+      summary.capital.refused.push({
+        gameKey: r.candidate.gameKey,
+        refusal: r.refusal,
+        detail: r.detail,
       });
     }
+
+    for (const { candidate } of plan.funded) {
+      const ms = games.get(candidate.gameKey) ?? [];
+      // Reserve the whole game first.
+      const work: { m: PlannedMarket; ticket: Ticket }[] = [];
+      let refused: string | null = null;
+      for (const m of ms) {
+        const status = await pass.marketStatus(m.marketId);
+        if (status === "funded") continue;
+        if (status === "inflight") {
+          refused = "unreconciled: a commitment for this market is in flight";
+          break;
+        }
+        const r = await pass.reserve({
+          marketId: m.marketId,
+          kind: status === "partial" ? "topup" : "seed",
+          amountRaw: ceiling,
+          leagueId: m.league,
+        });
+        if (r.kind === "skip") continue;
+        if (r.kind === "refused") {
+          refused = `${r.refusal}: ${r.detail}`;
+          break;
+        }
+        work.push({ m, ticket: r.ticket });
+      }
+      if (refused !== null) {
+        for (const w of work)
+          await pass.release(w.ticket, "another market of the game was refused");
+        summary.capital.refused.push({
+          gameKey: candidate.gameKey,
+          refusal: refused.split(":")[0] ?? "refused",
+          detail: refused,
+        });
+        continue;
+      }
+
+      for (const { m, ticket } of work) {
+        const tracked = trackingWriter(writer);
+        let error: unknown = undefined;
+        // A holder: assigned inside the work closure below.
+        const out: { detail: OnChainMarketDetail | null } = { detail: null };
+        let funded = false;
+        let poolId: string | null = null;
+        try {
+          await (async (writer: MarketWriter) => {
+            let marketAddress = await client.readContract({
+              address: cfg.markets.factory,
+              abi: MARKET_FACTORY_ABI,
+              functionName: "marketOf",
+              args: [m.marketId],
+            });
+            if (marketAddress !== "0x0000000000000000000000000000000000000000") {
+              summary.existed += 1;
+            } else {
+              const txHash = await writer.send({
+                address: cfg.markets.factory,
+                abi: MARKET_FACTORY_ABI,
+                functionName: "createMarketIfAbsent",
+                args: [m.marketId, BigInt(m.kickoffTimestamp), m.label],
+              });
+              marketAddress = await client.readContract({
+                address: cfg.markets.factory,
+                abi: MARKET_FACTORY_ABI,
+                functionName: "marketOf",
+                args: [m.marketId],
+              });
+              summary.submitted += 1;
+              summary.created += 1;
+              logger.info(
+                { marketId: m.marketId, label: m.label, txHash },
+                "markets: created on-chain",
+              );
+            }
+            // Pool bootstrap + seed run for existing markets too — a
+            // half-completed earlier sweep heals on the next tick.
+            allowSeederTargets([marketAddress]);
+            const boot = await bootstrapMarketPool(writer, marketAddress, m, chainId);
+            if (boot.opened) summary.poolsOpened += 1;
+            poolId = boot.plan.poolId;
+            if (await seedPoolLiquidity(writer, marketAddress, boot.plan, chainId, seed)) {
+              summary.poolsSeeded += 1;
+            }
+            funded = await poolAtTarget(boot.plan.poolId, seed, chainId);
+            out.detail = {
+              marketId: m.marketId,
+              providerEventId: m.providerEventId,
+              outcomeIndex: m.outcomeIndex,
+              marketAddress,
+              yesToken: boot.yesToken,
+              noToken: boot.noToken,
+              poolId: boot.plan.poolId,
+              openingProbability: m.openingProbability,
+            };
+          })(tracked.writer);
+        } catch (err) {
+          error = err;
+          summary.failures.push({
+            marketId: m.marketId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+        const outcome = await pass.settle(ticket, {
+          txHashes: tracked.hashes,
+          poolFunded: funded,
+          poolId,
+          ...(error === undefined ? {} : { error }),
+        });
+        if (outcome === "funded") summary.capital.funded += 1;
+        else if (outcome === "partial") summary.capital.partial += 1;
+        else if (outcome === "unverified") summary.capital.unverified += 1;
+        if (out.detail) summary.details.push(out.detail);
+      }
+    }
+  } finally {
+    await pass.close();
   }
   return summary;
 }
@@ -624,6 +825,8 @@ export interface ReclaimSummary {
   redeemed: number;
   skippedActive: number;
   failures: { marketId: string; error: string }[];
+  /** D-189 — the capital pass: "open", or why reclaim waited this tick. */
+  capital?: string;
 }
 
 /**
@@ -640,6 +843,7 @@ export interface ReclaimSummary {
 export async function reclaimSettledMarkets(
   candidates: readonly ReclaimCandidate[],
   chainId: SupportedChainId = ARC_CHAIN_ID,
+  openCapital?: (seeder: `0x${string}`) => Promise<OpenResult>,
 ): Promise<ReclaimSummary | null> {
   const writer = seederWriter(chainId);
   if (!writer) return null;
@@ -654,101 +858,130 @@ export async function reclaimSettledMarkets(
     redeemed: 0,
     skippedActive: 0,
     failures: [],
+    capital: "open",
   };
 
-  for (const m of candidates) {
-    summary.scanned += 1;
-    try {
-      const market = await client.readContract({
-        address: cfg.markets.factory,
-        abi: MARKET_FACTORY_ABI,
-        functionName: "marketOf",
-        args: [m.marketId as `0x${string}`],
-      });
-      if (market === "0x0000000000000000000000000000000000000000") continue;
-      allowSeederTargets([market]);
-      const state = await client.readContract({
-        address: market,
-        abi: MARKET_ABI,
-        functionName: "state",
-      });
-      // Market.State: 0 OPEN, 1 FROZEN, 2 RESOLVED, 3 SETTLED, 4 INVALID.
-      if (state === 0 || state === 1) {
-        summary.skippedActive += 1;
-        continue;
-      }
-      const yesToken = (m.yesToken ??
-        (await client.readContract({
+  // D-189 — reclaim only returns capital, so it runs while the engine is
+  // paused or not activated; it still takes the capital lease, so its
+  // balance measurements are never mixed with another job's spending.
+  const opened = await (openCapital ?? ((a) => openSeederCapital(chainId, a)))(signer);
+  if (opened.kind !== "open") {
+    summary.capital = opened.kind === "error" ? `error: ${opened.reason}` : "busy";
+    return summary;
+  }
+  const pass = opened.pass;
+  try {
+    for (const m of candidates) {
+      summary.scanned += 1;
+      // A holder: the first send (inside the writer) records the balance.
+      const measure: { before: bigint | null | undefined } = { before: undefined };
+      const measured: MarketWriter = {
+        address: writer.address,
+        kind: writer.kind,
+        async send(call) {
+          if (measure.before === undefined) measure.before = await pass.balance();
+          return writer.send(call);
+        },
+      };
+      try {
+        const market = await client.readContract({
+          address: cfg.markets.factory,
+          abi: MARKET_FACTORY_ABI,
+          functionName: "marketOf",
+          args: [m.marketId as `0x${string}`],
+        });
+        if (market === "0x0000000000000000000000000000000000000000") continue;
+        allowSeederTargets([market]);
+        const state = await client.readContract({
           address: market,
           abi: MARKET_ABI,
-          functionName: "yesToken",
-        }))) as `0x${string}`;
-      allowSeederTargets([yesToken]);
-      const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
-
-      for (const range of SEED_RANGES) {
-        const positionLiquidity = await client.readContract({
-          address: cfg.periphery.stateView,
-          abi: STATE_VIEW_ABI,
-          functionName: "getPositionLiquidity",
-          args: [plan.poolId, positionKey(lpRouter, -range, range)],
+          functionName: "state",
         });
-        if (positionLiquidity === 0n) continue;
-        await writer.send({
-          address: lpRouter,
-          abi: LP_ROUTER_ABI,
-          functionName: "modifyLiquidity",
-          args: [
-            plan.key,
-            {
-              tickLower: -range,
-              tickUpper: range,
-              liquidityDelta: -positionLiquidity,
-              salt: SEED_SALT,
-            },
-            "0x",
-          ],
-        });
-        summary.liquidityWithdrawn += 1;
-      }
-
-      // Redeem whatever outcome tokens the signer now holds. redeem()
-      // reverts NothingToRedeem on a zero balance, so gate on balances.
-      const noToken = (m.noToken ??
-        (await client.readContract({
-          address: market,
-          abi: MARKET_ABI,
-          functionName: "noToken",
-        }))) as `0x${string}`;
-      const [yesBal, noBal] = await Promise.all(
-        [yesToken, noToken].map((t) =>
-          client.readContract({
-            address: t,
-            abi: ERC20_BALANCE_OF_ABI,
-            functionName: "balanceOf",
-            args: [signer],
-          }),
-        ),
-      );
-      const fn = state === 4 ? "redeemInvalid" : "redeem";
-      if (yesBal > 0n || noBal > 0n) {
-        try {
-          await writer.send({
+        // Market.State: 0 OPEN, 1 FROZEN, 2 RESOLVED, 3 SETTLED, 4 INVALID.
+        if (state === 0 || state === 1) {
+          summary.skippedActive += 1;
+          continue;
+        }
+        const yesToken = (m.yesToken ??
+          (await client.readContract({
             address: market,
             abi: MARKET_ABI,
-            functionName: fn,
+            functionName: "yesToken",
+          }))) as `0x${string}`;
+        allowSeederTargets([yesToken]);
+        const plan = planMarketPool(yesToken, cfg.markets.collateral, cfg.dm.hook, 0.5);
+
+        for (const range of SEED_RANGES) {
+          const positionLiquidity = await client.readContract({
+            address: cfg.periphery.stateView,
+            abi: STATE_VIEW_ABI,
+            functionName: "getPositionLiquidity",
+            args: [plan.poolId, positionKey(lpRouter, -range, range)],
           });
-          summary.redeemed += 1;
-        } catch {
-          // Holding only the losing side is normal — nothing to redeem.
+          if (positionLiquidity === 0n) continue;
+          await measured.send({
+            address: lpRouter,
+            abi: LP_ROUTER_ABI,
+            functionName: "modifyLiquidity",
+            args: [
+              plan.key,
+              {
+                tickLower: -range,
+                tickUpper: range,
+                liquidityDelta: -positionLiquidity,
+                salt: SEED_SALT,
+              },
+              "0x",
+            ],
+          });
+          summary.liquidityWithdrawn += 1;
         }
+
+        // Redeem whatever outcome tokens the signer now holds. redeem()
+        // reverts NothingToRedeem on a zero balance, so gate on balances.
+        const noToken = (m.noToken ??
+          (await client.readContract({
+            address: market,
+            abi: MARKET_ABI,
+            functionName: "noToken",
+          }))) as `0x${string}`;
+        const [yesBal, noBal] = await Promise.all(
+          [yesToken, noToken].map((t) =>
+            client.readContract({
+              address: t,
+              abi: ERC20_BALANCE_OF_ABI,
+              functionName: "balanceOf",
+              args: [signer],
+            }),
+          ),
+        );
+        const fn = state === 4 ? "redeemInvalid" : "redeem";
+        if (yesBal > 0n || noBal > 0n) {
+          try {
+            await measured.send({
+              address: market,
+              abi: MARKET_ABI,
+              functionName: fn,
+            });
+            summary.redeemed += 1;
+          } catch {
+            // Holding only the losing side is normal — nothing to redeem.
+          }
+        }
+      } catch (err) {
+        summary.failures.push({
+          marketId: m.marketId,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
-    } catch (err) {
-      summary.failures.push({
-        marketId: m.marketId,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      const before = measure.before;
+      if (before !== undefined) {
+        const after = await pass.balance();
+        await pass.reclaimed(m.marketId, before !== null && after !== null ? after - before : null);
+      }
     }
+  } finally {
+    await pass.close();
   }
   if (summary.liquidityWithdrawn > 0 || summary.redeemed > 0) {
     logger.info({ chainId, ...summary }, "markets: reclaimed settled-market capital");
@@ -775,6 +1008,10 @@ export interface RebandSummary {
   skippedInBand: number;
   skippedNoBudget: number;
   failures: { marketId: string; error: string }[];
+  /** D-189 — the capital pass: "open", or why re-banding waited. */
+  capital?: string;
+  /** Re-bands the capital engine refused, with the reason. */
+  refused?: { marketId: string; refusal: string; detail: string }[];
 }
 
 /**
@@ -797,6 +1034,7 @@ export interface RebandSummary {
 export async function rebandOpenMarkets(
   candidates: readonly ReclaimCandidate[],
   chainId: SupportedChainId = ARC_CHAIN_ID,
+  openCapital?: (seeder: `0x${string}`) => Promise<OpenResult>,
 ): Promise<RebandSummary | null> {
   const writer = seederWriter(chainId);
   if (!writer) return null;
@@ -812,10 +1050,29 @@ export async function rebandOpenMarkets(
     skippedInBand: 0,
     skippedNoBudget: 0,
     failures: [],
+    capital: "open",
+    refused: [],
   };
+  if (candidates.length === 0) return summary;
+
+  // D-189 — re-banding spends the seeder's USDC: it runs only under an
+  // open, unblocked capital pass, and each market's spend is reserved.
+  const opened = await (openCapital ?? ((a) => openSeederCapital(chainId, a)))(signer);
+  if (opened.kind !== "open") {
+    summary.capital = opened.kind === "error" ? `error: ${opened.reason}` : "busy";
+    return summary;
+  }
+  const pass = opened.pass;
+  const blocked = pass.blockedReason();
+  if (blocked) {
+    summary.capital = `blocked: ${blocked}`;
+    await pass.close();
+    return summary;
+  }
+  let sender: MarketWriter = writer;
 
   const approveThenWait = async (token: `0x${string}`, spender: `0x${string}`, amount: bigint) => {
-    await writer.send({
+    await sender.send({
       address: token,
       abi: ERC20_APPROVE_ABI,
       functionName: "approve",
@@ -882,72 +1139,99 @@ export async function rebandOpenMarkets(
         summary.skippedNoBudget += 1;
         continue;
       }
-
-      if (swap.inputIsYes) {
-        // Sell leg: split USDC into amountIn YES + NO, then sell the YES.
-        await approveThenWait(cfg.markets.collateral, market, amountIn);
-        await writer.send({
-          address: market,
-          abi: MARKET_SPLIT_ABI,
-          functionName: "split",
-          args: [amountIn],
-        });
-        await approveThenWait(yesToken, cfg.periphery.poolSwapTest, amountIn);
-      } else {
-        // Buy leg: spend USDC directly.
-        await approveThenWait(cfg.markets.collateral, cfg.periphery.poolSwapTest, amountIn);
-      }
-
-      // Exact-input swap with the limit at the target: the pool walks to
-      // the band edge and stops; surplus input simply goes unspent.
-      await writer.send({
-        address: cfg.periphery.poolSwapTest,
-        abi: POOL_SWAP_TEST_ABI,
-        functionName: "swap",
-        args: [
-          plan.key,
-          {
-            zeroForOne: swap.zeroForOne,
-            amountSpecified: -amountIn,
-            sqrtPriceLimitX96: swap.sqrtPriceLimitX96,
-          },
-          { takeClaims: false, settleUsingBurn: false },
-          "0x",
-        ],
+      const reserved = await pass.reserve({
+        marketId: m.marketId,
+        kind: "reband",
+        amountRaw: amountIn,
       });
-      if (swap.inputIsYes) summary.soldDown += 1;
-      else summary.boughtUp += 1;
-
-      // Merge whatever full YES+NO sets the signer now holds back to USDC:
-      // unsold split surplus on the sell leg, bought YES against prior NO
-      // inventory on the buy leg. No approval — merge burns directly.
-      const noToken = (m.noToken ??
-        (await client.readContract({
-          address: market,
-          abi: MARKET_ABI,
-          functionName: "noToken",
-        }))) as `0x${string}`;
-      const [yesBal, noBal] = await Promise.all([balanceOf(yesToken), balanceOf(noToken)]);
-      const mergeable = yesBal < noBal ? yesBal : noBal;
-      if (mergeable > 0n) {
-        await writer.send({
-          address: market,
-          abi: MARKET_SPLIT_ABI,
-          functionName: "merge",
-          args: [mergeable],
-        });
-        summary.merged += 1;
-      }
-      logger.info(
-        {
-          chainId,
+      if (reserved.kind !== "ticket") {
+        summary.skippedNoBudget += 1;
+        summary.refused?.push({
           marketId: m.marketId,
-          action: swap.action,
-          amountIn: amountIn.toString(),
-          merged: mergeable.toString(),
-        },
-        "markets: re-banded out-of-band pool",
-      );
+          refusal: reserved.kind === "refused" ? reserved.refusal : "skip",
+          detail: reserved.kind === "refused" ? reserved.detail : reserved.reason,
+        });
+        continue;
+      }
+      const tracked = trackingWriter(writer);
+      sender = tracked.writer;
+      let workError: unknown = undefined;
+      try {
+        if (swap.inputIsYes) {
+          // Sell leg: split USDC into amountIn YES + NO, then sell the YES.
+          await approveThenWait(cfg.markets.collateral, market, amountIn);
+          await sender.send({
+            address: market,
+            abi: MARKET_SPLIT_ABI,
+            functionName: "split",
+            args: [amountIn],
+          });
+          await approveThenWait(yesToken, cfg.periphery.poolSwapTest, amountIn);
+        } else {
+          // Buy leg: spend USDC directly.
+          await approveThenWait(cfg.markets.collateral, cfg.periphery.poolSwapTest, amountIn);
+        }
+
+        // Exact-input swap with the limit at the target: the pool walks to
+        // the band edge and stops; surplus input simply goes unspent.
+        await sender.send({
+          address: cfg.periphery.poolSwapTest,
+          abi: POOL_SWAP_TEST_ABI,
+          functionName: "swap",
+          args: [
+            plan.key,
+            {
+              zeroForOne: swap.zeroForOne,
+              amountSpecified: -amountIn,
+              sqrtPriceLimitX96: swap.sqrtPriceLimitX96,
+            },
+            { takeClaims: false, settleUsingBurn: false },
+            "0x",
+          ],
+        });
+        if (swap.inputIsYes) summary.soldDown += 1;
+        else summary.boughtUp += 1;
+
+        // Merge whatever full YES+NO sets the signer now holds back to USDC:
+        // unsold split surplus on the sell leg, bought YES against prior NO
+        // inventory on the buy leg. No approval — merge burns directly.
+        const noToken = (m.noToken ??
+          (await client.readContract({
+            address: market,
+            abi: MARKET_ABI,
+            functionName: "noToken",
+          }))) as `0x${string}`;
+        const [yesBal, noBal] = await Promise.all([balanceOf(yesToken), balanceOf(noToken)]);
+        const mergeable = yesBal < noBal ? yesBal : noBal;
+        if (mergeable > 0n) {
+          await sender.send({
+            address: market,
+            abi: MARKET_SPLIT_ABI,
+            functionName: "merge",
+            args: [mergeable],
+          });
+          summary.merged += 1;
+        }
+        logger.info(
+          {
+            chainId,
+            marketId: m.marketId,
+            action: swap.action,
+            amountIn: amountIn.toString(),
+            merged: mergeable.toString(),
+          },
+          "markets: re-banded out-of-band pool",
+        );
+      } catch (err) {
+        workError = err;
+        throw err;
+      } finally {
+        sender = writer;
+        await pass.settle(reserved.ticket, {
+          txHashes: tracked.hashes,
+          ...(workError === undefined ? {} : { error: workError }),
+        });
+      }
     } catch (err) {
       summary.failures.push({
         marketId: m.marketId,
@@ -955,6 +1239,7 @@ export async function rebandOpenMarkets(
       });
     }
   }
+  await pass.close();
   return summary;
 }
 

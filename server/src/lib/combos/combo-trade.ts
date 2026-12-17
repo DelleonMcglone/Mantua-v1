@@ -4,6 +4,7 @@ import { MIN_RATE_PIPS } from "../sports/market-fee.ts";
 import {
   MarketClosedError,
   MarketDataOutageError,
+  MarketUnfundedError,
   NoMarketError,
   assessMarketTradability,
   buildMarketSwap,
@@ -59,6 +60,9 @@ export function assertComboTradable(
     );
   }
   if (args.direction === "buy") {
+    if (onChain.funded !== true) {
+      throw new MarketUnfundedError(`combo ${marketId}`, "the combo pool is not funded");
+    }
     const verdict = comboOutcome(args.legs.map((l) => l.result));
     if (verdict.kind !== "pending" && verdict.kind !== "won") throw new ComboDeadError(marketId);
     for (const { row } of args.legs) {

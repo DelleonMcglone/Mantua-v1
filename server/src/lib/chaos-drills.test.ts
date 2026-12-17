@@ -49,6 +49,7 @@ function gate(lastPolledAtMs: number | null) {
     startsAtMs: KICKOFF_S * 1000,
     lastPolledAtMs,
     marketState: "OPEN",
+    funded: true,
   };
 }
 

@@ -370,6 +370,9 @@ export const markets = pgTable(
     openingProbability: numeric("opening_probability", { precision: 6, scale: 5 }),
     frozenAt: timestamp("frozen_at", { withTimezone: true }),
     resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    /** D-189 — set once the pool's seed is confirmed on chain at its full
+     *  target. Null = unfunded or partly funded: buys are refused. */
+    fundedAt: timestamp("funded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

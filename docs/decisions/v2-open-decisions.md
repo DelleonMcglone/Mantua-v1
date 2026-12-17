@@ -3862,3 +3862,59 @@ chain yet, so nothing had to be migrated.
 - `MARKET_SIGNER_PRIVATE_KEY` is no longer needed for any production path.
 - The seeder shares the Circle Gas Station policy's daily limits with the
   agent wallets and the settlement signer.
+
+## D-189 — Seeder capital engine: every seeder spend is checked, reserved, limited and recorded; production stays off (owner, 2026-12-16)
+
+**Context.** Market creation sent seeding transactions without checking the
+seeder's balance. Nothing stopped two cron jobs from spending the same
+USDC. A market could be listed before its pool was seeded. The seeder is
+a Circle wallet (D-188); it was unfunded when this was decided.
+
+**Decision (owner, 2026-12-16).** Build a capital engine in front of every
+spend by the seeder, and keep production disabled until the owner
+authorizes it after an independent security review. The engine verifies
+the balance before each commitment and keeps a minimum reserve. It caps
+active markets, daily deployment and total exposure. It serializes passes
+and reserves capital in rows. It refuses buys on unfunded markets. It
+funds games in priority order, reconciles after crashes and settlement,
+records cost and P&L, alerts, can be paused, and fails closed.
+
+**Built.** See section 8 of `docs/security/key-separation-threat-model.md`
+for the controls and their threats.
+
+- `server/src/lib/seeder-capital/` contains:
+  - policy (pure);
+  - engine;
+  - store;
+  - live wiring;
+  - priority inputs;
+  - alerts;
+  - report.
+- Migration 0083 adds three tables and `markets.funded_at`.
+- `createMarketsOnChain`, `rebandOpenMarkets` and `reclaimSettledMarkets`
+  run through the engine.
+- The trade gate refuses buys while `funded_at` is null.
+- The owner's command is `npm run seeder:capital`.
+
+**Defaults** (environment variables; the owner may change them):
+
+- reserve: 10 USDC;
+- active markets: 10;
+- daily deployment: 100 USDC;
+- exposure: 200 USDC;
+- low-balance alert: 25 USDC;
+- Gas Station cooldown: 60 min;
+- priority: NFL 3, others 1.
+
+**Consequences.**
+
+- `SEEDER_LIVE` is unset in production, so no market is created or
+  funded.
+- Research, agent analysis and paper trading run in every league
+  regardless of funding.
+- Markets created before this change have no `funded_at`, so their buys
+  are refused until a pass confirms their pools. None exist on Arc today.
+- Activation, still pending:
+  1. the independent security review;
+  2. the owner funds the seeder;
+  3. the owner sets the seeder variables and `SEEDER_LIVE=1`.

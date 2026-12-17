@@ -156,3 +156,97 @@ In order, each checked with `npm run markets:key-check -w @mantua/server`:
 5. `npm run markets:accept-registry-operator` (the seeder accepts, through
    Circle).
 6. Fund the keeper with gas USDC and the seeder with operating USDC.
+
+## 8. Seeder capital engine (D-189)
+
+Every action that spends the seeder's USDC (create and seed, top-up, reband)
+goes through one engine, `server/src/lib/seeder-capital/`. Reclaim goes
+through it too, to record what came back. It **holds no key and adds no
+signing authority**. It decides whether the seeder's existing writer
+(section 7) may send. Wallet roles, settlement safeguards and the frozen
+forecasting models are unchanged.
+
+**Off until the owner turns it on.** With `SEEDER_LIVE` unset (production
+today), every pass is blocked and nothing is committed. The seeder
+variables are also unset, so there is no writer. Activation needs the
+independent security review, then the owner's explicit authorization.
+
+### What it enforces
+
+| Threat                                       | Control                                                                                                                                                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spending money the wallet does not have      | Reads the balance at one block: the ERC-20 view and the native view (cut to 6 decimals) must agree, and the block must be under 120 s old. It checks before the pass and again just before each reservation. Any failure refuses.                                                     |
+| Draining the wallet to zero                  | `SEEDER_MIN_RESERVE_USDC` (default 10) is never committed.                                                                                                                                                                                                                            |
+| Runaway deployment                           | `SEEDER_MAX_ACTIVE_MARKETS` (10), `SEEDER_DAILY_DEPLOY_USDC` (100) and `SEEDER_MAX_EXPOSURE_USDC` (200), checked for each market before any send.                                                                                                                                     |
+| Two jobs committing the same capital         | One pass per chain at a time, under the `seeder-capital:<chain>` job lease (row TTL, safe through Neon's pooler). Reservations are rows: in-flight capital counts as spent for every later decision.                                                                                  |
+| The same market funded twice                 | A partial unique index allows one live seed commitment per market. A market already funded is skipped; one in flight or unverified is refused.                                                                                                                                        |
+| A market tradable before its liquidity is in | `markets.funded_at` is set only when the pool's liquidity reaches the seed target with no error. Until then, buys are refused (`MarketUnfundedError`; sells still exit). Combo buys are refused until the combo pool is at its target (read on chain; unreadable counts as unfunded). |
+| An outcome nobody can confirm                | A receipt timeout, an unreadable balance after the work, or an outcome no simulation decided is marked `unverified`. Its capital stays counted. Any `unverified` older than 2 h blocks new funding until reconciled or resolved by the owner.                                         |
+| Circle Gas Station exhausted                 | Recognised from Circle's error. It stops the pass, sets a cooldown (`SEEDER_GAS_COOLDOWN_MINUTES`, default 60) and raises a critical alert.                                                                                                                                           |
+| A crash mid-pass                             | The next pass reconciles. A reservation older than 15 min becomes committed and funded if its pool is at target on chain; otherwise it becomes `unverified` and alerts.                                                                                                               |
+| Something moved money outside the engine     | Each pass compares the balance with the last snapshot, adjusted for flows recorded since. A difference raises `seeder_unexplained_balance_change`.                                                                                                                                    |
+
+**Fail closed.** If the lease, the database, the RPC or a transaction state
+cannot be read, the engine refuses or blocks; it never proceeds.
+Reclaim still runs while blocked, because it only returns capital.
+
+### Controls (owner)
+
+```bash
+npm run seeder:capital -w @mantua/server -- status
+npm run seeder:capital -w @mantua/server -- report 30
+npm run seeder:capital -w @mantua/server -- pause "reason"
+npm run seeder:capital -w @mantua/server -- resume
+npm run seeder:capital -w @mantua/server -- resolve <commitment-id> failed|committed "what the explorer shows"
+```
+
+`SEEDER_CAPITAL_PAUSED=1` is the same pause through the environment, for
+use when the database is unreachable. These alerts appear at
+`/api/ops/alerts` and in the structured log (`event: "alert"`):
+`seeder_balance_low`, `seeder_balance_unverified`,
+`seeder_commitment_unverified`, `seeder_gas_station_exhausted`,
+`seeder_partial_funding`, `seeder_unexplained_balance_change` and
+`seeder_paused`.
+
+### Priority
+
+When capital is short, games are funded whole (every market of a game, or
+none) in this order:
+
+- league weight (`SEEDER_PRIORITY`; the default is NFL 3, others 1, and 0
+  excludes a league);
+- a 24 h half-life on time to start;
+- a bonus for a ranked team or a national broadcast;
+- demand: paper positions on the game in the last 7 days.
+
+Research, agent analysis and simulated (paper) trading do not depend on
+funding. Paper trading falls back to outside prices for an unfunded market,
+and research finds games without a market in the stored schedule.
+
+### Records
+
+These are in `seeder_capital_commitments`, `seeder_capital_snapshots` and
+`seeder_capital_controls` (migration 0083, additive):
+
+- capital reserved, spent and returned for each market;
+- gas used;
+- the balance seen on each pass.
+
+The `report` command derives:
+
+- utilization;
+- market volume (from `market_fills`);
+- operating cost;
+- realized P&L;
+- liquidity efficiency.
+
+### Not covered
+
+- A compromised seeder wallet. Circle's policy and the seeder writer's
+  contract allow-list (section 7) remain the controls; the engine runs in
+  the same server.
+- A wrong pool target. The seed math is unchanged from before D-189.
+- Exact per-market P&L when USDC reaches the seeder from outside during a
+  reclaim. Returns are measured as the balance change around each market;
+  an outside transfer at that moment is counted as returned, and the next
+  pass's unexplained-change check does not catch it.

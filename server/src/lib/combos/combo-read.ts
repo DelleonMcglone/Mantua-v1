@@ -151,6 +151,10 @@ export function legGateRow(r: LegRow): TradeGateRow {
     startsAtMs: r.startsAt.getTime(),
     lastPolledAtMs: r.lastPolledAt?.getTime() ?? null,
     marketState: r.marketState,
+    // A combo's legs are never traded through this gate: it only reads
+    // their feed freshness. The combo pool's own funding is checked in
+    // assertComboTradable.
+    funded: true,
   };
 }
 
