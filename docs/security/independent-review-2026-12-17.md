@@ -48,6 +48,21 @@ The router itself held up. No one but the registry operator can add, remove or c
 | F-17 | Low                     | **A lost operator key, or Circle blocking the operator's USDC, strands every seed position.** Recovery needs the current operator. The design doc's "stuck until a registry handover" understates this.                                                                                                                                                                                                                                                                                                                                                                                                  | reviewer (trace)                                                                                                                                                                                                                                                                                                                                                                        |
 | F-18 | Info                    | **Smaller notes:**<br>• A wrong pending operator cannot be cleared except by re-proposing.<br>• `seedPoolLiquidity` checks for the router after the split. It is unreachable today, but should fail closed on its own.<br>• Schedule freshness checks satisfy themselves.<br>• The `CIRCLE_API_KEY` plus entity secret can sign for every wallet in the entity, and on Arc a wallet can pay its own gas, so no Gas Station setting limits a leaked server env.                                                                                                                                           | reviewer                                                                                                                                                                                                                                                                                                                                                                                |
 
+## Fix status
+
+- **F-1: fixed in code; needs the owner's deploy.** Router v2 sets the price atomically and checks the bounds. The server sends the guard on every add, and v1 is retired. Proved by 6 new Foundry tests and the fork rehearsal (19 of 19, with v2 deployed on the fork).
+- **F-2: fixed.**
+  - The creation result carries `funded`, and `upsertMarketRows` writes `funded_at` with the row.
+  - Unfunded rows go back to the creation pass.
+  - A funded combo skips the pass.
+  - The rehearsal checks the flag (3b).
+- **F-3: fixed.**
+  - A delayed or stale read never voids.
+  - With a second source, a void needs it to agree: the same called-off status, or the same tied final.
+  - The schedule path needs the stored game to agree.
+  - Voids wait out the dispute window, and an operator hold stops them.
+  - The NFL and schedule rule sets move to version 2 with the new terms.
+
 ## Fixes, in order
 
 1. **F-1 needs a new router, so a redeploy is the owner's step.** Make one operator-only call that initializes the pool (or corrects an empty pool's price) and seeds **inside the same unlock**. Also pass `sqrtPriceMin/Max` (or `amount0Max/amount1Max`) on every seed and top-up, checked against `slot0`. On the server:

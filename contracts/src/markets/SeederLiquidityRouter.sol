@@ -7,7 +7,7 @@ import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "@uniswap/v4-core/src/types/PoolId.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {BalanceDelta} from "@uniswap/v4-core/src/types/BalanceDelta.sol";
-import {ModifyLiquidityParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
+import {ModifyLiquidityParams, SwapParams} from "@uniswap/v4-core/src/types/PoolOperation.sol";
 import {TransientStateLibrary} from "@uniswap/v4-core/src/libraries/TransientStateLibrary.sol";
 import {StateLibrary} from "@uniswap/v4-core/src/libraries/StateLibrary.sol";
 import {ERC20} from "solmate/tokens/ERC20.sol";
@@ -30,6 +30,17 @@ import {IMarketStateRegistry} from "../hooks/dynamic-market/IMarketStateRegistry
 ///         (`proposeOperator` → `acceptOperator`) moves control of every
 ///         position with it, and nothing here can drift from the registry.
 ///
+///         v2 (review F-1, docs/security/independent-review-2026-12-17.md):
+///         every add carries a price guard. A pool is open to anyone between
+///         its registration and the seed: anyone may `initialize` it at any
+///         price, and in an empty pool a 1-unit swap moves the price for
+///         free. So, inside the same unlock as the add, this router
+///         initializes an uninitialized pool at the guard's target, moves an
+///         empty pool (no active liquidity) back to the target with a 1-unit
+///         swap, and then refuses the add unless the price is within the
+///         guard's [min, max]. The seed can only ever land at the price the
+///         operator chose.
+///
 ///         No owner, no admin, no upgrade, no sweep. It holds no tokens
 ///         between calls; tokens sent to it by mistake stay here.
 contract SeederLiquidityRouter is IUnlockCallback {
@@ -44,6 +55,17 @@ contract SeederLiquidityRouter is IUnlockCallback {
     error NotPoolManager();
     error NativeCurrencyUnsupported();
     error LiquidityMismatch();
+    error BadPriceGuard();
+    error PriceOutOfBounds(uint160 sqrtPriceX96, uint160 min, uint160 max);
+
+    /// @notice The price an add may land at. `target` opens or re-centres an
+    ///         empty pool; the add reverts unless the pool price is within
+    ///         [min, max]. Ignored for removals.
+    struct PriceGuard {
+        uint160 target;
+        uint160 min;
+        uint160 max;
+    }
 
     event LiquidityModified(
         PoolId indexed poolId,
@@ -60,6 +82,7 @@ contract SeederLiquidityRouter is IUnlockCallback {
         PoolKey key;
         ModifyLiquidityParams params;
         bytes hookData;
+        PriceGuard guard;
     }
 
     constructor(IPoolManager _manager, IMarketStateRegistry _registry) {
@@ -68,17 +91,25 @@ contract SeederLiquidityRouter is IUnlockCallback {
     }
 
     /// @notice Add (liquidityDelta > 0) or remove (< 0) liquidity in a
-    ///         position this router holds. Same arguments as v4's
-    ///         `PoolModifyLiquidityTest.modifyLiquidity`.
-    /// @return delta The caller's balance change (negative = paid in).
-    function modifyLiquidity(PoolKey memory key, ModifyLiquidityParams memory params, bytes memory hookData)
-        external
-        returns (BalanceDelta delta)
-    {
+    ///         position this router holds. An add must carry a valid price
+    ///         guard (min <= target <= max, all non-zero).
+    /// @return delta The caller's balance change (negative = paid in), the
+    ///         price-alignment swap included.
+    function modifyLiquidity(
+        PoolKey memory key,
+        ModifyLiquidityParams memory params,
+        bytes memory hookData,
+        PriceGuard memory guard
+    ) external returns (BalanceDelta delta) {
         if (msg.sender != registry.operator()) revert NotOperator();
         // Sorted currencies: only currency0 can be native.
         if (key.currency0.isAddressZero()) revert NativeCurrencyUnsupported();
-        delta = abi.decode(manager.unlock(abi.encode(CallbackData(msg.sender, key, params, hookData))), (BalanceDelta));
+        if (params.liquidityDelta > 0 && (guard.min == 0 || guard.min > guard.target || guard.target > guard.max)) {
+            revert BadPriceGuard();
+        }
+        delta = abi.decode(
+            manager.unlock(abi.encode(CallbackData(msg.sender, key, params, hookData, guard))), (BalanceDelta)
+        );
         emit LiquidityModified(
             key.toId(), msg.sender, params.tickLower, params.tickUpper, params.liquidityDelta, params.salt, delta
         );
@@ -90,6 +121,7 @@ contract SeederLiquidityRouter is IUnlockCallback {
         if (msg.sender != address(manager)) revert NotPoolManager();
         CallbackData memory data = abi.decode(raw, (CallbackData));
         PoolId id = data.key.toId();
+        if (data.params.liquidityDelta > 0) _guardPrice(id, data.key, data.guard, data.hookData);
         (uint128 before,,) = manager.getPositionInfo(
             id, address(this), data.params.tickLower, data.params.tickUpper, data.params.salt
         );
@@ -103,6 +135,27 @@ contract SeederLiquidityRouter is IUnlockCallback {
         _clear(data.key.currency0, data.operator);
         _clear(data.key.currency1, data.operator);
         return abi.encode(delta);
+    }
+
+    /// @dev Open, or re-centre an empty pool, at the target, then require
+    ///      the price within the guard. Runs inside this router's unlock, so
+    ///      nothing can move the price between the check and the add.
+    ///      Moving an empty pool trades only against out-of-range liquidity,
+    ///      at prices between the current price and the target, so it never
+    ///      trades at a worse price than the target; if out-of-range liquidity
+    ///      stops it short, the bounds check refuses the add.
+    function _guardPrice(PoolId id, PoolKey memory key, PriceGuard memory guard, bytes memory hookData) private {
+        (uint160 price,,,) = manager.getSlot0(id);
+        if (price == 0) {
+            manager.initialize(key, guard.target);
+        } else if (price != guard.target && manager.getLiquidity(id) == 0) {
+            bool zeroForOne = guard.target < price;
+            manager.swap(
+                key, SwapParams({zeroForOne: zeroForOne, amountSpecified: -1, sqrtPriceLimitX96: guard.target}), hookData
+            );
+        }
+        (price,,,) = manager.getSlot0(id);
+        if (price < guard.min || price > guard.max) revert PriceOutOfBounds(price, guard.min, guard.max);
     }
 
     /// @dev Settle what the router owes the manager from the operator, or

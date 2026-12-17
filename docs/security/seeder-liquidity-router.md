@@ -1,5 +1,22 @@
 # SeederLiquidityRouter: closing R-1
 
+> **v1 retired (review F-1, 2026-12-17).** The v1 router at `0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e` has no price guard. Anyone can set a new pool's price before the seed lands, then trade the seed back (`docs/security/independent-review-2026-12-17.md`). The server no longer uses v1, and a test forbids configuring it again.
+>
+> **v2** adds a `PriceGuard {target, min, max}` to every add. Inside the same unlock as the add, it:
+>
+> - opens an uninitialized pool at `target`;
+> - moves an empty pool (no active liquidity) back to `target` with a 1-unit swap;
+> - refuses the add with `PriceOutOfBounds` unless the price is within `[min, max]`.
+>
+> The server sends `target` = the planned price, within ±1% of its sqrt price. Removals ignore the guard.
+>
+> **Proof** (`SeederLiquidityRouter.t.sol`):
+>
+> - the reviewers' attack (an empty-pool price push, or a front-run `initialize`) now earns the attacker nothing;
+> - foreign liquidity at a bad price makes the add revert, not lose value.
+>
+> **v2 is not deployed.** The owner deploys it with the same script and command as in §6, then a PR sets its address. Until then, the server seeds nothing.
+
 Status: **deployed on Arc Mainnet 2026-12-17** at `0xbAB0dd0A59206Bb66D4Eb0dE11506a61817D710e` (tx `0x4a53f055ccd241aefeed4051138d58a82679bfe70bc4141dcc26a9be546abd63`, block 36754450, by the deployer, gas 0.0288 USDC). Checks:
 
 - `manager()` and `registry()` match the deployed PoolManager and registry;

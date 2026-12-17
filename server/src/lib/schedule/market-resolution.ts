@@ -145,6 +145,15 @@ export function planScheduleResolution(input: ScheduleResolutionInput): Resoluti
     }
 
     if (settlement.kind === "void") {
+      // Review F-3: the second read — the stored game must already say the
+      // same, as for a resolve. One feed read never voids.
+      if (game.status !== fresh.status) {
+        plan.held.push({
+          providerEventId: fresh.providerEventId,
+          reason: `void not confirmed: the stored game says ${game.status}`,
+        });
+        continue;
+      }
       plan.submissions.push(
         ...ids.map((m) => ({
           marketId: m.marketId,

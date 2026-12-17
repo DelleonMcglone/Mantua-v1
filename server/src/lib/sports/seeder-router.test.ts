@@ -6,14 +6,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ARC_CHAIN_ID } from "../chains.ts";
-import { MARKETS_PERIPHERY_BY_CHAIN } from "../markets-contracts.ts";
+import {
+  MARKETS_PERIPHERY_BY_CHAIN,
+  RETIRED_SEEDER_ROUTERS,
+  seedPriceGuard,
+} from "../markets-contracts.ts";
 import type { PlannedMarket } from "./ingest.ts";
 import type { MarketWriter } from "./market-writer.ts";
-import {
-  createMarketsOnChain,
-  NO_SEEDER_ROUTER,
-  seederLiquidityRouter,
-} from "./markets-onchain.ts";
+import { createMarketsOnChain, NO_SEEDER_ROUTER } from "./markets-onchain.ts";
 
 const writer: MarketWriter = {
   address: "0x77cb5d60837fbbcb0d7ea2fcb4c36ffab26781ba",
@@ -44,11 +44,21 @@ void describe("seeder liquidity router (R-1)", () => {
     }
   });
 
-  void it("Arc uses the router deployed 2026-12-17", () => {
-    assert.equal(
-      seederLiquidityRouter(ARC_CHAIN_ID)?.toLowerCase(),
-      "0xbab0dd0a59206bb66d4eb0de11506a61817d710e",
-    );
+  void it("is never a retired router (v1 has no price guard, review F-1)", () => {
+    for (const p of Object.values(MARKETS_PERIPHERY_BY_CHAIN)) {
+      const r = p.seederLiquidityRouter?.toLowerCase();
+      if (!r) continue;
+      assert.ok(!RETIRED_SEEDER_ROUTERS.some((x) => x.toLowerCase() === r), `${r} is retired`);
+    }
+  });
+
+  void it("every seed carries a ±1% guard around the planned price", () => {
+    const target = 79_228_162_514_264_337_593_543_950_336n; // price 1
+    const g = seedPriceGuard(target);
+    assert.equal(g.target, target);
+    assert.ok(g.min < target && target < g.max);
+    assert.equal(g.max - target, target / 100n);
+    assert.ok(target - g.min - target / 100n <= 1n); // floor rounding
   });
 
   void it("without it, creation refuses before anything is sent or reserved", async () => {

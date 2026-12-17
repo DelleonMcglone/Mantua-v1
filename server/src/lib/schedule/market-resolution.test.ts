@@ -196,13 +196,25 @@ void test("a stale read freezes a final game and settles nothing", () => {
   assert.equal(p.freezes.length, 2);
 });
 
-void test("a cancelled game voids every one of its markets", () => {
+void test("review F-3: one feed read never voids; the stored game must agree", () => {
   const p = plan(
     EPL,
     (({ homeScore: _h, awayScore: _a, ...rest }) => rest)(
       feed({ status: "cancelled", startsAt: NOW + 3600 }),
     ),
     stored({ outcomes: [0, 1, 2], status: "scheduled", homeScore: null, awayScore: null }),
+  );
+  assert.equal(p.submissions.length, 0);
+  assert.match(p.held.at(0)?.reason ?? "", /void not confirmed/);
+});
+
+void test("a cancelled game voids every one of its markets", () => {
+  const p = plan(
+    EPL,
+    (({ homeScore: _h, awayScore: _a, ...rest }) => rest)(
+      feed({ status: "cancelled", startsAt: NOW + 3600 }),
+    ),
+    stored({ outcomes: [0, 1, 2], status: "cancelled", homeScore: null, awayScore: null }),
   );
   assert.deepEqual(outcomes(p.submissions), [
     [undefined, "void", undefined],

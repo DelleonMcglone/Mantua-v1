@@ -428,8 +428,11 @@ async function main() {
       created?.capital.funded === 2 &&
         seedRows.length === 2 &&
         seedRows.every((r) => r.status === "committed") &&
-        details.every((d) => mem.funded.has(`${String(CHAIN)}:${d.marketId.toLowerCase()}`)),
-      `engine funded ${String(created?.capital.funded)} · rows ${seedRows.map((r) => `${r.status}/${usd(r.spentRaw ?? 0n)}`).join(", ")} · txs ${String(sent3)}`,
+        details.every((d) => mem.funded.has(`${String(CHAIN)}:${d.marketId.toLowerCase()}`)) &&
+        // Review F-2: the row the caller writes next must carry the flag.
+        created.details.length === 2 &&
+        created.details.every((d) => d.funded === true),
+      `details funded ${created ? created.details.map((d) => String(d.funded)).join("/") : "none"} · engine funded ${String(created?.capital.funded)} · rows ${seedRows.map((r) => `${r.status}/${usd(r.spentRaw ?? 0n)}`).join(", ")} · txs ${String(sent3)}`,
     );
     check(
       "3c each spend ≤ ceiling, balance drop = Σ measured spend",
@@ -598,7 +601,7 @@ async function main() {
         await client.simulateContract({
           account: trader.address,
           address: seederRouter,
-          abi: (await import("../lib/markets-contracts.ts")).LP_ROUTER_ABI,
+          abi: (await import("../lib/markets-contracts.ts")).SEEDER_ROUTER_ABI,
           functionName: "modifyLiquidity",
           args: [
             plan.key,
@@ -609,6 +612,7 @@ async function main() {
               salt: `0x${"00".repeat(32)}`,
             },
             "0x",
+            { target: 0n, min: 0n, max: 0n },
           ],
         });
       } catch (err) {

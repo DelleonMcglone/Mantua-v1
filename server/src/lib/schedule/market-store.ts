@@ -68,7 +68,11 @@ export async function readPlanGames(
   }));
 }
 
-/** Of these market ids, the ones already created with a pool. */
+/**
+ * Of these market ids, the ones already created with a pool AND funded.
+ * An unfunded one (a partial seed, or one the old F-2 bug left unmarked)
+ * goes back to the creation pass, which tops it up or marks it funded.
+ */
 export async function readCreatedMarketIds(
   db: DB,
   marketIds: readonly string[],
@@ -77,7 +81,13 @@ export async function readCreatedMarketIds(
   const rows = await db
     .select({ marketId: markets.marketId })
     .from(markets)
-    .where(and(inArray(markets.marketId, [...marketIds]), isNotNull(markets.poolId)));
+    .where(
+      and(
+        inArray(markets.marketId, [...marketIds]),
+        isNotNull(markets.poolId),
+        isNotNull(markets.fundedAt),
+      ),
+    );
   return new Set(rows.map((r) => r.marketId.toLowerCase()));
 }
 

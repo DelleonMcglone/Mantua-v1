@@ -49,13 +49,16 @@ export type RuleSetId = "nfl-moneyline" | "schedule-played-to-winner" | "schedul
 export const RULE_SETS: Readonly<Record<RuleSetId, RuleSet>> = {
   "nfl-moneyline": {
     id: "nfl-moneyline",
-    version: 1,
+    version: 2,
     terms: {
       result: "Final score including overtime; YES pays on its own team winning.",
-      level: "A tie voids both markets.",
+      level:
+        "A tie voids both markets, once the second source confirms the same tied final and the dispute window has passed.",
       nonRegularEnding: "Overtime counts.",
-      postponed: "Void at once when the feed reports postponed.",
-      cancelled: "Void at once.",
+      postponed:
+        "Void when a fresh feed read and the second source both report postponed, after the dispute window; an operator can hold it.",
+      cancelled:
+        "Void when a fresh feed read and the second source both report it, after the dispute window; an operator can hold it.",
       source:
         "The NFL provider chain (Sportradar, else ESPN); single source, recorded as an exemption.",
     },
@@ -63,37 +66,41 @@ export const RULE_SETS: Readonly<Record<RuleSetId, RuleSet>> = {
       { file: "server/src/lib/sports/ingest.ts", symbols: ["decideSettlement"] },
       { file: "server/src/lib/sports/provider.ts", symbols: ["isVoidStatus", "isSettleable"] },
     ],
-    codeDigest: "444aa62a1465ee3592c1e16ff6c327997bd3f5380c78ee61fd62e186f1ac3b84",
+    codeDigest: "a4f851989e283a59d461cb99a34dfead988960d31f3dd51823caebadb5b2967f",
   },
   "schedule-played-to-winner": {
     id: "schedule-played-to-winner",
-    version: 1,
+    version: 2,
     terms: {
       result: "Final score including overtime, extra innings and any shootout.",
       level: "Not a result: waits for a person, never voids.",
       nonRegularEnding:
         "Overtime, shootout or extra periods count; any other ending waits for a person.",
-      postponed: "Void at once when the stored game is postponed.",
-      cancelled: "Void at once.",
+      postponed:
+        "Void when a fresh feed read and the stored game both say postponed, after the dispute window; an operator can hold it.",
+      cancelled:
+        "Void when a fresh feed read and the stored game both say cancelled, after the dispute window; an operator can hold it.",
       source: "The stored schedule game from ESPN; single source, recorded as an exemption.",
     },
     code: [{ file: "server/src/lib/schedule/market-settle.ts" }],
-    codeDigest: "16345c2b0fe13b603ec0cbb2479a8b5d9c906da72fdddddf6da0d6eb01de45f3",
+    codeDigest: "6433e36fb507e796fbe011c1ddde245540af082a72bfd142e2459fd3b255621b",
   },
   "schedule-soccer-90": {
     id: "schedule-soccer-90",
-    version: 1,
+    version: 2,
     terms: {
       result:
         "90 minutes plus stoppage time; three markets (home, draw, away), YES pays on its own outcome.",
       level: "The Draw market pays; home and away settle NO.",
       nonRegularEnding: "Any ending other than regular time waits for a person.",
-      postponed: "Void at once when the stored game is postponed.",
-      cancelled: "Void at once.",
+      postponed:
+        "Void when a fresh feed read and the stored game both say postponed, after the dispute window; an operator can hold it.",
+      cancelled:
+        "Void when a fresh feed read and the stored game both say cancelled, after the dispute window; an operator can hold it.",
       source: "The stored schedule game from ESPN; single source, recorded as an exemption.",
     },
     code: [{ file: "server/src/lib/schedule/market-settle.ts" }],
-    codeDigest: "16345c2b0fe13b603ec0cbb2479a8b5d9c906da72fdddddf6da0d6eb01de45f3",
+    codeDigest: "6433e36fb507e796fbe011c1ddde245540af082a72bfd142e2459fd3b255621b",
   },
 };
 

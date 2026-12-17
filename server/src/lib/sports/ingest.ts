@@ -202,12 +202,14 @@ export type SettlementAction =
  *        Never settle on it.
  */
 export function decideSettlement(event: ProviderEvent, delayed: boolean): SettlementAction {
-  if (isVoidStatus(event.status)) {
-    return { kind: "void", providerEventId: event.providerEventId };
-  }
-
+  // Review F-3: a delayed read decides nothing, a void included — a void
+  // cancels every holder's payout as surely as a wrong winner would.
   if (delayed) {
     return { kind: "wait", reason: "provider data is delayed; refusing to settle" };
+  }
+
+  if (isVoidStatus(event.status)) {
+    return { kind: "void", providerEventId: event.providerEventId };
   }
 
   if (!isSettleable(event.status)) {
