@@ -9,13 +9,10 @@ import assert from "node:assert/strict";
 import { parseAbi, toHex } from "viem";
 import type { DB } from "../../db/client.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
-import {
-  DYNAMIC_MARKET_BY_CHAIN,
-  operatorWriteTarget,
-  type DynamicMarketDeployment,
-} from "../v4-contracts.ts";
+import { DYNAMIC_MARKET_BY_CHAIN, type DynamicMarketDeployment } from "../v4-contracts.ts";
 import type { ContractCall, MarketWriter } from "./market-writer.ts";
-import { actingOperator, runHaltWatchdog } from "./halt-watchdog.ts";
+import { runHaltWatchdog } from "./halt-watchdog.ts";
+import { actingOperator, resolveOperator } from "./operator-routing.ts";
 import { seederMayCall } from "./seeder-call-policy.ts";
 
 const RECOVERY = "0x7777777777777777777777777777777777777777" as const;
@@ -47,9 +44,24 @@ const chain = {
 };
 
 void describe("review F-17 — operator writes through the recovery contract", () => {
-  void it("operatorWriteTarget is the registry until a recovery contract is configured", () => {
-    assert.equal(operatorWriteTarget(original), original.registry);
-    assert.equal(operatorWriteTarget({ ...original, operatorRecovery: RECOVERY }), RECOVERY);
+  void it("writes go to the recovery contract only while the chain says it holds the seat (D-5)", async () => {
+    const dm = { ...original, operatorRecovery: RECOVERY };
+    assert.deepEqual(await resolveOperator(chain as never, dm), {
+      acting: PRIMARY,
+      writeTarget: RECOVERY,
+    });
+    // Not configured: the registry, as today.
+    assert.equal((await resolveOperator(chain as never, original)).writeTarget, original.registry);
+    // The seat was handed on to someone else: the registry and its operator.
+    const NEXT = "0x9999999999999999999999999999999999999999" as const;
+    const handedOver = {
+      readContract: (args: { functionName: string }) =>
+        Promise.resolve((args.functionName === "operator" ? NEXT : PRIMARY) as never),
+    };
+    assert.deepEqual(await resolveOperator(handedOver as never, dm), {
+      acting: NEXT,
+      writeTarget: original.registry,
+    });
   });
 
   void it("the acting operator is the recovery contract's primary", async () => {

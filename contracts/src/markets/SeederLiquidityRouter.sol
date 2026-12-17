@@ -46,6 +46,7 @@ import {IMarketStateRegistry} from "../hooks/dynamic-market/IMarketStateRegistry
 /// @notice The one read the router needs from the F-17 recovery contract.
 interface IOperatorRecoveryPrimary {
     function primary() external view returns (address);
+    function locked() external view returns (bool);
 }
 
 contract SeederLiquidityRouter is IUnlockCallback {
@@ -104,10 +105,15 @@ contract SeederLiquidityRouter is IUnlockCallback {
 
     /// @notice Who may change the router's positions and receives what they
     ///         return: the registry operator, or, while the recovery contract
-    ///         holds the operator seat, that contract's primary.
+    ///         holds the operator seat, that contract's primary — and nobody
+    ///         while its recovery key has locked it (re-check D-1: a stolen
+    ///         primary must not drain the seed during the recovery delay).
     function seeder() public view returns (address) {
         address op = registry.operator();
-        if (address(recovery) != address(0) && op == address(recovery)) return recovery.primary();
+        if (address(recovery) != address(0) && op == address(recovery)) {
+            if (recovery.locked()) return address(0);
+            return recovery.primary();
+        }
         return op;
     }
 

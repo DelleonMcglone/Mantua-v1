@@ -6,8 +6,13 @@ process.env.DATABASE_URL ??= "postgres://stub:stub@localhost:5432/stub";
 process.env.PRIVY_APP_ID ??= "test-stub";
 process.env.PRIVY_APP_SECRET ??= "test-stub";
 
-const { FROZEN_NOT_FINAL_GRACE_MS, LATENCY_MIN_SAMPLES, TRADE_MIN_SAMPLES, evaluateAlerts } =
-  await import("./alerts.ts");
+const {
+  FROZEN_NOT_FINAL_GRACE_MS,
+  HALT_WATCHDOG_STALE_MS,
+  LATENCY_MIN_SAMPLES,
+  TRADE_MIN_SAMPLES,
+  evaluateAlerts,
+} = await import("./alerts.ts");
 const { assessPlatformStatus } = await import("./platform-status.ts");
 const { IN_PLAY_FEED_MAX_AGE_MS } = await import("./sports/market-trade-build.ts");
 const { LATENCY_BUDGETS_MS } = await import("./metrics.ts");
@@ -253,5 +258,37 @@ void describe("evaluateAlerts", () => {
       "warn:stream_at_capacity",
       "info:kill_switch",
     ]);
+  });
+});
+
+void describe("halt_watchdog_stale (dead-man's switch, review F-8 follow-up)", () => {
+  const stale = (h: AlertInput["haltWatchdog"]) =>
+    evaluateAlerts(input(h ? { haltWatchdog: h } : {})).find((a) => a.id === "halt_watchdog_stale");
+
+  void it("is quiet while the last successful run is recent", () => {
+    assert.equal(stale({ lastOkAgeMs: 60_000, fundedMarketsLive: true }), undefined);
+    assert.equal(
+      stale({ lastOkAgeMs: HALT_WATCHDOG_STALE_MS, fundedMarketsLive: true }),
+      undefined,
+    );
+  });
+
+  void it("pages critical after three missed runs once funded markets are live", () => {
+    const a = stale({ lastOkAgeMs: HALT_WATCHDOG_STALE_MS + 1, fundedMarketsLive: true });
+    assert.ok(a);
+    assert.equal(a.severity, "critical");
+    assert.match(a.runbook, /halt-watchdog-cron/);
+  });
+
+  void it("pages when no successful run was ever recorded", () => {
+    assert.equal(stale({ lastOkAgeMs: null, fundedMarketsLive: true })?.severity, "critical");
+  });
+
+  void it("only warns before funded markets are live", () => {
+    assert.equal(stale({ lastOkAgeMs: null, fundedMarketsLive: false })?.severity, "warn");
+  });
+
+  void it("is not evaluated when the input does not carry it", () => {
+    assert.equal(stale(undefined), undefined);
   });
 });

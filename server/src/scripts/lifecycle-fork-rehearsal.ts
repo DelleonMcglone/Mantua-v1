@@ -1110,7 +1110,37 @@ async function main() {
           args: [1, newSeeder.address], // Kind.ReplacePrimary
         }),
       });
+      // Can the lost key still withdraw the seed?
+      const lostKeyWithdraw = async (): Promise<string> => {
+        try {
+          const plan = planMarketPool(home.yesToken, markets.collateral, dm.hook, 0.5);
+          await client.simulateContract({
+            account: seeder,
+            address: seederRouter,
+            abi: (await import("../lib/markets-contracts.ts")).SEEDER_ROUTER_ABI,
+            functionName: "modifyLiquidity",
+            args: [
+              plan.key,
+              {
+                tickLower: -887_220,
+                tickUpper: 887_220,
+                liquidityDelta: -1n,
+                salt: `0x${"00".repeat(32)}`,
+              },
+              "0x",
+              { target: 0n, min: 0n, max: 0n },
+            ],
+          });
+          return "SUCCEEDED";
+        } catch (err) {
+          return err instanceof Error && /NotOperator/.test(err.message)
+            ? "NotOperator"
+            : "reverts";
+        }
+      };
       const lostCancel = await revertName(seeder, "cancel");
+      // Re-check D-1: a stolen primary cannot drain the seed during the lock.
+      const lostDrainLocked = await lostKeyWithdraw();
       const lostUnpause = await revertName(seeder, "setGlobalPaused", [false]);
       const paused = await client.readContract({
         address: dm.registry,
@@ -1118,9 +1148,12 @@ async function main() {
         functionName: "globalPaused",
       });
       check(
-        "R1 recovery key pauses and locks; the lost primary cannot cancel or unpause",
-        paused && lostCancel === "Locked" && lostUnpause === "Locked",
-        `globalPaused ${String(paused)} · lost key cancel → ${lostCancel} · unpause → ${lostUnpause}`,
+        "R1 recovery key pauses and locks; the lost primary cannot cancel, unpause or drain the seed",
+        paused &&
+          lostCancel === "Locked" &&
+          lostUnpause === "Locked" &&
+          lostDrainLocked === "NotOperator",
+        `globalPaused ${String(paused)} · lost key cancel → ${lostCancel} · unpause → ${lostUnpause} · withdraw seed → ${lostDrainLocked}`,
       );
       await warpTo(initiatedAt + RECOVERY_DELAY_SECONDS - 2);
       const early = await revertName(v3.recoveryKey.address, "complete");
@@ -1131,46 +1164,23 @@ async function main() {
         abi: RECOVERY,
         functionName: "primary",
       });
-      const routerSeeder = await client.readContract({
-        address: seederRouter,
-        abi: ROUTER_SEEDER,
-        functionName: "seeder",
-      });
-      // The lost key can no longer withdraw the seed.
-      let lostWithdraw = "SUCCEEDED";
-      try {
-        const plan = planMarketPool(home.yesToken, markets.collateral, dm.hook, 0.5);
-        await client.simulateContract({
-          account: seeder,
-          address: seederRouter,
-          abi: (await import("../lib/markets-contracts.ts")).SEEDER_ROUTER_ABI,
-          functionName: "modifyLiquidity",
-          args: [
-            plan.key,
-            {
-              tickLower: -887_220,
-              tickUpper: 887_220,
-              liquidityDelta: -1n,
-              salt: `0x${"00".repeat(32)}`,
-            },
-            "0x",
-            { target: 0n, min: 0n, max: 0n },
-          ],
-        });
-      } catch (err) {
-        lostWithdraw =
-          err instanceof Error && /NotOperator/.test(err.message) ? "NotOperator" : "reverts";
-      }
+      const readRouterSeeder = () =>
+        client.readContract({ address: seederRouter, abi: ROUTER_SEEDER, functionName: "seeder" });
+      // Still locked: nobody controls the seed until the owner releases.
+      const seederWhileLocked = await readRouterSeeder();
+      await sendRec("releaseLock");
+      const routerSeeder = await readRouterSeeder();
+      const lostWithdraw = await lostKeyWithdraw();
       check(
-        "R2 after the 72-hour delay the new primary controls the seed; the lost key cannot",
+        "R2 after the 72-hour delay and the release the new primary controls the seed; the lost key cannot",
         early === "NotReady" &&
           primaryNow === newSeeder.address &&
+          seederWhileLocked === "0x0000000000000000000000000000000000000000" &&
           routerSeeder === newSeeder.address &&
           lostWithdraw !== "SUCCEEDED",
-        `complete at delay − 2 s → ${early} · primary ${primaryNow} · router.seeder() ${routerSeeder} · lost key withdraw → ${lostWithdraw}`,
+        `complete at delay − 2 s → ${early} · primary ${primaryNow} · router.seeder() locked ${seederWhileLocked} → released ${routerSeeder} · lost key withdraw → ${lostWithdraw}`,
       );
-      // The owner's runbook: release the lock, and the new primary resumes.
-      await sendRec("releaseLock");
+      // The owner's runbook: the lock is released, and the new primary resumes.
       await setUsdc(newSeeder.address, 100n * USDC);
       const newWallet = createWalletClient({
         account: newSeeder,

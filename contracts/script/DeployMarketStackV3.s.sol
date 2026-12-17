@@ -33,6 +33,9 @@ import {SeederLiquidityRouter, IOperatorRecoveryPrimary} from "../src/markets/Se
 ///     --rpc-url $ARC_RPC_URL --account mantua-deployer --broadcast
 contract DeployMarketStackV3 is Script {
     address constant CREATE2_PROXY = 0x4e59b44847b379578588920cA78FbF26c0B4956C;
+    uint256 constant ARC_MAINNET = 5042;
+    /// The DM PoolManager the existing factory's markets pool on (H-009).
+    address constant DM_POOL_MANAGER = 0xee196B3F83Fe6f57E074C399DBdeFe07e1407636;
     uint160 constant PERMISSIONS =
         Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG;
 
@@ -41,7 +44,11 @@ contract DeployMarketStackV3 is Script {
         address keeper = vm.envAddress("KEEPER");
         address seeder = vm.envAddress("SEEDER");
         address recoveryKey = vm.envAddress("RECOVERY_KEY");
-        uint64 delay = uint64(vm.envOr("RECOVERY_DELAY", uint256(72 hours)));
+        uint256 delayRaw = vm.envOr("RECOVERY_DELAY", uint256(72 hours));
+        require(delayRaw >= 48 hours && delayRaw <= 30 days, "delay outside 48 h .. 30 days");
+        uint64 delay = uint64(delayRaw);
+        require(block.chainid == ARC_MAINNET, "not Arc mainnet (chain 5042)");
+        require(address(manager) == DM_POOL_MANAGER, "not the Dynamic Market PoolManager");
         require(address(manager).code.length > 0, "PoolManager has no code on this chain (wrong RPC?)");
         require(recoveryKey.code.length == 0, "the recovery key must be an offline EOA");
         require(keeper != seeder && keeper != recoveryKey && seeder != recoveryKey, "keys must differ");

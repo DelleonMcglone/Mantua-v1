@@ -38,6 +38,8 @@ function serve(frozen: readonly FrozenNotFinalRow[], dbDown = false): Promise<st
           ),
         ),
       readFrozenNotFinal: () => Promise.resolve(frozen),
+      // The watchdog ran a minute ago (its dead-man's switch is quiet).
+      haltWatchdogLastOk: () => Promise.resolve(new Date(NOW - 60_000)),
       latencySnapshot: () => [],
       counterSnapshot: () => ({}),
       streamConnections: () => 0,

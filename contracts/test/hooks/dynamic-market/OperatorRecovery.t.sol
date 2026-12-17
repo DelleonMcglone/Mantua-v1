@@ -47,9 +47,32 @@ contract OperatorRecoveryTest is Test {
         rec.setPaused(POOL, false);
         rec.setGlobalPaused(true);
         rec.setGlobalPaused(false);
-        rec.setKeeper(stranger);
         vm.stopPrank();
+    }
+
+    /// Re-check D-2: only the recovery key sets the keeper, after the delay.
+    function test_keeperChangesOnlyThroughTheRecoveryKeyAfterTheDelay_D2() public {
+        (bool ok,) = address(rec).call(abi.encodeWithSignature("setKeeper(address)", stranger));
+        assertFalse(ok, "no direct setKeeper for anyone");
+        vm.prank(seeder);
+        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
+        rec.initiate(OperatorRecovery.Kind.SetKeeper, stranger);
+        vm.prank(offline);
+        rec.initiate(OperatorRecovery.Kind.SetKeeper, stranger);
+        vm.warp(block.timestamp + DELAY - 1);
+        vm.expectRevert(OperatorRecovery.NotReady.selector);
+        rec.complete();
+        vm.warp(block.timestamp + 1);
+        rec.complete();
         assertEq(registry.keeper(), stranger);
+    }
+
+    function test_noPoolRegistrationWhileLocked_D7() public {
+        vm.prank(offline);
+        rec.emergencyPause();
+        vm.prank(seeder);
+        vm.expectRevert(OperatorRecovery.Locked.selector);
+        rec.registerPool(POOL, uint64(block.timestamp + 1 days), uint64(block.timestamp + 2 days), true, 6, false);
     }
 
     function test_theOldOperatorKeyHasNoDirectPowerAfterTheMove() public {
@@ -71,9 +94,6 @@ contract OperatorRecoveryTest is Test {
         vm.prank(stranger);
         vm.expectRevert(OperatorRecovery.NotPrimary.selector);
         rec.setGlobalPaused(true);
-        vm.prank(offline);
-        vm.expectRevert(OperatorRecovery.NotPrimary.selector);
-        rec.setKeeper(offline);
         vm.prank(seeder);
         vm.expectRevert(OperatorRecovery.NotRecovery.selector);
         rec.emergencyPause();
@@ -92,8 +112,6 @@ contract OperatorRecoveryTest is Test {
         rec.setGlobalPaused(false);
         vm.expectRevert(OperatorRecovery.Locked.selector);
         rec.setPaused(POOL, false);
-        vm.expectRevert(OperatorRecovery.Locked.selector);
-        rec.setKeeper(stranger);
         rec.setPaused(POOL, true); // pausing stays allowed
         vm.stopPrank();
         vm.prank(offline);

@@ -606,15 +606,6 @@ export interface DynamicMarketDeployment {
 }
 
 /**
- * Where the seeder sends an operator write (registerPool, setPaused): the
- * recovery contract when one holds the seat, otherwise the registry. Both
- * expose the same function signatures.
- */
-export function operatorWriteTarget(dm: DynamicMarketDeployment): `0x${string}` {
-  return dm.operatorRecovery ?? dm.registry;
-}
-
-/**
  * Per-chain Dynamic Market deployments. Arc Mainnet: H-009, 2026-09-30
  * (`deploy/dynamic-market/README.md`, Deployment record) — `hook.poolManager()`
  * and `hook.registry()` were checked on-chain to return this stack. The hook

@@ -42,7 +42,16 @@ export interface AlertInput {
   /** A `select 1` against the database just now; the error when it failed.
    *  Optional so older callers keep working; absent = not checked. */
   database?: { ok: boolean; error?: string };
+  /**
+   * Halt watchdog dead-man's switch (review F-8 follow-up): how long ago its
+   * last successful run was (null = never), and whether funded markets are
+   * live (SEEDER_LIVE). Absent = not checked.
+   */
+  haltWatchdog?: { lastOkAgeMs: number | null; fundedMarketsLive: boolean };
 }
+
+/** No successful halt-watchdog run for this long pages (three missed 5-minute runs). */
+export const HALT_WATCHDOG_STALE_MS = 15 * 60_000;
 
 /** Minimum samples before a p95 is trusted for paging. */
 export const LATENCY_MIN_SAMPLES = 20;
@@ -72,6 +81,24 @@ export function evaluateAlerts(input: AlertInput): Alert[] {
       runbook: "docs/ops/incident-runbook.md §9",
     });
   }
+  // A watchdog that stopped running raises nothing by itself. Critical once
+  // funded markets are live; a warning before, so the setup is visible.
+  if (input.haltWatchdog) {
+    const { lastOkAgeMs, fundedMarketsLive } = input.haltWatchdog;
+    if (lastOkAgeMs === null || lastOkAgeMs > HALT_WATCHDOG_STALE_MS) {
+      alerts.push({
+        id: "halt_watchdog_stale",
+        severity: fundedMarketsLive ? "critical" : "warn",
+        title: "Halt watchdog has not run successfully",
+        detail:
+          lastOkAgeMs === null
+            ? "No successful halt-watchdog run is recorded. Check the cron-job.org job for /api/cron/halt-watchdog."
+            : `Last successful run ${String(Math.round(lastOkAgeMs / 60_000))} min ago (limit ${String(HALT_WATCHDOG_STALE_MS / 60_000)}). Finished pools may be left unpaused: check the cron-job.org job (it may have been auto-disabled) and the route's last response.`,
+        runbook: "docs/ops/readiness/halt-watchdog-cron.md",
+      });
+    }
+  }
+
   const s = input.status;
 
   if (s.killSwitch) {

@@ -226,13 +226,18 @@ contract RecoveryLifecycleTest is Test {
         vm.stopPrank();
         assertTrue(registry.globalPaused());
 
-        // Whoever holds the lost key cannot stop the recovery or unpause.
+        // Whoever holds the lost key cannot stop the recovery, unpause, or
+        // drain the seed during the delay (re-check D-1).
         vm.startPrank(seeder);
         vm.expectRevert(OperatorRecovery.Locked.selector);
         rec.cancel();
         vm.expectRevert(OperatorRecovery.Locked.selector);
         rec.setGlobalPaused(false);
+        vm.expectRevert(SeederLiquidityRouter.NotOperator.selector);
+        router.modifyLiquidity(g.key, _p(-int256(uint256(SEED))), "", _guard(g));
         vm.stopPrank();
+        assertEq(router.seeder(), address(0), "nobody controls the seed while locked");
+        assertEq(_liquidity(g), SEED);
 
         // Settlement does not wait for recovery: the Resolver is separate.
         vm.startPrank(signer);
@@ -254,6 +259,13 @@ contract RecoveryLifecycleTest is Test {
         vm.warp(block.timestamp + 1);
         rec.complete();
         assertEq(rec.primary(), newSeeder);
+        // Still locked: even the new primary waits for the owner's release.
+        assertEq(router.seeder(), address(0));
+        vm.prank(newSeeder);
+        vm.expectRevert(SeederLiquidityRouter.NotOperator.selector);
+        router.modifyLiquidity(g.key, _p(-int256(uint256(SEED))), "", _guard(g));
+        vm.prank(offline);
+        rec.releaseLock();
         assertEq(router.seeder(), newSeeder);
 
         // ── The new primary reclaims the seed; the old key cannot ────────
@@ -279,8 +291,6 @@ contract RecoveryLifecycleTest is Test {
         assertEq(usdc.balanceOf(newSeeder) - before, reclaimedYes);
 
         // ── Normal operation resumes under the new primary ───────────────
-        vm.prank(offline);
-        rec.releaseLock();
         vm.prank(newSeeder);
         rec.setGlobalPaused(false);
         Game memory g2 = _game("Next vs Game", newSeeder);
@@ -333,5 +343,33 @@ contract RecoveryLifecycleTest is Test {
         registry.acceptOperator();
         assertEq(registry.operator(), nextOperator);
         assertEq(router.seeder(), nextOperator);
+    }
+
+    /// Re-check D-1, as the reviewer wrote the attack: a stolen primary
+    /// tries to pull the seed after the owner has locked.
+    function test_D1_aStolenPrimaryCannotDrainDuringTheLock() public {
+        Game memory g = _game("Stolen", seeder);
+        _fund(seeder, g, 5_000e6);
+        vm.prank(seeder);
+        router.modifyLiquidity(g.key, _p(int256(uint256(SEED))), "", _guard(g));
+        vm.startPrank(offline);
+        rec.emergencyPause();
+        rec.initiate(OperatorRecovery.Kind.ReplacePrimary, newSeeder);
+        vm.stopPrank();
+        vm.prank(seeder);
+        vm.expectRevert(SeederLiquidityRouter.NotOperator.selector);
+        router.modifyLiquidity(g.key, _p(-int256(uint256(SEED))), "", _guard(g));
+        assertEq(_liquidity(g), SEED);
+    }
+
+    /// Re-check D-2: a stolen primary cannot install a hostile keeper whose
+    /// terminal writes would be permanent.
+    function test_D2_aStolenPrimaryCannotSetTheKeeper() public {
+        (bool ok,) = address(rec).call(abi.encodeWithSignature("setKeeper(address)", stranger));
+        assertFalse(ok);
+        vm.prank(seeder);
+        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
+        rec.initiate(OperatorRecovery.Kind.SetKeeper, stranger);
+        assertEq(registry.keeper(), keeper);
     }
 }
