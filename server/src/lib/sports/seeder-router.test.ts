@@ -82,3 +82,12 @@ void describe("seeder liquidity router (R-1)", () => {
     periphery.seederLiquidityRouter = deployed;
   });
 });
+
+void describe("seeder liquidity router v2 on Arc", () => {
+  void it("is the router deployed 2026-12-17 with the price guard", () => {
+    assert.equal(
+      MARKETS_PERIPHERY_BY_CHAIN[ARC_CHAIN_ID]?.seederLiquidityRouter?.toLowerCase(),
+      "0xcc4eaf450b19de4d68c8f88aae7768598fed05a3",
+    );
+  });
+});
