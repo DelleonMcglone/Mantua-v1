@@ -37,6 +37,7 @@ import { guardSpend, type SpendGuardIo } from "../lib/spending-cap.ts";
 import {
   MarketClosedError,
   MarketDataOutageError,
+  MarketUnfundedError,
   MarketsNotDeployedError,
   NoMarketError,
 } from "../lib/sports/market-trade-build.ts";
@@ -158,6 +159,8 @@ function respondTradeError(err: unknown, res: Response): void {
     res.status(404).json({ error: "Combo market not created yet", code: "NO_MARKET" });
   else if (err instanceof MarketClosedError)
     res.status(409).json({ error: err.message, code: "BETTING_CLOSED" });
+  else if (err instanceof MarketUnfundedError)
+    res.status(503).json({ error: err.message, code: "MARKET_UNFUNDED" });
   else if (err instanceof ComboDeadError)
     res.status(409).json({ error: err.message, code: "COMBO_DEAD" });
   else if (err instanceof MarketDataOutageError)

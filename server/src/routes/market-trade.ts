@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/auth.ts";
 import { writeRateLimiter } from "../middleware/rate-limit.ts";
 import {
   MarketClosedError,
+  MarketUnfundedError,
   MarketDataOutageError,
   MarketsNotDeployedError,
   NoMarketError,
@@ -105,6 +106,7 @@ function tradeErrorCode(err: unknown): string {
   if (err instanceof MarketsNotDeployedError) return "not_deployed";
   if (err instanceof NoMarketError) return "no_market";
   if (err instanceof MarketClosedError) return "closed";
+  if (err instanceof MarketUnfundedError) return "unfunded";
   if (err instanceof MarketDataOutageError) return "halted";
   if (err instanceof MarketHookRevertError) return `hook_${err.reason}`;
   return "quote_failed";
@@ -131,6 +133,11 @@ function respondTradeError(err: unknown, res: Response, wallet: string, label: s
   }
   if (err instanceof MarketClosedError) {
     res.status(409).json({ error: err.message, code: "BETTING_CLOSED" });
+    return;
+  }
+  if (err instanceof MarketUnfundedError) {
+    // D-189: the pool's seed is not confirmed. Temporary: 503, like a halt.
+    res.status(503).json({ error: err.message, code: "MARKET_UNFUNDED" });
     return;
   }
   if (err instanceof MarketDataOutageError) {
