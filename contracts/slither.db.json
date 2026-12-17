@@ -250,5 +250,59 @@
     "location": "src/markets/MarketFactory.sol#65 createMarketIfAbsent",
     "description": "MarketFactory.createMarketIfAbsent(bytes32,uint64,string) (src/markets/MarketFactory.sol#65-79) uses timestamp for comparisons",
     "triage": "The design is time-based (kickoff, freeze backstop, flow decay, registry windows); reading the clock is the point. Validator skew of seconds is far below the minute/hour windows used (markets-contracts-review.md \u00a75)."
+  },
+  {
+    "id": "3b9ffa4bbbf0ac6a15f2f274aab96553b2c1b5fecc23e67042de995e282ebdfb",
+    "check": "arbitrary-send-erc20",
+    "impact": "High",
+    "confidence": "High",
+    "location": "src/markets/SeederLiquidityRouter.sol#111 _clear",
+    "description": "SeederLiquidityRouter._clear(Currency,address) uses arbitrary from in transferFrom",
+    "triage": "Not arbitrary: `operator` is the msg.sender of modifyLiquidity, which reverts NotOperator unless it equals registry.operator(); it reaches _clear only through unlockCallback, which reverts NotPoolManager unless called by the PoolManager, and the manager calls back only the address that called unlock (this router). So tokens are pulled only from the operator, on the operator's own call (tests: stranger/keeper refused, callback manager-only). Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+  },
+  {
+    "id": "4b2fd11f6186f90d70ca06ab2f1d9816cddbf5700402758980d4d33398c4fd3e",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#89 unlockCallback",
+    "description": "unlockCallback ignores return values of manager.getPositionInfo (after)",
+    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+  },
+  {
+    "id": "9618f7f4af7644458af27ae08b2e673b7407e2c5ecf300b2cbdb2bd7afae1e72",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#89 unlockCallback",
+    "description": "unlockCallback ignores return values of manager.getPositionInfo (before)",
+    "triage": "Only the position's liquidity is needed for the LiquidityMismatch check; fee-growth values are not used. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+  },
+  {
+    "id": "5588d92f041c4dee7538349c082c6e933bbe9595a750018e9312c3dac76e0ea7",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#89 unlockCallback",
+    "description": "unlockCallback ignores feesAccrued from manager.modifyLiquidity",
+    "triage": "Intentional: settlement reads the manager's own ledger (TransientStateLibrary.currencyDelta), which already includes accrued fees, so the fee return is redundant. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+  },
+  {
+    "id": "ae029eeef2b8bc78a167e03061d24a1efd9936c0c7b1110defd101b7cb390132",
+    "check": "unused-return",
+    "impact": "Medium",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#111 _clear",
+    "description": "_clear ignores the amount returned by manager.settle()",
+    "triage": "The amount paid is fixed before the call (sync, transfer exactly -owed, settle); the manager's unlock-end check reverts the whole call if any delta is left unsettled. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
+  },
+  {
+    "id": "34773920cc70b2bfe19c32e6b782ad31fdb6bfd8b972199815cd8f1c3cb1e182",
+    "check": "reentrancy-events",
+    "impact": "Low",
+    "confidence": "Medium",
+    "location": "src/markets/SeederLiquidityRouter.sol#74 modifyLiquidity",
+    "description": "Reentrancy in SeederLiquidityRouter.modifyLiquidity: event emitted after manager.unlock",
+    "triage": "The event records the settled delta, which exists only after unlock returns. The entry is operator-only, the router holds no state that a reentrant call could corrupt, and the PoolManager's lock prevents a nested unlock. Deployed on Arc 2026-12-17 (0xbAB0\u2026710e); the code is kept byte-identical to the deployment."
   }
 ]
