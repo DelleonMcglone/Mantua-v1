@@ -113,7 +113,7 @@ A clean checkout of `e215542a`, 2026-12-19.
 | Server typecheck                                                                        | 0 errors                                                                                                            |
 | CI on the commit (`CI`: typecheck, lint, tests; `Browser E2E`: browser, mobile and CSP) | all succeeded                                                                                                       |
 | Fork rehearsal, deployed stack (`lifecycle:fork-rehearsal`)                             | 21 of 21                                                                                                            |
-| Fork rehearsal, v3 stack (`lifecycle:fork-rehearsal:v3`)                                | 24 of 24 on two runs; **one failure in a third run, unresolved** (§6, item 1)                                       |
+| Fork rehearsal, v3 stack (`lifecycle:fork-rehearsal:v3`)                                | 24 of 24 on two runs; **one failure in a third run**; partially resolved, open (§6, item 1)                         |
 | Override rehearsal (`override:fork-rehearsal -- --self-test`)                           | 9 of 9, fork block 37,179,572 (a throwaway key; the founder's own run is still to do)                               |
 | Keeper fork proof (`keeper:fork-proof`)                                                 | 6 of 6                                                                                                              |
 | Slither 0.11.6 in CI on this exact commit (workflow `Contracts`, run 50488441960)       | 46 contracts, 102 detectors, 0 results outside the triage file, which holds 63 triaged earlier results (§6, item 5) |
@@ -177,14 +177,37 @@ Balances (native USDC): seeder 0; keeper 1; deployer 0.1212; signer 0; recovery 
 
 ## 6. Items the reviewer is asked to verify independently
 
-The founder asks the reviewer to check these six for themselves and not to rely on the team's reading. None is presented as resolved.
+The founder asks the reviewer to check these six for themselves and not to rely on the team's reading. None is presented as resolved; item 1 is partially resolved and stays open.
 
-### 1. The intermittent sell failure in the v3 fork rehearsal: unresolved
+### 1. The intermittent sell failure in the v3 fork rehearsal: partially resolved, pending independent verification
+
+**Status (founder, 2026-12-19): partially resolved, pending independent security verification.** A cause was reproduced on forks and the test harness was corrected. The finding stays open: the original run was never traced, Circle's gas margin has not been measured on a swap, and the gasless path is untested. The archive and the baseline commit are unchanged; the investigation (PR #565) is supplemental evidence, sent alongside them.
 
 - **What happened.** `npm run lifecycle:fork-rehearsal:v3` was run three times on the baseline. In the first run, step 5b (a trader sells half of a YES position back to the pool through the server's `buildMarketSwap`) ended with `trader tx reverted: 0xaa16a2a5…bacc5`. The buy before it (5a) succeeded, and every other check in that run passed (22 of 23 reported). The second and third runs passed 24 of 24.
-- **What is not known.** The revert reason. The fork was discarded before it could be read, and the failure has not been reproduced on demand. It is unexplained, not fixed.
-- **Why it matters.** A sell that reverts for a reason the team cannot name could be a harness timing artefact, or a real condition in the hook or the swap builder that a user could hit. One candidate is the signed swap deadline the hook enforces (SEC-016), compared with a fork clock that the rehearsal moves.
-- **Where to look.** `contracts/src/hooks/dynamic-market/DynamicMarketHook.sol`, `server/src/lib/sports/market-trade-build.ts`, and step 5 of `server/src/scripts/lifecycle-fork-rehearsal.ts`. Running the rehearsal repeatedly, with the receipt traced on failure, should catch it.
+- **Investigated 2026-12-19, on forks only.** The same symptom was reproduced on demand, six times out of six (three with the fault, three controls):
+  - The rehearsal's trader sent each transaction with the node's bare gas estimate as its gas limit. A bare estimate is the least gas that works at the block time the estimate was made.
+  - The hook does slightly more work when at least one second has passed since the pool's last swap. `MarketMath.decayFlow` returns early when no time has passed and otherwise runs a `mulDiv` for each side that has recorded flow, in both `beforeSwap` and `afterSwap`. Measured on the fork: 184,529 gas with no time passed, 185,425 one second later.
+  - So a sell estimated in the same second as the buy before it, and mined one second later, runs out of gas. Measured: estimate 198,810; the transaction reverted after 193,258 gas, and the trace shows "out of gas" in the innermost call (the USDC transfer that pays the trader), where the 63/64 rule leaves the least gas. The same transaction with 1,000,000 gas succeeded and used 185,425.
+  - With the estimate made and the transaction mined in the same second, it succeeded every time. Whether the original run failed therefore depended on whether a second boundary fell between the estimate and the block, which matches a failure in one run of three.
+- **What is still not known.** The original failed transaction was never traced, because its fork was discarded. The reproduction matches its symptom and position exactly, but that the original had this cause is an inference, not an observation.
+- **What it is not.** It was not the swap deadline (the first guess): the deadline is ten minutes and the hook's `SwapExpired` was never raised. No contract reverted by its own logic.
+- **Exposure for real users, as far as checked.**
+  - The app's wallet path does not use a bare estimate. `client/src/lib/privy/wallet-client.ts` adds 25% to the estimate. Measured on the fork with that headroom: a sell mined 1, 2, 30, 300 and 590 seconds after its estimate succeeded each time, using about 185,400 of about 248,500 gas.
+  - **Server-signed trades through Circle** (`server/src/lib/circle/execute.ts`; the Sports Agent's trades and the seeder). These wallets are smart-contract accounts, so each trade is an ERC-4337 operation and Circle sets its gas limits; the server sends a fee level only. Circle's documentation does not state the margin it adds. One real operation was measured: the seeder's `acceptOperator` on Arc Mainnet (tx `0xc032d82c…6917e2`, block 36,741,465), replayed on a fork and traced. Circle gave the inner call a limit of 40,383 gas and it used 26,020, so about 55% above use. A margin of that size covers the 900 gas at issue. This is **one sample, of a small call, not a swap**; whether Circle's margin is proportional or fixed is not known. If such a trade did run out of gas, the operation fails, the server records it as failed (`CircleTransactionFailedError`), and the Gas Station policy pays for the attempt, not the user.
+  - **The gasless path** (`client/src/lib/gasless`, Privy smart wallets). **Off in production:** `VITE_GASLESS_ENABLED` is not set there (checked by variable name, 2026-12-19) and the code defaults to off. When on, the path drops the app's own gas fields and leaves the limits to the bundler configured in the Privy dashboard, so the app's 25% does not apply. **Untested.** Before it is switched on, a sell landing one second after its estimate has to be tried through that bundler.
+  - **Not measured:** gaps longer than 590 seconds, and the case where the market's data turns stale between estimate and block (`RiskPolicy.STALE_AFTER`, 900 seconds).
+- **Changed after the baseline** (not in the archive; `server/src/scripts/lifecycle-fork-rehearsal.ts` is not a frozen path): the rehearsal's trader now uses the app's 25% headroom, and a new check, 5d, sets block times by hand and asserts both halves: the bare estimate fails one second later, and the headroom succeeds. With it the deployed-stack rehearsal reports 22 of 22 and the v3 rehearsal 25 of 25 (two runs).
+- **Conditions set by the founder.**
+  - The Circle gas finding stays open until representative swap operations have been evaluated.
+  - `VITE_GASLESS_ENABLED` stays off in production. Before any future gasless activation, the bundler's gas estimation must be tested, including a trade that lands later than its estimate.
+  - No mainnet transaction is to be sent solely for testing.
+  - No further implementation is authorized at this stage, and no frozen path changes without formal change control (§8).
+- **Asked of the reviewer.**
+  - Confirm the mechanism independently.
+  - Assess gas estimation across representative buy and sell operations, different pool states (first swap, one-sided flow, flow past its maximum age, stale and fresh market data, in play) and changes in block timestamp between estimate and inclusion. Say whether the hook's gas use can vary by more than the app's 25% covers.
+  - Assess Circle's margin on swap-sized operations.
+  - Verify what happens after a failed transaction on each sending path: how the failure is handled and shown, whether balances and the server's records reconcile with the chain, how retries behave, and whether anything can be executed twice. The team has not verified these for this failure. Starting points: `server/src/lib/circle/execute.ts` (idempotency key, `CircleTransactionFailedError`, receipt timeout), `server/src/lib/circle/finalize.ts`, `server/src/lib/sports/market-agent-trade.ts`, `server/src/lib/combos/combo-agent-trade.ts`, and `client/src/features/markets/wallet-execution.ts`.
+- **Where to look.** `contracts/src/hooks/dynamic-market/MarketMath.sol` (`decayFlow`), `MarketFlow.sol` (`decayed`, `record`), `DynamicMarketHook.sol`, `client/src/lib/privy/wallet-client.ts`, and step 5 of `server/src/scripts/lifecycle-fork-rehearsal.ts`.
 
 ### 2. Contract dependency revisions are not pinned
 
@@ -240,6 +263,7 @@ Changes after the baseline, to date:
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | PR #556                             | the archive builder adds its generated files through git, so the archive is identical on every machine; adds `MANIFEST.txt`; this record | no           |
 | the PR that added §6 of this record | the six items for independent verification; Slither on the baseline; no code                                                             | no           |
+| PR #565 (supplemental evidence)     | the rehearsal's trader uses the app's 25% gas headroom; new check 5d; §6 item 1 rewritten with the evidence                              | no           |
 
 `scripts/security/review-freeze-check.sh e215542abefebf281a14728fc134fe86e6ae0e9d` prints "no change" while the freeze holds, and the commits and files otherwise. Add a row here for every later change to a frozen path.
 
@@ -251,7 +275,7 @@ The branch `review-baseline-e215542a` on GitHub points at the baseline commit an
 2. Sign the confidentiality agreement.
 3. Agree the confidential reporting channel.
 4. **Explicitly authorize delivery.** Until then the archive stays where it was built.
-5. Then send: `mantua-review-e215542a.tar.gz`, its `.sha256` file, and this record. Send the checksum by a different route from the archive if possible.
+5. Then send, with the archive, the supplemental evidence added after the baseline (this record as it stands on `main`, and PR #565's change to the rehearsal script, which is not in the archive): `mantua-review-e215542a.tar.gz`, its `.sha256` file, and this record. Send the checksum by a different route from the archive if possible.
 6. Production testing stays unauthorized unless the founder authorizes it separately, in writing.
 
 Unchanged throughout: `SEEDER_LIVE` is off, the seeder holds 0 USDC, and production activation is not authorized.
