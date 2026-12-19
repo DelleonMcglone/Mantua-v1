@@ -1,0 +1,47 @@
+{
+  "team_seasons": 192,
+  "records_agree": 192,
+  "ranks_agree": 192,
+  "playoff_seeds": 84,
+  "playoff_seeds_agree": 84,
+  "playoff_field_agree": 192,
+  "positions_in_a_record_tie": 118,
+  "tied_positions_agree": 118,
+  "by_season": {
+    "2020": {
+      "ranks_agree": 32,
+      "seeds_agree": 14
+    },
+    "2021": {
+      "ranks_agree": 32,
+      "seeds_agree": 14
+    },
+    "2022": {
+      "ranks_agree": 32,
+      "seeds_agree": 14
+    },
+    "2023": {
+      "ranks_agree": 32,
+      "seeds_agree": 14
+    },
+    "2024": {
+      "ranks_agree": 32,
+      "seeds_agree": 14
+    },
+    "2025": {
+      "ranks_agree": 32,
+      "seeds_agree": 14
+    }
+  },
+  "tiebreak_steps": {
+    "Common Games Win PCT (2)": 6,
+    "Conference Win PCT (2)": 12,
+    "Conference Win PCT (3)": 4,
+    "Division Tiebreaker": 19,
+    "Head-To-Head Sweep (2)": 21,
+    "Head-To-Head Sweep (3)": 1,
+    "NA": 125,
+    "SOV (2)": 4
+  },
+  "disagreements": []
+}

@@ -1,0 +1,15 @@
+# NFL final standings reference, 2020 to 2025 (EXP-038)
+
+Test fixtures for a future tiebreak engine. Nothing in production reads them, and nothing here is shown to users.
+
+| File                                         | What                                                                                                                                                                   | Source                                                     |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `nfl-regular-season-games-2020-2025.csv`     | 1,615 regular-season results (the input)                                                                                                                               | nflverse schedules via nflreadr 1.5.1                      |
+| `nfl-final-standings-2020-2025.nflseedr.csv` | 192 team-seasons: record, division rank, conference rank 1–16, the tiebreak step that decided each tie (`wins` counts a tie as half; `true_wins` is the count of wins) | nflseedR 2.1.0 `nfl_standings()`, workflow run 50430967962 |
+| `nfl-official-seeds-2020-2025.espn.csv`      | The official final conference rank (`playoffSeed`) and record of each team                                                                                             | ESPN standings feed, read 2026-12-19                       |
+
+nflseedR's conference ranks equal the official ones in all 192 team-seasons (`nfl-reference.test.ts` checks this). Team codes differ in two cases: nflverse `LA` and `WAS` are ESPN `LAR` and `WSH`.
+
+Limits: nflseedR stops at strength of schedule and then breaks ties at random; no tie in these six seasons went that far. Clinching and elimination scenarios are not covered. nflverse's commercial status is unverified, so these files are for internal tests only.
+
+See `docs/experiments/exp-038-nflseedr-results.md`.
