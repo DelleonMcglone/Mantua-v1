@@ -1,0 +1,58 @@
+# EXP-038 — reference NFL standings and seeds from nflseedR
+# (docs/experiments/exp-038-nflseedr-registration.md).
+#
+# Dispatch-only, offline research. It installs R and nflseedR on the runner,
+# reads the public nflverse schedules, and uploads CSVs. It uses no secret,
+# reads no Mantua database, and changes nothing in production. There is no R
+# in the product.
+name: nflseedr-reference
+
+on:
+  workflow_dispatch:
+    inputs:
+      first:
+        description: First season
+        default: "2020"
+        required: true
+      last:
+        description: Last season
+        default: "2025"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nflseedr-reference
+  cancel-in-progress: false
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FIRST: ${{ inputs.first }}
+      LAST: ${{ inputs.last }}
+    steps:
+      - name: Check the inputs
+        run: |
+          case "$FIRST$LAST" in *[!0-9]*) echo "seasons must be digits"; exit 1 ;; esac
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2
+        with:
+          r-version: "4.6.2"
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2
+        with:
+          packages: |
+            nflseedR@2.1.0
+            any::nflreadr
+      - name: Reference standings
+        run: Rscript research/r/nflseedr-reference/reference.R nflseedr-reference "$FIRST" "$LAST"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nflseedr-reference-${{ github.run_id }}
+          path: nflseedr-reference
+          retention-days: 365
