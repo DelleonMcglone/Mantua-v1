@@ -135,7 +135,7 @@ Read back on chain after the deployment:
 - Hook: `poolManager()` = `0xee19…7636`; `registry()` = the new registry.
 - Router v3: `manager()` = `0xee19…7636`; `registry()` = the new registry; `recovery()` = `OperatorRecovery`; `seeder()` = `0x77Cb…81ba`.
 
-Source: all four are a full match on Sourcify (chain 5042), with `deploy/dynamic-market/verify.sh` and solc 0.8.35. Arcscan imports the three created contracts from Sourcify when their pages are opened. The hook (CREATE2) needs the explorer's web form; see the `verify.sh` header.
+Source: all four are verified on Sourcify (chain 5042) with `deploy/dynamic-market/verify.sh` and solc 0.8.35. Sourcify reports `match` for both the creation and the runtime bytecode: the compiled bytecode equals what is on chain, and only the metadata hash differs (the same level as the earlier contracts). Arcscan has imported all four, the CREATE2 hook included, and shows each as "verified (partial match)" (checked 2026-12-19). No web-form upload was needed.
 
 Nothing reads these contracts yet. Production keeps the current stack until the configuration PR in §5, which is a separate owner approval. `SEEDER_LIVE` stays unset, and the seeder is unfunded.
 
