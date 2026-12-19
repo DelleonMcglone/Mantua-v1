@@ -1,3 +1,4 @@
+import { mayTrainOn, SHADOW_ELO_TRAINING_SOURCES } from "../lib/data-sources/training-gate.ts";
 import { Router, type Request, type Response } from "express";
 import { db } from "../db/client.ts";
 import { env } from "../env.ts";
@@ -81,7 +82,9 @@ cronScheduleSyncRouter.get(
     // each game's 24 h and 1 h checkpoints, evaluation only. A failure is
     // logged and never changes the pass's status.
     const shadow =
-      env.SCHEDULE_SHADOW_MODELS === "1"
+      env.SCHEDULE_SHADOW_MODELS === "1" &&
+      // D-191 E-2: the registry decides whether a model may be fitted on ESPN results.
+      mayTrainOn("schedule-elo-shadow", SHADOW_ELO_TRAINING_SOURCES)
         ? await recordScheduleShadow(db, new Date(), only).catch((err: unknown) => {
             logger.error({ err }, "schedule-sync: shadow models failed");
             return undefined;
