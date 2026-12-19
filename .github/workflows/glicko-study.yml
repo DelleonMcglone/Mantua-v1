@@ -1,0 +1,58 @@
+# EXP-037 — Glicko-2 vs the schedule-league Elo on the stored team history
+# (docs/experiments/exp-037-glicko-preregistration.md).
+#
+# Read-only, dispatch-only. The script reads team_game_stats in one READ ONLY
+# transaction, checks every source with assertUse(..., "model_training"),
+# and refuses to run unless the pre-registration is on origin/main. It
+# writes nothing to the database and changes nothing in production.
+# Requires the repo secret DATABASE_URL (owner).
+name: glicko-study
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: glicko-study
+  cancel-in-progress: false
+
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The script never calls Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-the-study
+      PRIVY_APP_SECRET: not-used-by-the-study
+      DATABASE_QUERY_TIMEOUT_MS: "120000"
+    steps:
+      - name: Require the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; no run."
+            exit 1
+          fi
+          target=$(node -e 'const u=new URL(process.env.DATABASE_URL);console.log(u.hostname+u.pathname)')
+          echo "Reading from: $target"
+      - uses: actions/checkout@v4
+        with:
+          # the script checks the pre-registration's commit on origin/main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Study
+        run: npm run glicko:study -w @mantua/server -- --out ../glicko-study
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glicko-study-${{ github.run_id }}
+          path: glicko-study
+          retention-days: 365
