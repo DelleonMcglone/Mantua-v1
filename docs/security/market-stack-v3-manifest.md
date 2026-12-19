@@ -113,6 +113,32 @@ export RECOVERY_KEY=<the mantua-recovery address>
    - `router.seeder()` must equal the primary;
    - `cast code <hook>` must be non-empty, and the hook's low address bits must be `0x28C0`.
 
+### Deployed (2026-12-19, owner-signed, Arc Mainnet 5042)
+
+The owner approved the six transactions above and signed them with `mantua-deployer` in their own Terminal, from main at `2e1c8d02` (#503 merged). The first attempt stopped at a wrong keystore password and sent nothing. All six transactions succeeded, at the dry-run addresses:
+
+| #   | Transaction                    | Hash                                                                 | Block      | Address                                      |
+| --- | ------------------------------ | -------------------------------------------------------------------- | ---------- | -------------------------------------------- |
+| 1   | create `MarketStateRegistry`   | `0x06a259f16356f188cc43481fe6c0c29893c5ef1c07b59cad7b2e3cdb571e59ad` | 37,098,898 | `0x902F0325C6CCdB0B70A9EB956081bBec7a17f276` |
+| 2   | create `OperatorRecovery`      | `0x19a92ccd0a8074168f8e9ffb98a4a44d6a4354ff3935ed4992e8c3abe30bb247` | 37,098,902 | `0xeA7140cBEEd3eeF6e46964f74a855f879d97de21` |
+| 3   | `proposeOperator`              | `0x2db55bc7c3b8bb4f8352944bd2e990acc62953fac8477e5ae1f6cc58e1487be2` | 37,098,906 |                                              |
+| 4   | `acceptOperatorSeat`           | `0x5da41793f428f97c0dfa4e027cc8ad937fa194ab92447e9e7a11c40dac6f3a7b` | 37,098,910 |                                              |
+| 5   | CREATE2 `DynamicMarketHook`    | `0xa3223ef23fc12b7b013ad166b790f3bd14508553e71cfe57cb5adf29775a0fd0` | 37,098,913 | `0xC5C3ac62e02a421de102C1d67a00BeA1c5cB68c0` |
+| 6   | create `SeederLiquidityRouter` | `0xa9a360f9c32bc10682304260b0cc173fa8e770ccff89f89d983076492dc36d7a` | 37,098,917 | `0x6E77BC024D7e2a8bc0E5E5C489Fa128C07a1C258` |
+
+Paid: **0.1814 USDC** (4,534,181 gas at 40 gwei). The deployer has 0.1212 USDC left, at nonce 31.
+
+Read back on chain after the deployment:
+
+- `registry.operator()` = `OperatorRecovery`; `pendingOperator()` = zero; `keeper()` = `0xcC42…D6b0`. The deployer holds no role.
+- `OperatorRecovery`: `registry()` = the new registry; `primary()` = seeder `0x77Cb…81ba`; `recovery()` = `0xCEe2…5a26`; `delay()` = 259,200 (72 hours); `locked()` = false.
+- Hook: `poolManager()` = `0xee19…7636`; `registry()` = the new registry.
+- Router v3: `manager()` = `0xee19…7636`; `registry()` = the new registry; `recovery()` = `OperatorRecovery`; `seeder()` = `0x77Cb…81ba`.
+
+Source: all four are a full match on Sourcify (chain 5042), with `deploy/dynamic-market/verify.sh` and solc 0.8.35. Arcscan imports the three created contracts from Sourcify when their pages are opened. The hook (CREATE2) needs the explorer's web form; see the `verify.sh` header.
+
+Nothing reads these contracts yet. Production keeps the current stack until the configuration PR in §5, which is a separate owner approval. `SEEDER_LIVE` stays unset, and the seeder is unfunded.
+
 ## 5. Configuration changes (one PR, after step 5)
 
 | Where                                                             | Change                                                                                                                            |
