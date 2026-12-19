@@ -55,7 +55,7 @@ group by l.slug, e.league_id order by l.slug`,
        (select count(*) from game_plays g where g.event_id = e.id) as plays,
        (select string_agg(rr.state || ' ' || rr.policy || ' chain ' || rr.chain_id
                 || coalesce(' resolved ' || to_char(rr.resolved_at, 'YYYY-MM-DD'), '')
-                || case when rr.operator_hold_at is not null then ' hold' else '' end, '; ')
+                || case when rr.operator_hold_at is not null then ' hold' else '' end, ' / ')
           from resolution_reviews rr where rr.provider_event_id = e.provider_event_id) as reviews
 from events e join leagues l on l.id = e.league_id
 where (e.league_id, e.home_team_key, e.away_team_key, e.starts_at) in (
