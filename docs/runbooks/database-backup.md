@@ -41,14 +41,14 @@ in two places that are not GitHub, Vercel, Neon or the storage account
 (for example a password manager and an offline copy). **If both copies
 are lost, every backup is unreadable.**
 
-### 2. Storage
+### 2. Storage: Backblaze B2 (owner's choice, 2026-12-19)
 
-Backblaze B2 or Cloudflare R2, in an account used for nothing else.
+A Backblaze account used for nothing else, with two-factor sign-in on.
 
-- One private bucket, for example `mantua-db-backup`.
-- Object Lock (B2) or a bucket lock rule (R2) on, with a default
-  retention of 7 days, so no copy can be removed early by anyone.
-- Lifecycle rules, by prefix:
+- One **private** bucket, for example `mantua-db-backup`, with Object
+  Lock enabled when it is created (it cannot be added later) and a
+  default retention of 7 days, so no copy can be removed early by anyone.
+- Lifecycle rules, by file name prefix:
 
   | Prefix     | Delete after |
   | ---------- | ------------ |
@@ -56,11 +56,16 @@ Backblaze B2 or Cloudflare R2, in an account used for nothing else.
   | `weekly/`  | 35 days      |
   | `monthly/` | 400 days     |
 
-- One application key limited to this bucket with **write only** where
-  the provider offers it (B2 has a `writeFiles` capability). R2's token
-  permissions were not checked for a write-only option; if there is
-  none, a read-and-write token still cannot read a backup's content,
-  which is encrypted, and Object Lock still stops deletion.
+- One application key limited to this bucket, with write access only
+  (no read, no delete). If the first run's upload is refused for a
+  missing capability, widen the key by that capability only; the content
+  is encrypted either way and Object Lock still stops deletion.
+- The bucket page shows its S3 endpoint, in the form
+  `https://s3.<region>.backblazeb2.com`. That is `BACKUP_S3_ENDPOINT`;
+  the workflow reads the region from it.
+
+The exact console labels were not checked against Backblaze's current
+pages; the settings above are what matters.
 
 ### 3. Read-only database role
 

@@ -10,7 +10,8 @@
 # The owner's switch: runs only when the repo variable DB_BACKUP is 1.
 # Requires (owner): secrets BACKUP_DATABASE_URL, BACKUP_S3_ACCESS_KEY_ID,
 # BACKUP_S3_SECRET_ACCESS_KEY; variables BACKUP_AGE_RECIPIENT,
-# BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET; optional BACKUP_PG_VERSION (17).
+# BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET; optional BACKUP_PG_VERSION (17),
+# BACKUP_S3_REGION (not needed for Backblaze B2).
 name: db-backup
 
 on:
@@ -80,10 +81,14 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
+          BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
         run: |
+          # Backblaze B2 signs requests with the region in its endpoint
+          # (https://s3.<region>.backblazeb2.com); other providers use the variable.
+          region=$(echo "$BACKUP_S3_ENDPOINT" | sed -nE 's#^https://s3\.([a-z0-9-]+)\.backblazeb2\.com/?$#\1#p')
+          export AWS_DEFAULT_REGION="${region:-${BACKUP_S3_REGION:-auto}}"
           npx tsx server/src/scripts/backup-plan.ts keys > keys.txt
           while read -r key; do
             aws s3 cp backup.dump.age "s3://$BACKUP_S3_BUCKET/$key" \
