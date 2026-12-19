@@ -4178,3 +4178,11 @@ tests. The directive is recorded in full in
   display; the production slot is untouched and no signal is approved. It
   was left as it is.
 - No implementation work was started and no backlog was created.
+
+**Addendum, 2026-12-19 (founder).** On the point about D-181 the founder
+decided: "Turn it off". `MANTUA_SCORE` was removed from Vercel production and
+from the Actions variables, and production was redeployed. Read back:
+`/api/markets/scores` is `off`, and the analysis for the six NFL games on the
+slate serves the market consensus with no model and no score, which also
+confirms the kill switch is on. D-181's code is unchanged; switching the
+score on again needs the founder's instruction.
