@@ -54,7 +54,7 @@ Activation order: the external review and the F-18 move first; then the drills a
 
 ## C. Capital (owner)
 
-- [ ] The limits in `seeder-config-proposed.md` are set in Vercel production. `SEEDER_LIVE` is NOT set yet. _**Founder** (2026-12-19): approved in D-192.8, subject to the verification now recorded in `seeder-config-proposed.md` ("Verified meaning"). **Read finding L-1 there first: with these limits and 100 USDC the engine funds 2 games (4 markets, about 49 USDC), not 4 games.** Not set._
+- [ ] The limits in `seeder-config-proposed.md` are set in Vercel production. `SEEDER_LIVE` is NOT set yet. _**Founder** (2026-12-19): approved in D-192.8, subject to the verification now recorded in `seeder-config-proposed.md` ("Verified meaning"). With these limits and 100 USDC the engine funds 2 games (4 markets, about 49 USDC), not 4 (finding L-1). The founder kept the limits on that understanding on 2026-12-19, so the approval's condition is met. Not set._
 - [ ] `MARKET_SEED_USDC` in production is confirmed (10,000,000 = 10 USDC a market is assumed). _**Founder** (2026-12-19): 10 USDC approved (D-192.8). The variable exists in production as a sensitive value the agent cannot read; the schema caps it at 50 USDC. The founder confirms the value in Vercel._
 - [ ] Owner: send 100 USDC to the seeder `0x77cb5d60837fbbcb0d7ea2fcb4c36ffab26781ba`. `status` shows the balance and a snapshot. _**Founder** (2026-12-19): approved in D-192.9 only after every blocking box passes. Not sent; the seeder holds 0 USDC. The address changes with the F-18 move._
 - [ ] Owner: set `SEEDER_LIVE=1`, then redeploy. Record the time. _**Founder** (2026-12-19): needs separate, explicit founder authorization (D-192). Not set._
