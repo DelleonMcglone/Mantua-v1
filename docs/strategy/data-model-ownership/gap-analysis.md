@@ -339,26 +339,104 @@ decisions below before they are committed.
 
 ## 5. Owner decisions
 
-1. **Sending data to Anthropic.** Confirm that ESPN, Sportradar and nflverse
-   content may be sent to Claude, as it already is, or name what must stop.
-   Supply or summarise the Sportradar agreement's clauses on retention,
-   termination, transfer on acquisition and third-party processors.
-2. **Register the uses already happening.** Accept or reject:
-   - ESPN for shadow-model training;
-   - Polymarket for storage and paper fills;
-   - Kalshi for paper fills (D-182);
-   - a separate `settlement` use.
-3. **OD-1, nflverse.** Still open. It decides whether every NFL model's
-   inputs may be used commercially.
-4. **Restore check.** Approve one Neon branch for A3-2, and say whether a
-   scheduled database backup is wanted. That would be new infrastructure
-   and may cost money.
-5. **Evaluation reviewer.** Name who signs off evaluation examples.
-6. **Customer conversations.** Keep them out of evaluation and training,
-   which is the current default, or change the privacy text first. Also
-   decide whether a user-deletion path is in scope before launch.
-7. **Retention windows** per source, once the agreements are read. Until
-   then nothing is deleted, and no retention is expanded.
+**Decided by the founder on 2026-12-19 (D-191).** Each item below keeps the
+question as asked, then the decision as given, then what it requires. A
+decision is recorded here; it is **not yet executed** unless the line says
+so. Section 5.2 lists the work each one opens.
+
+1. **Sending data to Anthropic.** _Asked:_ confirm that ESPN, Sportradar and
+   nflverse content may be sent to Claude, as it already is, or name what
+   must stop.
+   - **Decision.** Authorize only data with verified third-party processing
+     rights. Suspend the transmission of unverified source content. Review
+     Sportradar's contractual provisions on AI processors, retention,
+     termination, derived-data ownership and transfer upon acquisition.
+   - **State.** No source has verified processing rights on record, so
+     under this decision ESPN, Sportradar and nflverse content must stop
+     reaching Claude prompts. Not executed: see 5.2 E-1.
+2. **Register the uses already happening.** _Asked:_ accept or reject ESPN
+   for shadow-model training, Polymarket for storage and paper fills,
+   Kalshi for paper fills (D-182), and a separate `settlement` use.
+   - **Decision.** Register every existing use, without registration
+     granting permission. Suspend unverified ESPN model training. Verify
+     Polymarket and Kalshi storage and simulation rights. Make settlement,
+     evaluation, simulation and external AI inference separately
+     enforceable usage categories.
+   - **State.** Not executed: see 5.2 E-2 and E-3.
+3. **OD-1, nflverse.** _Asked:_ still open.
+   - **Decision.** OD-1 is **P0**. Complete dataset-level and upstream
+     licence verification before authorizing any additional commercial
+     training or evaluation on unverified inputs.
+   - **State.** Verification not started: see 5.2 E-4.
+4. **Restore check.** _Asked:_ approve one Neon branch for A3-2, and say
+   whether a scheduled backup is wanted.
+   - **Decision.** One temporary Neon branch is approved for restoration
+     testing. Verify the existing backup and recovery capabilities. Propose
+     an independent encrypted backup strategy, with estimated recurring
+     costs, before provisioning any additional infrastructure.
+   - **State.** Not executed: see 5.2 E-5.
+5. **Evaluation reviewer.** _Asked:_ name who signs off evaluation examples.
+   - **Decision.** Delleon McGlone is the interim evaluation corpus
+     reviewer. The independent validation requirements for forecasting
+     model promotion stay as they are. All 130 quarantined examples stay
+     quarantined until each is individually eligible for verification.
+   - **State.** In force. No example changes status from this decision
+     alone: each still needs its rights decided (items 1 to 3) and its own
+     review.
+6. **Customer conversations.** _Asked:_ keep them out of evaluation and
+   training, or change the privacy text first; is user deletion in scope?
+   - **Decision.** Customer conversations stay excluded from training and
+     evaluation. User data deletion is a general public launch readiness
+     requirement. No expansion of data use without the appropriate privacy
+     disclosures and permissions.
+   - **State.** The exclusion is the current behaviour. Deletion is not
+     built: see 5.2 E-6.
+7. **Retention windows.** _Asked:_ per source, once the agreements are read.
+   - **Decision.** Set source-specific retention windows after contractual
+     verification. Do not extend retention without authorization. Honor
+     existing contractual and legal deletion obligations.
+   - **State.** Nothing is deleted and no retention is extended, as before.
+     Windows follow E-1 and E-4.
+8. **Optional purchases** (raised 2026-12-19 by the coverage report: a
+   production Sportradar key, and a kickoff-time source for soccer, MLB and
+   NHL history).
+   - **Decision.** Both deferred, pending documented necessity, licensing
+     verification and cost approval.
+   - **State.** In force. Nothing purchased.
+
+### 5.1 Execution constraints (founder, 2026-12-19)
+
+These bind every task that follows from the decisions above.
+
+- Default denial stays for unverified data uses.
+- The proprietary forecasting kill switch stays enabled (D-178).
+- Consumed historical holdouts are not reused.
+- Existing model promotion criteria are not modified.
+- No paid infrastructure is provisioned without explicit approval.
+- A data source is not activated solely because its software repository is
+  open source.
+- Experiment reproducibility, data provenance and licensing evidence are
+  preserved.
+- Decisions are documented through the existing pull request and audit
+  process.
+- Compliance, security and operational validation come before new product
+  features.
+
+### 5.2 What the decisions require (none started)
+
+Each is its own scoped PR with tests and evidence. E-1 and E-2 change what
+customers see and what shadow models record, so each is proposed and
+confirmed before it is switched on.
+
+| Id  | From | Work                                                                                                                                                                                                                               | Effect when executed                                                                                                                                                                                       |
+| --- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E-1 | 1    | Add `model_provider` (external AI inference) as an enforced use, default deny, at the five Claude surfaces (section 3.1). Sources without verified processing rights are withheld from prompts.                                    | The home chat, Sports Agent, analytics assistant, research agents and support stop receiving ESPN, Sportradar and nflverse content until rights are verified. Answers that depend on it degrade or refuse. |
+| E-2 | 2    | Stop training the per-league Elo shadow models on ESPN inputs until verified.                                                                                                                                                      | Shadow recording that trains on ESPN-fed results pauses. Promotion criteria and their counts are not edited; the pause is recorded so the gap in the record is explained.                                  |
+| E-3 | 2    | Register the observed uses as entries with no permission; add `settlement`, `evaluation`, `simulation` and `model_provider` as separate uses that `assertUse` enforces. Verify Polymarket and Kalshi storage and simulation terms. | Register matches reality. Paper fills from Polymarket and Kalshi (D-182) stay or stop according to what verification finds.                                                                                |
+| E-4 | 3    | OD-1 verification: nflverse dataset licences and their upstream sources, written up with evidence.                                                                                                                                 | Decides whether NFL model inputs may be used commercially. Until done, no new commercial training or evaluation on them.                                                                                   |
+| E-5 | 4    | Restore test on one temporary Neon branch; document Neon's existing backup and recovery; propose an independent encrypted backup with recurring cost.                                                                              | A measured restore time and a costed proposal. Nothing provisioned beyond the one temporary branch.                                                                                                        |
+| E-6 | 6    | User data deletion, as a launch readiness requirement.                                                                                                                                                                             | Added to the readiness list; design before build.                                                                                                                                                          |
+| E-7 | 1, 7 | Read the Sportradar agreement for AI processors, retention, termination, derived data and transfer on acquisition; set retention windows per source from it.                                                                       | Needs the agreement text from the founder.                                                                                                                                                                 |
 
 ## 6. Limits
 

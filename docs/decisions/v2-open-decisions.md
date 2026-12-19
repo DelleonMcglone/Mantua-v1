@@ -3991,3 +3991,40 @@ under the standing limits:
 - The audit's A-6 to A-10.
 - The settlement-side extra-time hardening (carry ESPN's status name), in
   the operational readiness report as G3.
+
+---
+
+## D-191 — Data and model ownership: founder decisions on the gap analysis (founder, 2026-12-19)
+
+**Decision.** The founder decided all seven questions in section 5 of
+`docs/strategy/data-model-ownership/gap-analysis.md`, and an eighth on two
+optional purchases. The full text, the execution constraints and the work
+each decision opens are recorded there (sections 5, 5.1 and 5.2). In short:
+
+1. Only data with verified third-party processing rights may be sent to
+   Anthropic. Unverified source content transmission is suspended.
+   Sportradar's contract is to be reviewed.
+2. Every existing use is registered, without registration granting
+   permission. Unverified ESPN model training is suspended. Polymarket and
+   Kalshi storage and simulation rights are to be verified. Settlement,
+   evaluation, simulation and external AI inference become separately
+   enforceable uses.
+3. OD-1 (nflverse) is P0.
+4. One temporary Neon branch is approved for a restore test. A costed,
+   independent encrypted backup is proposed before anything is provisioned.
+5. Delleon McGlone is the interim evaluation corpus reviewer. The 130
+   quarantined examples stay quarantined until individually eligible.
+6. Customer conversations stay out of training and evaluation. User data
+   deletion is a public launch readiness requirement.
+7. Retention windows are set per source after contractual verification.
+8. The production Sportradar key and a kickoff-time source are deferred.
+
+**Consequence.**
+
+- Recorded only. The suspensions in 1 and 2 are not yet enforced in code:
+  ESPN, Sportradar and nflverse content still reaches Claude prompts, and
+  shadow models still record on ESPN-fed results, until E-1 and E-2 (gap
+  analysis 5.2) are built and switched on.
+- The kill switch (D-178), the promotion criteria, the exhausted holdouts
+  and the frozen models are untouched, as the constraints require.
+- No infrastructure was provisioned and nothing was purchased.
