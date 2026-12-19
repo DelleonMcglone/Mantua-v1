@@ -136,6 +136,7 @@ void test("NHL may be dry-run and, since OD-10, stored", () => {
   // OD-10 (2026-12-16): the owner confirmed storing with the NHL terms in view.
   assert.equal(assertUse("sdv-fastrhockey", "ingest_store").id, "sdv-fastrhockey");
   assert.throws(() => assertProfile("moneypuck"), /needs_owner/);
-  assert.throws(() => assertProfile("football-data-co-uk"), /licence not read/);
+  assert.throws(() => assertProfile("understat"), /licence not read/);
+  assert.throws(() => assertProfile("football-data-co-uk"), /commercial use not permitted/);
   assert.throws(() => assertProfile("nope"), /not in the data-source registry/);
 });
