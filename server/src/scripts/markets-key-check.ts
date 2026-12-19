@@ -7,7 +7,7 @@
 import { privateKeyToAccount } from "viem/accounts";
 import { env } from "../env.ts";
 import { ARC_CHAIN_ID } from "../lib/chains.ts";
-import { getCircleClient } from "../lib/circle/client.ts";
+import { circleCredentialsFor, getCircleClient } from "../lib/circle/client.ts";
 import { REGISTRY_ABI } from "../lib/markets-contracts.ts";
 import { getRpcClient } from "../lib/rpc-client.ts";
 import { keyReadiness } from "../lib/sports/key-readiness.ts";
@@ -33,7 +33,7 @@ async function main(): Promise<number> {
     : null;
   let seederCircleAddress: string | null = null;
   if (env.SEEDER_WALLET_ID) {
-    const w = await (await getCircleClient())
+    const w = await (await getCircleClient("seeder"))
       .getWallet({ id: env.SEEDER_WALLET_ID })
       .catch(() => null);
     seederCircleAddress = w?.data?.wallet.address ?? null;
@@ -46,6 +46,10 @@ async function main(): Promise<number> {
   console.log(`  keeper              ${keeper}`);
   console.log(`  keeper key address  ${keeperKey ?? "(KEEPER_PRIVATE_KEY unset)"}`);
   console.log(`  Circle seeder       ${seederCircleAddress ?? env.SEEDER_ADDRESS ?? "(unset)"}`);
+  const seederCreds = circleCredentialsFor("seeder");
+  console.log(
+    `  Circle credential   ${seederCreds === null ? "(none)" : seederCreds.isolated ? "the seeder's own entity" : "SHARED with customer wallets (review F-18, D-192.2)"}`,
+  );
   const r = keyReadiness({
     keeperKey,
     seederAddress: env.SEEDER_ADDRESS ?? null,

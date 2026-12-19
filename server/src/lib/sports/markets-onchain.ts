@@ -322,8 +322,10 @@ export function seederWriter(chainId: SupportedChainId = ARC_CHAIN_ID): MarketWr
           args: call.args as never,
         });
       },
-      create: (to, callData) => createAgentContractExecution({ walletId, to, callData }),
-      awaitReceipt: (id) => awaitReceipt(id, { timeoutMs: CIRCLE_SEEDER_RECEIPT_MS }),
+      create: (to, callData) =>
+        createAgentContractExecution({ walletId, to, callData, role: "seeder" }),
+      awaitReceipt: (id) =>
+        awaitReceipt(id, { timeoutMs: CIRCLE_SEEDER_RECEIPT_MS, role: "seeder" }),
     });
   }
   const wallet = marketSignerWallet(chainId);
@@ -824,8 +826,10 @@ export function circleSettlementSubmitter(
         args: args as never,
       });
     },
-    create: (to, callData) => createAgentContractExecution({ walletId, to, callData }),
-    awaitReceipt: (id) => awaitReceipt(id, { timeoutMs: CIRCLE_SETTLEMENT_RECEIPT_MS }),
+    create: (to, callData) =>
+      createAgentContractExecution({ walletId, to, callData, role: "resolution" }),
+    awaitReceipt: (id) =>
+      awaitReceipt(id, { timeoutMs: CIRCLE_SETTLEMENT_RECEIPT_MS, role: "resolution" }),
   });
 }
 

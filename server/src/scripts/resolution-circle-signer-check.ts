@@ -12,7 +12,7 @@
 import { parseAbi } from "viem";
 import { env } from "../env.ts";
 import { ARC_CHAIN_ID } from "../lib/chains.ts";
-import { getCircleClient } from "../lib/circle/client.ts";
+import { circleCredentialsFor, getCircleClient } from "../lib/circle/client.ts";
 import { MARKETS_BY_CHAIN } from "../lib/markets-contracts.ts";
 import { getRpcClient } from "../lib/rpc-client.ts";
 import { confirmLatency, signerReadiness } from "../lib/sports/circle-resolution-signer.ts";
@@ -33,7 +33,7 @@ async function main(): Promise<number> {
     rpc.readContract({ address: resolver, abi: ROLE_ABI, functionName }).catch(() => null);
   const [resolverSigner, operator] = await Promise.all([read("signer"), read("operator")]);
 
-  const client = await getCircleClient();
+  const client = await getCircleClient("resolution");
   let circleAddress: string | null = null;
   const walletId = env.RESOLUTION_SIGNER_WALLET_ID;
   if (walletId) {
@@ -46,6 +46,10 @@ async function main(): Promise<number> {
   console.log(`  Resolver.operator  ${operator ?? "(unreadable)"}`);
   console.log(`  Resolver.signer    ${resolverSigner ?? "(unreadable)"}`);
   console.log(`  Circle wallet      ${circleAddress ?? "(not configured)"}`);
+  const signerCreds = circleCredentialsFor("resolution");
+  console.log(
+    `  Circle credential  ${signerCreds === null ? "(none)" : signerCreds.isolated ? "the signer's own entity" : "SHARED with customer wallets (review F-18, D-192.2)"}`,
+  );
 
   const listed = await client
     .listTransactions({
