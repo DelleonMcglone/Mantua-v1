@@ -244,7 +244,18 @@ and, for the lock check only, a lock rule `synthetic-lock-1d` on
 
 The lock check adds a lock rule only on the `synthetic-lock/` prefix,
 with synthetic objects, which is the test the owner asked for and not a
-lock on a retention tier. Results are recorded here when run.
+lock on a retention tier.
+
+### Results
+
+| Date       | Run         | Result                                                                                                                                                                                    |
+| ---------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-19 | 50529583764 | **Failed at the upload.** Rows, dump and encryption passed. R2 answered `400 Bad Request` to the first request. Nothing was stored.                                                       |
+| 2026-12-19 | 50529797921 | **Failed at the upload, cause named.** The stored `BACKUP_S3_ACCESS_KEY_ID` is 12 characters; an R2 Access Key ID is 32. The secret was entered with the wrong value. Nothing was stored. |
+
+Not yet passed: upload, refused second upload, read back, decrypt,
+restore, compare, lifecycle removal. The upload script now checks the
+shape of both R2 keys first and says which one is wrong, by length only.
 
 ## What a restored database must honour
 
