@@ -120,18 +120,18 @@ workflow has no delete or list call and a test asserts that; object
 names are unique per run so a normal run cannot overwrite; Neon's own
 history and snapshots are a separate copy.
 
-#### Compatibility with the existing workflow (checked 2026-12-19, no code changed)
+#### Compatibility with the workflow (checked 2026-12-19)
 
 - The upload is `aws s3 cp --endpoint-url`, which R2 supports.
 - Region: the workflow falls back to `auto` when the endpoint is not a
   Backblaze one. R2 expects `auto`. `BACKUP_S3_REGION` stays unset.
 - The two checksum settings are already `when_required`.
 - The object keys match the prefixes above.
-- **One gap, with the lock rules on:** a second run on the same day
-  tries to overwrite that day's object, R2 refuses, and the run fails.
-  The scheduled run is once a day, so this only affects a manual rerun.
-  A small workflow change (treat that refusal as "already stored") is
-  proposed, not made.
+- Object names are unique per run (`mantua-<time to the second>-r<run
+id>a<attempt>.dump.age`), so a rerun or a manual run on the same day
+  stores a second copy beside the first and overwrites nothing. The
+  workflow also refuses a name that already exists and reads the stored
+  size back after each upload.
 - Not proven until the first authorized run: the upload itself, which
   for a file this size is a multipart upload.
 
@@ -191,7 +191,7 @@ On a machine that holds the private key, with the object downloaded from
 the storage provider's console:
 
 ```bash
-age --decrypt --identity mantua-backup.key mantua-2026-12-19.dump.age > mantua.dump
+age --decrypt --identity mantua-backup.key mantua-20261219T082013Z-r123a1.dump.age > mantua.dump
 ```
 
 ```bash
@@ -213,8 +213,16 @@ branch as above, compare, delete the branch and the plain file.
 
 ## Synthetic test (before any production backup)
 
-Uses made-up rows only, a throwaway key pair, and a `synthetic/` prefix.
-Nothing from production is read.
+The `db-backup-synthetic` workflow, run by hand. Made-up rows only, a
+key pair made for the run and thrown away with it, and a `synthetic/`
+prefix. It never connects to production and does not use the real key.
+It uploads through the same script as the real backup. Not yet run: it
+needs the bucket, the token's two secrets and the two variables.
+
+Owner, in the bucket's settings before running it: a lifecycle rule
+`synthetic-1d` deleting `synthetic/` and `synthetic-lock/` after 1 day;
+and, for the lock check only, a lock rule `synthetic-lock-1d` on
+`synthetic-lock/` for 1 day.
 
 | Check        | How                                                                      | Pass                                                                                 |
 | ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |

@@ -1,0 +1,185 @@
+# Synthetic test of the independent backup's storage path (D-191
+# addendum item 9; docs/runbooks/database-backup.md).
+#
+# Made-up rows only. A scratch Postgres in this job is filled with
+# generated rows, dumped, encrypted with a key pair made for this run and
+# thrown away with it, uploaded with the same script db-backup uses, read
+# back, decrypted and restored into a second scratch database, and the
+# two are compared. It never connects to the production database and
+# does not use BACKUP_DATABASE_URL or the real age key.
+#
+# By hand only. Objects go under synthetic/ (or synthetic-lock/ for the
+# lock check); the owner's 1 day lifecycle rule on those prefixes removes
+# them. Inputs:
+#   lock_check   also upload under synthetic-lock/ and confirm that a
+#                delete and an overwrite are both refused (needs the
+#                owner's 1 day lock rule on that prefix).
+#   expect_gone  an object key from an earlier run; passes only if the
+#                lifecycle rule has removed it.
+name: db-backup-synthetic
+
+on:
+  workflow_dispatch:
+    inputs:
+      lock_check:
+        description: "Also check a lock rule on synthetic-lock/"
+        type: boolean
+        default: false
+      expect_gone:
+        description: "Key from an earlier run that the lifecycle rule should have removed"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup-synthetic
+  cancel-in-progress: false
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Not a secret: a scratch server that lives for this job only.
+          POSTGRES_PASSWORD: synthetic
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+      BACKUP_S3_REGION: ${{ vars.BACKUP_S3_REGION }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      PGPASSWORD: synthetic
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Settings
+        run: |
+          for name in BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::$name is not set."; exit 1; fi
+          done
+      - name: Tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Made-up rows
+        run: |
+          createdb synthetic_source
+          psql -q -v ON_ERROR_STOP=1 -d synthetic_source <<'SQL'
+          create table synthetic_rows as
+            select g as id, md5(g::text) as label, (g * 7) % 1000 as amount
+            from generate_series(1, 200000) g;
+          alter table synthetic_rows add primary key (id);
+          create table synthetic_notes (id serial primary key, row_id int references synthetic_rows(id), note text);
+          insert into synthetic_notes (row_id, note)
+            select g, 'synthetic note ' || g from generate_series(1, 5000) g;
+          SQL
+      - name: Dump, encrypt with a throwaway key
+        run: |
+          umask 077
+          age-keygen -o throwaway.key 2> /dev/null
+          recipient=$(age-keygen -y throwaway.key)
+          pg_dump --format=custom --no-owner --no-acl -d synthetic_source \
+            | age --recipient "$recipient" --output synthetic.dump.age
+          head -c 21 synthetic.dump.age | grep -q '^age-encryption.org/v1' \
+            || { echo "::error::the file is not encrypted."; exit 1; }
+      - name: Upload
+        run: |
+          # The production name for this run, under the synthetic prefix.
+          npx tsx server/src/scripts/backup-plan.ts keys | head -1 \
+            | sed 's#^daily/#synthetic/#' > keys.txt
+          grep -q '^synthetic/' keys.txt
+          bash .github/scripts/db-backup-upload.sh synthetic.dump.age keys.txt
+      - name: A second upload of the same name is refused
+        run: |
+          set +e
+          bash .github/scripts/db-backup-upload.sh synthetic.dump.age keys.txt
+          code=$?
+          set -e
+          if [ "$code" != "3" ]; then
+            echo "::error::the second upload was not refused (exit $code)."; exit 1
+          fi
+          echo "refused, as it should be"
+      - name: Read back, decrypt, restore, compare
+        run: |
+          key=$(cat keys.txt)
+          aws s3 cp "s3://$BACKUP_S3_BUCKET/$key" readback.dump.age \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors
+          cmp synthetic.dump.age readback.dump.age
+          createdb synthetic_restored
+          age --decrypt --identity throwaway.key readback.dump.age \
+            | pg_restore --no-owner --no-acl -d synthetic_restored
+          fingerprint() {
+            psql -At -d "$1" -c "select (select count(*) from synthetic_rows) || ':' ||
+              (select md5(string_agg(id || label || amount, ',' order by id)) from synthetic_rows) || ':' ||
+              (select count(*) from synthetic_notes) || ':' ||
+              (select count(*) from pg_constraint where conrelid in ('synthetic_rows'::regclass, 'synthetic_notes'::regclass))"
+          }
+          a=$(fingerprint synthetic_source); b=$(fingerprint synthetic_restored)
+          echo "source:   $a"; echo "restored: $b"
+          [ "$a" = "$b" ] || { echo "::error::the restored database differs."; exit 1; }
+      - name: Lock rule refuses a delete and an overwrite
+        if: ${{ inputs.lock_check }}
+        run: |
+          sed 's#^synthetic/#synthetic-lock/#' keys.txt > lock-keys.txt
+          bash .github/scripts/db-backup-upload.sh synthetic.dump.age lock-keys.txt
+          key=$(cat lock-keys.txt)
+          # Only ever a synthetic-lock/ object.
+          case "$key" in synthetic-lock/*) ;; *) exit 1 ;; esac
+          if aws s3api delete-object --bucket "$BACKUP_S3_BUCKET" --key "$key" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" 2> lock.err; then
+            echo "::error::the delete was allowed: no lock rule is in force on synthetic-lock/."; exit 1
+          fi
+          cat lock.err
+          if aws s3 cp synthetic.dump.age "s3://$BACKUP_S3_BUCKET/$key" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors 2> lock.err; then
+            echo "::error::the overwrite was allowed."; exit 1
+          fi
+          cat lock.err
+          echo "delete and overwrite both refused"
+      - name: Lifecycle rule removed an earlier object
+        if: ${{ inputs.expect_gone != '' }}
+        env:
+          EXPECT_GONE: ${{ inputs.expect_gone }}
+        run: |
+          case "$EXPECT_GONE" in synthetic/*|synthetic-lock/*) ;; *)
+            echo "::error::only a synthetic key may be checked."; exit 1 ;; esac
+          if aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$EXPECT_GONE" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" > /dev/null 2> gone.err; then
+            echo "::error::$EXPECT_GONE is still there."; exit 1
+          fi
+          grep -qE '\(404\)|Not Found' gone.err || { cat gone.err; exit 1; }
+          echo "$EXPECT_GONE is gone"
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Synthetic backup test"
+            echo "- object: $(cat keys.txt 2>/dev/null)"
+            echo "- size: $(stat -c %s synthetic.dump.age 2>/dev/null) bytes (encrypted, made-up rows)"
+          } >> "$GITHUB_STEP_SUMMARY"
