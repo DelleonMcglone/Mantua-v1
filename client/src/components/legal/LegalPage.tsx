@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { SiteHeader } from "@/components/shell/SiteHeader.tsx";
+import { CONTACT_EMAIL } from "@/lib/contact.ts";
 
 /** The legal documents reachable from the home-page footer. */
 export type LegalDoc = "privacy" | "terms" | "integrity";
@@ -8,10 +9,6 @@ export type LegalDoc = "privacy" | "terms" | "integrity";
 /** Shown at the top of each policy. Bump when the text changes
  *  materially. */
 export const EFFECTIVE_DATE = "October 2, 2026";
-
-/** One channel handles privacy requests, terms questions, and market
- *  integrity reports while the support inbox is not yet set up. */
-export const DISCORD_URL = "https://discord.gg/kUfEpzvaFf";
 
 /** Governing law for the Terms. Set to Delaware on the basis that the
  *  operating entity is established there — re-check if that changes. The
@@ -87,11 +84,11 @@ export function List({ children }: { children: ReactNode }) {
   );
 }
 
-/** Inline Discord link styled as a policy link. */
-export function DiscordLink() {
+/** Inline contact email styled as a policy link. */
+export function ContactEmailLink() {
   return (
-    <a href={DISCORD_URL} className="text-accent hover:text-accent-2 underline">
-      Discord
+    <a href={`mailto:${CONTACT_EMAIL}`} className="text-accent hover:text-accent-2 underline">
+      {CONTACT_EMAIL}
     </a>
   );
 }
