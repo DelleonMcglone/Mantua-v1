@@ -34,6 +34,8 @@ Section 7 says market consensus is the approved production forecasting baseline,
 
 Nothing was changed. Whether the Mantua score stays on during testing is the founder's decision.
 
+**Decided and done, 2026-12-19.** The founder: "Turn it off". `MANTUA_SCORE` was removed from Vercel production and from the Actions variables (which stops the score model's refresh), and production was redeployed. Read back afterwards: `/api/markets/scores` returns status `off` with no scores, and the analysis for all six NFL games on the slate returns source `market consensus` with no model and no score. That reading also confirms the forecasting kill switch is on: the response states that no approved production model is active. Turning the score back on is the founder's instruction under D-181; nothing in the code was removed.
+
 ## Part 2. The directive
 
 ### Mantua.AI: Application Testing Directive
