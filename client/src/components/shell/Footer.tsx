@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { LegalDoc } from "@/components/legal/LegalPage.tsx";
-import { XIcon, RedditIcon, LinkedInIcon, SubstackIcon, DiscordIcon } from "./social-icons.tsx";
+import { XIcon, RedditIcon, LinkedInIcon, SubstackIcon } from "./social-icons.tsx";
 
 /**
  * Task 075 (Phase 19, HP-003) — the home page's footer. Everything here
@@ -26,7 +26,6 @@ const SOCIAL_LINKS: {
   icon: ComponentType<{ className?: string }>;
 }[] = [
   { label: "X", href: "https://x.com/Mantua_AI", icon: XIcon },
-  { label: "Discord", href: "https://discord.gg/kUfEpzvaFf", icon: DiscordIcon },
   { label: "Substack", href: "https://substack.com/@mantuanews", icon: SubstackIcon },
   { label: "Reddit", href: "https://www.reddit.com/r/MantuaAI/", icon: RedditIcon },
   {
