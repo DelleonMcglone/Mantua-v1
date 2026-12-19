@@ -33,7 +33,7 @@ export const backupReportSchema = z
   })
   // A success names what was stored: at least the daily copy.
   .refine((r) => !r.ok || (r.keys.some((k) => k.startsWith("daily/")) && r.bytes !== undefined), {
-    message: "a stored backup must name its daily object and its size",
+    error: "a stored backup must name its daily object and its size",
   });
 
 export interface BackupHeartbeatDeps {
