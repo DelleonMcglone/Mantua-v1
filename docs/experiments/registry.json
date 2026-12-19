@@ -1009,17 +1009,25 @@
         "server/src/lib/season/playoff-sim.ts",
         "server/src/lib/season/playoff-sim-input.ts",
         "server/src/lib/season/nfl-tiebreak.ts",
-        "server/src/lib/season/fixtures/nfl-regular-season-games-2020-2025.csv"
+        "server/src/lib/season/fixtures/nfl-regular-season-games-2020-2025.csv",
+        "docs/experiments/exp-040-playoff-odds-results.md",
+        "docs/experiments/exp-040-artifacts/exp-040-result.json",
+        "server/src/lib/season/playoff-odds-study.ts",
+        "server/src/scripts/playoff-odds-study.ts"
       ],
       "seed": 20261220,
       "holdouts": [],
       "outOfSample": false,
       "marketBenchmark": false,
       "prospective": false,
-      "evidence": null,
-      "status": "draft",
+      "evidence": {
+        "type": "predictive",
+        "level": 2,
+        "basis": "Pre-registered, one confirmatory test, cluster bootstrap over 10 season-conferences, five historical seasons; no market benchmark, no sealed holdout, seasons previously seen at game level. Not supported."
+      },
+      "status": "completed",
       "supersededBy": null,
-      "result": "Pre-registered 2026-12-19; not yet run. One confirmatory test (Elo vs coin-flip simulation, cluster bootstrap over 10 season-conferences, threshold 0.005 Brier, four of five seasons), calibration described against declared criteria, and one prospective 2026 forecast stored for scoring in January 2027. No market benchmark exists. No production change whatever the result.",
+      "result": "Not supported. H1 inconclusive: Brier(Elo) - Brier(coin flip) = +0.0064 [-0.0075, +0.0221], p = 0.43, Elo better in 3 of 5 seasons (800 forecasts, 10 clusters). Elo odds overconfident: calibration slope 0.70 [0.58, 0.90], error 0.057 (limit 0.05). Both simulations far better than the base rate (0.142 and 0.135 vs 0.246). Elo playoff odds are unvalidated and overconfident; no correction fitted; no production change. Run once at 7f710141 on fixture sha256 793ba265. The 2026 week-15 forecast remains to be scored in January 2027.",
       "decisions": []
     }
   ]
