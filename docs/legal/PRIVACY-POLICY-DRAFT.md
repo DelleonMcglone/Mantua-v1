@@ -171,7 +171,7 @@ take effect, except for urgent legal compliance changes.
 ## 10. Contact
 
 Privacy requests, questions about this Policy, and market-integrity reports
-all go to **info@mantua.ai**.
+all go to **delleon@mantua.ai**.
 
 `[REVIEW: confirm a single shared inbox is acceptable for privacy requests, or whether a dedicated privacy@ alias is needed; postal address for legal process; DPO contact if required by GDPR Art. 37.]`
 

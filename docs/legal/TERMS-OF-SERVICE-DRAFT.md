@@ -119,7 +119,7 @@ disclaimers; limitation of liability; indemnification.
 Delaware law; informal resolution first; **no forum or arbitration
 clause yet — counsel to add.** Material changes are re-accepted before the
 next trade and the accepted version is recorded. Contact by email at
-**info@mantua.ai**.
+**delleon@mantua.ai**.
 
 ## Counsel review checklist
 
