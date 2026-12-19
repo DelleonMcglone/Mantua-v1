@@ -1,0 +1,106 @@
+# Independent encrypted backup of the production database (D-191 item 4;
+# docs/runbooks/database-backup.md).
+#
+# pg_dump, through a read-only role, piped straight into `age`: the plain
+# dump never touches the runner's disk, and this workflow holds only the
+# public key, so nothing here (or in the bucket) can read a backup. The
+# upload credential can only write: it cannot list, overwrite or delete.
+# Retention is the bucket's lifecycle rules, per prefix.
+#
+# The owner's switch: runs only when the repo variable DB_BACKUP is 1.
+# Requires (owner): secrets BACKUP_DATABASE_URL, BACKUP_S3_ACCESS_KEY_ID,
+# BACKUP_S3_SECRET_ACCESS_KEY; variables BACKUP_AGE_RECIPIENT,
+# BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET; optional BACKUP_PG_VERSION (17).
+name: db-backup
+
+on:
+  schedule:
+    - cron: "20 8 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: ${{ vars.DB_BACKUP == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+      PG_VERSION: ${{ vars.BACKUP_PG_VERSION || '17' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Settings
+        run: |
+          for name in BACKUP_DATABASE_URL BACKUP_AGE_RECIPIENT BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET; do
+            if [ -z "${!name}" ]; then echo "::error::$name is not set."; exit 1; fi
+          done
+          npx tsx server/src/scripts/backup-plan.ts check-url
+          npx tsx server/src/scripts/backup-plan.ts check-recipient
+      - name: Tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-client-$PG_VERSION" age
+          echo "/usr/lib/postgresql/$PG_VERSION/bin" >> "$GITHUB_PATH"
+      - name: Server version
+        run: |
+          server=$(psql "$BACKUP_DATABASE_URL" -tAc "show server_version_num")
+          major=$((server / 10000))
+          echo "server major: $major, pg_dump major: $PG_VERSION"
+          if [ "$major" -gt "$PG_VERSION" ]; then
+            echo "::error::The server is Postgres $major; set the variable BACKUP_PG_VERSION to $major."; exit 1
+          fi
+          writable=$(psql "$BACKUP_DATABASE_URL" -tAc "select has_database_privilege(current_user, current_database(), 'CREATE')")
+          if [ "$writable" != "f" ]; then echo "::error::The backup role can create objects; it must be read-only."; exit 1; fi
+      - name: Dump and encrypt
+        run: |
+          set -o pipefail
+          pg_dump --format=custom --no-owner --no-acl --dbname="$BACKUP_DATABASE_URL" \
+            | age --recipient "$BACKUP_AGE_RECIPIENT" --output backup.dump.age
+          npx tsx server/src/scripts/backup-plan.ts check-file backup.dump.age
+          sha256sum backup.dump.age | cut -d' ' -f1 > backup.sha256
+      - name: Upload
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          npx tsx server/src/scripts/backup-plan.ts keys > keys.txt
+          while read -r key; do
+            aws s3 cp backup.dump.age "s3://$BACKUP_S3_BUCKET/$key" \
+              --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors \
+              --metadata "sha256=$(cat backup.sha256)"
+            echo "stored: $key"
+          done < keys.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Database backup"
+            if [ -f backup.dump.age ]; then
+              echo "- size: $(stat -c %s backup.dump.age) bytes (encrypted)"
+              echo "- sha256: $(cat backup.sha256 2>/dev/null)"
+              echo "- objects:"; sed 's/^/  - /' keys.txt 2>/dev/null
+            else
+              echo "- no backup file was produced"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
