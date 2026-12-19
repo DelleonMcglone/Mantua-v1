@@ -1,4 +1,4 @@
-import { LegalPage, Section, DiscordLink } from "./LegalPage.tsx";
+import { LegalPage, Section, ContactEmailLink } from "./LegalPage.tsx";
 import { CollectionSections } from "./PrivacyCollectionSections.tsx";
 import { SharingAndRetentionSections } from "./PrivacySharingSections.tsx";
 
@@ -61,7 +61,7 @@ export function PrivacyPage({ onBack, onLaunch }: Props) {
           address to a Mantua user — it cannot remove anything from the chain.
         </p>
         <p>
-          To make a request, contact us on <DiscordLink />. We may need to verify your identity
+          To make a request, email us at <ContactEmailLink />. We may need to verify your identity
           before we act. We will not discriminate against you for exercising these rights.
         </p>
       </Section>
@@ -93,8 +93,8 @@ export function PrivacyPage({ onBack, onLaunch }: Props) {
 
       <Section title="Contact us">
         <p>
-          Questions about this policy or how we handle information can be sent to us on{" "}
-          <DiscordLink />.
+          Questions about this policy or how we handle information can be sent to us at{" "}
+          <ContactEmailLink />.
         </p>
       </Section>
     </LegalPage>

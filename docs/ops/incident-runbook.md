@@ -97,7 +97,7 @@ flagged `delayed`; resolution cron holding everything.
 
 ## 4. User comms
 
-Channels: X (@Mantua_AI), Discord announcement channel.
+Channels: X (@Mantua_AI).
 
 Template — degraded data:
 

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ARC_CHAIN_ID, CHAIN_INFO } from "@/lib/chains.ts";
+import { CONTACT_EMAIL } from "@/lib/contact.ts";
 import { P, H, UL, OL, B, A, Note, Table } from "./docs-primitives.tsx";
 
 /**
@@ -393,8 +394,14 @@ export const DOCS_GROUPS: DocsGroup[] = [
           <>
             <UL>
               <li>
-                <B>Discord</B>: <A href="https://discord.gg/kUfEpzvaFf">join the server</A> for
-                questions and product discussion.
+                <B>Email</B>:{" "}
+                <a
+                  href={`mailto:${CONTACT_EMAIL}`}
+                  className="text-accent underline hover:text-accent-2"
+                >
+                  {CONTACT_EMAIL}
+                </a>{" "}
+                for questions and reports.
               </li>
               <li>
                 <B>Updates</B>: <A href="https://substack.com/@mantuanews">Substack</A> and{" "}

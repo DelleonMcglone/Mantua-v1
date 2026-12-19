@@ -1,4 +1,4 @@
-import { Section, DiscordLink, GOVERNING_LAW } from "./LegalPage.tsx";
+import { Section, ContactEmailLink, GOVERNING_LAW } from "./LegalPage.tsx";
 
 /**
  * Terms of Use — the sections that are not product-specific: advice and
@@ -115,7 +115,7 @@ export function LegalBoilerplate() {
 
       <Section title="Contact us">
         <p>
-          Questions about these terms can be sent to us on <DiscordLink />.
+          Questions about these terms can be sent to us at <ContactEmailLink />.
         </p>
       </Section>
     </>
