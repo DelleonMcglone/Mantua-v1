@@ -66,7 +66,7 @@ export const MARKETS_PERIPHERY_BY_CHAIN: Partial<Record<SupportedChainId, Market
     // deployed 2026-12-19 by the owner (tx 0xa9a360f9…6d7a, block
     // 37098917). manager(), registry() and recovery() are the DM
     // PoolManager, the v3 registry and OperatorRecovery; seeder() is the
-    // Circle seeder; Sourcify full match. v2 (0xcC4e…05A3, bound to the
+    // Circle seeder; Sourcify bytecode match. v2 (0xcC4e…05A3, bound to the
     // previous registry) is superseded and is the rollback target; v1
     // (0xbAB0…) is retired: see RETIRED_SEEDER_ROUTERS.
     seederLiquidityRouter: "0x6E77BC024D7e2a8bc0E5E5C489Fa128C07a1C258",
