@@ -1,0 +1,1309 @@
+{
+  "experiment": "EXP-037",
+  "preregistration": {
+    "path": "docs/experiments/exp-037-glicko-preregistration.md",
+    "commit": "1c021d7e28425fe0373fae629676ab318052b7a9",
+    "committedAt": "2026-12-19T01:37:53.000Z"
+  },
+  "run": {
+    "at": "2026-12-19T01:50:16.304Z",
+    "commit": "11b2c0f6a4decf3b0235e74418f0e3c46db38c93",
+    "timing": {
+      "plan": "EXP-037",
+      "commitMs": 1797644273000,
+      "runs": 1,
+      "late": [],
+      "pass": true
+    }
+  },
+  "config": {
+    "seed": 20261219,
+    "resamples": 2000,
+    "window": {
+      "from": "2016-08-01T00:00:00.000Z",
+      "to": "2026-08-01T00:00:00.000Z"
+    },
+    "minScoredGames": 300,
+    "earlySeasonGames": 10,
+    "practicalBrier": 0.0005,
+    "eloParams": {
+      "nba": {
+        "k": 20,
+        "home": 100,
+        "carry": 0.75,
+        "minGames": 10
+      },
+      "wnba": {
+        "k": 20,
+        "home": 80,
+        "carry": 0.75,
+        "minGames": 8
+      },
+      "mlb": {
+        "k": 4,
+        "home": 24,
+        "carry": 0.67,
+        "minGames": 15
+      },
+      "nhl": {
+        "k": 6,
+        "home": 35,
+        "carry": 0.7,
+        "minGames": 10
+      },
+      "ncaaf": {
+        "k": 25,
+        "home": 55,
+        "carry": 0.6,
+        "minGames": 5
+      },
+      "ncaam": {
+        "k": 25,
+        "home": 85,
+        "carry": 0.6,
+        "minGames": 8
+      },
+      "ncaaw": {
+        "k": 25,
+        "home": 85,
+        "carry": 0.6,
+        "minGames": 8
+      },
+      "mls": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "epl": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "laliga": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "bundesliga": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "seriea": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "ligue1": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "ligamx": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "ucl": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      },
+      "uel": {
+        "k": 20,
+        "home": 65,
+        "carry": 0.8,
+        "minGames": 8,
+        "drawRate": 0.26
+      }
+    }
+  },
+  "sources": {
+    "nba": {
+      "allowed": ["sdv-hoopr-nba"],
+      "refused": []
+    },
+    "wnba": {
+      "allowed": ["sdv-wehoop-wnba"],
+      "refused": []
+    },
+    "mlb": {
+      "allowed": ["retrosheet"],
+      "refused": []
+    },
+    "nhl": {
+      "allowed": ["sdv-fastrhockey"],
+      "refused": []
+    },
+    "ncaaf": {
+      "allowed": ["sdv-cfbfastr-espn"],
+      "refused": []
+    },
+    "ncaam": {
+      "allowed": ["sdv-hoopr-mbb"],
+      "refused": []
+    },
+    "ncaaw": {
+      "allowed": ["sdv-wehoop-wbb"],
+      "refused": []
+    },
+    "mls": {
+      "allowed": ["openfootball-other"],
+      "refused": []
+    },
+    "epl": {
+      "allowed": ["openfootball"],
+      "refused": []
+    },
+    "laliga": {
+      "allowed": ["openfootball"],
+      "refused": []
+    },
+    "bundesliga": {
+      "allowed": ["openfootball"],
+      "refused": []
+    },
+    "seriea": {
+      "allowed": ["openfootball"],
+      "refused": []
+    },
+    "ligue1": {
+      "allowed": ["openfootball"],
+      "refused": []
+    },
+    "ligamx": {
+      "allowed": ["openfootball-other"],
+      "refused": []
+    },
+    "ucl": {
+      "allowed": ["openfootball-other"],
+      "refused": []
+    },
+    "uel": {
+      "allowed": ["openfootball-other"],
+      "refused": []
+    }
+  },
+  "leagues": [
+    {
+      "league": "nba",
+      "finals": 41511,
+      "inWindow": 12862,
+      "scored": 12844,
+      "ties": 0,
+      "noForecast": 18,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 12844,
+        "early": 1824,
+        "meanRd": 89.99917884136471,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.4479642683681103,
+            "logLoss": 0.6440403959036292,
+            "intercept": -0.0964750711159317,
+            "slope": 0.6611094169117491,
+            "ece": 0.06577313920896916
+          },
+          {
+            "model": "glicko",
+            "brier": 0.44848088803176517,
+            "logLoss": 0.6415087529013782,
+            "intercept": -0.11386731298381934,
+            "slope": 0.7365836914253342,
+            "ece": 0.05724528184366275
+          }
+        ]
+      },
+      "early": {
+        "games": 1824,
+        "early": 1824,
+        "meanRd": 126.66095251512789,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.46931519824561385,
+            "logLoss": 0.6679921602524395,
+            "intercept": -0.05509613975931165,
+            "slope": 0.5848167544376016,
+            "ece": 0.07502664473684202
+          },
+          {
+            "model": "glicko",
+            "brier": 0.47234571899122674,
+            "logLoss": 0.6688746401292469,
+            "intercept": -0.017194909130703796,
+            "slope": 0.5907753840672705,
+            "ece": 0.06649013157894758
+          }
+        ]
+      }
+    },
+    {
+      "league": "wnba",
+      "finals": 5513,
+      "inWindow": 2388,
+      "scored": 2341,
+      "ties": 0,
+      "noForecast": 47,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 2341,
+        "early": 681,
+        "meanRd": 111.67474849407732,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.4327283364972235,
+            "logLoss": 0.6252355525200237,
+            "intercept": -0.12015669474428095,
+            "slope": 0.7660535671682085,
+            "ece": 0.058290858607432605
+          },
+          {
+            "model": "glicko",
+            "brier": 0.43722756500640664,
+            "logLoss": 0.6309242692865676,
+            "intercept": -0.06676855413866473,
+            "slope": 0.7235970162480013,
+            "ece": 0.053213242204186224
+          }
+        ]
+      },
+      "early": {
+        "games": 681,
+        "early": 681,
+        "meanRd": 142.74505212935367,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.4467189423494857,
+            "logLoss": 0.6393157413384708,
+            "intercept": -0.16187285302070567,
+            "slope": 0.7560059196141516,
+            "ece": 0.06736284875183551
+          },
+          {
+            "model": "glicko",
+            "brier": 0.454471379030837,
+            "logLoss": 0.6481734006092166,
+            "intercept": -0.08575208278101033,
+            "slope": 0.6743341961630331,
+            "ece": 0.07333392070484585
+          }
+        ]
+      }
+    },
+    {
+      "league": "mlb",
+      "finals": 235291,
+      "inWindow": 22850,
+      "scored": 22834,
+      "ties": 1,
+      "noForecast": 15,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 22834,
+        "early": 1711,
+        "meanRd": 72.10675250438798,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.48480439430060335,
+            "logLoss": 0.6777262850855542,
+            "intercept": 0.009790720459475618,
+            "slope": 0.8835376325613927,
+            "ece": 0.007362017167380902
+          },
+          {
+            "model": "glicko",
+            "brier": 0.49873704808181185,
+            "logLoss": 0.6931827023369787,
+            "intercept": 0.06928081676116546,
+            "slope": 0.46360682127670066,
+            "ece": 0.05632221686958001
+          }
+        ]
+      },
+      "early": {
+        "games": 1711,
+        "early": 1711,
+        "meanRd": 123.43133300857372,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.48959902176504966,
+            "logLoss": 0.6826530594205354,
+            "intercept": 0.0105949166774238,
+            "slope": 0.8620113088474585,
+            "ece": 0.008807481005260074
+          },
+          {
+            "model": "glicko",
+            "brier": 0.523452863798948,
+            "logLoss": 0.7203386149083891,
+            "intercept": 0.0987643412217717,
+            "slope": 0.19023145039938597,
+            "ece": 0.09690590298071312
+          }
+        ]
+      }
+    },
+    {
+      "league": "nhl",
+      "finals": 21908,
+      "inWindow": 13187,
+      "scored": 13157,
+      "ties": 0,
+      "noForecast": 30,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 13157,
+        "early": 1880,
+        "meanRd": 87.3638268863471,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.4778854699551573,
+            "logLoss": 0.6705057645857703,
+            "intercept": -0.05367879311067062,
+            "slope": 1.0803545265001058,
+            "ece": 0.010867751007068374
+          },
+          {
+            "model": "glicko",
+            "brier": 0.4950912409318257,
+            "logLoss": 0.6902354193649363,
+            "intercept": 0.07146175114005042,
+            "slope": 0.4863776509654206,
+            "ece": 0.05714022193509167
+          }
+        ]
+      },
+      "early": {
+        "games": 1880,
+        "early": 1880,
+        "meanRd": 122.21565215177132,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.4836563267872346,
+            "logLoss": 0.6765412274862966,
+            "intercept": 0.002928545270337375,
+            "slope": 0.979079947841246,
+            "ece": 0.006895957446808892
+          },
+          {
+            "model": "glicko",
+            "brier": 0.513402699893617,
+            "logLoss": 0.7092832510544693,
+            "intercept": 0.14386606731477483,
+            "slope": 0.294930755698123,
+            "ece": 0.0859374468085105
+          }
+        ]
+      }
+    },
+    {
+      "league": "ncaaf",
+      "finals": 18436,
+      "inWindow": 8727,
+      "scored": 8596,
+      "ties": 0,
+      "noForecast": 131,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 8596,
+        "early": 7585,
+        "meanRd": 171.69976580273612,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.3716546117961821,
+            "logLoss": 0.5523203838049445,
+            "intercept": 0.044873991031827355,
+            "slope": 1.4255883451322202,
+            "ece": 0.05469664960446727
+          },
+          {
+            "model": "glicko",
+            "brier": 0.3746411677780359,
+            "logLoss": 0.5546837596100023,
+            "intercept": 0.18328735964164036,
+            "slope": 1.1136071116732353,
+            "ece": 0.04114659143787812
+          }
+        ]
+      },
+      "early": {
+        "games": 7585,
+        "early": 7585,
+        "meanRd": 176.62546885919454,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.36726406737244355,
+            "logLoss": 0.5477532035571147,
+            "intercept": 0.0784034946167854,
+            "slope": 1.4456406972713567,
+            "ece": 0.06187930125247195
+          },
+          {
+            "model": "glicko",
+            "brier": 0.3695631793566252,
+            "logLoss": 0.5493364921440127,
+            "intercept": 0.22016387401482987,
+            "slope": 1.1267764690541984,
+            "ece": 0.04825343441001976
+          }
+        ]
+      }
+    },
+    {
+      "league": "ncaam",
+      "finals": 125404,
+      "inWindow": 59021,
+      "scored": 56842,
+      "ties": 0,
+      "noForecast": 2179,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 56842,
+        "early": 21233,
+        "meanRd": 124.80302961400335,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.3671694514535062,
+            "logLoss": 0.5452987222113271,
+            "intercept": 0.0474484989625761,
+            "slope": 1.102563684002034,
+            "ece": 0.019728295978325906
+          },
+          {
+            "model": "glicko",
+            "brier": 0.36970701133809547,
+            "logLoss": 0.5479106255134476,
+            "intercept": 0.1226817343515393,
+            "slope": 1.028134748832532,
+            "ece": 0.025404535378768942
+          }
+        ]
+      },
+      "early": {
+        "games": 21233,
+        "early": 21233,
+        "meanRd": 156.78183091507185,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.3288999551368163,
+            "logLoss": 0.5014664918417615,
+            "intercept": 0.12148688797472425,
+            "slope": 1.382640214134584,
+            "ece": 0.062088235294118256
+          },
+          {
+            "model": "glicko",
+            "brier": 0.3268700397324963,
+            "logLoss": 0.4981265051491649,
+            "intercept": 0.24033527256804343,
+            "slope": 1.2537365677815582,
+            "ece": 0.06586449394809916
+          }
+        ]
+      }
+    },
+    {
+      "league": "ncaaw",
+      "finals": 68002,
+      "inWindow": 54020,
+      "scored": 51917,
+      "ties": 18,
+      "noForecast": 2085,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 51917,
+        "early": 19829,
+        "meanRd": 125.53364094254705,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.33881022734249233,
+            "logLoss": 0.5088377025103424,
+            "intercept": -0.21516113971240633,
+            "slope": 1.2746477436493164,
+            "ece": 0.03695655180384043
+          },
+          {
+            "model": "glicko",
+            "brier": 0.3387722428476251,
+            "logLoss": 0.508556464875277,
+            "intercept": -0.09949731472496191,
+            "slope": 1.1753419880198464,
+            "ece": 0.023114340196852032
+          }
+        ]
+      },
+      "early": {
+        "games": 19829,
+        "early": 19829,
+        "meanRd": 151.58212089539987,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.3341663261384834,
+            "logLoss": 0.5035240504252327,
+            "intercept": -0.28952605832716266,
+            "slope": 1.5329998116899084,
+            "ece": 0.05456688688284812
+          },
+          {
+            "model": "glicko",
+            "brier": 0.327801267580815,
+            "logLoss": 0.49530823242578625,
+            "intercept": -0.10496616076889553,
+            "slope": 1.3722722247737549,
+            "ece": 0.042458666599425016
+          }
+        ]
+      }
+    },
+    {
+      "league": "mls",
+      "finals": 164,
+      "inWindow": 164,
+      "scored": 43,
+      "ties": 0,
+      "noForecast": 121,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 43,
+        "early": 43,
+        "meanRd": 154.47530311603649,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.6143779288372093,
+            "logLoss": 1.0266173136588064,
+            "intercept": 0.2524533407178044,
+            "slope": 2.627937812418976,
+            "ece": 0.07779534883720927
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6561293127906979,
+            "logLoss": 1.0917266933168064,
+            "intercept": 0.011308838699845824,
+            "slope": 0.4551551869892674,
+            "ece": 0.18649302325581396
+          }
+        ]
+      },
+      "early": {
+        "games": 43,
+        "early": 43,
+        "meanRd": 154.47530311603649,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.6143779288372093,
+            "logLoss": 1.0266173136588064,
+            "intercept": 0.2524533407178044,
+            "slope": 2.627937812418976,
+            "ece": 0.07779534883720927
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6561293127906979,
+            "logLoss": 1.0917266933168064,
+            "intercept": 0.011308838699845824,
+            "slope": 0.4551551869892674,
+            "ece": 0.18649302325581396
+          }
+        ]
+      }
+    },
+    {
+      "league": "epl",
+      "finals": 6080,
+      "inWindow": 3800,
+      "scored": 3655,
+      "ties": 0,
+      "noForecast": 145,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 3655,
+        "early": 1044,
+        "meanRd": 119.4492462779247,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5771456816634746,
+            "logLoss": 0.9714013294982172,
+            "intercept": -0.08909400453438492,
+            "slope": 1.0706992421952093,
+            "ece": 0.024633433652530727
+          },
+          {
+            "model": "glicko",
+            "brier": 0.5854819794090285,
+            "logLoss": 0.9851668288451559,
+            "intercept": -0.08901197758331868,
+            "slope": 0.7517392291459536,
+            "ece": 0.04343376196990429
+          }
+        ]
+      },
+      "early": {
+        "games": 1044,
+        "early": 1044,
+        "meanRd": 134.82327011876782,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5719027305747127,
+            "logLoss": 0.9639368533305656,
+            "intercept": -0.04530706964791726,
+            "slope": 1.2553148162580776,
+            "ece": 0.04264434865900386
+          },
+          {
+            "model": "glicko",
+            "brier": 0.5863613073467431,
+            "logLoss": 0.9849171583681221,
+            "intercept": -0.05299378159225658,
+            "slope": 0.799037025310014,
+            "ece": 0.03421331417624524
+          }
+        ]
+      }
+    },
+    {
+      "league": "laliga",
+      "finals": 5320,
+      "inWindow": 3800,
+      "scored": 3693,
+      "ties": 0,
+      "noForecast": 107,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 3693,
+        "early": 1100,
+        "meanRd": 118.7560209417227,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5871973517194703,
+            "logLoss": 0.9863439451661479,
+            "intercept": -0.04742201885835895,
+            "slope": 1.111307384702379,
+            "ece": 0.030470457622529135
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6043642402247488,
+            "logLoss": 1.0100670662508509,
+            "intercept": -0.05067995610218348,
+            "slope": 0.7500192799016703,
+            "ece": 0.0399591659897104
+          }
+        ]
+      },
+      "early": {
+        "games": 1100,
+        "early": 1100,
+        "meanRd": 132.55117021724226,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5978573326545451,
+            "logLoss": 1.0006579372638227,
+            "intercept": -0.12960224510004117,
+            "slope": 1.2347071312026878,
+            "ece": 0.05444736363636382
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6111209064818185,
+            "logLoss": 1.017664239038619,
+            "intercept": -0.1208118790239098,
+            "slope": 0.8476330372493404,
+            "ece": 0.045611909090909064
+          }
+        ]
+      }
+    },
+    {
+      "league": "bundesliga",
+      "finals": 4896,
+      "inWindow": 3060,
+      "scored": 2964,
+      "ties": 0,
+      "noForecast": 96,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 2964,
+        "early": 1075,
+        "meanRd": 121.48863650882852,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5966927710526311,
+            "logLoss": 0.9991193043127814,
+            "intercept": -0.11492283430489833,
+            "slope": 1.0515328126843702,
+            "ece": 0.03021616059379214
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6106984571794859,
+            "logLoss": 1.0207827887459324,
+            "intercept": -0.12643937016612655,
+            "slope": 0.6565705452705508,
+            "ece": 0.04736781376518224
+          }
+        ]
+      },
+      "early": {
+        "games": 1075,
+        "early": 1075,
+        "meanRd": 132.9191843887737,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5973901758883723,
+            "logLoss": 0.999680883824298,
+            "intercept": -0.13522794281346845,
+            "slope": 1.2409768016177938,
+            "ece": 0.05349032558139523
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6070463791069777,
+            "logLoss": 1.0126534736165211,
+            "intercept": -0.13725957269577377,
+            "slope": 0.7745899685543112,
+            "ece": 0.04079358139534884
+          }
+        ]
+      }
+    },
+    {
+      "league": "seriea",
+      "finals": 4930,
+      "inWindow": 3790,
+      "scored": 3629,
+      "ties": 0,
+      "noForecast": 161,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 3629,
+        "early": 1033,
+        "meanRd": 119.18215503227135,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5829436011132556,
+            "logLoss": 0.9797082101662974,
+            "intercept": -0.21593564525206171,
+            "slope": 1.1339807731863598,
+            "ece": 0.04911603747588878
+          },
+          {
+            "model": "glicko",
+            "brier": 0.5936809846183528,
+            "logLoss": 0.9954969921021514,
+            "intercept": -0.21862656536063735,
+            "slope": 0.7867204656875746,
+            "ece": 0.05031284100303112
+          }
+        ]
+      },
+      "early": {
+        "games": 1033,
+        "early": 1033,
+        "meanRd": 132.6779660156028,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5636599284414326,
+            "logLoss": 0.953212636496269,
+            "intercept": -0.09995819146569193,
+            "slope": 1.445471023301276,
+            "ece": 0.0511839303000969
+          },
+          {
+            "model": "glicko",
+            "brier": 0.575715451510164,
+            "logLoss": 0.9697449151178055,
+            "intercept": -0.09771346370950942,
+            "slope": 0.9577020665130666,
+            "ece": 0.035512971926427835
+          }
+        ]
+      }
+    },
+    {
+      "league": "ligue1",
+      "finals": 4236,
+      "inWindow": 3476,
+      "scored": 3351,
+      "ties": 0,
+      "noForecast": 125,
+      "extraTimeGamesInWindow": 0,
+      "all": {
+        "games": 3351,
+        "early": 947,
+        "meanRd": 119.10574889070541,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.6002898665771399,
+            "logLoss": 1.0049606110318898,
+            "intercept": -0.1284289121582802,
+            "slope": 1.0642436430845694,
+            "ece": 0.03161083258728748
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6138702293345254,
+            "logLoss": 1.0249688880550605,
+            "intercept": -0.14049034004076702,
+            "slope": 0.7058141797442444,
+            "ece": 0.04893288570575953
+          }
+        ]
+      },
+      "early": {
+        "games": 947,
+        "early": 947,
+        "meanRd": 133.14324279630787,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.6082183448363254,
+            "logLoss": 1.0163229237877613,
+            "intercept": -0.08600582551094935,
+            "slope": 1.0043906203991042,
+            "ece": 0.042970010559661986
+          },
+          {
+            "model": "glicko",
+            "brier": 0.626501401752904,
+            "logLoss": 1.0431599417809605,
+            "intercept": -0.09893601081757093,
+            "slope": 0.6083602746621387,
+            "ece": 0.06284646251319961
+          }
+        ]
+      }
+    },
+    {
+      "league": "ligamx",
+      "finals": 1291,
+      "inWindow": 1291,
+      "scored": 1195,
+      "ties": 0,
+      "noForecast": 96,
+      "extraTimeGamesInWindow": 1,
+      "all": {
+        "games": 1195,
+        "early": 436,
+        "meanRd": 129.57574396135288,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.6092006205857743,
+            "logLoss": 1.0167677711096998,
+            "intercept": 0.013844001409637903,
+            "slope": 1.0738757992919719,
+            "ece": 0.023822928870292918
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6297090271297078,
+            "logLoss": 1.046890086876729,
+            "intercept": -0.028719558848086846,
+            "slope": 0.5048311421911197,
+            "ece": 0.06319012552301258
+          }
+        ]
+      },
+      "early": {
+        "games": 436,
+        "early": 436,
+        "meanRd": 150.03759023588353,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.6102358639449534,
+            "logLoss": 1.0177614714333216,
+            "intercept": 0.07092282593277066,
+            "slope": 0.804979823542659,
+            "ece": 0.03448692660550451
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6439137605275231,
+            "logLoss": 1.071729440105651,
+            "intercept": 0.03324861484784597,
+            "slope": 0.32596723059001526,
+            "ece": 0.09645871559633026
+          }
+        ]
+      }
+    },
+    {
+      "league": "ucl",
+      "finals": 1307,
+      "inWindow": 682,
+      "scored": 420,
+      "ties": 0,
+      "noForecast": 262,
+      "extraTimeGamesInWindow": 5,
+      "all": {
+        "games": 420,
+        "early": 412,
+        "meanRd": 199.26760517415715,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5898089348571428,
+            "logLoss": 0.9895223948681297,
+            "intercept": 0.0357728642613009,
+            "slope": 2.2703899094986326,
+            "ece": 0.09103880952380954
+          },
+          {
+            "model": "glicko",
+            "brier": 0.598378158785714,
+            "logLoss": 0.9999259324012673,
+            "intercept": -0.09056527009966253,
+            "slope": 0.6772754172233535,
+            "ece": 0.0756102380952381
+          }
+        ]
+      },
+      "early": {
+        "games": 412,
+        "early": 412,
+        "meanRd": 200.13173160401593,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5880541615048543,
+            "logLoss": 0.9871662124407685,
+            "intercept": 0.035077794616351986,
+            "slope": 2.356645854541383,
+            "ece": 0.10134830097087381
+          },
+          {
+            "model": "glicko",
+            "brier": 0.5938416566504852,
+            "logLoss": 0.9931418011021941,
+            "intercept": -0.09003709807823725,
+            "slope": 0.7114209436355728,
+            "ece": 0.07337257281553397
+          }
+        ]
+      }
+    },
+    {
+      "league": "uel",
+      "finals": 815,
+      "inWindow": 815,
+      "scored": 277,
+      "ties": 0,
+      "noForecast": 538,
+      "extraTimeGamesInWindow": 22,
+      "all": {
+        "games": 277,
+        "early": 268,
+        "meanRd": 194.39091487289696,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.5899189624548736,
+            "logLoss": 0.9906248355218119,
+            "intercept": 0.44223658676052796,
+            "slope": 2.5928486867775993,
+            "ece": 0.07639494584837547
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6214961363898922,
+            "logLoss": 1.038278393645549,
+            "intercept": 0.21868206954919744,
+            "slope": 0.4444980348079638,
+            "ece": 0.11643321299638987
+          }
+        ]
+      },
+      "early": {
+        "games": 268,
+        "early": 268,
+        "meanRd": 195.95819024474167,
+        "models": [
+          {
+            "model": "elo",
+            "brier": 0.592198315522388,
+            "logLoss": 0.9938792011733897,
+            "intercept": 0.42546437316485675,
+            "slope": 2.488466215230168,
+            "ece": 0.07370186567164184
+          },
+          {
+            "model": "glicko",
+            "brier": 0.6264352408582096,
+            "logLoss": 1.045421171897927,
+            "intercept": 0.21081626866403955,
+            "slope": 0.423815510973402,
+            "ece": 0.12253768656716418
+          }
+        ]
+      }
+    }
+  ],
+  "family": {
+    "tests": [
+      {
+        "id": "H-nba",
+        "games": 12844,
+        "diff": {
+          "n": 12844,
+          "clusters": 2099,
+          "mean": 0.0005166196636561824,
+          "lo": -0.0012895477777777728,
+          "hi": 0.0024100856175173296,
+          "p": 0.6056971514242878
+        },
+        "pHolm": 1,
+        "verdict": "inconclusive"
+      },
+      {
+        "id": "H-wnba",
+        "games": 2341,
+        "diff": {
+          "n": 2341,
+          "clusters": 961,
+          "mean": 0.0044992285091841186,
+          "lo": -0.00037906246192893304,
+          "hi": 0.009339342653232564,
+          "p": 0.07296351824087956
+        },
+        "pHolm": 0.364817591204,
+        "verdict": "inconclusive"
+      },
+      {
+        "id": "H-mlb",
+        "games": 22834,
+        "diff": {
+          "n": 22834,
+          "clusters": 1716,
+          "mean": 0.013932653781203426,
+          "lo": 0.01177795500241916,
+          "hi": 0.015994243151711673,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-nhl",
+        "games": 13157,
+        "diff": {
+          "n": 13157,
+          "clusters": 2157,
+          "mean": 0.01720577097666641,
+          "lo": 0.014041246582888148,
+          "hi": 0.02042615465523657,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-ncaaf",
+        "games": 8596,
+        "diff": {
+          "n": 8596,
+          "clusters": 825,
+          "mean": 0.0029865559818520295,
+          "lo": 0.000034740936127491886,
+          "hi": 0.006014357073404395,
+          "p": 0.04697651174412794
+        },
+        "pHolm": 0.281859070465,
+        "verdict": "inconclusive"
+      },
+      {
+        "id": "H-ncaam",
+        "games": 56842,
+        "diff": {
+          "n": 56842,
+          "clusters": 1426,
+          "mean": 0.002537559884592419,
+          "lo": 0.0017266863712849484,
+          "hi": 0.0034299721652934195,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-ncaaw",
+        "games": 51917,
+        "diff": {
+          "n": 51917,
+          "clusters": 1380,
+          "mean": -0.000037984494866807425,
+          "lo": -0.0009631270434782566,
+          "hi": 0.0008908077329126844,
+          "p": 0.9085457271364318
+        },
+        "pHolm": 1,
+        "verdict": "inconclusive"
+      },
+      {
+        "id": "H-epl",
+        "games": 3655,
+        "diff": {
+          "n": 3655,
+          "clusters": 1127,
+          "mean": 0.008336297745554049,
+          "lo": 0.003270347551237691,
+          "hi": 0.013250836938946202,
+          "p": 0.0029985007496251873
+        },
+        "pHolm": 0.020989505247,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-laliga",
+        "games": 3693,
+        "diff": {
+          "n": 3693,
+          "clusters": 1348,
+          "mean": 0.017166888505280264,
+          "lo": 0.012573139693351394,
+          "hi": 0.021567120948369618,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-bundesliga",
+        "games": 2964,
+        "diff": {
+          "n": 2964,
+          "clusters": 975,
+          "mean": 0.014005686126855602,
+          "lo": 0.008617983522947641,
+          "hi": 0.019651226484652676,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-seriea",
+        "games": 3629,
+        "diff": {
+          "n": 3629,
+          "clusters": 1149,
+          "mean": 0.01073738350509782,
+          "lo": 0.006375606115702483,
+          "hi": 0.015650463057692247,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-ligue1",
+        "games": 3351,
+        "diff": {
+          "n": 3351,
+          "clusters": 1009,
+          "mean": 0.013580362757385821,
+          "lo": 0.00869306968769519,
+          "hi": 0.018467313263888823,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-ligamx",
+        "games": 1195,
+        "diff": {
+          "n": 1195,
+          "clusters": 491,
+          "mean": 0.020508406543933096,
+          "lo": 0.009772578126603943,
+          "hi": 0.0325851718248773,
+          "p": 0.0009995002498750624
+        },
+        "pHolm": 0.014992503748,
+        "verdict": "glicko worse"
+      },
+      {
+        "id": "H-ucl",
+        "games": 420,
+        "diff": {
+          "n": 420,
+          "clusters": 140,
+          "mean": 0.008569223928571436,
+          "lo": -0.013239990966183572,
+          "hi": 0.03185804104109588,
+          "p": 0.447776111944028
+        },
+        "pHolm": 1,
+        "verdict": "inconclusive"
+      },
+      {
+        "id": "H-early",
+        "games": 60790,
+        "diff": {
+          "n": 60790,
+          "clusters": 5065,
+          "mean": 0.0009817327491363746,
+          "lo": -0.0001385033109221947,
+          "hi": 0.0021268230857983644,
+          "p": 0.08095952023988005
+        },
+        "pHolm": 0.364817591204,
+        "verdict": "inconclusive"
+      }
+    ],
+    "untested": [
+      {
+        "league": "mls",
+        "games": 43
+      },
+      {
+        "league": "uel",
+        "games": 277
+      }
+    ]
+  }
+}
