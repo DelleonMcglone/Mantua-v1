@@ -153,6 +153,8 @@ fi
       PATH: `${join(dir, "bin")}:${process.env["PATH"] ?? ""}`,
       BACKUP_S3_ENDPOINT: "https://example.r2.cloudflarestorage.com",
       BACKUP_S3_BUCKET: "test-bucket",
+      AWS_ACCESS_KEY_ID: "a".repeat(32),
+      AWS_SECRET_ACCESS_KEY: "b".repeat(64),
     },
   };
 }
@@ -228,4 +230,20 @@ void test("a stored backup is reported to the application, after the upload", ()
   assert.match(stored, /curl -sS -f /);
   // The synthetic test never reports: made-up rows are not a backup.
   assert.ok(!/backup-heartbeat/.test(SYNTHETIC));
+});
+
+void test("a malformed R2 key is named before any request, without printing it", () => {
+  const bucket = standInBucket();
+  const padded = upload(bucket, ["daily/mantua-a.dump.age"], {
+    AWS_ACCESS_KEY_ID: `${"a".repeat(32)} `,
+  });
+  assert.equal(padded.status, 2);
+  assert.match(padded.stdout, /BACKUP_S3_ACCESS_KEY_ID is 33 characters/);
+  const wrong = upload(bucket, ["daily/mantua-a.dump.age"], {
+    AWS_SECRET_ACCESS_KEY: "Zz_not-the-secret-value",
+  });
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.stdout, /BACKUP_S3_SECRET_ACCESS_KEY is 23 characters/);
+  assert.ok(!wrong.stdout.includes("Zz_not-the-secret-value"));
+  assert.deepEqual(readdirSync(join(bucket.dir, "bucket")), []);
 });
