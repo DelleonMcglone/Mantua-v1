@@ -10,7 +10,8 @@
  * database named like `*event_id` or `*game_id` is scanned for their ids,
  * each copy must have exactly one ESPN twin with the same teams, start and
  * final score, and the delete must remove exactly 13 rows. Any failure
- * rolls back. Without `apply` it always rolls back.
+ * rolls back. Without `apply` it always rolls back. Settlement reviews of
+ * the copies are not touched; they may stay only if dormant (Base chain).
  */
 import pg from "pg";
 
@@ -18,6 +19,7 @@ import {
   checkRemoval,
   type GameRow,
   type Reference,
+  type ReviewRow,
   WEEK3_SPORTRADAR_IDS,
 } from "../lib/data-sources/week3-duplicates.ts";
 
@@ -88,7 +90,19 @@ async function main(): Promise<void> {
     });
     console.log(`Scanned ${String(references.length)} id columns.`);
 
-    const check = checkRemoval(copies, espnRows, references);
+    // Settlement reviews of the copies and their ESPN twins (the one
+    // reference allowed to stay behind, if dormant: week3-duplicates.ts).
+    const reviews = (
+      await client.query<ReviewRow>(
+        `select provider_event_id as "providerEventId", chain_id as "chainId", state,
+                operator_hold_at is not null as "onHold"
+         from resolution_reviews where provider_event_id = any($1)`,
+        [[...ids, ...espnRows.map((e) => e.providerEventId)]],
+      )
+    ).rows;
+    console.log(`Read ${String(reviews.length)} settlement reviews of the copies and their twins.`);
+
+    const check = checkRemoval(copies, espnRows, references, ids, reviews);
     for (const p of check.pairs)
       console.log(
         `  ${p.remove.startsAt.toISOString().slice(0, 10)} ${p.remove.home ?? "?"}–${p.remove.away ?? "?"} ` +

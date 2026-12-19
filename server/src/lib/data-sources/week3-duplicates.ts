@@ -46,6 +46,21 @@ export interface Reference {
   rows: number;
 }
 
+/** A settlement review (resolution_reviews) of a copy or of its ESPN twin. */
+export interface ReviewRow {
+  providerEventId: string;
+  chainId: number;
+  state: string;
+  onHold: boolean;
+}
+
+/**
+ * The one kind of reference the owner allowed to stay behind (2026-12-19):
+ * a dormant review from the retired Base deployment. Settlement runs only
+ * on Arc for games in the current feed, so nothing reads it.
+ */
+export const RETIRED_BASE_CHAIN_ID = 8453;
+
 export interface RemovalCheck {
   ok: boolean;
   problems: string[];
@@ -56,13 +71,17 @@ export interface RemovalCheck {
 /**
  * Every copy must be found exactly once, be a final NFL week 3 game, have
  * exactly one ESPN twin (same league, teams, start, final, same score),
- * and nothing else in the database may point at it.
+ * and nothing else in the database may point at it. The one exception:
+ * the copy's settlement reviews may stay as history when every one is a
+ * VERIFIED review on the retired Base chain, not on hold, and its ESPN twin
+ * has such a review of its own.
  */
 export function checkRemoval(
   copies: readonly GameRow[],
   espnRows: readonly GameRow[],
   references: readonly Reference[],
   ids: readonly string[] = WEEK3_SPORTRADAR_IDS,
+  reviews: readonly ReviewRow[] = [],
 ): RemovalCheck {
   const problems: string[] = [];
   const pairs: RemovalCheck["pairs"] = [];
@@ -97,8 +116,26 @@ export function checkRemoval(
   }
   if (copies.length !== ids.length)
     problems.push(`read ${String(copies.length)} copies, expected ${String(ids.length)}`);
-  for (const r of references)
-    if (r.rows > 0)
+  const dormant = (r: ReviewRow) =>
+    r.chainId === RETIRED_BASE_CHAIN_ID && r.state === "VERIFIED" && !r.onHold;
+  let allowedReviews = 0;
+  for (const p of pairs) {
+    const own = reviews.filter((r) => r.providerEventId === p.remove.providerEventId);
+    if (own.length === 0) continue;
+    const twin = reviews.filter((r) => r.providerEventId === p.keep.providerEventId);
+    if (!own.every(dormant))
+      problems.push(
+        `${p.remove.providerEventId}: has a settlement review that is not a dormant Base one`,
+      );
+    else if (!twin.some(dormant))
+      problems.push(`${p.remove.providerEventId}: its ESPN twin has no review of its own`);
+    else allowedReviews += own.length;
+  }
+  for (const r of references) {
+    const allowed =
+      r.table === "resolution_reviews" && r.column === "provider_event_id" ? allowedReviews : 0;
+    if (r.rows > allowed)
       problems.push(`${r.table}.${r.column} points at a copy (${String(r.rows)} rows)`);
+  }
   return { ok: problems.length === 0, problems, pairs };
 }
