@@ -1043,7 +1043,10 @@
       "preregistration": "docs/experiments/exp-041-rating-uncertainty-preregistration.md",
       "artifacts": [
         "docs/experiments/exp-041-rating-uncertainty-preregistration.md",
-        "docs/experiments/exp-040-playoff-odds-results.md"
+        "docs/experiments/exp-040-playoff-odds-results.md",
+        "docs/experiments/exp-041-artifacts/exp-041-stage1-grid.json",
+        "server/src/lib/season/playoff-uncertainty-study.ts",
+        "server/src/scripts/playoff-uncertainty-study.ts"
       ],
       "seed": 20261222,
       "holdouts": [],
@@ -1051,9 +1054,9 @@
       "marketBenchmark": false,
       "prospective": false,
       "evidence": null,
-      "status": "draft",
+      "status": "running",
       "supersededBy": null,
-      "result": "Registered 2026-12-19; not built, not run. Will read holdout nfl-playoff-odds-2011-2019 once, after the spread is frozen on 2021 to 2025.",
+      "result": "Stage 1 done 2026-12-19: spread frozen at 150 Elo points on 2021 to 2025 (development Brier 0.1360 against 0.1418 at zero; not evidence). Stage 2, the one run on holdout nfl-playoff-odds-2011-2019, not yet run; the holdout is still sealed.",
       "decisions": []
     }
   ]

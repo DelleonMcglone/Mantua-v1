@@ -58,10 +58,11 @@ export const TEST_BASE_RATE = TEST_PLAYOFF_SEEDS / 16;
 export const TEST_MIN_SEASONS_SAME_SIGN = 7;
 
 /**
- * The sigma frozen by Stage 1, written here by the amendment that records
- * it. Null until then, and Stage 2 refuses to run while it is null.
+ * The sigma frozen by Stage 1 (run 2026-12-19 at 6b129883, Amendment 1 of
+ * the registration; grid in docs/experiments/exp-041-artifacts). It is not
+ * revisited. Stage 2 refuses to run while this is null.
  */
-export const FROZEN_SIGMA: number | null = null;
+export const FROZEN_SIGMA: number | null = 150;
 
 export type UModel = "eloU" | "elo" | "even";
 export const U_MODELS: readonly UModel[] = ["eloU", "elo", "even"];

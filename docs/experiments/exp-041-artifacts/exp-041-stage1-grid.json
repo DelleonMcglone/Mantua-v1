@@ -1,0 +1,487 @@
+{
+  "experiment": "EXP-041",
+  "stage": 1,
+  "preregistration": {
+    "path": "docs/experiments/exp-041-rating-uncertainty-preregistration.md",
+    "commit": "588f95d65b2a75f48e913564bcce0c0a432be710",
+    "committedAt": "2026-12-19T12:08:04.000Z"
+  },
+  "run": {
+    "at": "2026-12-19T12:10:30.659Z",
+    "commit": "6b12988376e8574171cc00fbd58ceabd7e8c0c2b",
+    "dirty": false,
+    "timing": {
+      "plan": "EXP-041",
+      "commitMs": 1797682084000,
+      "runs": 1,
+      "late": [],
+      "pass": true
+    },
+    "subject": [
+      {
+        "path": "server/src/lib/season/playoff-sim.ts",
+        "lastCommit": "6b12988376e8574171cc00fbd58ceabd7e8c0c2b"
+      },
+      {
+        "path": "server/src/lib/season/playoff-sim-input.ts",
+        "lastCommit": "5988ba1e6a347683b8b23a49fc8d51986f5d920d"
+      },
+      {
+        "path": "server/src/lib/season/nfl-tiebreak.ts",
+        "lastCommit": "5d8d044b2927b927ffef5c0db5e802a86f2b7cfa"
+      },
+      {
+        "path": "server/src/lib/forecast/elo.ts",
+        "lastCommit": "51f761cef01060a3e261eb681209f653ae0fa74d"
+      },
+      {
+        "path": "server/src/lib/season/playoff-odds-study.ts",
+        "lastCommit": "7f7101418463cdd3167827e120291472338fc76d"
+      },
+      {
+        "path": "server/src/lib/season/playoff-uncertainty-study.ts",
+        "lastCommit": "6b12988376e8574171cc00fbd58ceabd7e8c0c2b"
+      },
+      {
+        "path": "server/src/scripts/playoff-uncertainty-study.ts",
+        "lastCommit": "6b12988376e8574171cc00fbd58ceabd7e8c0c2b"
+      }
+    ]
+  },
+  "registered": {
+    "seed": 20261222,
+    "drawSeedOffset": 500000,
+    "sims": 20000,
+    "resamples": 10000,
+    "grid": [0, 25, 50, 75, 100, 125, 150, 200],
+    "sigmaTie": 0.0001,
+    "devSeasons": [2021, 2022, 2023, 2024, 2025],
+    "testSeasons": [2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019],
+    "weeks": [3, 6, 9, 12, 15],
+    "testPlayoffSeeds": 6,
+    "alpha": 0.05,
+    "practicalBrier": 0.005,
+    "minSeasonsSameSign": 7,
+    "maxCalibrationError": 0.05,
+    "bands": [0.05, 0.25, 0.75, 0.95, 1],
+    "clip": 0.005,
+    "elo": {
+      "k": 20,
+      "home": 55,
+      "carry": 0.6666666666666666,
+      "base": 1500,
+      "mov": true
+    }
+  },
+  "data": {
+    "fixture": "server/src/lib/season/fixtures/nfl-regular-season-games-2020-2025.csv",
+    "sha256": "793ba265a4a1c2810f7cb7ed23cdb4d3bad5e6f8c3feb232eb96e09e5b9baac7",
+    "games": 1615
+  },
+  "grid": {
+    "rows": [
+      {
+        "sigma": 0,
+        "n": 800,
+        "brier": 0.14175055970625006,
+        "logLoss": 0.4316795570749952,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.19551246231249997
+          },
+          {
+            "week": 6,
+            "brier": 0.1540547743125001
+          },
+          {
+            "week": 9,
+            "brier": 0.15211345628125003
+          },
+          {
+            "week": 12,
+            "brier": 0.12646103490625
+          },
+          {
+            "week": 15,
+            "brier": 0.08061107071875004
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.16840663390625
+          },
+          {
+            "season": 2022,
+            "brier": 0.12202930675000004
+          },
+          {
+            "season": 2023,
+            "brier": 0.1578960180625
+          },
+          {
+            "season": 2024,
+            "brier": 0.08945448896875
+          },
+          {
+            "season": 2025,
+            "brier": 0.17096635084375
+          }
+        ]
+      },
+      {
+        "sigma": 25,
+        "n": 800,
+        "brier": 0.14114849884374986,
+        "logLoss": 0.4285498949377514,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.19443401090625
+          },
+          {
+            "week": 6,
+            "brier": 0.153543821125
+          },
+          {
+            "week": 9,
+            "brier": 0.15150446409374996
+          },
+          {
+            "week": 12,
+            "brier": 0.12586309743750002
+          },
+          {
+            "week": 15,
+            "brier": 0.08039710065625
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.16732665962500007
+          },
+          {
+            "season": 2022,
+            "brier": 0.12180003984374994
+          },
+          {
+            "season": 2023,
+            "brier": 0.15749119009375004
+          },
+          {
+            "season": 2024,
+            "brier": 0.08948952090625001
+          },
+          {
+            "season": 2025,
+            "brier": 0.16963508374999994
+          }
+        ]
+      },
+      {
+        "sigma": 50,
+        "n": 800,
+        "brier": 0.13968566719999992,
+        "logLoss": 0.42154981113951445,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.19172642146875002
+          },
+          {
+            "week": 6,
+            "brier": 0.15244548309374992
+          },
+          {
+            "week": 9,
+            "brier": 0.14962585753125013
+          },
+          {
+            "week": 12,
+            "brier": 0.12463127253125006
+          },
+          {
+            "week": 15,
+            "brier": 0.07999930137500001
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.16478789765625007
+          },
+          {
+            "season": 2022,
+            "brier": 0.12148667759375002
+          },
+          {
+            "season": 2023,
+            "brier": 0.15647507796875001
+          },
+          {
+            "season": 2024,
+            "brier": 0.08971114503125008
+          },
+          {
+            "season": 2025,
+            "brier": 0.16596753774999992
+          }
+        ]
+      },
+      {
+        "sigma": 75,
+        "n": 800,
+        "brier": 0.13814226163124999,
+        "logLoss": 0.4147683555631167,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.1893887065
+          },
+          {
+            "week": 6,
+            "brier": 0.15144144568749995
+          },
+          {
+            "week": 9,
+            "brier": 0.14730176600000006
+          },
+          {
+            "week": 12,
+            "brier": 0.12321398987500001
+          },
+          {
+            "week": 15,
+            "brier": 0.07936540009375001
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.16153566946875011
+          },
+          {
+            "season": 2022,
+            "brier": 0.12153358237499998
+          },
+          {
+            "season": 2023,
+            "brier": 0.15557134921875002
+          },
+          {
+            "season": 2024,
+            "brier": 0.090759659
+          },
+          {
+            "season": 2025,
+            "brier": 0.16131104809375008
+          }
+        ]
+      },
+      {
+        "sigma": 100,
+        "n": 800,
+        "brier": 0.13689787014374985,
+        "logLoss": 0.4101297404152542,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.1880775556562501
+          },
+          {
+            "week": 6,
+            "brier": 0.15080330509374998
+          },
+          {
+            "week": 9,
+            "brier": 0.14513097221875
+          },
+          {
+            "week": 12,
+            "brier": 0.12171891906249999
+          },
+          {
+            "week": 15,
+            "brier": 0.07875859868750003
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.15857965084374995
+          },
+          {
+            "season": 2022,
+            "brier": 0.121970370375
+          },
+          {
+            "season": 2023,
+            "brier": 0.15500053556249987
+          },
+          {
+            "season": 2024,
+            "brier": 0.09219179012500009
+          },
+          {
+            "season": 2025,
+            "brier": 0.1567470038125
+          }
+        ]
+      },
+      {
+        "sigma": 125,
+        "n": 800,
+        "brier": 0.13622507064999986,
+        "logLoss": 0.4083747445062872,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.1878613595
+          },
+          {
+            "week": 6,
+            "brier": 0.15120444331250005
+          },
+          {
+            "week": 9,
+            "brier": 0.1436688888125001
+          },
+          {
+            "week": 12,
+            "brier": 0.12023837328124994
+          },
+          {
+            "week": 15,
+            "brier": 0.07815228834375003
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.15649594762500002
+          },
+          {
+            "season": 2022,
+            "brier": 0.1228642646875
+          },
+          {
+            "season": 2023,
+            "brier": 0.15488228300000004
+          },
+          {
+            "season": 2024,
+            "brier": 0.09421559859374999
+          },
+          {
+            "season": 2025,
+            "brier": 0.15266725934375003
+          }
+        ]
+      },
+      {
+        "sigma": 150,
+        "n": 800,
+        "brier": 0.13600525354999995,
+        "logLoss": 0.408364250037053,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.18856154849999998
+          },
+          {
+            "week": 6,
+            "brier": 0.15222665999999999
+          },
+          {
+            "week": 9,
+            "brier": 0.14241229681250006
+          },
+          {
+            "week": 12,
+            "brier": 0.11907973034375004
+          },
+          {
+            "week": 15,
+            "brier": 0.07774603209374997
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.15495944865624994
+          },
+          {
+            "season": 2022,
+            "brier": 0.12414569690624999
+          },
+          {
+            "season": 2023,
+            "brier": 0.15483692059375007
+          },
+          {
+            "season": 2024,
+            "brier": 0.09645406996874997
+          },
+          {
+            "season": 2025,
+            "brier": 0.14963013162499997
+          }
+        ]
+      },
+      {
+        "sigma": 200,
+        "n": 800,
+        "brier": 0.13640735858125,
+        "logLoss": 0.41141927725383426,
+        "byWeek": [
+          {
+            "week": 3,
+            "brier": 0.19101991787500003
+          },
+          {
+            "week": 6,
+            "brier": 0.15512457534374996
+          },
+          {
+            "week": 9,
+            "brier": 0.14161199706249994
+          },
+          {
+            "week": 12,
+            "brier": 0.11750438015625002
+          },
+          {
+            "week": 15,
+            "brier": 0.07677592246875001
+          }
+        ],
+        "bySeason": [
+          {
+            "season": 2021,
+            "brier": 0.15321161231250005
+          },
+          {
+            "season": 2022,
+            "brier": 0.12686548809374998
+          },
+          {
+            "season": 2023,
+            "brier": 0.15531180565625002
+          },
+          {
+            "season": 2024,
+            "brier": 0.10116353468749999
+          },
+          {
+            "season": 2025,
+            "brier": 0.14548435215624994
+          }
+        ]
+      }
+    ],
+    "chosen": 150,
+    "stop": false
+  }
+}
