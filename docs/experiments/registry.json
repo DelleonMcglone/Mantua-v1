@@ -1029,6 +1029,32 @@
       "supersededBy": null,
       "result": "Not supported. H1 inconclusive: Brier(Elo) - Brier(coin flip) = +0.0064 [-0.0075, +0.0221], p = 0.43, Elo better in 3 of 5 seasons (800 forecasts, 10 clusters). Elo odds overconfident: calibration slope 0.70 [0.58, 0.90], error 0.057 (limit 0.05). Both simulations far better than the base rate (0.142 and 0.135 vs 0.246). Elo playoff odds are unvalidated and overconfident; no correction fitted; no production change. Run once at 7f710141 on fixture sha256 793ba265. The 2026 week-15 forecast remains to be scored in January 2027.",
       "decisions": []
+    },
+    {
+      "id": "EXP-041",
+      "title": "Rating uncertainty in the NFL playoff simulation: one spread chosen on 2021 to 2025, tested once on 2011 to 2019",
+      "task": null,
+      "date": "2026-12-19",
+      "question": "If each simulated season draws every team's strength from a normal spread around its Elo rating, are the playoff odds more accurate (Brier) than the fixed-rating simulation and than a coin-flip simulation on sealed seasons 2011 to 2019, and are they calibrated?",
+      "family": {
+        "correction": "holm",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/experiments/exp-041-rating-uncertainty-preregistration.md",
+      "artifacts": [
+        "docs/experiments/exp-041-rating-uncertainty-preregistration.md",
+        "docs/experiments/exp-040-playoff-odds-results.md"
+      ],
+      "seed": 20261222,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Registered 2026-12-19; not built, not run. Will read holdout nfl-playoff-odds-2011-2019 once, after the spread is frozen on 2021 to 2025.",
+      "decisions": []
     }
   ]
 }
