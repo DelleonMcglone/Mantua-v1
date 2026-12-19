@@ -25,8 +25,8 @@ What cannot happen from GitHub, by design:
 
 ## Owner setup (once)
 
-Nothing below has been done. Each item creates an account, a credential
-or a database role, so each is the owner's.
+Only the database role (step 3) has been created, without a password.
+The rest creates an account or a credential, so it is the owner's.
 
 ### 1. Encryption key
 
@@ -69,15 +69,32 @@ pages; the settings above are what matters.
 
 ### 3. Read-only database role
 
-In the Neon SQL editor on `main`:
+**Created 2026-12-19** on production (`main`), without a password and
+unable to sign in:
 
 ```sql
-CREATE ROLE backup_reader LOGIN PASSWORD '<generate one>';
+CREATE ROLE backup_reader NOLOGIN;
 GRANT pg_read_all_data TO backup_reader;
 ```
 
-The connection string uses the **direct** host (no `-pooler`) and
-`sslmode=require`.
+Read back the same day: no login, not a superuser, cannot create roles
+or databases, member of `pg_read_all_data` only; can read `public` and
+`drizzle`; cannot insert, delete, or create anything.
+
+Still the owner's: give it a password and let it sign in. In the Neon
+SQL editor on `main`, with a long random password from a password
+manager:
+
+```sql
+ALTER ROLE backup_reader LOGIN PASSWORD '<password>';
+```
+
+The connection string for `BACKUP_DATABASE_URL` is then
+`postgresql://backup_reader:<password>@<direct host>/neondb?sslmode=require`.
+Use the **direct** host shown under Connect with pooling switched off
+(no `-pooler` in the name).
+
+To remove the role: `DROP ROLE backup_reader;`
 
 ### 4. GitHub settings
 
