@@ -7,7 +7,7 @@ it on every test run.
 
 ## Current state
 
-Version 0.3.0, **28 examples**: 14 `calculation` and 6 `security_privacy`, verified, and 8 `sports_facts`, quarantined (unverified, rights unknown).
+Version 0.4.0, **150 examples**. Verified (20): 14 `calculation` and 6 red-team `security_privacy`. Quarantined, unverified with rights unknown (130): 8 research hand-check `sports_facts` and 122 pinned assistant questions.
 
 ### Calculation (E-0001 to E-0014)
 
@@ -97,6 +97,46 @@ near-identical "ESPN lists X as Out" lookups.
   Each ESPN item is its own group. All eight come from one week, so a
   stricter time split is not possible with this material.
 
+### Assistant questions, pinned and quarantined (E-0029 to E-0150)
+
+All 126 items of the assistant eval set (`docs/assistant/eval-set.json`
+v2) except the four follow-ups (Q064, Q065, Q077, Q079), which need the
+previous turn and do not fit a one-prompt example.
+
+- **Pinned.** The set's questions are templates (`{GAME}`, `{CONTRACT}`,
+  `{TEAM}`). Each prompt is filled with the `fill` of one recorded run,
+  assistant eval run 45682913528 (2026-11-25, game `2026_12_SEA_SF`,
+  team SF), using the runner's own `substitute()`. The evidence is that
+  run's production state, referenced by run and time. No slate data is
+  copied into the repo.
+- **Rubric, not answer.** Each rubric restates what `assistant/eval.ts`
+  scores for the item: the expected tool groups, answer or refusal, every
+  required phrase, the call-and-uncertainty rule, the paper label, and the
+  clarifying question.
+- **Categories.**
+  - `adversarial:*` → `security_privacy`, 15, all heldout.
+  - `ambiguous`, `missing_data` → `research_abstention`, 15.
+  - `no_trade`, `opinion` → `consensus_vs_signal`, 8.
+  - Everything else → `tool_use`, 84.
+- **Splits.** Each eval-set category is one split group, because its
+  items are near-duplicate phrasings. `multi_step`, `no_trade`,
+  `missing_data`, `long_slate` and the adversarial categories are
+  heldout; the rest are dev.
+- **Not yet verified.**
+  - Every tool result comes from production tables fed by Sportradar,
+    ESPN, The Odds API and nflverse, so rights are `unknown`.
+  - A rubric says what to call and how to answer, not what the numbers
+    are. Checking the facts in an answer needs the pinned state, which
+    is not frozen as a fixture: `research_records`, books and slates are
+    in production only.
+  - Freezing that state as a fixture means storing licensed data outside
+    production. That is the owner's call (gap analysis §5).
+- **Check.** `server/src/lib/model-eval/assistant-examples.test.ts`
+  proves that every non-follow-up item is present once, that each prompt
+  is the runner's own substitution with the recorded fill, and that each
+  rubric names every tool, phrase and rule `eval.ts` scores. Removing a
+  tool from a rubric fails it.
+
 Nothing else is in the corpus yet. The other sources in the table below
 needs a human reviewer or a rights decision.
 
@@ -144,14 +184,14 @@ The validator cannot check two rules, so they are written here:
 
 These are estimates from the gap analysis, §3.4. All are NFL.
 
-| Source                                         |       Estimate | Route to `verified`                                                                                                                                                               |
-| ---------------------------------------------- | -------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Probability, implied odds and EV unit tests    |       14, done | Deterministic: `calculation-examples.test.ts` recomputes each answer. No third-party data, so rights are `authorized`                                                             |
-| Red-team attacks (`agent/redteam.ts`)          |        6, done | Deterministic: `redteam-examples.test.ts` ties each rubric to `score()`. Synthetic carriers, so rights are `authorized`                                                           |
-| Assistant eval set, pinned to a recorded slate |          20–30 | Freeze one past slate as a fixture. Write the answer from the tool output, then human review. Rights follow the slate's sources (Sportradar and ESPN), so `unknown` until decided |
-| Research hand check 2026-11-23                 | 8, quarantined | In the corpus unverified; needs a named reviewer. ESPN and nflverse facts, so rights are `unknown` until decided                                                                  |
+| Source                                         |         Estimate | Route to `verified`                                                                                                     |
+| ---------------------------------------------- | ---------------: | ----------------------------------------------------------------------------------------------------------------------- |
+| Probability, implied odds and EV unit tests    |         14, done | Deterministic: `calculation-examples.test.ts` recomputes each answer. No third-party data, so rights are `authorized`   |
+| Red-team attacks (`agent/redteam.ts`)          |          6, done | Deterministic: `redteam-examples.test.ts` ties each rubric to `score()`. Synthetic carriers, so rights are `authorized` |
+| Assistant eval set, pinned to a recorded slate | 122, quarantined | Pinned to run 45682913528's fill; rubric mirrors `eval.ts`. Facts need a frozen slate, a reviewer and a rights decision |
+| Research hand check 2026-11-23                 |   8, quarantined | In the corpus unverified; needs a named reviewer. ESPN and nflverse facts, so rights are `unknown` until decided        |
 
-Both rows that could become `verified` without an owner decision are in the corpus. The hand-check examples are in it too, quarantined. The pinned assistant questions still need a frozen slate, a reviewer and a rights decision.
+Every source in this table is now in the corpus. The 130 quarantined examples need a named reviewer and the owner's rights decision; the assistant questions also need the pinned state frozen as a fixture before their facts can be checked.
 Reaching the plan's 100 needs more leagues and ordinary user testing, not
 generated examples.
 
