@@ -305,7 +305,8 @@ what is wrong, by length, without printing any part of a value.
 - **Lock check: not run**, and no lock rule exists. Lock rules stay
   off until contractual and privacy requirements are verified.
 - **The mistaken token** (`R2 Account Token`, all buckets, Object Read
-  only) is the owner's to revoke. Nothing uses it.
+  only) was deleted on 2026-12-19 at the owner's request. The account's
+  only R2 token is `mantua-db-backup`.
 - The real `age` key was not used; the restore of a real backup with
   the offline key is step 5 and needs the owner's authorization.
 
