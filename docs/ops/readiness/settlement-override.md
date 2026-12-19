@@ -69,6 +69,32 @@ Optional, same way: `OVERRIDE_REVIEW_DELAY_MINUTES` (default 30, minimum 10) and
 
 That proves the address is configured and your keystore signs for it, without settling a market.
 
+### 6. Rehearse one override end to end, on a fork (D-192.4)
+
+The activation checklist asks for one override proposed, signed and executed end to end. This does it without settling anything real. It needs only steps 1 to 3 above (the keystore); `OVERRIDE_OWNER_ADDRESS` does not have to be set in Vercel first.
+
+In **your own Terminal** (never a tab opened or driven by an agent), from the repository root, with the address `cast` printed when you made the keystore:
+
+```bash
+npm run override:fork-rehearsal -w @mantua/server -- --owner 0x<your keystore's address>
+```
+
+What happens:
+
+1. It starts a local fork of Arc Mainnet and creates a market that exists only on that fork.
+2. It runs the real override routes against it, with the real ops-key guard, approval checks and settlement submitter. Circle is not called: the Resolver's signer is impersonated on the fork.
+3. It shows the message and runs `cast wallet sign`. **`cast` asks you for the keystore password.** Type it there. The script never sees the key or the password.
+4. It checks that the signature recovers the `--owner` address, then tries the refusals (too early, a stranger's signature, a changed outcome, a changed action, no ops key, a cancelled proposal), executes once, and tries a replay.
+5. It prints nine checks and `PASS` or `FAIL`.
+
+It takes about a minute. Nothing is sent to Arc Mainnet. The signature settles nothing anywhere else: the authorization it approves exists only in that process, and the market only on the fork. The review delay is skipped by moving the script's clock, not by weakening the check.
+
+Add `--account <name>` if your keystore is not named `mantua-override-owner`. If the keystore is on another computer, run the command there (it needs this repository, Node and Foundry with `arc-anvil`), or use step 5 instead.
+
+Afterwards, paste the nine lines into the activation checklist ("Owner override key") with the date. They contain addresses, a transaction hash on the fork and no secret.
+
+`--self-test` runs the same nine checks with a throwaway key made inside the script. It proves the script, not your keystore, and does not satisfy the checklist. Last self-test: 2026-12-19, 9 of 9 on a fork at block 37,114,237.
+
 ### If the key is lost or exposed
 
 - **Lost** (both copies, or the password): create a new keystore (steps 2–3), set the new address and redeploy. Pending proposals signed by the old key can no longer be executed.
