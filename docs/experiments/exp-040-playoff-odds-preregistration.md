@@ -81,4 +81,20 @@ A pure harness `server/src/lib/season/playoff-odds-study.ts` with tests, and a s
 
 ## Amendments
 
-None.
+### Amendment 1, 2026-12-19, before the run
+
+Made after the harness was written and before any evaluation was run. No number the experiment reports had been computed; the harness tests use made-up forecasts and the 2020 season, which is not scored. Nothing below changes a threshold, a model setting, a checkpoint or a criterion.
+
+1. **Fixed inputs recorded.**
+   - Registration first on `main` at `9ba711c8` (2026-12-19 03:26:37Z, #540).
+   - Game fixture sha256 `793ba265a4a1c2810f7cb7ed23cdb4d3bad5e6f8c3feb232eb96e09e5b9baac7` (1,615 rows, as committed in #526 at `a053c44f`). The script refuses to run on any other bytes.
+   - Code under test: `playoff-sim.ts` and `playoff-sim-input.ts` at `5988ba1e`, `nfl-tiebreak.ts` at `5d8d044b`, `forecast/elo.ts` at `51f761ce` (unchanged since 2026-11-02).
+   - Simulation seed for a season and checkpoint: `20261220 + season × 100 + week`, the same for both models. Bootstrap seed `20261220` for the test and `20261221` for the calibration slope, 10,000 resamples each.
+2. **The calibration fit, spelled out.** "A logistic fit" is `logisticFit` in `playoff-odds-study.ts`: Newton's method from intercept 0 and slope 1, each step halved until the likelihood does not fall, at most 200 iterations. It returns no fit when the system is singular, the slope leaves ±50, or it has not converged. The repository's older fit (`schedule-elo/rule-v2.ts`) takes full Newton steps and diverges when many forecasts sit at the clip, which late-season playoff odds do; that was found on made-up data, not on the experiment's forecasts. Forecasts are clipped to 0.5%–99.5% as registered; none is dropped.
+3. **When the slope cannot be estimated.** The registration did not say what happens if the fit fails. Now fixed: a bootstrap resample with no fit (for example one the forecast separates perfectly) is counted and reported, never replaced. If the fit on the full sample fails, or more than 1% of resamples have no fit, the slope is reported as **not determinable** and the calibration verdict is that, not "calibrated" and not "miscalibrated". The band table and the calibration error are reported either way.
+4. **The calibration verdict, in the order it is applied.** Slope interval entirely below 1: overconfident. Entirely above 1: underconfident. Interval contains 1 and error at most 0.05: calibrated within what this sample can show. Interval contains 1 and error above 0.05: miscalibrated. This is the registered rule written out; "overconfident" and "underconfident" are the two directions of "miscalibrated".
+5. **What the scored seasons have been used for before, in full.** The registration's list was incomplete. Checked against the task notes:
+   - **The settings under test were not tuned on any scored season.** K 20, home 55, carry 2/3 and the margin multiplier were written in Task 083 (2026-11-02) before its results, and `forecast/elo.ts` has not changed since. Task 085 searched a grid on 2025 and selected a different setting (K 28, home 35, carry 0.5), which is not used here.
+   - **Game-level results of Elo on these seasons have been looked at.** Task 083 reported game-level Brier for these exact settings on 2025 weeks 5–18. Task 004 ran a walk-forward over 2021–2025 with a separate Elo implementation (`lib/benchmark`), its settings chosen on earlier training seasons within each fold. So it is known, at game level, that Elo carries information in these seasons and is no better than the closing line.
+   - **Nothing has looked at playoff odds for any season**, apart from the 2025 week-12 table and the 2026 production table already listed.
+   - Consequence: this is not a test on untouched data, and a finding that Elo beats a coin flip would be unsurprising given the game-level record. The calibration description and the size of the difference are what is new.
