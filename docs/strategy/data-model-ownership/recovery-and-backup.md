@@ -156,6 +156,28 @@ branch's connection string, which was deliberately not read.
 The first three still sit inside Neon and the same account. Only the
 fourth survives losing them.
 
+## 6. Settings changed, 2026-12-19 (owner approved)
+
+After the test the owner approved two changes, made in the Neon console
+the same day and read back afterwards:
+
+| Setting                                  | Before        | After                                                                                       |
+| ---------------------------------------- | ------------- | ------------------------------------------------------------------------------------------- |
+| History window (applies to all branches) | 6 hours       | **7 days**                                                                                  |
+| `main` branch protection                 | Not protected | **Protected**: the branch, its compute and the project cannot be deleted, archived or reset |
+
+The longer window is billed at $0.20 per GB-month of retained change
+history. The amount depends on the write rate and will show on the next
+Neon invoice; it was not estimated. The window fills forward from the
+change: a full 7 days of history exists from 2026-12-26.
+
+To undo either: Neon console, Settings, Postgres (history window) or
+General (branch protection).
+
+Still not done, and still the owner's: a snapshot schedule, and the
+independent encrypted backup in section 3. Recovery still rests on one
+provider and one account.
+
 ## Rollback
 
 This PR is a document. The test, when run, leaves nothing behind.
