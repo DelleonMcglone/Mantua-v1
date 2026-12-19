@@ -45,7 +45,8 @@ void describe("eventStateFor", () => {
     assert.equal(eventStateFor("scheduled"), EVENT_STATE.PRE_GAME);
     assert.equal(eventStateFor("in_progress"), EVENT_STATE.LIVE);
     assert.equal(eventStateFor("final"), EVENT_STATE.FINAL);
-    assert.equal(eventStateFor("postponed"), EVENT_STATE.VOID);
+    // Re-check D-2: reversible — the watchdog pauses it instead.
+    assert.equal(eventStateFor("postponed"), EVENT_STATE.PRE_GAME);
     assert.equal(eventStateFor("cancelled"), EVENT_STATE.VOID);
     assert.equal(eventStateFor("unknown-thing"), EVENT_STATE.PRE_GAME);
   });

@@ -263,4 +263,73 @@ contract MarketStateRegistryTest is Test {
         vm.expectRevert(MarketErrors.NotOperator.selector);
         registry.setKeeper(stranger);
     }
+
+    // ─── Review F-8: finality is one-way ────────────────────────────────
+
+    function _write(I.EventState st) internal {
+        vm.prank(keeper);
+        registry.updateMarket(POOL, 5_000, 5_000, st);
+    }
+
+    function _expectTerminal(I.EventState from, I.EventState to) internal {
+        vm.prank(keeper);
+        vm.expectRevert(abi.encodeWithSelector(MarketErrors.TerminalState.selector, uint8(from), uint8(to)));
+        registry.updateMarket(POOL, 5_000, 5_000, to);
+    }
+
+    function test_F8_finalCannotBeReopenedByTheKeeper() public {
+        _register(POOL);
+        _write(I.EventState.LIVE);
+        _write(I.EventState.FINAL);
+        _expectTerminal(I.EventState.FINAL, I.EventState.LIVE);
+        _expectTerminal(I.EventState.FINAL, I.EventState.PRE_GAME);
+        _expectTerminal(I.EventState.FINAL, I.EventState.CRITICAL);
+        _expectTerminal(I.EventState.FINAL, I.EventState.FINAL);
+    }
+
+    function test_F8_finalMovesOnlyToResolvedOrVoid_andThoseNeverChange() public {
+        _register(POOL);
+        _write(I.EventState.FINAL);
+        _write(I.EventState.RESOLVED);
+        for (uint8 i = 0; i <= uint8(I.EventState.VOID); i++) {
+            _expectTerminal(I.EventState.RESOLVED, I.EventState(i));
+        }
+    }
+
+    function test_F8_voidIsAbsorbing() public {
+        _register(POOL);
+        _write(I.EventState.LIVE);
+        _write(I.EventState.VOID); // a live game can be voided
+        for (uint8 i = 0; i <= uint8(I.EventState.VOID); i++) {
+            _expectTerminal(I.EventState.VOID, I.EventState(i));
+        }
+    }
+
+    function test_F8_nonTerminalStatesStillMoveFreely() public {
+        _register(POOL);
+        _write(I.EventState.LIVE);
+        _write(I.EventState.PRE_GAME); // postponed back to pre-game
+        _write(I.EventState.CRITICAL);
+        _write(I.EventState.LIVE);
+        _write(I.EventState.FINAL);
+        assertEq(uint8(registry.marketState(POOL).eventState), uint8(I.EventState.FINAL));
+    }
+
+    /// Fuzz: whatever the keeper writes, a pool that reached FINAL never
+    /// reads a tradeable state again.
+    function testFuzz_F8_noPathBackFromFinal(uint8[8] memory writes) public {
+        _register(POOL);
+        _write(I.EventState.FINAL);
+        for (uint256 i = 0; i < writes.length; i++) {
+            uint8 st = writes[i] % 6;
+            vm.prank(keeper);
+            try registry.updateMarket(POOL, 5_000, 5_000, I.EventState(st)) {} catch {}
+            uint8 now_ = uint8(registry.marketState(POOL).eventState);
+            assertTrue(
+                now_ == uint8(I.EventState.FINAL) || now_ == uint8(I.EventState.RESOLVED)
+                    || now_ == uint8(I.EventState.VOID),
+                "a finished pool became tradeable"
+            );
+        }
+    }
 }

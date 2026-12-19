@@ -1,4 +1,5 @@
 import { logWatchdogAlert, runHaltWatchdog, watchdogAlerts } from "../lib/sports/halt-watchdog.ts";
+import { HALT_WATCHDOG_HEARTBEAT, recordHeartbeat } from "../lib/ops/heartbeat.ts";
 import { Router, type Request, type Response } from "express";
 import { isolate } from "../lib/lifecycle/isolate.ts";
 import { db } from "../db/client.ts";
@@ -257,14 +258,30 @@ cronLiveSyncRouter.get(
 
     // Review F-8 — the operator pauses every finished game's pool, so a
     // stolen or silent keeper key cannot keep it trading.
-    const haltWatchdog: unknown = await runHaltWatchdog(db, ARC_CHAIN_ID).catch((err: unknown) => {
+    let watchdogAlertCount = 0;
+    const haltWatchdog: unknown = await runHaltWatchdog(db, ARC_CHAIN_ID, {
+      alert: (a) => {
+        watchdogAlertCount += 1;
+        logWatchdogAlert(a);
+      },
+    }).catch((err: unknown) => {
       const error = err instanceof Error ? err.message : String(err);
       logger.error({ err }, "live-sync: halt watchdog failed");
       // A watchdog that cannot run is a page, not just a log line.
       for (const a of watchdogAlerts({ kind: "ran", failures: [{ marketId: "*", error }] })) {
+        watchdogAlertCount += 1;
         logWatchdogAlert(a);
       }
       return { error };
+    });
+    // Only a real run counts (see cron-halt-watchdog.ts).
+    const watchdogRan =
+      typeof haltWatchdog === "object" && haltWatchdog !== null && !("error" in haltWatchdog);
+    await recordHeartbeat(db, HALT_WATCHDOG_HEARTBEAT, watchdogAlertCount === 0 && watchdogRan, {
+      via: "live-sync",
+      alerts: watchdogAlertCount,
+    }).catch((err: unknown) => {
+      logger.warn({ err }, "live-sync: halt watchdog heartbeat write failed");
     });
 
     const priceSnapshot: unknown = await snapshotMarketPoolPrices(db, ARC_CHAIN_ID)

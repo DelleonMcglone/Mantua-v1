@@ -30,6 +30,8 @@ function serve(): Promise<string> {
   app.use(
     createOpsMetricsRouter({
       pingDatabase: () => Promise.resolve(),
+      // The watchdog ran a minute ago (its dead-man's switch is quiet).
+      haltWatchdogLastOk: () => Promise.resolve(new Date(NOW - 60_000)),
       readStatus: () =>
         Promise.resolve(
           assessPlatformStatus(

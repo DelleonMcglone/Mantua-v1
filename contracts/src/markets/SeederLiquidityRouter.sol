@@ -43,6 +43,12 @@ import {IMarketStateRegistry} from "../hooks/dynamic-market/IMarketStateRegistry
 ///
 ///         No owner, no admin, no upgrade, no sweep. It holds no tokens
 ///         between calls; tokens sent to it by mistake stay here.
+/// @notice The one read the router needs from the F-17 recovery contract.
+interface IOperatorRecoveryPrimary {
+    function primary() external view returns (address);
+    function locked() external view returns (bool);
+}
+
 contract SeederLiquidityRouter is IUnlockCallback {
     using PoolIdLibrary for PoolKey;
     using SafeTransferLib for ERC20;
@@ -50,6 +56,12 @@ contract SeederLiquidityRouter is IUnlockCallback {
 
     IPoolManager public immutable manager;
     IMarketStateRegistry public immutable registry;
+    /// @notice Review F-17 / N2: the operator recovery contract, or zero.
+    ///         When it holds the registry's operator seat, its `primary` (the
+    ///         day-to-day seeder) controls the positions, and withdrawals pay
+    ///         that primary. A completed recovery replaces the primary, so
+    ///         custody of the seed follows the recovery key's decision.
+    IOperatorRecoveryPrimary public immutable recovery;
 
     error NotOperator();
     error NotPoolManager();
@@ -85,9 +97,24 @@ contract SeederLiquidityRouter is IUnlockCallback {
         PriceGuard guard;
     }
 
-    constructor(IPoolManager _manager, IMarketStateRegistry _registry) {
+    constructor(IPoolManager _manager, IMarketStateRegistry _registry, IOperatorRecoveryPrimary _recovery) {
         manager = _manager;
         registry = _registry;
+        recovery = _recovery;
+    }
+
+    /// @notice Who may change the router's positions and receives what they
+    ///         return: the registry operator, or, while the recovery contract
+    ///         holds the operator seat, that contract's primary — and nobody
+    ///         while its recovery key has locked it (re-check D-1: a stolen
+    ///         primary must not drain the seed during the recovery delay).
+    function seeder() public view returns (address) {
+        address op = registry.operator();
+        if (address(recovery) != address(0) && op == address(recovery)) {
+            if (recovery.locked()) return address(0);
+            return recovery.primary();
+        }
+        return op;
     }
 
     /// @notice Add (liquidityDelta > 0) or remove (< 0) liquidity in a
@@ -101,7 +128,7 @@ contract SeederLiquidityRouter is IUnlockCallback {
         bytes memory hookData,
         PriceGuard memory guard
     ) external returns (BalanceDelta delta) {
-        if (msg.sender != registry.operator()) revert NotOperator();
+        if (msg.sender != seeder()) revert NotOperator();
         // Sorted currencies: only currency0 can be native.
         if (key.currency0.isAddressZero()) revert NativeCurrencyUnsupported();
         if (params.liquidityDelta > 0 && (guard.min == 0 || guard.min > guard.target || guard.target > guard.max)) {

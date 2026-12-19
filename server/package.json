@@ -65,6 +65,7 @@
     "edge:price-gap": "tsx --env-file-if-exists=.env src/scripts/price-gap.ts",
     "ev:slate": "tsx --env-file-if-exists=.env src/scripts/ev-slate.ts",
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
+    "devig:study": "tsx --env-file-if-exists=.env src/scripts/devig-study.ts",
     "glicko:study": "tsx --env-file-if-exists=.env src/scripts/glicko-study.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
     "benchmark:favourite-source": "tsx src/scripts/favourite-source.ts",
@@ -79,6 +80,7 @@
     "db:studio": "drizzle-kit studio",
     "keeper:fork-proof": "tsx --env-file-if-exists=.env src/scripts/keeper-fork-proof.ts",
     "lifecycle:fork-rehearsal": "tsx src/scripts/lifecycle-fork-rehearsal.ts",
+    "lifecycle:fork-rehearsal:v3": "tsx src/scripts/lifecycle-fork-rehearsal.ts --stack=v3",
     "calibration:scorecards": "tsx --env-file-if-exists=.env src/scripts/calibration-scorecards.ts",
     "calibration:record-live": "tsx --env-file-if-exists=.env src/scripts/calibration-record-live.ts",
     "calibration:score-live": "tsx --env-file-if-exists=.env src/scripts/calibration-score-live.ts",
@@ -107,7 +109,8 @@
     "schedule-elo:report": "tsx --env-file-if-exists=.env src/scripts/schedule-elo-report.ts",
     "vault:freeze": "tsx src/scripts/vault-freeze.ts",
     "prospective:report": "tsx --env-file-if-exists=.env src/scripts/prospective-report.ts",
-    "uncertainty:checks": "tsx --env-file-if-exists=.env src/scripts/uncertainty-checks.ts"
+    "uncertainty:checks": "tsx --env-file-if-exists=.env src/scripts/uncertainty-checks.ts",
+    "week3:dedupe": "tsx --env-file-if-exists=.env src/scripts/remove-week3-duplicates.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.91.1",

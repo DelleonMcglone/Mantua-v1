@@ -878,6 +878,10 @@
       "preregistration": "docs/experiments/exp-036-devig-preregistration.md",
       "artifacts": [
         "docs/experiments/exp-036-devig-preregistration.md",
+        "docs/experiments/exp-036-devig-results.md",
+        "docs/experiments/exp-036-artifacts/exp-036-result.json",
+        "server/src/lib/benchmark/devig-study.ts",
+        "server/src/scripts/devig-study.ts",
         "server/src/lib/odds/devig-extra.ts"
       ],
       "seed": 20261218,
@@ -887,12 +891,42 @@
       "prospective": false,
       "evidence": {
         "type": "predictive",
+        "level": 3,
+        "basis": "Pre-registered, Holm across 4 tests, week-clustered bootstrap; single season, no sealed holdout. Inconclusive: no method separated from proportional."
+      },
+      "status": "completed",
+      "supersededBy": null,
+      "result": "Inconclusive on all four tests (Holm p = 1.00). Log-loss differences vs proportional are about 1e-4 (H1 additive t1 -0.00017 [-0.0024, +0.0023]); the smallest detectable difference is 0.0033-0.0056. Shin equals additive to 3e-16. 284 games scored at each time, 22 week clusters, 1 tie excluded. Proportional stays; no production change. A wider NFL rerun cannot settle it (about 1,000x the clusters needed); three-way soccer is the open case.",
+      "decisions": []
+    },
+    {
+      "id": "EXP-037",
+      "title": "Glicko-2 vs schedule-league Elo on ten seasons of team history",
+      "task": null,
+      "date": "2026-12-19",
+      "question": "Does Glicko-2 (uncertainty-weighted, same home advantage and off-season carry) give a lower Brier score than the schedule-league Elo per league, and on early-season games, over games from 2016-08-01 to 2026-08-01?",
+      "family": {
+        "correction": "holm",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/experiments/exp-037-glicko-preregistration.md",
+      "artifacts": [
+        "docs/experiments/exp-037-glicko-preregistration.md",
+        "server/src/lib/forecast/schedule-elo/model.ts"
+      ],
+      "seed": 20261219,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
         "level": 1,
-        "basis": "Pre-registered; not run."
+        "basis": "Pre-registered; no Glicko code or forecast yet."
       },
       "status": "draft",
       "supersededBy": null,
-      "result": "Pre-registered 2026-12-18 (P-6 of the open-source Phase 0 audit; closes the C3 open item of #482). Four Holm-corrected tests: additive and power vs proportional at t1 and t24. Shin equals additive on two-way markets and is reported, not tested. No production change whatever the result.",
+      "result": "Pre-registered 2026-12-19 (P-7 of the open-source Phase 0 audit). One test per league with at least 300 scored games plus a pooled early-season test, Holm; better means Holm p <= 0.05 and mean Brier difference <= -0.0005. Leagues where Glicko-2 is better get a shadow version judged by rule v2 against the line; no production or display change.",
       "decisions": []
     },
     {

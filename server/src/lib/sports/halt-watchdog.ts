@@ -29,6 +29,9 @@ import { getRpcClient } from "../rpc-client.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../v4-contracts.ts";
 import type { MarketWriter } from "./market-writer.ts";
 import { seederWriter } from "./markets-onchain.ts";
+import { actingOperator, resolveOperator } from "./operator-routing.ts";
+
+export { actingOperator, resolveOperator };
 import { listHaltCandidates } from "./store.ts";
 
 /** Stored statuses after which a pool must never trade again. Postponed
@@ -201,11 +204,7 @@ export async function runHaltWatchdog(
   // Only the registry operator can pause. A writer that is some other key
   // (the market-signer fallback) would revert on every tick; say so loudly
   // instead.
-  const operator = await client.readContract({
-    address: dm.registry,
-    abi: REGISTRY_ABI,
-    functionName: "operator",
-  });
+  const { acting: operator, writeTarget } = await resolveOperator(client, dm);
   if (operator.toLowerCase() !== writer.address.toLowerCase()) {
     if (plan.length > 0) {
       logger.error(
@@ -232,7 +231,7 @@ export async function runHaltWatchdog(
   for (const p of plan) {
     try {
       const hash = await writer.send({
-        address: dm.registry,
+        address: writeTarget,
         abi: REGISTRY_ABI,
         functionName: "setPaused",
         args: [p.poolId, true],

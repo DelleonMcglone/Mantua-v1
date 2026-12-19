@@ -9,20 +9,70 @@ The server knows only that key's public address (`OVERRIDE_OWNER_ADDRESS`). It r
 
 Without `OVERRIDE_OWNER_ADDRESS`, overrides are **closed**: the routes answer 503 `OWNER_AUTH_NOT_CONFIGURED`. Hold and release are unchanged.
 
-## One-time setup (owner)
+## One-time setup (owner only)
 
-1. Create the owner key as an encrypted Foundry keystore, on your own machine, typing the password yourself:
+**Status: not done.** The keystore has not been created, and `OVERRIDE_OWNER_ADDRESS` is not set, so overrides are closed.
+
+The rule for every step: **the private key and its password never reach the application, the repository, Vercel, a server, a chat, or an AI agent.** Only the public address leaves your hands.
+
+### 1. Choose where the key lives
+
+Best to worst:
+
+1. **A computer that never runs Mantua, its development tools or an AI agent** (for example an old laptop kept offline). Install Foundry there (`curl -L https://foundry.paradigm.xyz | bash`, then `foundryup`).
+2. **A separate macOS user account** on this Mac, used only for signing. Other accounts' processes, including any agent running as your usual user, cannot read its files.
+3. **Your usual account**, as a last resort. Then use the macOS **Terminal app that you open yourself**, never a terminal tab opened or driven by Claude or another agent. The keystore file is encrypted, so anything that can read your files gets only ciphertext, and the password is what protects it.
+
+### 2. Create the keystore
+
+In that Terminal:
+
+```bash
+cast wallet new ~/.foundry/keystores mantua-override-owner
+```
+
+`cast` asks for a password twice. Use a long passphrase (6+ random words) that you use nowhere else. Typing is hidden. `cast` prints the new **address**. Write it down: it is public.
+
+Do not use `--unsafe-password`, an environment variable or a file for the password: those leave it in shell history or on disk.
+
+### 3. Back it up
+
+1. Copy `~/.foundry/keystores/mantua-override-owner` (the encrypted file) to **two** places kept apart, for example two USB drives in different locations.
+2. Store the password separately from both copies: a password manager, or paper in a third place. A keystore and its password kept together protect nothing.
+3. Check each copy opens:
 
    ```bash
-   cast wallet new ~/.foundry/keystores mantua-override-owner
+   cast wallet address --keystore /Volumes/<drive>/mantua-override-owner
    ```
 
-   Keep a second copy of the keystore file and password apart from the first. This key never goes into Vercel, `.env`, GitHub or a chat.
+   It asks for the password and must print the same address.
 
-2. Put its **address** (public) in Vercel as `OVERRIDE_OWNER_ADDRESS` and redeploy.
-3. Optional settings:
-   - `OVERRIDE_REVIEW_DELAY_MINUTES` (default 30, minimum 10);
-   - `OVERRIDE_AUTH_TTL_HOURS` (default 24).
+### 4. Give the server the address (public)
+
+Either in the Vercel dashboard (project **test-mantua** → Settings → Environment Variables → Add, name `OVERRIDE_OWNER_ADDRESS`, value the address, environment **Production** only), or from the repository root:
+
+```bash
+vercel env add OVERRIDE_OWNER_ADDRESS production
+```
+
+Then redeploy production (Deployments → the latest production deployment → Redeploy). Production deploys count toward the Hobby plan's daily limit.
+
+The server refuses the address if it equals any of its own keys (resolver, seeder, keeper, market signer, admin): proposals then answer 503 with that reason.
+
+Optional, same way: `OVERRIDE_REVIEW_DELAY_MINUTES` (default 30, minimum 10) and `OVERRIDE_AUTH_TTL_HOURS` (default 24).
+
+### 5. Prove the path without settling anything
+
+1. Propose against any already-settled market (step 1 under "Each override" below). The answer must be 200 with a message to sign, not 503 `OWNER_AUTH_NOT_CONFIGURED`.
+2. Sign it in your own Terminal with `npm run override:sign -w @mantua/server -- proposal.json`. The script checks that the signature recovers the expected address before printing it.
+3. **Cancel** the proposal (step 5 below). Do not execute.
+
+That proves the address is configured and your keystore signs for it, without settling a market.
+
+### If the key is lost or exposed
+
+- **Lost** (both copies, or the password): create a new keystore (steps 2–3), set the new address and redeploy. Pending proposals signed by the old key can no longer be executed.
+- **Exposed or suspected:** remove `OVERRIDE_OWNER_ADDRESS` in Vercel and redeploy. Overrides are closed again at once. Then create a new key. The ops key alone still cannot settle anything.
 
 ## Each override
 

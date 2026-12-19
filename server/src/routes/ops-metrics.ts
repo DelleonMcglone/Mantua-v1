@@ -1,4 +1,6 @@
 import { Router, type Request, type Response } from "express";
+import { HALT_WATCHDOG_HEARTBEAT, readHeartbeat } from "../lib/ops/heartbeat.ts";
+import { env } from "../env.ts";
 import { seederCapitalAlerts } from "../lib/seeder-capital/alerts.ts";
 import { slotAlerts } from "../lib/lifecycle/slot-alert.ts";
 import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/alerts.ts";
@@ -62,6 +64,10 @@ export interface OpsDeps {
   risk?: () => Promise<Alert[]>;
   /** D-189: seeder balance, unverified commitments, pause and Gas Station cooldown. */
   seederCapital?: () => Promise<Alert[]>;
+  /** Halt watchdog dead-man's switch: the last successful run, or null. */
+  haltWatchdogLastOk?: () => Promise<Date | null>;
+  /** Whether funded markets are live (SEEDER_LIVE=1). */
+  fundedMarketsLive?: () => boolean;
   now: () => number;
 }
 
@@ -84,6 +90,9 @@ export function defaultOpsDeps(): OpsDeps {
     exposure: () => exposureAlerts(db),
     risk: () => riskAlerts(db),
     seederCapital: () => seederCapitalAlerts(db),
+    haltWatchdogLastOk: async () =>
+      (await readHeartbeat(db, HALT_WATCHDOG_HEARTBEAT))?.lastOkAt ?? null,
+    fundedMarketsLive: () => env.SEEDER_LIVE === "1",
     now: () => Date.now(),
   };
 }
@@ -125,7 +134,19 @@ export async function buildAlertInput(deps: OpsDeps): Promise<AlertInput> {
       }),
     ),
   ]);
+  // A failed read is treated as "never ran": it pages rather than hides.
+  const lastOk = deps.haltWatchdogLastOk
+    ? await deps.haltWatchdogLastOk().catch(() => null)
+    : undefined;
   return {
+    ...(lastOk === undefined
+      ? {}
+      : {
+          haltWatchdog: {
+            lastOkAgeMs: lastOk ? deps.now() - lastOk.getTime() : null,
+            fundedMarketsLive: deps.fundedMarketsLive?.() ?? false,
+          },
+        }),
     status,
     latency: deps.latencySnapshot(),
     counters: deps.counterSnapshot(),

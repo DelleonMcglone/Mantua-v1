@@ -10,6 +10,7 @@
  * burning gas, matching `executeResolution`'s isolation contract.
  */
 
+import { resolveOperator } from "./operator-routing.ts";
 import { allowSeederContracts, seederMayCall } from "./seeder-call-policy.ts";
 import { positionKey, SEED_SALT, SEED_TICK, seederPositionLiquidity } from "./seeder-position.ts";
 import { recordActivity } from "../activity.ts";
@@ -478,8 +479,11 @@ async function bootstrapMarketPool(
     args: [plan.poolId],
   });
   if (!registered) {
+    // Review F-17 / D-5: through the recovery contract while it holds the
+    // seat, read from the chain.
+    const { writeTarget } = await resolveOperator(client, cfg.dm);
     await writer.send({
-      address: cfg.dm.registry,
+      address: writeTarget,
       abi: REGISTRY_ABI,
       functionName: "registerPool",
       args: [
