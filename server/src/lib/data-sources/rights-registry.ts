@@ -226,13 +226,13 @@ export interface Retention {
  * extended.
  */
 export function retentionFor(source: string): Retention {
-  void source;
-  return {
-    days: null,
-    status: "unset",
-    basis:
-      "D-191 item 7: set after contractual verification (E-7 for Sportradar, E-4 for nflverse)",
-  };
+  const waitsOn =
+    source === "sportradar-nfl"
+      ? "the Sportradar agreement review (E-7)"
+      : source === "nflverse"
+        ? "the nflverse licensing verification (E-4)"
+        : "contractual verification of the source";
+  return { days: null, status: "unset", basis: `D-191 item 7: set after ${waitsOn}` };
 }
 
 export interface RightsRecord {
