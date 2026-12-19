@@ -15,6 +15,7 @@
  */
 
 import Anthropic from "@anthropic-ai/sdk";
+import { guardInference } from "../lib/inference-gate/gate.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "../db/client.ts";
@@ -29,7 +30,10 @@ const arg = (k: string, d: string) =>
 async function main(): Promise<void> {
   const apiKey = process.env["ANTHROPIC_API_KEY"];
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set: the research agent cannot run");
-  const anthropic = new Anthropic({ apiKey });
+  const anthropic = guardInference(new Anthropic({ apiKey }), {
+    destination: "anthropic",
+    surface: "research",
+  });
   const now = Date.now();
   const season = Number(arg("season", String(new Date(now - 60 * 86_400_000).getUTCFullYear())));
   const env = {

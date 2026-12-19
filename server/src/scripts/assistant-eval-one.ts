@@ -9,6 +9,7 @@
  */
 
 import Anthropic from "@anthropic-ai/sdk";
+import { guardInference } from "../lib/inference-gate/gate.ts";
 import { readFileSync } from "node:fs";
 import { db } from "../db/client.ts";
 import type { EvalItem } from "../lib/assistant/eval.ts";
@@ -31,7 +32,10 @@ async function main(): Promise<void> {
   const item = set.items.find((i) => i.id === id);
   if (!item) throw new Error(`no question ${id}`);
   const prior = item.after ? readRecord(out, item.after) : null;
-  const a = new Anthropic({ apiKey: key });
+  const a = guardInference(new Anthropic({ apiKey: key }), {
+    destination: "anthropic",
+    surface: "assistant",
+  });
   writeRecord(
     out,
     await runQuestion(db, { create: (p) => a.messages.create(p) }, item, meta, prior, (line) => {

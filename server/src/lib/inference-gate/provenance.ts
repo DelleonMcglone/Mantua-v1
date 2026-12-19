@@ -1,0 +1,159 @@
+/**
+ * Provenance for the outbound inference gate (D-191, E-1): which outside
+ * sources each tool's result is read or derived from.
+ *
+ * Every tool of every surface that talks to a model provider is listed.
+ * `provenance.test.ts` reads the surfaces' source files and fails when a
+ * tool is missing here, so a new tool cannot ship unclassified. A tool the
+ * gate does not know is treated as unverified and withheld.
+ *
+ * `[]` means the result holds Mantua's own records only (wallets, policy,
+ * positions, jobs, help text). Team and market names inside those records
+ * come from the schedule feed; whether a bare name counts as source
+ * content is an open question in the activation checklist.
+ *
+ * Source ids are `lib/data-sources/registry.ts` ids. The lists are
+ * deliberately wide: a tool that may carry a source's data is listed with
+ * it, because the gate is default deny.
+ */
+
+const ESPN = "espn-site-api";
+const SR = "sportradar-nfl";
+const NFLVERSE = "nflverse";
+const ODDS = "the-odds-api";
+const POLY = "polymarket-intl";
+const KALSHI = "kalshi";
+const NWS = "nws";
+
+/** Stored games, injuries and stats: ESPN, Sportradar ids and nflverse history. */
+const SPORTS = [ESPN, SR, NFLVERSE] as const;
+/** Game analysis: the above, the sportsbook line and the forecast weather. */
+const ANALYSIS = [ESPN, SR, NFLVERSE, ODDS, NWS] as const;
+/** Outside venue prices beside Mantua's. */
+const VENUES = [ESPN, ODDS, POLY, KALSHI] as const;
+/** Mantua markets: built on the ESPN schedule, priced against the line. */
+const MARKET = [ESPN, ODDS] as const;
+/** Operator portfolio views valued from stored Polymarket books. */
+const VENUE_BOOKS = [ESPN, POLY] as const;
+const OWN = [] as const;
+
+export const SURFACES = ["sports_agent", "home_chat", "assistant", "research", "support"] as const;
+export type Surface = (typeof SURFACES)[number];
+
+/** The source files whose tools each surface offers (for the completeness test). */
+export const SURFACE_FILES: Readonly<Record<Surface, readonly string[]>> = {
+  sports_agent: ["lib/agent-chat.ts"],
+  home_chat: ["lib/research-chat.ts"],
+  assistant: ["lib/assistant"],
+  research: ["lib/research/agent/tools.ts"],
+  support: ["lib/support/support-tools.ts"],
+};
+
+export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
+  // ── Sports Agent (lib/agent-chat.ts) ──────────────────────────────────
+  get_game: SPORTS,
+  get_head_to_head: SPORTS,
+  get_live_game_state: SPORTS,
+  get_play_by_play: SPORTS,
+  get_player_injury_status: SPORTS,
+  get_player_stats: SPORTS,
+  get_recent_games: SPORTS,
+  get_sports_slate: [ESPN, SR, ODDS],
+  get_standings: SPORTS,
+  get_team_stats: SPORTS,
+  get_market_history: MARKET,
+  get_market_liquidity: MARKET,
+  get_market_price: MARKET,
+  get_market_volume: MARKET,
+  mantua_analyze_market: ANALYSIS,
+  mantua_build_combo: MARKET,
+  mantua_compare_markets: MARKET,
+  mantua_compare_platforms: VENUES,
+  mantua_daily_brief: ANALYSIS,
+  mantua_forecast_calibration: ANALYSIS,
+  mantua_get_market: MARKET,
+  mantua_prediction_market_prices: VENUES,
+  mantua_probability_gaps: VENUES,
+  mantua_research_further: ANALYSIS,
+  mantua_search_markets: MARKET,
+  mantua_season_analysis: ANALYSIS,
+  mantua_simulate_basket: MARKET,
+  mantua_simulate_trade: MARKET,
+  mantua_size_position: MARKET,
+  mantua_slate_intelligence: ANALYSIS,
+  mantua_social_posts: ["x-api", "reddit-api"],
+  // Paper trades can be priced from Polymarket or Kalshi (D-182).
+  mantua_paper_trade: VENUES,
+  mantua_get_paper_portfolio: VENUES,
+  // Mantua's own records.
+  create_job: OWN,
+  fund_job: OWN,
+  get_job_status: OWN,
+  settle_job: OWN,
+  get_portfolio: OWN,
+  get_user_wallet: OWN,
+  manage_wallet: OWN,
+  send: OWN,
+  mantua_arm_exit: OWN,
+  mantua_list_exits: OWN,
+  mantua_execute_basket: OWN,
+  mantua_execute_combo: OWN,
+  mantua_execute_trade: OWN,
+  mantua_get_performance: OWN,
+  mantua_get_policy: OWN,
+  mantua_get_portfolio: OWN,
+  mantua_get_position: OWN,
+  mantua_preview_action: OWN,
+  mantua_sell_position: OWN,
+
+  // ── Home chat (lib/research-chat.ts) ──────────────────────────────────
+  get_featured_matchup: [ESPN, ODDS],
+  get_league_schedule: [ESPN],
+  get_league_standings: [ESPN],
+  get_nfl_schedule: [ESPN, SR],
+  get_today_across_leagues: [ESPN],
+
+  // ── Analytics assistant (lib/assistant) ───────────────────────────────
+  list_games: VENUE_BOOKS,
+  game_market: VENUE_BOOKS,
+  compare_game: [ESPN, ODDS, POLY],
+  assess_contract: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  expected_value: [ESPN, ODDS, POLY],
+  slate_opportunities: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  costs: VENUE_BOOKS,
+  liquidity: VENUE_BOOKS,
+  size_position: VENUE_BOOKS,
+  scenarios: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  thesis: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  research_findings: SPORTS,
+  events: [ESPN, SR, POLY],
+  portfolio: VENUE_BOOKS,
+  pnl: VENUE_BOOKS,
+  exposure: VENUE_BOOKS,
+  attribution: [ESPN, ODDS, POLY],
+  paper_orders: VENUE_BOOKS,
+  create_preview: VENUE_BOOKS,
+  start_paper_order: VENUE_BOOKS,
+  decisions: VENUE_BOOKS,
+  decision_step: VENUE_BOOKS,
+  open_decision: VENUE_BOOKS,
+  risk_status: OWN,
+
+  // ── Research agents (lib/research/agent/tools.ts) ─────────────────────
+  list_source_records: SPORTS,
+  get_existing_findings: SPORTS,
+  get_mantua_game: [ESPN, SR],
+  get_mantua_injury_inputs: [ESPN, SR],
+  get_mantua_market: MARKET,
+
+  // ── Support (lib/support/support-tools.ts) ────────────────────────────
+  escalate_to_human: OWN,
+  get_account_context: OWN,
+  get_platform_status: OWN,
+  search_help: OWN,
+  troubleshoot: OWN,
+};
+
+/** The sources a tool's result carries; null when the tool is not classified. */
+export const sourcesOfTool = (tool: string): readonly string[] | null =>
+  Object.hasOwn(TOOL_SOURCES, tool) ? (TOOL_SOURCES[tool] ?? null) : null;
