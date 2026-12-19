@@ -46,13 +46,17 @@ group by l.slug, e.league_id order by l.slug`,
     id: "event_duplicates",
     table: "events",
     about:
-      "Every row of a dup_groups group: same league, teams and start more than once. markets, revisions and plays = rows in those tables that point at this copy",
+      "Every row of a dup_groups group: same league, teams and start more than once. markets, revisions and plays = rows in those tables that point at this copy; reviews = its settlement reviews (state, policy, chain, resolved date)",
     sql: `select l.slug as league, e.starts_at, e.home_team_key as home, e.away_team_key as away,
        e.provider, e.provider_event_id, e.provider_ids::text as provider_ids,
        e.status, e.home_score, e.away_score, e.season_type, e.last_polled_at,
        (select count(*) from markets m where m.event_id = e.id) as markets,
        (select count(*) from event_revisions r where r.event_id = e.id) as revisions,
-       (select count(*) from game_plays g where g.event_id = e.id) as plays
+       (select count(*) from game_plays g where g.event_id = e.id) as plays,
+       (select string_agg(rr.state || ' ' || rr.policy || ' chain ' || rr.chain_id
+                || coalesce(' resolved ' || to_char(rr.resolved_at, 'YYYY-MM-DD'), '')
+                || case when rr.operator_hold_at is not null then ' hold' else '' end, '; ')
+          from resolution_reviews rr where rr.provider_event_id = e.provider_event_id) as reviews
 from events e join leagues l on l.id = e.league_id
 where (e.league_id, e.home_team_key, e.away_team_key, e.starts_at) in (
   select league_id, home_team_key, away_team_key, starts_at from events
