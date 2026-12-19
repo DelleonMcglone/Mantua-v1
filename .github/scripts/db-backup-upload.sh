@@ -24,6 +24,22 @@ export AWS_DEFAULT_REGION="${region:-${BACKUP_S3_REGION:-auto}}"
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
 export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 
+# Cloudflare R2 keys have a fixed shape, and R2 answers a malformed one
+# with a bare "400 Bad Request". Say what is wrong instead. Lengths only:
+# no part of either value is printed.
+case "$BACKUP_S3_ENDPOINT" in
+  *.r2.cloudflarestorage.com*)
+    if ! [[ "${AWS_ACCESS_KEY_ID:-}" =~ ^[0-9a-f]{32}$ ]]; then
+      echo "::error::BACKUP_S3_ACCESS_KEY_ID is ${#AWS_ACCESS_KEY_ID} characters or has other characters; an R2 Access Key ID is 32 lowercase hex characters. Check for the wrong value, spaces or a line break."
+      exit 2
+    fi
+    if ! [[ "${AWS_SECRET_ACCESS_KEY:-}" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "::error::BACKUP_S3_SECRET_ACCESS_KEY is ${#AWS_SECRET_ACCESS_KEY} characters or has other characters; an R2 Secret Access Key is 64 lowercase hex characters. Check for the wrong value, spaces or a line break."
+      exit 2
+    fi
+    ;;
+esac
+
 size=$(wc -c < "$file" | tr -d ' ')
 if command -v sha256sum > /dev/null; then
   sha=$(sha256sum "$file" | cut -d' ' -f1)
