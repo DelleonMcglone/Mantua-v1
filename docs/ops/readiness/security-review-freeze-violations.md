@@ -2,7 +2,7 @@
 
 Recorded 2026-12-19. Supplemental evidence for the external security review; it goes to the reviewer with the archive and the baseline record (`security-review-baseline.md`).
 
-**Status: both changes are freeze violations, pending formal exception approval by the founder.** The founder decided on 2026-12-19 to keep both on `main` subject to this assessment. Neither is in the archive. The baseline stays `e215542abefebf281a14728fc134fe86e6ae0e9d`; the archive was not rebuilt.
+**Status: both changes are freeze violations. The founder approved an exception for each on 2026-12-19 (D-193), limited strictly to the changes assessed here.** The exceptions do not change the baseline or the freeze checker, and they authorize no further change to a frozen path. The founder had decided earlier on 2026-12-19 to keep both on `main` subject to this assessment. Neither is in the archive. The baseline stays `e215542abefebf281a14728fc134fe86e6ae0e9d`; the archive was not rebuilt.
 
 This assessment was made by the team's AI agent by reading the code and running the affected tests. It is internal and unreviewed. The reviewer is asked to check it.
 
@@ -102,4 +102,4 @@ The seeder wallet holds 0 USDC.
 
 - Any further change to a frozen path needs the founder's explicit change-control approval **before** it merges, and a row in the baseline record's table.
 - The freeze check is run before a pull request that touches `server/`, `contracts/` or a package file is merged: `scripts/security/review-freeze-check.sh e215542abefebf281a14728fc134fe86e6ae0e9d <branch>`.
-- These two stay listed as violations until the founder records the exception.
+- The founder recorded the exception for both on 2026-12-19 (D-193). The freeze check still reports both, by design: nothing was allowlisted.
