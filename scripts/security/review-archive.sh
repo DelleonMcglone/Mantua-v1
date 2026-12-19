@@ -7,7 +7,8 @@
 #   node_modules, no local keystore or untracked file can get in;
 # - minus the paths in review-archive.exclude (same folder), each listed in
 #   EXCLUDED.txt inside the archive;
-# - plus REVIEW-BASELINE.txt: the commit, the counts and how to verify.
+# - plus REVIEW-BASELINE.txt (the commit and the counts) and MANIFEST.txt
+#   (every included file with its git blob id).
 #
 # Prints the SHA-256 of the .tar.gz and of the tar inside it. The inner tar
 # depends only on the commit and the exclusion list, so a second build
@@ -34,26 +35,27 @@ while IFS= read -r line; do
 done < <(git -C "$root" show "$sha:scripts/security/review-archive.exclude")
 
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-mkdir -p "$out" "$work/extra/$name"
+mkdir -p "$out"
 
-tar="$out/$name.tar"
-git -C "$root" archive --format=tar --prefix="$name/" "$sha" -- . "${excludes[@]}" > "$tar"
-
+# Pass 1: which files the exclusion list keeps.
 git -C "$root" ls-tree -r --name-only "$sha" | LC_ALL=C sort > "$work/all.txt"
-tar -tf "$tar" | grep -v '/$' | sed "s#^$name/##" | LC_ALL=C sort > "$work/kept.txt"
-LC_ALL=C comm -23 "$work/all.txt" "$work/kept.txt" > "$work/extra/$name/EXCLUDED.txt"
+git -C "$root" archive --format=tar "$sha" -- . "${excludes[@]}" | tar -tf - | grep -v '/$' | LC_ALL=C sort > "$work/kept.txt"
+LC_ALL=C comm -23 "$work/all.txt" "$work/kept.txt" > "$work/EXCLUDED.txt"
 if [ -n "$(LC_ALL=C comm -13 "$work/all.txt" "$work/kept.txt")" ]; then
   echo "refusing: the archive holds a file that is not in the commit" >&2; exit 1
 fi
+# Every included file with its git blob id, so two copies can be compared
+# file by file (`git hash-object <file>` gives the same id).
+git -C "$root" ls-tree -r "$sha" | awk -F'\t' 'NR==FNR{k[$0]=1;next} ($2 in k){split($1,a," "); print a[3]"  "$2}' "$work/kept.txt" - > "$work/MANIFEST.txt"
 
-cat > "$work/extra/$name/REVIEW-BASELINE.txt" <<TXT
+cat > "$work/REVIEW-BASELINE.txt" <<TXT
 Mantua external security review: source archive
 
 Commit:          $sha
 Commit date:     $(git -C "$root" show -s --format=%cI "$sha")
 Files in commit: $(wc -l < "$work/all.txt" | xargs)
-Files included:  $(wc -l < "$work/kept.txt" | xargs)
-Files excluded:  $(wc -l < "$work/extra/$name/EXCLUDED.txt" | xargs) (listed in EXCLUDED.txt; reasons in
+Files included:  $(wc -l < "$work/kept.txt" | xargs) (listed with their git blob ids in MANIFEST.txt)
+Files excluded:  $(wc -l < "$work/EXCLUDED.txt" | xargs) (listed in EXCLUDED.txt; reasons in
                  scripts/security/review-archive.exclude)
 
 Start with docs/ops/readiness/security-review-package.md.
@@ -64,17 +66,16 @@ review. Built by scripts/security/review-archive.sh; anyone holding the
 repository can rebuild it from the commit above and compare the tar hash.
 TXT
 
-# Append the two generated files with fixed metadata so the tar stays
-# reproducible.
-touch -t "$(date -r "$commit_time" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$commit_time" +%Y%m%d%H%M.%S)" \
-  "$work/extra/$name/EXCLUDED.txt" "$work/extra/$name/REVIEW-BASELINE.txt"
-if tar --version 2>/dev/null | grep -q GNU; then
-  tar --owner=0 --group=0 --numeric-owner --mode=0644 --format=ustar -C "$work/extra" -rf "$tar" \
-    "$name/EXCLUDED.txt" "$name/REVIEW-BASELINE.txt"
-else
-  tar --uid 0 --gid 0 --uname root --gname root --format ustar -C "$work/extra" -rf "$tar" \
-    "$name/EXCLUDED.txt" "$name/REVIEW-BASELINE.txt"
-fi
+# Pass 2: the archive. The three generated files are added by git itself
+# (--add-file, git 2.28+), with the commit's time and fixed permissions, so
+# the tar depends only on the commit and git, not on this machine's tar.
+tar="$out/$name.tar"
+(
+  cd "$work"
+  git -C "$root" archive --format=tar --prefix="$name/" \
+    --add-file="$work/EXCLUDED.txt" --add-file="$work/MANIFEST.txt" --add-file="$work/REVIEW-BASELINE.txt" \
+    "$sha" -- . "${excludes[@]}" > "$tar"
+)
 tar_hash="$(sha256 "$tar" | cut -d' ' -f1)"
 gzip -n -9 -f "$tar"
 gz_hash="$(sha256 "$tar.gz" | cut -d' ' -f1)"
@@ -82,6 +83,6 @@ printf '%s  %s\n' "$gz_hash" "$name.tar.gz" > "$out/$name.tar.gz.sha256"
 
 echo "commit        $sha"
 echo "archive       $out/$name.tar.gz ($(du -h "$tar.gz" | cut -f1 | xargs))"
-echo "included      $(wc -l < "$work/kept.txt" | xargs) files; excluded $(wc -l < "$work/extra/$name/EXCLUDED.txt" | xargs)"
+echo "included      $(wc -l < "$work/kept.txt" | xargs) files; excluded $(wc -l < "$work/EXCLUDED.txt" | xargs)"
 echo "sha256 tar.gz $gz_hash"
 echo "sha256 tar    $tar_hash"
