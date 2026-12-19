@@ -51,8 +51,6 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 const FORK_PORT = 8549;
 const FORK_RPC = `http://127.0.0.1:${String(FORK_PORT)}`;
 const CHAIN = 5042 as const;
-/** anvil's published default account #1 — public, worthless outside a fork. */
-const ANVIL_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 const DELAY_MS = 30 * 60_000;
 const TTL_MS = 24 * 3_600_000;
 
@@ -150,7 +148,7 @@ async function main(): Promise<void> {
       functionName: "signer",
     });
     const creator = createWalletClient({
-      account: privateKeyToAccount(ANVIL_KEY),
+      account: privateKeyToAccount(generatePrivateKey()),
       chain: arc,
       transport: http(FORK_RPC),
     });
