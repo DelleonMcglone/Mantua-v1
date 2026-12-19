@@ -1,10 +1,8 @@
 # Recovery test and independent backup proposal (D-191 item 4, E-5)
 
-Written 2026-12-19. **The restore test has not been run.** It needs the
-Neon console or a Neon API key, and neither was available: the browser
-was signed in to neither Neon nor Vercel, and no Neon key is stored on
-the build machine or in the repository's secrets. Nothing was
-provisioned.
+Written 2026-12-19. **The restore test was run on 2026-12-19 and
+passed** (section 5). It used one temporary branch, which was deleted.
+Nothing else was provisioned.
 
 Prices below were read on 2026-12-19 from neon.com/pricing,
 neon.com/docs/introduction/plans, developers.cloudflare.com/r2/pricing,
@@ -12,17 +10,17 @@ backblaze.com/cloud-storage/pricing and the GitHub Actions billing page.
 
 ## 1. What exists today
 
-| Capability                           | State                                                                                                          | Evidence                                                                         |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Neon instant restore (point in time) | Included on the Launch plan. Default window 1 day, maximum 7 days                                              | Neon plans page. **The window set on the production project has not been read.** |
-| Neon scheduled snapshots             | Available on Launch at $0.09 per GB-month. **Whether any is configured has not been read.**                    | Neon plans page                                                                  |
-| A copy outside Neon                  | None                                                                                                           | No dump workflow in `.github/workflows`; no backup secret                        |
-| Partial re-creation                  | The odds archive can be reloaded (`odds-restore` workflow); team history can be re-ingested (`history-ingest`) | Workflows                                                                        |
-| What cannot be re-created            | Users, chats, fills, the ledger, forecasts and their outcomes, the experiment evidence, settlement reviews     | n/a                                                                              |
-| A tested restore                     | Never done                                                                                                     | n/a                                                                              |
+| Capability                           | State                                                                                                          | Evidence                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Neon instant restore (point in time) | **Set to 6 hours** on the production project. Launch allows up to 7 days                                       | Neon console, Backup & Restore, read 2026-12-19           |
+| Neon snapshots                       | **None, and no schedule set.** Available on Launch at $0.09 per GB-month                                       | Neon console, read 2026-12-19                             |
+| A copy outside Neon                  | None                                                                                                           | No dump workflow in `.github/workflows`; no backup secret |
+| Partial re-creation                  | The odds archive can be reloaded (`odds-restore` workflow); team history can be re-ingested (`history-ingest`) | Workflows                                                 |
+| What cannot be re-created            | Users, chats, fills, the ledger, forecasts and their outcomes, the experiment evidence, settlement reviews     | n/a                                                       |
+| A tested restore                     | Done once, 2026-12-19 (section 5)                                                                              | Section 5                                                 |
 
 So recovery today depends entirely on one provider and one account, with
-a window of at most 7 days, and it has never been exercised. A deleted
+a window of 6 hours. A deleted
 project, a lost account or damage noticed after the window has no
 recovery path.
 
@@ -81,7 +79,7 @@ Not built. Needs approval because it adds storage and a recurring cost.
 
 ### Recurring cost
 
-The database size is not yet measured (section 2, step 3). Costs per GB
+The database measured 5,186 MB on 2026-12-19 (section 5). Costs per GB
 of dump, 23 copies kept, compression ignored (so these are upper
 bounds):
 
@@ -116,11 +114,47 @@ provider and the account.
 3. The retention schedule, with D-191 item 7 in mind.
 4. Whether to raise the Neon history window to 7 days now.
 
-## 4. To run the restore test
+## 5. Restore test result, 2026-12-19
 
-Either sign in to Vercel in the browser so the Neon console can be
-opened from Storage, or put a Neon API key where the test can read it.
-The test then takes about fifteen minutes.
+Run through the Neon console, reached from the owner's Vercel session.
+Project `neon-almond-candle`, production branch `main` (compute
+`ep-old-bread-ahsx50af`). No connection string or password was read; the
+checks ran in the console's SQL editor.
+
+| Step                                                                                | Result                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Branch `restore-test-2026-12` created from `main` at 05:10 ET, one hour in the past | Created in 0.74 s                                                                                                                                                                                             |
+| First query on the branch (cold compute)                                            | Answered; the query itself took 351 ms                                                                                                                                                                        |
+| Row counts, branch against production an hour later                                 | `users` 5 = 5, `market_fills` 0 = 0, `ledger_events` 1 = 1, `forecasts` 2,637 = 2,637, `forecast_outcomes` 0 = 0, `resolution_reviews` 208 = 208, `events` 16,095 against 16,096 (one game added in the hour) |
+| Schema                                                                              | 130 public tables, 64 triggers, latest migration row 90: identical on both                                                                                                                                    |
+| Append-only trigger                                                                 | `DELETE FROM ledger_events` inside a transaction was refused ("the portfolio ledger is append-only") and rolled back                                                                                          |
+| Database size                                                                       | 5,186 MB                                                                                                                                                                                                      |
+| Branch deleted                                                                      | Yes. The project is back to one branch.                                                                                                                                                                       |
+
+Not run: the coverage report against the branch, because that needs the
+branch's connection string, which was deliberately not read.
+
+### What the test showed
+
+1. A point-in-time copy inside the window is fast and faithful.
+2. **The window is 6 hours.** Damage noticed the next morning cannot be
+   undone from history. This is the main finding.
+3. No snapshot exists and none is scheduled.
+4. The production branch is not marked protected in Neon.
+5. At 5.2 GB, the section 3 table's middle row applies: about $0.73 a
+   month on B2 or $1.94 on R2 for 23 copies, before compression.
+
+### Cheapest improvements, for the owner (none made)
+
+| Change                                       | Where                                     | Cost                                                                     |
+| -------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| Raise the history window to 7 days           | Neon console, Backup & Restore, Configure | $0.20 per GB-month of retained change history; depends on the write rate |
+| A daily Neon snapshot, kept 7 days           | Same page, Edit schedule                  | About 5.2 GB x 7 x $0.09 = about $3.30 a month at most                   |
+| Mark `main` protected                        | Neon console, Settings                    | None                                                                     |
+| The independent encrypted backup (section 3) | New storage account                       | Under $5 a month                                                         |
+
+The first three still sit inside Neon and the same account. Only the
+fourth survives losing them.
 
 ## Rollback
 
