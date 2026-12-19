@@ -66,6 +66,7 @@
     "ev:slate": "tsx --env-file-if-exists=.env src/scripts/ev-slate.ts",
     "benchmark:market": "tsx --env-file-if-exists=.env src/scripts/benchmark-market.ts",
     "devig:study": "tsx --env-file-if-exists=.env src/scripts/devig-study.ts",
+    "glicko:study": "tsx --env-file-if-exists=.env src/scripts/glicko-study.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
     "benchmark:favourite-source": "tsx src/scripts/favourite-source.ts",
     "adjust:run": "tsx --env-file-if-exists=.env src/scripts/adjust-run.ts",
