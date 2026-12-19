@@ -135,13 +135,14 @@ describe("Arc Mainnet deployment pending", () => {
 describe("Dynamic Market stack on Arc Mainnet (H-009)", () => {
   const dm = DYNAMIC_MARKET_BY_CHAIN[ARC_CHAIN_ID];
 
-  it("registers the deployed addresses from deploy/dynamic-market/README.md (task 076 hook)", () => {
+  it("registers the deployed v3 addresses (docs/security/market-stack-v3-manifest.md)", () => {
     assert.deepEqual(dm, {
       poolManager: "0xee196B3F83Fe6f57E074C399DBdeFe07e1407636",
-      registry: "0xEA8c2f329E7eBD9a67FA7E502CEcc938bE3ec7a6",
-      hook: "0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0",
+      registry: "0x902F0325C6CCdB0B70A9EB956081bBec7a17f276",
+      hook: "0xC5C3ac62e02a421de102C1d67a00BeA1c5cB68c0",
       operator: "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3",
       keeper: "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3",
+      operatorRecovery: "0xeA7140cBEEd3eeF6e46964f74a855f879d97de21",
     });
   });
 

@@ -217,6 +217,14 @@ Base deploy of 2026-09-23 (blocks 51699745–51699746 / 51702795).
 | Keeper                                   | `0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Verification status                      | All 11 verified on Arcscan (2026-09-30) — exact matches on Sourcify (chain 5042) via `verify.sh`, which Arcscan imports; the hook (CREATE2, no creation tx indexed) was submitted through the explorer's web form. See the note below.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
+> **v3 stack (2026-12-19).** The server now uses the v3 registry
+> `0x902F0325C6CCdB0B70A9EB956081bBec7a17f276`, hook
+> `0xC5C3ac62e02a421de102C1d67a00BeA1c5cB68c0`, `OperatorRecovery`
+> `0xeA7140cBEEd3eeF6e46964f74a855f879d97de21` and seeder router v3
+> `0x6E77BC024D7e2a8bc0E5E5C489Fa128C07a1C258`. The registry and hooks in
+> the table above are retired. The deployment record, roles and rollback
+> are in `docs/security/market-stack-v3-manifest.md`.
+
 > **Fee model amendment (task 076, 2026-10-10).** The hook at
 > `0xb23d…28c0` was compiled from the D-105 source with the regular-season
 > gate: a pool registered with `playoffs == false` pays 0% on this

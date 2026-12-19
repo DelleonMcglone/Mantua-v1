@@ -99,6 +99,20 @@ In 8a only one of the two markets' winning complements is redeemed. The compleme
 
 **The deployed stack, `npm run lifecycle:fork-rehearsal -w @mantua/server`: PASS, 21 of 21**, unchanged by this branch (`operatorRecovery` is null, so every write goes to the registry as before).
 
+## 7. The deployed v3 contracts, configured (2026-12-19): 21 of 21
+
+After the owner deployed the v3 stack and the server was pointed at it, `npm run lifecycle:fork-rehearsal -w @mantua/server` ran on a fork at block 37,104,601 against the real contracts: registry `0x902F…f276`, hook `0xC5C3…68c0`, `OperatorRecovery` `0xeA71…de21` and router v3 `0x6E77…C258`. The recovery contract keeps the operator seat. On the fork only, its `primary` is set to the rehearsal seeder (storage slot 0), because the real primary is a Circle wallet that has no key to sign with locally.
+
+All 21 checks pass:
+
+- the seeder registers pools and pauses through the recovery contract, and seeds and reclaims through router v3;
+- check 6e runs in its v3 form: the keeper's write that would reopen a FINAL pool reverts `TerminalState`, and the watchdog still pauses both pools;
+- settlement, redemption, reclaim and the capital report tie to the chain.
+
+Two changes to the script came out of this run. It now recognises the deployed recovery contract instead of moving the seat away from it. Check 8c allows one raw unit (0.000001 USDC) between the report and the chain on the deployed stack: the halt's gas is paid in 18-decimal wei while balances are read in the 6-decimal view, so adding the floored gas back can be off by one unit. A larger gap still fails.
+
+The recovery checks R1, R2 and R4 need the recovery key, so they run only in `lifecycle:fork-rehearsal:v3`, on a fresh copy of the same contracts (§6).
+
 ## Findings
 
 | ID  | Severity     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                                         | Proposed fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |

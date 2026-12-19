@@ -115,15 +115,17 @@ export RECOVERY_KEY=<the mantua-recovery address>
 
 ## 5. Configuration changes (one PR, after step 5)
 
-| Where                                                             | Change                                                                                                                            |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `server/src/lib/v4-contracts.ts`, `DYNAMIC_MARKET_BY_CHAIN[5042]` | `registry`, `hook` → the new addresses; `operatorRecovery` → the new `OperatorRecovery` (null today)                              |
-| same file, periphery                                              | `seederLiquidityRouter` → router v3                                                                                               |
-| Circle Gas Station policy for the seeder wallet                   | add `OperatorRecovery` and router v3; remove the old registry and router v2                                                       |
-| Seeder call policy (F-15)                                         | follows the configuration automatically: operator writes go to `OperatorRecovery`                                                 |
-| Monitoring                                                        | alert on the `OperatorRecovery` events `EmergencyPaused`, `ChangeInitiated` and `ChangeCancelled` (add them to the event monitor) |
+| Where                                                             | Change                                                                                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/lib/v4-contracts.ts`, `DYNAMIC_MARKET_BY_CHAIN[5042]` | `registry`, `hook` → the new addresses; `operatorRecovery` → the new `OperatorRecovery` (null today)                                                                                                                                                                                            |
+| same file, periphery                                              | `seederLiquidityRouter` → router v3                                                                                                                                                                                                                                                             |
+| Circle Gas Station policy for the seeder wallet                   | add `OperatorRecovery` and router v3; remove the old registry and router v2                                                                                                                                                                                                                     |
+| Seeder call policy (F-15)                                         | follows the configuration automatically: operator writes go to `OperatorRecovery`                                                                                                                                                                                                               |
+| Monitoring                                                        | `/api/ops/alerts` reads the recovery contract's state on every evaluation (`lib/sports/operator-recovery-alerts.ts`): a lock (`EmergencyPaused`), a pending change (`ChangeInitiated`; a cancel clears it) and a moved seat are critical and page through the probe; a failed read is a warning |
 
 Existing markets get new pool ids from the new hook. Their old pools stay unregistered and unseeded. Seeding stays off: `SEEDER_LIVE` is not set, and the seeder is not funded.
+
+**Done 2026-12-19** (the configuration PR): the three server changes above and the monitoring. At the switch no market was tradable on the old stack (every league's slate showed no live market), so no open trading moved. The Gas Station policy is the owner's step in the Circle console; until it allows `OperatorRecovery` and router v3, the seeder's sponsored calls to them are refused, which only matters once seeding is turned on.
 
 ## 6. Checks after the configuration change
 
@@ -156,7 +158,7 @@ Contracts cannot be deleted. An abandoned stack with no registered, seeded pools
 The owner approves:
 
 - [x] the contracts and permission assignments in §1–§2 — **approved by the owner 2026-12-16** (in chat). No transaction is sent until the recovery key exists and the owner signs the broadcast;
-- [ ] the recovery key creation (owner) and the deployer top-up of 0.2 USDC (optional);
-- [ ] the broadcast (§4 step 2), signed by the owner;
-- [ ] the configuration PR (§5);
+- [x] the recovery key creation (owner) — **done 2026-12-16**, address `0xCEe2aC5a89C450D81756e0b8232233475c6b5a26`; the deployer top-up was not needed;
+- [x] the broadcast (§4 step 2), signed by the owner — **done 2026-12-19**, after the owner approved the final transactions and gas (in chat);
+- [x] the configuration PR (§5) — **requested by the owner 2026-12-19** (in chat);
 - [x] the primary: **the current seeder wallet `0x77Cb…81ba`** (owner decision 2026-12-16). Circle isolation stays open (`circle-credential-isolation.md`); moving it later uses `ReplacePrimary` with the 72-hour delay.

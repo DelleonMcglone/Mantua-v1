@@ -307,7 +307,32 @@ async function main() {
       return deployed;
     };
     const v3 = STACK === "v3" ? await deployV3() : null;
-    if (!v3) {
+    // The deployed configuration since 2026-12-19: the real OperatorRecovery
+    // holds the registry's seat. It stays there; on the fork only, its
+    // `primary` (storage slot 0) becomes the rehearsal seeder, so the server
+    // runs against the real registry, hook, recovery contract and router v3.
+    const deployedRecovery =
+      !v3 && dm.operatorRecovery && realOperator.toLowerCase() === dm.operatorRecovery.toLowerCase()
+        ? dm.operatorRecovery
+        : null;
+    // Review F-8 on chain: the registry refuses to leave FINAL.
+    const oneWayFinality = Boolean(v3) || Boolean(deployedRecovery);
+    if (deployedRecovery) {
+      await rpc("anvil_setStorageAt", [
+        deployedRecovery,
+        "0x0",
+        `0x${seeder.slice(2).toLowerCase().padStart(64, "0")}`,
+      ]);
+      await setUsdc(seeder, 100n * USDC);
+      (dm as { operator: `0x${string}` }).operator = seeder;
+      const configured = periphery.seederLiquidityRouter;
+      if (!configured || !(await client.getCode({ address: configured }))?.length)
+        throw new Error("the configured SeederLiquidityRouter has no code on the fork");
+      seederRouter = configured;
+      note(
+        `deployed v3 stack: OperatorRecovery ${deployedRecovery} holds the seat (primary set to the rehearsal seeder on the fork) · router ${seederRouter}`,
+      );
+    } else if (!v3) {
       const opWallet = await impersonated(realOperator);
       await client.waitForTransactionReceipt({
         hash: await opWallet.writeContract({
@@ -385,11 +410,17 @@ async function main() {
     check(
       v3
         ? "1 v3 stack deployed by its script; recovery holds the seat, seeder is primary"
-        : "1 fork up, seeder is registry operator, 100 USDC",
+        : deployedRecovery
+          ? "1 fork up on the deployed v3 stack; recovery holds the seat, seeder is primary, 100 USDC"
+          : "1 fork up, seeder is registry operator, 100 USDC",
       writer !== null &&
         writer.kind === "raw-key" &&
         writer.address === seeder &&
-        (v3 ? opNow === v3.recovery && acting === seeder : opNow === seeder) &&
+        (v3
+          ? opNow === v3.recovery && acting === seeder
+          : deployedRecovery
+            ? opNow.toLowerCase() === deployedRecovery.toLowerCase() && acting === seeder
+            : opNow === seeder) &&
         (await usdcOf(seeder)) === 100n * USDC &&
         (await native(seeder)) === 100n * USDC * WEI_PER_RAW,
       `fork ${FORK_RPC} block ${String(await client.getBlockNumber())} · seeder ${seeder} (anvil #2) · erc20 ${usd(await usdcOf(seeder))} = native/1e12`,
@@ -773,7 +804,7 @@ async function main() {
       const { toFunctionSelector } = await import("viem");
       // v3 (F-8 on chain): the registry refuses the write outright.
       let reopenWrite = "written";
-      if (v3) {
+      if (oneWayFinality) {
         try {
           await client.simulateContract({
             account: keeperWallet.account,
@@ -859,10 +890,10 @@ async function main() {
             : `reverts (${msg.slice(0, 120)})`;
       }
       check(
-        v3
+        oneWayFinality
           ? "6e v3: the keeper key cannot reopen a FINAL pool; the watchdog still pauses it (F-8)"
           : "6e reopened after FINAL by the keeper key → operator halts it; keeper cannot unpause (review F-8)",
-        (v3
+        (oneWayFinality
           ? reopenWrite === "reverts TerminalState" && reopened.eventState === EVENT_STATE.FINAL
           : reopened.eventState === EVENT_STATE.LIVE) &&
           typeof halt === "object" &&
@@ -1269,9 +1300,13 @@ async function main() {
     // v3: the seed was spent by the lost primary and returned to the new
     // one, so the chain P&L is (returned to the new primary) − (spent).
     const chainPnl = v3 ? after8 - before8 - drop : after8 - before3 + haltGasRaw;
+    // The halt's gas is paid in 18-decimal wei while every balance here is
+    // the 6-decimal view (floored), so adding the floored gas back can be
+    // one raw unit (0.000001 USDC) off the report. More than that fails.
+    const pnlGap = report.realizedPnlRaw - chainPnl;
     check(
       "8c capital report: realized P&L matches the chain",
-      report.realizedPnlRaw === chainPnl && report.outstandingRaw === 0n,
+      (v3 ? pnlGap === 0n : pnlGap >= -1n && pnlGap <= 1n) && report.outstandingRaw === 0n,
       `report: deployed ${usd(report.deployedRaw)} · returned ${usd(returnedSum)} · realized P&L ${usd(report.realizedPnlRaw)} | chain: spent ${usd(drop)} · returned ${usd(after8 - before8)} · P&L ${usd(chainPnl)} · halt gas ${usd(haltGasRaw)} · gas recorded ${usd(report.operatingCostWei / WEI_PER_RAW)} · volume ${usd(report.volumeRaw)}`,
     );
 
