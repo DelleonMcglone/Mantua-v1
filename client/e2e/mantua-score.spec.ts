@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { CHIEFS_GAME, slate } from "./fixtures.ts";
 import { launchApp, mockApi } from "./harness.ts";
 
 /**
@@ -9,6 +10,24 @@ import { launchApp, mockApi } from "./harness.ts";
  */
 test("every upcoming game shows the Mantua score and its edge", async ({ page }) => {
   await mockApi(page);
+  // The league page shows Sunday-to-Saturday weeks, and the shared quiet
+  // game starts 30 hours out: from Friday evening on it falls into next
+  // week and this test saw one score. Here it starts 30 s after the
+  // Chiefs game instead (same local day, still in order).
+  await page.route("**/api/sports/slate**", (route) => {
+    const league = new URL(route.request().url()).searchParams.get("league");
+    if (league && league !== "nfl") return route.fallback();
+    const body = slate();
+    const nfl = body.leagues.nfl;
+    nfl.events = nfl.events.map((e) =>
+      e.providerEventId === "401547402" ? { ...e, startsAt: CHIEFS_GAME.startsAt + 30 } : e,
+    );
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
   await page.route("**/api/markets/scores", (route) =>
     route.fulfill({
       status: 200,
