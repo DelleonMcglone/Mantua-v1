@@ -1065,6 +1065,33 @@
       "supersededBy": null,
       "result": "Not supported. Spread frozen at 150 Elo points on 2021 to 2025, tested once on 2011 to 2019 (1,440 forecasts, 18 clusters). H1 spread vs fixed Elo inconclusive: d = -0.0019 [-0.0053, +0.0016], adjusted p 0.27, 5 of 9 seasons. H2 spread vs coin flip inconclusive: d = -0.0049 [-0.0097, -0.0001], p 0.044, adjusted 0.088, 7 of 9 seasons. Calibration underconfident: slope 1.18 [1.03, 1.38], error 0.014; fixed Elo overconfident (0.79). The spread over-corrected. No model adopted; no production change. Engine's top six matched the actual playoff field in all nine seasons.",
       "decisions": []
+    },
+    {
+      "id": "EXP-042",
+      "title": "Elo for the division title and the top seed: fixed-rating Elo simulation against a coin-flip simulation, sealed seasons 2002 to 2005",
+      "task": null,
+      "date": "2026-12-19",
+      "question": "Are the fixed-rating Elo simulation's probabilities of winning the division and of taking the conference's top seed more accurate (Brier) than the coin-flip simulation's, on seasons 2002 to 2005 that no earlier run has looked at?",
+      "family": {
+        "correction": "holm",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/experiments/exp-042-division-topseed-preregistration.md",
+      "artifacts": [
+        "docs/experiments/exp-042-division-topseed-preregistration.md",
+        "docs/experiments/exp-040-playoff-odds-results.md",
+        "docs/experiments/exp-041-rating-uncertainty-results.md"
+      ],
+      "seed": 20261224,
+      "holdouts": [],
+      "outOfSample": true,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Registered 2026-12-19; not built, not run. Will read holdout nfl-division-topseed-2002-2005 once.",
+      "decisions": []
     }
   ]
 }
