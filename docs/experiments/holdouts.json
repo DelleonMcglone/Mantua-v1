@@ -28,10 +28,10 @@
     {
       "id": "nfl-playoff-odds-2011-2019",
       "what": "NFL seasons 2011 to 2019 for simulated playoff odds (finishing as seed 1 to 6), read once to test the rating-uncertainty simulation whose one setting is chosen on 2021 to 2025",
-      "status": "sealed",
+      "status": "spent",
       "accessLog": null,
-      "uses": [],
-      "detail": "Sealed 2026-12-19 by the EXP-041 pre-registration. No playoff odds or standings simulation has been computed for these seasons. Game-level Elo results on 2016 to 2019 were seen in Task 004 with a different implementation. The data file is not added to the repository until the setting is frozen."
+      "uses": ["EXP-041"],
+      "detail": "Sealed 2026-12-19 by the EXP-041 pre-registration; read once for a verdict the same day (run at 0fc02e8b, result not supported) and now spent. Any later read treats these seasons as development data. Game-level Elo results on 2016 to 2019 had been seen in Task 004 with a different implementation."
     }
   ]
 }

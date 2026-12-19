@@ -1046,17 +1046,24 @@
         "docs/experiments/exp-040-playoff-odds-results.md",
         "docs/experiments/exp-041-artifacts/exp-041-stage1-grid.json",
         "server/src/lib/season/playoff-uncertainty-study.ts",
-        "server/src/scripts/playoff-uncertainty-study.ts"
+        "server/src/scripts/playoff-uncertainty-study.ts",
+        "docs/experiments/exp-041-rating-uncertainty-results.md",
+        "docs/experiments/exp-041-artifacts/exp-041-result.json",
+        "server/src/lib/season/fixtures/nfl-games-2010-2019.csv"
       ],
       "seed": 20261222,
-      "holdouts": [],
+      "holdouts": ["nfl-playoff-odds-2011-2019"],
       "outOfSample": true,
       "marketBenchmark": false,
       "prospective": false,
-      "evidence": null,
-      "status": "running",
+      "evidence": {
+        "type": "predictive",
+        "level": 3,
+        "basis": "Pre-registered, setting frozen on development seasons before the test data was added, one run on a sealed holdout of nine seasons, two Holm-corrected tests, cluster bootstrap over 18 season-conferences; no market benchmark. Not supported."
+      },
+      "status": "completed",
       "supersededBy": null,
-      "result": "Stage 1 done 2026-12-19: spread frozen at 150 Elo points on 2021 to 2025 (development Brier 0.1360 against 0.1418 at zero; not evidence). Stage 2, the one run on holdout nfl-playoff-odds-2011-2019, not yet run; the holdout is still sealed.",
+      "result": "Not supported. Spread frozen at 150 Elo points on 2021 to 2025, tested once on 2011 to 2019 (1,440 forecasts, 18 clusters). H1 spread vs fixed Elo inconclusive: d = -0.0019 [-0.0053, +0.0016], adjusted p 0.27, 5 of 9 seasons. H2 spread vs coin flip inconclusive: d = -0.0049 [-0.0097, -0.0001], p 0.044, adjusted 0.088, 7 of 9 seasons. Calibration underconfident: slope 1.18 [1.03, 1.38], error 0.014; fixed Elo overconfident (0.79). The spread over-corrected. No model adopted; no production change. Engine's top six matched the actual playoff field in all nine seasons.",
       "decisions": []
     }
   ]
