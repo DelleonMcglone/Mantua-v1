@@ -42,6 +42,23 @@ from events e join leagues l on l.id = e.league_id
 group by l.slug, e.league_id order by l.slug`,
   },
   {
+    id: "event_duplicates",
+    table: "events",
+    about:
+      "Every row of a dup_groups group: same league, teams and start more than once. markets, revisions and plays = rows in those tables that point at this copy",
+    sql: `select l.slug as league, e.starts_at, e.home_team_key as home, e.away_team_key as away,
+       e.provider, e.provider_event_id, e.provider_ids::text as provider_ids,
+       e.status, e.home_score, e.away_score, e.season_type, e.last_polled_at,
+       (select count(*) from markets m where m.event_id = e.id) as markets,
+       (select count(*) from event_revisions r where r.event_id = e.id) as revisions,
+       (select count(*) from game_plays g where g.event_id = e.id) as plays
+from events e join leagues l on l.id = e.league_id
+where (e.league_id, e.home_team_key, e.away_team_key, e.starts_at) in (
+  select league_id, home_team_key, away_team_key, starts_at from events
+  group by league_id, home_team_key, away_team_key, starts_at having count(*) > 1)
+order by l.slug, e.starts_at, e.home_team_key, e.provider`,
+  },
+  {
     id: "event_revisions",
     table: "event_revisions",
     about:
