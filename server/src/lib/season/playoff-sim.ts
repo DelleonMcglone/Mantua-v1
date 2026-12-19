@@ -48,6 +48,13 @@ export interface SimInput {
   /** Regular-season games still to play. */
   remaining: readonly RemainingGame[];
   prob: WinProbability;
+  /**
+   * Optional: a win probability made afresh for each simulated season,
+   * called once per simulation in order (0, 1, 2, …), used for that
+   * season's remaining games and its bracket in place of `prob`. Lets a
+   * caller draw team strengths per season. Absent, nothing changes.
+   */
+  seasonProb?: (sim: number) => WinProbability;
   sims: number;
   seed: number;
 }
@@ -129,7 +136,7 @@ function conferenceChampion(
 }
 
 export function simulatePlayoffs(input: SimInput): SimResult {
-  const { teams, played, remaining, prob, sims } = input;
+  const { teams, played, remaining, sims } = input;
   if (!Number.isInteger(sims) || sims < 1) throw new Error("sims must be a positive integer");
   const rnd = seededRandom(input.seed);
   const now = new Map(nflStandings(teams, played).map((s) => [s.id, s]));
@@ -153,15 +160,19 @@ export function simulatePlayoffs(input: SimInput): SimResult {
     return t;
   };
   const conferences = [...new Set(teams.map((t) => t.conference))].sort();
-  const probs = remaining.map((g) => {
-    const p = prob(g.home, g.away, g.neutral);
-    if (!(p >= 0 && p <= 1))
-      throw new Error(`probability for ${g.home} v ${g.away} is not in [0, 1]`);
-    return p;
-  });
+  const gameProbs = (of: WinProbability) =>
+    remaining.map((g) => {
+      const p = of(g.home, g.away, g.neutral);
+      if (!(p >= 0 && p <= 1))
+        throw new Error(`probability for ${g.home} v ${g.away} is not in [0, 1]`);
+      return p;
+    });
+  const fixedProbs = gameProbs(input.prob);
   let scoreDependent = 0;
 
   for (let s = 0; s < sims; s += 1) {
+    const prob = input.seasonProb ? input.seasonProb(s) : input.prob;
+    const probs = input.seasonProb ? gameProbs(prob) : fixedProbs;
     const drawn: TiebreakGame[] = remaining.map((g, i) => {
       const homeWins = rnd() < probs[i];
       return {

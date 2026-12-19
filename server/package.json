@@ -70,6 +70,7 @@
     "glicko:study": "tsx --env-file-if-exists=.env src/scripts/glicko-study.ts",
     "playoff:sim": "tsx --env-file-if-exists=.env src/scripts/playoff-sim.ts",
     "playoff-odds:study": "tsx --env-file-if-exists=.env src/scripts/playoff-odds-study.ts",
+    "playoff-uncertainty:study": "tsx --env-file-if-exists=.env src/scripts/playoff-uncertainty-study.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
     "benchmark:favourite-source": "tsx src/scripts/favourite-source.ts",
     "adjust:run": "tsx --env-file-if-exists=.env src/scripts/adjust-run.ts",
