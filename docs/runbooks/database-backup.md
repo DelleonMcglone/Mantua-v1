@@ -15,9 +15,16 @@ owner then says so:
 1. Retention clearance: storage and retention rights confirmed per
    source (D-191 item 7) and for users' personal data.
 2. Credential configuration: the bucket, its token, the three secrets.
+   Done except `BACKUP_DATABASE_URL` (the `backup_reader` role has no
+   password yet).
 3. Independent missed-backup monitoring, alerting at 26 hours (built;
    `DB_BACKUP_MONITOR` is off).
-4. The isolated restore procedure, proven on synthetic data.
+4. The isolated restore procedure, proven on synthetic data. Proven
+   2026-12-19 (results below), with the open items listed there.
+
+**Paused.** The synthetic test finished on 2026-12-19 and the owner
+closed this work until they resume production backup preparation.
+Nothing here runs on a schedule that stores data.
 
 The 7 day, 35 day and 400 day windows are **provisional**. Lock rules
 are not enabled for any tier until contractual and privacy requirements
@@ -72,9 +79,11 @@ owner switched to R2.
 `mantua-db-backup` (Eastern North America, Standard class), no custom
 domain, public development URL disabled; lifecycle rules `daily-7d`,
 `weekly-35d`, `monthly-400d` and `synthetic-1d` (prefix `synthetic`,
-1 day, for the synthetic test); no lock rule. The bucket is empty. The
-repository variables `BACKUP_S3_ENDPOINT` and `BACKUP_S3_BUCKET` are
-set. **Not done: the API token (step c) and its two secrets.**
+1 day, for the synthetic test); no lock rule. The repository variables
+`BACKUP_S3_ENDPOINT` and `BACKUP_S3_BUCKET` are set. The API token
+`mantua-db-backup` (Object Read & Write, this bucket only) was created
+the same day and its two values are in the two secrets. The bucket
+holds only the synthetic test's objects, which the 1 day rule removes.
 
 Steps a to c proceed now (owner, 2026-12-19). No production data is
 uploaded until storage and retention rights are confirmed.
@@ -141,8 +150,10 @@ id>a<attempt>.dump.age`), so a rerun or a manual run on the same day
   stores a second copy beside the first and overwrites nothing. The
   workflow also refuses a name that already exists and reads the stored
   size back after each upload.
-- Not proven until the first authorized run: the upload itself, which
-  for a file this size is a multipart upload.
+- Proven on synthetic data 2026-12-19: a single-part upload, the
+  refusal to overwrite, and the size read back. Not proven until the
+  first authorized run: a multipart upload, which a file the size of
+  the production dump needs.
 
 ### 3. Read-only database role
 
@@ -226,8 +237,7 @@ branch as above, compare, delete the branch and the plain file.
 The `db-backup-synthetic` workflow, run by hand. Made-up rows only, a
 key pair made for the run and thrown away with it, and a `synthetic/`
 prefix. It never connects to production and does not use the real key.
-It uploads through the same script as the real backup. Not yet run: it
-needs the bucket, the token's two secrets and the two variables.
+It uploads through the same script as the real backup.
 
 Owner, in the bucket's settings before running it: a lifecycle rule
 `synthetic-1d` deleting `synthetic/` and `synthetic-lock/` after 1 day;
@@ -246,16 +256,58 @@ The lock check adds a lock rule only on the `synthetic-lock/` prefix,
 with synthetic objects, which is the test the owner asked for and not a
 lock on a retention tier.
 
-### Results
+### Results (2026-12-19)
 
-| Date       | Run         | Result                                                                                                                                                                                    |
-| ---------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-19 | 50529583764 | **Failed at the upload.** Rows, dump and encryption passed. R2 answered `400 Bad Request` to the first request. Nothing was stored.                                                       |
-| 2026-12-19 | 50529797921 | **Failed at the upload, cause named.** The stored `BACKUP_S3_ACCESS_KEY_ID` is 12 characters; an R2 Access Key ID is 32. The secret was entered with the wrong value. Nothing was stored. |
+**Passed.** With the right token in place, four of five runs passed
+every step: 200,000 made-up rows and 5,000 notes dumped, encrypted with
+a throwaway key, stored in R2 (4,912,914 bytes, size read back), a
+second upload of the same name refused, the object read back and found
+byte-identical, decrypted, restored into a second database, and the
+fingerprint of the restored database equal to the source's
+(`200000:533d574e5c2335e0debc1dd47ee55712:5000:3`: row count, checksum
+of the rows, note count, constraint count).
 
-Not yet passed: upload, refused second upload, read back, decrypt,
-restore, compare, lifecycle removal. The upload script now checks the
-shape of both R2 keys first and says which one is wrong, by length only.
+| Run         | Result                                                                                                                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 50529583764 | Failed at the upload: R2 answered `400 Bad Request`. Nothing stored. Cause found by the next run.                                                                                                          |
+| 50529797921 | Failed at the upload: `BACKUP_S3_ACCESS_KEY_ID` held a 12 character value, not an R2 Access Key ID (32). Named by the key shape check added in #570. Nothing stored.                                       |
+| 50531106431 | Failed at the upload: `Access Denied`. The secrets held a token made with the form's defaults (all buckets, Object Read only). Nothing stored.                                                             |
+| 50531901224 | Failed at the upload: `Access Denied`, same token. Nothing stored.                                                                                                                                         |
+| 50532194329 | **Passed**, every step. The right token's values were entered at 19:51 UTC.                                                                                                                                |
+| 50532204191 | Upload and refused second upload passed. **Failed at the read back**: R2 answered `400 Bad Request` to the download's first request. Started 5 seconds after the run above. Not explained, not seen again. |
+| 50532548309 | **Passed**, every step.                                                                                                                                                                                    |
+| 50532771002 | **Passed**, every step. Started together with the run below, to see whether two runs at once caused the failure. They did not.                                                                             |
+| 50532773132 | **Passed**, every step.                                                                                                                                                                                    |
+
+The four credential failures were setup mistakes, not faults in the
+workflow, and in each the script stopped before storing anything. No
+code was changed to get past them; #570 only made the first kind say
+what is wrong, by length, without printing any part of a value.
+
+**Open, for when this work resumes:**
+
+- **The one read back failure.** A bare `400` on a download, once in
+  five runs, with the same credentials that had just uploaded. The read
+  back step calls `aws s3 cp` without the `auto` region that the upload
+  script sets for itself, which may or may not be related. The
+  production workflow has no download step, so this does not touch a
+  backup, but a restore does download. Before a production backup is
+  authorized: set the region for the whole job, and repeat the test
+  until the failure is explained or shown not to recur.
+- **Lifecycle removal: not yet seen.** Five objects sit under
+  `synthetic/`. The `synthetic-1d` rule should remove them within about
+  two days. Confirm with a run of the workflow with `expect_gone` set
+  to one of the keys above (that run stores one more object, removed
+  the same way), or by looking at the bucket.
+- **Multipart upload: not exercised.** The test file is under the
+  8 MB at which the upload splits into parts; a production dump is
+  larger.
+- **Lock check: not run**, and no lock rule exists. Lock rules stay
+  off until contractual and privacy requirements are verified.
+- **The mistaken token** (`R2 Account Token`, all buckets, Object Read
+  only) is the owner's to revoke. Nothing uses it.
+- The real `age` key was not used; the restore of a real backup with
+  the offline key is step 5 and needs the owner's authorization.
 
 ## What a restored database must honour
 
