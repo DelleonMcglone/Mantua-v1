@@ -1,0 +1,79 @@
+# NFL playoff simulation from the stored schedule (canonical_games).
+#
+# Read-only, dispatch-only. The script reads canonical_games in one READ ONLY
+# transaction, simulates the rest of the regular season and the bracket with
+# the tiebreak engine, and uploads a table. It writes nothing to the database
+# and changes nothing in production. Research output: no model signal is
+# approved (D-163), and the result is not shown to users.
+# Requires the repo secret DATABASE_URL (owner).
+name: playoff-sim
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season (empty: the latest stored)"
+        required: false
+        default: ""
+      model:
+        description: "elo or even"
+        required: true
+        default: "elo"
+      sims:
+        description: "Simulated seasons"
+        required: true
+        default: "20000"
+      through:
+        description: "Treat games after this week as unplayed (empty: use every final)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playoff-sim
+  cancel-in-progress: false
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The script never calls Privy; the server's env schema requires the pair.
+      PRIVY_APP_ID: not-used-by-the-simulation
+      PRIVY_APP_SECRET: not-used-by-the-simulation
+      SEASON: ${{ inputs.season }}
+      MODEL: ${{ inputs.model }}
+      SIMS: ${{ inputs.sims }}
+      THROUGH: ${{ inputs.through }}
+    steps:
+      - name: Check the inputs and the database secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Repo secret DATABASE_URL is not set; no run."
+            exit 1
+          fi
+          case "$SEASON$SIMS$THROUGH" in *[!0-9]*) echo "season, sims and through must be digits"; exit 1 ;; esac
+          case "$MODEL" in elo|even) ;; *) echo "model must be elo or even"; exit 1 ;; esac
+          if [ "$SIMS" -gt 200000 ]; then echo "sims must be at most 200000"; exit 1; fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Simulate
+        run: npm run playoff:sim -w @mantua/server -- season="$SEASON" model="$MODEL" sims="$SIMS" through="$THROUGH" out=../playoff-sim
+      - name: Summary
+        if: always()
+        run: cat playoff-sim/playoff-sim.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playoff-sim-${{ github.run_id }}
+          path: playoff-sim
+          retention-days: 90
