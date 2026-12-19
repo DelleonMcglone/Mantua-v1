@@ -4029,6 +4029,38 @@ each decision opens are recorded there (sections 5, 5.1 and 5.2). In short:
   and the frozen models are untouched, as the constraints require.
 - No infrastructure was provisioned and nothing was purchased.
 
+### D-191 addendum: independent backup storage (founder, 2026-12-19)
+
+Recorded as given. Detail and status: `docs/runbooks/database-backup.md`.
+
+1. Cloudflare R2 remains the selected independent backup provider.
+2. Do not enable immutable bucket locks for any retention tier until
+   contractual and privacy requirements have been verified.
+3. Retain the proposed 7 day daily, 35 day weekly and 400 day monthly
+   retention windows as provisional settings only.
+4. Proceed with private bucket configuration, but do not upload
+   production data until storage and retention rights are confirmed.
+5. Accept the bucket scoped Object Read & Write credential limitation.
+   Document the associated deletion risk and correct the inaccurate
+   write-only references in the workflow and runbook.
+6. Implement the same day rerun fix using unique, timestamped object
+   names. Preserve lifecycle prefixes and prevent accidental overwrites.
+7. Implement independent missed backup monitoring with a 26 hour alert
+   threshold using existing monitoring infrastructure where possible.
+8. Require a second offline copy of the age private key on a separate
+   physical device.
+9. Test R2 uploads, lifecycle behavior, lock behavior and restoration
+   using synthetic data before authorizing a production backup.
+10. Document how restored databases will honor previously completed
+    customer deletion requests and applicable source retention
+    restrictions.
+
+Constraints: keep `DB_BACKUP=0`. Do not modify the existing Neon
+snapshot schedule. Do not authorize production backup activation until
+retention clearance, credential configuration, independent monitoring
+and the isolated restore procedure are ready. Workflow corrections and
+their tests go in a separate PR.
+
 ## D-192 — Production seeder activation: founder decisions (founder, 2026-12-19)
 
 **Decision.** The founder decided the ten open items before funded markets on

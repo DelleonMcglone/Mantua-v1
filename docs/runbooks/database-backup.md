@@ -5,6 +5,23 @@ workflow does nothing while the repository variable `DB_BACKUP` is not 1.
 
 Background and costs: `docs/strategy/data-model-ownership/recovery-and-backup.md`.
 
+## Status and conditions (D-191 addendum, 2026-12-19)
+
+**Off. No production data has been uploaded.** `DB_BACKUP` is `0`.
+
+A production backup is not authorized until all four are ready, and the
+owner then says so:
+
+1. Retention clearance: storage and retention rights confirmed per
+   source (D-191 item 7) and for users' personal data.
+2. Credential configuration: the bucket, its token, the three secrets.
+3. Independent missed-backup monitoring, alerting at 26 hours.
+4. The isolated restore procedure, proven on synthetic data.
+
+The 7 day, 35 day and 400 day windows are **provisional**. Lock rules
+are not enabled for any tier until contractual and privacy requirements
+are verified. The Neon snapshot schedule is separate and unchanged.
+
 ## What it does
 
 `.github/workflows/db-backup.yml`, daily at 08:20 UTC or by hand:
@@ -21,51 +38,102 @@ What cannot happen from GitHub, by design:
 
 - **Reading a backup.** Only the public key is there. The private key is
   the owner's, offline.
-- **Deleting or overwriting a backup.** The credential can only write.
+- **Deleting or overwriting a backup**, once the bucket's lock rules are
+  on. They are not enabled (step 2d), so today the upload token could do
+  both; see the accepted limitation there.
 
 ## Owner setup (once)
 
-Only the database role (step 3) has been created, without a password.
-The rest creates an account or a credential, so it is the owner's.
+Done so far: the encryption key (step 1) and the database role without
+a password (step 3). The rest needs the owner's sign-in or a secret.
 
 ### 1. Encryption key
 
-On the owner's machine (`brew install age`):
+**Done 2026-12-19.** A classic `age` key pair (`age-keygen -pq=false`;
+the runner's `age` and the workflow's check do not accept the newer
+post-quantum key type). The public key is the repository variable
+`BACKUP_AGE_RECIPIENT`. The private key is on the owner's Mac only: the
+file `~/.config/mantua/backup-age.key` and the Keychain item
+`mantua-backup-age-key`.
 
-```bash
-age-keygen -o mantua-backup.key
-```
+**Required before any production backup (owner):** a second copy of the
+private key, offline, on a separate physical device (for example an
+encrypted USB drive or a printed copy kept apart from the Mac). Both
+copies today are on one machine. **If every copy is lost, every backup
+is unreadable.**
 
-The file's `# public key: age1...` line is the recipient. Keep the file
-in two places that are not GitHub, Vercel, Neon or the storage account
-(for example a password manager and an offline copy). **If both copies
-are lost, every backup is unreadable.**
+### 2. Storage: Cloudflare R2 (owner's choice, 2026-12-19)
 
-### 2. Storage: Backblaze B2 (owner's choice, 2026-12-19)
+Backblaze B2 was chosen first; its sign-up refused the owner, so the
+owner switched to R2. Nothing has been created in Cloudflare yet.
 
-A Backblaze account used for nothing else, with two-factor sign-in on.
+Steps a to c proceed now (owner, 2026-12-19). No production data is
+uploaded until storage and retention rights are confirmed.
 
-- One **private** bucket, for example `mantua-db-backup`, with Object
-  Lock enabled when it is created (it cannot be added later) and a
-  default retention of 7 days, so no copy can be removed early by anyone.
-- Lifecycle rules, by file name prefix:
+a. **Bucket.** R2 object storage, Create bucket. Name
+`mantua-db-backup`, location Automatic, default storage class Standard.
+Buckets are private by default: leave the public development URL and
+custom domains off. Use a bucket used for nothing else.
 
-  | Prefix     | Delete after |
-  | ---------- | ------------ |
-  | `daily/`   | 7 days       |
-  | `weekly/`  | 35 days      |
-  | `monthly/` | 400 days     |
+b. **Lifecycle rules** (bucket, Settings, Object lifecycle rules, Add
+rule), one per row, action "delete objects":
 
-- One application key limited to this bucket, with write access only
-  (no read, no delete). If the first run's upload is refused for a
-  missing capability, widen the key by that capability only; the content
-  is encrypted either way and Object Lock still stops deletion.
-- The bucket page shows its S3 endpoint, in the form
-  `https://s3.<region>.backblazeb2.com`. That is `BACKUP_S3_ENDPOINT`;
-  the workflow reads the region from it.
+| Rule name      | Prefix     | Delete after |
+| -------------- | ---------- | ------------ |
+| `daily-7d`     | `daily/`   | 7 days       |
+| `weekly-35d`   | `weekly/`  | 35 days      |
+| `monthly-400d` | `monthly/` | 400 days     |
 
-The exact console labels were not checked against Backblaze's current
-pages; the settings above are what matters.
+Removal usually follows within 24 hours of the expiry.
+
+c. **API token** (R2 object storage, Overview, Account details, Manage
+next to API tokens, Create Account API token): permission **Object Read
+& Write**, applied to the one bucket only, no expiry, no IP filter
+(GitHub's runners have no fixed address). This is the most restrictive
+credential R2 offers: it has no write-only permission, so the token can
+also read and list that bucket. That does not expose a backup: the
+content is encrypted and the private key is not in Cloudflare. The page
+shows the Access Key ID and the Secret Access Key once; they go straight
+into the two GitHub secrets. The account id in the endpoint
+`https://<account id>.r2.cloudflarestorage.com` is on the same page.
+
+d. **Lock rules: not enabled.** (bucket, Settings, Bucket lock rules)
+
+No lock rule is added for any tier until contractual and privacy
+requirements are verified (owner, 2026-12-19). A locked object cannot be
+deleted or overwritten by anyone until its period ends, so a locked copy
+could not be removed early to honour a deletion or a source's retention
+limit. If they are cleared later, the rules would mirror the lifecycle
+table. Cloudflare's documentation says a lock takes precedence over a
+lifecycle delete and the longest overlapping rule wins; this is to be
+confirmed on synthetic data (below). Whether a rule can be shortened
+once objects are under it is part of that test.
+
+**Accepted limitation and its risk (owner, 2026-12-19).** The token can
+read, list, overwrite and delete objects in this one bucket. With no
+lock rule, anyone holding the two GitHub secrets, or a workflow change
+that reaches them, could delete or replace every backup. They could not
+read one: the content is encrypted and the private key is not in GitHub
+or Cloudflare. What limits the risk: the token is scoped to one bucket;
+the secrets are readable only by workflows on this repository; the
+workflow has no delete or list call and a test asserts that; object
+names are unique per run so a normal run cannot overwrite; Neon's own
+history and snapshots are a separate copy.
+
+#### Compatibility with the existing workflow (checked 2026-12-19, no code changed)
+
+- The upload is `aws s3 cp --endpoint-url`, which R2 supports.
+- Region: the workflow falls back to `auto` when the endpoint is not a
+  Backblaze one. R2 expects `auto`. `BACKUP_S3_REGION` stays unset.
+- The two checksum settings are already `when_required`.
+- The object keys match the prefixes above.
+- **One gap, with the lock rules on:** a second run on the same day
+  tries to overwrite that day's object, R2 refuses, and the run fails.
+  The scheduled run is once a day, so this only affects a manual rerun.
+  A small workflow change (treat that refusal as "already stored") is
+  proposed, not made.
+- Not proven until the first authorized run: the upload itself, which
+  for a file this size is a multipart upload.
 
 ### 3. Read-only database role
 
@@ -98,21 +166,24 @@ To remove the role: `DROP ROLE backup_reader;`
 
 ### 4. GitHub settings
 
-| Kind     | Name                          | Value                                                |
-| -------- | ----------------------------- | ---------------------------------------------------- |
-| Secret   | `BACKUP_DATABASE_URL`         | The `backup_reader` connection string                |
-| Secret   | `BACKUP_S3_ACCESS_KEY_ID`     | The bucket key's id                                  |
-| Secret   | `BACKUP_S3_SECRET_ACCESS_KEY` | The bucket key's secret                              |
-| Variable | `BACKUP_AGE_RECIPIENT`        | The `age1...` public key                             |
-| Variable | `BACKUP_S3_ENDPOINT`          | For example `https://s3.us-west-004.backblazeb2.com` |
-| Variable | `BACKUP_S3_BUCKET`            | The bucket name                                      |
-| Variable | `BACKUP_PG_VERSION`           | Only if the server is newer than 17                  |
-| Variable | `DB_BACKUP`                   | `1` to turn it on                                    |
+| Kind     | Name                          | Value                                                                     |
+| -------- | ----------------------------- | ------------------------------------------------------------------------- |
+| Secret   | `BACKUP_DATABASE_URL`         | The `backup_reader` connection string                                     |
+| Secret   | `BACKUP_S3_ACCESS_KEY_ID`     | The R2 token's Access Key ID                                              |
+| Secret   | `BACKUP_S3_SECRET_ACCESS_KEY` | The R2 token's Secret Access Key                                          |
+| Variable | `BACKUP_AGE_RECIPIENT`        | The `age1...` public key                                                  |
+| Variable | `BACKUP_S3_ENDPOINT`          | `https://<account id>.r2.cloudflarestorage.com`                           |
+| Variable | `BACKUP_S3_BUCKET`            | `mantua-db-backup`                                                        |
+| Variable | `BACKUP_PG_VERSION`           | Only if the server is newer than 17                                       |
+| Variable | `DB_BACKUP`                   | `0` now. `1` only after the owner authorizes the first backup and restore |
 
-### 5. First run
+### 5. First run (needs the owner's authorization)
 
-Run `db-backup` by hand. The summary shows the size, the SHA-256 and the
-object keys. Then do the restore check below once before relying on it.
+`DB_BACKUP` stays `0` until the configuration above is complete,
+retention is cleared, and the owner authorizes the first backup and an
+isolated restore. Then: set it to `1`, run `db-backup` by hand (the
+summary shows the size, the SHA-256 and the object keys), and do the
+restore check below, into a temporary Neon branch, before relying on it.
 
 ## Restore
 
@@ -140,14 +211,58 @@ The private key is not in GitHub, so this is not automated. Once a month:
 download the newest `daily/` object, restore it into a temporary Neon
 branch as above, compare, delete the branch and the plain file.
 
+## Synthetic test (before any production backup)
+
+Uses made-up rows only, a throwaway key pair, and a `synthetic/` prefix.
+Nothing from production is read.
+
+| Check        | How                                                                      | Pass                                                                                 |
+| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Upload       | Dump a scratch Postgres with generated rows, encrypt, upload             | Object present, size and SHA-256 match                                               |
+| No overwrite | Upload the same name twice                                               | Second attempt refused by the workflow's own check                                   |
+| Restore      | Download, decrypt, `pg_restore` into a second scratch database           | Row counts and a checksum of the rows match                                          |
+| Lifecycle    | A 1 day delete rule on `synthetic/`                                      | Object gone within about 2 days                                                      |
+| Lock         | A 1 day lock rule on `synthetic-lock/`, then try to delete and overwrite | Both refused; allowed after the period; record whether the rule can be removed early |
+
+The lock check adds a lock rule only on the `synthetic-lock/` prefix,
+with synthetic objects, which is the test the owner asked for and not a
+lock on a retention tier. Results are recorded here when run.
+
+## What a restored database must honour
+
+A backup is a copy of the past. Restoring one brings back data that was
+deleted after it was taken. A restored database is not put into service
+until both of these are done.
+
+**Customer deletions.** Every erasure completed after the backup's
+timestamp is applied again before the database serves a request. The
+record of completed erasures (user id and time, no personal data) must
+therefore survive the loss of the database: the deletion build (E-6,
+not started) is required to write it outside the database as well.
+Until that exists, the owner keeps a dated list of any deletion handled
+by hand, and that list is replayed. A backup older than a completed
+erasure is never restored for any purpose other than recovery or the
+isolated restore check, and the check's copy is deleted the same day.
+
+**Source retention.** If a source's stored data was purged under its
+retention window or at a licence's end (D-191 item 7), the same purge is
+run again on the restored database before use, from a dated purge record
+kept in this repository. No window is set and no purge has been made as
+of 2026-12-19. Once a window is set, no backup tier may be kept longer
+than the shortest window that applies to data inside it, unless that
+source's terms allow backup copies; that is what "retention clearance"
+decides.
+
 ## Limits
 
-- A failed run is reported by GitHub's own failure email only. There is
-  no separate alert yet.
+- **Open requirement: an independent alert on a missed backup.** A
+  failed run is reported by GitHub's own failure email only, and a
+  blocked run reports nothing. The alert must not depend on GitHub
+  Actions. Not built; the switch to R2 does not change this.
 - GitHub Actions has been billing-blocked three times (2026-11-25,
   2026-11-29, 2026-12-19). A blocked run produces no backup and no
   failure of its own. Check the run list weekly until an alert exists.
-- The workflow cannot list the bucket, so it cannot report a missing day.
+- The workflow does not list the bucket, so it cannot report a missing day.
 - The backup holds personal data. Its retention must follow the windows
   set under D-191 item 7.
 
