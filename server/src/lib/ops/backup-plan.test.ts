@@ -213,3 +213,19 @@ void test("the synthetic test never touches production and deletes only syntheti
   assert.ok(del > 0 && SYNTHETIC.lastIndexOf("delete-object") === del);
   assert.ok(SYNTHETIC.lastIndexOf('case "$key" in synthetic-lock/*)', del) > 0);
 });
+
+void test("a stored backup is reported to the application, after the upload", () => {
+  const upload = WORKFLOW.indexOf("db-backup-upload.sh backup.dump.age");
+  const report = WORKFLOW.indexOf("/api/ops/backup-heartbeat");
+  assert.ok(upload > 0 && report > upload, "the report does not follow the upload");
+  // The success report is not sent from a step that runs after a failure.
+  const stored = WORKFLOW.slice(
+    WORKFLOW.indexOf("- name: Report the stored backup"),
+    WORKFLOW.indexOf("- name: Report a failed run"),
+  );
+  assert.ok(!/if: (always|failure)\(\)/.test(stored));
+  assert.match(stored, /ok: true/);
+  assert.match(stored, /curl -sS -f /);
+  // The synthetic test never reports: made-up rows are not a backup.
+  assert.ok(!/backup-heartbeat/.test(SYNTHETIC));
+});

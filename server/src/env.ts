@@ -349,6 +349,10 @@ const schema = z.object({
    *  pause, `seeder:capital-pause`, needs no deploy). Limits are USDC
    *  amounts ("100", "2.5"); unset → the engine's conservative defaults. */
   SEEDER_LIVE: z.enum(["0", "1"]).optional(),
+  /** D-191 addendum item 7 — the missed-backup alert. 1 = page when no
+   *  database backup has been recorded for 26 hours. Unset or 0 = not
+   *  checked, which is right while the backup itself is off (DB_BACKUP). */
+  DB_BACKUP_MONITOR: z.enum(["0", "1"]).optional(),
   SEEDER_CAPITAL_PAUSED: z.enum(["0", "1"]).optional(),
   SEEDER_MIN_RESERVE_USDC: z
     .string()

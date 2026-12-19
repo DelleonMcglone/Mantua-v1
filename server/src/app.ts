@@ -79,6 +79,7 @@ import { sportsStandingsRouter } from "./routes/sports-standings.ts";
 import { sportsTeamGamesRouter } from "./routes/sports-team-games.ts";
 import { sportsTeamLeagueRouter } from "./routes/sports-team-league.ts";
 import { opsMetricsRouter } from "./routes/ops-metrics.ts";
+import { backupHeartbeatRouter } from "./routes/ops-backup-heartbeat.ts";
 import { opsPortfolioRouter } from "./routes/ops-portfolio.ts";
 import { opsPreviewRouter } from "./routes/ops-preview.ts";
 import { eventsRouter } from "./routes/events.ts";
@@ -192,6 +193,7 @@ app.use(institutionReportsRouter);
 app.use(resolutionOpsRouter);
 // Phase 7 / R-010 — operator metrics + alerts (cron-secret guarded).
 app.use(opsMetricsRouter);
+app.use(backupHeartbeatRouter);
 app.use(opsPortfolioRouter);
 app.use(opsPreviewRouter);
 app.use(eventsRouter);

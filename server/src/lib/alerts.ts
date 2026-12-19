@@ -48,7 +48,16 @@ export interface AlertInput {
    * live (SEEDER_LIVE). Absent = not checked.
    */
   haltWatchdog?: { lastOkAgeMs: number | null; fundedMarketsLive: boolean };
+  /**
+   * The independent database backup (D-191 addendum item 7): how long ago
+   * the last backup was stored and confirmed (null = never). Present only
+   * while the owner's DB_BACKUP_MONITOR switch is on. Absent = not checked.
+   */
+  dbBackup?: { lastOkAgeMs: number | null };
 }
+
+/** No stored backup for this long pages: a day plus two hours' grace for a daily run. */
+export const DB_BACKUP_STALE_MS = 26 * 60 * 60_000;
 
 /** No successful halt-watchdog run for this long pages (three missed 5-minute runs). */
 export const HALT_WATCHDOG_STALE_MS = 15 * 60_000;
@@ -101,6 +110,25 @@ export function evaluateAlerts(input: AlertInput): Alert[] {
             ? "No successful halt-watchdog run is recorded. Check the cron-job.org job for /api/cron/halt-watchdog."
             : `Last successful run ${String(Math.round(lastOkAgeMs / 60_000))} min ago (limit ${String(HALT_WATCHDOG_STALE_MS / 60_000)}). Finished pools may be left unpaused: check the cron-job.org job (it may have been auto-disabled) and the route's last response.`,
         runbook: "docs/ops/readiness/halt-watchdog-cron.md",
+      });
+    }
+  }
+
+  // A backup that did not happen raises nothing by itself, and GitHub
+  // Actions (which runs it) cannot report its own outage. This runs on the
+  // application's side, from the heartbeat a finished backup posts.
+  if (input.dbBackup) {
+    const { lastOkAgeMs } = input.dbBackup;
+    if (lastOkAgeMs === null || lastOkAgeMs > DB_BACKUP_STALE_MS) {
+      alerts.push({
+        id: "db_backup_missed",
+        severity: "critical",
+        title: "No database backup in the last 26 hours",
+        detail:
+          lastOkAgeMs === null
+            ? "No stored backup has ever been recorded. Check the db-backup workflow's runs."
+            : `The last stored backup was ${String(Math.round(lastOkAgeMs / 3_600_000))} hours ago (limit ${String(DB_BACKUP_STALE_MS / 3_600_000)}). Check the db-backup workflow's runs and whether GitHub Actions is blocked.`,
+        runbook: "docs/runbooks/database-backup.md",
       });
     }
   }
