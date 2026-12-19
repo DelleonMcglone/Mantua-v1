@@ -15,3 +15,7 @@ Limits: nflseedR stops at strength of schedule and then breaks ties at random; n
 See `docs/experiments/exp-038-nflseedr-results.md`.
 
 `../nfl-tiebreak.ts` is the TypeScript engine tested against these files (`../nfl-tiebreak.test.ts`).
+
+## `nfl-games-2010-2019.csv` (EXP-041)
+
+2,670 regular-season and postseason results for 2010 to 2019 from nflverse `games.csv` (read 2026-12-19), the sealed test data of EXP-041 (`docs/experiments/exp-041-rating-uncertainty-preregistration.md`, Amendment 2). Holdout `nfl-playoff-odds-2011-2019`: do not use it to build or tune anything. Internal only.

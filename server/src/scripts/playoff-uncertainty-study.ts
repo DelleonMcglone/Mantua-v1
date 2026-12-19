@@ -31,9 +31,10 @@ const PREREG = "docs/experiments/exp-041-rating-uncertainty-preregistration.md";
 const ROOT = join(import.meta.dirname, "../../..");
 const DEV_FIXTURE = "server/src/lib/season/fixtures/nfl-regular-season-games-2020-2025.csv";
 const DEV_SHA256 = "793ba265a4a1c2810f7cb7ed23cdb4d3bad5e6f8c3feb232eb96e09e5b9baac7";
-/** Added, with its hash, only after sigma is frozen on main. */
+/** Added, with its hash, after sigma was frozen on main (Amendment 2). */
 const TEST_FIXTURE = "server/src/lib/season/fixtures/nfl-games-2010-2019.csv";
-const TEST_SHA256: string | null = null;
+const TEST_SHA256: string | null =
+  "f5841f354602bf76e0cd200aa0d2eb7dcba83679e69f281a7f9445f7347a7d99";
 /** nflverse code → Mantua team key, where they differ (moved franchises included). */
 const KEY: Readonly<Record<string, string>> = { JAX: "JAC", STL: "LA", SD: "LAC", OAK: "LV" };
 
