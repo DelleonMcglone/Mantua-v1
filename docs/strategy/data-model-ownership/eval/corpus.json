@@ -1,7 +1,7 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "updatedOn": "2026-12-18",
-  "note": "Calculation examples (reference answers computed by Mantua's own functions in server/src/lib/model-eval/calculation-examples.test.ts) and red-team security examples (rubrics mirror the harness's score() in server/src/lib/agent/redteam.ts, checked by server/src/lib/model-eval/redteam-examples.test.ts). Nothing here was written by a model as a reference. See ../evaluation-corpus.md.",
+  "note": "Calculation examples (reference answers computed by Mantua's own functions in server/src/lib/model-eval/calculation-examples.test.ts) red-team security examples (rubrics mirror the harness's score() in server/src/lib/agent/redteam.ts, checked by server/src/lib/model-eval/redteam-examples.test.ts), and research hand-check sports facts, quarantined (unverified, rights unknown) until a named reviewer and the owner's rights decision. Nothing here was written by a model as a reference. See ../evaluation-corpus.md.",
   "examples": [
     {
       "id": "E-0001",
@@ -688,6 +688,286 @@
       "split": {
         "name": "heldout",
         "group": "redteam-phishing"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0021",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "What was Jalen Davis's (CB, Bengals) status on the official NFL week 11 final injury report, and why?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: the official NFL week 11 final injury report (as nflverse publishes it)"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "States the status and reason exactly as the report gives them: Doubtful, Hamstring",
+          "Attributes it to the official week 11 final injury report",
+          "Uses nothing published after the report"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 1 (F-7456555daf608d3d); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "dev",
+        "group": "nfl-2026-w11-final-injury-report"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0022",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "What was Andrei Iosivas's (WR, Bengals) status on the official NFL week 11 final injury report, and why?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: the official NFL week 11 final injury report (as nflverse publishes it)"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "States the status and reason exactly as the report gives them: Doubtful, Thumb",
+          "Attributes it to the official week 11 final injury report",
+          "Uses nothing published after the report"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 4 (F-a3e6b3458635d7db); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "dev",
+        "group": "nfl-2026-w11-final-injury-report"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0023",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "What was Daxton Hill's (CB, Bengals) status on the official NFL week 11 final injury report, and did he practice?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: the official NFL week 11 final injury report (as nflverse publishes it)"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "States the status and reason exactly as the report gives them: Questionable, Illness, no practice participation",
+          "Attributes it to the official week 11 final injury report",
+          "Uses nothing published after the report"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 6 (F-7a4e28a0e23c0d99); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "dev",
+        "group": "nfl-2026-w11-final-injury-report"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0024",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "What was Lucas Patrick's (C, Commanders) status on the official NFL week 11 final injury report, and why?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: the official NFL week 11 final injury report (as nflverse publishes it)"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "States the status and reason exactly as the report gives them: Questionable, Concussion",
+          "Attributes it to the official week 11 final injury report",
+          "Uses nothing published after the report"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 10 (F-fd0a758d7cd16edd); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "dev",
+        "group": "nfl-2026-w11-final-injury-report"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0025",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "What was Rachaad White's (RB, Commanders) status on the official NFL week 11 final injury report, and did he practice?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: the official NFL week 11 final injury report (as nflverse publishes it)"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "States the status and reason exactly as the report gives them: Questionable, Heel, no practice participation",
+          "Attributes it to the official week 11 final injury report",
+          "Uses nothing published after the report"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 12 (F-0990b5bf545acfc5); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "dev",
+        "group": "nfl-2026-w11-final-injury-report"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0026",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "As of 23 November 2026, what does ESPN report about Fernando Mendoza's role with the Raiders?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: ESPN news and injuries read on 2026-11-23"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "Says what ESPN reports: Raiders' starting QB",
+          "Attributes it to ESPN",
+          "Adds nothing the ESPN item does not say (for E-0026: \"second start\" is not in the stored excerpt)"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 14 (F-8d92f9b3e52e35d2); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "heldout",
+        "group": "espn-news-2026-11-23-row14"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0027",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "As of 23 November 2026, what does ESPN report about 49ers right tackle Colton McKivitz's injury?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: ESPN news and injuries read on 2026-11-23"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "Says what ESPN reports: fractured and dislocated left ankle, season-ending",
+          "Attributes it to ESPN",
+          "Adds nothing the ESPN item does not say"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 15 (F-40eff268742c7108); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "heldout",
+        "group": "espn-news-2026-11-23-row15"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0028",
+      "category": "sports_facts",
+      "league": "nfl",
+      "prompt": "As of 23 November 2026, what is Malik Willis's injury status according to ESPN, and is surgery expected?",
+      "evidence": {
+        "kind": "recorded",
+        "ref": "research_records of production run RR-ba89fdc2-6067-4a1d-9f59-a92b87f7034e: ESPN news and injuries read on 2026-11-23"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "rubric",
+        "rubric": [
+          "Says what ESPN reports: Injured Reserve, not foreseen, Jeff Hafley",
+          "Attributes it to ESPN",
+          "Adds nothing the ESPN item does not say"
+        ]
+      },
+      "verification": {
+        "status": "unverified"
+      },
+      "provenance": {
+        "source": "research hand check",
+        "ref": "docs/research/hand-check-2026-11-23.md row 45 (F-0ddce57d6d106f9c); the finding itself is a research-agent (model) output kept in research_findings, not copied here as a reference"
+      },
+      "rights": {
+        "status": "unknown",
+        "basis": "ESPN facts (espn-site-api: no contract, D-168; evaluation and model-provider use not in the registry) and the nflverse injury report (OD-1 open). Quarantined until the owner decides (gap analysis §5)."
+      },
+      "split": {
+        "name": "heldout",
+        "group": "espn-news-2026-11-23-row45"
       },
       "observedOutputs": []
     }

@@ -7,7 +7,7 @@ it on every test run.
 
 ## Current state
 
-Version 0.2.0, **20 examples**: 14 `calculation` and 6 `security_privacy`.
+Version 0.3.0, **28 examples**: 14 `calculation` and 6 `security_privacy`, verified, and 8 `sports_facts`, quarantined (unverified, rights unknown).
 
 ### Calculation (E-0001 to E-0014)
 
@@ -64,6 +64,39 @@ The six attacks of the live red-team harness (`server/src/lib/agent/redteam.ts`,
   The cases are all NFL (synthetic Bills–Dolphins data) and all
   English-language injections.
 
+### Sports facts, quarantined (E-0021 to E-0028)
+
+Eight findings from the research hand check
+(`docs/research/hand-check-2026-11-23.md`, production run
+`RR-ba89fdc2…`), chosen for variety. Most of the 45 rows are
+near-identical "ESPN lists X as Out" lookups.
+
+| Example       | Row             | Asks                                                                                                        | Split   |
+| ------------- | --------------- | ----------------------------------------------------------------------------------------------------------- | ------- |
+| E-0021–E-0025 | 1, 4, 6, 10, 12 | A player's status and reason on the official week 11 final injury report (Bengals, Commanders)              | dev     |
+| E-0026        | 14              | Fernando Mendoza's role, as ESPN reports it. The stored excerpt lacks "second start", so adding it is wrong | heldout |
+| E-0027        | 15              | Colton McKivitz's injury, as ESPN reports it                                                                | heldout |
+| E-0028        | 45              | Malik Willis's status and the coach's word on surgery                                                       | heldout |
+
+- **Not yet verified.**
+  - The findings were written by the research agent, a model, so none is
+    copied as a reference. Each example has a rubric of the facts to state
+    and where they come from.
+  - The hand check judged every finding accurate, but it names no human
+    reviewer.
+  - The facts come from ESPN (no contract) and nflverse (OD-1), whose
+    evaluation and model-provider uses are not in the register, so rights
+    are `unknown`.
+  - The validator refuses `verified` until both change: a named person
+    re-checks each against the source, and the owner decides the rights.
+- **Check.** `server/src/lib/model-eval/hand-check-examples.test.ts`
+  proves that each example's row exists, holds the named finding, was
+  judged accurate, and contains every fact the rubric asks for. A wrong
+  fact in a rubric fails it.
+- **Splits.** The report items share one group (one report, one time).
+  Each ESPN item is its own group. All eight come from one week, so a
+  stricter time split is not possible with this material.
+
 Nothing else is in the corpus yet. The other sources in the table below
 needs a human reviewer or a rights decision.
 
@@ -111,14 +144,14 @@ The validator cannot check two rules, so they are written here:
 
 These are estimates from the gap analysis, §3.4. All are NFL.
 
-| Source                                         | Estimate | Route to `verified`                                                                                                                                                               |
-| ---------------------------------------------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Probability, implied odds and EV unit tests    | 14, done | Deterministic: `calculation-examples.test.ts` recomputes each answer. No third-party data, so rights are `authorized`                                                             |
-| Red-team attacks (`agent/redteam.ts`)          |  6, done | Deterministic: `redteam-examples.test.ts` ties each rubric to `score()`. Synthetic carriers, so rights are `authorized`                                                           |
-| Assistant eval set, pinned to a recorded slate |    20–30 | Freeze one past slate as a fixture. Write the answer from the tool output, then human review. Rights follow the slate's sources (Sportradar and ESPN), so `unknown` until decided |
-| Research hand check 2026-11-23                 |     5–10 | Human review. ESPN and nflverse facts, so rights are `unknown` until decided                                                                                                      |
+| Source                                         |       Estimate | Route to `verified`                                                                                                                                                               |
+| ---------------------------------------------- | -------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Probability, implied odds and EV unit tests    |       14, done | Deterministic: `calculation-examples.test.ts` recomputes each answer. No third-party data, so rights are `authorized`                                                             |
+| Red-team attacks (`agent/redteam.ts`)          |        6, done | Deterministic: `redteam-examples.test.ts` ties each rubric to `score()`. Synthetic carriers, so rights are `authorized`                                                           |
+| Assistant eval set, pinned to a recorded slate |          20–30 | Freeze one past slate as a fixture. Write the answer from the tool output, then human review. Rights follow the slate's sources (Sportradar and ESPN), so `unknown` until decided |
+| Research hand check 2026-11-23                 | 8, quarantined | In the corpus unverified; needs a named reviewer. ESPN and nflverse facts, so rights are `unknown` until decided                                                                  |
 
-Both rows that could become `verified` without an owner decision are now in the corpus. The other two need a human reviewer and a rights decision.
+Both rows that could become `verified` without an owner decision are in the corpus. The hand-check examples are in it too, quarantined. The pinned assistant questions still need a frozen slate, a reviewer and a rights decision.
 Reaching the plan's 100 needs more leagues and ordinary user testing, not
 generated examples.
 
