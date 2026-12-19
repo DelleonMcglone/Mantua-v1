@@ -4,9 +4,13 @@
  * cross-provider matcher (R-012, #92, 2026-09-30) existed. Found by the
  * coverage report's duplicate list (runs 50420517637 and 50420736563).
  *
- * The owner approved removing the Sportradar copies on 2026-12-19. The
- * ESPN copies stay. The script (scripts/remove-week3-duplicates.ts) deletes
- * a copy only when `checkRemoval` passes for every one of them.
+ * The owner approved removing the Sportradar copies on 2026-12-19, and
+ * they were removed that day (workflow run 50426993342; confirmed by
+ * coverage report run 50427087423: no duplicate games in any league). The
+ * ESPN copies stay, and the copies' Base-era settlement reviews stay as
+ * history. The one-off script and workflow were deleted afterwards (they
+ * are in git history, PRs #512 and #517). This file is the record of what
+ * was removed and of the checks every copy had to pass.
  */
 
 /** Sportradar ids of the copies to remove, exactly as the report listed them. */
