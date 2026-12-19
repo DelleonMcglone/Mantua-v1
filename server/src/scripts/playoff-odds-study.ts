@@ -8,6 +8,7 @@
  *   npm run playoff-odds:study -w @mantua/server -- --out <dir>
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertUse } from "../lib/data-sources/registry.ts";
@@ -19,6 +20,8 @@ import {
   analyse,
   BANDS,
   buildForecasts,
+  CLIP,
+  MAX_FAILED_FIT_SHARE,
   CHECKPOINT_WEEKS,
   MAX_CALIBRATION_ERROR,
   MIN_SEASONS_SAME_SIGN,
@@ -33,6 +36,8 @@ import type { ScheduleRow } from "../lib/season/playoff-sim-input.ts";
 const PREREG = "docs/experiments/exp-040-playoff-odds-preregistration.md";
 const ROOT = join(import.meta.dirname, "../../..");
 const FIXTURE = "server/src/lib/season/fixtures/nfl-regular-season-games-2020-2025.csv";
+/** The fixture as committed in #526; the run refuses any other bytes. */
+const FIXTURE_SHA256 = "793ba265a4a1c2810f7cb7ed23cdb4d3bad5e6f8c3feb232eb96e09e5b9baac7";
 /** nflverse code → Mantua team key, where they differ. */
 const KEY: Readonly<Record<string, string>> = { JAX: "JAC" };
 
@@ -82,14 +87,22 @@ function main(): void {
   ]);
   if (!timing.pass) throw new Error("run is not after the pre-registration commit");
   assertUse("nflverse", "model_training");
+  const sha = createHash("sha256")
+    .update(readFileSync(join(ROOT, FIXTURE)))
+    .digest("hex");
+  if (sha !== FIXTURE_SHA256)
+    throw new Error(`${FIXTURE} is not the registered file (sha256 ${sha})`);
 
-  const built = buildForecasts(readSeasons());
+  const seasons = readSeasons();
+  const built = buildForecasts(seasons);
   const analysis = analyse(built.forecasts);
   const subject = [
     "server/src/lib/season/playoff-sim.ts",
     "server/src/lib/season/playoff-sim-input.ts",
     "server/src/lib/season/nfl-tiebreak.ts",
     "server/src/lib/forecast/elo.ts",
+    "server/src/lib/season/playoff-odds-study.ts",
+    "server/src/scripts/playoff-odds-study.ts",
   ].map((path) => ({ path, lastCommit: git("log", "-1", "--format=%H", "HEAD", "--", path) }));
   const result = {
     experiment: "EXP-040",
@@ -107,6 +120,13 @@ function main(): void {
     },
     config: {
       fixture: FIXTURE,
+      fixtureSha256: FIXTURE_SHA256,
+      fixtureGames: [...seasons.values()].reduce((n, rows) => n + rows.length, 0),
+      simulationSeeds: "seed + season * 100 + week, the same for both models",
+      calibrationFit:
+        "logisticFit in playoff-odds-study.ts: Newton with step halving from (0, 1), at most 200 iterations, null if singular, |slope| > 50 or not converged",
+      clip: CLIP,
+      maxFailedFitShare: MAX_FAILED_FIT_SHARE,
       seasons: SCORED_SEASONS,
       weeks: CHECKPOINT_WEEKS,
       sims: STUDY_SIMS,

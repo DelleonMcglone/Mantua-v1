@@ -163,6 +163,101 @@ void test("logisticFit recovers a known slope and refuses separable data", () =>
   assert.equal(logisticFit([1, 2], [0, 1]), null);
 });
 
+/** n forecasts at one probability with the given number qualifying, spread over the ten clusters. */
+function block(p: number, n: number, yes: number, start: number): Forecast[] {
+  return Array.from({ length: n }, (_, j) => {
+    const i = start + j;
+    const season = 2021 + (i % 5);
+    const conference = Math.floor(i / 5) % 2 ? "AFC" : "NFC";
+    const y = j < yes ? 1 : 0;
+    return {
+      season,
+      week: 15,
+      team: `t${String(i)}`,
+      conference,
+      cluster: `${String(season)}:${conference}`,
+      elo: { playoffs: p, division: p, topSeed: p },
+      even: { playoffs: 0.5, division: 0.5, topSeed: 0.5 },
+      outcome: { playoffs: y, division: y, topSeed: y },
+    };
+  });
+}
+
+void test("calibration: forecasts of exactly 0 and 1 are clipped, fitted, and never dropped", () => {
+  // late-season shape: most teams certain and right, a middle group at 50%,
+  // and a 90% group with one miss in every cluster
+  const f = [
+    ...block(0, 300, 0, 0),
+    ...block(1, 250, 250, 300),
+    ...block(0.5, 200, 100, 550),
+    ...block(0.9, 100, 90, 750),
+  ];
+  const c = calibration(f, "elo", "playoffs", 400);
+  assert.equal(c.failedFits, 0);
+  assert.ok(c.slope !== null && Number.isFinite(c.slope) && c.slope > 0);
+  // every cluster is alike here, so the interval collapses onto the fitted slope
+  assert.ok(c.slopeLo !== null && c.slopeHi !== null);
+  assert.ok(Math.abs(c.slopeLo - c.slope) < 1e-6 && Math.abs(c.slopeHi - c.slope) < 1e-6);
+  assert.equal(
+    c.bands.reduce((s, b) => s + b.n, 0),
+    f.length,
+  );
+  assert.notEqual(c.verdict, "slope not determinable");
+});
+
+void test("calibration: when no slope can be fitted the verdict says so and nothing is invented", () => {
+  // every forecast certain and right: the outcomes are perfectly separated
+  const f = [...block(0, 400, 0, 0), ...block(1, 400, 400, 400)];
+  const c = calibration(f, "elo", "playoffs", 200);
+  assert.equal(c.slope, null);
+  assert.equal(c.verdict, "slope not determinable");
+  assert.equal(c.error, 0);
+});
+
+void test("calibration: a resample the forecast separates perfectly is counted as failed, not fitted", () => {
+  // only the AFC clusters hold a miss at 90%; a resample of NFC clusters alone has no finite slope
+  const f = [
+    ...block(0, 300, 0, 0),
+    ...block(1, 250, 250, 300),
+    ...block(0.5, 200, 100, 550),
+    ...block(0.9, 50, 45, 750),
+  ];
+  const c = calibration(f, "elo", "playoffs", 4000);
+  assert.ok(c.failedFits > 0 && c.failedFits < 40);
+  assert.ok(c.slope !== null);
+  assert.notEqual(c.verdict, "slope not determinable");
+});
+
+void test("calibration: an error over the limit is miscalibrated even when the slope interval holds 1", () => {
+  // every forecast about 20 points too low at both levels, the amount varying by cluster
+  const f: Forecast[] = [];
+  for (let c = 0; c < 10; c += 1) {
+    const season = 2021 + (c % 5);
+    const conference = c < 5 ? "AFC" : "NFC";
+    const add = (p: number, n: number, yes: number) => {
+      for (let j = 0; j < n; j += 1) {
+        const y = j < yes ? 1 : 0;
+        f.push({
+          season,
+          week: 9,
+          team: `t${String(f.length)}`,
+          conference,
+          cluster: `${String(season)}:${conference}`,
+          elo: { playoffs: p, division: p, topSeed: p },
+          even: { playoffs: 0.5, division: 0.5, topSeed: 0.5 },
+          outcome: { playoffs: y, division: y, topSeed: y },
+        });
+      }
+    };
+    add(0.2, 40, 14 + ((c * 3) % 5));
+    add(0.6, 40, 30 + ((c * 2) % 5));
+  }
+  const c = calibration(f, "elo", "playoffs", 500);
+  assert.ok(c.error > 0.05);
+  assert.ok(c.slopeLo !== null && c.slopeHi !== null && c.slopeLo < 1 && c.slopeHi > 1);
+  assert.equal(c.verdict, "miscalibrated");
+});
+
 void test("scores: Brier and the base-rate reference", () => {
   const s = scores(
     fake(

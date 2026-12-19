@@ -34,7 +34,10 @@ export const MIN_SEASONS_SAME_SIGN = 4;
 export const MAX_CALIBRATION_ERROR = 0.05;
 /** Forecast bands for the reliability table: upper edges. */
 export const BANDS: readonly number[] = [0.05, 0.25, 0.75, 0.95, 1];
-const CLIP = 0.005;
+/** Forecasts are clipped to [0.5%, 99.5%] before log loss and log-odds. */
+export const CLIP = 0.005;
+/** More failed bootstrap fits than this share and the slope is reported as not determinable. */
+export const MAX_FAILED_FIT_SHARE = 0.01;
 /** The share of teams that qualify. */
 export const BASE_RATE = PLAYOFF_SEEDS / 16;
 
@@ -316,7 +319,8 @@ export interface Calibration {
     | "calibrated within what this sample can show"
     | "overconfident"
     | "underconfident"
-    | "miscalibrated";
+    | "miscalibrated"
+    | "slope not determinable";
 }
 
 export function calibration(
@@ -366,12 +370,16 @@ export function calibration(
   slopes.sort((a, b) => a - b);
   const lo = slopes.length ? quantile(slopes, 0.025) : null;
   const hi = slopes.length ? quantile(slopes, 0.975) : null;
-  let verdict: Calibration["verdict"] = "miscalibrated";
-  if (lo !== null && hi !== null) {
-    if (error <= MAX_CALIBRATION_ERROR && lo <= 1 && hi >= 1) {
-      verdict = "calibrated within what this sample can show";
-    } else if (hi < 1) verdict = "overconfident";
+  // The slope criterion needs a fitted slope and an interval from (nearly) all
+  // resamples. If the fit fails, or more than 1% of resamples cannot be
+  // fitted, say so instead of judging on what is left.
+  let verdict: Calibration["verdict"] = "slope not determinable";
+  if (fit && lo !== null && hi !== null && failed <= MAX_FAILED_FIT_SHARE * resamples) {
+    if (hi < 1) verdict = "overconfident";
     else if (lo > 1) verdict = "underconfident";
+    else if (error <= MAX_CALIBRATION_ERROR)
+      verdict = "calibrated within what this sample can show";
+    else verdict = "miscalibrated";
   }
   return {
     bands,
