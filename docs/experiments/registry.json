@@ -912,6 +912,11 @@
       "preregistration": "docs/experiments/exp-037-glicko-preregistration.md",
       "artifacts": [
         "docs/experiments/exp-037-glicko-preregistration.md",
+        "docs/experiments/exp-037-glicko-results.md",
+        "docs/experiments/exp-037-artifacts/exp-037-result.json",
+        "server/src/lib/forecast/glicko/glicko2.ts",
+        "server/src/lib/benchmark/glicko-study.ts",
+        "server/src/scripts/glicko-study.ts",
         "server/src/lib/forecast/schedule-elo/model.ts"
       ],
       "seed": 20261219,
@@ -921,12 +926,12 @@
       "prospective": false,
       "evidence": {
         "type": "predictive",
-        "level": 1,
-        "basis": "Pre-registered; no Glicko code or forecast yet."
+        "level": 3,
+        "basis": "Pre-registered, Holm across 15 tests, day-clustered bootstrap, ten seasons of outcomes; no market benchmark, no sealed holdout. Negative: Glicko-2 not better anywhere."
       },
-      "status": "draft",
+      "status": "completed",
       "supersededBy": null,
-      "result": "Pre-registered 2026-12-19 (P-7 of the open-source Phase 0 audit). One test per league with at least 300 scored games plus a pooled early-season test, Holm; better means Holm p <= 0.05 and mean Brier difference <= -0.0005. Leagues where Glicko-2 is better get a shadow version judged by rule v2 against the line; no production or display change.",
+      "result": "Negative. Glicko-2 better in no league; worse (Holm p <= 0.05 and d >= +0.0005 Brier) in MLB (+0.0139), NHL (+0.0172), NCAAM (+0.0025), EPL, La Liga, Bundesliga, Serie A, Ligue 1 and Liga MX; inconclusive in NBA, WNBA, NCAAF, NCAAW, UCL and the pooled early-season test (+0.0010 [-0.0001, +0.0021]). MLS and UEL under 300 scored games, not tested. Glicko-2 with standard constants is overconfident in low-signal sports (calibration slope about 0.5). No shadow version added; no production change. Workflow run 50427701296.",
       "decisions": []
     }
   ]
