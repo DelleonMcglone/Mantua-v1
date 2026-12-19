@@ -32,6 +32,13 @@ So the restricted transfers on the two customer chats and the operator
 assistant **continue until the owner either enforces the gate or removes
 the key**. This is the open item of E-1 and it is the owner's decision.
 
+**Owner decision, 2026-12-19:** keep the chats on until the gate is
+enforced. The model key stays in production. The restricted transfers on
+the Sports Agent, the home chat and the operator assistant therefore
+continue, knowingly, as an interim state; this is not an authorization of
+any source, and the registry is unchanged. The research agents stay
+suspended. This answers open question 2.
+
 ## 2. What enforce mode does to each surface
 
 With today's registry no third-party source is authorized, so in
