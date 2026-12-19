@@ -1,0 +1,293 @@
+/**
+ * The data rights registry (D-191, E-3): every use Mantua makes of an
+ * outside source, with its permission, the evidence for it, where the data
+ * comes from upstream, which external destinations it may be sent to, and
+ * how long it may be kept.
+ *
+ * It is the one policy source the outbound inference gate (E-1,
+ * lib/inference-gate) and the model-training suspension (E-2) read.
+ *
+ * Rules (founder, 2026-12-19):
+ *  - Recording a use grants nothing. A use is `authorized` only where a
+ *    recorded decision or a read licence says so.
+ *  - An unknown source, category or destination is `unverified`, and
+ *    `unverified` is never allowed.
+ *  - Each source, usage category and external destination is authorized on
+ *    its own. Storing a source does not allow training on it; training
+ *    does not allow sending it to a model provider.
+ *
+ * `registry.ts` stays the record of a source's licence and of the four
+ * uses it has gated since Track D4. This file adds the categories that
+ * record did not have and the uses that were running without an entry.
+ */
+import { DATA_SOURCES, getDataSource, type DataUse } from "./registry.ts";
+
+/** What Mantua does with a source's data. The first four are registry.ts's. */
+export const USAGE_CATEGORIES = [
+  "ingest_store",
+  "model_training",
+  "display",
+  "redistribute",
+  /** Decide a market's outcome from it. */
+  "settlement",
+  /** Score a model or an assistant against it (not fit on it). */
+  "evaluation",
+  /** Price or fill a paper trade from it. */
+  "simulation",
+  /** Send it, or text derived from it, to an external model provider. */
+  "external_inference",
+] as const;
+export type UsageCategory = (typeof USAGE_CATEGORIES)[number];
+
+/**
+ *  - `authorized`: a recorded decision or a read licence allows it;
+ *  - `unverified`: running or wanted, with no verified right. Not allowed;
+ *  - `suspended`: the founder ordered it stopped until verified (D-191);
+ *  - `prohibited`: the terms forbid it.
+ */
+export type Permission = "authorized" | "unverified" | "suspended" | "prohibited";
+
+/** External model providers content can be sent to. */
+export const INFERENCE_DESTINATIONS = ["anthropic"] as const;
+export type InferenceDestination = (typeof INFERENCE_DESTINATIONS)[number];
+
+export interface RegisteredUse {
+  source: string;
+  category: UsageCategory;
+  /** For `external_inference`: the provider. Absent for every other category. */
+  destination?: InferenceDestination;
+  permission: Permission;
+  /** True when production does this today (or did until it was suspended). */
+  existing: boolean;
+  /** Where in the code the use happens. */
+  where: string;
+  /** The decision or licence reading behind `permission`; null when none. */
+  evidence: string | null;
+}
+
+const D191_1 =
+  "D-191 item 1: only data with verified third-party processing rights may be sent; none verified";
+const D191_2 = "D-191 item 2: registered without permission; rights to be verified";
+
+const inference = (source: string, where: string, permission: Permission): RegisteredUse => ({
+  source,
+  category: "external_inference",
+  destination: "anthropic",
+  permission,
+  existing: true,
+  where,
+  evidence: D191_1,
+});
+
+/**
+ * Uses that run (or ran) without a `registry.ts` entry, recorded as found
+ * by the gap analysis (section 2.1) and D-191. None is authorized.
+ */
+export const RECORDED_USES: readonly RegisteredUse[] = [
+  // ── External AI inference (D-191 item 1) ──────────────────────────────
+  inference(
+    "espn-site-api",
+    "chat tools (agent-chat.ts, research-chat.ts), research agents, analytics assistant",
+    "suspended",
+  ),
+  inference("sportradar-nfl", "research agents (lib/research/fetch.ts), chat tools", "suspended"),
+  inference("nflverse", "research agents and chat tools (team and player stats)", "suspended"),
+  inference(
+    "the-odds-api",
+    "chat and assistant tools that quote the sportsbook line",
+    "unverified",
+  ),
+  inference(
+    "polymarket-intl",
+    "chat price comparisons, analytics assistant (venue books)",
+    "unverified",
+  ),
+  inference("kalshi", "chat price comparisons", "unverified"),
+  inference("nws", "weather in the game brief", "unverified"),
+  inference("x-api", "mantua_social_posts", "unverified"),
+  inference("reddit-api", "mantua_social_posts", "unverified"),
+
+  // ── Model training (D-191 item 2, E-2) ────────────────────────────────
+  {
+    source: "espn-site-api",
+    category: "model_training",
+    permission: "suspended",
+    existing: true,
+    where:
+      "lib/forecast/schedule-elo (per-league Elo from stored ESPN finals), lib/forecast/team-strength/shadow-elo.ts",
+    evidence: "D-191 item 2: unverified ESPN model training is suspended",
+  },
+
+  // ── Settlement ────────────────────────────────────────────────────────
+  {
+    source: "espn-site-api",
+    category: "settlement",
+    permission: "unverified",
+    existing: true,
+    where: "routes/cron-resolution.ts (finals, 17 leagues)",
+    evidence: "D-186 chose the sources; no licence read for the use. " + D191_2,
+  },
+  {
+    source: "sportradar-nfl",
+    category: "settlement",
+    permission: "unverified",
+    existing: true,
+    where: "routes/cron-resolution.ts (second-source check, D-186)",
+    evidence: "D-186 chose the sources; agreement not yet reviewed (E-7). " + D191_2,
+  },
+
+  // ── Simulation ────────────────────────────────────────────────────────
+  {
+    source: "polymarket-intl",
+    category: "simulation",
+    permission: "unverified",
+    existing: true,
+    where: "lib/paper (paper fills priced from venue quotes, D-182), lib/paper-sim",
+    evidence: "D-182 allowed the behaviour; venue terms not verified. " + D191_2,
+  },
+  {
+    source: "kalshi",
+    category: "simulation",
+    permission: "unverified",
+    existing: true,
+    where: "lib/paper (one stored price per paper fill, D-182)",
+    evidence: "D-182 allowed the behaviour; venue terms not verified. " + D191_2,
+  },
+  {
+    source: "polymarket-intl",
+    category: "ingest_store",
+    permission: "unverified",
+    existing: true,
+    where: "venue_observations, venue_* (lib/venue-data/store.ts), behind VENUE_DATA_ENABLED",
+    evidence: "D-164 made it operator-only; storage terms not verified. " + D191_2,
+  },
+
+  // ── Evaluation ────────────────────────────────────────────────────────
+  ...["espn-site-api", "sportradar-nfl", "the-odds-api", "nflverse"].map(
+    (source): RegisteredUse => ({
+      source,
+      category: "evaluation",
+      permission: "unverified",
+      existing: true,
+      where:
+        "assistant eval set and research hand check (docs/strategy/data-model-ownership/eval/corpus.json, quarantined)",
+      evidence:
+        source === "nflverse"
+          ? "OD-1 is P0 (D-191 item 3); see docs/strategy/data-model-ownership/nflverse-licence-verification.md"
+          : D191_2,
+    }),
+  ),
+];
+
+const key = (source: string, category: UsageCategory, destination?: string) =>
+  `${source}|${category}|${destination ?? ""}`;
+const RECORDED = new Map(RECORDED_USES.map((u) => [key(u.source, u.category, u.destination), u]));
+
+const REGISTRY_USES: ReadonlySet<string> = new Set<DataUse>([
+  "ingest_store",
+  "model_training",
+  "display",
+  "redistribute",
+]);
+
+/**
+ * The permission for one source, one category and (for external
+ * inference) one destination. A recorded use wins; then `registry.ts` for
+ * its four uses; anything else is `unverified`.
+ */
+export function permissionFor(
+  source: string,
+  category: UsageCategory,
+  destination?: string,
+): Permission {
+  const recorded = RECORDED.get(key(source, category, destination));
+  if (recorded) return recorded.permission;
+  if (category === "external_inference") return "unverified";
+  const s = getDataSource(source);
+  if (!s || !REGISTRY_USES.has(category)) return "unverified";
+  const live = s.status === "in_use" || s.status === "approved";
+  return live && s.uses.includes(category as DataUse) ? "authorized" : "unverified";
+}
+
+/** Default deny: only `authorized` is allowed. */
+export const isAuthorized = (source: string, category: UsageCategory, destination?: string) =>
+  permissionFor(source, category, destination) === "authorized";
+
+export interface Retention {
+  /** Days the data may be kept; null while no window is set. */
+  days: number | null;
+  status: "unset" | "set";
+  basis: string;
+}
+
+/**
+ * D-191 item 7: windows are set per source after contractual
+ * verification. None is set, so nothing is deleted and no retention is
+ * extended.
+ */
+export function retentionFor(source: string): Retention {
+  void source;
+  return {
+    days: null,
+    status: "unset",
+    basis:
+      "D-191 item 7: set after contractual verification (E-7 for Sportradar, E-4 for nflverse)",
+  };
+}
+
+export interface RightsRecord {
+  source: string;
+  name: string;
+  licence: string;
+  /** How and when the licence was read; null when it was not. */
+  licensingEvidence: string | null;
+  upstream: string | null;
+  uses: { category: UsageCategory; destination?: string; permission: Permission; where: string }[];
+  /** External destinations this source's content may be sent to. */
+  authorizedDestinations: InferenceDestination[];
+  retention: Retention;
+}
+
+/** Everything the registry holds about one source. */
+export function rightsRecord(sourceId: string): RightsRecord | undefined {
+  const s = getDataSource(sourceId);
+  if (!s) return undefined;
+  const uses: RightsRecord["uses"] = [];
+  for (const category of USAGE_CATEGORIES) {
+    if (category === "external_inference") continue;
+    const recorded = RECORDED.get(key(s.id, category));
+    const permission = permissionFor(s.id, category);
+    if (recorded || permission === "authorized")
+      uses.push({
+        category,
+        permission,
+        where: recorded?.where ?? "registry.ts uses (Track D4 gate)",
+      });
+  }
+  for (const destination of INFERENCE_DESTINATIONS) {
+    const recorded = RECORDED.get(key(s.id, "external_inference", destination));
+    if (recorded)
+      uses.push({
+        category: "external_inference",
+        destination,
+        permission: recorded.permission,
+        where: recorded.where,
+      });
+  }
+  return {
+    source: s.id,
+    name: s.name,
+    licence: s.licence,
+    licensingEvidence: s.licenceCheck ? `${s.licenceCheck.on}: ${s.licenceCheck.how}` : null,
+    upstream: s.upstream ?? null,
+    uses,
+    authorizedDestinations: INFERENCE_DESTINATIONS.filter((d) =>
+      isAuthorized(s.id, "external_inference", d),
+    ),
+    retention: retentionFor(s.id),
+  };
+}
+
+/** The whole registry, one record per source. */
+export const rightsRecords = (): RightsRecord[] =>
+  DATA_SOURCES.flatMap((s) => rightsRecord(s.id) ?? []);

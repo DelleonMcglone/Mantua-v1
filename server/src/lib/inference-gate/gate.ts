@@ -1,0 +1,260 @@
+/**
+ * The outbound inference gate (D-191, E-1): the one place that decides
+ * which source content may leave for an external model provider.
+ *
+ * `screenRequest` is pure. It reads a whole outbound request (every
+ * message, on every call) and finds content that came from a source the
+ * rights registry does not authorize for `external_inference` at this
+ * destination. Because the whole request is screened each time, nothing
+ * gets through by being old: conversation history, a retry, a cached
+ * prefix and a replayed tool result are all screened again.
+ *
+ *  - A tool result is attributed to the tool that produced it
+ *    (provenance.ts). An unclassified tool is unverified.
+ *  - Assistant text written after an unauthorized tool result is treated
+ *    as derived from it (a summary carries what it summarizes).
+ *  - A caller that puts source content straight into the system or user
+ *    text declares it as `inputSources`.
+ *
+ * Modes (`INFERENCE_GATE`): `off` does nothing; `audit` records what it
+ * would withhold and sends the request unchanged; `enforce` withholds.
+ * Audit mode is a measurement, not permission: content it reports is
+ * still restricted.
+ *
+ * A violation record holds the surface, destination, tool, source ids and
+ * a size. It never holds the content.
+ */
+import { logger } from "../logger.ts";
+import { isAuthorized } from "../data-sources/rights-registry.ts";
+import { sourcesOfTool, SURFACES, type Surface, TOOL_SOURCES } from "./provenance.ts";
+
+export type GateMode = "off" | "audit" | "enforce";
+
+export function gateMode(value: string | undefined = process.env["INFERENCE_GATE"]): GateMode {
+  return value === "audit" || value === "enforce" ? value : "off";
+}
+
+/** The minimum of a provider request the gate reads. Other fields pass through. */
+export interface Block {
+  type: string;
+  text?: string;
+  id?: string;
+  name?: string;
+  tool_use_id?: string;
+  content?: unknown;
+  [k: string]: unknown;
+}
+export interface Message {
+  role: string;
+  content: string | Block[];
+}
+export interface OutboundRequest {
+  messages: Message[];
+  tools?: { name?: string }[];
+  [k: string]: unknown;
+}
+
+export interface Violation {
+  kind: "tool_result" | "derived_text" | "declared_input";
+  /** The tool whose result it is, when there is one. */
+  tool: string | null;
+  /** The source ids that are not authorized ("unclassified" for an unknown tool). */
+  sources: string[];
+  /** Size of the content in characters. The content itself is never kept. */
+  size: number;
+}
+
+export interface Screened<R extends OutboundRequest> {
+  request: R;
+  violations: Violation[];
+  /** True when declared input sources are not authorized: the request must not be sent. */
+  blocked: boolean;
+}
+
+/** What the model reads in place of a withheld tool result. */
+export const WITHHELD_RESULT = JSON.stringify({
+  withheld: true,
+  reason: "data_rights_policy",
+  message:
+    "This data is not available right now. Tell the user this information is unavailable at the moment and do not guess or fill it in from memory.",
+});
+export const WITHHELD_TEXT = "[An earlier answer is not available.]";
+
+export class InferenceBlocked extends Error {
+  readonly sources: readonly string[];
+  constructor(sources: readonly string[]) {
+    super("This request cannot be sent: it carries data that is not cleared for the provider.");
+    this.name = "InferenceBlocked";
+    this.sources = sources;
+  }
+}
+
+const sizeOf = (v: unknown): number =>
+  typeof v === "string" ? v.length : JSON.stringify(v ?? null).length;
+
+/** Source ids a tool's result may not carry to this destination. */
+export function deniedSources(tool: string, destination: string): string[] {
+  const sources = sourcesOfTool(tool);
+  if (sources === null) return ["unclassified"];
+  return sources.filter((s) => !isAuthorized(s, "external_inference", destination));
+}
+
+/** Which surface a request belongs to, from the tools it offers. For records only. */
+export function surfaceOf(request: OutboundRequest): Surface | "unknown" {
+  const names = (request.tools ?? []).flatMap((t) => (t.name ? [t.name] : []));
+  return names.some((n) => n.startsWith("mantua_"))
+    ? "sports_agent"
+    : names.includes("list_source_records")
+      ? "research"
+      : names.includes("search_help")
+        ? "support"
+        : names.includes("get_league_schedule")
+          ? "home_chat"
+          : names.some((n) => Object.hasOwn(TOOL_SOURCES, n))
+            ? "assistant"
+            : "unknown";
+}
+
+/**
+ * Screen one outbound request. In `enforce` the returned request has the
+ * unauthorized content replaced; in `audit` and `off` it is the input.
+ */
+export function screenRequest<R extends OutboundRequest>(
+  request: R,
+  opts: { mode: GateMode; destination: string; inputSources?: readonly string[] },
+): Screened<R> {
+  if (opts.mode === "off") return { request, violations: [], blocked: false };
+  const violations: Violation[] = [];
+  const enforce = opts.mode === "enforce";
+
+  const deniedInput = (opts.inputSources ?? []).filter(
+    (s) => !isAuthorized(s, "external_inference", opts.destination),
+  );
+  if (deniedInput.length > 0)
+    violations.push({
+      kind: "declared_input",
+      tool: null,
+      sources: deniedInput,
+      size: sizeOf(request.messages),
+    });
+
+  const toolOf = new Map<string, string>();
+  let tainted = false;
+  const messages = request.messages.map((m): Message => {
+    if (typeof m.content === "string") {
+      if (m.role !== "assistant" || !tainted || m.content.length === 0) return m;
+      violations.push({ kind: "derived_text", tool: null, sources: [], size: m.content.length });
+      return enforce ? { ...m, content: WITHHELD_TEXT } : m;
+    }
+    const content = m.content.map((b): Block => {
+      if (b.type === "tool_use" && b.id && b.name) {
+        toolOf.set(b.id, b.name);
+        return b;
+      }
+      if (b.type === "tool_result") {
+        const tool = (b.tool_use_id && toolOf.get(b.tool_use_id)) || null;
+        const denied = tool === null ? ["unclassified"] : deniedSources(tool, opts.destination);
+        if (denied.length === 0) return b;
+        // A result the gate already withheld carries nothing.
+        if (b.content === WITHHELD_RESULT) return b;
+        tainted = true;
+        violations.push({ kind: "tool_result", tool, sources: denied, size: sizeOf(b.content) });
+        return enforce ? { ...b, content: WITHHELD_RESULT } : b;
+      }
+      if (b.type === "text" && m.role === "assistant" && tainted && (b.text ?? "").length > 0) {
+        violations.push({
+          kind: "derived_text",
+          tool: null,
+          sources: [],
+          size: (b.text ?? "").length,
+        });
+        return enforce ? { ...b, text: WITHHELD_TEXT } : b;
+      }
+      return b;
+    });
+    return { ...m, content };
+  });
+
+  return {
+    request: enforce ? { ...request, messages } : request,
+    violations,
+    blocked: enforce && deniedInput.length > 0,
+  };
+}
+
+/** Record violations: counts, ids and sizes only, never content. */
+export function recordViolations(
+  violations: readonly Violation[],
+  ctx: { surface: string; destination: string; mode: GateMode },
+): void {
+  if (violations.length === 0) return;
+  const sources = [...new Set(violations.flatMap((v) => v.sources))].sort();
+  const tools = [...new Set(violations.flatMap((v) => (v.tool ? [v.tool] : [])))].sort();
+  logger.warn(
+    {
+      gate: "inference",
+      ...ctx,
+      withheld: ctx.mode === "enforce",
+      count: violations.length,
+      kinds: [...new Set(violations.map((v) => v.kind))].sort(),
+      tools,
+      sources,
+      size: violations.reduce((n, v) => n + v.size, 0),
+    },
+    "inference gate: restricted source content in an outbound request",
+  );
+}
+
+/** Anything with a provider's two send methods. */
+interface SendApi {
+  create?: (params: never, ...rest: never[]) => unknown;
+  stream?: (params: never, ...rest: never[]) => unknown;
+}
+
+/**
+ * Wrap a provider client so every request it sends is screened. Works on
+ * any client shaped `{ messages: { create, stream } }` and on a bare
+ * `{ create }`; everything else on the client is untouched.
+ */
+export function guardInference<C extends object>(
+  client: C,
+  opts: { destination: string; inputSources?: readonly string[]; surface?: Surface },
+): C {
+  const screen = (params: OutboundRequest): OutboundRequest => {
+    const mode = gateMode();
+    if (mode === "off" || !Array.isArray(params.messages)) return params;
+    const out = screenRequest(params, { mode, ...opts });
+    recordViolations(out.violations, {
+      surface: opts.surface ?? surfaceOf(params),
+      destination: opts.destination,
+      mode,
+    });
+    if (out.blocked) throw new InferenceBlocked(out.violations.flatMap((v) => v.sources));
+    return out.request;
+  };
+  const wrapApi = <A extends object>(api: A): A =>
+    new Proxy(api, {
+      get(target, prop, receiver) {
+        const value: unknown = Reflect.get(target, prop, receiver);
+        if ((prop === "create" || prop === "stream") && typeof value === "function") {
+          const send = value as (...args: unknown[]) => unknown;
+          return (params: OutboundRequest, ...rest: unknown[]) =>
+            send.call(target, screen(params), ...rest);
+        }
+        return value;
+      },
+    });
+  const direct = client as SendApi;
+  if (typeof direct.create === "function" || typeof direct.stream === "function")
+    return wrapApi(client);
+  return new Proxy(client, {
+    get(target, prop, receiver) {
+      const value: unknown = Reflect.get(target, prop, receiver);
+      return prop === "messages" && typeof value === "object" && value !== null
+        ? wrapApi(value)
+        : value;
+    },
+  });
+}
+
+export { SURFACES };

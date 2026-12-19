@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { guardInference } from "../lib/inference-gate/gate.ts";
 import { Router, type Request, type Response } from "express";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -49,7 +50,10 @@ const modelClient = (): ModelClient => {
   if (client) return client;
   if (!env.ANTHROPIC_API_KEY)
     throw new Error("the assistant is unavailable: no model key is configured");
-  const a = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const a = guardInference(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }), {
+    destination: "anthropic",
+    surface: "assistant",
+  });
   client = { create: (p) => a.messages.create(p) };
   return client;
 };

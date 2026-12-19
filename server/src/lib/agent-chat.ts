@@ -6,6 +6,7 @@ import { messageNegatesAction } from "./agent/confirmation-language.ts";
 import { hashModelVersion } from "./forecast/model-version.ts";
 import { ESTIMATOR_WEIGHTS } from "./agent/sports-intelligence.ts";
 import Anthropic from "@anthropic-ai/sdk";
+import { guardInference } from "./inference-gate/gate.ts";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { isAddress, formatUnits, parseAbi, parseUnits } from "viem";
 import { env } from "../env.ts";
@@ -212,7 +213,10 @@ let cachedClient: Anthropic | null = null;
 export function getAnthropic(): Anthropic {
   if (cachedClient) return cachedClient;
   if (!env.ANTHROPIC_API_KEY) throw new AnthropicUnavailableError();
-  cachedClient = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  // D-191 E-1: every request this client sends is screened at the outbound boundary.
+  cachedClient = guardInference(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }), {
+    destination: "anthropic",
+  });
   return cachedClient;
 }
 
