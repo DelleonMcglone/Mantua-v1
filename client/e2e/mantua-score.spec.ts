@@ -1,5 +1,19 @@
 import { expect, test } from "@playwright/test";
+import { slate } from "./fixtures.ts";
 import { launchApp, mockApi } from "./harness.ts";
+
+/**
+ * The league page lists the local Sunday-to-Saturday week. The second
+ * fixture game starts 30 hours ahead, which on a Saturday (all of the UTC
+ * runner's Saturday) is next week, so it drops off the page and only one
+ * score shows. Hold it inside this week: on a Saturday that is later today.
+ */
+function insideThisWeek(startsAt: number): number {
+  const end = new Date();
+  end.setHours(0, 0, 0, 0);
+  end.setDate(end.getDate() + 7 - end.getDay());
+  return Math.min(startsAt, Math.floor(end.getTime() / 1000) - 60);
+}
 
 /**
  * Beta iteration 5 — one Mantua score per market. Every upcoming game on
@@ -9,6 +23,21 @@ import { launchApp, mockApi } from "./harness.ts";
  */
 test("every upcoming game shows the Mantua score and its edge", async ({ page }) => {
   await mockApi(page);
+  await page.route("**/api/sports/slate**", (route) => {
+    const league = new URL(route.request().url()).searchParams.get("league");
+    if (league && league !== "nfl") return route.fallback();
+    const s = slate();
+    const events = s.leagues.nfl.events.map((e) => ({
+      ...e,
+      startsAt: insideThisWeek(e.startsAt),
+    }));
+    const body = { ...s, leagues: { ...s.leagues, nfl: { ...s.leagues.nfl, events } } };
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
   await page.route("**/api/markets/scores", (route) =>
     route.fulfill({
       status: 200,

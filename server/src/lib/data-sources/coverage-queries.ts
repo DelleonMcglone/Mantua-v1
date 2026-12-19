@@ -1,0 +1,129 @@
+/**
+ * The queries behind the read-only coverage report
+ * (scripts/coverage-report.ts; Data and Model Ownership Readiness Plan, A2;
+ * docs/strategy/data-model-ownership/gap-analysis.md §2.2).
+ *
+ * Every query is a single SELECT: `coverage-queries.test.ts` refuses
+ * anything else. Each one reports per competition: rows, earliest and
+ * latest, the fields that are missing, duplicates, and, where a table holds
+ * observations, how many were made before the game started (pregame) and
+ * how many after (retrospective or in play). Missing tables are skipped by
+ * the script, not created.
+ */
+
+export interface CoverageQuery {
+  /** Report section id. */
+  id: string;
+  /** The table the section reads; the section is skipped when it is absent. */
+  table: string;
+  /** What a row means, for the report header. */
+  about: string;
+  sql: string;
+}
+
+export const COVERAGE_QUERIES: readonly CoverageQuery[] = [
+  {
+    id: "events",
+    table: "events",
+    about:
+      "Games (current copy). past_open = started over a day ago and still scheduled or in progress; final_no_score = final without both scores; dup_groups = same league, teams and start more than once; lined_pregame = a line read before the start",
+    sql: `select l.slug as league, count(*) as rows,
+       min(e.starts_at) as earliest, max(e.starts_at) as latest,
+       count(*) filter (where e.status = 'final') as finals,
+       count(*) filter (where e.status = 'final' and (e.home_score is null or e.away_score is null)) as final_no_score,
+       count(*) filter (where e.starts_at < now() - interval '1 day' and e.status in ('scheduled', 'in_progress')) as past_open,
+       count(*) filter (where e.status in ('postponed', 'cancelled')) as postponed_or_cancelled,
+       count(*) filter (where e.line_at is not null and e.line_at < e.starts_at) as lined_pregame,
+       count(*) filter (where e.line_at is not null and e.line_at >= e.starts_at) as lined_after_start,
+       (select count(*) from (
+          select 1 from events d where d.league_id = e.league_id
+          group by d.home_team_key, d.away_team_key, d.starts_at having count(*) > 1) x) as dup_groups
+from events e join leagues l on l.id = e.league_id
+group by l.slug, e.league_id order by l.slug`,
+  },
+  {
+    id: "event_revisions",
+    table: "event_revisions",
+    about:
+      "Recorded changes to a game's status, score or start (append-only, 0081). corrected_events = games with more than one distinct final score",
+    sql: `select r.provider, count(*) as rows, count(distinct r.event_id) as events,
+       min(r.observed_at) as earliest, max(r.observed_at) as latest,
+       count(*) filter (where r.source_time is null) as no_source_time,
+       (select count(*) from (
+          select event_id from event_revisions f
+          where f.provider = r.provider and f.status = 'final'
+          group by event_id having count(distinct (f.home_score, f.away_score)) > 1) x) as corrected_events
+from event_revisions r group by r.provider order by r.provider`,
+  },
+  {
+    id: "market_observations",
+    table: "market_observations",
+    about: "One sportsbook line per game at fixed times (labels open, t24, t1)",
+    sql: `select league, count(*) as rows, count(distinct provider_event_id) as games,
+       min(kickoff_at) as earliest, max(kickoff_at) as latest,
+       count(*) filter (where observed_at < kickoff_at) as pregame,
+       count(*) filter (where observed_at >= kickoff_at) as after_start,
+       count(*) filter (where label = 'open') as label_open,
+       count(*) filter (where label = 't24') as label_t24,
+       count(*) filter (where label = 't1') as label_t1,
+       count(*) filter (where home_implied_bps is null) as no_price
+from market_observations group by league order by league`,
+  },
+  {
+    id: "event_line_history",
+    table: "event_line_history",
+    about: "Every change of the ESPN line per game (kind open or change)",
+    sql: `select league_slug as league, count(*) as rows, count(distinct provider_event_id) as games,
+       min(starts_at) as earliest, max(starts_at) as latest,
+       count(*) filter (where kind = 'open') as opens,
+       count(*) filter (where read_at < starts_at) as pregame,
+       count(*) filter (where read_at >= starts_at) as after_start
+from event_line_history group by league_slug order by league_slug`,
+  },
+  {
+    id: "raw_odds_snapshots",
+    table: "raw_odds_snapshots",
+    about:
+      "The Odds API NFL moneylines, by year of the game. There is no historical/live column on this table: pregame = snapshot before the start",
+    sql: `select extract(year from commence_at)::int as year, count(*) as rows,
+       count(distinct provider_event_id) as games,
+       min(as_of) as earliest_snapshot, max(as_of) as latest_snapshot,
+       count(*) filter (where as_of < commence_at) as pregame,
+       count(*) filter (where as_of >= commence_at) as after_start,
+       count(*) filter (where in_play) as flagged_in_play,
+       count(*) filter (where bookmaker_last_update is null) as no_publication_time,
+       count(*) filter (where canonical_game_id is null) as unmatched
+from raw_odds_snapshots group by 1 order by 1`,
+  },
+  {
+    id: "odds_snapshot_fetches",
+    table: "odds_snapshot_fetches",
+    about: "Odds API calls by mode (historical or live)",
+    sql: `select mode, count(*) as fetches, min(snapshot_at) as earliest, max(snapshot_at) as latest
+from odds_snapshot_fetches group by mode order by mode`,
+  },
+  {
+    id: "team_game_stats",
+    table: "team_game_stats",
+    about:
+      "Stored team history (0077). dup_rows = the same source, game and team more than once; available_before_start = availability earlier than the game (should be 0)",
+    sql: `select league_slug as league, source_id as source,
+       min(season) as first_season, max(season) as last_season,
+       count(distinct season) as seasons, count(*) as rows,
+       count(distinct provider_game_id) as games,
+       count(*) filter (where not start_time_known) as start_time_unknown,
+       count(*) filter (where available_at < game_starts_at) as available_before_start,
+       count(*) - count(distinct (provider_game_id, provider_team_id)) as dup_rows
+from team_game_stats group by 1, 2 order by 1, 2`,
+  },
+  {
+    id: "injuries",
+    table: "injuries",
+    about: "Injury reports (current rows; a resolved report keeps resolved_at)",
+    sql: `select provider, count(*) as rows,
+       min(reported_at) as earliest, max(reported_at) as latest,
+       count(*) filter (where resolved_at is null) as open,
+       count(*) filter (where provider_updated_at is null) as no_source_time
+from injuries group by provider order by provider`,
+  },
+];
