@@ -66,7 +66,15 @@ is unreadable.**
 ### 2. Storage: Cloudflare R2 (owner's choice, 2026-12-19)
 
 Backblaze B2 was chosen first; its sign-up refused the owner, so the
-owner switched to R2. Nothing has been created in Cloudflare yet.
+owner switched to R2.
+
+**Created 2026-12-19, read back the same day:** bucket
+`mantua-db-backup` (Eastern North America, Standard class), no custom
+domain, public development URL disabled; lifecycle rules `daily-7d`,
+`weekly-35d`, `monthly-400d` and `synthetic-1d` (prefix `synthetic`,
+1 day, for the synthetic test); no lock rule. The bucket is empty. The
+repository variables `BACKUP_S3_ENDPOINT` and `BACKUP_S3_BUCKET` are
+set. **Not done: the API token (step c) and its two secrets.**
 
 Steps a to c proceed now (owner, 2026-12-19). No production data is
 uploaded until storage and retention rights are confirmed.
