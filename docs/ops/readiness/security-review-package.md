@@ -93,7 +93,7 @@ If something out of scope looks like it can reach in-scope funds or settlement, 
 The reviewer receives an archive of one commit, not access to the repository. It is built by `scripts/security/review-archive.sh` from tracked files only.
 
 - **Kept whole:** all server, client and contract source, every test, the migrations (`server/drizzle/`), the lockfile, the CI workflows, the configuration templates (`server/.env.example`, `client/.env.example`) and the security and operations documents. The server typechecks with 0 errors inside the archive.
-- **Left out:** forecasting research output (benchmarks, scorecards, experiment results), internal planning and the decision log, marketing media, and test fixtures holding third-party sports and odds data (Sportradar, The Odds API, ESPN, nflverse). The reasons are in `scripts/security/review-archive.exclude`, and every excluded file is listed in `EXCLUDED.txt` at the archive root.
+- **Left out:** forecasting research output (benchmarks, scorecards, experiment results), internal planning and the decision log, marketing media, and test fixtures holding third-party sports and odds data (Sportradar, The Odds API, ESPN, nflverse). The reasons are in `scripts/security/review-archive.exclude`, and every excluded file is listed in `EXCLUDED.txt` at the archive root. `MANIFEST.txt` lists every included file with its git blob id.
 - **Effect on tests:** 13 server test files fail inside the archive because the file they read was left out. All are outside the review's scope: `src/lib/assistant/eval.test.ts`, `src/lib/experiments/registry.test.ts`, four files in `src/lib/model-eval/`, four in `src/lib/odds/`, two in `src/lib/research/` and `src/lib/season/nfl-tiebreak.test.ts`. Every other test file passes.
 - Proprietary forecasting code stays in the archive because the server does not build without it. It is not in scope.
 
@@ -316,6 +316,8 @@ npm run override:fork-rehearsal -w @mantua/server -- --self-test
 ```bash
 npm run keeper:fork-proof -w @mantua/server
 ```
+
+`keeper:fork-proof` needs the same stub environment variables as `npm test` above; the other three set their own.
 
 Last recorded results: 21 of 21 and 24 of 24 on main `5d8d044b` (`docs/ops/readiness/lifecycle-rehearsal.md` §8), and 9 of 9 for the override rehearsal with a throwaway key (`settlement-override.md` §6). These scripts are a good starting point for an attack: copy one and change a step.
 
