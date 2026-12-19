@@ -56,10 +56,11 @@ Backblaze B2 or Cloudflare R2, in an account used for nothing else.
   | `weekly/`  | 35 days      |
   | `monthly/` | 400 days     |
 
-- One application key limited to this bucket with **write only**
-  (B2: `writeFiles`; R2: an API token with Object Write only is not
-  offered, so use B2 if write-only matters, or accept read on R2 since
-  the content is encrypted).
+- One application key limited to this bucket with **write only** where
+  the provider offers it (B2 has a `writeFiles` capability). R2's token
+  permissions were not checked for a write-only option; if there is
+  none, a read-and-write token still cannot read a backup's content,
+  which is encrypted, and Object Lock still stops deletion.
 
 ### 3. Read-only database role
 
