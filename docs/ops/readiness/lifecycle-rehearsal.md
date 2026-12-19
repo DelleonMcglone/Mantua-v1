@@ -113,6 +113,13 @@ Two changes to the script came out of this run. It now recognises the deployed r
 
 The recovery checks R1, R2 and R4 need the recovery key, so they run only in `lifecycle:fork-rehearsal:v3`, on a fresh copy of the same contracts (§6).
 
+## 8. Main `5d8d044b` (2026-12-19, for D-192.7): 21 of 21 and 24 of 24
+
+- **Deployed stack**, `npm run lifecycle:fork-rehearsal -w @mantua/server`: PASS, 21 of 21, fork block 37,111,682. Seeder 100 → 75.535151 USDC for two markets (12.552603 and 11.912246), reclaim returned 24.114781; realized P&L −0.350068 against the chain's −0.350069.
+- **v3 mode**, `npm run lifecycle:fork-rehearsal:v3 -w @mantua/server`: PASS, 24 of 24, fork block 37,111,828, first run.
+
+Both must be run again on the exact activation commit.
+
 ## Findings
 
 | ID  | Severity     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                                         | Proposed fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |

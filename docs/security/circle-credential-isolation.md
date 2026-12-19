@@ -1,6 +1,6 @@
 # Circle credential isolation: seeder, settlement signer and customer wallets
 
-**Status: investigation only.** No Circle account, wallet, key or policy was created or changed, and no money moved. Every step below that creates an account, moves a wallet role or costs money needs the owner's approval.
+**Status: decided 2026-12-19 (D-192.2): Option A for the seeder and the settlement signer. Nothing is created yet.** The investigation below stands. No Circle account, wallet, key or policy was created or changed, and no money moved. Every step below that creates an account, moves a wallet role or costs money needs the owner's approval.
 
 ## 1. Today: one credential reaches every wallet
 
@@ -58,9 +58,7 @@ Option C is a useful extra layer, but only A or D changes who can sign. B is wha
   - register the entity secret and keep its recovery file offline;
   - create a restricted API key;
   - create one wallet set and the role's wallet on Arc (chain 5042);
-  - create and **activate** a Gas Station policy limited to that role's contracts:
-    - seeder: the v3 `OperatorRecovery`, router v3, the factory, outcome tokens and USDC;
-    - signer: the Resolver.
+  - create and **activate** a Gas Station policy for Arc, with spend limits sized to the role. A policy cannot be limited to contracts (Circle offers limits and blocked addresses only; corrected 2026-12-19), so the separate entity is what bounds each role's sponsorship.
 - **On chain:**
   - Seeder: if before v3, the deploy's `SEEDER` input. If after, `initiate(ReplacePrimary, <new>)` from the recovery key, 72 hours, `complete()`, `releaseLock()`.
   - Signer: `Resolver.setSigner(<new>)` by the Resolver's operator (the owner's deployer keystore), one transaction.
@@ -90,3 +88,18 @@ Option C is a useful extra layer, but only A or D changes who can sign. B is wha
 1. Whether to create the seeder and settlement entities (Option A), and when: before the v3 deployment is cheaper.
 2. Whether to split the operator runtime (Option B).
 3. Whether to pay for static IPs (Option C) or a managed KMS for the signer (Option D). Neither is required for A + B.
+
+## 8. Decision and next steps (D-192.2, 2026-12-19)
+
+The founder decided: separate Circle entities for the seeder and for the settlement signer, each with its own credentials. The shared-credential risk is not accepted. Customer wallets stay in today's entity.
+
+| Step                                                                                                                                                                                                                    | Who                                                         | State                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------ |
+| Confirm with Circle that two more developer accounts are allowed, and what mainnet access and Gas Station billing cost                                                                                                  | founder                                                     | open. Any cost needs approval first  |
+| Create the two entities, register each entity secret (recovery file offline), restricted API key, wallet set, one Arc wallet, an active Gas Station policy                                                              | founder (accounts and secrets)                              | open                                 |
+| Server: one Circle client per role, with a startup check that refuses the same entity secret in two roles                                                                                                               | agent                                                       | open (a code change with its own PR) |
+| Seeder: `initiate(ReplacePrimary, <new seeder>)` from the recovery key, wait 72 hours, `complete()`, `releaseLock()` (`operator-recovery.md`). Everything is paused meanwhile; nothing is funded, so nothing is at risk | founder (recovery key, which needs about 0.01 USDC for gas) | open                                 |
+| Signer: `Resolver.setSigner(<new signer>)` from the deployer keystore                                                                                                                                                   | founder                                                     | open                                 |
+| Set the role credentials and the new wallet ids in Vercel; re-read the roles; run `markets:key-check`; run both fork rehearsals                                                                                         | agent, with the founder for the secrets                     | open                                 |
+
+Option B (a separate runtime for operator jobs) is not decided. Without it, both new credentials still sit in the one Vercel project, so one environment leak would reach the seeder and the signer, though no longer the customers through the same secret.

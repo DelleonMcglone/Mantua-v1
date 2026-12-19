@@ -4028,3 +4028,63 @@ each decision opens are recorded there (sections 5, 5.1 and 5.2). In short:
 - The kill switch (D-178), the promotion criteria, the exhausted holdouts
   and the frozen models are untouched, as the constraints require.
 - No infrastructure was provisioned and nothing was purchased.
+
+## D-192 — Production seeder activation: founder decisions (founder, 2026-12-19)
+
+**Decision.** The founder decided the ten open items before funded markets on
+Arc. The item-by-item state is in
+`docs/ops/readiness/activation-checklist.md`.
+
+1. The external third-party security review stays mandatory. Every finding
+   is closed, or accepted by the founder in writing.
+2. F-18 is resolved with separate Circle entities for the seeder and for the
+   settlement signer, each with its own credentials. The shared-credential
+   risk is not accepted (`docs/security/circle-credential-isolation.md` §8).
+3. Preparation for the offline owner override key and the recovery key goes
+   ahead. The founder creates, secures and signs with them. Private key
+   material never enters the repository, application logs or AI
+   conversations.
+4. To be completed: the owner override rehearsal, the kill switch drill, the
+   seeder pause drill, the watchdog heartbeat check and the verification
+   that alerts reach a person.
+5. Accepted: when a required second feed is unavailable, settlement waits
+   for a person (review F-5).
+6. Non-NFL leagues stay at seeder priority weight 0 until each has a
+   verified second settlement source.
+7. All outstanding technical checks are to be completed: on-chain roles,
+   credential separation, applied migrations, old router balances, router v2
+   positions, the Gas Station policy and the fork rehearsals on the exact
+   activation commit.
+8. Approved: the 20 / 8 / 80 / 80 seeder configuration and a 10 USDC market
+   seed, subject to verification of each limit's meaning and enforcement.
+9. Approved: an initial 100 USDC of seeder capital, only after every
+   blocking requirement has passed.
+10. The recurring GitHub Actions billing interruption is resolved before
+    final activation.
+
+**Constraints.** `SEEDER_LIVE` stays off. The seeder wallet is not funded. No
+market is activated with real capital. No security finding or required CI
+check is bypassed. No paid infrastructure without approval. The forecasting
+promotion gate is unchanged. Production activation needs separate, explicit
+founder authorization.
+
+**Consequence.**
+
+- Recorded, and the checks in item 7 were run on 2026-12-19. Verified: the
+  on-chain roles; the three role addresses differ; all migrations applied;
+  routers v1, v2 and v3 hold nothing and v1 and v2 never held a position;
+  both fork rehearsals pass on main `5d8d044b` (21 of 21 and 24 of 24).
+- Item 8's verification found that the limits do not mean what the proposal
+  said (finding L-1 in `docs/ops/readiness/seeder-config-proposed.md`): the
+  engine reserves 18 USDC per market and a 10 USDC seed spends about 12.2
+  USDC, so 20 / 8 / 80 / 80 with 100 USDC funds 2 games (4 markets, about 49
+  USDC), not 4. The limits are safer than described. They were not changed;
+  whether to keep them is the founder's call under item 8's condition.
+- The Gas Station policy has no contract list, so there was nothing to
+  change for v3. Its console check (active, no Mantua address blocked) needs
+  the founder's sign-in.
+- Item 2 changes two addresses: the seeder (through `ReplacePrimary`, a
+  72-hour pause, signed with the recovery key) and the Resolver signer
+  (`setSigner`, signed with the deployer keystore). The role read-back and
+  the rehearsals are repeated afterwards.
+- Nothing was funded, switched on or purchased, and no forecast changed.
