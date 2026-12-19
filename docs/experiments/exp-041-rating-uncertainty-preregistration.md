@@ -117,3 +117,13 @@ Mean Brier score for making the playoffs, 800 development forecasts (2021–2025
 - **Frozen:** `FROZEN_SIGMA = 150` in `playoff-uncertainty-study.ts`. It is not revisited.
 - **What this does and does not show.** These are the seasons the model was fitted to, so the improvement over σ = 0 (0.1418 to 0.1360) is not evidence. Even after fitting, the development Brier is no better than EXP-040's coin-flip simulation on the same seasons (0.1353, from a different simulation seed). The curve is flat between 125 and 200, and the best σ differs by checkpoint (smaller early, larger late) and by season, which the one-σ model cannot follow. None of this changes the design.
 - **Next, in order:** add the 2010–2019 fixture with its sha256 in a second amendment, then run Stage 2 once.
+
+### Amendment 2, 2026-12-19: test data added and pinned, before the Stage 2 run
+
+Made after σ was frozen on `main` (Amendment 1, #555) and before Stage 2 has been run. No forecast, score or standings for 2011–2019 has been computed.
+
+- **File:** `server/src/lib/season/fixtures/nfl-games-2010-2019.csv`, sha256 `f5841f354602bf76e0cd200aa0d2eb7dcba83679e69f281a7f9445f7347a7d99`. The script refuses any other bytes.
+- **Source:** nflverse `games.csv` (github.com/nflverse/nfldata, `data/games.csv`), read 2026-12-19, source file sha256 `fdf196adf4bee69615681a817a2e41b09b0744925271f3a879b5d952eb74eb07`. Rows with season 2010 to 2019, sorted by season, week and game id; columns season, week, game_id, gameday, away_team, home_team, away_score, home_score, location, div_game, game_type. Nothing else changed.
+- **Checked, format only:** 2,670 rows; each season has 256 regular-season and 11 postseason games; game types REG, WC, DIV, CON, SB; 34 team codes, which map onto the 32 present keys (STL→LA, SD→LAC, OAK→LV, JAX→JAC). No result was looked at.
+- **Use:** `model_training` under the data-source registry; internal only, not for display.
+- Stage 1 can no longer be run (the script refuses once this file exists), which is intended.
