@@ -2,10 +2,15 @@
  * The independent encrypted backup (D-191 item 4): which objects one
  * day's dump is stored as, and the checks a finished dump must pass.
  *
- * Retention is not enforced here. The uploader's credential can only
- * write, so it cannot delete or overwrite a backup; the bucket's
- * lifecycle rules expire each prefix (docs/runbooks/database-backup.md):
+ * Retention is not enforced here: the bucket's lifecycle rules expire
+ * each prefix (docs/runbooks/database-backup.md). The windows are
+ * provisional until retention is cleared (D-191 addendum):
  *   daily/   7 days     weekly/  35 days     monthly/  400 days
+ *
+ * The uploader's credential can read, overwrite and delete in its one
+ * bucket (the storage provider has no write-only credential), so nothing
+ * here relies on the credential to protect a stored backup. Every run
+ * writes names of its own, and the workflow refuses a name that exists.
  */
 
 export const BACKUP_TIERS = [
@@ -20,19 +25,39 @@ export const MIN_BACKUP_BYTES = 50 * 1024 * 1024;
 /** The first bytes of an `age` file. Anything else was not encrypted. */
 export const AGE_HEADER = "age-encryption.org/v1";
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+/** `20261222T082013Z`: the time to the second, UTC, safe in an object name. */
+const stamp = (d: Date) =>
+  d
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z")
+    .replace(/[-:]/g, "");
 
 /**
- * Object keys for the dump taken on `at` (UTC): always a daily copy, a
+ * Object keys for the dump taken at `at` (UTC): always a daily copy, a
  * weekly copy on Sundays, a monthly copy on the 1st.
+ *
+ * The name carries the time to the second and, when given, the run that
+ * made it, so two runs on one day (a rerun, a manual run beside the
+ * scheduled one) never write the same name. The prefixes are what the
+ * lifecycle rules match and do not change.
  */
-export function backupKeys(at: Date): string[] {
+export function backupKeys(at: Date, run?: string): string[] {
   if (Number.isNaN(at.getTime())) throw new Error("backup date is not a valid date");
-  const name = `mantua-${day(at)}.dump.age`;
+  if (run !== undefined && !/^[A-Za-z0-9]{1,40}$/.test(run))
+    throw new Error("backup run label must be 1 to 40 letters or digits");
+  const name = `mantua-${stamp(at)}${run ? `-${run}` : ""}.dump.age`;
   const keys = [`daily/${name}`];
   if (at.getUTCDay() === 0) keys.push(`weekly/${name}`);
   if (at.getUTCDate() === 1) keys.push(`monthly/${name}`);
   return keys;
+}
+
+/** The label of one workflow run attempt, or undefined outside GitHub Actions. */
+export function runLabel(env: Record<string, string | undefined>): string | undefined {
+  const id = env["GITHUB_RUN_ID"];
+  if (!id || !/^\d+$/.test(id)) return undefined;
+  const attempt = env["GITHUB_RUN_ATTEMPT"];
+  return `r${id}a${attempt && /^\d+$/.test(attempt) ? attempt : "1"}`;
 }
 
 /** An `age` public key. A private key must never be given to the uploader. */
