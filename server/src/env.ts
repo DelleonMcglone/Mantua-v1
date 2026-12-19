@@ -153,6 +153,28 @@ const schema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/i, "expected 64 hex chars (32 bytes)")
     .optional(),
+  /** D-192.2 / review F-18 — the seeder's own Circle entity. Set both or
+   *  neither. When set, the seeder's calls use this credential and the
+   *  shared pair above no longer reaches the seeder wallet. */
+  CIRCLE_SEEDER_API_KEY: z
+    .string()
+    .min(1)
+    .refine((v) => !/\s/.test(v), "must not contain whitespace — check for a broken paste")
+    .optional(),
+  CIRCLE_SEEDER_ENTITY_SECRET: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i, "expected 64 hex chars (32 bytes)")
+    .optional(),
+  /** D-192.2 / review F-18 — the settlement signer's own Circle entity. */
+  CIRCLE_RESOLUTION_API_KEY: z
+    .string()
+    .min(1)
+    .refine((v) => !/\s/.test(v), "must not contain whitespace — check for a broken paste")
+    .optional(),
+  CIRCLE_RESOLUTION_ENTITY_SECRET: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/i, "expected 64 hex chars (32 bytes)")
+    .optional(),
   /** The wallet set agent wallets are provisioned into. Pin this: an unset
    *  value makes every serverless cold start mint a NEW wallet set, outside
    *  whatever Gas Station policy is bound to the intended one. */
@@ -519,6 +541,40 @@ function blankEnvToUndefined(env: NodeJS.ProcessEnv): Record<string, string | un
  * than degradations, so they fail the boot instead of warning into a log
  * nobody reads.
  */
+/**
+ * D-192.2 / review F-18 — one Circle credential per role. Fatal in
+ * production: half a role pair, or one entity secret (or API key) used by
+ * two roles, would look isolated while being shared.
+ */
+export function circleRoleCredentialIssues(e: Env): string[] {
+  const issues: string[] = [];
+  const roles = [
+    ["CIRCLE_SEEDER", e.CIRCLE_SEEDER_API_KEY, e.CIRCLE_SEEDER_ENTITY_SECRET],
+    ["CIRCLE_RESOLUTION", e.CIRCLE_RESOLUTION_API_KEY, e.CIRCLE_RESOLUTION_ENTITY_SECRET],
+  ] as const;
+  for (const [name, key, secret] of roles) {
+    if (Boolean(key) !== Boolean(secret)) {
+      issues.push(`${name}_API_KEY and ${name}_ENTITY_SECRET must be set together.`);
+    }
+  }
+  const pairs = [["CIRCLE", e.CIRCLE_API_KEY, e.CIRCLE_ENTITY_SECRET], ...roles] as const;
+  for (let i = 0; i < pairs.length; i++) {
+    for (let j = i + 1; j < pairs.length; j++) {
+      const [a, aKey, aSecret] = pairs[i];
+      const [b, bKey, bSecret] = pairs[j];
+      if (aSecret && bSecret && aSecret.toLowerCase() === bSecret.toLowerCase()) {
+        issues.push(
+          `${a}_ENTITY_SECRET and ${b}_ENTITY_SECRET are the same value: the roles would share one Circle entity (review F-18).`,
+        );
+      }
+      if (aKey && bKey && aKey === bKey) {
+        issues.push(`${a}_API_KEY and ${b}_API_KEY are the same value (review F-18).`);
+      }
+    }
+  }
+  return issues;
+}
+
 export function circleCredentialIssues(e: Env): string[] {
   const configured = Boolean(e.CIRCLE_API_KEY && e.CIRCLE_ENTITY_SECRET);
   if (!configured) {
@@ -643,6 +699,7 @@ export function loadEnv(): Env {
   }
   const issues = [
     ...circleCredentialIssues(parsed.data),
+    ...circleRoleCredentialIssues(parsed.data),
     ...rateLimitStoreIssues(parsed.data),
     ...resolutionDisputeWindowIssues(parsed.data),
     ...rpcProviderIssues(parsed.data),

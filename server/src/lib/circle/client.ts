@@ -23,7 +23,13 @@ function loadDcw(): Promise<typeof DCW> {
 
 type CircleClient = ReturnType<typeof DCW.initiateDeveloperControlledWalletsClient>;
 
-let cached: CircleClient | null = null;
+/** D-192.2 / review F-18 — which wallets a call is for. `customer` is the
+ *  shared entity (agent wallets). `seeder` and `resolution` use their own
+ *  entity's credential when one is configured, and the shared one until then. */
+export type CircleRole = "customer" | "seeder" | "resolution";
+
+const cachedByRole = new Map<CircleRole, CircleClient>();
+let injected: CircleClient | null = null;
 let cachedWalletSetId: string | null = null;
 
 export class CircleUnavailableError extends Error {
@@ -42,21 +48,48 @@ export class CircleUnavailableError extends Error {
  * call either constructs the client or throws `CircleUnavailableError`, which
  * routes catch and surface as 503 so the rest of the API stays up.
  */
-export async function getCircleClient(): Promise<CircleClient> {
-  if (cached) return cached;
-  const { CIRCLE_API_KEY, CIRCLE_ENTITY_SECRET } = env;
-  if (!CIRCLE_API_KEY || !CIRCLE_ENTITY_SECRET) {
+/** The credential a role uses, and whether it is the role's own. Pure. */
+export function circleCredentialsFor(
+  role: CircleRole,
+  e: Pick<
+    typeof env,
+    | "CIRCLE_API_KEY"
+    | "CIRCLE_ENTITY_SECRET"
+    | "CIRCLE_SEEDER_API_KEY"
+    | "CIRCLE_SEEDER_ENTITY_SECRET"
+    | "CIRCLE_RESOLUTION_API_KEY"
+    | "CIRCLE_RESOLUTION_ENTITY_SECRET"
+  > = env,
+): { apiKey: string; entitySecret: string; isolated: boolean } | null {
+  const own =
+    role === "seeder"
+      ? [e.CIRCLE_SEEDER_API_KEY, e.CIRCLE_SEEDER_ENTITY_SECRET]
+      : role === "resolution"
+        ? [e.CIRCLE_RESOLUTION_API_KEY, e.CIRCLE_RESOLUTION_ENTITY_SECRET]
+        : [undefined, undefined];
+  if (own[0] && own[1]) return { apiKey: own[0], entitySecret: own[1], isolated: true };
+  if (!e.CIRCLE_API_KEY || !e.CIRCLE_ENTITY_SECRET) return null;
+  return { apiKey: e.CIRCLE_API_KEY, entitySecret: e.CIRCLE_ENTITY_SECRET, isolated: false };
+}
+
+export async function getCircleClient(role: CircleRole = "customer"): Promise<CircleClient> {
+  if (injected) return injected;
+  const hit = cachedByRole.get(role);
+  if (hit) return hit;
+  const creds = circleCredentialsFor(role);
+  if (!creds) {
     throw new CircleUnavailableError();
   }
   const dcw = await loadDcw();
-  cached = dcw.initiateDeveloperControlledWalletsClient({
-    apiKey: CIRCLE_API_KEY,
-    entitySecret: CIRCLE_ENTITY_SECRET,
+  const cached = dcw.initiateDeveloperControlledWalletsClient({
+    apiKey: creds.apiKey,
+    entitySecret: creds.entitySecret,
     // C-017 — local-testing override so the preflight (and fixtures) can run
     // against a stub server. Never set in production: it redirects ALL
     // Circle traffic.
     ...(env.CIRCLE_API_BASE_URL ? { baseUrl: env.CIRCLE_API_BASE_URL } : {}),
   });
+  cachedByRole.set(role, cached);
   return cached;
 }
 
@@ -93,5 +126,6 @@ export async function getAgentWalletSetId(): Promise<string> {
 
 /** Test-only escape hatch — inject a fake client (or null to reset). */
 export function setCircleClientForTesting(client: CircleClient | null): void {
-  cached = client;
+  injected = client;
+  cachedByRole.clear();
 }

@@ -3,7 +3,7 @@ import type {
   CreateContractExecutionTransactionInput,
   TransactionState,
 } from "@circle-fin/developer-controlled-wallets";
-import { getCircleClient } from "./client.ts";
+import { getCircleClient, type CircleRole } from "./client.ts";
 import { assertAllowedTarget } from "./allowed-targets.ts";
 import { assertSponsorshipConfigured, sponsorshipRefId } from "./sponsorship.ts";
 
@@ -92,6 +92,9 @@ export interface AwaitReceiptOptions {
   timeoutMs?: number;
   /** Poll interval; default 1.5s. */
   intervalMs?: number;
+  /** Whose Circle entity holds the transaction (review F-18). Default: the
+   *  customer entity. */
+  role?: CircleRole;
 }
 
 /** Is this a terminal success state (the receipt)? */
@@ -130,7 +133,7 @@ export async function awaitReceipt(
   id: string,
   opts: AwaitReceiptOptions = {},
 ): Promise<CircleExecResult> {
-  const client = await getCircleClient();
+  const client = await getCircleClient(opts.role);
   return pollReceipt(id, client.getTransaction.bind(client), opts);
 }
 
@@ -180,6 +183,9 @@ interface CreateExecutionArgs {
   abiParameters?: (string | number | boolean | string[])[];
   /** Native amount in human units (e.g. "0.01"); omit for non-payable calls. */
   value?: string;
+  /** Whose Circle entity holds the wallet (review F-18). Default: the
+   *  customer entity. */
+  role?: CircleRole;
 }
 
 /**
@@ -230,7 +236,9 @@ export async function createAgentContractExecution(
   } else {
     throw new Error("createAgentContractExecution requires callData or an ABI signature");
   }
-  const created = await (await getCircleClient()).createContractExecutionTransaction(input);
+  const created = await (
+    await getCircleClient(args.role)
+  ).createContractExecutionTransaction(input);
   const id = created.data?.id;
   if (!id) throw new Error("Circle createContractExecutionTransaction returned no id");
   return { id };
