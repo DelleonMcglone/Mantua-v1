@@ -174,8 +174,22 @@ change: a full 7 days of history exists from 2026-12-26.
 To undo either: Neon console, Settings, Postgres (history window) or
 General (branch protection).
 
-Still not done, and still the owner's: a snapshot schedule, and the
-independent encrypted backup in section 3. Recovery still rests on one
+### Snapshot schedule (owner asked, 2026-12-19)
+
+A snapshot of `main` is now taken **daily at 00:00 UTC and deleted after
+7 days**. Set in the Neon console (Backup & Restore, Edit schedule) and
+read back. No weekly or monthly copies are kept. The first snapshot is
+due at the next 00:00 UTC; none existed when this was written.
+
+Cost: $0.09 per GB-month. At 5.2 GB and seven copies, about $3.30 a
+month at most.
+
+A restore from a snapshot creates a new root branch, and point-in-time
+restore is not available on a branch made that way (Neon's
+documentation). A snapshot restore has not been tested.
+
+Still not done, and still the owner's: the independent encrypted backup
+in section 3. History, snapshots and the database all sit with one
 provider and one account.
 
 ## Rollback
