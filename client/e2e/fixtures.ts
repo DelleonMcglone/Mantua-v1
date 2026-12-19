@@ -34,6 +34,19 @@ function todayAt(offsetSeconds: number): number {
   return Math.min(Math.max(NOW + offsetSeconds, DAY.start + 60), DAY.end - 60);
 }
 
+/**
+ * End of the viewer's LOCAL Sunday-to-Saturday week, in epoch seconds: the
+ * league page's "This week" window (`local-window.ts`). A game a day or so
+ * out has to stay inside it, or on a Saturday it falls into next week and
+ * the league page shows one game instead of two.
+ */
+function localWeekEnd(): number {
+  const end = new Date(DAY.start * 1000);
+  end.setDate(end.getDate() + (7 - end.getDay()));
+  return Math.floor(end.getTime() / 1000);
+}
+const WEEK_END = localWeekEnd();
+
 const KC = { key: "nfl:KC", name: "Kansas City Chiefs", abbreviation: "KC" };
 const LV = { key: "nfl:LV", name: "Las Vegas Raiders", abbreviation: "LV" };
 const BUF = { key: "nfl:BUF", name: "Buffalo Bills", abbreviation: "BUF" };
@@ -48,9 +61,10 @@ export const CHIEFS_GAME = {
   homeWinProbabilityBps: 5000,
   liveOdds: true,
 };
+/** About a day after the Chiefs game, kept inside this local week and after it. */
 const QUIET_GAME = {
   providerEventId: "401547402",
-  startsAt: NOW + 30 * 3600,
+  startsAt: Math.max(Math.min(NOW + 30 * 3600, WEEK_END - 60), CHIEFS_GAME.startsAt + 30),
   status: "scheduled",
   home: BUF,
   away: NYJ,
