@@ -1,0 +1,8 @@
+generated_at_utc: 2026-12-19 02:23:20 UTC
+seasons: 2020-2025
+regular_season_games: 1615
+standings_rows: 192
+standings_columns: season, team, conf, division, games, wins, true_wins, losses, ties, pf, pa, pd, win_pct, div_pct, conf_pct, sov, sos, div_rank, div_tie_broken_by, conf_rank, conf_tie_broken_by
+R: R version 4.6.2 (2026-10-29)
+nflseedR: 2.1.0
+nflreadr: 1.5.1

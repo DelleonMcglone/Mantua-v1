@@ -948,7 +948,12 @@
       "artifacts": [
         "docs/experiments/exp-038-nflseedr-registration.md",
         "research/r/nflseedr-reference/reference.R",
-        ".github/workflows/nflseedr-reference.yml"
+        ".github/workflows/nflseedr-reference.yml",
+        "docs/experiments/exp-038-nflseedr-results.md",
+        "docs/experiments/exp-038-artifacts/exp-038-compare.json",
+        "server/src/lib/season/fixtures/nfl-final-standings-2020-2025.nflseedr.csv",
+        "server/src/lib/season/fixtures/nfl-official-seeds-2020-2025.espn.csv",
+        "server/src/lib/season/nfl-reference.test.ts"
       ],
       "seed": null,
       "holdouts": [],
@@ -956,9 +961,9 @@
       "marketBenchmark": false,
       "prospective": false,
       "evidence": null,
-      "status": "draft",
+      "status": "completed",
       "supersededBy": null,
-      "result": "Registered 2026-12-19 (P-8 of the open-source Phase 0 audit); nflseedR not yet run. A correctness check of a rules engine, not a forecasting claim. Offline R on a CI runner only; no production change.",
+      "result": "Target met. nflseedR 2.1.0 reproduces ESPN's official final conference rank in 192 of 192 team-seasons, 2020 to 2025 (84 of 84 playoff seeds; 118 positions were in a record tie). No tie reached strength of schedule, so the steps nflseedR lacks were not exercised. Fixtures committed for a future TypeScript tiebreak engine; no R in production; no production change. Workflow run 50430967962.",
       "decisions": []
     }
   ]
