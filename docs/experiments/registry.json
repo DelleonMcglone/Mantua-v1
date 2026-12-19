@@ -933,6 +933,33 @@
       "supersededBy": null,
       "result": "Negative. Glicko-2 better in no league; worse (Holm p <= 0.05 and d >= +0.0005 Brier) in MLB (+0.0139), NHL (+0.0172), NCAAM (+0.0025), EPL, La Liga, Bundesliga, Serie A, Ligue 1 and Liga MX; inconclusive in NBA, WNBA, NCAAF, NCAAW, UCL and the pooled early-season test (+0.0010 [-0.0001, +0.0021]). MLS and UEL under 300 scored games, not tested. Glicko-2 with standard constants is overconfident in low-signal sports (calibration slope about 0.5). No shadow version added; no production change. Workflow run 50427701296.",
       "decisions": []
+    },
+    {
+      "id": "EXP-038",
+      "title": "NFL tiebreaker reference: nflseedR against official final rankings, 2020 to 2025",
+      "task": null,
+      "date": "2026-12-19",
+      "question": "Does nflseedR 2.1.0 reproduce the official final regular-season conference rank of every NFL team for 2020 to 2025 (84 playoff seeds, 192 ranks)?",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": "docs/experiments/exp-038-nflseedr-registration.md",
+      "artifacts": [
+        "docs/experiments/exp-038-nflseedr-registration.md",
+        "research/r/nflseedr-reference/reference.R",
+        ".github/workflows/nflseedr-reference.yml"
+      ],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Registered 2026-12-19 (P-8 of the open-source Phase 0 audit); nflseedR not yet run. A correctness check of a rules engine, not a forecasting claim. Offline R on a CI runner only; no production change.",
+      "decisions": []
     }
   ]
 }
