@@ -9,7 +9,7 @@
 //   data      large data files and licensed-provider payloads.
 // It prints file, line and rule, never the matched value. Exit code 1 when a
 // secret rule fires; personal and data hits are listed for a person to read.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = process.argv[2];
@@ -68,7 +68,9 @@ let files = 0;
 function walk(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    const st = statSync(p);
+    const st = lstatSync(p);
+    // An archive of tracked files has no symlink out of the tree; never follow one.
+    if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) walk(p);
     else scan(p, st.size);
   }
