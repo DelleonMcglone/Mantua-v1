@@ -5,6 +5,23 @@ workflow does nothing while the repository variable `DB_BACKUP` is not 1.
 
 Background and costs: `docs/strategy/data-model-ownership/recovery-and-backup.md`.
 
+## Status and conditions (D-191 addendum, 2026-12-19)
+
+**Off. No production data has been uploaded.** `DB_BACKUP` is `0`.
+
+A production backup is not authorized until all four are ready, and the
+owner then says so:
+
+1. Retention clearance: storage and retention rights confirmed per
+   source (D-191 item 7) and for users' personal data.
+2. Credential configuration: the bucket, its token, the three secrets.
+3. Independent missed-backup monitoring, alerting at 26 hours.
+4. The isolated restore procedure, proven on synthetic data.
+
+The 7 day, 35 day and 400 day windows are **provisional**. Lock rules
+are not enabled for any tier until contractual and privacy requirements
+are verified. The Neon snapshot schedule is separate and unchanged.
+
 ## What it does
 
 `.github/workflows/db-backup.yml`, daily at 08:20 UTC or by hand:
@@ -22,7 +39,8 @@ What cannot happen from GitHub, by design:
 - **Reading a backup.** Only the public key is there. The private key is
   the owner's, offline.
 - **Deleting or overwriting a backup**, once the bucket's lock rules are
-  on (held, see step 2d). Until then the upload token could do both.
+  on. They are not enabled (step 2d), so today the upload token could do
+  both; see the accepted limitation there.
 
 ## Owner setup (once)
 
@@ -38,16 +56,19 @@ post-quantum key type). The public key is the repository variable
 file `~/.config/mantua/backup-age.key` and the Keychain item
 `mantua-backup-age-key`.
 
-Still the owner's: a copy off that machine (a password manager or
-offline). **If every copy is lost, every backup is unreadable.**
+**Required before any production backup (owner):** a second copy of the
+private key, offline, on a separate physical device (for example an
+encrypted USB drive or a printed copy kept apart from the Mac). Both
+copies today are on one machine. **If every copy is lost, every backup
+is unreadable.**
 
 ### 2. Storage: Cloudflare R2 (owner's choice, 2026-12-19)
 
 Backblaze B2 was chosen first; its sign-up refused the owner, so the
 owner switched to R2. Nothing has been created in Cloudflare yet.
 
-**Order matters.** Steps a to c are reversible. Step d (lock rules) is
-held until the owner confirms retention clearance, below.
+Steps a to c proceed now (owner, 2026-12-19). No production data is
+uploaded until storage and retention rights are confirmed.
 
 a. **Bucket.** R2 object storage, Create bucket. Name
 `mantua-db-backup`, location Automatic, default storage class Standard.
@@ -76,30 +97,28 @@ shows the Access Key ID and the Secret Access Key once; they go straight
 into the two GitHub secrets. The account id in the endpoint
 `https://<account id>.r2.cloudflarestorage.com` is on the same page.
 
-d. **Lock rules, held.** (bucket, Settings, Bucket lock rules, Add rule)
+d. **Lock rules: not enabled.** (bucket, Settings, Bucket lock rules)
 
-| Rule name      | Prefix     | Lock for |
-| -------------- | ---------- | -------- |
-| `lock-daily`   | `daily/`   | 7 days   |
-| `lock-weekly`  | `weekly/`  | 35 days  |
-| `lock-monthly` | `monthly/` | 400 days |
+No lock rule is added for any tier until contractual and privacy
+requirements are verified (owner, 2026-12-19). A locked object cannot be
+deleted or overwritten by anyone until its period ends, so a locked copy
+could not be removed early to honour a deletion or a source's retention
+limit. If they are cleared later, the rules would mirror the lifecycle
+table. Cloudflare's documentation says a lock takes precedence over a
+lifecycle delete and the longest overlapping rule wins; this is to be
+confirmed on synthetic data (below). Whether a rule can be shortened
+once objects are under it is part of that test.
 
-A locked object cannot be deleted or overwritten by anyone, the owner
-included, until its period ends. Cloudflare's documentation says lock
-rules take precedence over lifecycle rules (a lifecycle delete waits),
-and that the longest of overlapping rules wins, so equal lock and
-lifecycle periods are compatible. Without the lock, the token in step c
-could delete or overwrite backups.
-
-**Retention clearance (not given yet).** A locked copy holds every
-source's stored data and users' personal data for up to 400 days, and it
-cannot be removed early to honour a deletion obligation. D-191 item 7
-sets retention per source only after contractual verification, and E-7
-(Sportradar) is still open. Do not add the lock rules, and do not
-authorize the first backup, until the owner has recorded which windows
-are cleared. Shorter periods (for example daily only) are a valid
-interim choice. Whether a lock rule can be shortened or removed once
-objects are under it was not tested; treat it as irreversible.
+**Accepted limitation and its risk (owner, 2026-12-19).** The token can
+read, list, overwrite and delete objects in this one bucket. With no
+lock rule, anyone holding the two GitHub secrets, or a workflow change
+that reaches them, could delete or replace every backup. They could not
+read one: the content is encrypted and the private key is not in GitHub
+or Cloudflare. What limits the risk: the token is scoped to one bucket;
+the secrets are readable only by workflows on this repository; the
+workflow has no delete or list call and a test asserts that; object
+names are unique per run so a normal run cannot overwrite; Neon's own
+history and snapshots are a separate copy.
 
 #### Compatibility with the existing workflow (checked 2026-12-19, no code changed)
 
@@ -191,6 +210,48 @@ erasures made since the backup (see the deletion design).
 The private key is not in GitHub, so this is not automated. Once a month:
 download the newest `daily/` object, restore it into a temporary Neon
 branch as above, compare, delete the branch and the plain file.
+
+## Synthetic test (before any production backup)
+
+Uses made-up rows only, a throwaway key pair, and a `synthetic/` prefix.
+Nothing from production is read.
+
+| Check        | How                                                                      | Pass                                                                                 |
+| ------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Upload       | Dump a scratch Postgres with generated rows, encrypt, upload             | Object present, size and SHA-256 match                                               |
+| No overwrite | Upload the same name twice                                               | Second attempt refused by the workflow's own check                                   |
+| Restore      | Download, decrypt, `pg_restore` into a second scratch database           | Row counts and a checksum of the rows match                                          |
+| Lifecycle    | A 1 day delete rule on `synthetic/`                                      | Object gone within about 2 days                                                      |
+| Lock         | A 1 day lock rule on `synthetic-lock/`, then try to delete and overwrite | Both refused; allowed after the period; record whether the rule can be removed early |
+
+The lock check adds a lock rule only on the `synthetic-lock/` prefix,
+with synthetic objects, which is the test the owner asked for and not a
+lock on a retention tier. Results are recorded here when run.
+
+## What a restored database must honour
+
+A backup is a copy of the past. Restoring one brings back data that was
+deleted after it was taken. A restored database is not put into service
+until both of these are done.
+
+**Customer deletions.** Every erasure completed after the backup's
+timestamp is applied again before the database serves a request. The
+record of completed erasures (user id and time, no personal data) must
+therefore survive the loss of the database: the deletion build (E-6,
+not started) is required to write it outside the database as well.
+Until that exists, the owner keeps a dated list of any deletion handled
+by hand, and that list is replayed. A backup older than a completed
+erasure is never restored for any purpose other than recovery or the
+isolated restore check, and the check's copy is deleted the same day.
+
+**Source retention.** If a source's stored data was purged under its
+retention window or at a licence's end (D-191 item 7), the same purge is
+run again on the restored database before use, from a dated purge record
+kept in this repository. No window is set and no purge has been made as
+of 2026-12-19. Once a window is set, no backup tier may be kept longer
+than the shortest window that applies to data inside it, unless that
+source's terms allow backup copies; that is what "retention clearance"
+decides.
 
 ## Limits
 
