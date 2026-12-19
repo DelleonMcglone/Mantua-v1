@@ -19,3 +19,7 @@ See `docs/experiments/exp-038-nflseedr-results.md`.
 ## `nfl-games-2010-2019.csv` (EXP-041)
 
 2,670 regular-season and postseason results for 2010 to 2019 from nflverse `games.csv` (read 2026-12-19), the sealed test data of EXP-041 (`docs/experiments/exp-041-rating-uncertainty-preregistration.md`, Amendment 2). Holdout `nfl-playoff-odds-2011-2019`: do not use it to build or tune anything. Internal only.
+
+## `nfl-games-2001-2005.csv` and `nfl-final-standings-2002-2005.nflseedr.csv` (EXP-042)
+
+1,327 regular-season and postseason results for 2001 to 2005 from nflverse `games.csv` (read 2026-12-19), and nflseedR 2.1.0's final standings for 2002 to 2005 (workflow run 50491111724). The sealed test data of EXP-042 (`docs/experiments/exp-042-division-topseed-preregistration.md`, Amendment 1). Holdout `nfl-division-topseed-2002-2005`: do not use them to build or tune anything. Internal only.

@@ -16,8 +16,15 @@ if (nrow(unplayed) > 0) {
   stop(sprintf("%d regular-season games have no result", nrow(unplayed)))
 }
 
+# nflseedR accepts only present abbreviations; seasons before a franchise
+# moved carry the old one (OAK, SD, STL). The games file written below keeps
+# the codes as published.
+reg_now <- reg
+reg_now$home_team <- nflreadr::clean_team_abbrs(reg$home_team, current_location = TRUE)
+reg_now$away_team <- nflreadr::clean_team_abbrs(reg$away_team, current_location = TRUE)
+
 standings <- nflseedR::nfl_standings(
-  games = reg,
+  games = reg_now,
   ranks = "CONF",
   tiebreaker_depth = "SOS",
   playoff_seeds = 16L
