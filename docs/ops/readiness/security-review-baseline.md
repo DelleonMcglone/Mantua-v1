@@ -259,13 +259,15 @@ The freeze on security-relevant paths (package §13; the list is `scripts/securi
 
 Changes after the baseline, to date:
 
-| Commit                              | What                                                                                                                                     | Frozen path? |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| PR #556                             | the archive builder adds its generated files through git, so the archive is identical on every machine; adds `MANIFEST.txt`; this record | no           |
-| the PR that added §6 of this record | the six items for independent verification; Slither on the baseline; no code                                                             | no           |
-| PR #565 (supplemental evidence)     | the rehearsal's trader uses the app's 25% gas headroom; new check 5d; §6 item 1 rewritten with the evidence                              | no           |
+| Commit                                    | What                                                                                                                                                                                                                         | Frozen path? |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| PR #556                                   | the archive builder adds its generated files through git, so the archive is identical on every machine; adds `MANIFEST.txt`; this record                                                                                     | no           |
+| the PR that added §6 of this record       | the six items for independent verification; Slither on the baseline; no code                                                                                                                                                 | no           |
+| PR #565 (supplemental evidence)           | the rehearsal's trader uses the app's 25% gas headroom; new check 5d; §6 item 1 rewritten with the evidence                                                                                                                  | no           |
+| `a136ac6b` (PR #559), another work stream | `server/src/env.ts`: 4 lines, one optional setting `DB_BACKUP_MONITOR` (a missed-backup alert, off unless set). Made without change control; found by the freeze check and disclosed here. Not reviewed for security effect. | **yes**      |
+| `108ec28e` (PR #564), another work stream | `server/package.json`: 1 line, a new script entry `playoff-division:study` for forecasting research. No dependency changed and `package-lock.json` is unchanged. Made without change control; disclosed here.                | **yes**      |
 
-`scripts/security/review-freeze-check.sh e215542abefebf281a14728fc134fe86e6ae0e9d` prints "no change" while the freeze holds, and the commits and files otherwise. Add a row here for every later change to a frozen path.
+`scripts/security/review-freeze-check.sh e215542abefebf281a14728fc134fe86e6ae0e9d` prints "no change" while the freeze holds, and the commits and files otherwise. Add a row here for every later change to a frozen path. As of 2026-12-19 the check lists the two changes marked "yes" above, 5 added lines in all; neither is in the archive.
 
 The branch `review-baseline-e215542a` on GitHub points at the baseline commit and is not to be moved or deleted while the review is open.
 
