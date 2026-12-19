@@ -1080,17 +1080,27 @@
       "artifacts": [
         "docs/experiments/exp-042-division-topseed-preregistration.md",
         "docs/experiments/exp-040-playoff-odds-results.md",
-        "docs/experiments/exp-041-rating-uncertainty-results.md"
+        "docs/experiments/exp-041-rating-uncertainty-results.md",
+        "docs/experiments/exp-042-division-topseed-results.md",
+        "docs/experiments/exp-042-artifacts/exp-042-result.json",
+        "server/src/lib/season/playoff-division-study.ts",
+        "server/src/scripts/playoff-division-study.ts",
+        "server/src/lib/season/fixtures/nfl-games-2001-2005.csv",
+        "server/src/lib/season/fixtures/nfl-final-standings-2002-2005.nflseedr.csv"
       ],
       "seed": 20261224,
-      "holdouts": [],
+      "holdouts": ["nfl-division-topseed-2002-2005"],
       "outOfSample": true,
       "marketBenchmark": false,
       "prospective": false,
-      "evidence": null,
-      "status": "draft",
+      "evidence": {
+        "type": "predictive",
+        "level": 3,
+        "basis": "Pre-registered, one run on a sealed holdout of four seasons, two Holm-corrected tests, cluster bootstrap over 8 season-conferences; no market benchmark. Division title passes the registered test but not the registered 32-cluster sensitivity; top seed inconclusive."
+      },
+      "status": "completed",
       "supersededBy": null,
-      "result": "Registered 2026-12-19; not built, not run. Will read holdout nfl-division-topseed-2002-2005 once.",
+      "result": "Division title: Elo better by the registered test, d = -0.0084 [-0.0149, -0.0024], adjusted p 0.011, 4 of 4 seasons (640 forecasts, 8 clusters); the registered sensitivity with 32 season-division clusters gives [-0.0204, +0.0041], p 0.18, so hold it loosely. Top seed: inconclusive, d = -0.0015 [-0.0070, +0.0046], adjusted p 0.60, 2 of 4 seasons. Elo calibration passes the declared criteria on both with wide intervals. Engine and nflseedR agree on all winners and top seeds; no production change, no signal approved. Holdout spent; further evidence must be prospective.",
       "decisions": []
     }
   ]

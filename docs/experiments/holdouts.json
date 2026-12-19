@@ -36,10 +36,10 @@
     {
       "id": "nfl-division-topseed-2002-2005",
       "what": "NFL seasons 2002 to 2005 for simulated division-title and top-seed odds, read once to test the fixed-rating Elo simulation against the coin-flip simulation",
-      "status": "sealed",
+      "status": "spent",
       "accessLog": null,
-      "uses": [],
-      "detail": "Sealed 2026-12-19 by the EXP-042 pre-registration. No standings, seeds or simulations have been computed for these seasons. Their game results were training data for the Task 007 vault candidates (game level, other models)."
+      "uses": ["EXP-042"],
+      "detail": "Sealed 2026-12-19 by the EXP-042 pre-registration; read once for a verdict the same day (run at 108ec28e) and now spent. Any later read treats these seasons as development data. Their game results were training data for the Task 007 vault candidates (game level, other models)."
     }
   ]
 }
