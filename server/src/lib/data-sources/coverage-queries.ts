@@ -26,7 +26,7 @@ export const COVERAGE_QUERIES: readonly CoverageQuery[] = [
     id: "events",
     table: "events",
     about:
-      "Games (current copy). past_open = started over a day ago and still scheduled or in progress; final_no_score = final without both scores; dup_groups = same league, teams and start more than once; lined_pregame = a line read before the start",
+      "Games (current copy). past_open = started over a day ago and still scheduled or in progress; final_no_score = final without both scores; dup_groups = same league, teams and start more than once (playoff slots whose teams are not yet known, key ending :TBD, are not counted); lined_pregame = a line read before the start",
     sql: `select l.slug as league, count(*) as rows,
        min(e.starts_at) as earliest, max(e.starts_at) as latest,
        count(*) filter (where e.status = 'final') as finals,
@@ -37,6 +37,7 @@ export const COVERAGE_QUERIES: readonly CoverageQuery[] = [
        count(*) filter (where e.line_at is not null and e.line_at >= e.starts_at) as lined_after_start,
        (select count(*) from (
           select 1 from events d where d.league_id = e.league_id
+            and d.home_team_key not like '%:TBD' and d.away_team_key not like '%:TBD'
           group by d.home_team_key, d.away_team_key, d.starts_at having count(*) > 1) x) as dup_groups
 from events e join leagues l on l.id = e.league_id
 group by l.slug, e.league_id order by l.slug`,
@@ -55,6 +56,7 @@ group by l.slug, e.league_id order by l.slug`,
 from events e join leagues l on l.id = e.league_id
 where (e.league_id, e.home_team_key, e.away_team_key, e.starts_at) in (
   select league_id, home_team_key, away_team_key, starts_at from events
+  where home_team_key not like '%:TBD' and away_team_key not like '%:TBD'
   group by league_id, home_team_key, away_team_key, starts_at having count(*) > 1)
 order by l.slug, e.starts_at, e.home_team_key, e.provider`,
   },
