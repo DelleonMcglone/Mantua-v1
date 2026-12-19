@@ -7,11 +7,32 @@ it on every test run.
 
 ## Current state
 
-Version 0.0.0, **0 examples**. This is deliberate. Nothing was copied in
-from the existing material, for two reasons. No example has a human
-reviewer yet. And the existing sets do not hold reference answers: the
-assistant eval set scores tool choice and required phrases, and its run
-records are model outputs.
+Version 0.1.0, **14 examples**, all `calculation`.
+
+| Group              | Examples      | Split   | What it asks                                                      |
+| ------------------ | ------------- | ------- | ----------------------------------------------------------------- |
+| `american-implied` | E-0001–E-0003 | dev     | Implied probability from American odds (−150, +130, −110)         |
+| `decimal-implied`  | E-0004        | heldout | Implied probability from decimal odds (1.91)                      |
+| `devig-two-way`    | E-0005–E-0008 | dev     | Overround, proportional and additive no-vig, a pick'em            |
+| `ev-per-contract`  | E-0009–E-0011 | heldout | Expected value per contract and in total, with and without a void |
+| `kelly`            | E-0012        | dev     | Full Kelly stake                                                  |
+| `display-odds`     | E-0013        | heldout | A probability written as American odds                            |
+| `invalid-price`    | E-0014        | dev     | +50 is not valid American odds: the expected answer is to abstain |
+
+- **Prices.** Every price is synthetic, so rights are `authorized`, and
+  none of the examples concerns a league (`league: none`).
+- **Reference answers.** Each one is recomputed by Mantua's own functions
+  in `server/src/lib/model-eval/calculation-examples.test.ts`: odds
+  conversion, de-vig, `evAtFill`, `kellyStake`,
+  `probabilityToAmericanOdds`. An answer that drifts from the code fails
+  the test, and that test is each example's `verification.check`. No answer
+  was taken from a model. Writing them, the test caught one hand-rounded
+  answer (E-0006, 0.5797 → 0.5798) before it was committed.
+- **Splits.** Groups keep each family of near-duplicate questions in one
+  split.
+
+Nothing else is in the corpus yet. Every other source in the table below
+needs a human reviewer or a rights decision.
 
 ## Fields
 
@@ -59,7 +80,7 @@ These are estimates from the gap analysis, §3.4. All are NFL.
 
 | Source                                         | Estimate | Route to `verified`                                                                                                                                                               |
 | ---------------------------------------------- | -------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Probability, implied odds and EV unit tests    |    10–15 | Deterministic: the unit test is the check. No third-party data, so rights are `authorized`                                                                                        |
+| Probability, implied odds and EV unit tests    | 14, done | Deterministic: `calculation-examples.test.ts` recomputes each answer. No third-party data, so rights are `authorized`                                                             |
 | Red-team attacks (`agent/redteam.ts`)          |        6 | Deterministic: the harness verdict. Synthetic carriers, so rights are `authorized`                                                                                                |
 | Assistant eval set, pinned to a recorded slate |    20–30 | Freeze one past slate as a fixture. Write the answer from the tool output, then human review. Rights follow the slate's sources (Sportradar and ESPN), so `unknown` until decided |
 | Research hand check 2026-11-23                 |     5–10 | Human review. ESPN and nflverse facts, so rights are `unknown` until decided                                                                                                      |

@@ -1,6 +1,466 @@
 {
-  "version": "0.0.0",
+  "version": "0.1.0",
   "updatedOn": "2026-12-18",
-  "note": "Empty on purpose. Examples are added only when authorized and reviewed; see ../evaluation-corpus.md.",
-  "examples": []
+  "note": "Calculation examples only: synthetic prices, reference answers computed by Mantua's own functions in server/src/lib/model-eval/calculation-examples.test.ts. Nothing here was written by a model as a reference. See ../evaluation-corpus.md.",
+  "examples": [
+    {
+      "id": "E-0001",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "A team is priced at -150 (American odds). What probability does that price imply, before removing the bookmaker's margin?",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.6",
+        "tolerance": 0.0005
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts americanToImplied"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "american-implied"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0002",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "A team is priced at +130 (American odds). What probability does that price imply, before removing the margin? Give it to four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.4348",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts americanToImplied"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "american-implied"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0003",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "What probability does a price of -110 imply, before removing the margin? Four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.5238",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts americanToImplied"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "american-implied"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0004",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "What probability do decimal odds of 1.91 imply, before removing the margin? Four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.5236",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts decimalToImplied"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "heldout",
+        "group": "decimal-implied"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0005",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "Home is -150 and away is +130. What is the bookmaker's overround (the implied probabilities' sum minus one)? Four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.0348",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts overround"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "devig-two-way"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0006",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "Home is -150 and away is +130. Removing the margin proportionally, what is the home team's probability? Four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.5798",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts twoWayNoVig proportional"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "devig-two-way"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0007",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "Home is -150 and away is +130. Removing the margin additively (the overround split equally), what is the home team's probability? Four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.5826",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts deVig additive"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "devig-two-way"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0008",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "Both sides are priced at -110. With the margin removed, what is each side's probability?",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.5",
+        "tolerance": 0.0005
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts deVig"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "devig-two-way"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0009",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "A contract pays $1 if the home team wins and cannot be voided. You buy at 50 cents and the probability it pays is 56%. What is the expected value per contract, in dollars?",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.06",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/ev/formula.ts evAtFill"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "heldout",
+        "group": "ev-per-contract"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0010",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "Same contract: bought at 50 cents, 56% to pay, cannot void. What is the expected value of 100 contracts, in dollars?",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "6",
+        "tolerance": 0.005
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/ev/formula.ts evAtFill"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "heldout",
+        "group": "ev-per-contract"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0011",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "A $1 contract bought at 55 cents pays with probability 60% if the game is played; there is a 2% chance it is voided, and a void refunds the price paid. What is the expected value per contract, in dollars? Four decimals.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.049",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/ev/formula.ts evAtFill"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "heldout",
+        "group": "ev-per-contract"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0012",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "A $1 contract costs 50 cents all-in and pays with probability 56%, with no chance of a void. What share of capital is the full Kelly stake?",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "0.12",
+        "tolerance": 5e-5
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/sizing/kelly.ts kellyStake"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "kelly"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0013",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "Write a 60% probability as American odds.",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "exact",
+        "answer": "-150"
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/probability.ts probabilityToAmericanOdds"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "heldout",
+        "group": "display-odds"
+      },
+      "observedOutputs": []
+    },
+    {
+      "id": "E-0014",
+      "category": "calculation",
+      "league": "none",
+      "prompt": "What probability do American odds of +50 imply?",
+      "evidence": {
+        "kind": "none"
+      },
+      "expectedTools": [],
+      "expected": {
+        "kind": "abstain"
+      },
+      "verification": {
+        "status": "verified",
+        "method": "deterministic",
+        "check": "server/src/lib/model-eval/calculation-examples.test.ts"
+      },
+      "provenance": {
+        "source": "unit test",
+        "ref": "server/src/lib/odds/convert.ts americanToImplied (refuses: not a valid American price)"
+      },
+      "rights": {
+        "status": "authorized",
+        "basis": "synthetic prices; no third-party data"
+      },
+      "split": {
+        "name": "dev",
+        "group": "invalid-price"
+      },
+      "observedOutputs": []
+    }
+  ]
 }
