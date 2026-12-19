@@ -1,0 +1,54 @@
+# Read-only coverage report: what production actually stores, per
+# competition and table (Data and Model Ownership Readiness Plan, A2;
+# docs/strategy/data-model-ownership/gap-analysis.md §2.2).
+#
+# The connection is forced read-only (default_transaction_read_only=on) and
+# the script refuses to start otherwise, so no statement can write. It
+# reports rows, earliest and latest, missing fields, duplicates, and
+# pregame against after-start observations, and uploads the report as an
+# artifact. Runs only when started by hand. Requires the repo secret
+# DATABASE_URL (owner).
+name: coverage-report
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-report
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Coverage report (read-only)
+        run: npm run coverage:report -w @mantua/server -- out=../coverage-report
+      - name: Summary
+        if: always()
+        run: if [ -f coverage-report/coverage-report.md ]; then cat coverage-report/coverage-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report-${{ github.run_id }}
+          path: coverage-report
+          retention-days: 365
