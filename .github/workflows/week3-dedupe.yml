@@ -1,0 +1,51 @@
+# One-off, owner-approved 2026-12-19: remove the 13 Sportradar copies of
+# NFL week 3 games that were stored twice before the cross-provider
+# matcher (R-012). The ESPN copies stay. See
+# server/src/lib/data-sources/week3-duplicates.ts.
+#
+# Dry run by default: every check runs and the transaction rolls back.
+# Set apply to true to commit. The script refuses unless each copy has one
+# ESPN twin with the same final score and nothing points at it.
+# Requires the repo secret DATABASE_URL (owner). Remove this workflow once
+# the copies are gone.
+name: week3-dedupe
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Delete for real (otherwise a dry run that rolls back)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: week3-dedupe
+  cancel-in-progress: false
+
+jobs:
+  dedupe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Remove the week 3 duplicates
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          if [ "$APPLY" = "true" ]; then
+            npm run week3:dedupe -w @mantua/server -- apply
+          else
+            npm run week3:dedupe -w @mantua/server
+          fi
