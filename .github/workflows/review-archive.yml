@@ -1,0 +1,64 @@
+name: Review archive check
+
+# Manual. Rebuilds the external reviewer's archive from one commit on a clean
+# runner and scans the extracted tree, so the archive that is shared has been
+# built twice (the owner's machine and here) and scanned by two tools.
+#
+# It publishes nothing: no artifact is uploaded. It prints the SHA-256 of the
+# tar, which must equal the one from the local build, and the scan results
+# with values redacted.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "The review baseline commit (full SHA)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: rebuild and scan the review archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_TARBALL_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_TARBALL_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Build the archive
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full SHA"; exit 1; }
+          scripts/security/review-archive.sh "$COMMIT" "$RUNNER_TEMP/out"
+          mkdir "$RUNNER_TEMP/tree"
+          tar -xzf "$RUNNER_TEMP"/out/*.tar.gz -C "$RUNNER_TEMP/tree"
+
+      - name: Scan the extracted tree (repository scanner)
+        run: node scripts/security/review-archive-scan.mjs "$RUNNER_TEMP"/tree/*
+
+      # --redact keeps any finding's value out of the log.
+      - name: Scan the extracted tree (gitleaks)
+        run: |
+          "$RUNNER_TEMP/gitleaks" dir "$RUNNER_TEMP"/tree/* \
+            --config .gitleaks.toml --redact --no-banner --verbose

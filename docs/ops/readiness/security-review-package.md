@@ -1,6 +1,6 @@
 # Security review package for the external reviewer
 
-Prepared 2026-12-19 at commit `6f8a9e31` on `main`. Chain facts were read from Arc Mainnet at block 37,172,675.
+Prepared 2026-12-19. The reviewed commit is named in `REVIEW-BASELINE.txt` at the root of the archive this file came in; the checks run against that commit, and the archive's checksum, are in the baseline record sent with it (`security-review-baseline.md`). Chain facts in this file were read from Arc Mainnet at block 37,172,675.
 
 **No external review has been done.** Every review listed here was done by the team or by AI agents working for it. Treat this package as a map of what exists and what the team believes, not as evidence of safety. The reviewer is asked to judge each claim against the code and the chain.
 
@@ -20,8 +20,9 @@ Contents:
 10. [How to build, test and rehearse](#10-how-to-build-test-and-rehearse)
 11. [Rules of engagement](#11-rules-of-engagement)
 12. [What we ask for back](#12-what-we-ask-for-back)
-13. [Document index](#13-document-index)
-14. [For the owner, before sending](#14-for-the-owner-before-sending)
+13. [Change control during the review](#13-change-control-during-the-review)
+14. [Document index](#14-document-index)
+15. [For the owner, before sending](#15-for-the-owner-before-sending)
 
 ## 1. What Mantua is
 
@@ -87,6 +88,17 @@ Not written by Mantua, and in scope only as used: Uniswap v4 `PoolManager` at `0
 
 If something out of scope looks like it can reach in-scope funds or settlement, it is in scope.
 
+### What the archive contains and leaves out
+
+The reviewer receives an archive of one commit, not access to the repository. It is built by `scripts/security/review-archive.sh` from tracked files only.
+
+- **Kept whole:** all server, client and contract source, every test, the migrations (`server/drizzle/`), the lockfile, the CI workflows, the configuration templates (`server/.env.example`, `client/.env.example`) and the security and operations documents. The server typechecks with 0 errors inside the archive.
+- **Left out:** forecasting research output (benchmarks, scorecards, experiment results), internal planning and the decision log, marketing media, and test fixtures holding third-party sports and odds data (Sportradar, The Odds API, ESPN, nflverse). The reasons are in `scripts/security/review-archive.exclude`, and every excluded file is listed in `EXCLUDED.txt` at the archive root.
+- **Effect on tests:** 13 server test files fail inside the archive because the file they read was left out. All are outside the review's scope: `src/lib/assistant/eval.test.ts`, `src/lib/experiments/registry.test.ts`, four files in `src/lib/model-eval/`, four in `src/lib/odds/`, two in `src/lib/research/` and `src/lib/season/nfl-tiebreak.test.ts`. Every other test file passes.
+- Proprietary forecasting code stays in the archive because the server does not build without it. It is not in scope.
+
+If the reviewer needs an excluded file, the owner can send it.
+
 ## 4. Contracts on Arc Mainnet (chain 5042)
 
 RPC: `https://rpc.mainnet.arc.io`. Explorer: Arcscan.
@@ -112,6 +124,14 @@ factory   0xc5146d3d98d2686f66a86865bb679e72f0454dd13234bc24cc84e11a2b6b6b2a
 ```
 
 Source verification: the four v3 contracts are on Sourcify (chain 5042) with `match` for creation and runtime bytecode. Arcscan shows this as "verified (partial match)", which means the bytecode matches and only the metadata hash differs. Deployment record: `docs/security/market-stack-v3-manifest.md`.
+
+### Source in this archive against the deployed code
+
+`scripts/security/review-bytecode-check.py` builds the contracts and compares each one with the code on chain, with the constructor-set immutable values and the compiler's metadata hashes blanked in both. Result for all six: **the executable code is identical.** Only the metadata hashes differ (one per contract, three in the factory, which also embeds `Market` and `OutcomeToken`). A metadata hash covers the source files' text and paths, so it changes with a comment or a build folder; it does not change what the contract does. The reviewer can rerun the script (§10).
+
+No contract source file has changed since the v3 deployment on 2026-12-19: the last change under `contracts/src/` is commit `2e1c8d02` (2026-12-18).
+
+The server is different: it is deployed continuously. Production (Vercel) runs the head of `main`, which may be ahead of the reviewed commit. Production does not publish the commit it runs, so the reviewer cannot confirm this independently; the owner can read it in the Vercel dashboard. Production also differs from a local run by configuration, not code: real credentials, `SEEDER_LIVE` unset (seeder off), and `OVERRIDE_OWNER_ADDRESS` unset (overrides closed).
 
 `MarketFactory.marketCount()` is 0. No market exists on mainnet, and no pool has been seeded through router v3.
 
@@ -232,6 +252,10 @@ The team already knows these. A reviewer who thinks one is more serious than sta
 10. **The recovery key has no gas.** It needs about 0.01 USDC before any emergency use.
 11. **Operational drills not yet run:** the kill-switch drill, the seeder pause drill, and proof that alerts page a person.
 
+12. **Contract libraries are not all pinned in the repository.** `contracts/lib/` is not tracked. `foundry.lock` pins forge-std, OpenZeppelin upgradeable and base-contracts; CI pins OpenZeppelin at `v5.7.0`. Uniswap v4-core, v4-periphery, permit2 and solmate are installed at whatever their default branch holds. The revisions that reproduce the deployed bytecode are listed in §10. A later upstream change could alter a future build without any change in this repository.
+13. **One test is flaky in CI.** `server/src/middleware/kill-switch.test.ts` timed out once on 2026-12-19 (240 seconds, a handle left open) and passed on rerun. It tests the kill switch, so the reviewer may want to look at it.
+14. **The deployed server commit cannot be confirmed from outside** (§4).
+
 The owner's activation checklist, with the state of each item: `docs/ops/readiness/activation-checklist.md`.
 
 ## 10. How to build, test and rehearse
@@ -242,7 +266,22 @@ Requirements: Node 20.18 or later, Foundry (`forge`, `cast`), and `arc-anvil` fo
 npm ci
 ```
 
-Contracts (run from `contracts/`; `forge install` fetches the libraries):
+Contracts (run from `contracts/`). The libraries are not in the archive. Install them at the revisions that reproduce the deployed bytecode:
+
+| Library                                         | Revision                                           |
+| ----------------------------------------------- | -------------------------------------------------- |
+| Uniswap/v4-core                                 | `46c6834698c48bc4a463a86d8420f4eb1d7f3b75`         |
+| Uniswap/v4-periphery                            | `dce236d4e2057422d0791d9a973a58765eb46f65`         |
+| Uniswap/permit2                                 | `cc56ad0f3439c502c246fc5cfcc3db92bb8b7219`         |
+| transmissions11/solmate                         | `89365b880c4f3c786bdd453d4b8e8fe410344a69`         |
+| OpenZeppelin/openzeppelin-contracts             | `641ba990cad2f7f70878e0d66be1bfbef95710e8` (5.7.0) |
+| OpenZeppelin/openzeppelin-contracts-upgradeable | `v5.7.0`                                           |
+| foundry-rs/forge-std                            | `v1.16.2`                                          |
+| erc-8183/base-contracts                         | `142e669`                                          |
+
+For example `forge install Uniswap/v4-core@46c6834698c48bc4a463a86d8420f4eb1d7f3b75 --no-git`; the full list of commands, without revisions, is in `contracts/README.md`. The exact sources of the four v3 contracts are also on Sourcify.
+
+Then:
 
 ```bash
 forge test --no-match-path "test/integration/*"
@@ -278,7 +317,13 @@ npm run override:fork-rehearsal -w @mantua/server -- --self-test
 npm run keeper:fork-proof -w @mantua/server
 ```
 
-Last recorded results: 21 of 21 and 24 of 24 on main `5d8d044b` (`docs/ops/readiness/lifecycle-rehearsal.md` §8), and 9 of 9 for the override rehearsal with a throwaway key (that script arrives with PR #543; if it is not on the commit you were given, skip it). These scripts are a good starting point for an attack: copy one and change a step.
+Last recorded results: 21 of 21 and 24 of 24 on main `5d8d044b` (`docs/ops/readiness/lifecycle-rehearsal.md` §8), and 9 of 9 for the override rehearsal with a throwaway key (`settlement-override.md` §6). These scripts are a good starting point for an attack: copy one and change a step.
+
+Compare the deployed code with this source (after `forge build` in `contracts/`):
+
+```bash
+python3 scripts/security/review-bytecode-check.py
+```
 
 Read the chain directly, for example:
 
@@ -288,25 +333,40 @@ cast call 0x902F0325C6CCdB0B70A9EB956081bBec7a17f276 "operator()(address)" --rpc
 
 ## 11. Rules of engagement
 
-- **Work on a fork or a local copy.** Please send no transaction to Arc Mainnet that touches Mantua's contracts. If a finding can only be shown on mainnet, tell the owner first.
-- **Do not test against production** (`mantua.ai` and its API) beyond ordinary, unauthenticated reading, without the owner's written agreement on what and when. Production serves real users for research and paper trading.
-- **No secrets are needed.** Do not ask for, and do not accept, a private key, a keystore password, a Circle credential or a production database connection. If one seems necessary to show a finding, describe the finding instead.
-- **No denial-of-service tests, social engineering or testing of third parties** (Circle, Vercel, Neon, the data providers, cron-job.org).
-- **Report a critical finding at once** to the owner by the agreed private channel, before the final report. Do not open a public issue.
-- Findings stay confidential until the owner agrees to publication.
+1. **Mainnet fork testing only.** Work on a local fork or a local copy. Send no transaction to Arc Mainnet that touches Mantua's contracts.
+2. **No production penetration testing without separate written authorization from the owner.** Production is `mantua.ai` and its API. It serves real users for research and paper trading. Ordinary unauthenticated reading of public pages is fine.
+3. **No real capital moves.** Nothing in the review needs real USDC, and the seeder stays unfunded and off throughout.
+4. **No production credentials, private keys or keystore passwords.** None is needed. Do not ask for one and do not accept one. If one seems necessary to show a finding, describe the finding instead.
+5. **Confidentiality.** The archive is shared only after a confidentiality agreement is signed and a confidential reporting channel is agreed. Findings stay confidential until the owner agrees to publication.
+6. **Critical findings are disclosed at once**, privately, on the agreed channel, before the final report. Do not open a public issue.
+7. No denial-of-service tests, social engineering or testing of third parties (Circle, Vercel, Neon, the data providers, cron-job.org).
 
 ## 12. What we ask for back
 
-1. A written report with, for each finding: a severity (critical, high, medium, low, informational), the affected file and line or contract and function, the conditions needed, the impact in funds or in wrong settlement, and a suggested fix.
-2. A proof of concept for anything medium or above: a Foundry test, or a change to one of the rehearsal scripts.
-3. A plain answer to each of the five questions in §2.
-4. The commit and the contract code hashes the review covered (§4), so the owner can tell whether later changes need a second look.
-5. A list of what was not reviewed, and why.
-6. A re-test of the fixes, once made.
+A formal report containing:
+
+1. **The reviewed commit and scope**: the commit SHA from `REVIEW-BASELINE.txt`, the contract code hashes covered (§4), and what was not reviewed and why.
+2. **An executive summary**, including a plain answer to each of the five questions in §2.
+3. **Findings classified by severity** (critical, high, medium, low, informational).
+4. **Affected files and functions** for each finding: file and line, or contract and function.
+5. **Reproduction evidence**: for anything medium or above, a Foundry test or a change to one of the rehearsal scripts, with the conditions needed and the impact in funds or in wrong settlement.
+6. **Recommended remediation** for each finding.
+7. **Residual risks and trust assumptions**: where §6 or §9 is wrong or understated, and what remains after the fixes.
+8. **Verification of remediation**: a re-test of each fix, naming the commit re-tested.
 
 The owner will close each finding or accept it in writing before any capital is used.
 
-## 13. Document index
+## 13. Change control during the review
+
+From the review baseline until the report and re-test are complete:
+
+- **Frozen:** the contracts and their deploy scripts; settlement (automatic, signer and manual override); the seeder, the router calls and the capital limits; the keeper and halt watchdog; wallet authorization and Circle signing; the server's environment schema; and the dependency manifests and lockfile. The exact paths are in `scripts/security/review-freeze.paths`.
+- **Not frozen:** everything else (for example the schedule pages, the chat assistant, research and documents). Production keeps deploying from `main`.
+- **Emergency fixes to a frozen path remain permitted.** Each one is disclosed to the reviewer when it is made, with its commit, and is included in the reviewer's later verification.
+- **How a change is detected:** `scripts/security/review-freeze-check.sh <baseline-commit>` lists every commit and file that touched a frozen path since the baseline, and prints "no change" otherwise. It is run before the owner tells the reviewer the baseline still stands.
+- No contract is deployed, no on-chain role is changed and no capital is moved during the review without telling the reviewer. The planned move to separate Circle entities (§9, item 1) changes on-chain roles; if it happens during the review, it is disclosed in the same way.
+
+## 14. Document index
 
 | Subject                                 | Document                                                                   |
 | --------------------------------------- | -------------------------------------------------------------------------- |
@@ -325,16 +385,18 @@ The owner will close each finding or accept it in writing before any capital is 
 | Monitoring and alerts                   | `docs/ops/readiness/monitoring-plan.md`, `halt-watchdog-cron.md`           |
 | Emergency shutdown                      | `docs/ops/readiness/emergency-shutdown.md`, `docs/ops/incident-runbook.md` |
 | Activation checklist                    | `docs/ops/readiness/activation-checklist.md`                               |
-| Owner decisions                         | `docs/decisions/v2-open-decisions.md` (D-185 to D-192)                     |
+| Archive contents and exclusions         | `scripts/security/review-archive.exclude`, `EXCLUDED.txt`                  |
 
-## 14. For the owner, before sending
+The owner's decision log (`docs/decisions/`) is not in the archive. The documents above describe the decisions they rely on (numbered D-185 to D-192); the owner can send the text of any one on request.
 
-These are the owner's to decide or do. None is done by preparing this package.
+## 15. For the owner, before sending
 
-1. **Choose the reviewer** and agree the fee and dates. Paying for the review is the owner's decision.
-2. **Give access to the repository.** It is private. Add the reviewer as a read-only collaborator on GitHub, or send an archive of the commit named at the top. Check with the reviewer which they prefer.
-3. **Agree a private channel** for critical findings (for example Signal or an encrypted email address) and add it to the message that carries this package. No contact details are written in this file.
-4. **Send no secrets.** The reviewer needs none (§11).
-5. **Decide whether production may be tested**, and if so, when.
-6. **Tell the reviewer about any change** merged after the commit at the top. Changes to the files in §3 after that commit are not covered unless the reviewer agrees to include them.
-7. **Sign a confidentiality agreement** if the owner wants one. This package and the repository describe unfixed and accepted risks.
+Still pending the owner's confirmation: **the reviewer's identity, the start date, the confidentiality agreement and the reporting channel.** The archive is not to be shared until the last two are in place (§11).
+
+1. **Sign the confidentiality agreement** with the reviewer.
+2. **Agree the confidential reporting channel** and put it in the message that carries the archive. No contact details are written in this file.
+3. **Send three things:** the archive (`mantua-review-<commit>.tar.gz`), its `.sha256` file, and the baseline record (`security-review-baseline.md`). Send the checksum by a different route from the archive if possible, so the reviewer can check the file was not altered on the way.
+4. **Send no secrets** (§11).
+5. **Production testing** stays off unless the owner authorizes it separately, in writing.
+6. **Tell the reviewer of any emergency fix** to a frozen path (§13).
+7. Paying for the review, and its dates, are the owner's to agree.

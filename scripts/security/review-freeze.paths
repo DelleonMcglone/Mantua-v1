@@ -1,0 +1,57 @@
+# Security-relevant paths frozen while the external review is in progress
+# (git pathspecs, one per line). A change here after the review baseline must
+# be an emergency fix, disclosed to the reviewer and re-verified.
+# scripts/security/review-freeze-check.sh <baseline-commit> lists any change.
+
+# Contracts, their deploy scripts and build settings
+contracts/src
+contracts/script
+contracts/foundry.toml
+contracts/foundry.lock
+contracts/remappings.txt
+deploy
+
+# Settlement: automatic, signer, manual override
+server/src/routes/cron-resolution.ts
+server/src/routes/resolution-ops.ts
+server/src/middleware/resolution-ops-auth.ts
+server/src/lib/sports/resolution.ts
+server/src/lib/sports/resolution-execute.ts
+server/src/lib/sports/resolution-criteria.ts
+server/src/lib/sports/resolution-confidence.ts
+server/src/lib/sports/resolution-freshness.ts
+server/src/lib/sports/resolution-store.ts
+server/src/lib/sports/circle-resolution-signer.ts
+server/src/lib/sports/override-authorization.ts
+server/src/lib/sports/ingest.ts
+server/src/lib/schedule/market-settle.ts
+server/src/lib/schedule/market-resolution.ts
+server/src/lib/settlement-rules
+
+# Seeder, router calls and capital limits
+server/src/lib/sports/markets-onchain.ts
+server/src/lib/sports/seeder-call-policy.ts
+server/src/lib/sports/market-writer.ts
+server/src/lib/sports/market-pool.ts
+server/src/lib/seeder-capital
+server/src/lib/markets-contracts.ts
+server/src/lib/v4-contracts.ts
+
+# Keeper, halt watchdog, job lease
+server/src/lib/sports/registry-keeper.ts
+server/src/lib/sports/registry-keeper-plan.ts
+server/src/lib/sports/halt-watchdog.ts
+server/src/routes/cron-halt-watchdog.ts
+server/src/lib/job-lease.ts
+
+# Wallet authorization and Circle signing
+server/src/lib/circle
+server/src/lib/custody
+server/src/middleware
+server/src/env.ts
+
+# Dependencies
+package.json
+package-lock.json
+server/package.json
+client/package.json
