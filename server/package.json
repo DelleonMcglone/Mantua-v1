@@ -78,6 +78,7 @@
     "db:studio": "drizzle-kit studio",
     "keeper:fork-proof": "tsx --env-file-if-exists=.env src/scripts/keeper-fork-proof.ts",
     "lifecycle:fork-rehearsal": "tsx src/scripts/lifecycle-fork-rehearsal.ts",
+    "lifecycle:fork-rehearsal:v3": "tsx src/scripts/lifecycle-fork-rehearsal.ts --stack=v3",
     "calibration:scorecards": "tsx --env-file-if-exists=.env src/scripts/calibration-scorecards.ts",
     "calibration:record-live": "tsx --env-file-if-exists=.env src/scripts/calibration-record-live.ts",
     "calibration:score-live": "tsx --env-file-if-exists=.env src/scripts/calibration-score-live.ts",

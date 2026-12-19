@@ -50,7 +50,10 @@ export function seederMayCall(chainId: SupportedChainId, call: ContractCall): bo
   const fn = call.functionName;
 
   const fixed: [string | null | undefined, readonly string[]][] = [
-    [dm.registry, ["registerPool", "setPaused"]],
+    // Review F-17: once the recovery contract holds the seat, operator
+    // writes go to it, and the registry itself takes none from the seeder.
+    [dm.operatorRecovery ? dm.operatorRecovery : dm.registry, ["registerPool", "setPaused"]],
+    [dm.operatorRecovery ? dm.registry : null, []],
     [dm.poolManager, ["initialize"]],
     [markets.factory, ["createMarketIfAbsent"]],
     [periphery.seederLiquidityRouter, ["modifyLiquidity"]],
