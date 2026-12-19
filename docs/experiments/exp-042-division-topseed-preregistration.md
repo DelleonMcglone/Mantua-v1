@@ -86,4 +86,13 @@ For `elo` on each target, the EXP-040 method as amended: bands under 5%, 5–25%
 
 ## Amendments
 
-None.
+### Amendment 1, 2026-12-19: data added and pinned, reference script fixed, before the run
+
+Made after the harness was written and before any evaluation has been run. No forecast or score for 2002–2005 has been computed; the harness tests use made-up forecasts and the 2020 season. Nothing below changes a threshold, a model setting, a checkpoint or a criterion.
+
+1. **Games:** `server/src/lib/season/fixtures/nfl-games-2001-2005.csv`, sha256 `f9b052f249c9fbb9c2de185b31bb34f355948e736cd4dac43013d6b748f5e86c`. nflverse `games.csv` (source file sha256 `fdf196ad…eb07`, read 2026-12-19), rows with season 2001 to 2005, sorted by season, week and game id; 1,327 rows. Format checks only: 256 regular-season and 11 postseason games in each of 2002–2005 (248 and 11 in 2001); 32 team codes mapping onto the present keys.
+2. **Reference standings:** `server/src/lib/season/fixtures/nfl-final-standings-2002-2005.nflseedr.csv`, sha256 `0685a33398e29105caff7d28856221ce0991721fe2cb6890c96ac8d2f1cc05f1`. nflseedR 2.1.0 `nfl_standings()` with nflreadr 1.5.1 and R 4.6.2, workflow run 50491111724; 128 rows, 16 games a team, eight division winners and two top seeds in each season. The regular-season results the workflow read are the same as those in the games file.
+3. **Reference script fix.** The first workflow run (50490881009) failed: nflseedR refuses the abbreviations of franchises that have since moved (OAK, SD, STL). `research/r/nflseedr-reference/reference.R` now converts team codes to the present ones (`nflreadr::clean_team_abbrs`) before computing standings. This changes nothing for 2020–2025, where the codes are already current, and nothing about the standings method.
+4. **The script refuses any other bytes** for either file.
+5. **Seen while preparing the data:** the counts above. The standings file holds the outcomes; it was checked for shape (rows, teams, one winner per division) and not otherwise read.
+6. **The "suspect season" rule, made exact.** If nflseedR's top six in a conference differ from the teams that played a postseason game in some season, the result file also carries the same analysis without those seasons (with "at least 3 seasons" capped at the seasons left). The analysis on all four seasons decides, as registered.

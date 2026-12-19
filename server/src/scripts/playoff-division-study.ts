@@ -26,9 +26,11 @@ import type { ScheduleRow } from "../lib/season/playoff-sim-input.ts";
 const PREREG = "docs/experiments/exp-042-division-topseed-preregistration.md";
 const ROOT = join(import.meta.dirname, "../../..");
 const GAMES = "server/src/lib/season/fixtures/nfl-games-2001-2005.csv";
-const GAMES_SHA256: string | null = null;
+const GAMES_SHA256: string | null =
+  "f9b052f249c9fbb9c2de185b31bb34f355948e736cd4dac43013d6b748f5e86c";
 const STANDINGS = "server/src/lib/season/fixtures/nfl-final-standings-2002-2005.nflseedr.csv";
-const STANDINGS_SHA256: string | null = null;
+const STANDINGS_SHA256: string | null =
+  "0685a33398e29105caff7d28856221ce0991721fe2cb6890c96ac8d2f1cc05f1";
 /** nflverse code → Mantua team key, where they differ (moved franchises included). */
 const KEY: Readonly<Record<string, string>> = { JAX: "JAC", STL: "LA", SD: "LAC", OAK: "LV" };
 const key = (code: string) => `nfl:${KEY[code] ?? code}`;
