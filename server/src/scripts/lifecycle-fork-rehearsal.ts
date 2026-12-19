@@ -605,8 +605,16 @@ async function main() {
     // ── 5. Trading through the periphery ──────────────────────────────────
     await setUsdc(trader.address, 50n * USDC);
     let volumeRaw = 0n;
+    // The gas limit the app's wallet uses: the node's estimate plus 25%
+    // (client/src/lib/privy/wallet-client.ts). A bare estimate is the least
+    // gas that works at the estimate's block time, and the hook does a
+    // little more work once a second has passed since the pool's last swap,
+    // so a bare estimate made in the same second as a swap runs out of gas
+    // when the trade lands one second later (check 5d).
+    const withHeadroom = (estimate: bigint) => (estimate * 125n) / 100n;
     const traderSend = async (to: `0x${string}`, data: Hex) => {
-      const hash = await traderWallet.sendTransaction({ to, data });
+      const estimate = await client.estimateGas({ account: trader.address, to, data });
+      const hash = await traderWallet.sendTransaction({ to, data, gas: withHeadroom(estimate) });
       const r = await client.waitForTransactionReceipt({ hash });
       if (r.status !== "success") throw new Error(`trader tx reverted: ${hash}`);
       return hash;
@@ -675,6 +683,69 @@ async function main() {
           proceedsWei / WEI_PER_RAW >= BigInt(sell.quote.amountOutMinimum),
         `sold ${usd(sellRaw)} YES · received ${usd(proceedsWei / WEI_PER_RAW)} USDC (quote ${usd(BigInt(sell.quote.amountOut))}) · gas ${usd(gas2 / WEI_PER_RAW)} · holds ${usd(y2)} YES`,
       );
+
+      // 5d. The cause of the one failed run on 2026-12-19: a sell whose gas
+      // was estimated in the same second as the pool's last swap, mined one
+      // second later. With the bare estimate it runs out of gas; with the
+      // app's headroom it goes through. Block times are set by hand so the
+      // result does not depend on the wall clock.
+      {
+        const at = (await forkNow()) + 5;
+        const stake = USDC / 5n;
+        const common = {
+          chainId: CHAIN,
+          slippageBps: 300,
+          marketId: home.marketId,
+          marketAddress: home.marketAddress,
+          yesToken: home.yesToken,
+          subject: `game ${event.providerEventId}`,
+          nowSeconds: at,
+        } as const;
+        const held = await erc20(home.yesToken, trader.address);
+        const buy2 = await buildMarketSwap({ ...common, direction: "buy", amountRaw: stake });
+        await rpc("evm_setNextBlockTimestamp", [at]);
+        await traderSend(
+          markets.collateral,
+          encodeFunctionData({ abi: ERC20, functionName: "approve", args: [buy2.to, stake] }),
+        );
+        await rpc("evm_setNextBlockTimestamp", [at]);
+        await traderSend(buy2.to, buy2.data);
+        const bought = (await erc20(home.yesToken, trader.address)) - held;
+        const sell2 = await buildMarketSwap({ ...common, direction: "sell", amountRaw: bought });
+        await rpc("evm_setNextBlockTimestamp", [at]);
+        await traderSend(
+          home.yesToken,
+          encodeFunctionData({ abi: ERC20, functionName: "approve", args: [sell2.to, bought] }),
+        );
+        // Estimated at the last swap's own second …
+        const bare = await client.estimateGas({
+          account: trader.address,
+          to: sell2.to,
+          data: sell2.data,
+        });
+        // … mined one second later, first with the bare estimate …
+        await rpc("evm_setNextBlockTimestamp", [at + 1]);
+        const tight = await client.waitForTransactionReceipt({
+          hash: await traderWallet.sendTransaction({ to: sell2.to, data: sell2.data, gas: bare }),
+        });
+        // … then with the app's headroom.
+        const roomy = await client.waitForTransactionReceipt({
+          hash: await traderWallet.sendTransaction({
+            to: sell2.to,
+            data: sell2.data,
+            gas: withHeadroom(bare),
+          }),
+        });
+        volumeRaw += stake + BigInt(sell2.quote.amountOut);
+        check(
+          "5d a sell one second after its gas estimate: bare estimate fails, app headroom succeeds",
+          tight.status === "reverted" &&
+            roomy.status === "success" &&
+            roomy.gasUsed <= withHeadroom(bare) &&
+            (await erc20(home.yesToken, trader.address)) === held,
+          `estimate ${String(bare)} at the last swap's second · bare: ${tight.status}, used ${String(tight.gasUsed)} · +25%: ${roomy.status}, used ${String(roomy.gasUsed)} of ${String(withHeadroom(bare))}`,
+        );
+      }
 
       // The losing-side holding for step 7: 1 USDC split on the away market,
       // NO handed to a third account, so the trader holds only away YES.

@@ -113,7 +113,7 @@ A clean checkout of `e215542a`, 2026-12-19.
 | Server typecheck                                                                        | 0 errors                                                                                                            |
 | CI on the commit (`CI`: typecheck, lint, tests; `Browser E2E`: browser, mobile and CSP) | all succeeded                                                                                                       |
 | Fork rehearsal, deployed stack (`lifecycle:fork-rehearsal`)                             | 21 of 21                                                                                                            |
-| Fork rehearsal, v3 stack (`lifecycle:fork-rehearsal:v3`)                                | 24 of 24 on two runs; **one failure in a third run, unresolved** (§6, item 1)                                       |
+| Fork rehearsal, v3 stack (`lifecycle:fork-rehearsal:v3`)                                | 24 of 24 on two runs; **one failure in a third run**; cause since reproduced (§6, item 1)                           |
 | Override rehearsal (`override:fork-rehearsal -- --self-test`)                           | 9 of 9, fork block 37,179,572 (a throwaway key; the founder's own run is still to do)                               |
 | Keeper fork proof (`keeper:fork-proof`)                                                 | 6 of 6                                                                                                              |
 | Slither 0.11.6 in CI on this exact commit (workflow `Contracts`, run 50488441960)       | 46 contracts, 102 detectors, 0 results outside the triage file, which holds 63 triaged earlier results (§6, item 5) |
@@ -179,12 +179,22 @@ Balances (native USDC): seeder 0; keeper 1; deployer 0.1212; signer 0; recovery 
 
 The founder asks the reviewer to check these six for themselves and not to rely on the team's reading. None is presented as resolved.
 
-### 1. The intermittent sell failure in the v3 fork rehearsal: unresolved
+### 1. The intermittent sell failure in the v3 fork rehearsal: cause reproduced, original run not re-examined
 
 - **What happened.** `npm run lifecycle:fork-rehearsal:v3` was run three times on the baseline. In the first run, step 5b (a trader sells half of a YES position back to the pool through the server's `buildMarketSwap`) ended with `trader tx reverted: 0xaa16a2a5…bacc5`. The buy before it (5a) succeeded, and every other check in that run passed (22 of 23 reported). The second and third runs passed 24 of 24.
-- **What is not known.** The revert reason. The fork was discarded before it could be read, and the failure has not been reproduced on demand. It is unexplained, not fixed.
-- **Why it matters.** A sell that reverts for a reason the team cannot name could be a harness timing artefact, or a real condition in the hook or the swap builder that a user could hit. One candidate is the signed swap deadline the hook enforces (SEC-016), compared with a fork clock that the rehearsal moves.
-- **Where to look.** `contracts/src/hooks/dynamic-market/DynamicMarketHook.sol`, `server/src/lib/sports/market-trade-build.ts`, and step 5 of `server/src/scripts/lifecycle-fork-rehearsal.ts`. Running the rehearsal repeatedly, with the receipt traced on failure, should catch it.
+- **Investigated 2026-12-19, on forks only.** The same symptom was reproduced on demand, six times out of six (three with the fault, three controls):
+  - The rehearsal's trader sent each transaction with the node's bare gas estimate as its gas limit. A bare estimate is the least gas that works at the block time the estimate was made.
+  - The hook does slightly more work when at least one second has passed since the pool's last swap. `MarketMath.decayFlow` returns early when no time has passed and otherwise runs a `mulDiv` for each side that has recorded flow, in both `beforeSwap` and `afterSwap`. Measured on the fork: 184,529 gas with no time passed, 185,425 one second later.
+  - So a sell estimated in the same second as the buy before it, and mined one second later, runs out of gas. Measured: estimate 198,810; the transaction reverted after 193,258 gas, and the trace shows "out of gas" in the innermost call (the USDC transfer that pays the trader), where the 63/64 rule leaves the least gas. The same transaction with 1,000,000 gas succeeded and used 185,425.
+  - With the estimate made and the transaction mined in the same second, it succeeded every time. Whether the original run failed therefore depended on whether a second boundary fell between the estimate and the block, which matches a failure in one run of three.
+- **What is still not known.** The original failed transaction was never traced, because its fork was discarded. The reproduction matches its symptom and position exactly, but that the original had this cause is an inference, not an observation.
+- **What it is not.** It was not the swap deadline (the first guess): the deadline is ten minutes and the hook's `SwapExpired` was never raised. No contract reverted by its own logic.
+- **Exposure for real users, as far as checked.**
+  - The app's wallet path does not use a bare estimate. `client/src/lib/privy/wallet-client.ts` adds 25% to the estimate. Measured on the fork with that headroom: a sell mined 1, 2, 30, 300 and 590 seconds after its estimate succeeded each time, using about 185,400 of about 248,500 gas.
+  - **Not checked:** the gas limit chosen by Circle for server-signed transactions (`server/src/lib/circle/execute.ts`, fee level "MEDIUM", no gas limit set by us) and by the bundler on the gasless path (`client/src/lib/gasless`). If either sends close to a bare estimate, a trade could fail the same way and the user would pay for the failed attempt. Longer gaps than 590 seconds were not measured, and neither was the case where the market's data turns stale between estimate and block (`RiskPolicy.STALE_AFTER`, 900 seconds).
+- **Changed after the baseline** (not in the archive; `server/src/scripts/lifecycle-fork-rehearsal.ts` is not a frozen path): the rehearsal's trader now uses the app's 25% headroom, and a new check, 5d, sets block times by hand and asserts both halves: the bare estimate fails one second later, and the headroom succeeds. With it the deployed-stack rehearsal reports 22 of 22 and the v3 rehearsal 25 of 25 (two runs).
+- **Asked of the reviewer.** Confirm the mechanism independently; say whether the hook's gas use can vary with time by more than the app's 25% covers; and check the two unchecked sending paths above.
+- **Where to look.** `contracts/src/hooks/dynamic-market/MarketMath.sol` (`decayFlow`), `MarketFlow.sol` (`decayed`, `record`), `DynamicMarketHook.sol`, `client/src/lib/privy/wallet-client.ts`, and step 5 of `server/src/scripts/lifecycle-fork-rehearsal.ts`.
 
 ### 2. Contract dependency revisions are not pinned
 
@@ -240,6 +250,7 @@ Changes after the baseline, to date:
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | PR #556                             | the archive builder adds its generated files through git, so the archive is identical on every machine; adds `MANIFEST.txt`; this record | no           |
 | the PR that added §6 of this record | the six items for independent verification; Slither on the baseline; no code                                                             | no           |
+| the PR that investigated §6 item 1  | the rehearsal's trader uses the app's 25% gas headroom; new check 5d; §6 item 1 rewritten with the evidence                              | no           |
 
 `scripts/security/review-freeze-check.sh e215542abefebf281a14728fc134fe86e6ae0e9d` prints "no change" while the freeze holds, and the commits and files otherwise. Add a row here for every later change to a frozen path.
 
