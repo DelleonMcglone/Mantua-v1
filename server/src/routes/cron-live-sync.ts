@@ -1,3 +1,4 @@
+import { mayTrainOn, SHADOW_ELO_TRAINING_SOURCES } from "../lib/data-sources/training-gate.ts";
 import { logWatchdogAlert, runHaltWatchdog, watchdogAlerts } from "../lib/sports/halt-watchdog.ts";
 import { HALT_WATCHDOG_HEARTBEAT, recordHeartbeat } from "../lib/ops/heartbeat.ts";
 import { Router, type Request, type Response } from "express";
@@ -127,7 +128,13 @@ cronLiveSyncRouter.get(
         // (game, checkpoint) rows the shadow recorder wrote this tick, so
         // the pairing compares equal-information views. Never throws.
         let legacyCheckpoints: unknown = null;
-        if (!refresh.delayed && env.TEAM_STRENGTH_MODEL_ENABLED === "1" && league === "nfl") {
+        if (
+          !refresh.delayed &&
+          env.TEAM_STRENGTH_MODEL_ENABLED === "1" &&
+          league === "nfl" &&
+          // D-191 E-2: the registry decides whether a model may be fitted on ESPN results.
+          mayTrainOn("nfl-shadow-elo", SHADOW_ELO_TRAINING_SOURCES)
+        ) {
           const now = new Date();
           // Task 010 — a shadow model can fail or hang; isolate() turns either
           // into a status within SHADOW_TIMEOUT_MS, so the production work

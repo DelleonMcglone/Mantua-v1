@@ -965,6 +965,32 @@
       "supersededBy": null,
       "result": "Target met. nflseedR 2.1.0 reproduces ESPN's official final conference rank in 192 of 192 team-seasons, 2020 to 2025 (84 of 84 playoff seeds; 118 positions were in a record tie). No tie reached strength of schedule, so the steps nflseedR lacks were not exercised. Fixtures committed for a future TypeScript tiebreak engine; no R in production; no production change. Workflow run 50430967962.",
       "decisions": []
+    },
+    {
+      "id": "EXP-039",
+      "title": "Interruption record: ESPN-trained shadow Elo recording suspended (EXP-028, EXP-033, EXP-034)",
+      "task": null,
+      "date": "2026-12-19",
+      "question": "None. This entry records an interruption to three running prospective experiments; it tests nothing.",
+      "family": {
+        "correction": "none",
+        "role": "descriptive"
+      },
+      "preregistration": null,
+      "artifacts": [
+        "docs/strategy/data-model-ownership/espn-training-suspension.md",
+        "server/src/lib/data-sources/training-gate.ts"
+      ],
+      "seed": null,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": false,
+      "prospective": false,
+      "evidence": null,
+      "status": "stopped",
+      "supersededBy": null,
+      "result": "Founder decision D-191 item 2 (2026-12-19) suspends model training on ESPN data until the rights are verified. From the deploy of this change the NFL shadow Elo (EXP-028) and the per-league schedule Elo v1 and v2 (EXP-034, EXP-033) record no new forecasts: both are rated from stored ESPN results. Those three entries are paused, not ended, and keep their status. Everything recorded before the suspension is kept unchanged. Games played during the suspension have no shadow forecast and none will be reconstructed, so they can never be paired; each experiment's paired-game count stops growing until recording resumes. The promotion criteria (docs/shadow-promotion-criteria.md, rule v2) are unchanged, no holdout is touched, and no verdict is nearer or further. If recording resumes, the ratings restart from the stored results at that time; whether forecasts made after a gap are comparable with those before it is a question for that restart, to be stated before any is scored.",
+      "decisions": ["D-191"]
     }
   ]
 }
