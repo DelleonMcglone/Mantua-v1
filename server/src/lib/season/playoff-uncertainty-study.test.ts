@@ -289,6 +289,16 @@ void test("buildTest: seed-1-to-6 forecasts against the actual field, with the e
   assert.throws(() => buildTest(games, new Map([[2020, new Set([drop])]]), 100, cfg));
 });
 
-void test("sigma is not frozen until Stage 1 has been run and recorded", () => {
-  assert.equal(FROZEN_SIGMA, null);
+void test("sigma is frozen at the value Stage 1 chose, from the committed grid by the registered rule", () => {
+  const stored = JSON.parse(
+    readFileSync(join(ROOT, "docs/experiments/exp-041-artifacts/exp-041-stage1-grid.json"), "utf8"),
+  ) as { grid: { rows: { sigma: number; brier: number }[]; chosen: number; stop: boolean } };
+  assert.deepEqual(
+    stored.grid.rows.map((r) => r.sigma),
+    [...SIGMA_GRID],
+  );
+  assert.equal(chooseSigma(stored.grid.rows), stored.grid.chosen);
+  assert.equal(stored.grid.stop, false);
+  assert.equal(FROZEN_SIGMA, stored.grid.chosen);
+  assert.equal(FROZEN_SIGMA, 150);
 });

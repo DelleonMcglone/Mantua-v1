@@ -96,4 +96,24 @@ Brier and log loss for all three models and the base rate, overall, by checkpoin
 
 ## Amendments
 
-None.
+### Amendment 1, 2026-12-19: Stage 1 result, σ frozen at 150
+
+Stage 1 was run once, 2026-12-19 12:10:30Z, from a clean checkout of `main` at `6b129883` (harness #552), on the development fixture (sha256 `793ba265…baac7`, 1,615 games). No 2010–2019 game has been loaded; the test fixture is not in the repository. Artifact: `docs/experiments/exp-041-artifacts/exp-041-stage1-grid.json`.
+
+Mean Brier score for making the playoffs, 800 development forecasts (2021–2025), by σ:
+
+|   σ |   Brier | Log loss | Week 3 | Week 6 | Week 9 | Week 12 | Week 15 |
+| --: | ------: | -------: | -----: | -----: | -----: | ------: | ------: |
+|   0 | 0.14175 |   0.4317 | 0.1955 | 0.1541 | 0.1521 |  0.1265 |  0.0806 |
+|  25 | 0.14115 |   0.4285 | 0.1944 | 0.1535 | 0.1515 |  0.1259 |  0.0804 |
+|  50 | 0.13969 |   0.4215 | 0.1917 | 0.1524 | 0.1496 |  0.1246 |  0.0800 |
+|  75 | 0.13814 |   0.4148 | 0.1894 | 0.1514 | 0.1473 |  0.1232 |  0.0794 |
+| 100 | 0.13690 |   0.4101 | 0.1881 | 0.1508 | 0.1451 |  0.1217 |  0.0788 |
+| 125 | 0.13623 |   0.4084 | 0.1879 | 0.1512 | 0.1437 |  0.1202 |  0.0782 |
+| 150 | 0.13601 |   0.4084 | 0.1886 | 0.1522 | 0.1424 |  0.1191 |  0.0777 |
+| 200 | 0.13641 |   0.4114 | 0.1910 | 0.1551 | 0.1416 |  0.1175 |  0.0768 |
+
+- **Chosen by the registered rule: σ = 150** (lowest Brier, 0.13601; the next, σ = 125 at 0.13623, is more than 0.0001 away, so no tie). Not zero, so the experiment continues to Stage 2.
+- **Frozen:** `FROZEN_SIGMA = 150` in `playoff-uncertainty-study.ts`. It is not revisited.
+- **What this does and does not show.** These are the seasons the model was fitted to, so the improvement over σ = 0 (0.1418 to 0.1360) is not evidence. Even after fitting, the development Brier is no better than EXP-040's coin-flip simulation on the same seasons (0.1353, from a different simulation seed). The curve is flat between 125 and 200, and the best σ differs by checkpoint (smaller early, larger late) and by season, which the one-σ model cannot follow. None of this changes the design.
+- **Next, in order:** add the 2010–2019 fixture with its sha256 in a second amendment, then run Stage 2 once.
