@@ -1,0 +1,47 @@
+# Paths left out of the external reviewer's archive (git pathspecs, one per
+# line; "#" starts a comment). Each group says why. The archive script lists
+# every file these match in the archive's own EXCLUDED.txt.
+#
+# Rule: nothing the in-scope code needs to build, test or be understood is
+# excluded. Server, client and contract source is kept whole so the reviewer
+# can run the full test suite and the fork rehearsals.
+
+# -- Proprietary research output: forecasting benchmarks, scorecards and
+#    experiment results. Not security relevant; some files are derived from
+#    licensed odds and results data.
+docs/benchmarks
+docs/scorecards
+docs/experiments
+docs/strategy
+docs/research
+docs/forecast
+docs/audits
+docs/assistant
+docs/evaluation-plan-007.md
+docs/stage-1-gate-report.md
+docs/stage-1-evidence-report.md
+docs/shadow-promotion-criteria.md
+docs/runbook-shadow-mode.md
+docs/runbook-live-recorder.md
+research
+
+# -- Internal planning and history: task lists, prompt history, the decision
+#    log (business and vendor terms), product specs for unrelated features.
+docs/tasks
+docs/promptHistory
+docs/decisions
+docs/multisport-schedule.md
+docs/sources
+docs/legal
+docs/design
+
+# -- Marketing media.
+docs/showcase
+client/public/media
+
+# -- Third-party data kept as test fixtures: Sportradar and The Odds API
+#    (licensed, not ours to pass on), ESPN and nflverse-derived tables.
+#    Only tests of out-of-scope modules read them.
+server/src/lib/research/fixtures
+server/src/lib/odds/fixtures
+server/src/lib/season/fixtures

@@ -103,3 +103,6 @@ test-results/
 
 # Task 004: nflverse data cache for npm run adjust:run (public data, re-fetched on demand)
 .nflverse-cache/
+
+# The external reviewer archive (scripts/security/review-archive.sh): built, never committed
+/review-archive/
