@@ -71,6 +71,18 @@ inherit the source's restrictions when exported.
 | Retention and deletion                      | None                                                                                                                                                 |
 | Raw payloads                                | None kept. Until the register records what each licence allows, that is the safe default                                                             |
 
+## Source limits the coverage report shows
+
+Three counts in the coverage report look like gaps but are properties of
+the sources. Checked 2026-12-19 against the code and ESPN's live feed.
+None is filled with an invented value.
+
+| Report count                                                           | Cause                                                                                                                                                                                                                    | Can it be filled?                                                                                                                                                                            |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event_revisions.no_source_time` = every row                           | ESPN's scoreboard has no per-game update time. The only timestamps in the feed are on league logos.                                                                                                                      | No. `observed_at`, our clock at the read, is the time of record. The response's HTTP `Date` header is ESPN's clock at serving (cached up to 7 s), which says nothing `observed_at` does not. |
+| `injuries`: sportradar rows end 2026-09-23                             | By design. On a trial Sportradar key, injuries and standings are read from ESPN (`active-provider.ts` `referenceProviderFor`; owner report 2026-10-05). The 27 sportradar rows are closed history.                       | Nothing to fill. A production Sportradar key would switch the source back; that is the owner's purchase.                                                                                     |
+| `team_game_stats.start_time_unknown` for soccer, MLB, NHL, part of NFL | openfootball, Retrosheet and fastRhockey publish a date only; nflverse has no `gametime` for some games. openfootball's `time` is local with no timezone, so it is kept as a kickoff minute, not turned into an instant. | Not from these sources. Rows are flagged `start_time_known = false`. A split by kickoff time for these leagues needs another source, which is an owner decision.                             |
+
 ## Restore check (proposed, not run)
 
 A3-2 in the gap analysis needs the owner, because it creates a temporary
