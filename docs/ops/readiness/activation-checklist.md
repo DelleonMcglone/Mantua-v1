@@ -16,7 +16,7 @@ Every box needs evidence: a link, a command output or a signed line. "Owner" mea
 - [ ] Alerts reach a person: `/api/ops/alerts` is watched, and the `seeder_*` and `halt_watchdog_*` alerts are routed (`monitoring-plan.md`).
 - [ ] The fork rehearsal (`lifecycle-rehearsal.md`) passes on the main commit being activated. It has 21 checks on the deployed stack, including the review's attacks: 3d (F-7) and 6e (F-8), and 24 on v3 (`lifecycle:fork-rehearsal:v3`), including the recovery checks R1, R2 and R4. Last run: 21 of 21 and 24 of 24 on 2026-12-16 (§6).
 - [ ] The internal review's findings are fixed (`independent-review-2026-12-17.md`): F-1 to F-16, plus F-18's confirmed weakness (the schedule freshness stamp). Three items are left to the owner:
-  - **F-8 on chain and F-17 recovery:** both are in the v3 stack, tested (Foundry 292 tests; fork rehearsal v3 24 of 24), **deployed 2026-12-19** and configured (`docs/security/market-stack-v3-manifest.md`). Left for the owner: the Circle Gas Station policy for the seeder wallet must allow `OperatorRecovery` and router v3 (manifest §5), and the recovery key needs about 0.01 USDC for gas before any emergency use.
+  - **F-8 on chain and F-17 recovery:** both are in the v3 stack, tested (Foundry 292 tests; fork rehearsal v3 24 of 24), **deployed 2026-12-19** and configured (`docs/security/market-stack-v3-manifest.md`). Left for the owner: the recovery key needs about 0.01 USDC for gas before any emergency use. The Gas Station policy needs no change: it has no contract list (manifest §5).
   - **F-18 Circle scope:** the entity secret signs for every wallet in the entity. Decide on `docs/security/circle-credential-isolation.md` (separate seeder and settlement entities, ideally before the v3 deploy), or accept in writing.
 - [ ] Migrations 0085 to 0088 are applied: `dispute_window_outcome`, the settlement record guards, `seeder_capital_commitments.scope` and `override_authorizations`. Check: the Vercel build log shows "migrations applied successfully".
 - [ ] **Owner override key (F-11).** The owner created the offline keystore and set its public address as `OVERRIDE_OWNER_ADDRESS` in Vercel. One override was proposed, signed and executed end to end on a fork or staging (`settlement-override.md`). Until then, manual overrides are closed.
@@ -32,7 +32,7 @@ Every box needs evidence: a link, a command output or a signed line. "Owner" mea
 - [ ] G5 (the NFL fails open to one source) is fixed by review F-5: with a feed down, a two-feed league holds settlement. The owner knows that an outage now waits for a person (the audited override) rather than settling on one feed.
 - [ ] Non-NFL leagues are at weight 0 in `SEEDER_PRIORITY` (G1). A non-NFL league is funded only after it has a second source.
 - [ ] `RESOLUTION_OPS_KEY` is in the owner's Keychain (`mantua-resolution-ops-key`), and the owner-signed override path (F-11) was tried on a fork or staging.
-- [ ] The Circle signer wallet's Gas Station policy is limited to the Resolver (D-187), checked in the Circle console.
+- [ ] The Circle signer wallet calls only the Resolver. This limit is enforced on the server (D-187): Circle's Gas Station cannot scope a policy to a contract or a wallet, so there is nothing to set in the console. Check in the console only that policy `93ca4d05…` is active and that no Mantua contract or wallet is on its blocked-addresses list.
 
 ## C. Capital (owner)
 

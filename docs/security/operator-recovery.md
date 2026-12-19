@@ -48,7 +48,7 @@ Removals pay `seeder()`. After a recovery, the new primary controls every existi
 2. Create a new primary wallet (an owner action), then call `initiate(ReplacePrimary, <new>)`. A change takes one call: `cast send <OperatorRecovery> "initiate(uint8,address)" 1 <new> --account mantua-recovery --rpc-url https://rpc.mainnet.arc.io`.
 3. Wait 72 hours. Watch for the `ChangeCancelled` and `PrimaryCall` events.
 4. Anyone calls `complete()`.
-5. Point the server at the new wallet (`SEEDER_WALLET_ID`, `SEEDER_ADDRESS`), and add the recovery contract to its Gas Station policy.
+5. Point the server at the new wallet (`SEEDER_WALLET_ID`, `SEEDER_ADDRESS`), and check that the new wallet is not on the Gas Station policy's blocked-addresses list (the policy has no allowed-contracts list, so there is nothing to add).
 6. Call `releaseLock()`. The new primary unpauses (`setGlobalPaused(false)` on the recovery contract), reclaims finished games' seed and seeds again.
 
 **The seeder wallet is lost, not compromised:** the same steps. The pause is optional, but without it the lost wallet's seed stays in place during the delay.
