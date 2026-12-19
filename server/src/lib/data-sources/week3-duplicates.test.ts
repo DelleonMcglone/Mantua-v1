@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { checkRemoval, type GameRow, WEEK3_SPORTRADAR_IDS } from "./week3-duplicates.ts";
+import {
+  checkRemoval,
+  type GameRow,
+  type ReviewRow,
+  WEEK3_SPORTRADAR_IDS,
+} from "./week3-duplicates.ts";
 
 const at = new Date("2026-09-20T17:00:00Z");
 const copy = (id: string, over: Partial<GameRow> = {}): GameRow => ({
@@ -69,4 +74,40 @@ void test("it refuses on any doubt", () => {
     ["an extra row read", [[copy("a"), copy("b")], [espn()], [], ["a"]]],
   ];
   for (const [name, args] of cases) assert.equal(checkRemoval(...args).ok, false, name);
+});
+
+const review = (providerEventId: string, over: Partial<ReviewRow> = {}): ReviewRow => ({
+  providerEventId,
+  chainId: 8453,
+  state: "VERIFIED",
+  onHold: false,
+  ...over,
+});
+const reviewRef = (rows: number) => [
+  { table: "resolution_reviews", column: "provider_event_id", rows },
+];
+
+void test("a dormant Base review may stay behind when the ESPN twin has its own", () => {
+  const reviews = [review("a"), review("401872946")];
+  const r = checkRemoval([copy("a")], [espn()], reviewRef(1), ["a"], reviews);
+  assert.equal(r.ok, true, r.problems.join("; "));
+});
+
+void test("any other review refuses", () => {
+  const twin = review("401872946");
+  const cases: [string, ReviewRow[], number][] = [
+    ["Arc review", [review("a", { chainId: 5042 }), twin], 1],
+    ["resolved", [review("a", { state: "RESOLVED" }), twin], 1],
+    ["pending", [review("a", { state: "PENDING_RECONCILIATION" }), twin], 1],
+    ["on hold", [review("a", { onHold: true }), twin], 1],
+    ["twin has none", [review("a")], 1],
+    ["more references than reviews read", [review("a"), twin], 2],
+    ["references but no reviews read", [], 1],
+  ];
+  for (const [name, reviews, rows] of cases)
+    assert.equal(
+      checkRemoval([copy("a")], [espn()], reviewRef(rows), ["a"], reviews).ok,
+      false,
+      name,
+    );
 });
