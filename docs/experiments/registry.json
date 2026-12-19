@@ -864,6 +864,36 @@
       "supersededBy": null,
       "result": "Supersedes EXP-030's rule before any paired game was scored under it (audit A-5, D-190): 300 paired games; day-resampled one-sided p, Holm across every league and version at 0.05; calibration slope CI contains 1 and intercept CI contains 0. v1's recorded forecasts carry over unchanged; rule v1 is still printed for comparison.",
       "decisions": ["D-190"]
+    },
+    {
+      "id": "EXP-036",
+      "title": "De-vig method comparison (proportional, additive, power, Shin) on NFL 2025",
+      "task": null,
+      "date": "2026-12-18",
+      "question": "Does additive or power margin removal give lower log loss than proportional (production) on NFL 2025 moneylines at t24 and t1, median across books?",
+      "family": {
+        "correction": "holm",
+        "role": "confirmatory"
+      },
+      "preregistration": "docs/experiments/exp-036-devig-preregistration.md",
+      "artifacts": [
+        "docs/experiments/exp-036-devig-preregistration.md",
+        "server/src/lib/odds/devig-extra.ts"
+      ],
+      "seed": 20261218,
+      "holdouts": [],
+      "outOfSample": false,
+      "marketBenchmark": true,
+      "prospective": false,
+      "evidence": {
+        "type": "predictive",
+        "level": 1,
+        "basis": "Pre-registered; not run."
+      },
+      "status": "draft",
+      "supersededBy": null,
+      "result": "Pre-registered 2026-12-18 (P-6 of the open-source Phase 0 audit; closes the C3 open item of #482). Four Holm-corrected tests: additive and power vs proportional at t1 and t24. Shin equals additive on two-way markets and is reported, not tested. No production change whatever the result.",
+      "decisions": []
     }
   ]
 }
