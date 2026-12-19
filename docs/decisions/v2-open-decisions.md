@@ -4088,3 +4088,8 @@ founder authorization.
   (`setSigner`, signed with the deployer keystore). The role read-back and
   the rehearsals are repeated afterwards.
 - Nothing was funded, switched on or purchased, and no forecast changed.
+
+**Addendum, 2026-12-19 (founder).** Shown finding L-1, the founder kept the
+20 / 8 / 80 / 80 limits and the 10 USDC seed: 2 games (4 markets, about 49
+USDC) funded at a time. Item 8's condition is met. Nothing is set in
+production.

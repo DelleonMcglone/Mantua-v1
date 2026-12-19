@@ -70,6 +70,8 @@ The limits are therefore **safer than described, not weaker**: at most 4 markets
 
 If the founder wants 4 games (8 markets) live at once, the limits would need to cover the reservations: exposure and daily about 144 USDC (8 × 18), and a balance of about 164 USDC (144 + 20), of which about 98 USDC would be out. That is a different capital decision from D-192.9 and is not proposed here. Nothing was changed.
 
+**Decided 2026-12-19 (founder, D-192 addendum): keep 20 / 8 / 80 / 80 and the 10 USDC seed, knowing they fund 2 games at a time.** The condition on D-192.8 is met.
+
 ## Why NFL only
 
 The NFL is the only league with a second outcome source (Sportradar, D-186). Every other league settles on ESPN alone (G1 in `dual-source-coverage.md`). A league at weight 0 is never funded, so a single-source error there costs no capital.
