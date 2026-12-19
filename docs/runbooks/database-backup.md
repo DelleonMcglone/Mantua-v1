@@ -15,7 +15,8 @@ owner then says so:
 1. Retention clearance: storage and retention rights confirmed per
    source (D-191 item 7) and for users' personal data.
 2. Credential configuration: the bucket, its token, the three secrets.
-3. Independent missed-backup monitoring, alerting at 26 hours.
+3. Independent missed-backup monitoring, alerting at 26 hours (built;
+   `DB_BACKUP_MONITOR` is off).
 4. The isolated restore procedure, proven on synthetic data.
 
 The 7 day, 35 day and 400 day windows are **provisional**. Lock rules
@@ -166,16 +167,17 @@ To remove the role: `DROP ROLE backup_reader;`
 
 ### 4. GitHub settings
 
-| Kind     | Name                          | Value                                                                     |
-| -------- | ----------------------------- | ------------------------------------------------------------------------- |
-| Secret   | `BACKUP_DATABASE_URL`         | The `backup_reader` connection string                                     |
-| Secret   | `BACKUP_S3_ACCESS_KEY_ID`     | The R2 token's Access Key ID                                              |
-| Secret   | `BACKUP_S3_SECRET_ACCESS_KEY` | The R2 token's Secret Access Key                                          |
-| Variable | `BACKUP_AGE_RECIPIENT`        | The `age1...` public key                                                  |
-| Variable | `BACKUP_S3_ENDPOINT`          | `https://<account id>.r2.cloudflarestorage.com`                           |
-| Variable | `BACKUP_S3_BUCKET`            | `mantua-db-backup`                                                        |
-| Variable | `BACKUP_PG_VERSION`           | Only if the server is newer than 17                                       |
-| Variable | `DB_BACKUP`                   | `0` now. `1` only after the owner authorizes the first backup and restore |
+| Kind               | Name                          | Value                                                                     |
+| ------------------ | ----------------------------- | ------------------------------------------------------------------------- |
+| Secret             | `BACKUP_DATABASE_URL`         | The `backup_reader` connection string                                     |
+| Secret             | `BACKUP_S3_ACCESS_KEY_ID`     | The R2 token's Access Key ID                                              |
+| Secret             | `BACKUP_S3_SECRET_ACCESS_KEY` | The R2 token's Secret Access Key                                          |
+| Variable           | `BACKUP_AGE_RECIPIENT`        | The `age1...` public key                                                  |
+| Variable           | `BACKUP_S3_ENDPOINT`          | `https://<account id>.r2.cloudflarestorage.com`                           |
+| Variable           | `BACKUP_S3_BUCKET`            | `mantua-db-backup`                                                        |
+| Variable           | `BACKUP_PG_VERSION`           | Only if the server is newer than 17                                       |
+| Vercel env (owner) | `DB_BACKUP_MONITOR`           | `1` after the first authorized backup has reported                        |
+| Variable           | `DB_BACKUP`                   | `0` now. `1` only after the owner authorizes the first backup and restore |
 
 ### 5. First run (needs the owner's authorization)
 
@@ -261,15 +263,34 @@ than the shortest window that applies to data inside it, unless that
 source's terms allow backup copies; that is what "retention clearance"
 decides.
 
+## Missed-backup alert (26 hours)
+
+Raised by the application, not by GitHub Actions, so an Actions outage
+or billing block cannot silence it.
+
+- After the upload script has stored a backup and read its size back,
+  the workflow posts a report to `/api/ops/backup-heartbeat` (cron
+  secret). The application records it in `ops_heartbeats` (`db-backup`),
+  the table the halt watchdog's dead-man's switch already uses.
+- The existing alert evaluation, which runs on every live-sync tick from
+  cron-job.org and behind the pager probe `/api/ops/alerts/probe`, raises
+  the critical alert `db_backup_missed` when the last stored backup is
+  more than 26 hours old, or none was ever recorded.
+- **Owner's switch:** `DB_BACKUP_MONITOR=1` in Vercel. Unset, nothing is
+  checked. Turn it on right after the first authorized backup has
+  reported; turned on earlier it pages at once, because nothing has been
+  recorded. Turn it off if the backup is turned off.
+
+What it does not prove: that the stored object is still in the bucket
+later, or that it restores. The monthly restore check covers that. It
+also depends on Vercel, Neon and cron-job.org being up; if Neon cannot be
+read, the alert fires rather than staying quiet.
+
 ## Limits
 
-- **Open requirement: an independent alert on a missed backup.** A
-  failed run is reported by GitHub's own failure email only, and a
-  blocked run reports nothing. The alert must not depend on GitHub
-  Actions. Not built; the switch to R2 does not change this.
 - GitHub Actions has been billing-blocked three times (2026-11-25,
   2026-11-29, 2026-12-19). A blocked run produces no backup and no
-  failure of its own. Check the run list weekly until an alert exists.
+  failure of its own. The missed-backup alert below covers this.
 - The workflow does not list the bucket, so it cannot report a missing day.
 - The backup holds personal data. Its retention must follow the windows
   set under D-191 item 7.

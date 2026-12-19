@@ -16,7 +16,8 @@
 # The owner's switch: runs only when the repo variable DB_BACKUP is 1.
 # Requires (owner): secrets BACKUP_DATABASE_URL, BACKUP_S3_ACCESS_KEY_ID,
 # BACKUP_S3_SECRET_ACCESS_KEY; variables BACKUP_AGE_RECIPIENT,
-# BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET; optional BACKUP_PG_VERSION (17),
+# BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET; the existing secret CRON_SECRET
+# (the report to the application); optional BACKUP_PG_VERSION (17),
 # BACKUP_S3_REGION (not needed for Cloudflare R2, which uses "auto").
 name: db-backup
 
@@ -91,6 +92,30 @@ jobs:
         run: |
           npx tsx server/src/scripts/backup-plan.ts keys > keys.txt
           bash .github/scripts/db-backup-upload.sh backup.dump.age keys.txt
+      # The missed-backup alert (D-191 addendum item 7) is raised by the
+      # application, not here: it pages when this report has not arrived
+      # for 26 hours, so a run that never started is noticed too.
+      - name: Report the stored backup
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          jq -n --rawfile keys keys.txt --arg sha "$(cat backup.sha256)" \
+            --argjson bytes "$(stat -c %s backup.dump.age)" \
+            --arg run "r${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}" \
+            '{ok: true, keys: ($keys | split("\n") | map(select(. != ""))), bytes: $bytes, sha256: $sha, run: $run}' \
+            > report.json
+          curl -sS -f -m 60 -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" --data @report.json \
+            "https://mantua.ai/api/ops/backup-heartbeat"
+      - name: Report a failed run
+        if: failure()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -sS -m 60 -X POST -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            --data "{\"ok\": false, \"run\": \"r${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}\"}" \
+            "https://mantua.ai/api/ops/backup-heartbeat" || true
       - name: Summary
         if: always()
         run: |

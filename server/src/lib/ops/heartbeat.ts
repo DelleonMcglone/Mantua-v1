@@ -13,6 +13,13 @@ import { opsHeartbeats } from "../../db/schema/ops-heartbeats.ts";
 
 export const HALT_WATCHDOG_HEARTBEAT = "halt-watchdog";
 
+/**
+ * The independent database backup (D-191 addendum item 7). The db-backup
+ * workflow posts here after it has stored a backup and read its size
+ * back; `lib/alerts.ts` pages when none has for `DB_BACKUP_STALE_MS`.
+ */
+export const DB_BACKUP_HEARTBEAT = "db-backup";
+
 export { HALT_WATCHDOG_STALE_MS } from "../alerts.ts";
 
 export async function recordHeartbeat(
