@@ -4125,3 +4125,56 @@ founder authorization.
 20 / 8 / 80 / 80 limits and the 10 USDC seed: 2 games (4 markets, about 49
 USDC) funded at a time. Item 8's condition is met. Nothing is set in
 production.
+
+---
+
+## D-193 — Application testing is the current engineering priority; every other workstream is paused (founder, 2026-12-19)
+
+**Decision.** From 2026-12-19, and until the founder lifts it, engineering
+work supports the founder's own testing of the application: function,
+usability, bug fixes, stability, security and data integrity, and regression
+tests. The directive is recorded in full in
+`docs/ops/testing/directive-2026-12-19.md`.
+
+- No new feature, infrastructure, research experiment or architectural
+  change without the founder's explicit approval. An outstanding task in an
+  earlier plan is not a reason to start work.
+- Workstreams: open source integration completed; historical forecasting
+  research closed; data and model ownership paused; independent backup
+  paused after the synthetic validation; on-chain infrastructure built, with
+  activation deferred; the external security review prepared, with delivery
+  deferred; production activation deferred. Deferred work is not cancelled,
+  completed or waived, and every plan, open decision, acceptance criterion
+  and activation checklist is kept.
+- A reported bug is reproduced, traced to its cause, given a severity (P0 to
+  P3, or Enhancement, which is deferred), fixed with the smallest change,
+  covered by a regression test, verified and recorded. A fix that would
+  touch a frozen security path needs the founder's approval first.
+- The production controls stay as they are: `SEEDER_LIVE` off, the seeder
+  wallet unfunded, `VITE_GASLESS_ENABLED` disabled, `DB_BACKUP` `0`,
+  `DB_BACKUP_MONITOR` unset, `DATA_USE_ENFORCE` `1`, `INFERENCE_GATE` unset,
+  `RESEARCH_AGENTS` `0`, the forecasting kill switch on, ESPN shadow training
+  suspended, the research vault sealed, the 130 quarantined examples
+  quarantined, no production data in R2. No production environment variable
+  changes without authorization.
+- The review baseline stays at `e215542a`. The archive is not shared without
+  the founder's authorization. The v3 sell failure stays partially resolved,
+  pending independent verification.
+- The freeze exceptions for PR #559 and PR #564 are approved, limited to the
+  changes already assessed
+  (`docs/ops/readiness/security-review-freeze-violations.md`). They authorize
+  nothing further.
+
+**Consequence.**
+
+- Recorded. The controls that can be read without a console were read on
+  2026-12-19 and match; the table, with what was not re-read, is Part 1 of
+  the directive record. Nothing was changed.
+- Testing sessions are recorded in `docs/ops/testing/session-log.md`.
+- One point is left with the founder: under D-181 the user-facing NFL
+  analysis shows the `v_adjustments` probability and its gap to the market
+  while `MANTUA_SCORE` is `1`, which sits beside the directive's "market
+  consensus as the approved production forecasting baseline". It is a
+  display; the production slot is untouched and no signal is approved. It
+  was left as it is.
+- No implementation work was started and no backlog was created.
