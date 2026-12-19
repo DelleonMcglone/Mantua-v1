@@ -71,6 +71,7 @@
     "playoff:sim": "tsx --env-file-if-exists=.env src/scripts/playoff-sim.ts",
     "playoff-odds:study": "tsx --env-file-if-exists=.env src/scripts/playoff-odds-study.ts",
     "playoff-uncertainty:study": "tsx --env-file-if-exists=.env src/scripts/playoff-uncertainty-study.ts",
+    "playoff-division:study": "tsx --env-file-if-exists=.env src/scripts/playoff-division-study.ts",
     "benchmark:favourites": "tsx --env-file-if-exists=.env src/scripts/benchmark-favourites.ts",
     "benchmark:favourite-source": "tsx src/scripts/favourite-source.ts",
     "adjust:run": "tsx --env-file-if-exists=.env src/scripts/adjust-run.ts",
