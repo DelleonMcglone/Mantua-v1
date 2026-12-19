@@ -2,7 +2,7 @@
 
 Recorded 2026-12-19. This file goes to the reviewer with the archive. It says exactly what was sent, what was checked against it, and what is known to be open.
 
-**Status: prepared, not shared.** The reviewer's identity, the start date, the confidentiality agreement and the reporting channel are pending the founder's confirmation. The archive is not to be sent until the last two are in place.
+**Status: prepared, not shared.** The reviewer's identity, the start date, the confidentiality agreement and the reporting channel are pending the founder's confirmation. The archive is not to be sent until the reviewer is confirmed, the agreement is signed, the channel is agreed and the founder has explicitly authorized delivery.
 
 No external review has been done. Every check below was run by the team's AI agent on the founder's computer or in the repository's CI.
 
@@ -46,7 +46,7 @@ Kept although not ours alone, because the server does not build without them:
 
 - `server/src/lib/sports/h2h-data.ts`: head-to-head results generated from nflverse data (openly licensed);
 - `server/src/lib/weather/us-places-data.ts`: United States place names and coordinates (public data);
-- the forecasting source code. It is not in scope.
+- the forecasting source code. The founder decided on 2026-12-19 that it stays, so the reviewer has a working and representative implementation for compilation, integration testing and security-boundary analysis.
 
 **Effect on the test suite.** Inside the archive the server typechecks with 0 errors and 4,105 tests pass. 14 test files fail, each because a file it reads was excluded; none is in the review's scope:
 
@@ -105,25 +105,25 @@ The gitleaks allowlist was not changed to silence these. The CI job therefore en
 
 A clean checkout of `e215542a`, 2026-12-19.
 
-| Check                                                                                   | Result                                                                                |
-| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Contract unit tests (`forge test`, 19 suites)                                           | 285 pass, 0 fail (forge 1.7.1, solc 0.8.35)                                           |
-| Contract fork tests on Arc Mainnet (`test/integration`)                                 | 7 pass, 0 fail                                                                        |
-| Server test suite                                                                       | 4,207 pass, 0 fail, 1 skipped                                                         |
-| Server typecheck                                                                        | 0 errors                                                                              |
-| CI on the commit (`CI`: typecheck, lint, tests; `Browser E2E`: browser, mobile and CSP) | all succeeded                                                                         |
-| Fork rehearsal, deployed stack (`lifecycle:fork-rehearsal`)                             | 21 of 21                                                                              |
-| Fork rehearsal, v3 stack (`lifecycle:fork-rehearsal:v3`)                                | 24 of 24 on two runs; **1 failure in a third run** (§6, item 1)                       |
-| Override rehearsal (`override:fork-rehearsal -- --self-test`)                           | 9 of 9, fork block 37,179,572 (a throwaway key; the founder's own run is still to do) |
-| Keeper fork proof (`keeper:fork-proof`)                                                 | 6 of 6                                                                                |
-| Frozen-model check                                                                      | 3 pass                                                                                |
-| Deployed code against this source (§5)                                                  | identical executable code, all six contracts                                          |
-| On-chain roles and permissions (§5)                                                     | as documented                                                                         |
-| Freeze check (`review-freeze-check.sh e215542a`)                                        | the baseline itself; no change                                                        |
+| Check                                                                                   | Result                                                                                                              |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Contract unit tests (`forge test`, 19 suites)                                           | 285 pass, 0 fail (forge 1.7.1, solc 0.8.35)                                                                         |
+| Contract fork tests on Arc Mainnet (`test/integration`)                                 | 7 pass, 0 fail                                                                                                      |
+| Server test suite                                                                       | 4,207 pass, 0 fail, 1 skipped                                                                                       |
+| Server typecheck                                                                        | 0 errors                                                                                                            |
+| CI on the commit (`CI`: typecheck, lint, tests; `Browser E2E`: browser, mobile and CSP) | all succeeded                                                                                                       |
+| Fork rehearsal, deployed stack (`lifecycle:fork-rehearsal`)                             | 21 of 21                                                                                                            |
+| Fork rehearsal, v3 stack (`lifecycle:fork-rehearsal:v3`)                                | 24 of 24 on two runs; **one failure in a third run, unresolved** (§6, item 1)                                       |
+| Override rehearsal (`override:fork-rehearsal -- --self-test`)                           | 9 of 9, fork block 37,179,572 (a throwaway key; the founder's own run is still to do)                               |
+| Keeper fork proof (`keeper:fork-proof`)                                                 | 6 of 6                                                                                                              |
+| Slither 0.11.6 in CI on this exact commit (workflow `Contracts`, run 50488441960)       | 46 contracts, 102 detectors, 0 results outside the triage file, which holds 63 triaged earlier results (§6, item 5) |
+| Frozen-model check                                                                      | 3 pass                                                                                                              |
+| Deployed code against this source (§5)                                                  | identical executable code, all six contracts                                                                        |
+| On-chain roles and permissions (§5)                                                     | as documented                                                                                                       |
+| Freeze check (`review-freeze-check.sh e215542a`)                                        | the baseline itself; no change                                                                                      |
 
 Not run here:
 
-- **Slither.** It is not installed on the founder's computer. It runs in CI (`contracts.yml`) and blocks on any untriaged result. Its last run passed, on commit `4e615e15` (2026-12-19), and no file under `contracts/` differs between that commit and the baseline.
 - **Client typecheck, locally.** CI ran it and passed.
 - **The 20/8/80/80 limit simulation and production reads** (`seeder:capital status`, `markets:key-check`): they need production secrets, which the agent may not read.
 
@@ -148,7 +148,7 @@ The full hashes are in the package, §4, and are unchanged since they were first
 
 So: **the contracts the reviewer reads are the contracts that are deployed.** No contract source file has changed since the v3 deployment (last change under `contracts/src/`: `2e1c8d02`, 2026-12-18).
 
-The build used these library revisions, which are not all pinned in the repository (§6, item 4): v4-core `46c6834`, v4-periphery `dce236d`, permit2 `cc56ad0`, solmate `89365b8`, OpenZeppelin `641ba99` (5.7.0). Full ids are in the package, §10.
+The build used these library revisions, which are not all pinned in the repository (§6, item 2): v4-core `46c6834`, v4-periphery `dce236d`, permit2 `cc56ad0`, solmate `89365b8`, OpenZeppelin `641ba99` (5.7.0). Full ids are in the package, §10.
 
 ### On-chain roles, read at block 37,179,359
 
@@ -175,21 +175,64 @@ Balances (native USDC): seeder 0; keeper 1; deployer 0.1212; signer 0; recovery 
 - Production differs from the reviewed source by configuration only: real credentials; `SEEDER_LIVE` unset (the seeder is off); no `SEEDER_*` limits set; `OVERRIDE_OWNER_ADDRESS` unset (manual overrides closed); one shared Circle credential for the seeder and the settlement signer (the per-role support in the code is not in use yet).
 - The kill switch reads false (`/api/health`).
 
-## 6. Known open findings and limitations
+## 6. Items the reviewer is asked to verify independently
 
-The package, §9, lists 14. These were found or confirmed while preparing the baseline:
+The founder asks the reviewer to check these six for themselves and not to rely on the team's reading. None is presented as resolved.
 
-1. **The v3 fork rehearsal failed once in three runs.** In the first run, step 5b (a trader sells half a position back to the pool) ended with "trader tx reverted"; the buy before it (5a) and every other check passed, and the whole run passed twice afterwards. The fork was gone before the revert reason could be read, so the cause is not established. One possibility is the swap deadline the hook enforces, measured against the fork's clock. It is in scope (`DynamicMarketHook`, `server/src/lib/sports/market-trade-build.ts`) and the reviewer is asked to look.
-2. **A kill-switch test timed out once in CI** (`server/src/middleware/kill-switch.test.ts`, 240 seconds, an open handle) and passed on rerun.
-3. **`keeper:fork-proof` needs the stub environment variables** given for `npm test` in the package, §10. Without them it stops at start-up. The package does not say so.
-4. **Contract libraries are not all pinned** (package §9, item 12).
-5. **The founder's override rehearsal has not been run with the real keystore.** The self-test used a throwaway key.
-6. **Circle credential isolation is decided, not done** (package §9, item 1).
-7. **GitHub Actions stopped starting jobs twice on 2026-12-19** because of the account's billing state, and recovered. A check that never started shows as failed. This affects evidence, not code.
+### 1. The intermittent sell failure in the v3 fork rehearsal: unresolved
 
-## 7. Change control
+- **What happened.** `npm run lifecycle:fork-rehearsal:v3` was run three times on the baseline. In the first run, step 5b (a trader sells half of a YES position back to the pool through the server's `buildMarketSwap`) ended with `trader tx reverted: 0xaa16a2a5…bacc5`. The buy before it (5a) succeeded, and every other check in that run passed (22 of 23 reported). The second and third runs passed 24 of 24.
+- **What is not known.** The revert reason. The fork was discarded before it could be read, and the failure has not been reproduced on demand. It is unexplained, not fixed.
+- **Why it matters.** A sell that reverts for a reason the team cannot name could be a harness timing artefact, or a real condition in the hook or the swap builder that a user could hit. One candidate is the signed swap deadline the hook enforces (SEC-016), compared with a fork clock that the rehearsal moves.
+- **Where to look.** `contracts/src/hooks/dynamic-market/DynamicMarketHook.sol`, `server/src/lib/sports/market-trade-build.ts`, and step 5 of `server/src/scripts/lifecycle-fork-rehearsal.ts`. Running the rehearsal repeatedly, with the receipt traced on failure, should catch it.
 
-The freeze on security-relevant paths (package §13; the list is `scripts/security/review-freeze.paths`) starts at the baseline commit. Emergency fixes stay permitted and are disclosed to the reviewer.
+### 2. Contract dependency revisions are not pinned
+
+- **Fact.** `contracts/lib/` is not tracked. `contracts/foundry.lock` pins only forge-std (v1.16.2), OpenZeppelin upgradeable (v5.7.0) and base-contracts. CI pins OpenZeppelin at v5.7.0. Uniswap **v4-core, v4-periphery, permit2 and solmate are installed with no revision**, so each build takes whatever their default branches hold that day.
+- **Evidence from this baseline.** The local build used v4-core `46c6834`, v4-periphery `dce236d`, permit2 `cc56ad0`, solmate `89365b8` and OpenZeppelin `641ba99`, and reproduces the deployed bytecode (§5). The CI run on the same commit installed forge-std **v1.18.0**, not the locked v1.16.2, and v4-core and v4-periphery with "tag: None". So two builds of the same commit can use different library code today.
+- **Risk.** A change upstream, or a compromised upstream branch, could alter a future deployment's bytecode with no change in this repository. The contracts already deployed are not affected.
+- **Asked of the reviewer.** Confirm that the revisions above reproduce the deployed bytecode; say whether the deployed code depends on any library code that has since changed; and recommend how to pin. The team's intent is to pin every library by commit in `foundry.lock` and in CI. That is a change to a frozen path, so it waits for the review.
+
+### 3. The 11 gitleaks findings the team classified as false positives
+
+The table in §3 gives each file and line and the team's reading. That reading is internal and unreviewed. The reviewer is asked to open each of the 11 lines, confirm that none is or ever was a usable credential, and run their own secret scan of the archive. Two deserve a direct look: `server/src/lib/sports/keeper-fork-harness.ts:21` (stated to be anvil's published account #0) and `server/src/security-audit.test.ts:22-23` (stated to be synthetic). The gitleaks allowlist was not changed.
+
+Limit of what was scanned: the archive has no git history, so the reviewer cannot scan history. The repository's history is scanned by gitleaks in CI on every pull request; a full-history scan result can be supplied on request.
+
+### 4. What the 14 excluded-fixture test files mean for security coverage
+
+- **Fact.** 14 server test files fail inside the archive because a data file they read was excluded (§2). On the full repository at the baseline they all pass (server suite: 4,207 pass, 0 fail).
+- **What they test.** The odds feed parser and store (4 files), the research agents (2), the season and playoff simulation (2), the model evaluation examples (4), the assistant's evaluation set (1) and the experiment registry (1).
+- **The team's reading.** None of the 67 non-test source files under the frozen, in-scope server paths imports from those six modules directly. This was checked by search; indirect imports were not traced. So the team believes no test of settlement, seeding, the override, the keeper or wallet authorization is among the 14.
+- **What this does not show.** Two of the modules take input from outside: the odds feed parser handles third-party responses, and the research agents read third-party pages and carry the prompt-injection tests (`research/checks.test.ts`, `findings.test.ts`). Their tests cannot be run from the archive. If the reviewer considers either a security boundary that can reach in-scope behaviour, the founder can supply the 13 fixture files, subject to the data providers' terms.
+
+### 5. Slither against the pinned commit
+
+- **Run.** Slither 0.11.6, in CI, on commit `e215542a` exactly (workflow `Contracts`, run 50488441960, on the branch `review-baseline-e215542a`, which points at the baseline). Output: "46 contracts with 102 detectors, 0 result(s) found", meaning no result outside the triage file. The same run's contract tests passed (195 in 12 suites, plus the gating fork test).
+- **What that rests on.** `contracts/slither.db.json` holds 63 earlier results that the team triaged, each with a reason; Slither hides them. `contracts/slither.config.json` excludes `lib/`, `test/`, `script/` and all dependencies. The full earlier output is in `docs/security/slither/`.
+- **Caveats.** The CI run compiled against the libraries it installed that day (item 2), not the revisions listed there. Slither was not run on the founder's computer. A clean result from one tool is not evidence of safety.
+- **Asked of the reviewer.** Run Slither, or their own tools, on the baseline with the libraries at the listed revisions, and read the 63 triage reasons instead of accepting them.
+
+### 6. Security-relevant differences between the baseline and later production deployments
+
+- **At the baseline.** GitHub's deployment record shows production deployed from `e215542a` at 2026-12-19T12:19:28Z.
+- **Since then.** Production deploys every merge to `main`. As of this record, `main` is ahead of the baseline by documentation and forecasting-research commits only, and `scripts/security/review-freeze-check.sh e215542a…` reports no change to any frozen path. §8 lists every later change that touches a frozen path. The founder will send the reviewer the output of that check, and the commit production runs, at the start of the review and again before the final report.
+- **Limits.** The freeze list was written by the team, so a security-relevant file could be missing from it; the reviewer is asked to read `scripts/security/review-freeze.paths` and name any gap. Production does not publish the commit it runs, so this cannot be confirmed from outside. Production's configuration is not in the repository and differs from a local run as described in §5.
+- **Transitive dependencies.** `package-lock.json` is frozen, so the resolved version of every npm dependency, direct and transitive, is fixed at the baseline; a lockfile change is treated as a change to a frozen path. The contract libraries are the exception (item 2): they have no lock to freeze, so until they are pinned no contract is to be built for deployment during the review.
+
+## 7. Other known open findings and limitations
+
+The package, §9, lists 14. In addition to the six items above:
+
+1. **A kill-switch test timed out once in CI** (`server/src/middleware/kill-switch.test.ts`, 240 seconds, an open handle) and passed on rerun. Unexplained.
+2. **`keeper:fork-proof` needs the stub environment variables** given for `npm test` in the package, §10. Without them it stops at start-up. The package inside the archive does not say so.
+3. **The founder's override rehearsal has not been run with the real keystore.** The self-test used a throwaway key.
+4. **Circle credential isolation is decided, not done** (package §9, item 1).
+5. **GitHub Actions stopped starting jobs twice on 2026-12-19** because of the account's billing state, and recovered. A check that never started shows as failed. This affects evidence, not code.
+
+## 8. Change control
+
+The freeze on security-relevant paths (package §13; the list is `scripts/security/review-freeze.paths`) starts at the baseline commit. It includes `package-lock.json`, so no npm dependency, direct or transitive, can change unnoticed. Emergency fixes stay permitted and are disclosed to the reviewer.
 
 Changes after the baseline, to date:
 
@@ -199,12 +242,15 @@ Changes after the baseline, to date:
 
 `scripts/security/review-freeze-check.sh e215542abefebf281a14728fc134fe86e6ae0e9d` prints "no change" while the freeze holds, and the commits and files otherwise. Add a row here for every later change to a frozen path.
 
-## 8. Pending the founder
+The branch `review-baseline-e215542a` on GitHub points at the baseline commit and is not to be moved or deleted while the review is open.
+
+## 9. Pending the founder
 
 1. Confirm the reviewer and the start date.
 2. Sign the confidentiality agreement.
 3. Agree the confidential reporting channel.
-4. Then send: `mantua-review-e215542a.tar.gz`, its `.sha256` file, and this record. Send the checksum by a different route from the archive if possible.
-5. Production testing stays unauthorized unless the founder authorizes it separately, in writing.
+4. **Explicitly authorize delivery.** Until then the archive stays where it was built.
+5. Then send: `mantua-review-e215542a.tar.gz`, its `.sha256` file, and this record. Send the checksum by a different route from the archive if possible.
+6. Production testing stays unauthorized unless the founder authorizes it separately, in writing.
 
 Unchanged throughout: `SEEDER_LIVE` is off, the seeder holds 0 USDC, and production activation is not authorized.
