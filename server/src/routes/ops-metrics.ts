@@ -1,5 +1,9 @@
 import { Router, type Request, type Response } from "express";
-import { HALT_WATCHDOG_HEARTBEAT, readHeartbeat } from "../lib/ops/heartbeat.ts";
+import {
+  DB_BACKUP_HEARTBEAT,
+  HALT_WATCHDOG_HEARTBEAT,
+  readHeartbeat,
+} from "../lib/ops/heartbeat.ts";
 import { env } from "../env.ts";
 import { seederCapitalAlerts } from "../lib/seeder-capital/alerts.ts";
 import { operatorRecoveryAlerts } from "../lib/sports/operator-recovery-alerts.ts";
@@ -71,6 +75,8 @@ export interface OpsDeps {
   haltWatchdogLastOk?: () => Promise<Date | null>;
   /** Whether funded markets are live (SEEDER_LIVE=1). */
   fundedMarketsLive?: () => boolean;
+  /** The last stored database backup, or null. Present only while DB_BACKUP_MONITOR=1. */
+  dbBackupLastOk?: () => Promise<Date | null>;
   now: () => number;
 }
 
@@ -97,6 +103,12 @@ export function defaultOpsDeps(): OpsDeps {
     haltWatchdogLastOk: async () =>
       (await readHeartbeat(db, HALT_WATCHDOG_HEARTBEAT))?.lastOkAt ?? null,
     fundedMarketsLive: () => env.SEEDER_LIVE === "1",
+    ...(env.DB_BACKUP_MONITOR === "1"
+      ? {
+          dbBackupLastOk: async () =>
+            (await readHeartbeat(db, DB_BACKUP_HEARTBEAT))?.lastOkAt ?? null,
+        }
+      : {}),
     now: () => Date.now(),
   };
 }
@@ -144,7 +156,12 @@ export async function buildAlertInput(deps: OpsDeps): Promise<AlertInput> {
   const lastOk = deps.haltWatchdogLastOk
     ? await deps.haltWatchdogLastOk().catch(() => null)
     : undefined;
+  // The same rule for the backup: a failed read is "never", so it pages.
+  const backupOk = deps.dbBackupLastOk ? await deps.dbBackupLastOk().catch(() => null) : undefined;
   return {
+    ...(backupOk === undefined
+      ? {}
+      : { dbBackup: { lastOkAgeMs: backupOk ? deps.now() - backupOk.getTime() : null } }),
     ...(lastOk === undefined
       ? {}
       : {

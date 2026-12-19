@@ -296,3 +296,29 @@ void describe("halt_watchdog_stale (dead-man's switch, review F-8 follow-up)", (
     assert.equal(stale(undefined), undefined);
   });
 });
+
+void describe("db_backup_missed (D-191 addendum item 7)", () => {
+  const missed = (b: AlertInput["dbBackup"]) =>
+    evaluateAlerts(input(b ? { dbBackup: b } : {})).find((a) => a.id === "db_backup_missed");
+
+  void it("is quiet up to 26 hours after the last stored backup", () => {
+    assert.equal(missed({ lastOkAgeMs: 60_000 }), undefined);
+    assert.equal(missed({ lastOkAgeMs: 26 * 3_600_000 }), undefined);
+  });
+
+  void it("pages critical past 26 hours", () => {
+    const a = missed({ lastOkAgeMs: 26 * 3_600_000 + 1 });
+    assert.ok(a);
+    assert.equal(a.severity, "critical");
+    assert.match(a.detail, /26/);
+    assert.match(a.runbook, /database-backup/);
+  });
+
+  void it("pages when no backup was ever recorded", () => {
+    assert.equal(missed({ lastOkAgeMs: null })?.severity, "critical");
+  });
+
+  void it("is not evaluated while the monitor is off", () => {
+    assert.equal(missed(undefined), undefined);
+  });
+});
