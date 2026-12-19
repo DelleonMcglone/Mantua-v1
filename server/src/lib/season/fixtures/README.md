@@ -13,3 +13,5 @@ nflseedR's conference ranks equal the official ones in all 192 team-seasons (`nf
 Limits: nflseedR stops at strength of schedule and then breaks ties at random; no tie in these six seasons went that far. Clinching and elimination scenarios are not covered. nflverse's commercial status is unverified, so these files are for internal tests only.
 
 See `docs/experiments/exp-038-nflseedr-results.md`.
+
+`../nfl-tiebreak.ts` is the TypeScript engine tested against these files (`../nfl-tiebreak.test.ts`).
