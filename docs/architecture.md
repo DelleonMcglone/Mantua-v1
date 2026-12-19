@@ -4108,14 +4108,14 @@ Spec: `docs/specs/dynamic-market-hook.md`. Code:
 `docs/security/dynamic-market-hook-review.md`. Deploy:
 `deploy/dynamic-market/`.
 
-#### Roles and the v3 stack (reviews F-8, F-17; prepared, not deployed)
+#### Roles and the v3 stack (reviews F-8, F-17; deployed 2026-12-19)
 
-The deployed stack (registry `0xEA8c…c7a6`, hook `0x5E9a…28c0`, router v2 `0xcC4e…05A3`) has two roles on the registry:
+The stack before it (registry `0xEA8c…c7a6`, hook `0x5E9a…28c0`, router v2 `0xcC4e…05A3`; retired 2026-12-19) had two roles on the registry:
 
 - the **operator**, the Circle seeder wallet, which registers and pauses pools and seeds through the router;
 - the **keeper**, which writes event state and live prices.
 
-The prepared **v3 stack** (`contracts/script/DeployMarketStackV3.s.sol`; manifest `docs/security/market-stack-v3-manifest.md`) changes three things:
+The **v3 stack** (`contracts/script/DeployMarketStackV3.s.sol`; addresses and deployment record in `docs/security/market-stack-v3-manifest.md`) is what the server uses. It changes three things:
 
 1. **One-way finality.** `MarketStateRegistry` refuses any write that leaves FINAL except to RESOLVED or VOID, and any write after RESOLVED or VOID. No role can reopen a finished pool.
 2. **The operator seat is held by `OperatorRecovery`.**

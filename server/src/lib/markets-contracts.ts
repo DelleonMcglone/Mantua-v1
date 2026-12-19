@@ -62,13 +62,14 @@ export const MARKETS_PERIPHERY_BY_CHAIN: Partial<Record<SupportedChainId, Market
     quoter: "0x1791972C76a8Bcb9da83E50B9435612590a0102f",
     positionDescriptor: "0x6A8Ce701aB14a2909F22a18063426fEE016A36da",
     positionManager: "0x17a69A23F3c0F7F0dCA6391f967C020BaC0906da",
-    // v2 (review F-1 price guard): deployed 2026-12-17 by the deployer
-    // (tx 0x6f6ebdb2…4107, block 36764719). manager() and registry() are
-    // the DM PoolManager and MarketStateRegistry; runtime bytecode equals
-    // the build outside the immutables; a stranger reverts NotOperator(),
-    // an unguarded add BadPriceGuard(); Sourcify full match. v1 (0xbAB0…)
-    // is retired: see RETIRED_SEEDER_ROUTERS.
-    seederLiquidityRouter: "0xcC4eaF450b19De4D68c8f88Aae7768598fED05A3",
+    // v3 (review F-17: the seeder is the recovery contract's primary):
+    // deployed 2026-12-19 by the owner (tx 0xa9a360f9…6d7a, block
+    // 37098917). manager(), registry() and recovery() are the DM
+    // PoolManager, the v3 registry and OperatorRecovery; seeder() is the
+    // Circle seeder; Sourcify full match. v2 (0xcC4e…05A3, bound to the
+    // previous registry) is superseded and is the rollback target; v1
+    // (0xbAB0…) is retired: see RETIRED_SEEDER_ROUTERS.
+    seederLiquidityRouter: "0x6E77BC024D7e2a8bc0E5E5C489Fa128C07a1C258",
   },
 };
 

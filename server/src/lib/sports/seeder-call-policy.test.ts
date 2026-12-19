@@ -38,8 +38,9 @@ void describe("review F-15 — seederMayCall", () => {
     assert.ok(router);
     for (const c of [
       call(markets.factory, "createMarketIfAbsent"),
-      call(dm.registry, "registerPool"),
-      call(dm.registry, "setPaused"),
+      // Review F-17: operator writes go through the recovery contract.
+      call(dm.operatorRecovery ?? dm.registry, "registerPool"),
+      call(dm.operatorRecovery ?? dm.registry, "setPaused"),
       call(router, "modifyLiquidity"),
       call(MARKET, "split"),
       call(MARKET, "merge"),
@@ -59,6 +60,15 @@ void describe("review F-15 — seederMayCall", () => {
       call(YES, "approve", [STRANGER, 1n]),
       call(YES, "transfer", [STRANGER, 1n]),
       call(dm.registry, "setKeeper", [STRANGER]),
+      // The registry itself takes no operator write from the seeder now.
+      ...(dm.operatorRecovery
+        ? [
+            call(dm.registry, "registerPool"),
+            call(dm.registry, "setPaused"),
+            call(dm.operatorRecovery, "initiate", [1, STRANGER]),
+            call(dm.operatorRecovery, "emergencyPause"),
+          ]
+        : []),
       call(dm.registry, "proposeOperator", [STRANGER]),
       call(markets.factory, "transferOwnership", [STRANGER]),
       call(STRANGER, "split"),

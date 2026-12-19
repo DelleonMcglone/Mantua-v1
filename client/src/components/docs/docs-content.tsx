@@ -34,18 +34,18 @@ const USDC_ADDRESS = "0x3600000000000000000000000000000000000000";
 const CONTRACT_ROWS: [string, string, string][] = [
   [
     "Dynamic Market Hook",
-    "Prices every trade and sets the fee (markets created from 2026-10-10)",
-    "0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0",
-  ],
-  [
-    "Dynamic Market Hook (previous)",
-    "Markets created before 2026-10-10 keep this hook",
-    "0xb23d3EeC2272F3557f6B7BBEA8A9649Cf9c028c0",
+    "Prices every trade and sets the fee",
+    "0xC5C3ac62e02a421de102C1d67a00BeA1c5cB68c0",
   ],
   [
     "Market state registry",
-    "Per-market state the hook reads",
-    "0xEA8c2f329E7eBD9a67FA7E502CEcc938bE3ec7a6",
+    "Per-market state the hook reads; a finished game cannot be reopened",
+    "0x902F0325C6CCdB0B70A9EB956081bBec7a17f276",
+  ],
+  [
+    "Operator recovery",
+    "Holds the registry's operator role; changes wait 72 hours",
+    "0xeA7140cBEEd3eeF6e46964f74a855f879d97de21",
   ],
   ["Pool manager", "Holds each market's pool", "0xee196B3F83Fe6f57E074C399DBdeFe07e1407636"],
   ["Market factory", "Creates each game's markets", "0x52e8c370Ff772408b925f8524f49BFd1B96Beb93"],

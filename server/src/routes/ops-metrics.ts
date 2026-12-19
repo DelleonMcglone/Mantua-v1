@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { HALT_WATCHDOG_HEARTBEAT, readHeartbeat } from "../lib/ops/heartbeat.ts";
 import { env } from "../env.ts";
 import { seederCapitalAlerts } from "../lib/seeder-capital/alerts.ts";
+import { operatorRecoveryAlerts } from "../lib/sports/operator-recovery-alerts.ts";
 import { slotAlerts } from "../lib/lifecycle/slot-alert.ts";
 import { contractSpecAlerts, type SpecAlertInput } from "../lib/contract-spec/alerts.ts";
 import { feeScheduleAlerts } from "../lib/costs/monitor.ts";
@@ -64,6 +65,8 @@ export interface OpsDeps {
   risk?: () => Promise<Alert[]>;
   /** D-189: seeder balance, unverified commitments, pause and Gas Station cooldown. */
   seederCapital?: () => Promise<Alert[]>;
+  /** Review F-17: a lock, a pending change or a moved seat on the recovery contract. */
+  operatorRecovery?: () => Promise<Alert[]>;
   /** Halt watchdog dead-man's switch: the last successful run, or null. */
   haltWatchdogLastOk?: () => Promise<Date | null>;
   /** Whether funded markets are live (SEEDER_LIVE=1). */
@@ -90,6 +93,7 @@ export function defaultOpsDeps(): OpsDeps {
     exposure: () => exposureAlerts(db),
     risk: () => riskAlerts(db),
     seederCapital: () => seederCapitalAlerts(db),
+    operatorRecovery: () => operatorRecoveryAlerts(),
     haltWatchdogLastOk: async () =>
       (await readHeartbeat(db, HALT_WATCHDOG_HEARTBEAT))?.lastOkAt ?? null,
     fundedMarketsLive: () => env.SEEDER_LIVE === "1",
@@ -108,6 +112,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
   const exposure = deps.exposure ? await deps.exposure().catch(() => null) : null;
   const risk = deps.risk ? await deps.risk().catch(() => null) : null;
   const seeder = deps.seederCapital ? await deps.seederCapital().catch(() => null) : null;
+  const recovery = deps.operatorRecovery ? await deps.operatorRecovery().catch(() => null) : null;
   return [
     ...evaluateAlerts(input),
     ...(slot ? slotAlerts(slot, SLOT) : []),
@@ -119,6 +124,7 @@ async function allAlerts(deps: OpsDeps, input: AlertInput): Promise<Alert[]> {
     ...(exposure ?? []),
     ...(risk ?? []),
     ...(seeder ?? []),
+    ...(recovery ?? []),
   ];
 }
 

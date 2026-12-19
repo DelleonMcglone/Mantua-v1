@@ -599,8 +599,8 @@ export interface DynamicMarketDeployment {
    * Review F-17 — the OperatorRecovery contract when it holds the registry's
    * operator seat, else null. While set, the seeder's operator calls
    * (registerPool, setPaused) go through it as its `primary`; reads stay on
-   * the registry. Null on every chain until the owner approves the v3
-   * stack (docs/security/market-stack-v3-manifest.md).
+   * the registry. Set on Arc since the v3 stack (2026-12-19,
+   * docs/security/market-stack-v3-manifest.md).
    */
   readonly operatorRecovery?: `0x${string}` | null;
 }
@@ -614,16 +614,28 @@ export interface DynamicMarketDeployment {
  * that keep their own pool key on the previous hook `0xb23d…28c0`. The
  * 2026-09-23 Base deployment is superseded. Consumers degrade gracefully
  * on a chain with no entry.
+ *
+ * v3 (reviews F-8 and F-17), deployed 2026-12-19 by the owner, blocks
+ * 37098898–37098917 (docs/security/market-stack-v3-manifest.md): a new
+ * registry with one-way finality, a new hook bound to it, and the
+ * OperatorRecovery contract in the registry's operator seat. Read back on
+ * chain: registry.operator() is the recovery contract, its primary is the
+ * Circle seeder, hook.registry() is the new registry. The stack before it
+ * (registry `0xEA8c…c7a6`, hook `0x5E9a…28c0`) is retired: its pools hold no
+ * seed and nothing registers on it again. `operator` and `keeper` below are
+ * the server's legacy signer identity (`marketSignerWallet`), not the
+ * on-chain roles, which are read from the chain (`resolveOperator`).
  */
 export const DYNAMIC_MARKET_BY_CHAIN: Partial<Record<SupportedChainId, DynamicMarketDeployment>> = {
   [ARC_CHAIN_ID]: {
     poolManager: "0xee196B3F83Fe6f57E074C399DBdeFe07e1407636",
-    registry: "0xEA8c2f329E7eBD9a67FA7E502CEcc938bE3ec7a6",
+    registry: "0x902F0325C6CCdB0B70A9EB956081bBec7a17f276",
     // Low 14 bits 0x28C0 = BEFORE_INITIALIZE | BEFORE_ADD_LIQUIDITY |
-    // BEFORE_SWAP | AFTER_SWAP (asserted in the deploy tx). Task 076 hook,
-    // block 25298378, salt 0x2443.
-    hook: "0x5E9a32fb180A2ACE6a17D85eB696a27Ce5C028c0",
+    // BEFORE_SWAP | AFTER_SWAP (asserted by the deploy script). v3 hook,
+    // block 37098913, salt 0x15cd.
+    hook: "0xC5C3ac62e02a421de102C1d67a00BeA1c5cB68c0",
     operator: "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3",
     keeper: "0x4EF85782DE0826BeaF9B40Cc534C9aAf849312C3",
+    operatorRecovery: "0xeA7140cBEEd3eeF6e46964f74a855f879d97de21",
   },
 };
