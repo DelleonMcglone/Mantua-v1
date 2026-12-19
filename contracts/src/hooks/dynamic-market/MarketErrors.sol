@@ -94,6 +94,11 @@ library MarketErrors {
     ///         registry or PoolManager set to zero would brick the hook.
     error ZeroAddress();
 
+    /// @notice Review F-8: a finished market's state is one-way. From FINAL
+    ///         the keeper may only write RESOLVED or VOID; RESOLVED and VOID
+    ///         never change. No key can make a finished pool tradeable again.
+    error TerminalState(uint8 current, uint8 requested);
+
     // ─── Reentrancy (spec §28.3) ─────────────────────────────────────────
 
     /// @notice A mutating path was re-entered. Spec §28.3.

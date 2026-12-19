@@ -624,6 +624,13 @@
       "when": 1799366400000,
       "tag": "0088_override_authorizations",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1799452800000,
+      "tag": "0089_ops_heartbeats",
+      "breakpoints": true
     }
   ]
 }

@@ -19,7 +19,7 @@ import {Market} from "../../src/markets/Market.sol";
 import {MarketFactory} from "../../src/markets/MarketFactory.sol";
 import {MarketPoolBootstrap} from "../../src/markets/MarketPoolBootstrap.sol";
 import {Resolver} from "../../src/markets/Resolver.sol";
-import {SeederLiquidityRouter} from "../../src/markets/SeederLiquidityRouter.sol";
+import {SeederLiquidityRouter, IOperatorRecoveryPrimary} from "../../src/markets/SeederLiquidityRouter.sol";
 import {DynamicMarketHook} from "../../src/hooks/dynamic-market/DynamicMarketHook.sol";
 import {MarketStateRegistry} from "../../src/hooks/dynamic-market/MarketStateRegistry.sol";
 import {IMarketStateRegistry as I} from "../../src/hooks/dynamic-market/IMarketStateRegistry.sol";
@@ -69,7 +69,7 @@ contract SeederLiquidityRouterTest is Test {
         registry = new MarketStateRegistry(operator, keeper);
         swapRouter = new PoolSwapTest(manager);
         testRouter = new PoolModifyLiquidityTest(manager);
-        router = new SeederLiquidityRouter(manager, I(address(registry)));
+        router = new SeederLiquidityRouter(manager, I(address(registry)), IOperatorRecoveryPrimary(address(0)));
 
         address target = address(uint160(0x22220000 | uint160(EXPECTED_BITS)));
         deployCodeTo(

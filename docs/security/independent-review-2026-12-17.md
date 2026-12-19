@@ -289,7 +289,7 @@ Branch `fix-review-remaining`, after #501. Each entry gives the root cause, what
 
 ### F-8 on chain
 
-Assessed in `docs/security/f8-onchain-finality-assessment.md`:
+Assessed in `docs/security/f8-onchain-finality.md`:
 
 - FINAL and VOID become absorbing in the registry;
 - the registry, hook and router are redeployed, with new pools;
@@ -297,7 +297,7 @@ Assessed in `docs/security/f8-onchain-finality-assessment.md`:
 - about 0.1 to 0.2 USDC of gas and a day of work;
 - cheapest before activation, while nothing is funded.
 
-Not redeployed.
+Not redeployed. Implemented in the third round (below) as the v3 stack, still not deployed.
 
 ### Independent re-check of the second round
 
@@ -322,6 +322,67 @@ Residuals it named: F-15 checks functions but not their arguments; hold and rele
 - Foundry: 276 pass.
 - Slither: 0 untriaged results; 8 new informational results on `OperatorRecovery`, triaged.
 - Fork rehearsal: 21 of 21 (`lifecycle-rehearsal.md` §5).
+
+## Third round: F-8 and F-17 in a v3 stack (2026-12-16, branch `f8-f17-stack-v3`)
+
+The owner authorized the on-chain fixes as a **prepared** redeploy: contracts, tests and a manifest, with no mainnet transaction until the owner approves [`market-stack-v3-manifest.md`](market-stack-v3-manifest.md).
+
+### F-8: one-way finality on chain
+
+- **Root cause:** `updateMarket` let the keeper write any state.
+- **Components:** `MarketStateRegistry`, and through it the hook and router (new stack).
+- **Fix:** FINAL may move only to RESOLVED or VOID, and RESOLVED and VOID absorb every write (`TerminalState`). The watchdog is kept.
+- **Tests:** 5 registry tests, including a fuzz test; the hook tests; the full-lifecycle integration test; fork rehearsal 6e on v3.
+- **Residual:** a wrong terminal write is permanent; postponed games are kept reversible. See [`f8-onchain-finality.md`](f8-onchain-finality.md).
+
+### F-17: recovery that works with the router
+
+- **Root cause:** a single operator wallet. The first recovery contract was incompatible with router v2 (N2).
+- **Components:** `OperatorRecovery`, `SeederLiquidityRouter` v3, the deploy script, and the server's operator routing (`operator-routing.ts`, the halt watchdog, the seeder call policy, `markets-onchain.ts`, `markets-key-check.ts`).
+- **Fix:**
+  - The router follows the recovery contract's primary, and nobody while locked.
+  - Key rotation waits the delay (N4).
+  - The keeper is set only by the recovery key after the delay.
+- **Tests:**
+  - `RecoveryLifecycle.t.sol` (6): seeding, settlement, reclaim and payouts through a lost primary and the 72-hour delay;
+  - `OperatorRecovery.t.sol` (15);
+  - server routing tests;
+  - fork rehearsal R1, R2 and R4.
+- **Residual:** the split complements in a lost wallet; a stolen recovery key. See [`operator-recovery.md`](operator-recovery.md).
+
+### Adversarial re-check of the v3 branch
+
+A fresh read-only reviewer, given the branch and questions but not the author's conclusions, wrote its attacks as Foundry tests. It found F-8's one-way rule holds (no path reopens a finished pool), the deploy script safe, and the server routing correct with v3 unconfigured. Defects:
+
+| #   | Severity   | Defect                                                                                                                                                                                            | Fix                                                                                                                                                                                            |
+| --- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-1 | High       | During the recovery lock, a stolen primary could still withdraw every seed position through the router (the router never read `locked`). Proven by an attack test                                 | fixed: `router.seeder()` is nobody while locked; the attack is now a regression test that fails; fork check R1                                                                                 |
+| D-2 | Medium     | One-way finality makes a hostile keeper's terminal writes permanent, and a stolen primary could install one at once. Feed errors are permanent too, and the keeper wrote VOID for postponed games | fixed: `setKeeper` only through the recovery key after 72 hours (`Kind.SetKeeper`); a postponed game stays PRE_GAME and is paused (reversible). A false "final" from the feed stays a residual |
+| D-3 | Medium     | A stolen recovery key can now take the seed after 72 hours (not only pause); the doc said "loses no funds"                                                                                        | documented: cancel race, two offline copies, alerts on `ChangeInitiated`                                                                                                                       |
+| D-4 | Low/Medium | Handing the seat to another contract strands router positions                                                                                                                                     | documented: reclaim all seed before any handover                                                                                                                                               |
+| D-5 | Low        | After a handover the watchdog would send `setPaused` to the wrong contract                                                                                                                        | fixed: the operator and the write target are read from the chain together (`resolveOperator`)                                                                                                  |
+| D-6 | Low        | The deploy script did not check the chain or the PoolManager, or bound the delay                                                                                                                  | fixed: Arc 5042, the DM PoolManager, 48 hours to 30 days; the manifest passes `--sender`                                                                                                       |
+| D-7 | Info       | A primary could register a pool while locked                                                                                                                                                      | fixed: refused while locked. Trading finished tokens on hookless pools elsewhere remains possible and harmless                                                                                 |
+
+### Watchdog: missed runs
+
+- **Root cause:** a watchdog that stopped being called raised nothing.
+- **Fix:**
+  - Migration 0089 `ops_heartbeats`.
+  - Every real run, from the route or from live-sync, records a heartbeat.
+  - `halt_watchdog_stale` fires after 15 minutes without a successful run: critical once `SEEDER_LIVE=1`, and then the alert probe pages.
+- **Tests:** 5 alert tests; the route tests pin the heartbeat; the migration was applied twice to a scratch Postgres.
+- **Runbook:** the cron-job.org configuration and its verification are in `docs/ops/readiness/halt-watchdog-cron.md`.
+
+### Checks run after this round
+
+- Foundry: 292 pass, 0 fail (21 suites).
+- Slither: 0 untriaged results on two runs. The re-hashed `OperatorRecovery` and router results were triaged.
+- Server suite: 4,055 pass, 0 fail. Typecheck and eslint on the changed files: clean. Frozen-model check: pass.
+- Fork rehearsals: v3 24 of 24; deployed stack 21 of 21 (`lifecycle-rehearsal.md` §6).
+- Deploy simulation against Arc mainnet: all script checks pass; 6,009,082 gas.
+
+The external third-party audit remains mandatory before live activation.
 
 ## Fixes, in order
 

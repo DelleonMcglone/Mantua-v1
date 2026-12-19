@@ -15,6 +15,7 @@ import { ARC_CHAIN_ID } from "../lib/chains.ts";
 import { logger } from "../lib/logger.ts";
 import { logWatchdogAlert, runHaltWatchdog } from "../lib/sports/halt-watchdog.ts";
 import { requireCronSecret } from "../middleware/cron-auth.ts";
+import { HALT_WATCHDOG_HEARTBEAT, recordHeartbeat } from "../lib/ops/heartbeat.ts";
 
 export const cronHaltWatchdogRouter = Router();
 
@@ -33,6 +34,15 @@ cronHaltWatchdogRouter.get(
         },
       });
       const ok = alerts === 0;
+      // Dead-man's switch: only a real run (not "disabled …") counts as
+      // success, so a watchdog that cannot act pages like one that stopped.
+      await recordHeartbeat(db, HALT_WATCHDOG_HEARTBEAT, ok && typeof result === "object", {
+        via: "route",
+        alerts,
+        result,
+      }).catch((err: unknown) => {
+        logger.error({ err }, "halt watchdog: heartbeat write failed");
+      });
       res.status(ok ? 200 : 500).json({ ok, alerts, result });
     } catch (err) {
       logger.error({ err }, "halt watchdog route failed");

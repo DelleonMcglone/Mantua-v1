@@ -3,7 +3,7 @@ pragma solidity ^0.8.26;
 
 import {Script, console2} from "forge-std/Script.sol";
 import {IPoolManager} from "@uniswap/v4-core/src/interfaces/IPoolManager.sol";
-import {SeederLiquidityRouter} from "../src/markets/SeederLiquidityRouter.sol";
+import {SeederLiquidityRouter, IOperatorRecoveryPrimary} from "../src/markets/SeederLiquidityRouter.sol";
 import {IMarketStateRegistry} from "../src/hooks/dynamic-market/IMarketStateRegistry.sol";
 
 /// @title  DeploySeederLiquidityRouter
@@ -28,7 +28,9 @@ contract DeploySeederLiquidityRouter is Script {
         require(operator != address(0), "registry has no operator");
 
         vm.startBroadcast();
-        SeederLiquidityRouter router = new SeederLiquidityRouter(manager, registry);
+        // Review F-17: the operator recovery contract, or zero for none.
+        IOperatorRecoveryPrimary recovery = IOperatorRecoveryPrimary(vm.envOr("RECOVERY", address(0)));
+        SeederLiquidityRouter router = new SeederLiquidityRouter(manager, registry, recovery);
         vm.stopBroadcast();
 
         require(address(router.manager()) == address(manager), "manager mismatch");

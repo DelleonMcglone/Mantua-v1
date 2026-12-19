@@ -878,6 +878,10 @@
       "preregistration": "docs/experiments/exp-036-devig-preregistration.md",
       "artifacts": [
         "docs/experiments/exp-036-devig-preregistration.md",
+        "docs/experiments/exp-036-devig-results.md",
+        "docs/experiments/exp-036-artifacts/exp-036-result.json",
+        "server/src/lib/benchmark/devig-study.ts",
+        "server/src/scripts/devig-study.ts",
         "server/src/lib/odds/devig-extra.ts"
       ],
       "seed": 20261218,
@@ -887,12 +891,12 @@
       "prospective": false,
       "evidence": {
         "type": "predictive",
-        "level": 1,
-        "basis": "Pre-registered; not run."
+        "level": 3,
+        "basis": "Pre-registered, Holm across 4 tests, week-clustered bootstrap; single season, no sealed holdout. Inconclusive: no method separated from proportional."
       },
-      "status": "draft",
+      "status": "completed",
       "supersededBy": null,
-      "result": "Pre-registered 2026-12-18 (P-6 of the open-source Phase 0 audit; closes the C3 open item of #482). Four Holm-corrected tests: additive and power vs proportional at t1 and t24. Shin equals additive on two-way markets and is reported, not tested. No production change whatever the result.",
+      "result": "Inconclusive on all four tests (Holm p = 1.00). Log-loss differences vs proportional are about 1e-4 (H1 additive t1 -0.00017 [-0.0024, +0.0023]); the smallest detectable difference is 0.0033-0.0056. Shin equals additive to 3e-16. 284 games scored at each time, 22 week clusters, 1 tie excluded. Proportional stays; no production change. A wider NFL rerun cannot settle it (about 1,000x the clusters needed); three-way soccer is the open case.",
       "decisions": []
     },
     {

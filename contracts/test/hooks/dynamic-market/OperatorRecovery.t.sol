@@ -47,9 +47,32 @@ contract OperatorRecoveryTest is Test {
         rec.setPaused(POOL, false);
         rec.setGlobalPaused(true);
         rec.setGlobalPaused(false);
-        rec.setKeeper(stranger);
         vm.stopPrank();
+    }
+
+    /// Re-check D-2: only the recovery key sets the keeper, after the delay.
+    function test_keeperChangesOnlyThroughTheRecoveryKeyAfterTheDelay_D2() public {
+        (bool ok,) = address(rec).call(abi.encodeWithSignature("setKeeper(address)", stranger));
+        assertFalse(ok, "no direct setKeeper for anyone");
+        vm.prank(seeder);
+        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
+        rec.initiate(OperatorRecovery.Kind.SetKeeper, stranger);
+        vm.prank(offline);
+        rec.initiate(OperatorRecovery.Kind.SetKeeper, stranger);
+        vm.warp(block.timestamp + DELAY - 1);
+        vm.expectRevert(OperatorRecovery.NotReady.selector);
+        rec.complete();
+        vm.warp(block.timestamp + 1);
+        rec.complete();
         assertEq(registry.keeper(), stranger);
+    }
+
+    function test_noPoolRegistrationWhileLocked_D7() public {
+        vm.prank(offline);
+        rec.emergencyPause();
+        vm.prank(seeder);
+        vm.expectRevert(OperatorRecovery.Locked.selector);
+        rec.registerPool(POOL, uint64(block.timestamp + 1 days), uint64(block.timestamp + 2 days), true, 6, false);
     }
 
     function test_theOldOperatorKeyHasNoDirectPowerAfterTheMove() public {
@@ -71,18 +94,12 @@ contract OperatorRecoveryTest is Test {
         vm.prank(stranger);
         vm.expectRevert(OperatorRecovery.NotPrimary.selector);
         rec.setGlobalPaused(true);
-        vm.prank(offline);
-        vm.expectRevert(OperatorRecovery.NotPrimary.selector);
-        rec.setKeeper(offline);
         vm.prank(seeder);
         vm.expectRevert(OperatorRecovery.NotRecovery.selector);
         rec.emergencyPause();
         vm.prank(seeder);
         vm.expectRevert(OperatorRecovery.NotRecovery.selector);
-        rec.initiate(OperatorRecovery.Kind.ReplacePrimary, seeder);
-        vm.prank(seeder);
-        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
-        rec.rotateRecoveryKey(seeder);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, stranger);
     }
 
     function test_emergencyPauseStopsEverythingAndLocksThePrimaryOut() public {
@@ -95,8 +112,6 @@ contract OperatorRecoveryTest is Test {
         rec.setGlobalPaused(false);
         vm.expectRevert(OperatorRecovery.Locked.selector);
         rec.setPaused(POOL, false);
-        vm.expectRevert(OperatorRecovery.Locked.selector);
-        rec.setKeeper(stranger);
         rec.setPaused(POOL, true); // pausing stays allowed
         vm.stopPrank();
         vm.prank(offline);
@@ -179,15 +194,50 @@ contract OperatorRecoveryTest is Test {
         assertEq(rec.recovery(), offline);
     }
 
-    function test_theRecoveryKeyRotatesItself() public {
+    function test_theRecoveryKeyRotatesOnlyAfterTheDelay_N4() public {
         address fresh = makeAddr("freshOffline");
         vm.prank(offline);
-        rec.rotateRecoveryKey(fresh);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, fresh);
+        // Not yet: the old key still rules, the new one has no power.
+        vm.prank(fresh);
+        vm.expectRevert(OperatorRecovery.NotRecovery.selector);
+        rec.emergencyPause();
+        vm.warp(block.timestamp + DELAY);
+        rec.complete();
+        assertEq(rec.recovery(), fresh);
         vm.prank(offline);
         vm.expectRevert(OperatorRecovery.NotRecovery.selector);
         rec.emergencyPause();
         vm.prank(fresh);
         rec.emergencyPause();
         assertTrue(rec.locked());
+    }
+
+    function test_aStolenRecoveryKeysRotationCanBeStopped_N4() public {
+        // A thief starts a rotation without locking: the primary cancels it.
+        address thief = makeAddr("thief");
+        vm.prank(offline);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, thief);
+        vm.prank(seeder);
+        rec.cancel();
+        // A thief who locks first: the owner's own copy of the key cancels.
+        vm.startPrank(offline);
+        rec.emergencyPause();
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, thief);
+        rec.cancel();
+        vm.stopPrank();
+        vm.warp(block.timestamp + DELAY);
+        vm.expectRevert(OperatorRecovery.NothingPending.selector);
+        rec.complete();
+        assertEq(rec.recovery(), offline);
+    }
+
+    function test_noChangeMayTargetTheOtherKey() public {
+        vm.startPrank(offline);
+        vm.expectRevert(OperatorRecovery.ZeroAddress.selector);
+        rec.initiate(OperatorRecovery.Kind.RotateRecovery, seeder);
+        vm.expectRevert(OperatorRecovery.ZeroAddress.selector);
+        rec.initiate(OperatorRecovery.Kind.ReplacePrimary, offline);
+        vm.stopPrank();
     }
 }

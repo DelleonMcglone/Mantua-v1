@@ -79,7 +79,10 @@ export function eventStateFor(status: string): EventStateCode {
       return EVENT_STATE.LIVE;
     case "final":
       return EVENT_STATE.FINAL;
-    case "postponed":
+    // Re-check D-2: VOID is one-way on chain (F-8), and a postponed game is
+    // often played later. It stays PRE_GAME, and the halt watchdog pauses
+    // its pool (an operator pause can be lifted). Only a cancelled game is
+    // VOID.
     case "cancelled":
       return EVENT_STATE.VOID;
     default:

@@ -76,6 +76,29 @@ Not exercised on the fork, but covered by unit tests:
 - the owner-signed override (F-11), which is a route test with a real secp256k1 signature;
 - migrations 0086 and 0088, which were applied to a scratch Postgres 16 and tried against each forbidden change.
 
+## 6. The v3 stack (F-8 on chain, F-17 recovery), 2026-12-16: 24 of 24, and the deployed stack 21 of 21
+
+Branch `f8-f17-stack-v3`, after the adversarial re-check's fixes (D-1, D-2, D-5, D-6).
+
+**v3, `npm run lifecycle:fork-rehearsal:v3 -w @mantua/server`: PASS, 24 of 24** (Arc mainnet fork at block 36,776,574). The script:
+
+- generates fresh deployer, recovery and next-primary keys;
+- deploys the stack with `DeployMarketStackV3.s.sol` itself, so the deploy script is tested too;
+- runs the whole server lifecycle on the new stack, with a recovery between settlement and reclaim.
+
+| Check                                                                   | Result | Evidence                                                                                                                         |
+| ----------------------------------------------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| 1 v3 deployed by its script; recovery holds the seat                    | pass   | `registry.operator()` = OperatorRecovery; the acting operator is the seeder                                                      |
+| 6e the keeper cannot reopen a FINAL pool (F-8)                          | pass   | the keeper's LIVE write reverts `TerminalState`; the state stays 3; the watchdog still pauses both pools                         |
+| R1 the recovery key pauses and locks                                    | pass   | the lost key's `cancel` and `setGlobalPaused(false)` revert `Locked`; its seed withdrawal reverts `NotOperator` (D-1)            |
+| R2 72 hours later, after the release, the new primary controls the seed | pass   | `complete()` at the delay minus 2 s → `NotReady`; `router.seeder()` is zero while locked and the new primary after `releaseLock` |
+| 8a, 8b, 8c reclaim by the new primary                                   | pass   | both positions withdrawn; the winners it holds redeemed; realized P&L matches the chain                                          |
+| R4 the new primary seeds a new game through the server                  | pass   | 2 markets created and seeded                                                                                                     |
+
+In 8a only one of the two markets' winning complements is redeemed. The complements of the split stay in the lost primary's wallet (9 USDC per 10 USDC market here). That is the residual described in `docs/security/operator-recovery.md`.
+
+**The deployed stack, `npm run lifecycle:fork-rehearsal -w @mantua/server`: PASS, 21 of 21**, unchanged by this branch (`operatorRecovery` is null, so every write goes to the registry as before).
+
 ## Findings
 
 | ID  | Severity     | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Where                                                                                                                         | Proposed fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
