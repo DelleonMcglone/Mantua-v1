@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { LEAGUE_REGISTRY } from "../schedule/registry.ts";
-import { DATA_SOURCES, DataUseRefused, assertUse, getDataSource } from "./registry.ts";
+import {
+  DATA_SOURCES,
+  DataUseRefused,
+  assertProfile,
+  assertUse,
+  getDataSource,
+} from "./registry.ts";
 
 const LEAGUE_IDS = new Set<string>(LEAGUE_REGISTRY.map((l) => l.leagueId));
 
@@ -80,4 +86,13 @@ void test("assertUse refuses unknown sources, unapproved sources and unlisted us
 void test("getDataSource finds by id", () => {
   assert.equal(getDataSource("espn-site-api")?.status, "in_use");
   assert.equal(getDataSource("missing"), undefined);
+});
+
+void test("sources reached by the open-source candidates fail closed (terms read 2026-12-18)", () => {
+  for (const id of ["nba-stats", "fangraphs", "sports-reference", "football-data-co-uk"]) {
+    assert.equal(getDataSource(id)?.commercial, "not_permitted", id);
+    assert.throws(() => assertProfile(id), /commercial use not permitted/, id);
+    assert.throws(() => assertUse(id, "ingest_store"), /status is candidate/, id);
+  }
+  assert.throws(() => assertProfile("understat"), /licence not read/);
 });
