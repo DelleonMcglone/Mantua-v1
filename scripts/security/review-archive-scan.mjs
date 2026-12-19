@@ -30,7 +30,7 @@ const SECRET = [
   ["vercel-token", /\bvercel_[A-Za-z0-9]{24,}\b/],
   [
     "neon-or-remote-postgres",
-    /postgres(?:ql)?:\/\/[^\s:@/]+:[^\s@/]+@(?!localhost|127\.0\.0\.1|host\b|HOST\b|example|db\b|\[)[A-Za-z0-9.-]+/,
+    /postgres(?:ql)?:\/\/[^\s:@/]+:[^\s@/]+@(?!localhost|127\.0\.0\.1|host\b|HOST\b|[a-z-]*example|db\b|\[)[A-Za-z0-9.-]+/,
   ],
   ["jwt", /\beyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}/],
   ["telegram-bot-token", /\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b/],

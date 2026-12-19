@@ -14,7 +14,7 @@ for each embedded contract as well as its own.
 Prints the keccak256 of the deployed code, so it also serves as the code-hash
 record. Exit code 1 if any contract's executable code differs.
 """
-import json, subprocess, sys, os
+import glob, json, os, subprocess, sys
 
 RPC = os.environ.get("ARC_RPC_URL", "https://rpc.mainnet.arc.io")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -51,28 +51,42 @@ def main() -> int:
     for name, addr in CONTRACTS:
         deployed = bytes.fromhex(cast("code", addr)[2:])
         codehash = subprocess.run(["cast", "keccak", "0x" + deployed.hex()], capture_output=True, text=True).stdout.strip()
-        art = json.load(open(os.path.join(ROOT, "contracts", "out", f"{name}.sol", f"{name}.json")))
-        built = bytearray.fromhex(art["deployedBytecode"]["object"][2:])
-        dep = bytearray(deployed)
-        slots = [r for refs in art["deployedBytecode"].get("immutableReferences", {}).values() for r in refs]
-        same_len = len(built) == len(dep)
-        if same_len:
-            for r in slots:
-                for b in (built, dep):
-                    b[r["start"] : r["start"] + r["length"]] = bytes(r["length"])
-        whole = same_len and built == dep
-        (b2, hashes), (d2, _) = blank_metadata(bytes(built)), blank_metadata(bytes(dep))
-        code = b2 == d2
-        verdict = (
-            "identical"
-            if whole
-            else (f"same code; {hashes} metadata hash(es) differ" if code else "DIFFERENT")
-        )
-        if not code:
+        # With more than one compiler in use, Foundry writes one artifact per
+        # version (Name.0.8.35.json); try each and keep the best result.
+        paths = sorted(glob.glob(os.path.join(ROOT, "contracts", "out", f"{name}.sol", f"{name}*.json")))
+        if not paths:
+            print(f"{name:<22} {addr}\n  no build artifact: run `forge build` in contracts/ first")
+            bad += 1
+            continue
+        best = None
+        for path in paths:
+            art = json.load(open(path))
+            built = bytearray.fromhex(art["deployedBytecode"]["object"][2:])
+            dep = bytearray(deployed)
+            slots = [r for refs in art["deployedBytecode"].get("immutableReferences", {}).values() for r in refs]
+            same_len = len(built) == len(dep)
+            if same_len:
+                for r in slots:
+                    for b in (built, dep):
+                        b[r["start"] : r["start"] + r["length"]] = bytes(r["length"])
+            whole = same_len and built == dep
+            (b2, hashes), (d2, _) = blank_metadata(bytes(built)), blank_metadata(bytes(dep))
+            code = b2 == d2
+            rank = 2 if whole else (1 if code else 0)
+            verdict = (
+                "identical"
+                if whole
+                else (f"same code; {hashes} metadata hash(es) differ" if code else "DIFFERENT")
+            )
+            solc = art.get("metadata", {}).get("compiler", {}).get("version", "?").split("+")[0]
+            if best is None or rank > best[0]:
+                best = (rank, len(built), len(slots), verdict, solc, os.path.basename(path))
+        rank, size, nslots, verdict, solc, fname = best
+        if rank == 0:
             bad += 1
         print(f"{name:<22} {addr}")
         print(f"  deployed {len(deployed)} bytes, keccak256 {codehash}")
-        print(f"  built    {len(built)} bytes, {len(slots)} immutable slot(s) blanked -> {verdict}")
+        print(f"  built    {size} bytes ({fname}, solc {solc}), {nslots} immutable slot(s) blanked -> {verdict}")
     return 1 if bad else 0
 
 

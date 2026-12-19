@@ -57,8 +57,10 @@ jobs:
       - name: Scan the extracted tree (repository scanner)
         run: node scripts/security/review-archive-scan.mjs "$RUNNER_TEMP"/tree/*
 
-      # --redact keeps any finding's value out of the log.
+      # --redact keeps any finding's value out of the log. Runs even when the
+      # first scanner found something, so one run shows both results.
       - name: Scan the extracted tree (gitleaks)
+        if: always()
         run: |
           "$RUNNER_TEMP/gitleaks" dir "$RUNNER_TEMP"/tree/* \
             --config .gitleaks.toml --redact --no-banner --verbose
