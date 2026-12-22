@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { env } from "../env.ts";
+import { analystFailure } from "../lib/analyst-failure.ts";
 import { logger } from "../lib/logger.ts";
 import { runResearchChat, type ResearchHistoryTurn } from "../lib/research-chat.ts";
 import { type AgentChatEvent } from "../lib/agent-chat.ts";
@@ -64,8 +65,16 @@ analyzeChatRouter.post(
         write(event);
       }
     } catch (err) {
-      logger.error({ err }, "analyze chat stream failed");
-      if (!res.closed) write({ type: "error", message: "The analyst hit an unexpected error." });
+      const failure = analystFailure(err);
+      if (failure.code === "provider_credit_exhausted") {
+        logger.error(
+          { code: failure.code },
+          "Analyst unavailable. Check Anthropic billing and credits.",
+        );
+      } else {
+        logger.error({ err }, "analyze chat stream failed");
+      }
+      if (!res.closed) write({ type: "error", message: failure.message });
     } finally {
       res.end();
     }
