@@ -32,6 +32,38 @@ export interface StoredLatest {
 
 export type NewLineRow = typeof eventLineHistory.$inferInsert;
 
+/** Shared with replay. Changing field order would invalidate stored hashes. */
+export function lineContentHash(
+  row: Pick<
+    NewLineRow,
+    | "provider"
+    | "leagueSlug"
+    | "providerEventId"
+    | "book"
+    | "kind"
+    | "startsAt"
+    | "homeBps"
+    | "drawBps"
+    | "awayBps"
+  >,
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        row.provider,
+        row.leagueSlug,
+        row.providerEventId,
+        row.book,
+        row.kind,
+        row.startsAt.toISOString(),
+        row.homeBps,
+        row.drawBps ?? null,
+        row.awayBps,
+      ]),
+    )
+    .digest("hex");
+}
+
 const same = (a: BookPrices, b: StoredLatest) =>
   a.homeBps === b.homeBps && (a.drawBps ?? null) === b.drawBps && a.awayBps === b.awayBps;
 
@@ -49,21 +81,15 @@ export function planLineHistory(
     for (const b of g.books) {
       const row = (kind: "open" | "current", p: BookPrices): NewLineRow => {
         const startsAt = new Date(g.startsAt * 1000);
-        const contentHash = createHash("sha256")
-          .update(
-            JSON.stringify([
-              provider,
-              leagueSlug,
-              g.providerEventId,
-              b.book,
-              kind,
-              startsAt.toISOString(),
-              p.homeBps,
-              p.drawBps ?? null,
-              p.awayBps,
-            ]),
-          )
-          .digest("hex");
+        const contentHash = lineContentHash({
+          provider,
+          leagueSlug,
+          providerEventId: g.providerEventId,
+          book: b.book,
+          kind,
+          startsAt,
+          ...p,
+        });
         return {
           contentHash,
           provider,
