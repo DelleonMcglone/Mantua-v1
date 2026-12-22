@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { bigserial, index, integer, pgTable, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
 import { events } from "./markets.ts";
 
@@ -12,6 +13,7 @@ export const eventRevisions = pgTable(
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "restrict" }),
+    availableAt: timestamp("available_at", { withTimezone: true }).default(sql`clock_timestamp()`),
     provider: varchar("provider", { length: 32 }).notNull(),
     status: varchar("status", { length: 16 }).notNull(),
     homeScore: integer("home_score"),

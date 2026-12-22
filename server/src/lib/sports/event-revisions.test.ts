@@ -51,3 +51,14 @@ void describe("event revisions (Track D1)", () => {
     assert.equal(copyAt(revs, new Date("2026-12-15T00:00:00Z"))?.homeScore, 28);
   });
 });
+
+void describe("revision availability", () => {
+  void it("holds late arrivals and excludes unknown availability or invalid clocks", () => {
+    const early = { id: 1, observedAt: new Date(10), availableAt: new Date(15) };
+    const late = { id: 2, observedAt: new Date(20), availableAt: new Date(50) };
+    const rows = [early, late, { id: 3, observedAt: new Date(30), availableAt: null }];
+    assert.equal(copyAt(rows, new Date(40)), early);
+    assert.equal(copyAt(rows, new Date(50)), late);
+    assert.equal(copyAt(rows, new Date(NaN)), null);
+  });
+});

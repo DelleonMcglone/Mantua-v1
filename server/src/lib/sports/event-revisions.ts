@@ -51,12 +51,16 @@ export function revisionsToWrite(
   });
 }
 
-async function latestHashes(db: DB, ids: readonly string[]): Promise<Map<string, string>> {
+async function latestHashes(
+  db: Pick<DB, "selectDistinctOn" | "insert">,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const rows = await db
     .selectDistinctOn([eventRevisions.eventId], {
       eventId: eventRevisions.eventId,
       contentHash: eventRevisions.contentHash,
+      availableAt: eventRevisions.availableAt,
     })
     .from(eventRevisions)
     .where(inArray(eventRevisions.eventId, [...ids]))
@@ -65,11 +69,15 @@ async function latestHashes(db: DB, ids: readonly string[]): Promise<Map<string,
       sql`${eventRevisions.observedAt} desc`,
       sql`${eventRevisions.id} desc`,
     );
-  return new Map(rows.map((r) => [r.eventId, r.contentHash]));
+  // Re-observe legacy copies once without assigning a past availability.
+  return new Map(rows.filter((r) => r.availableAt !== null).map((r) => [r.eventId, r.contentHash]));
 }
 
 /** @returns how many revisions were added (0 on failure) */
-export async function recordEventRevisions(db: DB, copies: readonly EventCopy[]): Promise<number> {
+export async function recordEventRevisions(
+  db: Pick<DB, "selectDistinctOn" | "insert">,
+  copies: readonly EventCopy[],
+): Promise<number> {
   if (copies.length === 0) return 0;
   try {
     const ids = [...new Set(copies.map((c) => c.eventId))];
@@ -99,13 +107,16 @@ export async function recordEventRevisions(db: DB, copies: readonly EventCopy[])
  * before `at`. Pure.
  * @param revisions one game's revisions, any order
  */
-export function copyAt<T extends { observedAt: Date; id: number }>(
+export function copyAt<T extends { observedAt: Date; id: number; availableAt?: Date | null }>(
   revisions: readonly T[],
   at: Date,
 ): T | null {
   let best: T | null = null;
   for (const r of revisions) {
-    if (r.observedAt.getTime() > at.getTime()) continue;
+    if (!(r.observedAt.getTime() <= at.getTime())) continue;
+    // Legacy observation-only inputs have no availability field. A stored
+    // revision with an explicitly unknown availability cannot prove a cutoff.
+    if ("availableAt" in r && !(r.availableAt && r.availableAt.getTime() <= at.getTime())) continue;
     if (
       !best ||
       r.observedAt.getTime() > best.observedAt.getTime() ||

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTicketInSheet } from "@/hooks/use-media-query.ts";
+import { ticketPrefill } from "./ticket-selection.ts";
 import { defaultSelection, type Selection } from "./default-selection.ts";
 import { GAME_ORDER_KEY, orderEvents, parseGameOrder, type GameOrder } from "./game-order.ts";
 import { GamesList } from "./GamesList.tsx";
@@ -185,8 +186,7 @@ export function LeaguePage({
       key={`${effective.event.providerEventId}-${String(effective.outcomeIndex)}`}
       event={effective.event}
       outcomeIndex={effective.outcomeIndex}
-      initialDirection={initialDirection}
-      initialAmount={effective.event.providerEventId === initialEventId ? initialAmount : undefined}
+      {...ticketPrefill(link, effective.event.providerEventId, effective.outcomeIndex)}
       onPick={(outcomeIndex) => {
         // The NFL has no Draw market, so its ticket never offers side 2.
         if (outcomeIndex !== 2) setSelection({ event: effective.event, outcomeIndex });

@@ -3,7 +3,7 @@ import { drawLegName } from "@/features/combos/combo-core.ts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
-import { isTradableStatus } from "../market-trade-core.ts";
+import { scheduleMarket } from "../ticket-selection.ts";
 import { ProbabilityTag } from "../ProbabilityTag.tsx";
 import { DRAW_SIDE, formatSidePrice, hasDrawMarket, sideName } from "../side-price.ts";
 import type { Side } from "../trade-ticket-core.ts";
@@ -62,7 +62,7 @@ export function ScheduleGameRow({
   const live = event.status === "in_progress";
   // A price is shown only when it is the market's own (never a guess), and
   // it can be tapped until the game is final (D-103), as on the NFL row.
-  const priced = Boolean(event.liveOdds) && isTradableStatus(event.status);
+  const priced = scheduleMarket(event);
   const tradeable = priced && onPick !== undefined;
   // As on the NFL row: a combo takes games not yet started.
   const comboable = tradeable && event.status === "scheduled";
