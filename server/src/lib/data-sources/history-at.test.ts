@@ -105,15 +105,98 @@ test(
       assert.equal((await eventAt(db, id, new Date("2099-01-01")))?.id, 3);
       assert.equal(await lineAt(db, { ...key, book: "unknown" }, future), null);
       assert.equal(await lineAt(db, key, new Date(NaN)), null);
-      for (const statement of [
+      const refused = async (statement: string) => {
+        await client.query("savepoint mutation");
+        await assert.rejects(
+          client.query(statement),
+          // 23001 = restrict_violation, the code recovery handlers catch.
+          (e: Error & { code?: string }) => /append-only/.test(e.message) && e.code === "23001",
+          statement,
+        );
+        await client.query("rollback to mutation");
+      };
+      const lineRows = async () =>
+        Number(
+          (await client.query<{ count: string }>("select count(*) from event_line_history")).rows[0]
+            ?.count,
+        );
+      const guards = async () =>
+        (
+          await client.query(
+            "select tgname, tgenabled from pg_trigger where tgrelid = 'event_line_history'::regclass and not tgisinternal order by tgname",
+          )
+        ).rows.map((r: { tgname: string; tgenabled: string }) => `${r.tgname}:${r.tgenabled}`);
+      const mutations = [
         "update event_line_history set home_bps=1",
         "delete from event_line_history",
         "delete from event_revisions",
-      ]) {
-        await client.query("savepoint mutation");
-        await assert.rejects(client.query(statement), /append-only/);
-        await client.query("rollback to mutation");
-      }
+        // MG-6: a row trigger never fires for TRUNCATE; each form must be refused.
+        "truncate event_line_history",
+        "truncate table event_line_history restart identity",
+        "truncate event_line_history cascade",
+        "truncate only event_line_history",
+        "truncate event_revisions, event_line_history",
+      ];
+      const startRows = await lineRows();
+      for (const statement of mutations) await refused(statement);
+      assert.equal(await lineRows(), startRows);
+      assert.deepEqual(await guards(), [
+        "event_line_history_immutable:O",
+        "event_line_history_no_truncate:O",
+      ]);
+
+      // Appending is still allowed, and the new row is as protected as the old.
+      const added = await client.query<{ id: string }>(
+        "insert into event_line_history(provider,provider_event_id,league_slug,book,kind,home_bps,away_bps,starts_at) values ('espn','mg6','nba','X','current',5000,5000,to_timestamp(100)) returning id",
+      );
+      const addedId = added.rows[0]?.id;
+      assert.ok(addedId);
+      assert.equal(await lineRows(), startRows + 1);
+      for (const statement of mutations) await refused(statement);
+
+      // The documented correction (docs/ops/line-history-corrections.md):
+      // one row by id, with the row guard lifted for that statement only.
+      await client.query("savepoint correction");
+      await client.query(
+        "alter table event_line_history disable trigger event_line_history_immutable",
+      );
+      const removed = await client.query("delete from event_line_history where id = $1", [addedId]);
+      assert.equal(removed.rowCount, 1);
+      // Lifting the row guard does not lift the TRUNCATE refusal.
+      await refused("truncate event_line_history");
+      await client.query(
+        "alter table event_line_history enable trigger event_line_history_immutable",
+      );
+      await client.query("release savepoint correction");
+      assert.equal(await lineRows(), startRows);
+      assert.deepEqual(await guards(), [
+        "event_line_history_immutable:O",
+        "event_line_history_no_truncate:O",
+      ]);
+      for (const statement of mutations) await refused(statement);
+
+      // Recovery: a removed row is restored by INSERT with its id.
+      await client.query(
+        "insert into event_line_history(id,provider,provider_event_id,league_slug,book,kind,home_bps,away_bps,starts_at) values ($1,'espn','mg6','nba','X','current',5000,5000,to_timestamp(100))",
+        [addedId],
+      );
+      assert.equal(await lineRows(), startRows + 1);
+
+      // A correction that is rolled back leaves both guards in force.
+      await client.query("savepoint abandoned");
+      await client.query(
+        "alter table event_line_history disable trigger event_line_history_immutable",
+      );
+      await client.query("rollback to abandoned");
+      for (const statement of mutations) await refused(statement);
+
+      // Applying the migration again changes nothing (every statement is idempotent).
+      await client.query(migration("0091_history_availability"));
+      assert.deepEqual(await guards(), [
+        "event_line_history_immutable:O",
+        "event_line_history_no_truncate:O",
+      ]);
+      assert.equal(await lineRows(), startRows + 1);
     } finally {
       await client.query("rollback");
       await client.end();

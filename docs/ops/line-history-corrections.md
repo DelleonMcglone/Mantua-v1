@@ -1,7 +1,8 @@
 # Correcting the append-only line history
 
-`event_line_history` is append-only from migration 0091: a trigger
-(`event_line_history_immutable`) refuses every UPDATE and DELETE. That is the
+`event_line_history` is append-only from migration 0091: one trigger
+(`event_line_history_immutable`) refuses every UPDATE and DELETE, and a second
+(`event_line_history_no_truncate`) refuses every TRUNCATE. That is the
 point of the table, so the normal answer to "this row is wrong" is **not** to
 change it.
 
@@ -52,10 +53,10 @@ DELETE FROM event_line_history WHERE id IN (/* authorized ids */);
 -- 4. Put the refusal back before committing.
 ALTER TABLE event_line_history ENABLE TRIGGER event_line_history_immutable;
 
--- 5. Must return 'O' (enabled). Anything else: ROLLBACK.
-SELECT tgenabled FROM pg_trigger
-WHERE tgrelid = 'event_line_history'::regclass
-  AND tgname = 'event_line_history_immutable';
+-- 5. Must list both triggers (event_line_history_immutable and
+--    event_line_history_no_truncate) with 'O' (enabled). Anything else: ROLLBACK.
+SELECT tgname, tgenabled FROM pg_trigger
+WHERE tgrelid = 'event_line_history'::regclass AND NOT tgisinternal;
 
 COMMIT;
 ```
@@ -67,30 +68,43 @@ Rules for the transaction:
   so nothing else can change rows while the refusal is lifted. Keep the
   transaction short and do not run it during a game window.
 - One statement at step 3. A second correction is a second decision entry.
+  Between steps 2 and 4 the table accepts any UPDATE or DELETE from this
+  session, not only the authorized one, so type nothing else there.
 - Never drop the trigger or its function, and never use
   `session_replication_role`.
-- Never `TRUNCATE` this table. The trigger is row-level, so Postgres does not
-  refuse a TRUNCATE (finding MG-6 in the PR #576 review; a statement-level
-  guard like the ones in migrations 0086 and 0090 is the recommended fix and
-  needs its own authorization). Until then this rule is the only protection.
+- Never `TRUNCATE` this table, and never disable
+  `event_line_history_no_truncate`. Migration 0091 refuses TRUNCATE with its
+  own statement-level trigger (finding MG-6, fixed), and this procedure does
+  not lift it: a correction removes named rows by id, nothing else.
 
 ## 3. Afterwards
 
 1. Run the check again outside the transaction; it must return `O`:
 
    ```sql
-   SELECT tgenabled FROM pg_trigger
-   WHERE tgrelid = 'event_line_history'::regclass
-     AND tgname = 'event_line_history_immutable';
+   SELECT tgname, tgenabled FROM pg_trigger
+   WHERE tgrelid = 'event_line_history'::regclass AND NOT tgisinternal;
    ```
 
-2. Confirm the refusal works (this must fail with
-   `event_line_history is append-only`):
+   Both `event_line_history_immutable` and `event_line_history_no_truncate`
+   must be listed with `O`.
+
+2. Confirm both refusals work. Each statement is safe on its own: if a guard
+   were missing, the block raises and the change is undone. Each must print
+   `refused`:
 
    ```sql
-   BEGIN;
-   DELETE FROM event_line_history WHERE id = (SELECT min(id) FROM event_line_history);
-   ROLLBACK;
+   DO $$ BEGIN
+     DELETE FROM event_line_history WHERE id = (SELECT min(id) FROM event_line_history);
+     RAISE EXCEPTION 'DELETE was allowed';
+   EXCEPTION WHEN restrict_violation THEN RAISE NOTICE 'refused';
+   END $$;
+
+   DO $$ BEGIN
+     TRUNCATE event_line_history;
+     RAISE EXCEPTION 'TRUNCATE was allowed';
+   EXCEPTION WHEN restrict_violation THEN RAISE NOTICE 'refused';
+   END $$;
    ```
 
 3. Add to the decision entry: the time, the row count removed or changed, and the
@@ -102,10 +116,13 @@ Rules for the transaction:
 
 - **A correction went wrong, same transaction:** `ROLLBACK`.
 - **A correction went wrong, already committed:** restore the affected rows
-  from the restore branch by id (an INSERT, which the trigger allows). Do not
-  reset the production branch to the restore point; that would discard every
-  write since.
-- **The trigger was left disabled:** run the `ENABLE TRIGGER` statement alone,
+  from the restore branch by id (an INSERT, which the trigger allows). List
+  every column and copy every value, including `id`, `read_at` and
+  `available_at` (an explicit NULL where the original was NULL); a column left
+  out takes its default, and a new `available_at` would change what as-of
+  replay sees. Do not reset the production branch to the restore point; that
+  would discard every write since.
+- **Either trigger was left disabled:** run its `ENABLE TRIGGER` statement alone,
   then the two checks in section 3, and record it as an incident in
   `docs/ops/incident-runbook.md` terms.
 - **Migration 0091 itself must be undone:** see "Recovery" in

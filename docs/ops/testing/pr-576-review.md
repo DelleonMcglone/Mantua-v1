@@ -3,7 +3,7 @@
 Review of the four new directories and migration 0091 in PR #576, and the
 production check of PR #577, for founder approval. Sections 1 to 7 are the
 review as first written, before any fix. **Section 8 records the remediation
-and its independent verification.** PR #576 is held: no automerge label, no
+and its independent verification, and section 9 the MG-6 correction.** PR #576 is held: no automerge label, no
 merge without the founder's explicit authorization.
 
 ## How the review was done
@@ -345,19 +345,19 @@ None is reachable today. Each must be closed before the module concerned is
 wired to anything; closing them needs changes that were outside this
 authorization.
 
-| Ref      | What remains                                                                                                                                                                                                                                     | Why not fixed now                                                                                       |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| R2       | Portfolio: once any signal is approved, the forecast loader, as-of, kickoff and costs are still the caller's.                                                                                                                                    | Needs a stored-forecast and kickoff reader (new wiring).                                                |
-| R4       | Portfolio: caller-supplied correlation models can skip the conservative floor; this already affects the risk figures the analysis reports.                                                                                                       | Needs a stored-model reader.                                                                            |
-| R5       | Portfolio: an empty list of risk responses cannot be told apart from "none active".                                                                                                                                                              | Needs a database reader for the account's risk state.                                                   |
-| EX-L     | Execution simulation: an order whose send timed out and never landed consumes its limits for good. Reconcile now reports it (`may_still_land`) on every pass.                                                                                    | Fail-closed by design; releasing it needs an authorized write-off procedure, which is a new capability. |
-| F-1      | `inference-gate/gate.ts` still attributes results by call id (last write wins) and by tool name alone. Its callers in agent infrastructure now refuse ambiguous ids before it is reached.                                                        | Frozen path.                                                                                            |
-| F-2      | `agent/trade-simulation.ts:175-193` lets a NaN cap or limit through. The delegation simulator refuses such inputs first. **This is existing production code.**                                                                                   | Outside the directory.                                                                                  |
-| F-3      | `assistant/faithful.ts` ignores sign, matches small integers loosely and has a quadratic regex. **Existing production code.**                                                                                                                    | Outside the directory.                                                                                  |
-| F-4      | Market intelligence: `compare_venue_prices` must be added to `TOOL_SOURCES` in the same change that ever allowlists the tool.                                                                                                                    | Frozen directory; not needed while the tool is unlisted.                                                |
-| F-5      | Agent infrastructure: a tool can still claim an own-records name by setting `ownRecords: true` itself; no real execution gate is wired to action tools (an `authorizeAction` hook, absent by default, refuses them).                             | Needs the provenance table and the execution gate.                                                      |
-| EX-R     | Execution simulation (Low, found in verification): a hand-built seed log can still share non-intent fields (a stop reason, a fill quantity) by reference. Every event the executor writes itself holds primitives, and it is not a limit bypass. | Left for a follow-up: type-check every event kind in `copyEvent`.                                       |
-| **MG-6** | **New finding (Medium), found while testing the correction procedure:** the append-only trigger on `event_line_history` is row-level, so `TRUNCATE` is not refused. A statement-level guard as in migrations 0086 and 0090 would close it.       | A change to migration 0091; not among the findings authorized for remediation.                          |
+| Ref  | What remains                                                                                                                                                                                                                                     | Why not fixed now                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| R2   | Portfolio: once any signal is approved, the forecast loader, as-of, kickoff and costs are still the caller's.                                                                                                                                    | Needs a stored-forecast and kickoff reader (new wiring).                                                |
+| R4   | Portfolio: caller-supplied correlation models can skip the conservative floor; this already affects the risk figures the analysis reports.                                                                                                       | Needs a stored-model reader.                                                                            |
+| R5   | Portfolio: an empty list of risk responses cannot be told apart from "none active".                                                                                                                                                              | Needs a database reader for the account's risk state.                                                   |
+| EX-L | Execution simulation: an order whose send timed out and never landed consumes its limits for good. Reconcile now reports it (`may_still_land`) on every pass.                                                                                    | Fail-closed by design; releasing it needs an authorized write-off procedure, which is a new capability. |
+| F-1  | `inference-gate/gate.ts` still attributes results by call id (last write wins) and by tool name alone. Its callers in agent infrastructure now refuse ambiguous ids before it is reached.                                                        | Frozen path.                                                                                            |
+| F-2  | `agent/trade-simulation.ts:175-193` lets a NaN cap or limit through. The delegation simulator refuses such inputs first. **This is existing production code.**                                                                                   | Outside the directory.                                                                                  |
+| F-3  | `assistant/faithful.ts` ignores sign, matches small integers loosely and has a quadratic regex. **Existing production code.**                                                                                                                    | Outside the directory.                                                                                  |
+| F-4  | Market intelligence: `compare_venue_prices` must be added to `TOOL_SOURCES` in the same change that ever allowlists the tool.                                                                                                                    | Frozen directory; not needed while the tool is unlisted.                                                |
+| F-5  | Agent infrastructure: a tool can still claim an own-records name by setting `ownRecords: true` itself; no real execution gate is wired to action tools (an `authorizeAction` hook, absent by default, refuses them).                             | Needs the provenance table and the execution gate.                                                      |
+| EX-R | Execution simulation (Low, found in verification): a hand-built seed log can still share non-intent fields (a stop reason, a fill quantity) by reference. Every event the executor writes itself holds primitives, and it is not a limit bypass. | Left for a follow-up: type-check every event kind in `copyEvent`.                                       |
+| MG-6 | New finding (Medium), found while testing the correction procedure: TRUNCATE was not refused on `event_line_history`. **Fixed on 2026-12-23 under a separate authorization; see section 9.**                                                     | Fixed.                                                                                                  |
 
 ### Behaviour and interface changes inside the four directories
 
@@ -390,7 +390,7 @@ synthetic rows:
 | DELETE and UPDATE after                                   | Refused                          |
 | `ROLLBACK` inside a transaction that disabled the trigger | Trigger enabled again            |
 | Restore the removed row by INSERT with its id             | Accepted                         |
-| TRUNCATE                                                  | **Not refused** (MG-6)           |
+| TRUNCATE (before the section 9 fix)                       | **Not refused** (MG-6)           |
 
 ### Test evidence after remediation
 
@@ -405,3 +405,79 @@ synthetic rows:
 | Environment, network, clock or randomness reads in the four directories' non-test source | None                                            |
 | Temporary database                                                                       | Stopped and deleted after testing               |
 | CI on the pushed head                                                                    | Recorded in the pull request                    |
+
+## 9. MG-6 correction · 2026-12-23
+
+Authorized by the founder for MG-6 in migration 0091 only. The other residuals
+in section 8 are unchanged.
+
+### What changed
+
+- `0091_history_availability.sql`: a statement-level trigger
+  `event_line_history_no_truncate BEFORE TRUNCATE` calling the same refusing
+  function, added with `DROP TRIGGER IF EXISTS` then `CREATE`, the pattern of
+  migrations 0086 and 0090. Migration 0091 has not run in production, so the
+  guard arrives with it.
+- `server/src/lib/data-sources/history-at.test.ts`: the regression test (below).
+- `docs/ops/line-history-corrections.md`: names both triggers, checks both
+  before commit and afterwards, uses probes that cannot change data, and says
+  a restored row must carry every column.
+- `server/src/lib/test-wipe.ts`: one comment.
+
+### Regression test
+
+"0091 preserves legacy history and enforces replay cutoffs and append-only
+writes" now asserts, with error code 23001 (`restrict_violation`) each time:
+
+| Assertion                                                                                            | Result |
+| ---------------------------------------------------------------------------------------------------- | ------ |
+| UPDATE, DELETE and five TRUNCATE forms (plain, RESTART IDENTITY, CASCADE, ONLY, multi-table) refused | Pass   |
+| Row count unchanged; both triggers enabled                                                           | Pass   |
+| INSERT accepted; the new row refuses the same eight statements                                       | Pass   |
+| Documented correction (row guard lifted, one DELETE by id) works; TRUNCATE still refused during it   | Pass   |
+| Recovery by INSERT with the original id                                                              | Pass   |
+| A rolled-back correction leaves both guards in force                                                 | Pass   |
+| Applying the migration a second time changes nothing                                                 | Pass   |
+
+### Independent verification: VERIFIED
+
+A reviewer who did not write the fix ran, on its own databases:
+
+- 18 TRUNCATE statements (every form, schema-qualified, with a foreign-key
+  child), plus UPDATE, DELETE, upsert, MERGE and a CTE delete: all refused,
+  rows unchanged, INSERT accepted.
+- A production-like run: a database at 0090 with 2,517 legacy rows, then the
+  migrator with the new 0091. All rows byte-identical, both triggers enabled,
+  `available_at` still NULL on legacy rows.
+- An ordinary application role: refused on all three operations, and denied
+  disabling or dropping the trigger, replacing the function and
+  `session_replication_role`.
+- The regression test fails under four mutations (old 0091, a function that
+  returns NULL for TRUNCATE, a disabled trigger, the multi-table form alone).
+- The correction procedure verbatim on 2,517 rows, and recovery by INSERT.
+
+The reviewer's runbook corrections and its request to assert the error code
+were applied afterwards; the mutation checks ran on the test before that
+last change.
+
+### What the verification also found (not fixed; outside this authorization)
+
+| Ref  | Finding                                                                                                                                                                                                                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MG-7 | The table owner can still bypass the guard deliberately (disable or drop the trigger, `session_replication_role`, drop the table, a rewriting `ALTER COLUMN TYPE`). Migrations 0086 and 0090 have the same limit. The guard stops bugs and plain statements, not an owner's deliberate act. |
+| MG-8 | `.github/scripts/db-recovery-drill.sh:104` expects migration version 90 but applies 0091 since the renumbering, so the drill exits with "Missing data or migration". No workflow runs it. Changing one number fixes it (checked in a scratch copy). It has no TRUNCATE assertion.           |
+| MG-9 | CI does not run this regression test: it needs a database and CI has none, so the six checks would stay green with the trigger removed. The evidence for MG-6 is the local database runs recorded here.                                                                                     |
+| Note | A database that already applied the old 0091 does not get the guard from the migrator, which skips a recorded migration. Production is unaffected; a local database migrated before this change must be rebuilt.                                                                            |
+
+### Test evidence after the correction
+
+| Check                                                              | Result                                          |
+| ------------------------------------------------------------------ | ----------------------------------------------- |
+| Fresh temporary Postgres, 92 migrations through the corrected 0091 | Applied cleanly                                 |
+| Database-backed tests, 27 files, serial                            | 96 of 96 pass; 14 of 14 truncate guards enabled |
+| Full server suite                                                  | 4,902 tests: 4,899 pass, 0 fail, 3 skipped      |
+| Typecheck; root lint (zero warnings); Prettier                     | Clean                                           |
+| Correction and recovery procedure, by hand on synthetic rows       | Works; both triggers enabled after commit       |
+| Frozen paths touched                                               | None                                            |
+| Temporary database                                                 | Stopped and deleted after verification          |
+| CI on the pushed head                                              | Recorded in the pull request                    |

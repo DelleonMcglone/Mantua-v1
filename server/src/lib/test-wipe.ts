@@ -3,7 +3,7 @@ import { sql, type SQL } from "drizzle-orm";
 /**
  * Empties tables at the start of a database-backed test.
  *
- * Some of these tables refuse TRUNCATE (migrations 0040, 0086, 0088), so a
+ * Some of these tables refuse TRUNCATE (migrations 0040, 0086, 0088, 0090, 0091), so a
  * plain TRUNCATE fails on a fully migrated database. This switches those
  * guards off, empties the tables and switches the guards back on, all in one
  * statement: if any part fails nothing changes, and the guards are in force

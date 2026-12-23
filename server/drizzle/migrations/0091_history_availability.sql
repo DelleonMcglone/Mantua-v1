@@ -25,3 +25,10 @@ DROP TRIGGER IF EXISTS event_line_history_immutable ON event_line_history;
 --> statement-breakpoint
 CREATE TRIGGER event_line_history_immutable BEFORE UPDATE OR DELETE ON event_line_history
   FOR EACH ROW EXECUTE FUNCTION mantua_refuse_line_history_mutation();
+--> statement-breakpoint
+-- A row trigger never fires for TRUNCATE, so append-only needs its own
+-- statement-level refusal (the same pattern as migrations 0086 and 0090).
+DROP TRIGGER IF EXISTS event_line_history_no_truncate ON event_line_history;
+--> statement-breakpoint
+CREATE TRIGGER event_line_history_no_truncate BEFORE TRUNCATE ON event_line_history
+  FOR EACH STATEMENT EXECUTE FUNCTION mantua_refuse_line_history_mutation();
