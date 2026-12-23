@@ -250,17 +250,16 @@ do not yet require the attestation.
 
 ## 7. Open items
 
-- **Direct read of the three eligibility tables in production: not done.**
-  Production database addresses are stored as unreadable sensitive values, and
-  the Neon console needs the founder's sign-in. The read-only query:
-
-  ```sql
-  SELECT table_name FROM information_schema.tables
-  WHERE table_name IN ('age_attestation_events','jurisdiction_policies','eligibility_decisions');
-  SELECT count(*) FROM drizzle.__drizzle_migrations;  -- expect 91 before #576 merges
-  SELECT count(*) FROM event_line_history;            -- for MG-1
-  ```
-
+- **Direct read of production: done 2026-12-23**, one read-only SELECT in the
+  Neon console on the production branch (`neon-almond-candle` / `main`, the
+  project linked to test-mantua, showing commit `cf138191`):
+  - `age_attestation_events`, `eligibility_decisions` and
+    `jurisdiction_policies` all exist.
+  - 91 migrations are recorded, so 0090 is applied and 0091 is not.
+  - Rows: 1 attestation, 1 eligibility decision, 0 jurisdiction policies (a
+    jurisdiction with no row is treated as unreviewed, by design).
+  - For MG-1: `event_line_history` holds 2,517 rows (728 kB), so the index
+    build is momentary. No existing rows would violate the new unique index.
 - Signed-in walkthrough of the age gate in production: the founder's to do.
 - No finding in this document has been fixed. Fixing the High and Critical
   items before anything is wired to these modules is a separate piece of work.
