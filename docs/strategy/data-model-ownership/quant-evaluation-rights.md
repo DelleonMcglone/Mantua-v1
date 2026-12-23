@@ -39,6 +39,10 @@ Use fixed 24-hour days in UTC. For derived data use the earliest original receip
 
 The cap for raw records is policy and deadline calculation only. Before enabling collection, the recorder must persist original receipts and earlier deadlines, and enforce disposal across raw stores, caches, exports and restored copies. No existing database or backup was changed. Benchmark expiry checks do not physically delete records.
 
-## Contract access check · 2026-12-23
+## Signed-in Marketplace review · 2026-12-23
 
-The owner supplied the Sportradar Marketplace account location. The account required sign-in. The repository records the signing decision but contained no executed contract in the reviewed files. No order form, amendments or written prediction-market permission were verified. Keep evaluation denied pending review. Do not commit customer identifiers, credentials or contract text.
+The account index returned to the owner-supplied account. Its application list showed only Development. The subscription filter defaulted to Active, with zero results. Selecting All, covering Active, Deactivated and Expired, also showed zero subscriptions. Application Details and account navigation exposed no executed NFL order form, subscription documents, amendment or written consent. The terms link led to the public [developer terms](https://developer.sportradar.com/terms-and-conditions). No account identifiers or keys are included here.
+
+D-185 remains an owner attestation of a signed paid agreement. This account view cannot establish whether the agreement exists under another organization or was executed outside Marketplace. No finding of cancellation or expiry follows. The public terms do not verify customer-specific rights. Keep NFL results evaluation, derivatives and retention unverified. No operational permission was changed.
+
+To complete review, obtain the executed NFL order form with subscription dates and covered properties, incorporated terms, amendments and any written consent for prediction-market use. Reconcile them with sections 2.1–2.3 and document the governing language for internal scoring, derivative metrics, retention and post-termination deletion before reassessing. Store only evidence references and decisions in the repository.

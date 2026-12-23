@@ -317,7 +317,7 @@ const reviews: readonly BenchmarkReview[] = [
     retention: "unverified",
     terms: "https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions",
     basis:
-      "Master terms, 13 November 2026 §§2.1–2.3. D-185 attests to signing. Executed order form and written prediction-market consent unavailable for review on 2026-12-23. Internal evaluation, derivatives and retention remain unverified.",
+      "Master terms, 13 November 2026 §§2.1–2.3. D-185 records a signed paid agreement. Signed-in Marketplace review on 2026-12-23 showed one Development application and zero subscriptions with Status All. No executed NFL order form or written prediction-market consent was visible. This finding is limited to that account. Internal evaluation, derivatives and retention remain unverified.",
   },
   {
     source: "kalshi",

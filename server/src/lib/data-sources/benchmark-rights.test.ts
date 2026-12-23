@@ -29,6 +29,28 @@ test("Sportradar storage and training do not prove consent for prediction market
   assert.equal(permissionFor(review.source, "ingest_store"), "authorized");
   assert.equal(permissionFor(review.source, "evaluation"), "unverified");
 });
+test("Marketplace account evidence keeps results ineligible without altering other grants", () => {
+  const plan = preflight();
+  const result = plan.permissions.find((p) => p.source === "sportradar-nfl");
+  assert.ok(result?.review);
+  assert.match(result.review.basis, /D-185/);
+  assert.match(result.review.basis, /zero subscriptions with Status All/);
+  assert.deepEqual(
+    [result.evaluation, result.derivatives, result.retention],
+    ["unverified", "unverified", "unverified"],
+  );
+  assert.equal(result.internalRetention, "unset");
+  assert.equal(result.ready, false);
+  assert.ok(
+    plan.blockers.some(
+      (b) => b.includes("sportradar-nfl") && b.includes("written prediction-market consent"),
+    ),
+  );
+  assert.deepEqual(plan.inventory.eligible, ["the-odds-api"]);
+  assert.equal(plan.collectionAllowed, false);
+  assert.equal(plan.liveTradingAllowed, false);
+  assert.equal(plan.promotionAllowed, false);
+});
 test("Kalshi default API terms exclude storing and benchmarking venue depth", () => {
   assert.equal(permissionFor("kalshi", "ingest_store"), "prohibited");
   assert.equal(permissionFor("kalshi", "evaluation"), "prohibited");
