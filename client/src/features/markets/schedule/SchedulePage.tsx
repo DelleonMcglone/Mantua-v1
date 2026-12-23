@@ -300,7 +300,7 @@ function Games({
       <div className={`min-w-0 flex-1 ${detail ? "hidden" : ""}`}>
         {/* As on the NFL page: on a phone, the games in play with a
             market, your position in each and its exit, above the list. */}
-        {hasMarkets && (
+        {hasMarkets && !slate?.delayed && (
           <LiveGlance events={events} onOpen={openMarket} className="mb-4 md:hidden" />
         )}
         {resumes && (
@@ -310,6 +310,12 @@ function Games({
           >
             {mark.label} is on a break. Play resumes {resumes}.
           </p>
+        )}
+        {slate && (
+          <Freshness
+            source={slate.delayed ? { delayed: true, dataAsOf: slate.dataAsOf } : slate}
+            className="mb-2"
+          />
         )}
         {slate?.delayed && events.length > 0 && (
           <div className="mb-3 rounded-sm border border-yellow/40 bg-yellow/10 px-3 py-1.5 text-[11px] text-yellow">
@@ -413,6 +419,7 @@ function Games({
             <div className="flex flex-col gap-2.5">
               {dayEvents.map((event) => (
                 <ScheduleGameRow
+                  delayed={slate?.delayed}
                   key={event.providerEventId}
                   event={event}
                   league={info.leagueId}
@@ -551,7 +558,7 @@ export function SchedulePage({
                 ? "Games showing a price have an open market. The others are schedule only."
                 : "Schedule only. Markets are not open for this league yet."}
             </p>
-            {info?.lastUpdated && (
+            {info?.lastUpdated && !(games && (schedule || pastPeriod)) && (
               <Freshness
                 source={{ dataAsOf: Date.parse(info.lastUpdated), delayed: false }}
                 className="mt-1"

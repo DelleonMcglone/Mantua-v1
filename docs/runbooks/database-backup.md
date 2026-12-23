@@ -206,25 +206,38 @@ isolated restore. Then: set it to `1`, run `db-backup` by hand (the
 summary shows the size, the SHA-256 and the object keys), and do the
 restore check below, into a temporary Neon branch, before relying on it.
 
+## Local recovery drill
+
+Run `bash .github/scripts/db-recovery-drill.sh` from the repository root
+as an unprivileged user with project dependencies installed. Put PostgreSQL
+16 server and client binaries, age, Node and shasum on PATH. The drill
+creates a private socket-only cluster and disposable identity under /tmp.
+It accepts no arguments and uses generated records. It checks readback,
+wrong keys, truncation, restored constraints and history, data corruption
+and replay of simulated deletions. It removes the cluster and key on exit.
+This cannot establish R2 retention, Neon access or production recovery times.
+
 ## Restore
 
-On a machine that holds the private key, with the object downloaded from
-the storage provider's console:
+On the key holder's machine, download the approved object and verify its
+identity and integrity against the backup record. Run the following in a
+private working directory with a new empty database as the target.
+Discard the target on any failure, including a decryption failure.
 
 ```bash
-age --decrypt --identity mantua-backup.key mantua-20261219T082013Z-r123a1.dump.age > mantua.dump
-```
-
-```bash
-pg_restore --no-owner --no-acl --dbname "<connection string of an empty database>" mantua.dump
+set -euo pipefail
+age --decrypt --identity mantua-backup.key mantua-20261219T082013Z-r123a1.dump.age |
+  pg_restore --single-transaction --exit-on-error --no-owner --no-acl \
+    --dbname "<connection string of an empty database>"
 ```
 
 Restore into a new, empty Neon branch or project, never over `main`.
-Then compare with production: row counts for `users`, `ledger_events`,
-`forecasts`, `resolution_reviews`, `events`; the latest migration row;
-64 triggers and 130 public tables (2026-12-19). Delete the plain
-`mantua.dump` afterwards. After a real recovery, replay any user
-erasures made since the backup (see the deletion design).
+Compare row counts for `users`, `ledger_events`, `forecasts`,
+`resolution_reviews` and `events` against the backup snapshot when available.
+Check the latest migration, trigger and table counts for that version.
+The 2026-12-19 baseline had 64 triggers and 130 public tables.
+Before reopening access, replay user erasures and applicable source purges
+since the backup and verify the deleted records remain absent.
 
 ## Restore check (monthly, owner)
 
@@ -288,12 +301,10 @@ what is wrong, by length, without printing any part of a value.
 
 - **The one read back failure.** A bare `400` on a download, once in
   five runs, with the same credentials that had just uploaded. The read
-  back step calls `aws s3 cp` without the `auto` region that the upload
-  script sets for itself, which may or may not be related. The
-  production workflow has no download step, so this does not touch a
-  backup, but a restore does download. Before a production backup is
-  authorized: set the region for the whole job, and repeat the test
-  until the failure is explained or shown not to recur.
+  back step previously omitted the uploader's region setting. The local
+  synthetic workflow now sets the same region for the whole job. The
+  cause remains unknown. Before authorizing production backups, repeat
+  the authorized synthetic check and investigate any recurrence.
 - **Lifecycle removal: not yet seen.** Five objects sit under
   `synthetic/`. The `synthetic-1d` rule should remove them within about
   two days. Confirm with a run of the workflow with `expect_gone` set
