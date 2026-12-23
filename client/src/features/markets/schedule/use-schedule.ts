@@ -104,6 +104,13 @@ export function useScheduleSlate(leagueId: string, dates: string | null): Schedu
     if (dates === null) return;
     let cancelled = false;
     const live = { state: "polling" as LiveStreamState };
+    const markDelayed = () => {
+      setState((prev) =>
+        prev.loadedFor === key && prev.slate
+          ? { ...prev, slate: { ...prev.slate, delayed: true } }
+          : { slate: undefined, loading: false, error: true, loadedFor: key },
+      );
+    };
     const load = async () => {
       try {
         const res = await api.get<{ leagues: Partial<Record<string, Slate | { error: string }>> }>(
@@ -112,14 +119,14 @@ export function useScheduleSlate(leagueId: string, dates: string | null): Schedu
         if (cancelled) return;
         const value = res.leagues[leagueId];
         const slate = value && !("error" in value) ? value : undefined;
-        setState({ slate, loading: false, error: slate === undefined, loadedFor: key });
+        if (!slate) {
+          markDelayed();
+          return;
+        }
+        setState({ slate, loading: false, error: false, loadedFor: key });
       } catch {
         if (cancelled) return;
-        setState((prev) =>
-          prev.loadedFor === key && prev.slate
-            ? prev
-            : { slate: undefined, loading: false, error: true, loadedFor: key },
-        );
+        markDelayed();
       }
     };
     const unsubscribe = withMarkets
@@ -129,7 +136,10 @@ export function useScheduleSlate(leagueId: string, dates: string | null): Schedu
             onSnapshot: (snapshot) => {
               if (cancelled || !Object.hasOwn(snapshot.leagues, leagueId)) return;
               const value = snapshot.leagues[leagueId];
-              if ("error" in value) return;
+              if ("error" in value) {
+                markDelayed();
+                return;
+              }
               setState({ slate: value, loading: false, error: false, loadedFor: key });
             },
             onSlate: (slateLeague, slate) => {

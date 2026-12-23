@@ -270,6 +270,33 @@ void describe("authorizeExecution — user_testing (Always Ask)", () => {
     autoTradeEnabled: true,
   };
 
+  void it("a research score cannot confirm a money tool or enable autonomous trading", async () => {
+    const { store } = newStore();
+    for (const mode of ["user_testing", "autonomous"] as const)
+      for (const tool of MONEY_TOOLS) {
+        const ctx = {
+          ...base,
+          mode,
+          autoTradeEnabled: false,
+          confirmation: null,
+          pendingPreview: null,
+          spoken: false,
+        };
+        await assert.rejects(
+          authorizeExecution(store, ctx, {
+            tool,
+            args: {
+              signal: "experimental",
+              approved: true,
+              evidence: true,
+              probability: 0.99,
+              confirmationId: "research",
+            },
+          }),
+          ExecutionRefusedError,
+        );
+      }
+  });
   void it("passes reads through untouched", async () => {
     const { store } = newStore();
     const ctx = { ...base, confirmation: null, pendingPreview: null, spoken: false };

@@ -15,10 +15,18 @@ import { portfolioStateAt } from "./state-read.ts";
 import { accountsOf, appendEvents, createAccount, eventsOf } from "./store.ts";
 import { fixtureReader } from "./venue-report.ts";
 import { vaultFrom } from "./vault.ts";
+import { testWipe } from "../test-wipe.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 7).toString("base64"));
-const WIPE = sql`TRUNCATE ledger_events, portfolio_accounts, portfolio_fx_rates, reconciliation_runs, reconciliation_issues, portfolio_audit_log`;
+const WIPE = testWipe([
+  "ledger_events",
+  "portfolio_accounts",
+  "portfolio_fx_rates",
+  "reconciliation_runs",
+  "reconciliation_issues",
+  "portfolio_audit_log",
+]);
 
 void describe(
   "the ledger in Postgres (Task 022)",

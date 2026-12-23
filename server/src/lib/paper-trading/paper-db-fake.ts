@@ -6,7 +6,6 @@
  * Never imported by production code.
  */
 
-import { sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { contractSettlements, contractSpecVersions } from "../../db/schema/contract-spec.ts";
 import { venueBookSnapshots, venueTrades } from "../../db/schema/venue-data-books.ts";
@@ -20,8 +19,40 @@ import { input } from "../contract-spec/extract-fake.ts";
 import type { ContractSpec } from "../contract-spec/model.ts";
 import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
 import { CONTRACTS } from "../venue-data/feed-fake.ts";
+import { testWipe } from "../test-wipe.ts";
 
-export const WIPE = sql`TRUNCATE trade_preview_decisions, trade_previews, paper_sim_runs, paper_sim_fills, paper_sim_cancel_requests, paper_sim_order_rests, paper_sim_order_events, paper_sim_orders, paper_sim_accounts, ledger_events, portfolio_accounts, portfolio_fx_rates, reconciliation_runs, reconciliation_issues, portfolio_audit_log, pnl_records, exposure_snapshots, risk_status_snapshots, venue_book_snapshots, venue_top_of_book, venue_trades, venue_contract_status, venue_feed_heartbeats, venue_contract_mappings, venue_contracts, contract_spec_versions, contract_settlements CASCADE`;
+export const WIPE = testWipe(
+  [
+    "trade_preview_decisions",
+    "trade_previews",
+    "paper_sim_runs",
+    "paper_sim_fills",
+    "paper_sim_cancel_requests",
+    "paper_sim_order_rests",
+    "paper_sim_order_events",
+    "paper_sim_orders",
+    "paper_sim_accounts",
+    "ledger_events",
+    "portfolio_accounts",
+    "portfolio_fx_rates",
+    "reconciliation_runs",
+    "reconciliation_issues",
+    "portfolio_audit_log",
+    "pnl_records",
+    "exposure_snapshots",
+    "risk_status_snapshots",
+    "venue_book_snapshots",
+    "venue_top_of_book",
+    "venue_trades",
+    "venue_contract_status",
+    "venue_feed_heartbeats",
+    "venue_contract_mappings",
+    "venue_contracts",
+    "contract_spec_versions",
+    "contract_settlements",
+  ],
+  { cascade: true },
+);
 
 const K = CONTRACTS.find((c) => c.marketKind === "moneyline") ?? CONTRACTS[0];
 export const CID = K.contractId;

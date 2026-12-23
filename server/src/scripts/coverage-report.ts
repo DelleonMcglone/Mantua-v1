@@ -16,14 +16,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import pg from "pg";
 
-import { COVERAGE_QUERIES } from "../lib/data-sources/coverage-queries.ts";
+import { coverageQueries } from "../lib/data-sources/coverage-queries.ts";
+import { eventCoverage } from "../lib/data-sources/event-coverage.ts";
 
 type Row = Record<string, unknown>;
 
 function cell(v: unknown): string {
   if (v === null || v === undefined) return "";
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  if (typeof v === "string") return v;
+  if (v instanceof Date) return v.toISOString();
+  if (typeof v === "string") return v.replaceAll("|", "\\|").replace(/[\r\n]+/g, " ");
   if (typeof v === "number" || typeof v === "bigint" || typeof v === "boolean") return String(v);
   return JSON.stringify(v);
 }
@@ -60,9 +61,20 @@ async function main(): Promise<void> {
       ).rows.map((r) => r.name),
     );
 
+    const hasLineAt =
+      (
+        await client.query(
+          "select 1 from information_schema.columns where table_schema = 'public' and table_name = 'events' and column_name = 'line_at'",
+        )
+      ).rows.length > 0;
     const at = new Date().toISOString();
     const sections: { id: string; about: string; rows: Row[] | null; error?: string }[] = [];
-    for (const q of COVERAGE_QUERIES) {
+    const queries = [...coverageQueries(hasLineAt), ...eventCoverage(present)];
+    for (const q of queries) {
+      if (q.requires?.some((name) => !present.has(name))) {
+        sections.push({ id: q.id, about: q.about, rows: null, error: "dependency absent" });
+        continue;
+      }
       if (!present.has(q.table)) {
         sections.push({ id: q.id, about: q.about, rows: null, error: "table absent" });
         continue;
@@ -99,7 +111,10 @@ async function main(): Promise<void> {
     ].join("\n");
     writeFileSync(join(out, "coverage-report.md"), md);
     console.log(`Wrote ${join(out, "coverage-report.md")}`);
-    if (sections.some((s) => s.error && s.error !== "table absent")) process.exitCode = 1;
+    if (
+      sections.some((s) => s.error && s.error !== "table absent" && s.error !== "dependency absent")
+    )
+      process.exitCode = 1;
   } finally {
     await client.end();
   }

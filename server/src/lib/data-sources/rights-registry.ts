@@ -162,6 +162,17 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
     evidence: "D-164 made it operator-only; storage terms not verified. " + D191_2,
   },
 
+  ...(["ingest_store", "evaluation"] as const).map(
+    (category): RegisteredUse => ({
+      source: "kalshi",
+      category,
+      permission: "prohibited",
+      existing: false,
+      where: "Commercial research archive and benchmark of API order books",
+      evidence:
+        "Kalshi Developer Agreement v1.1 §§3–3.1 limits API use to the member's own trading. No separate authorization found. See the 2026-12-23 evaluation review.",
+    }),
+  ),
   // ── Evaluation ────────────────────────────────────────────────────────
   ...["espn-site-api", "sportradar-nfl", "the-odds-api", "nflverse"].map(
     (source): RegisteredUse => ({
@@ -200,6 +211,7 @@ export function permissionFor(
   category: UsageCategory,
   destination?: string,
 ): Permission {
+  if (trialProducts.some((p) => p.source === source)) return "prohibited";
   const recorded = RECORDED.get(key(source, category, destination));
   if (recorded) return recorded.permission;
   if (category === "external_inference") return "unverified";
@@ -216,16 +228,28 @@ export const isAuthorized = (source: string, category: UsageCategory, destinatio
 export interface Retention {
   /** Days the data may be kept; null while no window is set. */
   days: number | null;
+  scope?: "fresh-nfl-research";
+  rawDays?: number;
+  anchor?: "first-receipt";
   status: "unset" | "set";
   basis: string;
 }
 
 /**
  * D-191 item 7: windows are set per source after contractual
- * verification. None is set, so nothing is deleted and no retention is
- * extended.
+ * verification. A new research window never extends a prior expiry.
  */
 export function retentionFor(source: string): Retention {
+  if (source === "the-odds-api")
+    return {
+      days: 2282,
+      rawDays: 30,
+      anchor: "first-receipt",
+      scope: "fresh-nfl-research",
+      status: "set",
+      basis:
+        "2026-12-23 internal policy for fresh NFL research. Raw responses for 30 days. Minimal consensus records for six years including two leap days plus 90 review days. Provider terms allow indefinite retention. Earlier deadlines prevail.",
+    };
   const waitsOn =
     source === "sportradar-nfl"
       ? "the Sportradar agreement review (E-7)"
@@ -233,6 +257,93 @@ export function retentionFor(source: string): Retention {
         ? "the nflverse licensing verification (E-4)"
         : "contractual verification of the source";
   return { days: null, status: "unset", basis: `D-191 item 7: set after ${waitsOn}` };
+}
+
+/** Exclusive deadline in UTC milliseconds. Restores and derived copies use
+ * the original receipt clock. Unknown scope or malformed provenance fails closed. */
+export function researchExpiry(
+  source: string,
+  league: string,
+  kind: string,
+  firstReceipt: number,
+  earlierDeadline?: number,
+): number | null {
+  const policy = retentionFor(source);
+  if (
+    league !== "nfl" ||
+    policy.scope !== "fresh-nfl-research" ||
+    policy.status !== "set" ||
+    !Number.isSafeInteger(firstReceipt) ||
+    firstReceipt <= 0
+  )
+    return null;
+  const days = kind === "raw" ? policy.rawDays : kind === "consensus" ? policy.days : null;
+  if (!days) return null;
+  const expires = firstReceipt + days * 86400000;
+  if (!Number.isSafeInteger(expires)) return null;
+  if (earlierDeadline === undefined) return expires;
+  return Number.isSafeInteger(earlierDeadline) && earlierDeadline > 0
+    ? Math.min(expires, earlierDeadline)
+    : null;
+}
+
+// D-196 concerns fresh internal NFL benchmarks only. A narrow grant must
+// never release the assistant corpus, authorize inference or change a retention job.
+export type BenchmarkRole = "results" | "consensus" | "depth";
+interface BenchmarkReview {
+  source: string;
+  role: BenchmarkRole;
+  evaluation: Permission;
+  derivatives: Permission;
+  retention: "permitted indefinitely" | "unverified" | "prohibited";
+  terms: string;
+  basis: string;
+}
+const reviews: readonly BenchmarkReview[] = [
+  {
+    source: "the-odds-api",
+    role: "consensus",
+    evaluation: "authorized",
+    derivatives: "authorized",
+    retention: "permitted indefinitely",
+    terms: "https://the-odds-api.com/terms-and-conditions.html",
+    basis:
+      "Restrictions, 31 August 2026. Research analytics, derived values and model training permitted. No standalone raw feed or resale.",
+  },
+  {
+    source: "sportradar-nfl",
+    role: "results",
+    evaluation: "unverified",
+    derivatives: "unverified",
+    retention: "unverified",
+    terms: "https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions",
+    basis:
+      "Master terms, 13 November 2026 §§2.1–2.3. D-185 records a signed paid agreement. Signed-in Marketplace review on 2026-12-23 showed one Development application and zero subscriptions with Status All. No executed NFL order form or written prediction-market consent was visible. This finding is limited to that account. Internal evaluation, derivatives and retention remain unverified.",
+  },
+  {
+    source: "kalshi",
+    role: "depth",
+    evaluation: "prohibited",
+    derivatives: "prohibited",
+    retention: "prohibited",
+    terms: "https://assets.kalshi.com/Kalshi-Developer-Agreement.pdf",
+    basis:
+      "Developer Agreement v1.1 §§3–3.1. Independent benchmark and archive outside member's own trading. Separate written license required.",
+  },
+];
+
+export function benchmarkReview(source: string, league: string, role: BenchmarkRole) {
+  const entry = getDataSource(source);
+  if (league !== "nfl" || !entry?.leagues.includes(league)) return null;
+  const review = reviews.find((r) => r.source === source && r.role === role);
+  return review
+    ? {
+        ...review,
+        league,
+        reviewedOn: "2026-12-23",
+        scope: "Fresh internal NFL moneyline research only",
+      }
+    : null;
 }
 
 export interface RightsRecord {
@@ -246,12 +357,14 @@ export interface RightsRecord {
   /** External destinations this source's content may be sent to. */
   authorizedDestinations: InferenceDestination[];
   retention: Retention;
+  benchmark: ReturnType<typeof benchmarkReview>;
 }
 
 /** Everything the registry holds about one source. */
 export function rightsRecord(sourceId: string): RightsRecord | undefined {
   const s = getDataSource(sourceId);
   if (!s) return undefined;
+  const review = reviews.find((r) => r.source === sourceId);
   const uses: RightsRecord["uses"] = [];
   for (const category of USAGE_CATEGORIES) {
     if (category === "external_inference") continue;
@@ -285,9 +398,145 @@ export function rightsRecord(sourceId: string): RightsRecord | undefined {
       isAuthorized(s.id, "external_inference", d),
     ),
     retention: retentionFor(s.id),
+    benchmark: review ? benchmarkReview(s.id, "nfl", review.role) : null,
   };
 }
 
 /** The whole registry, one record per source. */
 export const rightsRecords = (): RightsRecord[] =>
   DATA_SOURCES.flatMap((s) => rightsRecord(s.id) ?? []);
+
+// Isolated Development entitlements. Never alias these IDs to the paid NFL source.
+export const trialTerms = {
+  application: "Development",
+  verifiedOn: "2026-12-23",
+  endDate: "2027-01-22",
+  quotaPerProduct: 1000,
+  requestsPerSecond: 1,
+  purpose: "Internal noncommercial assessment of whether to subscribe",
+  terms: "https://developer.sportradar.com/terms-and-conditions",
+  sections: "1.14, 3.1–3.3, 4.1",
+} as const;
+export const trialProducts = [
+  {
+    source: "sr-trial-global-ice-hockey",
+    name: "Global Ice Hockey API",
+    path: "icehockey/trial/v2/en/competitions.json",
+    reference:
+      "https://developer.sportradar.com/ice-hockey/reference/global-ice-hockey-competitions",
+  },
+  {
+    source: "sr-trial-global-basketball",
+    name: "Global Basketball API",
+    path: "basketball/trial/v2/en/competitions.json",
+    reference:
+      "https://developer.sportradar.com/basketball/reference/global-basketball-competitions",
+  },
+  {
+    source: "sr-trial-global-baseball",
+    name: "Global Baseball API",
+    path: "baseball/trial/v2/en/competitions.json",
+    reference: "https://developer.sportradar.com/baseball/reference/global-baseball-competitions",
+  },
+  {
+    source: "sr-trial-global-american-football",
+    name: "Global American Football API",
+    path: "americanfootball/trial/v2/en/competitions.json",
+    reference:
+      "https://developer.sportradar.com/football/reference/global-american-football-competitions",
+  },
+  {
+    source: "sr-trial-odds-comparison-player-props",
+    name: "Odds Comparison Player Props API",
+    path: "oddscomparison-player-props/trial/v2/en/sports.json",
+    reference: "https://developer.sportradar.com/odds/reference/oc-player-props-sports",
+  },
+  {
+    source: "sr-trial-odds-comparison-futures",
+    name: "Odds Comparison Futures API",
+    path: "oddscomparison-futures/trial/v2/en/sports.json",
+    reference: "https://developer.sportradar.com/odds/reference/oc-futures-sports",
+  },
+  {
+    source: "sr-trial-ncaawb",
+    name: "NCAAWB API",
+    path: "ncaawb/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/ncaawb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-ncaamb",
+    name: "NCAAMB API",
+    path: "ncaamb/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/ncaamb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-ncaafb",
+    name: "NCAAFB API",
+    path: "ncaafb/trial/v7/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/football/reference/ncaafb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-wnba",
+    name: "WNBA API",
+    path: "wnba/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/wnba-league-hierarchy",
+  },
+  {
+    source: "sr-trial-mlb",
+    name: "MLB API",
+    path: "mlb/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/baseball/reference/mlb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-nhl",
+    name: "NHL API",
+    path: "nhl/trial/v7/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/ice-hockey/reference/nhl-league-hierarchy",
+  },
+  {
+    source: "sr-trial-nba",
+    name: "NBA API",
+    path: "nba/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/nba-league-hierarchy",
+  },
+  {
+    source: "sr-trial-soccer",
+    name: "Soccer API",
+    path: "soccer/trial/v4/en/competitions.json",
+    reference: "https://developer.sportradar.com/soccer/reference/soccer-competitions",
+  },
+  {
+    source: "sr-trial-odds-comparison-prematch",
+    name: "Odds Comparison Prematch API",
+    path: "oddscomparison-prematch/trial/v2/en/sports.json",
+    reference: "https://developer.sportradar.com/odds/reference/oc-prematch-sports",
+  },
+  {
+    source: "sr-trial-odds-comparison-regular",
+    name: "Odds Comparison Regular API",
+    path: "oddscomparison-ust1/en/us/sports.json",
+    reference: "https://developer.sportradar.com/odds/v1/reference/oc-regular-sports",
+  },
+  {
+    source: "sr-trial-nfl",
+    name: "NFL API",
+    path: "nfl/official/trial/v7/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/football/reference/nfl-league-hierarchy",
+  },
+] as const;
+
+// Marketplace supplies dates, not a precise expiry instant. Stop at the
+// start of the displayed end date UTC. Never infer renewal.
+export function trialProbeAllowed(source: string, at: number) {
+  return (
+    Number.isSafeInteger(at) &&
+    at >= Date.parse(trialTerms.verifiedOn) &&
+    at < Date.parse(trialTerms.endDate) &&
+    trialProducts.some((p) => p.source === source)
+  );
+}
+
+export function refuseTrialInputs(...sources: (string | undefined)[]) {
+  if (sources.some((s) => s?.trim().toLowerCase().startsWith("sr-trial-")))
+    throw new Error("Trial product inputs cannot be scored");
+}

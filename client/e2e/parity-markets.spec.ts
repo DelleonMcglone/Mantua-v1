@@ -246,6 +246,9 @@ test("a held Draw position is named as a draw and closes on the Draw side", asyn
   const ticket = page.getByTestId("trade-ticket");
   await expect(ticket.locator("[data-side='2']")).toHaveAttribute("aria-pressed", "true");
   await expect(ticket.getByLabel("Contracts to sell")).toHaveValue("40");
+  await ticket.locator("[data-side='0']").click();
+  await expect(ticket.getByLabel("Amount in dollars")).toBeVisible();
+  await expect(ticket.getByLabel("Amount in dollars")).not.toHaveValue("40");
 });
 
 test("NFL: closing an away position opens the ticket on the away side", async ({ page }) => {
@@ -285,6 +288,9 @@ test("NFL: closing an away position opens the ticket on the away side", async ({
   const ticket = page.getByTestId("trade-ticket");
   await expect(ticket.locator("[data-side='1']")).toHaveAttribute("aria-pressed", "true");
   await expect(ticket.getByLabel("Contracts to sell")).toHaveValue("12");
+  await ticket.locator("[data-side='0']").click();
+  await expect(ticket.getByLabel("Amount in dollars")).toBeVisible();
+  await expect(ticket.getByLabel("Amount in dollars")).not.toHaveValue("12");
 });
 
 test("Premier League: a paper trade on the Draw is priced and recorded as a draw", async ({

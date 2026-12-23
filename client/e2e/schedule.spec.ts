@@ -410,3 +410,23 @@ test("a tie settled on penalties shows the shootout and marks its winner", async
   await expect(game.locator("[data-outcome='lost']")).toContainText("2, penalties (3)");
   await expect(game.locator("[data-outcome='won']")).toContainText("2, penalties (4)");
 });
+
+test("a failed refresh retains scores as delayed until the feed recovers", async ({ page }) => {
+  await page.clock.install();
+  await openLeague(page, "NBA");
+  const schedule = page.getByTestId("schedule-page");
+  const game = schedule.getByTestId("schedule-game").first();
+  await expect(game).toContainText("Live");
+  await page.route(
+    "**/api/sports/slate?league=nba**",
+    (route) => route.fulfill({ json: { leagues: { nba: { error: "unavailable" } } } }),
+    { times: 1 },
+  );
+  await page.clock.fastForward(61000);
+  await expect(game).toContainText("Delayed");
+  await expect(game).not.toContainText("Live");
+  await expect(schedule.getByTestId("freshness")).toContainText("Data as of");
+  await page.clock.fastForward(61000);
+  await expect(game).toContainText("Live");
+  await expect(schedule.getByText("Scores may be behind the game.")).toHaveCount(0);
+});

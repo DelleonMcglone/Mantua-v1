@@ -67,6 +67,7 @@ void describe("planLineHistory (A-3)", () => {
     const first = planLineHistory("espn", "nba", read, [], at);
     const latest = first.map((r) => ({
       providerEventId: r.providerEventId,
+      startsAt: r.startsAt,
       book: r.book,
       kind: r.kind,
       homeBps: r.homeBps,
@@ -122,5 +123,34 @@ void describe("planLineHistory (A-3)", () => {
     assert.equal(c.minLeadHours, 2);
     assert.equal(c.maxLeadHours, 10);
     assert.equal(c.medianLeadHours, 6);
+  });
+});
+
+void describe("point-in-time line identity", () => {
+  void it("captures reschedules at unchanged odds and hashes content independently of read time", () => {
+    const prices = { homeBps: 5200, awayBps: 4800 };
+    const plan = (startsAt: number, readAt: number, league = "nba") =>
+      planLineHistory(
+        "espn",
+        league,
+        [{ providerEventId: "e", startsAt, books: [{ book: "X", current: prices }] }],
+        [
+          {
+            providerEventId: "e",
+            book: "X",
+            kind: "current",
+            startsAt: new Date(100000),
+            drawBps: null,
+            ...prices,
+          },
+        ],
+        new Date(readAt),
+      );
+    assert.equal(plan(100, 1).length, 0);
+    const hash = plan(101, 1)[0].contentHash;
+    assert.match(hash ?? "", /^[0-9a-f]{64}$/);
+    assert.equal(plan(101, 2)[0].contentHash, hash);
+    assert.notEqual(plan(102, 1)[0].contentHash, hash);
+    assert.notEqual(plan(101, 1, "wnba")[0].contentHash, hash);
   });
 });

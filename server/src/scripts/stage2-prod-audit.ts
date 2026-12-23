@@ -12,11 +12,11 @@
  * (check 9) and the legacy inventory (amendment A-1).
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { db } from "../db/client.ts";
-import { ELIGIBILITY_URL } from "../lib/ev/signal.ts";
+import { approvedIdentities, readEligibility } from "../lib/ev/signal.ts";
 import { errorText } from "../lib/error-text.ts";
 import { counts, previewRows, recordTriggers } from "../lib/gate2/prod-reads.ts";
 import { previewViolations } from "../lib/gate2/preview-check.ts";
@@ -45,10 +45,9 @@ async function tieOuts(now: number) {
 }
 
 async function signals(now: number) {
-  const list = JSON.parse(readFileSync(ELIGIBILITY_URL, "utf8")) as {
-    signals: { signal: string; status: string }[];
-  };
-  const approved = list.signals.filter((s) => s.status === "approved").map((s) => s.signal);
+  const list = readEligibility();
+  if (!list.length) throw new Error("Missing or invalid signal eligibility document");
+  const approved = approvedIdentities(list);
   const slate = await assessSlate(db, now);
   const sample = sampleOf(slate.all, 20, SEED).map(({ assessment: a, facts: f }) => ({
     contractId: f.contractId,

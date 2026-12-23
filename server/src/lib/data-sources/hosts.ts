@@ -97,6 +97,11 @@ export const HOSTS: Readonly<Record<string, HostClass>> = {
 
   // ── references ───────────────────────────────────────────────────────
   "developer.sportradar.com": { kind: "reference", note: "API docs cited in comments" },
+  "the-odds-api.com": { kind: "reference", note: "published terms cited in the rights registry" },
+  "assets.kalshi.com": {
+    kind: "reference",
+    note: "developer agreement cited in the rights registry",
+  },
   "www.espn.com": { kind: "reference", note: "article links" },
   "polymarket.com": { kind: "reference", note: "market page links" },
   "kalshi.com": { kind: "reference", note: "market page links" },

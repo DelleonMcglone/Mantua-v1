@@ -46,6 +46,17 @@ describe("shadow stores are default-deny", () => {
     assert.deepEqual(bad, []);
   });
 
+  it("only the paired panel and research scripts can read experimental benchmark output", () => {
+    const bad = [...files(SRC), ...files(CLIENT)].filter((f) => {
+      const rel = relative(SRC, f);
+      if (rel.startsWith("scripts/") || rel === "lib/benchmark/specialist-panel.ts") return false;
+      return /["'][^"']*\/(?:specialist-panel|horizon-report)(?:\.[jt]s)?["']/.test(
+        readFileSync(f, "utf8"),
+      );
+    });
+    assert.deepEqual(bad, []);
+  });
+
   it("the client imports no shadow store", () => {
     const bad = files(CLIENT).filter((f) =>
       SHADOW_STORE_IMPORTS.some((s) => readFileSync(f, "utf8").includes(s)),

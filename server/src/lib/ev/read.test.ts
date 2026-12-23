@@ -36,6 +36,7 @@ import { waitAlerts } from "../trade-quality/wait-alerts.ts";
 import { runCalls } from "../trade-quality/waits.ts";
 import { labelChanges } from "../uncertainty/label-change.ts";
 import { expectedValue } from "./expected-value.ts";
+import { testWipe } from "../test-wipe.ts";
 
 /**
  * Integration test against a real Postgres with migrations 0039, 0040,
@@ -124,6 +125,14 @@ void describe(
       await lock?.query("select pg_advisory_unlock(12012)");
       lock?.release();
       await pool.end();
+    });
+    void it("a research loader cannot override consensus when the eligibility file approves no models", async () => {
+      const r = await expectedValue(db, ids[0], "yes", 1, T0 + 1000, null, () => {
+        throw new Error("experimental loader called");
+      });
+      assert.ok(r?.evaluable);
+      assert.equal(r.label, "no approved signal");
+      assert.equal(r.sources.probability, "market consensus");
     });
     void it("YES on Dolphins at the stored ask, priced on the consensus as of then (0.6, not the later 0.9)", async () => {
       const r = await expectedValue(db, ids[0], "yes", 1, T0 + 1_000);
@@ -327,7 +336,7 @@ void describe(
       await db.execute(sql`DELETE FROM saved_scenarios WHERE name = 'price-plus-4c'`);
     });
     void it("trade quality from stored data: the call, its record, immutability, and waits", async () => {
-      await db.execute(sql`TRUNCATE trade_calls`);
+      await db.execute(testWipe(["trade_calls"]));
       // the consensus is not an approved signal: Pass, with every reason
       const now = T0 + 1_000;
       const got = await assessTrade(db, ids[0], "yes", now);
@@ -420,10 +429,10 @@ void describe(
       assert.ok(stored.length >= 4 && stored.every((r) => r.contractId.length > 0));
       assert.ok((await payouts(db)) instanceof Map);
       assert.ok(Array.isArray(await replayCalls(db, now, await costModelFromDb(db))));
-      await db.execute(sql`TRUNCATE trade_calls`);
+      await db.execute(testWipe(["trade_calls"]));
     });
     void it("theses from stored data: none for a Pass; versions, lifecycle, immutability, settlement and review", async () => {
-      await db.execute(sql`TRUNCATE theses, thesis_events`);
+      await db.execute(testWipe(["theses", "thesis_events"]));
       await db.execute(sql`DELETE FROM contract_settlements WHERE contract_id = ${ids[0]}`);
       const now = T0 + 1_000;
       // the consensus is not an approved signal: the call is Pass, and a Pass has no thesis
@@ -515,7 +524,7 @@ void describe(
       assert.deepEqual([stored.aggregate.reviews, stored.aggregate.labels.unverifiable], [1, 1]);
       assert.deepEqual(await settleAndReview(db, KICK + 6 * 3_600_000), []);
       await db.execute(sql`DELETE FROM contract_settlements WHERE contract_id = ${ids[0]}`);
-      await db.execute(sql`TRUNCATE theses, thesis_events`);
+      await db.execute(testWipe(["theses", "thesis_events"]));
     });
   },
 );

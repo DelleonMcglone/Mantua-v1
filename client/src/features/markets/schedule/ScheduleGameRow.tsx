@@ -3,7 +3,7 @@ import { drawLegName } from "@/features/combos/combo-core.ts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { TeamMark } from "../GameRow.tsx";
-import { isTradableStatus } from "../market-trade-core.ts";
+import { scheduleMarket } from "../ticket-selection.ts";
 import { ProbabilityTag } from "../ProbabilityTag.tsx";
 import { DRAW_SIDE, formatSidePrice, hasDrawMarket, sideName } from "../side-price.ts";
 import type { Side } from "../trade-ticket-core.ts";
@@ -36,6 +36,7 @@ function homeListedFirst(leagueId: string): boolean {
 export function ScheduleGameRow({
   event,
   league,
+  delayed,
   focused = false,
   selectedSide = null,
   onPick,
@@ -52,6 +53,7 @@ export function ScheduleGameRow({
   onPick?: ((side: Side) => void) | undefined;
   /** The game the reader came for (from a team's list in the standings):
    *  it is brought into view, outlined, and its details start open. */
+  delayed?: boolean | undefined;
   focused?: boolean;
 }) {
   const [open, setOpen] = useState(focused);
@@ -62,7 +64,7 @@ export function ScheduleGameRow({
   const live = event.status === "in_progress";
   // A price is shown only when it is the market's own (never a guess), and
   // it can be tapped until the game is final (D-103), as on the NFL row.
-  const priced = Boolean(event.liveOdds) && isTradableStatus(event.status);
+  const priced = scheduleMarket(event);
   const tradeable = priced && onPick !== undefined;
   // As on the NFL row: a combo takes games not yet started.
   const comboable = tradeable && event.status === "scheduled";
@@ -139,7 +141,9 @@ export function ScheduleGameRow({
       }`}
     >
       <div className="mb-2 flex items-center gap-2 text-[11px] text-text-dim">
-        {live ? (
+        {live && delayed ? (
+          <span className="text-yellow">Delayed</span>
+        ) : live ? (
           // Kept on one line: the network listing beside it shortens first.
           <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium text-green">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green" /> Live

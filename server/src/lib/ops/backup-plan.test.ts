@@ -247,3 +247,25 @@ void test("a malformed R2 key is named before any request, without printing it",
   assert.ok(!wrong.stdout.includes("Zz_not-the-secret-value"));
   assert.deepEqual(readdirSync(join(bucket.dir, "bucket")), []);
 });
+
+void test("synthetic readback verifies both tables and fails on restore or fingerprint errors", () => {
+  assert.match(SYNTHETIC_CODE, /AWS_DEFAULT_REGION: .*BACKUP_S3_REGION.*'auto'/);
+  assert.match(SYNTHETIC_CODE, /pg_restore --single-transaction --exit-on-error/);
+  assert.match(SYNTHETIC_CODE, /set -euo pipefail[\s\S]*psql -XqAt -v ON_ERROR_STOP=1/);
+  assert.match(SYNTHETIC_CODE, /db-synthetic-fingerprint\.sql/);
+  const sql = readFileSync(join(GITHUB, "scripts/db-synthetic-fingerprint.sql"), "utf8");
+  assert.match(sql, /json_build_array\(row_id, note\)/);
+  assert.match(sql, /pg_get_constraintdef/);
+  assert.match(sql, /synthetic_notes_id_seq/);
+});
+
+void test("local recovery drill rejects input before invoking any database tools", () => {
+  const path = join(GITHUB,"scripts/db-recovery-drill.sh");
+  const result = spawnSync("bash",[path,"not-an-input"],{encoding:"utf8"});
+  assert.equal(result.status,2);
+  assert.match(result.stderr,/No arguments accepted/);
+  const drill = readFileSync(path,"utf8");
+  assert.match(drill,/env -i PATH=/);
+  assert.match(drill,/listen_addresses=''/);
+  assert.doesNotMatch(drill,/DATABASE_URL|BACKUP_AGE_RECIPIENT|aws s3|db-backup-upload/);
+});

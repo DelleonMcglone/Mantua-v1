@@ -8,6 +8,9 @@
  */
 
 import { readFileSync } from "node:fs";
+import { z } from "zod";
+import { ELIGIBILITY_SCHEMA } from "../gate/eligibility.ts";
+import type { Probability } from "./evaluate.ts";
 
 export type Decision = "early" | "kickoff − 24 h" | "kickoff − 1 h" | "in play";
 
@@ -45,8 +48,7 @@ export function decisionOf(asOf: number, kickoffMs: number): Decision {
  */
 export function readEligibility(url: URL = ELIGIBILITY_URL): Eligibility {
   try {
-    const doc = JSON.parse(readFileSync(url, "utf8")) as { signals?: EligibilityEntry[] };
-    return Array.isArray(doc.signals) ? doc.signals : [];
+    return parseEligibility(JSON.parse(readFileSync(url, "utf8")));
   } catch {
     return [];
   }
@@ -63,13 +65,100 @@ export function approvedSignal(
   decision: Decision,
   segment: string,
 ): EligibilityEntry | null {
-  return (
-    list.find(
-      (e) =>
-        e.status === "approved" &&
-        e.signal !== BASELINE &&
-        (e.decision === decision || e.decision === "every decision time") &&
-        (e.segments.includes("all") || e.segments.includes(segment)),
-    ) ?? null
+  const matches = list.filter(
+    (e) =>
+      e.status === "approved" &&
+      e.signal.trim() !== "" &&
+      e.version?.trim() &&
+      e.signal !== BASELINE &&
+      (e.decision === decision || e.decision === "every decision time") &&
+      (e.segments.includes("all") || e.segments.includes(segment)),
   );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+const name = z
+  .string()
+  .min(1)
+  .refine((s) => s === s.trim());
+const documentSchema = z.object({
+  schema: z.literal(ELIGIBILITY_SCHEMA),
+  approvedModels: z.number().int().nonnegative(),
+  signals: z.array(
+    z.object({
+      signal: name,
+      version: name,
+      decision: name,
+      segments: z.array(name),
+      status: z.enum(["approved", "not approved", "interim"]),
+      integrity: name,
+      vaultVerdict: z.string().nullable(),
+      kind: name,
+    }),
+  ),
+});
+
+export function parseEligibility(input: unknown): Eligibility {
+  const parsed = documentSchema.safeParse(input);
+  if (!parsed.success) return [];
+  const { signals, approvedModels } = parsed.data;
+  const approved = signals.filter((e) => e.status === "approved" && e.signal !== BASELINE);
+  if (
+    approved.length !== approvedModels ||
+    approved.some(
+      (e) =>
+        e.integrity !== "clean" ||
+        e.vaultVerdict !== "adds information beyond market" ||
+        e.kind === "market" ||
+        e.kind.startsWith("synthesis (market only)") ||
+        !e.segments.length,
+    )
+  )
+    return [];
+  return signals;
+}
+
+const probability = (x: number) => Number.isFinite(x) && x >= 0 && x <= 1;
+
+// A loader cannot confer eligibility on its own output.
+export async function eligibleProbability(
+  list: Eligibility,
+  gameId: string,
+  kickoff: number,
+  asOf: number,
+  load?: (signal: string, gameId: string, asOf: number) => Promise<Probability | null>,
+): Promise<Probability | null> {
+  if (!load || !Number.isSafeInteger(asOf) || !Number.isSafeInteger(kickoff) || asOf >= kickoff)
+    return null;
+  const entry = approvedSignal(list, decisionOf(asOf, kickoff), "all");
+  if (!entry) return null;
+  const p = await load(entry.signal, gameId, asOf);
+  if (
+    p?.source !== "signal" ||
+    p.signal !== entry.signal ||
+    p.version !== entry.version ||
+    !z.literal(true).safeParse(p.evidence).success ||
+    !Number.isSafeInteger(p.asOf) ||
+    p.asOf > asOf ||
+    decisionOf(p.asOf, kickoff) !== decisionOf(asOf, kickoff) ||
+    !probability(p.pHome) ||
+    !Array.isArray(p.samples) ||
+    !p.samples.length ||
+    !p.samples.every(probability)
+  )
+    return null;
+  return { ...p, samples: [...p.samples] };
+}
+
+/** Matches the versioned identity emitted by trade-quality/facts-read. */
+export function approvedIdentities(list: Eligibility): string[] {
+  return [
+    ...new Set(
+      list.flatMap((e) =>
+        e.status === "approved" && e.signal !== BASELINE && e.version?.trim()
+          ? [`${e.signal}@${e.version}`]
+          : [],
+      ),
+    ),
+  ];
 }

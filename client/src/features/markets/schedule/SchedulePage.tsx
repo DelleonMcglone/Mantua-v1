@@ -8,6 +8,13 @@ import { ComboEntryButton } from "@/features/combos/ComboEntryButton.tsx";
 import { MarketDetail } from "../detail/MarketDetail.tsx";
 import { TradeSheet } from "../ticket/TradeSheet.tsx";
 import { TradeTicket } from "../ticket/TradeTicket.tsx";
+import {
+  scheduleMarket,
+  scheduleTicket,
+  ticketPrefill,
+  type TicketLink,
+} from "../ticket-selection.ts";
+export type { TicketLink } from "../ticket-selection.ts";
 import type { Side } from "../trade-ticket-core.ts";
 import {
   openingLine,
@@ -68,17 +75,6 @@ function StatusChip({ status }: { status: SeasonStatus }) {
       {statusLabel(status)}
     </span>
   );
-}
-
-/** A deep link onto one side of one game's ticket: a Close from a
- *  positions list opens on Sell with the held amount filled in. */
-export interface TicketLink {
-  eventId: string;
-  side?: Side | undefined;
-  direction?: "buy" | "sell" | undefined;
-  amount?: string | undefined;
-  /** When the game starts (unix seconds): the page opens on its day. */
-  startsAt?: number | undefined;
 }
 
 /** The whole-page state when there is no schedule to step through. */
@@ -174,7 +170,7 @@ function Games({
   // wide screen, in the bottom sheet below that.
   const inSheet = useTicketInSheet();
   const tradable = onMarkets !== undefined;
-  const hasMarkets = tradable && events.some((e) => e.liveOdds === true);
+  const hasMarkets = tradable && events.some(scheduleMarket);
   useEffect(() => {
     onMarkets?.(hasMarkets);
   }, [hasMarkets, onMarkets]);
@@ -185,32 +181,10 @@ function Games({
   const [sheetOpen, setSheetOpen] = useState(link !== undefined);
   // The game whose market page is open in place of the list.
   const [detailId, setDetailId] = useState<string | null>(null);
-  const detail = detailId
-    ? (events.find((e) => e.providerEventId === detailId && e.liveOdds === true) ?? null)
-    : null;
-  const selected = selection
-    ? (events.find((e) => e.providerEventId === selection.eventId && e.liveOdds === true) ?? null)
-    : null;
-  const ticket =
-    selected && selection ? (
-      <TradeTicket
-        key={`${selected.providerEventId}-${String(selection.side)}`}
-        event={selected}
-        outcomeIndex={selection.side}
-        initialDirection={selected.providerEventId === link?.eventId ? link.direction : undefined}
-        initialAmount={selected.providerEventId === link?.eventId ? link.amount : undefined}
-        onPick={(side) => {
-          setSelection({ eventId: selected.providerEventId, side });
-        }}
-        onViewPositions={() => {
-          onViewPositions?.();
-        }}
-      />
-    ) : (
-      <div className="rounded-md border border-border-soft px-4 py-6 text-center text-[12.5px] text-text-dim">
-        Pick a price on any game with a market to trade it here.
-      </div>
-    );
+  const detail =
+    detailId && tradable
+      ? (events.find((e) => e.providerEventId === detailId && scheduleMarket(e)) ?? null)
+      : null;
   const [query, setQuery] = useState("");
   // College: only the games with a ranked side.
   const [rankedOnly, setRankedOnly] = useState(false);
@@ -239,6 +213,38 @@ function Games({
       ),
     [events, query, ranked, members],
   );
+  const activeTicket = scheduleTicket(
+    selection ? events : shown,
+    selection,
+    tradable && (!inSheet || selection !== null),
+  );
+  const selected = activeTicket?.event ?? null;
+  const openMarket = (eventId: string) => {
+    setSelection({
+      eventId,
+      side: activeTicket?.event.providerEventId === eventId ? activeTicket.side : 0,
+    });
+    setDetailId(eventId);
+  };
+  const ticket =
+    selected && activeTicket ? (
+      <TradeTicket
+        key={`${selected.providerEventId}-${String(activeTicket.side)}`}
+        event={selected}
+        outcomeIndex={activeTicket.side}
+        {...ticketPrefill(link, selected.providerEventId, activeTicket.side)}
+        onPick={(side) => {
+          setSelection({ eventId: selected.providerEventId, side });
+        }}
+        onViewPositions={() => {
+          onViewPositions?.();
+        }}
+      />
+    ) : (
+      <div className="rounded-md border border-border-soft px-4 py-6 text-center text-[12.5px] text-text-dim">
+        Pick a price on any game with a market to trade it here.
+      </div>
+    );
   // The box stays while a search is typed, even if the list it leaves is short.
   const searchable = events.length >= FILTER_MIN_GAMES || query !== "";
   const groups = new Map<string, typeof events>();
@@ -294,14 +300,8 @@ function Games({
       <div className={`min-w-0 flex-1 ${detail ? "hidden" : ""}`}>
         {/* As on the NFL page: on a phone, the games in play with a
             market, your position in each and its exit, above the list. */}
-        {hasMarkets && (
-          <LiveGlance
-            events={events}
-            onOpen={(id) => {
-              setDetailId(id);
-            }}
-            className="mb-4 md:hidden"
-          />
+        {hasMarkets && !slate?.delayed && (
+          <LiveGlance events={events} onOpen={openMarket} className="mb-4 md:hidden" />
         )}
         {resumes && (
           <p
@@ -310,6 +310,12 @@ function Games({
           >
             {mark.label} is on a break. Play resumes {resumes}.
           </p>
+        )}
+        {slate && (
+          <Freshness
+            source={slate.delayed ? { delayed: true, dataAsOf: slate.dataAsOf } : slate}
+            className="mb-2"
+          />
         )}
         {slate?.delayed && events.length > 0 && (
           <div className="mb-3 rounded-sm border border-yellow/40 bg-yellow/10 px-3 py-1.5 text-[11px] text-yellow">
@@ -413,12 +419,15 @@ function Games({
             <div className="flex flex-col gap-2.5">
               {dayEvents.map((event) => (
                 <ScheduleGameRow
+                  delayed={slate?.delayed}
                   key={event.providerEventId}
                   event={event}
                   league={info.leagueId}
                   focused={event.providerEventId === focus}
                   selectedSide={
-                    selection?.eventId === event.providerEventId ? selection.side : null
+                    activeTicket?.event.providerEventId === event.providerEventId
+                      ? activeTicket.side
+                      : null
                   }
                   onPick={
                     tradable
@@ -431,10 +440,7 @@ function Games({
                   onOpenMarket={
                     tradable
                       ? () => {
-                          // As on the NFL page: the game opened is the game in the ticket.
-                          if (selection?.eventId !== event.providerEventId)
-                            setSelection({ eventId: event.providerEventId, side: 0 });
-                          setDetailId(event.providerEventId);
+                          openMarket(event.providerEventId);
                         }
                       : undefined
                   }
@@ -552,7 +558,7 @@ export function SchedulePage({
                 ? "Games showing a price have an open market. The others are schedule only."
                 : "Schedule only. Markets are not open for this league yet."}
             </p>
-            {info?.lastUpdated && (
+            {info?.lastUpdated && !(games && (schedule || pastPeriod)) && (
               <Freshness
                 source={{ dataAsOf: Date.parse(info.lastUpdated), delayed: false }}
                 className="mt-1"

@@ -4243,3 +4243,15 @@ provider interface with the deny-all default".
   counsel and the chosen provider to set.
 - Replacing the default is a release decision under section 11 of the
   specification, not a configuration change.
+
+## D-196 — Resume quantitative research on fresh, rights-cleared data (founder, 2026-12-23)
+
+The founder authorized resuming quantitative research, superseding the pause in D-193 for this work. Continue QUANT-02 through QUANT-04 using only fresh, rights-cleared data. Keep live trading and model promotion disabled.
+
+D-191 source restrictions, consumed holdout protections and independent review still apply. This decision grants no provider rights, registers no experiment and changes no production setting. The D-193 score shutdown remains in force.
+
+## D-197 — Finish the remaining capability plan tasks in code and simulation (founder, 2026-12-23)
+
+After being told that the market intelligence, portfolio, execution and agent workstreams are new feature work that D-193 still paused, the founder instructed: "Finish all remaining tasks, please." This lifts the D-193 pause for implementing the remaining tasks in `mantua-capability-gap-closure-plan.md`.
+
+Reading applied to this instruction (the implementer's interpretation, not the founder's words): it covers code, tests, simulation and documentation on the audit branch. It does not grant provider or venue rights, legal clearance, security sign-off, external data transfers, production configuration or deployment, capital movement, live trading, model promotion or live autonomy, each of which the plan's section 12 lists as a separate explicit approval. Frozen security paths stay untouched. Tasks that depend on those approvals stay blocked.

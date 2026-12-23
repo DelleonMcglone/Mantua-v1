@@ -5,11 +5,31 @@
  * open trade preview on it, and an open Wait call (Task 020).
  */
 
-import { sql } from "drizzle-orm";
 import * as schema from "../../db/schema/index.ts";
 import type { DB } from "../../db/client.ts";
+import { testWipe } from "../test-wipe.ts";
 
-export const WIPE_EVENTS = sql`TRUNCATE monitor_runs, monitor_events, monitor_actions, monitor_alert_deliveries, monitor_alerts, event_alert_settings, preview_event_invalidations, event_timing_flags, research_findings, trade_calls, trade_preview_decisions, trade_previews, venue_top_of_book, venue_trades, venue_feed_incidents, venue_contract_mappings CASCADE`;
+export const WIPE_EVENTS = testWipe(
+  [
+    "monitor_runs",
+    "monitor_events",
+    "monitor_actions",
+    "monitor_alert_deliveries",
+    "monitor_alerts",
+    "event_alert_settings",
+    "preview_event_invalidations",
+    "event_timing_flags",
+    "research_findings",
+    "trade_calls",
+    "trade_preview_decisions",
+    "trade_previews",
+    "venue_top_of_book",
+    "venue_trades",
+    "venue_feed_incidents",
+    "venue_contract_mappings",
+  ],
+  { cascade: true },
+);
 const GAME = "2026_12_WAS_ARI";
 const KICK = Date.parse("2026-11-29T21:25:00Z");
 

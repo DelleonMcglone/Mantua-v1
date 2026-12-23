@@ -1,7 +1,6 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { sql } from "drizzle-orm";
 import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
@@ -14,6 +13,7 @@ import { renderReport } from "./render.ts";
 import { portfolioReport } from "./report-read.ts";
 import { riskAlerts, storeRiskStatus } from "./snapshots.ts";
 import { riskStatus } from "./status.ts";
+import { testWipe } from "../test-wipe.ts";
 
 const v2 = readPolicy().versions.find((v) => v.version === 2);
 assert.ok(v2);
@@ -67,7 +67,18 @@ void describe("risk policy alerts (Task 026)", () => {
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 11).toString("base64"));
-const WIPE = sql`TRUNCATE ledger_events, portfolio_accounts, portfolio_fx_rates, reconciliation_runs, reconciliation_issues, portfolio_audit_log, pnl_records, exposure_snapshots, risk_status_snapshots, trade_calls`;
+const WIPE = testWipe([
+  "ledger_events",
+  "portfolio_accounts",
+  "portfolio_fx_rates",
+  "reconciliation_runs",
+  "reconciliation_issues",
+  "portfolio_audit_log",
+  "pnl_records",
+  "exposure_snapshots",
+  "risk_status_snapshots",
+  "trade_calls",
+]);
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-01T00:00:00Z");
 

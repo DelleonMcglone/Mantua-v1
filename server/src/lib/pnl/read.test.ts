@@ -13,10 +13,19 @@ import { getPnl, getPositionPnl } from "./get-pnl.ts";
 import { END, EVENTS } from "./pnl-fake.ts";
 import { pnlSeries } from "./series-read.ts";
 import { pnlAlerts, recordedMethods, recordPnl } from "./store.ts";
+import { testWipe } from "../test-wipe.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 9).toString("base64"));
-const WIPE = sql`TRUNCATE ledger_events, portfolio_accounts, portfolio_fx_rates, reconciliation_runs, reconciliation_issues, portfolio_audit_log, pnl_records`;
+const WIPE = testWipe([
+  "ledger_events",
+  "portfolio_accounts",
+  "portfolio_fx_rates",
+  "reconciliation_runs",
+  "reconciliation_issues",
+  "portfolio_audit_log",
+  "pnl_records",
+]);
 // the settings file's first version (FIFO by default); any time works for the lot method in force
 const NOW = Date.parse("2026-12-01T00:00:00Z");
 

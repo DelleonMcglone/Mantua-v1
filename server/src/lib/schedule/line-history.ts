@@ -7,6 +7,7 @@
  * updated or deleted. The plan is pure (`planLineHistory`); the writer
  * reads each game's last rows and inserts the plan.
  */
+import { createHash } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { eventLineHistory } from "../../db/schema/event-lines.ts";
@@ -20,6 +21,7 @@ export interface LineRead {
 }
 
 export interface StoredLatest {
+  startsAt: Date;
   providerEventId: string;
   book: string;
   kind: string;
@@ -29,6 +31,38 @@ export interface StoredLatest {
 }
 
 export type NewLineRow = typeof eventLineHistory.$inferInsert;
+
+/** Shared with replay. Changing field order would invalidate stored hashes. */
+export function lineContentHash(
+  row: Pick<
+    NewLineRow,
+    | "provider"
+    | "leagueSlug"
+    | "providerEventId"
+    | "book"
+    | "kind"
+    | "startsAt"
+    | "homeBps"
+    | "drawBps"
+    | "awayBps"
+  >,
+) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        row.provider,
+        row.leagueSlug,
+        row.providerEventId,
+        row.book,
+        row.kind,
+        row.startsAt.toISOString(),
+        row.homeBps,
+        row.drawBps ?? null,
+        row.awayBps,
+      ]),
+    )
+    .digest("hex");
+}
 
 const same = (a: BookPrices, b: StoredLatest) =>
   a.homeBps === b.homeBps && (a.drawBps ?? null) === b.drawBps && a.awayBps === b.awayBps;
@@ -45,21 +79,38 @@ export function planLineHistory(
   const out: NewLineRow[] = [];
   for (const g of reads) {
     for (const b of g.books) {
-      const row = (kind: "open" | "current", p: BookPrices): NewLineRow => ({
-        provider,
-        providerEventId: g.providerEventId,
-        leagueSlug,
-        book: b.book,
-        kind,
-        homeBps: p.homeBps,
-        drawBps: p.drawBps ?? null,
-        awayBps: p.awayBps,
-        startsAt: new Date(g.startsAt * 1000),
-        readAt,
-      });
+      const row = (kind: "open" | "current", p: BookPrices): NewLineRow => {
+        const startsAt = new Date(g.startsAt * 1000);
+        const contentHash = lineContentHash({
+          provider,
+          leagueSlug,
+          providerEventId: g.providerEventId,
+          book: b.book,
+          kind,
+          startsAt,
+          ...p,
+        });
+        return {
+          contentHash,
+          provider,
+          providerEventId: g.providerEventId,
+          leagueSlug,
+          book: b.book,
+          kind,
+          homeBps: p.homeBps,
+          drawBps: p.drawBps ?? null,
+          awayBps: p.awayBps,
+          startsAt,
+          readAt,
+        };
+      };
       if (b.open && !last.has(`${g.providerEventId}|${b.book}|open`)) out.push(row("open", b.open));
       const prev = last.get(`${g.providerEventId}|${b.book}|current`);
-      if (b.current && (!prev || !same(b.current, prev))) out.push(row("current", b.current));
+      if (
+        b.current &&
+        (!prev || prev.startsAt.getTime() !== g.startsAt * 1000 || !same(b.current, prev))
+      )
+        out.push(row("current", b.current));
     }
   }
   return out;
@@ -67,7 +118,7 @@ export function planLineHistory(
 
 /** Append one league's pass to the history; the number of rows written. */
 export async function recordLineHistory(
-  db: DB,
+  db: Pick<DB, "selectDistinctOn" | "insert">,
   provider: string,
   leagueSlug: string,
   reads: readonly LineRead[],
@@ -81,6 +132,9 @@ export async function recordLineHistory(
       [eventLineHistory.providerEventId, eventLineHistory.book, eventLineHistory.kind],
       {
         providerEventId: eventLineHistory.providerEventId,
+        startsAt: eventLineHistory.startsAt,
+        contentHash: eventLineHistory.contentHash,
+        availableAt: eventLineHistory.availableAt,
         book: eventLineHistory.book,
         kind: eventLineHistory.kind,
         homeBps: eventLineHistory.homeBps,
@@ -90,19 +144,33 @@ export async function recordLineHistory(
     )
     .from(eventLineHistory)
     .where(
-      and(eq(eventLineHistory.provider, provider), inArray(eventLineHistory.providerEventId, ids)),
+      and(
+        eq(eventLineHistory.provider, provider),
+        eq(eventLineHistory.leagueSlug, leagueSlug),
+        inArray(eventLineHistory.providerEventId, ids),
+      ),
     )
     .orderBy(
       eventLineHistory.providerEventId,
       eventLineHistory.book,
       eventLineHistory.kind,
       desc(eventLineHistory.readAt),
+      desc(eventLineHistory.id),
     );
-  const plan = planLineHistory(provider, leagueSlug, withBooks, rows, readAt);
+  // A legacy opening remains unique. Re-observe an unchanged current line
+  // once so it can be replayed from this read forward, never retroactively.
+  const known = rows.filter(
+    (r) => r.kind === "open" || (r.availableAt !== null && r.contentHash !== null),
+  );
+  const plan = planLineHistory(provider, leagueSlug, withBooks, known, readAt);
   if (plan.length === 0) return 0;
   // A concurrent pass can race on an opening line: the unique index keeps one.
-  await db.insert(eventLineHistory).values(plan).onConflictDoNothing();
-  return plan.length;
+  const inserted = await db
+    .insert(eventLineHistory)
+    .values(plan)
+    .onConflictDoNothing()
+    .returning({ id: eventLineHistory.id });
+  return inserted.length;
 }
 
 export interface LineCoverage {
