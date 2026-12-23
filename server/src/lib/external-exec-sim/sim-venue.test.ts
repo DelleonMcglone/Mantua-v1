@@ -203,6 +203,7 @@ void test("only a venue made by createSimulatedVenue is recognised; a look-alike
   const lookalike: VenueExecutionAdapter = {
     mode: "simulation",
     venueId: "fake",
+    uniqueClientOrderIds: true,
     getQuote: (id) => v.getQuote(id),
     submitOrder: (r) => v.submitOrder(r),
     cancelOrder: (k) => v.cancelOrder(k),

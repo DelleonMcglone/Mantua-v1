@@ -22,7 +22,22 @@
  *  - `late_fill`        on a cancel: the venue fills `qty` first, and its
  *                       cancel answer does not show that fill;
  *  - `stale_quote`      the quote is `ageMs` old and shows the previous book;
+ *  - `delayed_apply`    the submit times out and the venue holds nothing; it
+ *                       processes the request only after `afterCalls` further
+ *                       calls have been answered (a look-up in between says
+ *                       the order is absent, and it lands afterwards);
  *  - `pass`             this call is served normally (to position later faults).
+ *
+ * The guard. A venue is a frozen object of closures over state that nothing
+ * outside this file can reach, registered in a module-scope set. It has no
+ * class to subclass, its methods cannot be reassigned and its prototype
+ * cannot be swapped; a copy, a wrapper or a proxy of it is not registered.
+ * `isSimulatedVenue` is therefore true only for an object whose every method
+ * is the simulator's own.
+ *
+ * What the guard does not stop: code in the same process that rewrites a
+ * global built-in the check relies on (a patched `WeakSet.prototype.has`
+ * that answers true defeats it). No guard inside a module can stop that.
  */
 
 import type { FeeParams } from "../costs/schedule.ts";
@@ -61,6 +76,7 @@ export type Fault =
   | { readonly op: "submit"; readonly kind: "duplicate_ack" }
   | { readonly op: "submit"; readonly kind: "partial_fill"; readonly maxQty: bigint }
   | { readonly op: "submit"; readonly kind: "reject"; readonly reason: string }
+  | { readonly op: "submit"; readonly kind: "delayed_apply"; readonly afterCalls: number }
   | { readonly op: "cancel"; readonly kind: "late_fill"; readonly qty: bigint }
   | { readonly op: "quote"; readonly kind: "stale_quote"; readonly ageMs: number };
 
@@ -88,6 +104,30 @@ export interface VenueTruth {
   readonly fills: readonly VenueFill[];
   readonly cashMicro: Micro;
   readonly positions: Readonly<Record<string, bigint>>;
+  /** Submits that timed out and have not reached the venue yet (`delayed_apply`). */
+  readonly delayed: number;
+}
+
+/**
+ * A simulated venue: the adapter, and the controls a test drives it with.
+ * Made only by `createSimulatedVenue`.
+ */
+export interface SimulatedVenue extends VenueExecutionAdapter {
+  /** Replace a contract's book; resting orders the new book crosses fill at their limit. */
+  setBook(contractId: string, bids: readonly Level[], asks: readonly Level[]): void;
+  /** Script faults: each is used by the next call of its operation, in order. */
+  inject(...faults: readonly Fault[]): void;
+  /** Drop the scripted faults. A delayed submit is a request in flight, not a fault: it stays. */
+  clearFaults(): void;
+  /**
+   * Hold the answer to the next call of an operation (a submit or cancel is
+   * processed first, then waits; a read waits before reading).
+   * @returns the function that releases it
+   */
+  holdNext(op: SimOp): () => void;
+  /** Let every delayed submit reach the venue now. */
+  landDelayed(): void;
+  truth(): VenueTruth;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -119,8 +159,17 @@ const timeout = (op: SimOp): VenueError => ({
   detail: `${op}: simulated timeout, outcome unknown`,
 });
 const ok = <T>(value: T): VenueResult<T> => ({ ok: true, value });
+const level = (priceMicro: Micro, qty: bigint): Level => Object.freeze({ priceMicro, qty });
+/** A book side as the venue keeps it: its own frozen levels, validated, empty levels dropped. */
 const sorted = (ls: readonly Level[], dir: "asc" | "desc"): Level[] =>
   ls
+    .map((l) => {
+      if (typeof l.priceMicro !== "bigint" || typeof l.qty !== "bigint")
+        throw new Error("setBook: a level's price and quantity must be bigints");
+      if (l.priceMicro <= 0n || l.priceMicro >= PRICE_SCALE || l.qty < 0n || l.qty > MAX_QTY)
+        throw new Error("setBook: a level's price or quantity is out of range");
+      return level(l.priceMicro, l.qty);
+    })
     .filter((l) => l.qty > 0n)
     .sort((a, b) =>
       a.priceMicro === b.priceMicro
@@ -128,9 +177,67 @@ const sorted = (ls: readonly Level[], dir: "asc" | "desc"): Level[] =>
         : (a.priceMicro < b.priceMicro ? -1 : 1) * (dir === "asc" ? 1 : -1),
     );
 
-export class SimulatedVenue implements VenueExecutionAdapter {
+const OPS: readonly SimOp[] = [
+  "quote",
+  "submit",
+  "cancel",
+  "findOrders",
+  "listOpenOrders",
+  "listEvents",
+  "balances",
+];
+
+/** A frozen copy of a fault, checked: a malformed fault throws rather than bending the venue. */
+function checkedFault(f: Fault): Fault {
+  const bad = (why: string): never => {
+    throw new Error(`inject: ${why}`);
+  };
+  if (!OPS.includes(f.op)) bad("unknown operation");
+  const only = (op: SimOp): void => {
+    if (f.op !== op) bad(`${f.kind} applies to ${op} only`);
+  };
+  const count = (x: unknown): x is bigint => typeof x === "bigint" && x >= 0n && x <= MAX_QTY;
+  switch (f.kind) {
+    case "pass":
+    case "outage":
+      return Object.freeze({ op: f.op, kind: f.kind });
+    case "timeout":
+      if (typeof f.applied !== "boolean") bad("timeout needs applied: true or false");
+      return Object.freeze({ op: f.op, kind: f.kind, applied: f.applied });
+    case "duplicate_ack":
+      only("submit");
+      return Object.freeze({ op: f.op, kind: f.kind });
+    case "partial_fill":
+      only("submit");
+      if (!count(f.maxQty)) bad("partial_fill needs a quantity of zero or more");
+      return Object.freeze({ op: f.op, kind: f.kind, maxQty: f.maxQty });
+    case "reject":
+      only("submit");
+      if (typeof f.reason !== "string") bad("reject needs a reason");
+      return Object.freeze({ op: f.op, kind: f.kind, reason: f.reason });
+    case "delayed_apply":
+      only("submit");
+      if (!Number.isInteger(f.afterCalls) || f.afterCalls < 1 || f.afterCalls > 1_000)
+        bad("delayed_apply needs a whole number of calls, one or more");
+      return Object.freeze({ op: f.op, kind: f.kind, afterCalls: f.afterCalls });
+    case "late_fill":
+      only("cancel");
+      if (!count(f.qty)) bad("late_fill needs a quantity of zero or more");
+      return Object.freeze({ op: f.op, kind: f.kind, qty: f.qty });
+    case "stale_quote":
+      only("quote");
+      if (!Number.isFinite(f.ageMs) || f.ageMs < 0) bad("stale_quote needs an age of zero or more");
+      return Object.freeze({ op: f.op, kind: f.kind, ageMs: f.ageMs });
+    default:
+      return bad("unknown fault");
+  }
+}
+
+/** The venue's state and behaviour. Not exported: the only way to one is `createSimulatedVenue`. */
+class SimCore implements VenueExecutionAdapter {
   readonly mode = "simulation" as const;
   readonly venueId: string;
+  readonly uniqueClientOrderIds: boolean;
   readonly #cfg: SimVenueConfig;
   readonly #books = new Map<string, Book>();
   readonly #orders: Order[] = [];
@@ -139,22 +246,36 @@ export class SimulatedVenue implements VenueExecutionAdapter {
   readonly #faults = new Map<SimOp, Fault[]>();
   readonly #holds = new Map<SimOp, Promise<void>[]>();
   readonly #positions = new Map<string, bigint>();
+  readonly #delayed: { req: OrderRequest; calls: number }[] = [];
   #cash: Micro;
   #seq = 0;
   #orderN = 0;
   #fillN = 0;
 
-  constructor(cfg: SimVenueConfig) {
+  constructor(given: SimVenueConfig) {
+    // A copy: changing the caller's configuration object afterwards changes nothing.
+    const cfg: SimVenueConfig = Object.freeze({
+      ...given,
+      startingPositions: Object.freeze({ ...given.startingPositions }),
+    });
+    if (typeof cfg.venueId !== "string" || cfg.venueId === "")
+      throw new Error("createSimulatedVenue: a venue id is required");
+    if (typeof cfg.startingCashMicro !== "bigint" || cfg.startingCashMicro < 0n)
+      throw new Error("createSimulatedVenue: starting cash must be zero or more");
+    if (!Number.isFinite(cfg.quoteTtlMs) || !Number.isFinite(cfg.settlementMs))
+      throw new Error("createSimulatedVenue: quote lifetime and settlement time must be finite");
+    for (const v of Object.values(cfg.startingPositions ?? {}))
+      if (typeof v !== "bigint" || v < 0n)
+        throw new Error("createSimulatedVenue: a starting position must be zero or more");
     this.#cfg = cfg;
     this.venueId = cfg.venueId;
+    this.uniqueClientOrderIds = cfg.uniqueClientOrderIds !== false;
     this.#cash = cfg.startingCashMicro;
     for (const [k, v] of Object.entries(cfg.startingPositions ?? {})) this.#positions.set(k, v);
-    registry.add(this);
   }
 
   // ── test controls (not part of the adapter interface) ──────────────────
 
-  /** Replace a contract's book; resting orders the new book crosses fill at their limit. */
   setBook(contractId: string, bids: readonly Level[], asks: readonly Level[]): void {
     const old = this.#books.get(contractId);
     this.#books.set(contractId, {
@@ -165,20 +286,19 @@ export class SimulatedVenue implements VenueExecutionAdapter {
     this.#matchResting(contractId);
   }
 
-  /** Script faults: each is used by the next call of its operation, in order. */
   inject(...faults: readonly Fault[]): void {
-    for (const f of faults) this.#faults.set(f.op, [...(this.#faults.get(f.op) ?? []), f]);
+    const checked = faults.map(checkedFault);
+    for (const f of checked) this.#faults.set(f.op, [...(this.#faults.get(f.op) ?? []), f]);
   }
 
   clearFaults(): void {
     this.#faults.clear();
   }
 
-  /**
-   * Hold the answer to the next call of an operation (a submit or cancel is
-   * processed first, then waits; a read waits before reading).
-   * @returns the function that releases it
-   */
+  landDelayed(): void {
+    for (const d of this.#delayed.splice(0)) this.#place(d.req, undefined);
+  }
+
   holdNext(op: SimOp): () => void {
     let release: () => void = () => undefined;
     const p = new Promise<void>((res) => {
@@ -194,6 +314,7 @@ export class SimulatedVenue implements VenueExecutionAdapter {
       fills: [...this.#fills],
       cashMicro: this.#cash,
       positions: this.#positionRecord(),
+      delayed: this.#delayed.length,
     };
   }
 
@@ -213,8 +334,8 @@ export class SimulatedVenue implements VenueExecutionAdapter {
       venueId: this.venueId,
       mode: "simulation",
       contractId,
-      bids: shown ? [...shown.bids] : [],
-      asks: shown ? [...shown.asks] : [],
+      bids: shown ? shown.bids.map((l) => level(l.priceMicro, l.qty)) : [],
+      asks: shown ? shown.asks.map((l) => level(l.priceMicro, l.qty)) : [],
       quotedAt,
       expiresAt: quotedAt + this.#cfg.quoteTtlMs,
       feeParams: this.#cfg.feeParams,
@@ -227,6 +348,11 @@ export class SimulatedVenue implements VenueExecutionAdapter {
     const f = this.#next("submit");
     if (f?.kind === "outage") return outage("submit");
     if (f?.kind === "timeout" && !f.applied) return timeout("submit");
+    if (f?.kind === "delayed_apply") {
+      this.#delayed.push({ req: Object.freeze({ ...req }), calls: f.afterCalls });
+      await this.#held("submit");
+      return timeout("submit");
+    }
     const ack = this.#place(req, f);
     await this.#held("submit");
     if (f?.kind === "timeout") return timeout("submit");
@@ -275,7 +401,17 @@ export class SimulatedVenue implements VenueExecutionAdapter {
 
   // ── internals ──────────────────────────────────────────────────────────
 
+  /**
+   * The start of every adapter call: a delayed submit whose count has run
+   * out reaches the venue now; the others are one call nearer.
+   */
   #next(op: SimOp): Fault | undefined {
+    const due = this.#delayed.filter((d) => d.calls <= 0);
+    for (const d of this.#delayed) d.calls -= 1;
+    for (const d of due) {
+      this.#delayed.splice(this.#delayed.indexOf(d), 1);
+      this.#place(d.req, undefined);
+    }
     const q = this.#faults.get(op);
     const f = q?.shift();
     return f?.kind === "pass" ? undefined : f;
@@ -313,10 +449,40 @@ export class SimulatedVenue implements VenueExecutionAdapter {
     return out;
   }
 
-  #reservedCash(): Micro {
+  /** What open buys hold back: the unfilled part at the limit, and the maker fee it would pay. */
+  #reservedCash(except?: Order): Micro {
+    const p = this.#cfg.feeParams;
     return this.#orders
-      .filter((o) => o.status === "open" && o.side === "buy")
-      .reduce((a, o) => a + notionalMicro(o.limitPriceMicro, o.qty - o.filledQty), 0n);
+      .filter((o) => o.status === "open" && o.side === "buy" && o !== except)
+      .reduce(
+        (a, o) =>
+          a +
+          notionalMicro(o.limitPriceMicro, o.qty - o.filledQty) +
+          feeMicro(p, o.qty - o.filledQty, o.limitPriceMicro, "maker"),
+        0n,
+      );
+  }
+
+  /**
+   * The most of `want` a resting order can fill at its limit as a maker
+   * without the account's cash going below what other open buys reserve
+   * (and so never below zero). A sell needs no cash.
+   */
+  #fundable(o: Order, want: bigint): bigint {
+    if (o.side === "sell" || want <= 0n) return want < 0n ? 0n : want;
+    const p = this.#cfg.feeParams;
+    const free = this.#cash - this.#reservedCash(o);
+    const cost = (q: bigint): Micro =>
+      notionalMicro(o.limitPriceMicro, q) + feeMicro(p, q, o.limitPriceMicro, "maker");
+    if (cost(want) <= free) return want;
+    let lo = 0n;
+    let hi = want;
+    while (lo < hi) {
+      const mid = (lo + hi + 1n) / 2n;
+      if (cost(mid) <= free) lo = mid;
+      else hi = mid - 1n;
+    }
+    return lo;
   }
 
   #reservedPosition(contractId: string): bigint {
@@ -328,15 +494,17 @@ export class SimulatedVenue implements VenueExecutionAdapter {
   #emit(e: { type: "ack"; order: Order } | { type: "fill"; fill: VenueFill }): void {
     this.#seq += 1;
     this.#events.push(
-      e.type === "fill"
-        ? { seq: this.#seq, type: "fill", fill: e.fill }
-        : {
-            seq: this.#seq,
-            type: "ack",
-            venueOrderId: e.order.venueOrderId,
-            clientOrderId: e.order.clientOrderId,
-            at: e.order.acceptedAt,
-          },
+      Object.freeze(
+        e.type === "fill"
+          ? { seq: this.#seq, type: "fill" as const, fill: e.fill }
+          : {
+              seq: this.#seq,
+              type: "ack" as const,
+              venueOrderId: e.order.venueOrderId,
+              clientOrderId: e.order.clientOrderId,
+              at: e.order.acceptedAt,
+            },
+      ),
     );
   }
 
@@ -352,7 +520,7 @@ export class SimulatedVenue implements VenueExecutionAdapter {
       this.#positions.set(o.contractId, pos - qty);
     }
     this.#fillN += 1;
-    const fill: VenueFill = {
+    const fill: VenueFill = Object.freeze({
       fillId: `${this.venueId}-f${String(this.#fillN)}`,
       venueOrderId: o.venueOrderId,
       clientOrderId: o.clientOrderId,
@@ -363,7 +531,7 @@ export class SimulatedVenue implements VenueExecutionAdapter {
       feeMicro: fee,
       liquidity,
       at: this.#cfg.clock.now(),
-    };
+    });
     this.#fills.push(fill);
     o.filledQty += qty;
     if (o.filledQty === o.qty) o.status = "filled";
@@ -384,8 +552,8 @@ export class SimulatedVenue implements VenueExecutionAdapter {
     for (const l of levels) {
       const crosses = side === "buy" ? l.priceMicro <= limit : l.priceMicro >= limit;
       const take = crosses ? minBig(rem, l.qty) : 0n;
-      if (take > 0n) takes.push({ priceMicro: l.priceMicro, qty: take });
-      if (l.qty - take > 0n) left.push({ priceMicro: l.priceMicro, qty: l.qty - take });
+      if (take > 0n) takes.push(level(l.priceMicro, take));
+      if (l.qty - take > 0n) left.push(level(l.priceMicro, l.qty - take));
       rem -= take;
     }
     return { takes, left };
@@ -470,7 +638,7 @@ export class SimulatedVenue implements VenueExecutionAdapter {
     if (!first) return { status: "already_closed", order: { ...last } };
     const before: VenueOrder = { ...first, status: "cancelled" };
     for (const o of open) {
-      const late = minBig(lateFillQty, o.qty - o.filledQty);
+      const late = this.#fundable(o, minBig(lateFillQty, o.qty - o.filledQty));
       if (late > 0n) this.#fill(o, o.limitPriceMicro, late, "maker");
       const s: VenueOrderStatus = o.status;
       if (s === "open") o.status = "cancelled";
@@ -483,19 +651,57 @@ export class SimulatedVenue implements VenueExecutionAdapter {
     if (!book) return;
     for (const o of this.#orders) {
       if (o.status !== "open" || o.contractId !== contractId) continue;
-      const levels = o.side === "buy" ? book.asks : book.bids;
-      const { takes, left } = this.#walk(levels, o.side, o.limitPriceMicro, o.qty - o.filledQty);
+      const left: Level[] = [];
+      for (const l of o.side === "buy" ? book.asks : book.bids) {
+        const s: VenueOrderStatus = o.status;
+        const crosses =
+          o.side === "buy" ? l.priceMicro <= o.limitPriceMicro : l.priceMicro >= o.limitPriceMicro;
+        const want = s === "open" && crosses ? minBig(o.qty - o.filledQty, l.qty) : 0n;
+        const take = this.#fundable(o, want);
+        if (take > 0n) this.#fill(o, o.limitPriceMicro, take, "maker");
+        // A resting buy the account can no longer pay for is cancelled, not filled into a negative balance.
+        if (take < want) o.status = "cancelled";
+        if (l.qty - take > 0n) left.push(level(l.priceMicro, l.qty - take));
+      }
       if (o.side === "buy") book.asks = left;
       else book.bids = left;
-      for (const t of takes) this.#fill(o, o.limitPriceMicro, t.qty, "maker");
     }
   }
 }
 
 /**
- * The only way this module makes a venue: an in-memory simulator.
+ * The only way this module makes a venue: an in-memory simulator, returned
+ * as a frozen object whose methods are closures over it.
  * @param cfg the venue's id, clock, fee parameters and starting balances
  */
 export function createSimulatedVenue(cfg: SimVenueConfig): SimulatedVenue {
-  return new SimulatedVenue(cfg);
+  const core = new SimCore(cfg);
+  const venue: SimulatedVenue = Object.freeze({
+    mode: "simulation" as const,
+    venueId: core.venueId,
+    uniqueClientOrderIds: core.uniqueClientOrderIds,
+    getQuote: (contractId: string) => core.getQuote(contractId),
+    submitOrder: (req: OrderRequest) => core.submitOrder(req),
+    cancelOrder: (clientOrderId: string) => core.cancelOrder(clientOrderId),
+    findOrders: (clientOrderId: string) => core.findOrders(clientOrderId),
+    listOpenOrders: () => core.listOpenOrders(),
+    listEvents: (afterSeq: number) => core.listEvents(afterSeq),
+    getBalances: () => core.getBalances(),
+    setBook: (contractId: string, bids: readonly Level[], asks: readonly Level[]) => {
+      core.setBook(contractId, bids, asks);
+    },
+    inject: (...faults: readonly Fault[]) => {
+      core.inject(...faults);
+    },
+    clearFaults: () => {
+      core.clearFaults();
+    },
+    holdNext: (op: SimOp) => core.holdNext(op),
+    landDelayed: () => {
+      core.landDelayed();
+    },
+    truth: () => core.truth(),
+  });
+  registry.add(venue);
+  return venue;
 }

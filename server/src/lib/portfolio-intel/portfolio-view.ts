@@ -15,6 +15,15 @@
  * A position is valued at its current exit value; at its last good exit
  * value when the mark is stale; at cost when there is no mark at all. Each
  * basis is totalled apart and every stale or missing mark is listed.
+ * A mark is used only for the position it was built for: the same
+ * contract and the same quantity. A mark keyed by account and contract
+ * (`markKey`) is preferred to one keyed by contract alone; a mark for
+ * another quantity is not used, and the position is valued at cost and
+ * the view is not reconciled.
+ *
+ * An account given twice makes the view refuse. A position with a
+ * negative or unreadable quantity is left out, listed in the warnings,
+ * and the view is not reconciled.
  * Fees are a memo: they are already inside cash and inside cost.
  *
  * Paper and live are never combined: a balance or a position of the other
@@ -26,6 +35,7 @@ import { riskValue, type Mark } from "../ledger/mark.ts";
 import type { AccountType, LedgerEvent, LedgerPosition } from "../ledger/types.ts";
 import { micro, num, type Micro } from "../pnl/dec.ts";
 import type { PortfolioState } from "../sizing/portfolio.ts";
+import { cmp } from "./types.ts";
 
 export type ValueBasis = "current exit value" | "last good exit value (stale)" | "cost (no mark)";
 export type Liquidity = "exitable now" | "partly exitable" | "not exitable now";
@@ -37,7 +47,10 @@ export interface ViewInput {
   balances: readonly Balances[];
   /** Their held positions (Task 022). */
   positions: readonly LedgerPosition[];
-  /** Each position's mark, by contract (as `ledgerPortfolio` takes them). */
+  /**
+   * Each position's mark, by `markKey(accountId, contractId)` or, as `ledgerPortfolio` takes them,
+   * by contract. A mark is used only when its contract and quantity are the position's.
+   */
   marks?: ReadonlyMap<string, Mark>;
   /** The ledger events, for the fee memo. */
   events?: readonly LedgerEvent[];
@@ -109,6 +122,10 @@ const BASES: readonly ValueBasis[] = [
 const LIQUIDITY: readonly Liquidity[] = ["exitable now", "partly exitable", "not exitable now"];
 const total = (xs: readonly Micro[]): Micro => xs.reduce((a, x) => a + x, 0n);
 
+/** The key of a mark that belongs to one account's position (a contract id alone is shared by every account holding it). */
+export const markKey = (accountId: string, contractId: string): string =>
+  JSON.stringify([accountId, contractId]);
+
 /** @param i the balances, positions and marks of one account type */
 export function buildPortfolioView(i: ViewInput): ViewResult {
   const other = i.balances.find((b) => b.accountType !== i.accountType);
@@ -119,6 +136,11 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
     };
   const rate = new Map<string, number>();
   for (const b of i.balances) {
+    if (rate.has(b.accountId))
+      return {
+        ok: false,
+        reason: `${b.accountId} was given twice: its balance would be counted twice, so no view is built`,
+      };
     if (b.usdRate === null)
       return {
         ok: false,
@@ -127,6 +149,8 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
     rate.set(b.accountId, b.usdRate.usd);
   }
   const held = i.positions.filter((p) => p.quantity > 0);
+  // zero is a closed position; anything else that is not positive is a ledger that cannot be read
+  const unreadable = i.positions.filter((p) => !(p.quantity >= 0));
   const stray = held.find((p) => !rate.has(p.accountId));
   if (stray)
     return {
@@ -143,7 +167,11 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
   const rows = held
     .map((p) => {
       const r = rate.get(p.accountId) ?? 1;
-      const m = i.marks?.get(p.contractId);
+      const given = i.marks?.get(markKey(p.accountId, p.contractId)) ?? i.marks?.get(p.contractId);
+      // a mark values the quantity it was built for: one built for another position is not this one's
+      const mismatched =
+        given !== undefined && (given.contractId !== p.contractId || given.quantity !== p.quantity);
+      const m = mismatched ? undefined : given;
       const v = m ? riskValue(m) : null;
       const cost = micro(p.costBasis * r);
       const basis: ValueBasis =
@@ -159,12 +187,9 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
           : m?.current?.exitComplete
             ? "exitable now"
             : "partly exitable";
-      return { p, m, v, cost, value, basis, liquidity };
+      return { p, m, v, cost, value, basis, liquidity, mismatched };
     })
-    .sort(
-      (a, b) =>
-        a.p.accountId.localeCompare(b.p.accountId) || a.p.contractId.localeCompare(b.p.contractId),
-    );
+    .sort((a, b) => cmp(a.p.accountId, b.p.accountId) || cmp(a.p.contractId, b.p.contractId));
   const open = rows.filter((x) => x.p.status === "open");
   const pending = rows.filter((x) => x.p.status === "pending settlement");
 
@@ -241,7 +266,12 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
   const stale = rows.filter((x) => x.basis !== "current exit value");
   const staleValue = total(stale.map((x) => x.value));
   const inconsistent = held.filter((p) => p.inconsistent);
-  const reconciled = unreconciled === 0n && checks.every((c) => c.ok);
+  const mismatched = rows.filter((x) => x.mismatched);
+  const reconciled =
+    unreconciled === 0n &&
+    checks.every((c) => c.ok) &&
+    mismatched.length === 0 &&
+    unreadable.length === 0;
   return {
     ok: true,
     accountType: i.accountType,
@@ -299,7 +329,11 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
         x.basis === "cost (no mark)" || x.v?.at === null || x.v?.at === undefined
           ? null
           : i.asOf - x.v.at,
-      staleReasons: x.m?.staleReasons ?? (x.m ? [] : ["no mark"]),
+      staleReasons:
+        x.m?.staleReasons ??
+        (x.mismatched
+          ? ["the mark given was built for another quantity or contract"]
+          : ["no mark"]),
       liquidity: x.liquidity,
     })),
     checks,
@@ -313,6 +347,16 @@ export function buildPortfolioView(i: ViewInput): ViewResult {
       ...checks
         .filter((c) => !c.ok)
         .map((c) => `${c.name}: differs by ${String(c.differenceUsd)} dollars`),
+      ...(mismatched.length > 0
+        ? [
+            `${String(mismatched.length)} position(s) were given a mark built for another quantity or contract (${mismatched.map((x) => `${x.p.accountId}: ${x.p.contractId}`).join(", ")}): the mark is not used, the position is valued at cost, and the view is not reconciled`,
+          ]
+        : []),
+      ...(unreadable.length > 0
+        ? [
+            `${String(unreadable.length)} position(s) have a negative or unreadable quantity (${unreadable.map((p) => `${p.accountId}: ${p.contractId}`).join(", ")}): they are left out, and the view is not reconciled`,
+          ]
+        : []),
       ...(stale.length > 0
         ? [
             `${String(stale.length)} position(s) are valued on a stale or missing mark (${String(num(staleValue))} dollars): equity is not a current value`,

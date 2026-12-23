@@ -65,6 +65,7 @@ export const PROVIDER_FAILURE_KINDS = [
   "billing_exhausted",
   "rate_limited",
   "outage",
+  "auth",
   "invalid_request",
   "unknown",
 ] as const;
@@ -87,6 +88,8 @@ export const USER_MESSAGES: Readonly<Record<ProviderFailureKind, string>> = {
   }).message,
   rate_limited: "The analyst is busy right now. Please try again in a minute.",
   outage: "The analyst is temporarily unavailable. Please try again later.",
+  // A rejected credential is Mantua's to fix, not the user's: the same words as an outage.
+  auth: "The analyst is temporarily unavailable. Please try again later.",
   invalid_request: "The analyst could not process this request.",
   unknown: "The analyst hit an unexpected error.",
 };
@@ -117,24 +120,77 @@ const NETWORK_CODES = new Set([
 const field = (v: unknown, key: string): unknown =>
   v !== null && typeof v === "object" ? (v as Record<string, unknown>)[key] : undefined;
 
+/** Timeouts by code: the request may never have been answered. */
+const TIMEOUT_CODES = new Set([
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ESOCKETTIMEDOUT",
+  "ECONNABORTED",
+]);
+
+/** An HTTP status as a number, whether the error carries it as a number or as "429". */
+function statusOf(error: unknown): number | null {
+  const raw = field(error, "status") ?? field(error, "statusCode");
+  if (typeof raw === "number" && Number.isInteger(raw)) return raw;
+  if (typeof raw === "string" && /^\d{3}$/.test(raw)) return Number(raw);
+  return null;
+}
+
 /**
- * Classify whatever a provider call threw, by shape only: an HTTP status,
- * a network error code, or the credit-exhaustion body the existing
- * `analystFailure` recognises. Unrecognised errors are `unknown`.
+ * Classify whatever a provider call threw, by shape only: an HTTP status
+ * (a number or a three-digit string), a network error code, a timeout, or
+ * the credit-exhaustion body the existing `analystFailure` recognises.
+ * Unrecognised errors are `unknown`.
+ *
+ * A caller's own abort (`AbortError`) is deliberately left `unknown`: it
+ * is not a provider failure, and `unknown` never fails over, so a request
+ * the caller cancelled is not sent on to another provider.
  */
 export function classifyFailure(error: unknown): ProviderFailureKind {
   if (error instanceof ProviderError) return error.kind;
   if (analystFailure(error).code === "provider_credit_exhausted") return "billing_exhausted";
-  const status = field(error, "status");
-  if (typeof status === "number") {
+  const status = statusOf(error);
+  if (status !== null) {
     if (status === 402) return "billing_exhausted";
     if (status === 429) return "rate_limited";
+    if (status === 401 || status === 403) return "auth";
     if (status === 408 || status >= 500) return "outage";
     if (status >= 400) return "invalid_request";
   }
-  const code = field(error, "code") ?? field(field(error, "cause"), "code");
-  if (typeof code === "string" && NETWORK_CODES.has(code)) return "outage";
+  const cause = field(error, "cause");
+  const code = field(error, "code") ?? field(cause, "code");
+  if (typeof code === "string" && (NETWORK_CODES.has(code) || TIMEOUT_CODES.has(code)))
+    return "outage";
+  const timedOut = (v: unknown): boolean => {
+    const name = field(v, "name");
+    return typeof name === "string" && /timeout/i.test(name);
+  };
+  if (timedOut(error) || timedOut(cause)) return "outage";
   return "unknown";
+}
+
+/** The shape of a raw failure, for an operator: never its message or body. */
+export interface FailureDiagnostic {
+  name: string | null;
+  status: number | null;
+  code: string | null;
+}
+
+/** A short identifier-like token, or null: free text never passes. */
+const token = (v: unknown): string | null =>
+  typeof v === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(v) ? v : null;
+
+/**
+ * @returns what kind of error a provider call threw, redacted to its
+ *   class name, HTTP status and error code. The provider's own text
+ *   (message, body, headers) is never copied, so the record can be kept.
+ */
+export function diagnosticOf(error: unknown): FailureDiagnostic {
+  return {
+    name: token(field(error, "name")),
+    status: statusOf(error),
+    code: token(field(error, "code") ?? field(field(error, "cause"), "code")),
+  };
 }
 
 /** @returns the classified error an adapter throws in place of the provider's own */

@@ -25,7 +25,7 @@ import { completeness } from "../contract-spec/completeness.ts";
 import { equivalenceClasses } from "../contract-spec/equivalence.ts";
 import type { ContractSpec, Field } from "../contract-spec/model.ts";
 import { comparedRules, scenarioPayouts } from "../contract-spec/scenarios.ts";
-import { legOf, registryLeague, type ContractTerms } from "./terms.ts";
+import { isTimeMs, legOf, registryLeague, type ContractTerms } from "./terms.ts";
 
 export const DIMENSIONS = [
   "market_identity",
@@ -60,7 +60,11 @@ export interface ContractEquivalence {
 }
 
 export interface EquivalenceOptions {
-  /** Expiries this far apart still match. Default 0: the same instant. */
+  /**
+   * Expiries this far apart still match. Default 0: the same instant. A
+   * negative value is read as 0; one that is not a finite number leaves
+   * the expiry not known.
+   */
   expiryToleranceMs?: number;
   /**
    * Currency pairs the owner has decided to treat as the same, each with
@@ -144,6 +148,21 @@ function identity(a: ContractTerms, b: ContractTerms, n: Notes): void {
     d.differs.push(`game: ${ia.canonicalGameId} against ${ib.canonicalGameId}`);
   else d.same.push(`game: ${ia.canonicalGameId}`);
 
+  // The same game must list the same home and away team on both contracts:
+  // a leg ("home") means nothing across two specs that disagree on who is at home.
+  if (
+    ia.homeTeamKey === null ||
+    ia.awayTeamKey === null ||
+    ib.homeTeamKey === null ||
+    ib.awayTeamKey === null
+  )
+    d.unknown.push("a contract's home or away team is not known");
+  else if (ia.homeTeamKey !== ib.homeTeamKey || ia.awayTeamKey !== ib.awayTeamKey)
+    d.unknown.push(
+      `the contracts do not list the same home and away team: ${ia.homeTeamKey} v ${ia.awayTeamKey} against ${ib.homeTeamKey} v ${ib.awayTeamKey}`,
+    );
+  else d.same.push(`teams: ${ia.homeTeamKey} (home), ${ia.awayTeamKey} (away)`);
+
   if (ia.marketKind !== ib.marketKind)
     d.differs.push(`market kind: ${ia.marketKind} against ${ib.marketKind}`);
   else if (ia.marketKind === "moneyline") {
@@ -203,13 +222,17 @@ function currency(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOp
 
 function expiry(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOptions): void {
   const d = n.expiry;
-  const ok = (x: number | null): x is number => x !== null && Number.isFinite(x);
-  if (!ok(a.expiryMs) || !ok(b.expiryMs)) {
+  if (!isTimeMs(a.expiryMs) || !isTimeMs(b.expiryMs)) {
     d.unknown.push("expiry not known");
     return;
   }
+  const given: unknown = o.expiryToleranceMs ?? 0;
+  if (typeof given !== "number" || !Number.isFinite(given)) {
+    d.unknown.push("expiry tolerance is not a finite number of ms: expiries were not compared");
+    return;
+  }
   const iso = (x: number) => new Date(x).toISOString();
-  const tolerance = Math.max(o.expiryToleranceMs ?? 0, 0);
+  const tolerance = Math.max(given, 0);
   if (Math.abs(a.expiryMs - b.expiryMs) > tolerance)
     d.differs.push(`expiry: ${iso(a.expiryMs)} against ${iso(b.expiryMs)}`);
   else d.same.push(`expiry: ${iso(a.expiryMs)}`);
@@ -225,8 +248,11 @@ function expiry(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOpti
 export function compareContracts(
   a: ContractTerms,
   b: ContractTerms,
-  options: EquivalenceOptions = {},
+  given: EquivalenceOptions = {},
 ): ContractEquivalence {
+  // A caller without types may pass null: that is no options.
+  const raw: unknown = given;
+  const options = (typeof raw === "object" && raw !== null ? raw : {}) as EquivalenceOptions;
   const n = Object.fromEntries(
     DIMENSIONS.map((d) => [d, { differs: [], unknown: [], same: [] }]),
   ) as unknown as Notes;

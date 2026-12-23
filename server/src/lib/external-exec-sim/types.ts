@@ -145,12 +145,21 @@ export interface CancelOutcome {
 
 /**
  * One venue, for execution. `mode` is the literal "simulation": there is no
- * other member of the type, and the executor and router also check at run
- * time that the object came from `createSimulatedVenue`.
+ * other member of the type, and the executor also checks at run time that
+ * the object came from `createSimulatedVenue`. The router never sees a venue
+ * object: it is given quotes and checks each quote's `mode`.
  */
 export interface VenueExecutionAdapter {
   readonly mode: "simulation";
   readonly venueId: string;
+  /**
+   * Whether the venue refuses a second order under a client order id it has
+   * seen (it returns the first). The executor sends a key again after a
+   * timeout only when this is exactly true: without it, a request that timed
+   * out can still land after a look-up said "absent", and a re-send would
+   * then be a second order.
+   */
+  readonly uniqueClientOrderIds: boolean;
   getQuote(contractId: string): Promise<VenueResult<VenueQuote>>;
   submitOrder(req: OrderRequest): Promise<VenueResult<SubmitAck>>;
   cancelOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>>;

@@ -1,9 +1,10 @@
 # PR #576 review · 2026-12-23
 
 Review of the four new directories and migration 0091 in PR #576, and the
-production check of PR #577, for founder approval. **Nothing in this document
-has been fixed.** PR #576 is held: no automerge label, no merge without the
-founder's explicit authorization.
+production check of PR #577, for founder approval. Sections 1 to 7 are the
+review as first written, before any fix. **Section 8 records the remediation
+and its independent verification.** PR #576 is held: no automerge label, no
+merge without the founder's explicit authorization.
 
 ## How the review was done
 
@@ -261,5 +262,146 @@ do not yet require the attestation.
   - For MG-1: `event_line_history` holds 2,517 rows (728 kB), so the index
     build is momentary. No existing rows would violate the new unique index.
 - Signed-in walkthrough of the age gate in production: the founder's to do.
-- No finding in this document has been fixed. Fixing the High and Critical
-  items before anything is wired to these modules is a separate piece of work.
+- At the time this section was written no finding had been fixed; see
+  section 8.
+
+## 8. Remediation · 2026-12-23
+
+Authorized by the founder for the existing findings only (no merge, no
+deployment, no new capability). Everything below is in the four directories
+and two documents; no file outside them was edited, no frozen path was
+touched, and nothing is wired to any route, tool, chat, job or workflow.
+
+### How it was done
+
+- One fixing agent per directory. A **different** agent then tried to break
+  each directory's fixes: it read the diff, ran the original triggers, wrote
+  its own attacks, ran the new regression tests against the old code, and
+  reverted fixes one at a time in scratch copies to prove each test catches its
+  bug. Where it found a gap the fix went back and was verified again.
+- Verification rounds: market intelligence 2, portfolio intelligence 2,
+  external execution simulation 2, agent infrastructure 3.
+- "Verified" below is the independent verifier's verdict, not the fixer's.
+
+### Totals
+
+| Area                          | Findings | Fixed | Fixed in part | Accepted residual | Tests before → after |
+| ----------------------------- | -------- | ----- | ------------- | ----------------- | -------------------- |
+| Market intelligence           | 13       | 13    | 0             | 0                 | 48 → 79              |
+| Portfolio intelligence        | 14       | 14    | 0             | 3 (R2, R4, R5)    | 46 → 67              |
+| External execution simulation | 22       | 22    | 0             | 1 (liveness)      | 58 → 95              |
+| Agent infrastructure          | 15       | 13    | 2             | see below         | 98 → 145             |
+
+Both Critical findings and all thirteen High findings are fixed, each with a
+regression test that fails on the reviewed code.
+
+### Critical and High findings
+
+Test files: market intelligence in `tool.test.ts`, `compare.test.ts`,
+`venue-rights.test.ts`, `equivalence.test.ts`; portfolio in
+`review-fixes.test.ts`; execution simulation and agent infrastructure each in
+their own `review-576.test.ts`. Every test name starts with the finding id.
+
+| ID   | Severity | Remediation                                                                                                                                                                                                                                                                                                                          | Regression test evidence                                                                              | Independent verification                                                                             |
+| ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| EX-1 | Critical | Every check (stop, eligibility exactly true on this call, allowlist, expiry, all limits) runs immediately before every send, first or resumed. The intent is read once per field into primitives, copied and frozen; logged events are frozen deep copies; a log holding an invalid intent is refused.                               | Three EX-1 tests plus two "EX-1 residual" tests; all fail on old code; property test now fails on old | Verified (round 2): Proxy, getter and seed-log attacks all fail; 5,500 further randomized runs clean |
+| EX-2 | Critical | The position limit counts recorded fills plus everything each buy may still add; an order counts in full until it is finished and its fill count is exact.                                                                                                                                                                           | Two EX-2 tests; property test with unread fill feed                                                   | Verified: 0 breaches in 13,500 randomized concurrent runs; the same search breaks the old code       |
+| EX-3 | High     | A simulated venue is a frozen object of closures over an unexported class, registered only inside the factory.                                                                                                                                                                                                                       | EX-3 test (patch, subclass, prototype swap, copy, Proxy)                                              | Verified. Stated limit: a patched global `WeakSet.prototype.has`                                     |
+| EX-4 | High     | `cancel_requested` is logged before any venue call and carried out when the order is found, including after a restart.                                                                                                                                                                                                               | Two EX-4 tests                                                                                        | Verified                                                                                             |
+| EX-5 | High     | Stop cancels, and reconcile flags, every open venue order not matched by an open local order with the same venue id.                                                                                                                                                                                                                 | Two EX-5 tests                                                                                        | Verified                                                                                             |
+| EX-6 | High     | `state()` and `blocked()` return copies; limits frozen at construction; the stop reason stored as text.                                                                                                                                                                                                                              | EX-6 test and "EX-6 residual"                                                                         | Verified                                                                                             |
+| EX-7 | High     | Eligibility is `=== true` in the executor (first send, resume, in-flight) and the router.                                                                                                                                                                                                                                            | EX-7 test                                                                                             | Verified                                                                                             |
+| MI-1 | High     | Every reference carries a registry source id and goes through the same display, commercial and provider check as a venue; a missing, unknown or unusable id shows no price, no time and no source text.                                                                                                                              | MI-1 tests in three files, R1 tests                                                                   | Verified (round 2), nine mutations caught                                                            |
+| MI-2 | High     | The provider destination is required; leaving it out denies everything and the loader is not called. `comparisonTool` cannot be built without one, snapshots and freezes its inputs, and accepts no rights override.                                                                                                                 | MI-2 tests, R2, R3, R4 tests                                                                          | Verified (round 2)                                                                                   |
+| PI-1 | High     | One public entry point that reads eligibility, limits and settings itself; the decision time comes from as-of and kickoff; probabilities come only from the eligibility module's loader. Injectable forms run only on objects registered by the test kit; an import scan fails if production code reaches them. No environment read. | Six PI-1 tests and two "PI-1 (R1)" tests                                                              | Verified with accepted residual R2                                                                   |
+| PI-2 | High     | The percentile comes only from the policy (optimizer and change analysis); simulations and the fallback correlation are floored; a percentile outside (0, 0.5] is refused.                                                                                                                                                           | Two PI-2 tests; the $200 table gives $198.32 for every option                                         | Verified with accepted residual R4                                                                   |
+| PI-3 | High     | The context applies the active risk responses and refuses without them; any non-null policy limit the checker does not evaluate is a refusal; the committed policy still gives "no action".                                                                                                                                          | Two PI-3 tests                                                                                        | Verified with accepted residual R5                                                                   |
+| AI-1 | High     | The model's response is copied once into plain data before the id check; empty, duplicate or reused call ids end the turn before any tool runs; the gated model refuses ambiguous `tool_use` and `tool_result` ids and screens each candidate from its own clone; conformance fails an adapter that repeats ids.                     | Twelve AI-1 tests                                                                                     | Verified (round 3)                                                                                   |
+| AI-2 | High     | `syntheticOnlyModel` accepts only objects in a module-private set that the fake constructors fill; lists are copied and re-checked at send time.                                                                                                                                                                                     | Two AI-2 tests                                                                                        | Verified (round 2)                                                                                   |
+| AI-3 | High     | Evidence for the number check is successful tool outputs only.                                                                                                                                                                                                                                                                       | Three AI-3 tests                                                                                      | Verified (round 1)                                                                                   |
+
+### Medium and Low findings: disposition
+
+All were evaluated. Unless listed here, a finding is **fixed with a test and
+verified**: MI-3 to MI-13; PI-4 to PI-14; EX-8 to EX-22; AI-5 to AI-9 and
+AI-11 to AI-15.
+
+| ID          | Disposition                                                                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MI-4        | Fixed with the conservative option: no best price is named unless every asked venue is usable. Under today's registries (Kalshi restricted) a two-venue comparison therefore never names a best.                                 |
+| MI-12       | Fixed: staleness capped at five minutes and a book timestamped after as-of is not usable. The age of a venue's own timestamp is not otherwise bounded (a quiet book is legitimately old); that belongs to the loader.            |
+| PI-7        | Fixed by stating that no adverse assumption is applied to draw positions, not by a stressed bound.                                                                                                                               |
+| AI-4        | Fixed in part: sign, scaled numbers, amounts in words and wrong names are now caught, and the header says a pass is not proof. Still unchecked: "minus $0.20"-style phrasings, number words under twenty, paraphrased claims.    |
+| AI-10       | Fixed in part: the rewrite message quotes nothing and a turn is pinned to one destination. Not done: tool inputs are still unscreened and destination approval is still a caller list (both need changes in frozen directories). |
+| AI-15       | Mitigated here by a 12,000-character cap; the regex itself is in existing code outside the directory.                                                                                                                            |
+| EX-14       | Fixed: the simulator can now produce a late-landing order, and a key is re-sent after "absent" only on a venue with unique client ids.                                                                                           |
+| MG-1        | Closed by measurement: the production table holds 2,517 rows (728 kB) and no row violates the new index.                                                                                                                         |
+| MG-2        | Closed: `docs/ops/line-history-corrections.md` (see below).                                                                                                                                                                      |
+| MG-3 – MG-5 | Accepted as written.                                                                                                                                                                                                             |
+
+### Accepted residuals and follow-ups (founder's decision)
+
+None is reachable today. Each must be closed before the module concerned is
+wired to anything; closing them needs changes that were outside this
+authorization.
+
+| Ref      | What remains                                                                                                                                                                                                                                     | Why not fixed now                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| R2       | Portfolio: once any signal is approved, the forecast loader, as-of, kickoff and costs are still the caller's.                                                                                                                                    | Needs a stored-forecast and kickoff reader (new wiring).                                                |
+| R4       | Portfolio: caller-supplied correlation models can skip the conservative floor; this already affects the risk figures the analysis reports.                                                                                                       | Needs a stored-model reader.                                                                            |
+| R5       | Portfolio: an empty list of risk responses cannot be told apart from "none active".                                                                                                                                                              | Needs a database reader for the account's risk state.                                                   |
+| EX-L     | Execution simulation: an order whose send timed out and never landed consumes its limits for good. Reconcile now reports it (`may_still_land`) on every pass.                                                                                    | Fail-closed by design; releasing it needs an authorized write-off procedure, which is a new capability. |
+| F-1      | `inference-gate/gate.ts` still attributes results by call id (last write wins) and by tool name alone. Its callers in agent infrastructure now refuse ambiguous ids before it is reached.                                                        | Frozen path.                                                                                            |
+| F-2      | `agent/trade-simulation.ts:175-193` lets a NaN cap or limit through. The delegation simulator refuses such inputs first. **This is existing production code.**                                                                                   | Outside the directory.                                                                                  |
+| F-3      | `assistant/faithful.ts` ignores sign, matches small integers loosely and has a quadratic regex. **Existing production code.**                                                                                                                    | Outside the directory.                                                                                  |
+| F-4      | Market intelligence: `compare_venue_prices` must be added to `TOOL_SOURCES` in the same change that ever allowlists the tool.                                                                                                                    | Frozen directory; not needed while the tool is unlisted.                                                |
+| F-5      | Agent infrastructure: a tool can still claim an own-records name by setting `ownRecords: true` itself; no real execution gate is wired to action tools (an `authorizeAction` hook, absent by default, refuses them).                             | Needs the provenance table and the execution gate.                                                      |
+| EX-R     | Execution simulation (Low, found in verification): a hand-built seed log can still share non-intent fields (a stop reason, a fill quantity) by reference. Every event the executor writes itself holds primitives, and it is not a limit bypass. | Left for a follow-up: type-check every event kind in `copyEvent`.                                       |
+| **MG-6** | **New finding (Medium), found while testing the correction procedure:** the append-only trigger on `event_line_history` is row-level, so `TRUNCATE` is not refused. A statement-level guard as in migrations 0086 and 0090 would close it.       | A change to migration 0091; not among the findings authorized for remediation.                          |
+
+### Behaviour and interface changes inside the four directories
+
+No caller exists outside them, so nothing else changed.
+
+- Market intelligence: `inferenceDestination` is required; references need a
+  `sourceId`; minimum size 0.01; staleness capped at 300,000 ms; a locked book
+  counts as crossed. These four numbers are conservative choices by the fixer.
+- Portfolio: `optimizeAllocation` and `probabilitySensitivity` are async and
+  take a request, not injected limits; `analyzeChange` takes `asOf`;
+  `feesUsd` is fees only, with `otherCostsUsd` beside it.
+- Execution simulation: a venue is an interface, not a class; the adapter
+  declares `uniqueClientOrderIds`; an abandoned order returns
+  `accepted: false`; new discrepancy codes `venue_order_mismatch` and
+  `may_still_land`; a simulator-only `delayed_apply` fault.
+- Agent infrastructure: action tools run only when an `authorizeAction` hook
+  returns exactly `true`; tools are wrapped as untrusted unless they say
+  otherwise; a truncated answer is not an answer; 401 and 403 are a new `auth`
+  failure kind that never fails over.
+
+### Line-history correction and recovery procedure (MG-2)
+
+`docs/ops/line-history-corrections.md`. Run on the throwaway database with
+synthetic rows:
+
+| Step                                                      | Result                           |
+| --------------------------------------------------------- | -------------------------------- |
+| DELETE and UPDATE before the procedure                    | Refused (`append-only`)          |
+| Authorized transaction (disable, delete one id, enable)   | 1 row removed; trigger reads `O` |
+| DELETE and UPDATE after                                   | Refused                          |
+| `ROLLBACK` inside a transaction that disabled the trigger | Trigger enabled again            |
+| Restore the removed row by INSERT with its id             | Accepted                         |
+| TRUNCATE                                                  | **Not refused** (MG-6)           |
+
+### Test evidence after remediation
+
+| Check                                                                                    | Result                                          |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Fresh temporary Postgres, latest main, 92 migrations through 0091                        | Applied cleanly                                 |
+| Database-backed tests, 27 files, serial                                                  | 96 of 96 pass; 13 of 13 truncate guards enabled |
+| Full server suite                                                                        | 4,902 tests: 4,899 pass, 0 fail, 3 skipped      |
+| Typecheck, ESLint (zero warnings), Prettier on the changed files                         | Clean                                           |
+| Files changed outside the four directories                                               | This document and the correction procedure only |
+| Frozen paths touched                                                                     | None                                            |
+| Environment, network, clock or randomness reads in the four directories' non-test source | None                                            |
+| Temporary database                                                                       | Stopped and deleted after testing               |
+| CI on the pushed head                                                                    | Recorded in the pull request                    |

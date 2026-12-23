@@ -2,24 +2,54 @@
  * AGENT-02 — typed tools and one checked turn on the neutral interface.
  * The behaviour follows the analytics assistant's loop (`lib/assistant`):
  * only registered tools run, inputs must pass their zod schema, a tool
- * error is a result, results with third-party text cross the existing
- * untrusted-data envelope (`wrapExternalResult`), and the final answer is
- * checked by the existing faithfulness check (`checkFaithfulness`) against
- * this turn's tool results. A failing answer is rewritten once; if it
- * still fails it is not shown. Every tool call and result is traced.
+ * error is a result, results cross the existing untrusted-data envelope
+ * (`wrapExternalResult`) unless a tool is explicitly declared internal,
+ * and the final answer is checked by the existing faithfulness check
+ * (`checkFaithfulness`) against this turn's tool OUTPUTS. A failing answer
+ * is rewritten once; if it still fails it is not shown. Every tool call
+ * and result is traced.
+ *
+ * What is refused, and where (PR #576 review, AI-1, AI-3, AI-5, AI-6,
+ * AI-10, AI-13):
+ *
+ *  - A model response whose tool-call ids are empty, repeated within the
+ *    response, or already used earlier in the turn (or in the history) is
+ *    refused before it is recorded and before any tool runs. The rights
+ *    gate attributes a result to a tool by call id; two calls on one id
+ *    would let a restricted result be read as an own-records one.
+ *  - A tool list with a duplicate name, or with a name the provenance
+ *    table lists as own records that the tool does not itself declare
+ *    (`ownRecords: true`), is refused before any request is made.
+ *  - An action tool runs only when the caller's `authorizeAction` says
+ *    so (absent: never), and never on the rewrite pass, where action
+ *    tools are not offered at all. When an answer is not shown, the text
+ *    still lists the actions that were carried out.
+ *  - Evidence for the faithfulness check is successful tool outputs only:
+ *    not the model's own inputs, and not error results (which echo them).
+ *  - A response cut off at the output limit is not an answer.
+ *  - A tool's error always crosses the untrusted envelope.
+ *
+ * Not decided here: the rights gate itself (`lib/inference-gate`) still
+ * keys on the call id and the tool name, and no execution gate
+ * (`lib/agent/execution-gate.ts`) is wired in: `authorizeAction` is where
+ * a caller would put it. Both are outside this directory.
  */
 
 import { z, type ZodType } from "zod";
 import { wrapExternalResult } from "../agent/untrusted.ts";
 import { checkFaithfulness, type Faithfulness } from "../assistant/faithful.ts";
-import type { Attempt, GatedModel } from "./gated-model.ts";
+import { sourcesOfTool } from "../inference-gate/provenance.ts";
+import type { Attempt, DestinationPin, GatedModel } from "./gated-model.ts";
 import {
   assistantMessage,
+  type ModelResponse,
   type NeutralMessage,
+  STOP_REASONS,
   type ToolCall,
   type ToolResultBlock,
   type ToolSpec,
   type Usage,
+  USER_MESSAGES,
 } from "./provider.ts";
 
 export interface NeutralTool<I = unknown> {
@@ -27,9 +57,73 @@ export interface NeutralTool<I = unknown> {
   description: string;
   kind: "read" | "action";
   input: ZodType<I>;
-  /** Whether results carry third-party text: wrapped as untrusted data. */
-  external: boolean;
+  /**
+   * Whether results cross the untrusted-data envelope. Omitted means
+   * wrapped: only an explicit `false` hands a result to the model as it
+   * is, and an error is wrapped whatever this says.
+   */
+  external?: boolean;
+  /**
+   * Declares that this tool's results are Mantua's own records. Required
+   * when the tool's name is one the provenance table lists as own records
+   * (which the rights gate passes to a provider unscreened); without it
+   * such a tool is not registered.
+   */
+  ownRecords?: true;
   run(input: I): Promise<unknown>;
+}
+
+/** A tool list that cannot be offered: thrown before any request is made. */
+export class ToolRegistrationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ToolRegistrationError";
+  }
+}
+
+/**
+ * @returns the tools by name, each copied once into a frozen record, so
+ *   what was checked here is what runs (a getter on the caller's object
+ *   is read a single time)
+ * @throws ToolRegistrationError on a name that is empty or has surrounding
+ *   whitespace, a name used twice, a `kind` that is not exactly "read" or
+ *   "action", or a name the provenance table lists as own records that
+ *   the tool does not declare with `ownRecords: true`
+ */
+export function registerTools(tools: readonly NeutralTool[]): Map<string, NeutralTool> {
+  const byName = new Map<string, NeutralTool>();
+  for (const given of tools) {
+    const name: unknown = given.name;
+    const kind: unknown = given.kind;
+    const external: unknown = given.external;
+    const ownRecords: unknown = given.ownRecords;
+    if (typeof name !== "string" || name.length === 0)
+      throw new ToolRegistrationError("a tool has no name");
+    if (name !== name.trim())
+      throw new ToolRegistrationError("a tool's name has surrounding whitespace");
+    if (kind !== "read" && kind !== "action")
+      throw new ToolRegistrationError(`${name}: a tool's kind is "read" or "action"`);
+    if (byName.has(name))
+      throw new ToolRegistrationError(`two tools are named ${name}: a name is registered once`);
+    if (sourcesOfTool(name)?.length === 0 && ownRecords !== true)
+      throw new ToolRegistrationError(
+        `${name} is an own-records name in the provenance table: a tool takes it only by declaring ownRecords`,
+      );
+    byName.set(
+      name,
+      Object.freeze({
+        name,
+        description: given.description,
+        kind,
+        input: given.input,
+        // Only an explicit `false` leaves a result unwrapped.
+        ...(external === false ? { external: false } : {}),
+        ...(ownRecords === true ? { ownRecords: true as const } : {}),
+        run: (input: unknown) => given.run(input),
+      }),
+    );
+  }
+  return byName;
 }
 
 /** @returns the tool as any provider is offered it, its schema from zod (as `assistant/registry.ts` builds it) */
@@ -53,6 +147,16 @@ export interface TraceEntry {
   error: boolean;
   /** Whether the model was given the result inside the untrusted envelope. */
   wrapped: boolean;
+  /** Whether the tool is an action tool. */
+  action: boolean;
+}
+
+/** An action tool that ran this turn, whatever became of the answer. */
+export interface CompletedAction {
+  resultId: string;
+  tool: string;
+  /** True when the tool reported an error: it may still have acted. */
+  error: boolean;
 }
 
 export interface TurnResult {
@@ -67,6 +171,8 @@ export interface TurnResult {
   attempts: Attempt[];
   usage: Usage;
   model: string | null;
+  /** Every action tool that ran, in order. Never empty when an action ran, in any mode. */
+  actions: CompletedAction[];
 }
 
 export interface TurnOptions {
@@ -78,73 +184,280 @@ export interface TurnOptions {
   maxRounds?: number;
   maxToolCalls?: number;
   maxOutputTokens?: number;
+  /**
+   * Decides whether an action tool may run for this call. Absent, or
+   * anything but `true`, or a throw: the action does not run. This is
+   * where a caller puts its execution gate; the loop holds none.
+   */
+  authorizeAction?: (call: { tool: string; input: unknown }) => boolean | Promise<boolean>;
 }
 
 export const WITHHELD_ANSWER =
   "The answer could not be checked against the data, so it is not shown.";
 export const REFUSED_ANSWER = "I can't help with that request.";
 
+/** Shown when a model response cannot be used as it is (for example its tool-call ids). */
+export const MALFORMED_RESPONSE_ANSWER = USER_MESSAGES.unknown;
+/** The longest answer the faithfulness check is run on (its cost grows with the square of the length). */
+export const MAX_CHECKED_ANSWER_CHARS = 12_000;
+
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** What the faithfulness check reads: each call's input and its result. */
+/**
+ * @returns the value as plain JSON (a bigint as its decimal string)
+ * @throws when the value cannot be written as JSON (a cycle, for example)
+ */
+export function toJsonSafe(value: unknown): unknown {
+  const text = JSON.stringify(value, (_k, v: unknown) =>
+    typeof v === "bigint" ? v.toString() : v,
+  );
+  return (text as string | undefined) === undefined ? null : (JSON.parse(text) as unknown);
+}
+
+/**
+ * What the faithfulness check reads: the OUTPUT of each call that
+ * succeeded. A call's input is the model's own text, and an error result
+ * repeats that input, so neither is evidence for what the answer states.
+ */
 export const evidenceOf = (trace: readonly TraceEntry[]): unknown[] =>
-  trace.map((t) => ({ input: t.input, output: t.output }));
+  trace.flatMap((t) => {
+    if (t.error) return [];
+    try {
+      return [toJsonSafe(t.output)];
+    } catch {
+      return [];
+    }
+  });
+
+/** @returns the action tools that ran, from the trace */
+export const actionsOf = (trace: readonly TraceEntry[]): CompletedAction[] =>
+  trace
+    .filter((t) => t.action)
+    .map((t) => ({ resultId: t.resultId, tool: t.tool, error: t.error }));
+
+/** @returns the sentence that tells the user which actions were carried out; "" when none were */
+export function actionsNotice(actions: readonly CompletedAction[]): string {
+  if (actions.length === 0) return "";
+  const list = actions
+    .map((a) => `${a.tool} (${a.resultId}${a.error ? ", reported an error" : ""})`)
+    .join(", ");
+  return `These actions were carried out during this request: ${list}.`;
+}
+
+/** @returns every `tool_use` id in the messages, and whether the messages are malformed or an id is empty or repeated */
+function toolUseIds(messages: readonly NeutralMessage[]): { ids: Set<string>; bad: boolean } {
+  const ids = new Set<string>();
+  let bad = false;
+  for (const m of messages) {
+    const content: unknown = (m as { content?: unknown } | null)?.content;
+    if (typeof content === "string") continue;
+    if (!Array.isArray(content)) {
+      bad = true;
+      continue;
+    }
+    for (const b of content as unknown[]) {
+      if (b === null || typeof b !== "object") {
+        bad = true;
+        continue;
+      }
+      if ((b as { type?: unknown }).type !== "tool_use") continue;
+      const id: unknown = (b as { id?: unknown }).id;
+      if (typeof id !== "string" || id.length === 0 || ids.has(id)) bad = true;
+      else ids.add(id);
+    }
+  }
+  return { ids, bad };
+}
+
+/** A model response copied once into plain data: what is checked is what is used. */
+export type ResponseSnapshot =
+  | { ok: true; response: ModelResponse }
+  | { ok: false; problem: string };
+
+/**
+ * Read a provider's response exactly once. Every later step (the id
+ * check, the recorded assistant message, the tool runs) uses the copy, so
+ * a response object that changes after it was checked (a call pushed onto
+ * the array, a getter that answers differently the second time) changes
+ * nothing. Ids and names must be primitive strings; inputs are deep-copied
+ * as plain JSON.
+ */
+export function snapshotResponse(live: unknown): ResponseSnapshot {
+  const bad = (problem: string): ResponseSnapshot => ({ ok: false, problem });
+  try {
+    if (live === null || typeof live !== "object") return bad("the response is not an object");
+    const r = live as Record<string, unknown>;
+    const text: unknown = r["text"];
+    const stop: unknown = r["stop"];
+    const model: unknown = r["model"];
+    const usage: unknown = r["usage"];
+    const liveCalls: unknown = r["toolCalls"];
+    if (typeof text !== "string") return bad("the response text is not a string");
+    const reason = STOP_REASONS.find((s) => s === stop);
+    if (reason === undefined) return bad("the response has no known stop reason");
+    if (!Array.isArray(liveCalls)) return bad("the response's tool calls are not a list");
+    const count = liveCalls.length;
+    const toolCalls: ToolCall[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const c: unknown = liveCalls[i];
+      if (c === null || typeof c !== "object") return bad("a tool call is not an object");
+      const id: unknown = (c as { id?: unknown }).id;
+      const name: unknown = (c as { name?: unknown }).name;
+      const input = toJsonSafe((c as { input?: unknown }).input);
+      if (typeof id !== "string" || id.length === 0) return bad("a tool call has no id");
+      if (typeof name !== "string" || name.length === 0) return bad("a tool call has no name");
+      if (input === null || typeof input !== "object" || Array.isArray(input))
+        return bad("a tool call's input is not an object");
+      toolCalls.push({ id, name, input: input as Record<string, unknown> });
+    }
+    const tokens = (key: string): number => {
+      const n: unknown =
+        usage !== null && typeof usage === "object"
+          ? (usage as Record<string, unknown>)[key]
+          : undefined;
+      return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+    return {
+      ok: true,
+      response: {
+        text,
+        toolCalls,
+        stop: reason,
+        usage: { inputTokens: tokens("inputTokens"), outputTokens: tokens("outputTokens") },
+        model: typeof model === "string" ? model : "",
+      },
+    };
+  } catch {
+    return bad("the response could not be read");
+  }
+}
+
+/**
+ * @returns why a response's tool-call ids cannot be used, or null. An id
+ *   must be a non-empty string, appear once in the response, and never
+ *   have been used earlier in the turn.
+ */
+export function toolCallIdProblem(
+  calls: readonly ToolCall[],
+  used: ReadonlySet<string>,
+): string | null {
+  const seen = new Set<string>();
+  for (const c of calls) {
+    const id: unknown = c.id;
+    if (typeof id !== "string" || id.length === 0) return "a tool call has no id";
+    if (seen.has(id)) return "a tool-call id is repeated within one response";
+    if (used.has(id)) return "a tool-call id was already used earlier in the turn";
+    seen.add(id);
+  }
+  return null;
+}
 
 /** @returns the result of one checked turn; it never throws for a provider failure */
 export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   const maxRounds = opts.maxRounds ?? 12;
   const maxToolCalls = opts.maxToolCalls ?? 16;
-  const byName = new Map(opts.tools.map((t) => [t.name, t]));
-  const specs = opts.tools.map(toToolSpec);
-  const messages: NeutralMessage[] = [
-    ...(opts.history ?? []),
-    { role: "user", content: opts.message },
-  ];
+  const byName = registerTools(opts.tools);
+  const registered = [...byName.values()];
+  const specs = registered.map(toToolSpec);
+  // The rewrite pass may read again; it may not act.
+  const readSpecs = registered.filter((t) => t.kind === "read").map(toToolSpec);
+  // The history is copied once into plain data: it is checked here and re-read on every round.
+  let historyCopy: NeutralMessage[] = [];
+  let historyUnreadable = false;
+  try {
+    const copied = toJsonSafe(opts.history ?? []);
+    if (Array.isArray(copied)) historyCopy = copied as NeutralMessage[];
+    else historyUnreadable = true;
+  } catch {
+    historyUnreadable = true;
+  }
+  const messages: NeutralMessage[] = [...historyCopy, { role: "user", content: opts.message }];
   const trace: TraceEntry[] = [];
   const attempts: Attempt[] = [];
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let provider: string | null = null;
   let model: string | null = null;
   let problems: string[] = [];
+  let pin: DestinationPin | undefined;
   const done = (
     mode: TurnResult["mode"],
     text: string,
     faithfulness: Faithfulness | null,
-  ): TurnResult => ({
-    mode,
-    text,
-    trace,
-    faithfulness,
-    problems,
-    provider,
-    attempts,
-    usage,
-    model,
+  ): TurnResult => {
+    const actions = actionsOf(trace);
+    const shown = mode === "model" || mode === "regenerated";
+    // An answer that is not shown must not hide that something was done.
+    const notice = shown ? "" : actionsNotice(actions);
+    return {
+      mode,
+      text: notice.length > 0 ? `${text} ${notice}` : text,
+      trace,
+      faithfulness,
+      problems,
+      provider,
+      attempts,
+      usage,
+      model,
+      actions,
+    };
+  };
+
+  const history = historyUnreadable ? { ids: new Set<string>(), bad: true } : toolUseIds(messages);
+  if (history.bad) {
+    problems = ["the conversation history is malformed or has an empty or repeated tool-call id"];
+    return done("error", MALFORMED_RESPONSE_ANSWER, null);
+  }
+  const usedIds = history.ids;
+
+  const refusal = (call: ToolCall, reason: string): ToolResultBlock => ({
+    type: "tool_result",
+    tool_use_id: call.id,
+    is_error: true,
+    content: JSON.stringify({ error: reason }),
   });
 
-  const runTool = async (call: ToolCall): Promise<ToolResultBlock> => {
+  const runTool = async (call: ToolCall, rewriting: boolean): Promise<ToolResultBlock> => {
     const tool = byName.get(call.name);
-    const parsed = tool?.input.safeParse(call.input);
-    const refused = !tool
-      ? `no tool ${call.name}`
-      : !parsed?.success
-        ? "invalid input"
-        : trace.length >= maxToolCalls
-          ? "tool-call limit reached"
-          : null;
-    if (!tool || !parsed?.success || refused)
-      return {
-        type: "tool_result",
-        tool_use_id: call.id,
-        is_error: true,
-        content: JSON.stringify({ error: refused }),
-      };
+    if (!tool) return refusal(call, `no tool ${call.name}`);
+    const parsed = tool.input.safeParse(call.input);
+    if (!parsed.success) return refusal(call, "invalid input");
+    // Written so that a limit that is not a number refuses.
+    if (!(trace.length < maxToolCalls)) return refusal(call, "tool-call limit reached");
+    const action = tool.kind === "action";
+    if (action) {
+      if (rewriting) return refusal(call, "actions are not available while an answer is rewritten");
+      const authorize = opts.authorizeAction;
+      const allowed =
+        authorize === undefined
+          ? false
+          : await Promise.resolve()
+              .then(() => authorize({ tool: tool.name, input: parsed.data }))
+              .then(
+                (v: unknown) => v === true,
+                () => false,
+              );
+      if (!allowed) return refusal(call, "action not authorized");
+    }
     const resultId = `R${String(trace.length + 1)}`;
-    const ran = await tool.run(parsed.data).then(
-      (value: unknown) => ({ failed: false, value }),
-      (e: unknown) => ({ failed: true, value: { error: errorText(e) } }),
-    );
-    const { failed, value: output } = ran;
+    const ran = await Promise.resolve()
+      .then(() => tool.run(parsed.data))
+      .then(
+        (value: unknown) => ({ failed: false, value }),
+        (e: unknown) => ({ failed: true, value: { error: errorText(e) } }),
+      );
+    // What the model is handed must be plain JSON; a result that is not is an error result.
+    let sendable: unknown;
+    let failed = ran.failed;
+    let output: unknown = ran.value;
+    try {
+      sendable = toJsonSafe(output);
+    } catch {
+      failed = true;
+      output = { error: "the tool's result could not be serialized" };
+      sendable = output;
+    }
+    // Wrapped unless the tool says its results are internal; an error is always wrapped.
+    const wrapped = failed || tool.external !== false;
     trace.push({
       seq: trace.length + 1,
       resultId,
@@ -152,7 +465,8 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       input: parsed.data,
       output,
       error: failed,
-      wrapped: tool.external,
+      wrapped,
+      action,
     });
     return {
       type: "tool_result",
@@ -160,54 +474,93 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       ...(failed ? { is_error: true } : {}),
       content: JSON.stringify({
         resultId,
-        data: tool.external ? wrapExternalResult(tool.name, output) : output,
+        data: wrapped ? wrapExternalResult(tool.name, sendable) : sendable,
       }),
+    };
+  };
+
+  /** Why the final text cannot be shown as it is; the faithfulness verdict when it was checked. */
+  const checkAnswer = (text: string): { found: string[]; faithfulness: Faithfulness | null } => {
+    if (text.length === 0) return { found: ["empty answer"], faithfulness: null };
+    if (text.length > MAX_CHECKED_ANSWER_CHARS)
+      return { found: ["the answer is too long to check"], faithfulness: null };
+    const faithfulness = checkFaithfulness(text, evidenceOf(trace));
+    return {
+      found: faithfulness.unsupported.map((u) => `not in any tool result: ${u.text}`),
+      faithfulness,
     };
   };
 
   let rounds = 0;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const rewriting = attempt > 0;
     for (;;) {
-      if ((rounds += 1) > maxRounds) {
+      rounds += 1;
+      // Written so that a limit that is not a number ends the turn.
+      if (!(rounds <= maxRounds)) {
         problems = [...problems, `no answer within ${String(maxRounds)} model rounds`];
         return done("withheld", WITHHELD_ANSWER, null);
       }
-      const result = await opts.model.complete({
-        system: opts.system,
-        messages,
-        tools: specs,
-        maxOutputTokens: opts.maxOutputTokens ?? 4096,
-      });
+      const result = await opts.model.complete(
+        {
+          system: opts.system,
+          messages,
+          tools: rewriting ? readSpecs : specs,
+          maxOutputTokens: opts.maxOutputTokens ?? 4096,
+        },
+        pin,
+      );
       attempts.push(...result.attempts);
       if (!result.ok) {
         problems = [...problems, result.code];
         return done("error", result.message, null);
       }
+      // The rest of the turn goes to the destination that answered first, or nowhere.
+      pin ??= { destination: result.destination };
       provider = result.provider;
-      model = result.response.model;
-      usage.inputTokens += result.response.usage.inputTokens;
-      usage.outputTokens += result.response.usage.outputTokens;
-      if (result.response.stop === "refusal") {
+      // One read of the provider's object; only the copy is used from here on.
+      const snapshot = snapshotResponse(result.response);
+      if (!snapshot.ok) {
+        problems = [...problems, snapshot.problem];
+        return done("error", MALFORMED_RESPONSE_ANSWER, null);
+      }
+      const response = snapshot.response;
+      model = response.model;
+      usage.inputTokens += response.usage.inputTokens;
+      usage.outputTokens += response.usage.outputTokens;
+      if (response.stop === "refusal") {
         problems = [...problems, "the model refused"];
         return done("error", REFUSED_ANSWER, null);
       }
-      messages.push(assistantMessage(result.response));
-      if (result.response.toolCalls.length === 0) {
-        const text = result.response.text.trim();
-        const faithfulness = checkFaithfulness(text, evidenceOf(trace));
-        const found = faithfulness.unsupported.map((u) => `not in any tool result: ${u.text}`);
-        if (found.length === 0 && text.length > 0)
-          return done(attempt === 0 ? "model" : "regenerated", text, faithfulness);
-        problems = [...problems, ...(text.length === 0 ? ["empty answer"] : found)];
+      if (response.stop === "max_tokens") {
+        // Cut off: neither a complete answer nor a complete tool call.
+        problems = [...problems, "the response was cut off at the output limit"];
+        return done("withheld", WITHHELD_ANSWER, null);
+      }
+      // Before the response is recorded and before any tool runs.
+      const idProblem = toolCallIdProblem(response.toolCalls, usedIds);
+      if (idProblem !== null) {
+        problems = [...problems, idProblem];
+        return done("error", MALFORMED_RESPONSE_ANSWER, null);
+      }
+      for (const c of response.toolCalls) usedIds.add(c.id);
+      messages.push(assistantMessage(response));
+      if (response.toolCalls.length === 0) {
+        const text = response.text.trim();
+        const { found, faithfulness } = checkAnswer(text);
+        if (found.length === 0 && faithfulness !== null)
+          return done(rewriting ? "regenerated" : "model", text, faithfulness);
+        problems = [...problems, ...found];
+        // A fixed message: nothing from the answer is quoted back (it may derive from restricted data).
         messages.push({
           role: "user",
-          content: `[Mantua check] Your answer was not shown: ${problems.join("; ")}. Rewrite it using only values in this turn's tool results. Answer the user directly; don't mention this check.`,
+          content: `[Mantua check] Your answer was not shown: ${String(found.length)} thing(s) in it could not be checked against this turn's tool results. Rewrite it using only values in this turn's tool results. Answer the user directly; don't mention this check.`,
         });
         break;
       }
       // One at a time and in the order asked, as the assistant's loop runs them.
       const results: ToolResultBlock[] = [];
-      for (const call of result.response.toolCalls) results.push(await runTool(call));
+      for (const call of response.toolCalls) results.push(await runTool(call, rewriting));
       messages.push({ role: "user", content: results });
     }
   }

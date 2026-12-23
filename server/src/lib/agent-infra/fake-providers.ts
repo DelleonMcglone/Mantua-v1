@@ -6,6 +6,12 @@
  * raw failure shapes differ on purpose. Neither sends anything anywhere,
  * and both keep a deep copy of every request they received so a test can
  * read exactly what a provider would have been handed.
+ *
+ * This module also holds the one list of what counts as an in-memory fake
+ * (review AI-2): a module-private `WeakSet` that only the two constructors
+ * below add to. `isInMemoryFake` reads it; nothing exported writes it.
+ * Each fake is frozen before it is listed, so its `complete` cannot be
+ * swapped for something that sends.
  */
 
 import type { InMemoryProvider } from "./gated-model.ts";
@@ -25,10 +31,25 @@ export interface FakeStep {
   calls?: { name: string; input: Record<string, unknown> }[];
   /** Fail this turn the way the fake's own "wire" would report it. */
   fail?: FakeFailure;
+  /** End this turn as a refusal or as cut off at the output limit, instead of normally. */
+  stop?: "refusal" | "max_tokens";
 }
 export interface FakeProvider extends InMemoryProvider {
   /** Every request received, in order, deep-copied. */
   readonly received: ModelRequest[];
+}
+
+const IN_MEMORY_FAKES = new WeakSet<object>();
+
+/** @returns true only for an object built by `scriptedProvider` or `plannerProvider` */
+export const isInMemoryFake = (provider: unknown): boolean =>
+  typeof provider === "object" && provider !== null && IN_MEMORY_FAKES.has(provider);
+
+/** Freeze a fake (its request log stays appendable) and list it. */
+function listed(fake: FakeProvider): FakeProvider {
+  Object.freeze(fake);
+  IN_MEMORY_FAKES.add(fake);
+  return fake;
 }
 
 const chars = (request: ModelRequest) => JSON.stringify(request).length;
@@ -70,7 +91,7 @@ function respond(
   return {
     text: step.text ?? "",
     toolCalls,
-    stop: toolCalls.length > 0 ? "tool_calls" : "end",
+    stop: step.stop ?? (toolCalls.length > 0 ? "tool_calls" : "end"),
     usage,
     model: `${id}/${model}`,
   };
@@ -86,7 +107,7 @@ export function scriptedProvider(opts: {
   steps: readonly FakeStep[];
 }): FakeProvider {
   const received: ModelRequest[] = [];
-  return {
+  return listed({
     id: opts.id,
     destination: opts.destination,
     inMemoryFake: true,
@@ -104,7 +125,7 @@ export function scriptedProvider(opts: {
         }),
       );
     },
-  };
+  });
 }
 
 /**
@@ -117,7 +138,7 @@ export function plannerProvider(opts: {
   plan: (request: ModelRequest, turn: number) => FakeStep;
 }): FakeProvider {
   const received: ModelRequest[] = [];
-  return {
+  return listed({
     id: opts.id,
     destination: opts.destination,
     inMemoryFake: true,
@@ -138,7 +159,7 @@ export function plannerProvider(opts: {
         ),
       );
     },
-  };
+  });
 }
 
 /** How many tool results a request already carries (what a planner counts its progress by). */

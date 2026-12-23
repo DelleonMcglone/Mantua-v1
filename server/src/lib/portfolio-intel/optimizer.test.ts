@@ -7,6 +7,7 @@ import {
   CAPITAL,
   DAY,
   EVENTS,
+  KICKOFF,
   POLICY_LIMITS,
   SIGNAL,
   candidate,
@@ -17,10 +18,12 @@ import {
   pos,
   settingsFor,
 } from "./intel-fake.ts";
-import { NO_SIGNAL_REASON, approvalOf, optimizeAllocation } from "./optimizer.ts";
+import { NO_SIGNAL_REASON, allocateInjected, approvalOf } from "./optimizer-internal.ts";
+
+const WHEN = { asOf: AS_OF, kickoffMs: KICKOFF };
 
 void test("with no approved signal the allocation is zero and says why", () => {
-  const a = optimizeAllocation(
+  const a = allocateInjected(
     input({
       candidates: [
         candidate({ expectedReturn: null }),
@@ -38,7 +41,7 @@ void test("with no approved signal the allocation is zero and says why", () => {
 });
 
 void test("a claimed signal counts only when the eligibility list approves that signal and version", () => {
-  const ok = approvalOf(candidate(), APPROVED);
+  const ok = approvalOf(candidate(), APPROVED, WHEN);
   assert.deepEqual(ok, { approved: true, identity: "synthetic-model@v1" });
   const cases = [
     { ...edge(0.7), version: "v2" },
@@ -46,7 +49,7 @@ void test("a claimed signal counts only when the eligibility list approves that 
     { ...edge(0.7), segment: "playoffs" },
   ];
   for (const expectedReturn of cases) {
-    const a = optimizeAllocation(
+    const a = allocateInjected(
       input({
         candidates: [candidate({ expectedReturn })],
         eligibility: [{ ...SIGNAL, decision: "early", status: "approved", segments: ["regular"] }],
@@ -63,28 +66,26 @@ void test("a claimed signal counts only when the eligibility list approves that 
     [{ ...APPROVED[0], signal: "market consensus" }],
   ]) {
     const expectedReturn = { ...edge(0.7), signal: eligibility[0]?.signal ?? SIGNAL.signal };
-    const a = optimizeAllocation(
-      input({ candidates: [candidate({ expectedReturn })], eligibility }),
-    );
+    const a = allocateInjected(input({ candidates: [candidate({ expectedReturn })], eligibility }));
     assert.equal(a.status, "no_action");
     assert.match(a.leftOut[0].reason, /no approved signal \(D-163\)/);
   }
   // probabilities that are not usable are refused, not repaired
-  const bad = approvalOf(candidate({ expectedReturn: { ...edge(0.7), p25: 0.8 } }), APPROVED);
+  const bad = approvalOf(candidate({ expectedReturn: { ...edge(0.7), p25: 0.8 } }), APPROVED, WHEN);
   assert.equal(bad.approved, false);
 });
 
 void test("under the committed policy, settings and eligibility list, a made-up signal gets nothing", () => {
-  const ctx = committedContext(AS_OF);
+  const ctx = committedContext(AS_OF, []);
   assert.equal(ctx.limits.policyVersion, POLICY_LIMITS.policyVersion);
-  const a = optimizeAllocation(input({ ...ctx }));
+  const a = allocateInjected(input({ ...ctx }));
   assert.equal(a.status, "no_action");
   assert.equal(a.totals.stakeUsd, 0);
   assert.match(a.leftOut[0].reason, /synthetic-model@v1 is not approved on the eligibility list/);
 });
 
 void test("an approved return is sized within every limit, with the binding one named", () => {
-  const a = optimizeAllocation(input());
+  const a = allocateInjected(input());
   assert.equal(a.status, "allocated");
   assert.equal(a.policyVersion, POLICY_LIMITS.policyVersion);
   const [line] = a.allocations;
@@ -117,18 +118,18 @@ void test("an approved return is sized within every limit, with the binding one 
 
 void test("the same game on another venue uses the same per-game room", () => {
   const held = pos({ eventId: "g1", outcome: "home", venue: "kalshi", costUsd: 250 });
-  const a = optimizeAllocation(input({ existing: [held] }));
+  const a = allocateInjected(input({ existing: [held] }));
   const [line] = a.allocations;
   assert.equal(line.bindingConstraint, "maximum per game (g1)");
   assert.ok(line.stakeUsd <= 50 && line.stakeUsd > 49);
   // with the game's room already used, nothing is added
-  const full = optimizeAllocation(input({ existing: [{ ...held, costUsd: 300 }] }));
+  const full = allocateInjected(input({ existing: [{ ...held, costUsd: 300 }] }));
   assert.equal(full.status, "no_action");
   assert.match(full.leftOut[0].reason, /its smallest size does not pass: maximum per game \(g1\)/);
 });
 
 void test("one exposure per event: the better venue is used, and an offsetting candidate is left out", () => {
-  const a = optimizeAllocation(
+  const a = allocateInjected(
     input({
       candidates: [
         candidate({ venue: "kalshi", costs: costsAt(0.62) }),
@@ -143,7 +144,7 @@ void test("one exposure per event: the better venue is used, and an offsetting c
   assert.equal(a.allocations[0].candidateId, "g1-away-polymarket");
   assert.match(why["g1-home-polymarket"], /same event as g1-away-polymarket/);
   assert.match(why["g1-home-kalshi"], /same event/);
-  const held = optimizeAllocation(
+  const held = allocateInjected(
     input({
       existing: [pos({ eventId: "m1", outcome: "home", costUsd: 45 })],
       candidates: [
@@ -162,7 +163,7 @@ void test("one exposure per event: the better venue is used, and an offsetting c
 
 void test("insufficient inputs leave a candidate out, each with its reason", () => {
   const events = [...EVENTS, event("u1", "epl", null)];
-  const a = optimizeAllocation(
+  const a = allocateInjected(
     input({
       events,
       maxLockupDays: 7,
@@ -201,7 +202,7 @@ void test("shared limits are used in rank order: day room, capital and the Kelly
   );
   // 180 of the day's 1,000 is left: the best-ranked candidate takes it, and the others get nothing
   const opened = pos({ eventId: "m1", outcome: "draw", costUsd: 820, openedAt: AS_OF - 3_600_000 });
-  const a = optimizeAllocation(input({ candidates: four, existing: [opened] }));
+  const a = allocateInjected(input({ candidates: four, existing: [opened] }));
   assert.deepEqual(
     a.allocations.map((x) => x.candidateId),
     ["h1-home-polymarket"],
@@ -209,12 +210,12 @@ void test("shared limits are used in rank order: day room, capital and the Kelly
   assert.equal(a.allocations[0].bindingConstraint, "maximum per day (opened today)");
   assert.ok(a.totals.stakeUsd <= 180);
   assert.ok(a.limits.every((l) => l.ok));
-  const short = optimizeAllocation(input({ candidates: four, availableUsd: 250 }));
+  const short = allocateInjected(input({ candidates: four, availableUsd: 250 }));
   assert.ok(short.totals.stakeUsd <= 250);
   assert.ok(
     short.allocations.some((x) => x.bindingConstraint === "available capital (new stakes)"),
   );
-  const budget = optimizeAllocation(
+  const budget = allocateInjected(
     input({ candidates: four, limits: { ...POLICY_LIMITS, totalKellyBudget: 0.03 } }),
   );
   assert.ok(budget.totals.stakeUsd <= 300);
@@ -224,10 +225,10 @@ void test("shared limits are used in rank order: day room, capital and the Kelly
 });
 
 void test("contract caps and the Kelly stake bind when they are the tightest", () => {
-  const cap = optimizeAllocation(input({ candidates: [candidate({ capacityContracts: 40 })] }));
+  const cap = allocateInjected(input({ candidates: [candidate({ capacityContracts: 40 })] }));
   assert.equal(cap.allocations[0].contracts, 40);
   assert.equal(cap.allocations[0].bindingConstraint, "conservative liquidity capacity");
-  const venue = optimizeAllocation(
+  const venue = allocateInjected(
     input({
       existing: [pos({ contractId: "g1:home:yes:polymarket", contracts: 80, costUsd: 48 })],
       candidates: [candidate({ venuePositionLimit: 100, venueMaxContracts: 60 })],
@@ -235,7 +236,7 @@ void test("contract caps and the Kelly stake bind when they are the tightest", (
   );
   assert.equal(venue.allocations[0].contracts, 20);
   assert.equal(venue.allocations[0].bindingConstraint, "venue position limit");
-  const kelly = optimizeAllocation(
+  const kelly = allocateInjected(
     input({ candidates: [candidate({ expectedReturn: edge(0.645) })] }),
   );
   assert.equal(kelly.allocations[0].bindingConstraint, "fractional Kelly stake");
@@ -244,10 +245,10 @@ void test("contract caps and the Kelly stake bind when they are the tightest", (
 
 void test("a weekly risk budget scales every new stake down until the conservative bad week fits", () => {
   const cs = ["g1", "g2", "b1", "h1"].map((eventId) => candidate({ eventId }));
-  const free = optimizeAllocation(input({ candidates: cs }));
+  const free = allocateInjected(input({ candidates: cs }));
   // a synthetic, tighter policy: the committed one sets no weekly budget
   const limits = { ...POLICY_LIMITS, weeklyRiskBudgetPct: 0.04 };
-  const a = optimizeAllocation(input({ candidates: cs, limits, settings: settingsFor(limits) }));
+  const a = allocateInjected(input({ candidates: cs, limits, settings: settingsFor(limits) }));
   assert.equal(a.status, "allocated");
   assert.ok(a.totals.stakeUsd < free.totals.stakeUsd);
   assert.ok(-a.comparison.proposed.badWeekConservativeUsd <= 400);
@@ -255,7 +256,7 @@ void test("a weekly risk budget scales every new stake down until the conservati
   const row = a.limits.find((l) => l.limit === "weekly risk budget");
   assert.ok(row?.ok && row.usedUsd <= 400);
   // a portfolio already over the budget gets no new stake
-  const over = optimizeAllocation(
+  const over = allocateInjected(
     input({
       candidates: cs,
       limits,
@@ -269,35 +270,30 @@ void test("a weekly risk budget scales every new stake down until the conservati
 });
 
 void test("the settings' no-trades mode and the policy's stop give no action", () => {
-  const off = optimizeAllocation(
+  const off = allocateInjected(
     input({ settings: settingsFor(POLICY_LIMITS, { mode: "no_trades" }) }),
   );
   assert.equal(off.status, "no_action");
   assert.match(off.reasons[0], /no-trades mode/);
-  const stop = optimizeAllocation(
+  const stop = allocateInjected(
     input({ settings: settingsFor(POLICY_LIMITS, { policyStop: "risk policy: drawdown of 31%" }) }),
   );
   assert.deepEqual(stop.reasons, ["risk policy: drawdown of 31%"]);
-  const floor = optimizeAllocation(
-    input({ limits: { ...POLICY_LIMITS, capitalFloorUsd: 20_000 } }),
-  );
+  const floor = allocateInjected(input({ limits: { ...POLICY_LIMITS, capitalFloorUsd: 20_000 } }));
   assert.equal(floor.status, "no_action");
   assert.match(floor.leftOut[0].reason, /capital floor/);
 });
 
 void test("inputs that cannot be analysed are refused", () => {
-  const mixed = optimizeAllocation(
+  const mixed = allocateInjected(
     input({ existing: [pos({ accountType: "live", accountId: "live-1" })] }),
   );
   assert.equal(mixed.status, "refused");
   assert.match(mixed.reasons[0], /paper and live are never combined/);
-  assert.equal(optimizeAllocation(input({ capitalUsd: 0 })).status, "refused");
-  assert.equal(optimizeAllocation(input({ capitalUsd: Number.NaN })).status, "refused");
-  const twice = optimizeAllocation(input({ candidates: [candidate(), candidate()] }));
+  assert.equal(allocateInjected(input({ capitalUsd: 0 })).status, "refused");
+  assert.equal(allocateInjected(input({ capitalUsd: Number.NaN })).status, "refused");
+  const twice = allocateInjected(input({ candidates: [candidate(), candidate()] }));
   assert.equal(twice.status, "refused");
   assert.equal(twice.totals.stakeUsd, 0);
-  assert.equal(
-    optimizeAllocation(input({ candidates: [] })).reasons[0],
-    "no candidates were given",
-  );
+  assert.equal(allocateInjected(input({ candidates: [] })).reasons[0], "no candidates were given");
 });

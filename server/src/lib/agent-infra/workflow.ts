@@ -14,6 +14,22 @@
  *
  * There is no live order here: the only action tools are the paper
  * preview and the paper order.
+ *
+ * WHAT THE VALIDATOR IS NOT (PR #576 review, AI-4). A pass is not proof
+ * that an explanation is true. It means these particular checks found
+ * nothing: every digit-written number has a value of that size in a
+ * successful tool output, signed and directed amounts agree in sign with
+ * one, no step named by the claim vocabulary is missing from the trace,
+ * and the trace replays. Numbers written with a magnitude suffix or as
+ * number words are refused as unverifiable, not read. Still unchecked:
+ * small number words ("one" to "nineteen"), what a number is said to be
+ * (a cost quoted as a profit), paraphrased step claims ("the trade went
+ * through"), and single-word names. The claim vocabulary also fires on a
+ * negation ("I did not place the order"), which fails the run when that
+ * step did not happen: the error is toward refusing. `ran`, read from
+ * the trace, is the record of what happened; the explanation is not.
+ * The number matcher itself is `assistant/faithful.ts`, outside this
+ * directory and unchanged.
  */
 
 import { isDeepStrictEqual } from "node:util";
@@ -22,6 +38,7 @@ import { checkFaithfulness } from "../assistant/faithful.ts";
 import type { GatedModel } from "./gated-model.ts";
 import {
   evidenceOf,
+  MAX_CHECKED_ANSWER_CHARS,
   type NeutralTool,
   runTurn,
   type TraceEntry,
@@ -58,8 +75,11 @@ export interface WorkflowToolSpec<I = unknown> {
   name: string;
   description: string;
   kind: "read" | "action";
-  /** Research carries third-party text; it crosses the untrusted envelope. */
-  external: boolean;
+  /**
+   * Research carries third-party text; it crosses the untrusted envelope.
+   * Omitted means wrapped; an error result is wrapped either way.
+   */
+  external?: boolean;
   input: ZodType<I>;
   call(services: WorkflowServices, input: I): Promise<unknown>;
 }
@@ -133,7 +153,7 @@ export const bindTools = (
     name: s.name,
     description: s.description,
     kind: s.kind,
-    external: s.external,
+    ...(s.external === undefined ? {} : { external: s.external }),
     input: s.input,
     run: (input: unknown) => s.call(services, input),
   }));
@@ -153,10 +173,62 @@ export const STEP_CLAIMS: Readonly<Record<WorkflowStep, RegExp>> = {
 export const claimedSteps = (text: string): WorkflowStep[] =>
   WORKFLOW_STEPS.filter((s) => STEP_CLAIMS[s].test(text));
 
+/** A number scaled by a suffix or written in scientific form: "$250k", "3x", "1e6". */
+const SCALED_NUMBER =
+  /(?<![\w.])\$?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|mm|b|bn|x|thousand|million|billion|trillion)\b|e[+-]?\d+\b)/gi;
+/** Amounts in words. "one" to "nineteen" are ordinary words too often to refuse. */
+const NUMBER_WORD =
+  /\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion|dozen)\b/gi;
+/** A number with a written sign ("−$0.20", "+3.5") or a direction ("up $0.20", "down 2%"). */
+const SIGNED_NUMBER =
+  /(?:(?<![\w.+−-])([+−-])|\b(up|down)\s+(?:by\s+)?)\$?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?!\d)/gi;
+
+/** Every finite number in the successful tool outputs, with its sign. */
+function signedNumbers(evidence: readonly unknown[]): number[] {
+  const out: number[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === "number") {
+      if (Number.isFinite(v)) out.push(v);
+    } else if (typeof v === "string") {
+      const n = Number(v);
+      if (v.trim() !== "" && Number.isFinite(n)) out.push(n);
+    } else if (Array.isArray(v)) v.forEach(walk);
+    else if (v !== null && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  evidence.forEach(walk);
+  return out;
+}
+
+/**
+ * @returns the signed or directed amounts in the text that no tool output
+ *   holds with that sign, in any of the usual scalings (as written, as a
+ *   percentage or cents, as basis points). Zero agrees with either sign.
+ */
+export function signMismatches(text: string, evidence: readonly unknown[]): string[] {
+  const numbers = signedNumbers(evidence);
+  const found: string[] = [];
+  for (const m of text.matchAll(SIGNED_NUMBER)) {
+    const [whole, sign = "", direction = "", int = "", frac = ""] = m;
+    const negative = sign === "-" || sign === "−" || direction.toLowerCase() === "down";
+    const value = Number((int + frac).replace(/,/g, ""));
+    const half = 0.5 * 10 ** -Math.max(frac.length - 1, 0) + 1e-9;
+    const agrees = numbers.some(
+      (r) =>
+        (r === 0 || r < 0 === negative) &&
+        [1, 100, 10_000].some((scale) => Math.abs(Math.abs(r) - value / scale) <= half / scale),
+    );
+    if (!agrees) found.push(whole.trim());
+  }
+  return found;
+}
+
 export interface WorkflowProblem {
   kind:
     | "no_checked_answer"
+    | "explanation_too_long"
     | "unsupported_number"
+    | "unsupported_name"
+    | "sign_mismatch"
     | "claimed_step_not_run"
     | "missing_step"
     | "unknown_tool"
@@ -210,16 +282,34 @@ export async function validateWorkflow(input: {
     if (!entry.error) ran.push(tool.step);
   }
 
+  // The text checks cost time that grows with the square of the length: bound it first.
+  const tooLong = input.explanation.length > MAX_CHECKED_ANSWER_CHARS;
+  if (tooLong)
+    problems.push({
+      kind: "explanation_too_long",
+      detail: `${String(input.explanation.length)} characters; at most ${String(MAX_CHECKED_ANSWER_CHARS)} are checked`,
+    });
+  const explanation = tooLong ? "" : input.explanation;
+
   // (b) Every step the explanation claims, and every required step, ran.
-  for (const step of claimedSteps(input.explanation))
+  for (const step of claimedSteps(explanation))
     if (!ran.includes(step))
       problems.push({ kind: "claimed_step_not_run", detail: `the explanation claims "${step}"` });
   for (const step of input.requiredSteps ?? [])
     if (!ran.includes(step)) problems.push({ kind: "missing_step", detail: step });
 
-  // (a) Every number in the explanation is in the trace.
-  for (const u of checkFaithfulness(input.explanation, evidenceOf(input.trace)).unsupported)
-    if (u.kind === "number") problems.push({ kind: "unsupported_number", detail: u.text });
+  // (a) Every number and name in the explanation is in a successful tool OUTPUT.
+  const evidence = evidenceOf(input.trace);
+  for (const u of checkFaithfulness(explanation, evidence).unsupported)
+    problems.push({
+      kind: u.kind === "number" ? "unsupported_number" : "unsupported_name",
+      detail: u.text,
+    });
+  // A scaled number or an amount in words cannot be matched to a result: refused, not guessed.
+  for (const m of [...explanation.matchAll(SCALED_NUMBER), ...explanation.matchAll(NUMBER_WORD)])
+    problems.push({ kind: "unsupported_number", detail: m[0].trim() });
+  for (const detail of signMismatches(explanation, evidence))
+    problems.push({ kind: "sign_mismatch", detail });
 
   return { ok: problems.length === 0, problems, ran };
 }
@@ -247,11 +337,17 @@ export async function runWorkflow(input: {
   requiredSteps?: readonly WorkflowStep[];
   specs?: readonly WorkflowToolSpec[];
 }): Promise<WorkflowRun> {
+  const specs = input.specs ?? WORKFLOW_TOOLS;
+  const paperActions = new Set(specs.filter((s) => s.kind === "action").map((s) => s.name));
   const turn = await runTurn({
     model: input.model,
-    tools: bindTools(input.services, input.specs),
+    tools: bindTools(input.services, specs),
     system: WORKFLOW_SYSTEM,
     message: input.request,
+    // The only actions here are paper ones, on in-memory services: this
+    // harness allows exactly its own action tools and nothing else. A
+    // tool that moved money would need the execution gate here instead.
+    authorizeAction: (call) => paperActions.has(call.tool),
   });
   const validation = await validateWorkflow({
     explanation: turn.mode === "model" || turn.mode === "regenerated" ? turn.text : "",

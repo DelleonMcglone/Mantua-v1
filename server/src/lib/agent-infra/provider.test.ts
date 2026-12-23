@@ -53,7 +53,11 @@ const stepsFor = (b: Behaviour): FakeStep[] =>
     ? [{ text: b.text }]
     : b.kind === "fail"
       ? [{ fail: b.failure }]
-      : [{ calls: [b.call] }, { text: b.text }];
+      : b.kind === "stop"
+        ? [{ text: b.text, stop: b.stop }]
+        : b.kind === "two_rounds"
+          ? [{ calls: [...b.first] }, { calls: [b.second] }, { text: b.text }]
+          : [{ calls: [b.call] }, { text: b.text }];
 
 const subjects: ConformanceSubject[] = [
   {
@@ -70,14 +74,19 @@ const subjects: ConformanceSubject[] = [
       const provider = plannerProvider({
         id: "fake-b",
         destination: "none",
-        plan: (request) =>
-          b.kind === "reply"
-            ? { text: b.text }
-            : b.kind === "fail"
-              ? { fail: b.failure }
-              : toolResultsIn(request) === 0
-                ? { calls: [b.call] }
-                : { text: b.text },
+        plan: (request) => {
+          const results = toolResultsIn(request);
+          if (b.kind === "reply") return { text: b.text };
+          if (b.kind === "fail") return { fail: b.failure };
+          if (b.kind === "stop") return { text: b.text, stop: b.stop };
+          if (b.kind === "two_rounds")
+            return results === 0
+              ? { calls: [...b.first] }
+              : results === 2
+                ? { calls: [b.second] }
+                : { text: b.text };
+          return results === 0 ? { calls: [b.call] } : { text: b.text };
+        },
       });
       return { provider, received: () => provider.received };
     },
@@ -108,7 +117,8 @@ void test("failures are classified by shape, and the credit body is the one anal
     classifyFailure({ status: 400, error: { error: { message: "bad" } } }),
     "invalid_request",
   );
-  assert.equal(classifyFailure({ status: 401 }), "invalid_request");
+  // Review AI-11: a rejected credential is its own kind, not the caller's bad request.
+  assert.equal(classifyFailure({ status: 401 }), "auth");
   assert.equal(classifyFailure(new Error("boom")), "unknown");
   assert.equal(classifyFailure(null), "unknown");
   assert.equal(classifyFailure(new ProviderError("p", "rate_limited")), "rate_limited");
@@ -154,6 +164,7 @@ for (const [name, make] of Object.entries(MAKERS)) {
       tools: registered,
       system: "s",
       message: "q",
+      authorizeAction: () => true,
     });
     assert.equal(r.mode, "model");
     assert.equal(p.received.length, 3);
@@ -168,7 +179,13 @@ for (const [name, make] of Object.entries(MAKERS)) {
 
   void test(`${name}: third-party results cross the untrusted envelope, own results do not`, async () => {
     const p = make("fake", "none", GOOD);
-    await runTurn({ model: syntheticOnlyModel(p), tools: tools(), system: "s", message: "q" });
+    await runTurn({
+      model: syntheticOnlyModel(p),
+      tools: tools(),
+      system: "s",
+      message: "q",
+      authorizeAction: () => true,
+    });
     const results = (p.received.at(2)?.messages ?? []).flatMap((m) =>
       typeof m.content === "string"
         ? []
@@ -236,7 +253,13 @@ void test("the two fakes are interchangeable: same answer, same trace, different
   const b = MAKERS.planner("fake-b", "none", GOOD);
   const [ra, rb] = await Promise.all(
     [a, b].map((p) =>
-      runTurn({ model: syntheticOnlyModel(p), tools: tools(), system: "s", message: "q" }),
+      runTurn({
+        model: syntheticOnlyModel(p),
+        tools: tools(),
+        system: "s",
+        message: "q",
+        authorizeAction: () => true,
+      }),
     ),
   );
   assert.equal(ra.text, rb.text);

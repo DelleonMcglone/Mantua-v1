@@ -16,12 +16,26 @@
  * Advisory only. Pure and seeded.
  */
 
-import type { Limits } from "../risk/policy.ts";
-import { eventGroups, type EventGroup, type Models } from "./dependency.ts";
-import { summaryOf, type RiskSummary } from "./optimizer.ts";
-import { badWeekLossUsd, jointRisk, type RiskOptions } from "./scenario-risk.ts";
+import { limitsAt, type Limits } from "../risk/policy.ts";
+import { isTestKitObject } from "./context.ts";
+import {
+  duplicateEventId,
+  eventGroups,
+  positionProblem,
+  type EventGroup,
+  type Models,
+} from "./dependency.ts";
+import {
+  badWeekLossUsd,
+  jointRisk,
+  percentileProblem,
+  summaryOf,
+  type RiskOptions,
+  type RiskSummary,
+} from "./scenario-risk.ts";
 import {
   ADVISORY_NOTE,
+  cmp,
   r2,
   r4,
   type AccountType,
@@ -35,7 +49,12 @@ export interface ProposedChange {
   reduce: readonly { positionId: string; contracts: number }[];
 }
 
+/** The two things the analysis reads from the risk policy. */
+type PolicyPart = Pick<Limits, "drawdownResponses" | "badWeekPercentile">;
+
 export interface AnalysisInput {
+  /** Unix ms: the risk policy in force then is the one read (`limitsAt`). */
+  asOf: number;
   accountType: AccountType;
   capitalUsd: number;
   /** The equity high-water mark, for the drawdown figures; null: capital is taken as the peak. */
@@ -44,9 +63,13 @@ export interface AnalysisInput {
   change: ProposedChange;
   events: readonly IntelEvent[];
   models?: Models;
-  /** The risk policy's limits in force: only its drawdown responses and bad-week percentile are read. */
-  limits: Pick<Limits, "drawdownResponses" | "badWeekPercentile">;
+  /** The simulation seed only: the percentile is the policy's, and the number of paths and the fallback correlation are fixed. */
   risk?: RiskOptions;
+}
+
+/** TEST KIT ONLY: the analysis with the policy's part passed in rather than read. */
+export interface InjectedAnalysisInput extends Omit<AnalysisInput, "asOf"> {
+  limits: PolicyPart;
 }
 
 export interface Stress {
@@ -134,7 +157,7 @@ function stressOf(groups: readonly EventGroup[], capital: number): Stress[] {
   const worstOf = (g: EventGroup): number =>
     g.byOutcome.reduce((best, x, k) => (x.pnlUsd < g.byOutcome[best].pnlUsd ? k : best), 0);
   const largest = [...groups].sort(
-    (a, b) => b.worstLossUsd - a.worstLossUsd || a.eventId.localeCompare(b.eventId),
+    (a, b) => b.worstLossUsd - a.worstLossUsd || cmp(a.eventId, b.eventId),
   )[0] as EventGroup | undefined;
   return [
     pick("home sides win", "every event ends on the home side's best result", () => 0),
@@ -151,7 +174,9 @@ function stressOf(groups: readonly EventGroup[], capital: number): Stress[] {
       "draws",
       "every event that can be drawn or tied is; the others are at their expected P&L",
       (g) => {
-        const k = g.byOutcome.findIndex((x) => x.outcome === "draw" || x.outcome === "tie");
+        const k = g.byOutcome.findIndex((x) =>
+          ["draw", "tie"].includes(x.outcome.trim().toLowerCase()),
+        );
         return k >= 0 ? k : null;
       },
     ),
@@ -164,10 +189,15 @@ function stressOf(groups: readonly EventGroup[], capital: number): Stress[] {
   ];
 }
 
-function analysisOf(positions: readonly IntelPosition[], i: AnalysisInput): PortfolioAnalysis {
+function analysisOf(
+  positions: readonly IntelPosition[],
+  i: Omit<AnalysisInput, "asOf">,
+  limits: PolicyPart,
+): PortfolioAnalysis {
+  // only the seed is the caller's: nothing on `risk` can replace the policy's percentile
   const risk = jointRisk(positions, i.events, i.models ?? new Map(), {
-    percentile: i.limits.badWeekPercentile,
-    ...i.risk,
+    percentile: limits.badWeekPercentile,
+    ...(i.risk?.seed === undefined ? {} : { seed: i.risk.seed }),
   });
   const groups = eventGroups(positions, i.events);
   const peak = Math.max(i.peakEquityUsd ?? i.capitalUsd, i.capitalUsd);
@@ -175,7 +205,7 @@ function analysisOf(positions: readonly IntelPosition[], i: AnalysisInput): Port
   const worst = r2(Math.max(-risk.exact.worstCaseUsd, 0));
   const dd = (loss: number): number => r4(Math.max((peak - (i.capitalUsd - loss)) / peak, 0));
   const response = (level: number): string | null => {
-    const hit = [...i.limits.drawdownResponses]
+    const hit = [...limits.drawdownResponses]
       .filter((r) => level >= r.level - 1e-12)
       .sort((a, b) => b.level - a.level)
       .at(0);
@@ -184,7 +214,7 @@ function analysisOf(positions: readonly IntelPosition[], i: AnalysisInput): Port
   const weights = groups
     .map((g) => ({ g, w: g.worstLossUsd }))
     .filter((x) => x.w > 0)
-    .sort((a, b) => b.w - a.w || a.g.eventId.localeCompare(b.g.eventId));
+    .sort((a, b) => b.w - a.w || cmp(a.g.eventId, b.g.eventId));
   const total = weights.reduce((a, x) => a + x.w, 0);
   const hhi = total > 0 ? weights.reduce((a, x) => a + (x.w / total) ** 2, 0) : 0;
   const cost = positions.reduce((a, p) => a + p.costUsd, 0);
@@ -197,7 +227,7 @@ function analysisOf(positions: readonly IntelPosition[], i: AnalysisInput): Port
             ? r4(positions.filter((p) => key(p) === name).reduce((a, p) => a + p.costUsd, 0) / cost)
             : 0,
       }))
-      .sort((a, b) => b.share - a.share || a.name.localeCompare(b.name));
+      .sort((a, b) => b.share - a.share || cmp(a.name, b.name));
   const leagueOf = new Map(groups.map((g) => [g.eventId, g.league]));
   return {
     risk: summaryOf(positions, risk),
@@ -241,7 +271,7 @@ function analysisOf(positions: readonly IntelPosition[], i: AnalysisInput): Port
         lockedPnlUsd: g.lockedPnlUsd,
         sameRiskOnVenues: [...new Set(g.duplicatedAcrossVenues.flatMap((d) => d.venues))].sort(),
       }))
-      .sort((a, b) => a.eventId.localeCompare(b.eventId)),
+      .sort((a, b) => cmp(a.eventId, b.eventId)),
     flags: risk.flags,
   };
 }
@@ -266,8 +296,11 @@ export function applyChange(
     const p = current.find((x) => x.id === id);
     if (p && n > p.contracts + 1e-9) problems.push(`${id}: the reductions exceed what is held`);
   }
+  const addIds = new Set<string>();
   for (const a of change.add) {
     if (current.some((p) => p.id === a.id)) problems.push(`${a.id} is already a held position`);
+    if (addIds.has(a.id)) problems.push(`${a.id} is added more than once`);
+    addIds.add(a.id);
     if (!(a.contracts > 0) || !(a.costUsd >= 0))
       problems.push(`${a.id}: an addition needs a positive size and a cost`);
   }
@@ -347,8 +380,52 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
   return out;
 }
 
-/** @param i the portfolio, the proposed change and the limits in force */
+/**
+ * The policy's bad-week percentile and drawdown responses are read here
+ * (`limitsAt(asOf)`), as the optimizer reads them: nothing a caller puts
+ * on the input replaces them.
+ * @param i the portfolio and the proposed change, as of a time
+ */
 export function analyzeChange(i: AnalysisInput) {
+  if (!Number.isSafeInteger(i.asOf))
+    return {
+      kind: "advisory" as const,
+      executable: false as const,
+      accountType: i.accountType,
+      ok: false as const,
+      reason: "as_of is not a time in whole milliseconds, so the risk policy in force is not known",
+    };
+  let limits: PolicyPart;
+  try {
+    limits = limitsAt(i.asOf);
+  } catch (e) {
+    return {
+      kind: "advisory" as const,
+      executable: false as const,
+      accountType: i.accountType,
+      ok: false as const,
+      reason: `the risk policy could not be read: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
+  return analyze(i, limits);
+}
+
+/**
+ * TEST KIT ONLY. The analysis under limits passed in. Runs only on an
+ * input the test kit registered (the registration function in `context.ts`): a
+ * static control on the import graph, checked by a test.
+ * @param i the portfolio, the proposed change and the policy's part
+ * @throws when the test kit did not register the input
+ */
+export function analyzeChangeInjected(i: InjectedAnalysisInput) {
+  if (!isTestKitObject(i))
+    throw new Error(
+      "analyzeChangeInjected takes the policy's limits as an argument and runs only on an input the test kit registered: use analyzeChange",
+    );
+  return analyze(i, i.limits);
+}
+
+function analyze(i: Omit<AnalysisInput, "asOf">, limits: PolicyPart) {
   const head = {
     kind: "advisory" as const,
     executable: false as const,
@@ -363,11 +440,34 @@ export function analyzeChange(i: AnalysisInput) {
     };
   if (!(Number.isFinite(i.capitalUsd) && i.capitalUsd > 0))
     return { ...head, ok: false as const, reason: "capital is not a positive dollar amount" };
+  const badPercentile = percentileProblem(limits.badWeekPercentile);
+  if (badPercentile !== null) return { ...head, ok: false as const, reason: badPercentile };
+  const dup = duplicateEventId(i.events);
+  if (dup !== null)
+    return {
+      ...head,
+      ok: false as const,
+      reason: `the event list names ${dup} more than once: which entry is meant is not known`,
+    };
   const applied = applyChange(i.current, i.change);
   if (applied.problems.length > 0)
     return { ...head, ok: false as const, reason: applied.problems.join("; ") };
-  const current = analysisOf(i.current, i);
-  const proposed = analysisOf(applied.positions, i);
+  const malformed = [...i.current, ...i.change.add].map(positionProblem).find((x) => x !== null);
+  if (malformed != null)
+    return { ...head, ok: false as const, reason: `a position cannot be read (${malformed})` };
+  let current: PortfolioAnalysis;
+  let proposed: PortfolioAnalysis;
+  try {
+    current = analysisOf(i.current, i, limits);
+    proposed = analysisOf(applied.positions, i, limits);
+  } catch (e) {
+    // a correlation that is not a number, a seed that is not whole: no figures rather than wrong ones
+    return {
+      ...head,
+      ok: false as const,
+      reason: `the risk could not be computed: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
   return {
     ...head,
     ok: true as const,

@@ -20,6 +20,15 @@
  *
  * Exact figures (no simulation): expected P&L, the worst case and the
  * best case. Seeded: the same inputs give the same output.
+ *
+ * The bad-week percentile is the risk policy's and must be passed by the
+ * code that read the policy: there is no default, and a value outside
+ * (0, 0.5] is refused. The number of paths has a floor and a ceiling and
+ * the fallback correlation a floor, so no option can make a run less
+ * conservative; a correlation that is not a number in −1 to 1 is refused,
+ * never simulated. The floor on the fallback covers unsupported pairs
+ * only: a pair a caller-supplied model calls supported is taken at that
+ * model's estimate (the trust boundary stated in `dependency.ts`).
  */
 
 import { seededRandom } from "../calibration/random.ts";
@@ -27,13 +36,37 @@ import { leagueHomeRho } from "../exposure/correlation-model.ts";
 import { cholesky, inverseNormal, normalFrom } from "../scenarios/gaussian.ts";
 import { RISK_SEED, RISK_SIMULATIONS } from "../scenarios/slate-risk.ts";
 import { dependencyModel, pairDependence, type Models } from "./dependency.ts";
-import { r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
+import { cmp, r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
 
+/** The fewest paths a run may use: below this the tail of a 5% bad week rests on a handful of paths. */
+export const MIN_SIMULATIONS = 1000;
+/** The most paths a run may use: a bound on the work one call can ask for. */
+export const MAX_SIMULATIONS = 200_000;
+
+/** The one thing a caller may choose about a run. Everything else is the policy's or fixed here. */
 export interface RiskOptions {
-  percentile?: number;
-  simulations?: number;
   seed?: number;
+}
+
+/**
+ * What `jointRisk` takes. The percentile is required and has no default:
+ * it is the risk policy's `badWeekPercentile`, passed by the code that
+ * read the policy, never a caller's choice. The number of paths and the
+ * fallback correlation can be raised, not lowered below their floors.
+ */
+export interface RunOptions extends RiskOptions {
+  percentile: number;
+  /** Raised to `MIN_SIMULATIONS` when lower. */
+  simulations?: number;
+  /** Never taken below `DEFAULT_FALLBACK_RHO`. */
   fallbackRho?: number;
+}
+
+/** Why a bad-week percentile cannot be used, or null: it must be a share of weeks in (0, 0.5]. */
+export function percentileProblem(q: unknown): string | null {
+  return typeof q === "number" && Number.isFinite(q) && q > 0 && q <= 0.5
+    ? null
+    : `the bad-week percentile must be a number above 0 and at most 0.5, got ${String(q)}`;
 }
 
 export interface RiskNumbers {
@@ -87,7 +120,12 @@ function simulate(
   seed: number,
 ): RiskNumbers {
   const m = tables.length;
+  // a correlation that is not a number would pass straight through the factorisation as NaN paths
+  if (matrix.some((row) => row.some((x) => !(Number.isFinite(x) && Math.abs(x) <= 1))))
+    throw new RangeError("a correlation between two events is not a number between −1 and 1");
   const { l, scaled } = cholesky(matrix);
+  if (!Number.isFinite(scaled) || l.some((row) => row.some((x) => !Number.isFinite(x))))
+    throw new RangeError("the correlation matrix could not be factorised");
   const normal = normalFrom(seededRandom(seed));
   const by = new Float64Array(n * m);
   const totals = new Float64Array(n);
@@ -121,7 +159,7 @@ function simulate(
         eventId: t.eventId,
         inBadWeeksUsd: r2(mean(tail.map((s) => by[s * m + i]))),
       }))
-      .sort((a, b) => a.inBadWeeksUsd - b.inBadWeeksUsd || a.eventId.localeCompare(b.eventId)),
+      .sort((a, b) => a.inBadWeeksUsd - b.inBadWeeksUsd || cmp(a.eventId, b.eventId)),
     correlationScaled: scaled,
   };
 }
@@ -130,22 +168,29 @@ function simulate(
  * @param positions the positions of one account type
  * @param events the events they are on
  * @param models each league's fitted correlation model
- * @param o the bad-week percentile, the number of paths, the seed and the fallback correlation
+ * @param o the policy's bad-week percentile (required), the seed, and floors for the number of paths and the fallback correlation
+ * @throws when the percentile is outside (0, 0.5], the seed or the number of paths is not a whole number, or a correlation is not a number in −1 to 1
  */
 export function jointRisk(
   positions: readonly IntelPosition[],
   events: readonly IntelEvent[],
-  models: Models = new Map(),
-  o: RiskOptions = {},
+  models: Models,
+  o: RunOptions,
 ): JointRisk {
-  const n = o.simulations ?? RISK_SIMULATIONS;
-  const q = o.percentile ?? 0.05;
+  const why = percentileProblem(o.percentile);
+  if (why !== null) throw new RangeError(why);
+  const asked = o.simulations ?? RISK_SIMULATIONS;
+  if (!Number.isSafeInteger(asked) || asked > MAX_SIMULATIONS)
+    throw new RangeError(
+      `the number of simulated paths must be a whole number of at most ${String(MAX_SIMULATIONS)}`,
+    );
+  const n = Math.max(asked, MIN_SIMULATIONS);
+  const q = o.percentile;
   const seed = o.seed ?? RISK_SEED;
+  if (!Number.isSafeInteger(seed)) throw new RangeError("the seed must be a whole number");
   const dep = dependencyModel(positions, events, models, { fallbackRho: o.fallbackRho });
   const byId = new Map(events.map((e) => [e.eventId, e]));
-  const priced = dep.groups
-    .filter((g) => g.priced)
-    .sort((a, b) => a.eventId.localeCompare(b.eventId));
+  const priced = dep.groups.filter((g) => g.priced).sort((a, b) => cmp(a.eventId, b.eventId));
   const used = priced.flatMap((g) => {
     const e = byId.get(g.eventId);
     return e?.probabilities ? [{ g, e, probabilities: e.probabilities }] : [];
@@ -218,3 +263,29 @@ export function jointRisk(
 /** The bad-week loss to hold against a budget: the worse of the two runs, as a positive number. */
 export const badWeekLossUsd = (r: JointRisk): number =>
   r2(Math.max(-Math.min(r.central.badWeekUsd, r.conservative.badWeekUsd), 0));
+
+export interface RiskSummary {
+  positions: number;
+  costUsd: number;
+  /** Expected P&L at market probabilities (no edge assumed); null when an event has none. */
+  expectedPnlAtMarketUsd: number | null;
+  worstCaseUsd: number;
+  badWeekCentralUsd: number;
+  badWeekConservativeUsd: number;
+  expectedShortfallConservativeUsd: number;
+  probabilityOfLoss: number;
+}
+
+/** A portfolio's risk in the few figures the comparisons use. */
+export function summaryOf(positions: readonly IntelPosition[], r: JointRisk): RiskSummary {
+  return {
+    positions: positions.length,
+    costUsd: r2(positions.reduce((a, p) => a + p.costUsd, 0)),
+    expectedPnlAtMarketUsd: r.exact.expectedPnlUsd,
+    worstCaseUsd: r.exact.worstCaseUsd,
+    badWeekCentralUsd: r.central.badWeekUsd,
+    badWeekConservativeUsd: r.conservative.badWeekUsd,
+    expectedShortfallConservativeUsd: r.conservative.expectedShortfallUsd,
+    probabilityOfLoss: r.conservative.probabilityOfLoss,
+  };
+}

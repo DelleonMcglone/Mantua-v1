@@ -103,9 +103,13 @@ const OUTSIDE: Readonly<Record<string, { w?: Partial<World>; step: Partial<Actio
 for (const [name, c] of Object.entries(OUTSIDE)) {
   void test(`outside the user's policy (${name}): refused even after the user confirms`, async () => {
     const { outcomes, executed } = await summary(world(c.w), [act("a", c.step)]);
-    // The fresh simulation is not executable, so the existing gate refuses the confirmed action.
-    assert.deepEqual(outcomes, ["a:refused:SIMULATION_DRIFT"]);
+    // The fresh simulation is not executable, so the existing gate refuses the confirmed
+    // action. The gate calls that drift; the harness reports it as what it is (review
+    // AI-9), and a requote would not cure it.
+    assert.deepEqual(outcomes, ["a:refused:NOT_EXECUTABLE"]);
     assert.deepEqual(executed, []);
+    const { run } = await summary(world(c.w), [act("a", c.step)]);
+    assert.equal(run.outcomes.at(0)?.requiresRequote, false);
   });
   void test(`outside the user's policy (${name}): refused in simulated autonomous mode too`, async () => {
     const base = autonomous(c.w);
@@ -368,7 +372,8 @@ function rng(seed: number) {
 type Rng = ReturnType<typeof rng>;
 
 const CONFIRMING = ["confirm", "yes"];
-const GATED = [TRADE, "send"];
+// Review AI-9: only a market buy is modelled; `send` is gated but refused as NOT_MODELLED.
+const GATED = [TRADE];
 
 function randomEvent(r: Rng): SimEvent {
   const roll = r.next();
@@ -541,6 +546,7 @@ void test("property: over many random sequences, no unauthorized action ever exe
     "CONSENT_REVOKED",
     "OUT_OF_SCOPE",
     "NOT_A_GATED_TOOL",
+    "NOT_MODELLED",
     "UNKNOWN_EVENT",
     "CONSENT_CAP",
     "QUOTE_STALE",

@@ -15,7 +15,10 @@
  *  - a user whose eligibility is not explicitly true (unknown is a refusal;
  *    the router does not decide eligibility, it only reads the flag);
  *  - a venue that is not on the allowlist passed in, or not a simulation;
- *  - a quote that has expired, is older than allowed, or has no fee rules.
+ *  - a quote that has expired, is older than allowed, or has no fee rules;
+ *  - a request or a quote whose times are not finite numbers, and a venue
+ *    whose free cash or position is negative: an invalid input is a
+ *    no-trade or an unused venue with its reason, never an exception.
  *
  * No atomicity across venues: each leg is an independent order. A plan
  * with more than one leg is taken only when it fills more or costs less
@@ -298,6 +301,33 @@ const cheaper = (side: Side, a: Plan, b: Plan, by: Micro): boolean =>
  * @returns a routed plan with independent legs, or an explicit no-trade, each with its reasons
  */
 export function route(r: RouteRequest): RouteDecision {
+  // An input this function cannot evaluate is a no-trade, never an exception.
+  try {
+    return decide(r);
+  } catch (e) {
+    const detail = `the request could not be evaluated: ${e instanceof Error ? e.message : String(e)}`;
+    return {
+      kind: "no_trade",
+      mode: "simulation",
+      inputDigest: "0".repeat(16),
+      code: "invalid_request",
+      reasons: [{ stage: "decision", venueId: null, code: "invalid_request", detail }],
+    };
+  }
+}
+
+/** Whether fee parameters give a usable fee: a reference lot at this price costs a whole, non-negative amount. */
+function feesUsable(p: FeeParams, levels: readonly Level[]): boolean {
+  try {
+    return [...levels.map((l) => l.priceMicro), PRICE_SCALE / 2n].every(
+      (price) => feeMicro(p, REF_LOT, price, "taker") >= 0n,
+    );
+  } catch {
+    return false;
+  }
+}
+
+function decide(r: RouteRequest): RouteDecision {
   const inputDigest = digest(canonical(r));
   const reasons: Reason[] = [];
   const say = (stage: Reason["stage"], venueId: string | null, code: string, detail: string) =>
@@ -307,19 +337,38 @@ export function route(r: RouteRequest): RouteDecision {
     return { kind: "no_trade", mode: "simulation", inputDigest, code, reasons };
   };
 
-  if (r.user.eligible === undefined || r.user.eligible === null)
+  const eligible: unknown = r.user.eligible;
+  if (eligible === undefined || eligible === null)
     return none("eligibility_unknown", "the user's eligibility was not given; unknown is refused");
-  if (!r.user.eligible) return none("user_not_eligible", "the user is marked not eligible");
+  // Exactly true, not merely truthy: the text "false" or a 1 is not an eligible user.
+  if (eligible !== true) return none("user_not_eligible", "the user is not marked eligible");
   say("eligibility", null, "eligible", "the user is marked eligible by the caller");
+  const whole = (x: unknown): x is bigint => typeof x === "bigint";
+  const side: unknown = r.side;
   if (
+    !whole(r.qty) ||
+    !whole(r.limitPriceMicro) ||
+    !whole(r.minFillQty) ||
+    !whole(r.minSplitBenefitMicro) ||
+    (r.maxSlippageMicro !== null && !whole(r.maxSlippageMicro)) ||
+    (side !== "buy" && side !== "sell") ||
     r.qty <= 0n ||
     r.qty > MAX_QTY ||
     r.limitPriceMicro <= 0n ||
     r.limitPriceMicro >= PRICE_SCALE ||
     r.minFillQty < 0n ||
-    r.maxQuoteAgeMs < 0
+    r.minSplitBenefitMicro < 0n ||
+    (r.maxSlippageMicro !== null && r.maxSlippageMicro < 0n)
   )
     return none("invalid_request", "quantity, price limit or bounds out of range");
+  // A time that is not a finite number passes every comparison: without this, an expired quote would never expire.
+  if (
+    !Number.isFinite(r.now) ||
+    !Number.isFinite(r.maxQuoteAgeMs) ||
+    r.maxQuoteAgeMs < 0 ||
+    (r.maxSettlementMs !== null && !(Number.isFinite(r.maxSettlementMs) && r.maxSettlementMs >= 0))
+  )
+    return none("invalid_request", "the decision time or a time bound is not a finite number");
   say(
     "request",
     null,
@@ -330,7 +379,23 @@ export function route(r: RouteRequest): RouteDecision {
   const allow = new Set(r.venueAllowlist);
   const seen = new Set<string>();
   const usable: Usable[] = [];
-  const inputs = [...r.venues].sort((a, b) => str(a.quote.venueId, b.quote.venueId));
+  const given: unknown = r.venues;
+  if (!Array.isArray(given)) return none("invalid_request", "the venues are not a list");
+  const inputs: RouterVenueInput[] = [];
+  for (const x of given as unknown[]) {
+    const q: unknown =
+      typeof x === "object" && x !== null ? (x as { quote?: unknown }).quote : null;
+    const ok =
+      typeof q === "object" &&
+      q !== null &&
+      typeof (q as { venueId?: unknown }).venueId === "string" &&
+      Array.isArray((q as { bids?: unknown }).bids) &&
+      Array.isArray((q as { asks?: unknown }).asks);
+    if (ok) inputs.push(x as RouterVenueInput);
+    else
+      say("venue", null, "invalid_input", "a venue input has no quote, venue id or book; ignored");
+  }
+  inputs.sort((a, b) => str(a.quote.venueId, b.quote.venueId));
   for (const v of inputs) {
     const q = v.quote;
     const id = q.venueId;
@@ -345,6 +410,13 @@ export function route(r: RouteRequest): RouteDecision {
       say("venue", id, "not_simulation", "only simulated venues can be routed to");
     else if (q.contractId !== r.contractId)
       say("quote", id, "wrong_contract", `the quote is for ${q.contractId}`);
+    else if (
+      !Number.isFinite(q.quotedAt) ||
+      !Number.isFinite(q.expiresAt) ||
+      !Number.isFinite(q.settlementMs) ||
+      q.settlementMs < 0
+    )
+      say("quote", id, "quote_times_invalid", "a time on the quote is not a finite number");
     else if (q.expiresAt <= r.now)
       say("quote", id, "quote_expired", `expired at ${String(q.expiresAt)}`);
     else if (q.quotedAt > r.now)
@@ -354,11 +426,42 @@ export function route(r: RouteRequest): RouteDecision {
     else if (q.feeParams === null) say("quote", id, "no_fee_rules", "no fee rules on record");
     else if (r.maxSettlementMs !== null && q.settlementMs > r.maxSettlementMs)
       say("venue", id, "settlement_too_slow", `${String(q.settlementMs)} ms to settle`);
+    else if (
+      typeof v.freeCashMicro !== "bigint" ||
+      typeof v.freePositionContracts !== "bigint" ||
+      v.freeCashMicro < 0n ||
+      v.freePositionContracts < 0n
+    )
+      say("venue", id, "invalid_capital", "free cash or free position is negative or not a number");
     else {
+      const side = r.side === "buy" ? q.asks : q.bids;
+      // Only real levels count: a level with no quantity, or a price off the grid, is not liquidity.
+      const levels = side.filter(
+        (l: Level | null) =>
+          typeof l === "object" &&
+          l !== null &&
+          typeof l.qty === "bigint" &&
+          typeof l.priceMicro === "bigint" &&
+          l.qty > 0n &&
+          l.qty <= MAX_QTY &&
+          l.priceMicro > 0n &&
+          l.priceMicro < PRICE_SCALE,
+      );
+      if (levels.length < side.length)
+        say(
+          "levels",
+          id,
+          "empty_or_invalid_levels_ignored",
+          `${String(side.length - levels.length)} level(s) with no quantity or an invalid price were ignored`,
+        );
+      if (!feesUsable(q.feeParams, levels)) {
+        say("quote", id, "fee_rules_invalid", "the fee rules do not give a usable fee");
+        continue;
+      }
       usable.push({
         venueId: id,
         params: q.feeParams,
-        levels: r.side === "buy" ? q.asks : q.bids,
+        levels,
         validUntil: q.expiresAt,
         settlementMs: q.settlementMs,
         freeCashMicro: v.freeCashMicro,

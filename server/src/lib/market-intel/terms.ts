@@ -70,3 +70,17 @@ export function expiryFromSpec(spec: ContractSpec): number | null {
   const ms = Date.parse(f.value);
   return Number.isFinite(ms) ? ms : null;
 }
+
+/** The largest magnitude a JavaScript Date holds, in ms. */
+const MAX_DATE_MS = 8.64e15;
+
+/**
+ * Whether a value is a time a Date can hold. A timestamp in other units
+ * (nanoseconds, say) is far outside the range and is treated as not known
+ * rather than thrown on (review MI-6).
+ * @param ms the value
+ * @returns true for a finite number of unix ms within the Date range
+ */
+export function isTimeMs(ms: unknown): ms is number {
+  return typeof ms === "number" && Number.isFinite(ms) && Math.abs(ms) <= MAX_DATE_MS;
+}

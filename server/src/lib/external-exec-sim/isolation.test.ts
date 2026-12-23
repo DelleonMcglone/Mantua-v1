@@ -57,7 +57,12 @@ void test("no source reads the wall clock, unseeded randomness, the environment 
     ["the environment", /process\.env|import\.meta\.env/],
     ["the network", /\bfetch\s*\(|XMLHttpRequest|WebSocket|https?:\/\//],
     ["signing or keys", /privateKey|signMessage|signTransaction|signTypedData|apiKey|secret/i],
-    ["timers", /setTimeout|setInterval/],
+    ["timers", /setTimeout|setInterval|setImmediate/],
+    // What the import scan above cannot see: a module or a global reached by a computed name.
+    [
+      "dynamic loading or evaluation",
+      /\brequire\s*\(|\bimport\s*\(|createRequire|\beval\s*\(|new\s+Function\b|globalThis|\bprocess\b|import\.meta/,
+    ],
   ];
   for (const f of sources) {
     // Comments describe what is absent; only code is checked.
@@ -99,6 +104,25 @@ void test("the simulator is the only adapter: one implementation, one exported c
     }).mode,
     "simulation",
   );
+});
+
+void test("a venue is a frozen object of closures: no venue class is exported, and nothing but createSimulatedVenue registers one", () => {
+  const code = read("sim-venue.ts").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.ok(
+    !/export\s+(default\s+)?(abstract\s+)?class\b/.test(code),
+    "sim-venue.ts exports a class",
+  );
+  // One registration, inside the factory, of the frozen object it returns.
+  assert.equal([...code.matchAll(/registry\.add\(/g)].length, 1);
+  assert.match(code, /const venue: SimulatedVenue = Object\.freeze\(/);
+  assert.match(code, /registry\.add\(venue\);\s*return venue;/);
+  assert.ok(
+    !/export\s+(const|let|var)\s+registry\b|export\s*\{[^}]*\bregistry\b/.test(code),
+    "the registry is exported",
+  );
+  for (const f of sources)
+    if (f !== "sim-venue.ts")
+      assert.ok(!/\bregistry\b|WeakSet/.test(read(f)), `${f} touches the venue registry`);
 });
 
 void test("fees are computed only by the costs module: no fee formula is written in this directory", () => {

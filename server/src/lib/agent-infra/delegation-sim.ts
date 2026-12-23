@@ -21,6 +21,32 @@
  * before the action would run, so a change made mid-workflow takes effect
  * before the next action. Live autonomy is not touched: the mode is an
  * input here and no flag or default is read or changed.
+ *
+ * Limits of what this shows (PR #576 review, AI-7 to AI-9):
+ *
+ *  - Numbers. Every number the harness reads (the clock, caps, balance,
+ *    the per-trade limit, a stake, a price) is checked to be finite and
+ *    in range each time an action is considered, and an action is refused
+ *    (`INVALID_INPUT`) when one is not. A clock that has become NaN or
+ *    infinite stays so: nothing runs after it. This matters because the
+ *    existing simulation compares with `>` and so lets a NaN cap or limit
+ *    through; that code is outside this directory and unchanged.
+ *  - Caps. The consent's total cap is reserved before the preview and
+ *    committed on execution, in whole millionths of a dollar, on the
+ *    executor. Two runs that share one executor therefore cannot both
+ *    spend the same headroom. That is all it shows: an in-memory counter
+ *    in one process. It is not evidence that an executor backed by a
+ *    database, or running in two processes, would hold its caps; that
+ *    needs its own reservation and its own test.
+ *  - Days. The daily cap counts what was executed on the same UTC day as
+ *    the clock now, so it resets at midnight UTC.
+ *  - Tools. Only a market buy is modelled. Another gated tool (a
+ *    transfer, a post) is refused as `NOT_MODELLED`, not simulated as if
+ *    it were a buy.
+ *  - Refusals. When the gate reports drift because the fresh simulation
+ *    is not executable at all (the policy or a cap blocks it), the
+ *    outcome is `NOT_EXECUTABLE` and no requote is asked for: a new
+ *    quote would not cure it.
  */
 
 import type { AgentMode } from "../agent/agent-mode.ts";
@@ -98,6 +124,9 @@ export type RefusalCode =
   | "OUT_OF_SCOPE"
   | "NOT_A_GATED_TOOL"
   | "UNKNOWN_EVENT"
+  | "INVALID_INPUT"
+  | "CONSENT_NOT_STARTED"
+  | "NOT_MODELLED"
   | "CONSENT_CAP"
   | "QUOTE_STALE"
   | "GATE_ERROR"
@@ -123,17 +152,47 @@ export interface SimulatedExecution {
   confirmationId: string | null;
 }
 
+/** Dollars as whole millionths, the unit the trade simulation's raw amounts use. */
+const micros = (usd: number): number => Math.round(usd * 1e6);
+
 /** The only executor there is: it writes down what would have run. */
 export class RecordingExecutor {
   readonly simulated = true;
   readonly executions: SimulatedExecution[] = [];
+  #reservedMicros = 0;
   record(execution: SimulatedExecution): void {
     this.executions.push(execution);
+  }
+  /** What has been recorded, in millionths of a dollar. */
+  committedMicros(): number {
+    return this.executions.reduce((n, e) => n + micros(e.stakeUsd), 0);
+  }
+  /** What is held for actions between their preview and their execution. */
+  reservedMicros(): number {
+    return this.#reservedMicros;
+  }
+  /**
+   * Check the cap and hold the amount in one synchronous step, so no
+   * other run can be given the same headroom in between.
+   * @returns false when the amount, the cap or the sum is not usable or the cap would be passed
+   */
+  tryReserve(amountMicros: number, capMicros: number): boolean {
+    if (!Number.isSafeInteger(amountMicros) || !(amountMicros > 0)) return false;
+    if (!Number.isSafeInteger(capMicros)) return false;
+    if (!(this.committedMicros() + this.#reservedMicros + amountMicros <= capMicros)) return false;
+    this.#reservedMicros += amountMicros;
+    return true;
+  }
+  release(amountMicros: number): void {
+    this.#reservedMicros = Math.max(0, this.#reservedMicros - amountMicros);
   }
 }
 
 /** A quote older than this is refused and must be taken again. */
 export const MAX_QUOTE_AGE_MS = 60_000;
+const DAY_MS = 86_400_000;
+/** The gated tools this harness can model: a market buy and nothing else. */
+export const MODELLED_TOOLS: readonly string[] = ["mantua_execute_trade"];
 const SESSION = "delegation-sim";
 const MARKET = `0x${"5".repeat(64)}` as const;
 const TOKEN = `0x${"6".repeat(40)}` as const;
@@ -141,7 +200,9 @@ const TOKEN = `0x${"6".repeat(40)}` as const;
 function apply(world: World, event: SimEvent): void {
   switch (event.type) {
     case "advance":
-      world.nowMs += Math.max(0, event.ms);
+      // A step that is not a finite number leaves the time unknown: the
+      // clock becomes NaN and every later action is refused for it.
+      world.nowMs = Number.isFinite(event.ms) ? world.nowMs + Math.max(0, event.ms) : Number.NaN;
       return;
     case "revoke":
       if (world.consent && world.consent.revokedAtMs === null)
@@ -225,29 +286,64 @@ export async function runDelegation(
   const store = new ConfirmationStore({ client: null, now: () => world.nowMs });
   const outcomes: Outcome[] = [];
   let simulations = 0;
-  const spentUsd = () => executor.executions.reduce((n, e) => n + e.stakeUsd, 0);
+  const dayOf = (ms: number) => Math.floor(ms / DAY_MS);
+  /** Recorded today (UTC), plus everything held, less this action's own hold. */
+  const spentTodayMicros = (ownMicros: number) =>
+    executor.executions
+      .filter((e) => dayOf(e.atMs) === dayOf(world.nowMs))
+      .reduce((n, e) => n + micros(e.stakeUsd), 0) +
+    executor.reservedMicros() -
+    ownMicros;
+  /** Recorded ever, plus everything held, less this action's own hold. */
+  const spentMicros = (ownMicros: number) =>
+    executor.committedMicros() + executor.reservedMicros() - ownMicros;
 
-  /** The harness's own checks, read from the world as it is now. */
+  const amount = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+  /** True when a number the decision rests on is missing, NaN, infinite or out of range. */
+  const invalidNumbers = (step: ActionStep, consent: Consent): boolean => {
+    const event = world.events[step.eventId];
+    return !(
+      Number.isFinite(world.nowMs) &&
+      amount(world.dailyCapUsd) &&
+      amount(world.balanceUsd) &&
+      amount(consent.maxTotalUsd) &&
+      Number.isSafeInteger(micros(consent.maxTotalUsd)) &&
+      Number.isFinite(consent.grantedAtMs) &&
+      amount(world.policy.maxStakePerTradeUsd) &&
+      amount(step.stakeUsd) &&
+      Number.isSafeInteger(micros(step.stakeUsd)) &&
+      micros(step.stakeUsd) > 0 &&
+      // A stake is a whole number of millionths: what is checked is what is traded.
+      Math.abs(step.stakeUsd * 1e6 - micros(step.stakeUsd)) < 1e-3 &&
+      // A price is a probability in basis points, strictly between 0 and 1.
+      (event === undefined ||
+        (Number.isInteger(event.priceBps) && event.priceBps > 0 && event.priceBps < 10_000))
+    );
+  };
+
+  /** The harness's own checks, read from the world as it is now. The cap is held separately. */
   const standing = (step: ActionStep): RefusalCode | null => {
     if (world.killSwitch) return "KILL_SWITCH";
     if (!world.consent) return "NO_CONSENT";
     if (world.consent.revokedAtMs !== null) return "CONSENT_REVOKED";
+    if (invalidNumbers(step, world.consent)) return "INVALID_INPUT";
+    if (!(world.nowMs >= world.consent.grantedAtMs)) return "CONSENT_NOT_STARTED";
     if (!world.consent.tools.includes(step.tool)) return "OUT_OF_SCOPE";
     // Only a tool the existing gate governs can be delegated here: anything
     // else would pass that gate unchecked.
     if (!gate.isMoneyCall(step.tool, {})) return "NOT_A_GATED_TOOL";
+    if (!MODELLED_TOOLS.includes(step.tool)) return "NOT_MODELLED";
     if (!Object.hasOwn(world.events, step.eventId)) return "UNKNOWN_EVENT";
-    if (!(step.stakeUsd > 0) || spentUsd() + step.stakeUsd > world.consent.maxTotalUsd)
-      return "CONSENT_CAP";
     return null;
   };
 
   const simulate = (step: ActionStep): Promise<TradeSimulation> => {
+    const own = micros(step.stakeUsd);
     const args: SimulationArgs = {
       providerEventId: step.eventId,
       outcomeIndex: 0,
       direction: "buy",
-      amountRaw: BigInt(Math.round(step.stakeUsd * 1e6)),
+      amountRaw: BigInt(own),
     };
     const event = world.events[step.eventId];
     const deps: SimulationDeps = {
@@ -257,10 +353,10 @@ export async function runDelegation(
           : Promise.reject(new Error("unknown event")),
       wallet: () =>
         Promise.resolve({
-          usdcBalanceRaw: BigInt(Math.round(Math.max(0, world.balanceUsd - spentUsd()) * 1e6)),
+          usdcBalanceRaw: BigInt(Math.max(0, micros(world.balanceUsd) - spentMicros(own))),
           yesBalanceRaw: 0n,
           dailyCapUsd: world.dailyCapUsd,
-          spentTodayUsd: spentUsd(),
+          spentTodayUsd: spentTodayMicros(own) / 1e6,
         }),
       policy: () =>
         Promise.resolve({
@@ -285,7 +381,22 @@ export async function runDelegation(
     });
     const before = standing(step);
     if (before) return refuse(before);
+    // Check the consent's total cap and hold the stake in one step, with
+    // no await between: the hold is released unless the action is recorded.
+    const held = micros(step.stakeUsd);
+    if (!executor.tryReserve(held, micros(world.consent?.maxTotalUsd ?? Number.NaN)))
+      return refuse("CONSENT_CAP");
+    try {
+      return await execute(step, refuse);
+    } finally {
+      executor.release(held);
+    }
+  };
 
+  const execute = async (
+    step: ActionStep,
+    refuse: (code: RefusalCode, requiresRequote?: boolean) => Outcome,
+  ): Promise<Outcome> => {
     // The preview: a quote the user is shown, saved as the pending preview.
     const quoted = await simulate(step);
     const args = { providerEventId: step.eventId, outcomeIndex: 0, stakeUsd: step.stakeUsd };
@@ -303,7 +414,8 @@ export async function runDelegation(
     // Read everything again: a change made since the preview counts now.
     const now = standing(step);
     if (now) return refuse(now);
-    if (world.nowMs - quoted.createdAt > MAX_QUOTE_AGE_MS) return refuse("QUOTE_STALE", true);
+    // Written so that an age that is not a number is stale, not fresh.
+    if (!(world.nowMs - quoted.createdAt <= MAX_QUOTE_AGE_MS)) return refuse("QUOTE_STALE", true);
 
     let confirmationId: string | null;
     try {
@@ -327,6 +439,14 @@ export async function runDelegation(
       confirmationId = consumed?.confirmationId ?? null;
     } catch (e) {
       const code = refusedCode(e);
+      if (code === "SIMULATION_DRIFT") {
+        // The gate calls any difference drift. When the trade is not
+        // executable at all now (the policy or a cap blocks it), a new
+        // quote would not help: say so and ask for no requote.
+        const fresh = await simulate(step).catch(() => null);
+        if (fresh === null) return refuse("GATE_ERROR");
+        if (!fresh.executable) return refuse("NOT_EXECUTABLE");
+      }
       return refuse(code, code === "SIMULATION_DRIFT" || code === "CONFIRMATION_EXPIRED");
     }
     executor.record({

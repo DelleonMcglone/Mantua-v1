@@ -38,6 +38,12 @@ export interface IntelEvent {
    * it is carried at its largest loss.
    */
   probabilities: readonly number[] | null;
+  /**
+   * The canonical kickoff, unix ms. The optimizer derives the decision time
+   * of an approved signal from this and as_of, never from a caller's label:
+   * an event without one has no decision time, so no signal is used on it.
+   */
+  kickoffMs?: number | null;
 }
 
 export interface IntelPosition {
@@ -63,6 +69,9 @@ export interface IntelPosition {
 
 export const ADVISORY_NOTE =
   "Advisory analysis only. Nothing here places, prepares or approves a trade: any trade still goes through the trade preview and the risk checks of the execution layer.";
+
+/** Plain code-unit order: the same on every machine, whatever its locale. */
+export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 export const r2 = (x: number): number => Math.round(x * 100) / 100 + 0;
 export const r4 = (x: number): number => Math.round(x * 10_000) / 10_000 + 0;

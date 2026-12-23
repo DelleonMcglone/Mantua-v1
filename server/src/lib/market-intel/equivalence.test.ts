@@ -355,3 +355,74 @@ void test("expiryFromSpec reads a published date and nothing else", () => {
   assert.equal(expiryFromSpec(withTime("2027-01-10T23:00:00.000Z")), EXPIRY);
   assert.equal(expiryFromSpec(withTime("at the final whistle")), null);
 });
+
+void test("MI-5: contracts that disagree on the home and away team are never equivalent", () => {
+  const teams =
+    (home: string | null, away: string | null) =>
+    (s: ContractSpec): ContractSpec => ({
+      ...s,
+      identity: { ...s.identity, outcome: null, homeTeamKey: home, awayTeamKey: away },
+    });
+  // the same game, the leg given by the caller, the teams swapped on one venue
+  const swapped = compareContracts(
+    terms("polymarket", "a", { leg: "home" }, teams("syn:HOM", "syn:AWY")),
+    terms("kalshi", "b", { leg: "home" }, teams("syn:AWY", "syn:HOM")),
+  );
+  assert.equal(swapped.verdict, "ambiguous");
+  assert.deepEqual(unknownOn(swapped), ["market_identity"]);
+  assert.match(JSON.stringify(swapped.dimensions), /do not list the same home and away team/);
+  // a team that is not known is not a match
+  for (const [h, a] of [
+    [null, "syn:AWY"],
+    ["syn:HOM", null],
+    [null, null],
+  ] as const) {
+    const r = compareContracts(
+      terms("polymarket", "a", { leg: "home" }, teams("syn:HOM", "syn:AWY")),
+      terms("kalshi", "b", { leg: "home" }, teams(h, a)),
+    );
+    assert.equal(r.verdict, "ambiguous");
+    assert.match(JSON.stringify(r.dimensions), /home or away team is not known/);
+  }
+  // the same teams, the leg given by the caller: still equivalent
+  assert.equal(
+    compareContracts(
+      terms("polymarket", "a", { leg: "home" }, teams("syn:HOM", "syn:AWY")),
+      terms("kalshi", "b", { leg: "home" }, teams("syn:HOM", "syn:AWY")),
+    ).verdict,
+    "equivalent",
+  );
+});
+
+void test("MI-6: an expiry no Date can hold is not known, and nothing throws", () => {
+  for (const expiryMs of [1e17, 1.7e18, -1e17, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const r = compareContracts(
+      terms("polymarket", "a", { expiryMs }),
+      terms("kalshi", "b", { expiryMs }),
+    );
+    assert.equal(r.verdict, "ambiguous", String(expiryMs));
+    assert.deepEqual(unknownOn(r), ["expiry"]);
+    const one = compareContracts(A, terms("kalshi", "b", { expiryMs }));
+    assert.equal(one.verdict, "ambiguous", String(expiryMs));
+  }
+});
+
+void test("MI-7: an expiry tolerance that is not a finite number matches nothing", () => {
+  const years = terms("kalshi", "b", { expiryMs: Date.parse("2030-01-01T00:00:00Z") });
+  for (const expiryToleranceMs of [
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    "3600000" as unknown as number,
+  ]) {
+    const r = compareContracts(A, years, { expiryToleranceMs });
+    assert.equal(r.verdict, "ambiguous", String(expiryToleranceMs));
+    assert.deepEqual(unknownOn(r), ["expiry"]);
+    assert.match(JSON.stringify(r.dimensions), /expiry tolerance is not a finite number/);
+    // not even two identical expiries are called a match under such a tolerance
+    assert.equal(compareContracts(A, B, { expiryToleranceMs }).verdict, "ambiguous");
+  }
+  // a negative tolerance is read as none
+  assert.equal(compareContracts(A, years, { expiryToleranceMs: -1 }).verdict, "not_equivalent");
+  assert.equal(compareContracts(A, B, { expiryToleranceMs: -1 }).verdict, "equivalent");
+});

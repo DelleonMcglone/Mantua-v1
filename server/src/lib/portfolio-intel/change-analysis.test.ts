@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { analyzeChange, applyChange, type AnalysisInput } from "./change-analysis.ts";
-import { EVENTS, POLICY_LIMITS, event, pos } from "./intel-fake.ts";
+import { AS_OF, EVENTS, event, pos } from "./intel-fake.ts";
 
 const held = [
   pos({ id: "h-b1", eventId: "b1", outcome: "home", costUsd: 55 }),
@@ -13,8 +13,7 @@ const base = (over: Partial<AnalysisInput> = {}): AnalysisInput => ({
   current: held,
   change: { add: [], reduce: [] },
   events: EVENTS,
-  limits: POLICY_LIMITS,
-  risk: { simulations: 20_000 },
+  asOf: AS_OF,
   ...over,
 });
 const done = (i: AnalysisInput) => {

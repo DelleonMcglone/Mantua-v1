@@ -4,7 +4,7 @@ import { dependencyModel, eventGroups, fallbackRhoOf, pairDependence } from "./d
 import { EVENTS, event, model, pos } from "./intel-fake.ts";
 import { jointRisk } from "./scenario-risk.ts";
 
-const O = { simulations: 20_000 };
+const O = { simulations: 20_000, percentile: 0.05 };
 
 void test("the three results of a soccer match exclude each other exactly", () => {
   const ps = [

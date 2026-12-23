@@ -16,13 +16,18 @@ import {
   pos,
   settingsFor,
 } from "./intel-fake.ts";
-import { optimizeAllocation, type AllocationAdvice, type OptimizerInput } from "./optimizer.ts";
+import {
+  allocateInjected,
+  sensitivityInjected,
+  type AllocationAdvice,
+  type OptimizerInput,
+} from "./optimizer-internal.ts";
 import { badWeekLossUsd, jointRisk } from "./scenario-risk.ts";
-import { probabilitySensitivity } from "./sensitivity.ts";
 import type { IntelPosition } from "./types.ts";
 
 const EPS = 1e-6;
 const VENUES = ["polymarket", "kalshi"] as const;
+const SIMULATIONS = 1500;
 
 /** A seeded random instance: capital, limits, held positions and candidates. */
 function instance(seed: number): OptimizerInput {
@@ -86,7 +91,7 @@ function instance(seed: number): OptimizerInput {
     settings: settingsFor(limits, { kellyFraction: between(0.1, 0.5) }),
     existing,
     candidates,
-    risk: { simulations: 1500 },
+    risk: { simulations: SIMULATIONS },
   });
 }
 
@@ -162,9 +167,10 @@ function assertWithinLimits(i: OptimizerInput, a: AllocationAdvice): void {
         openedAt: i.asOf,
       })),
     ];
+    // the policy's percentile and nothing the instance's own risk options could have changed
     const r = jointRisk(after, i.events, new Map(), {
       percentile: l.badWeekPercentile,
-      ...i.risk,
+      simulations: SIMULATIONS,
     });
     assert.ok(badWeekLossUsd(r) <= l.weeklyRiskBudgetPct * cap + EPS, "weekly risk budget");
   }
@@ -175,7 +181,7 @@ void test("no allocation ever breaks a hard limit, over 300 seeded random instan
   const bindings = new Set<string>();
   for (let seed = 1; seed <= 300; seed += 1) {
     const i = instance(seed);
-    const a = optimizeAllocation(i);
+    const a = allocateInjected(i);
     assert.notEqual(a.status, "refused", `seed ${String(seed)}`);
     assert.ok(
       a.limits.every((x) => x.ok),
@@ -199,7 +205,7 @@ void test("no allocation ever breaks a hard limit, over 300 seeded random instan
 
 void test("without an approved signal every one of those instances recommends a stake of zero", () => {
   for (let seed = 1; seed <= 300; seed += 1) {
-    const a = optimizeAllocation({ ...instance(seed), eligibility: [] });
+    const a = allocateInjected(input({ ...instance(seed), eligibility: [] }));
     assert.equal(a.status, "no_action");
     assert.equal(a.totals.stakeUsd, 0);
     assert.deepEqual(a.allocations, []);
@@ -210,23 +216,23 @@ void test("without an approved signal every one of those instances recommends a 
 void test("replay: the same inputs give byte-identical output, whatever order they arrive in", () => {
   for (const seed of [3, 17, 58, 121, 240]) {
     const i = instance(seed);
-    const first = JSON.stringify(optimizeAllocation(i));
-    assert.equal(JSON.stringify(optimizeAllocation(instance(seed))), first);
-    const shuffled = {
+    const first = JSON.stringify(allocateInjected(i));
+    assert.equal(JSON.stringify(allocateInjected(instance(seed))), first);
+    const shuffled = input({
       ...i,
       candidates: [...i.candidates].reverse(),
       existing: [...i.existing].reverse(),
       events: [...i.events].reverse(),
-    };
-    assert.equal(JSON.stringify(optimizeAllocation(shuffled)), first);
+    });
+    assert.equal(JSON.stringify(allocateInjected(shuffled)), first);
   }
   // the default path count is the slate simulation's 20,000
   const full = input({ risk: {} });
-  assert.equal(JSON.stringify(optimizeAllocation(full)), JSON.stringify(optimizeAllocation(full)));
+  assert.equal(JSON.stringify(allocateInjected(full)), JSON.stringify(allocateInjected(full)));
 });
 
 void test("the advice is data only: nothing in it can be executed", () => {
-  const a = optimizeAllocation(
+  const a = allocateInjected(
     input({ candidates: ["g1", "g2", "b1"].map((eventId) => candidate({ eventId })) }),
   );
   assert.equal(a.status, "allocated");
@@ -261,7 +267,7 @@ void test("sensitivity: lower probabilities never raise the stake, and enough er
       candidate({ eventId: "b1", expectedReturn: edge(0.655) }),
     ],
   });
-  const s = probabilitySensitivity(i, { shifts: [-0.1, -0.05, -0.02, -0.01, 0.01, 0.02, 0.05] });
+  const s = sensitivityInjected(i, { shifts: [-0.1, -0.05, -0.02, -0.01, 0.01, 0.02, 0.05] });
   assert.equal(s.base.status, "allocated");
   const stakes = s.shifts.map((x) => x.stakeUsd);
   for (let k = 1; k < stakes.length; k += 1) assert.ok(stakes[k] >= stakes[k - 1] - EPS);
@@ -275,10 +281,7 @@ void test("sensitivity: lower probabilities never raise the stake, and enough er
   assert.equal(down.find((c) => c.candidateId === "g2-home-polymarket")?.change, 0);
   assert.ok((s.stakeLostPerPointDown ?? 0) > 0);
   // seeded noise: replayable, and it reports how often each candidate drops out
-  assert.equal(
-    JSON.stringify(probabilitySensitivity(i)),
-    JSON.stringify(probabilitySensitivity(i)),
-  );
+  assert.equal(JSON.stringify(sensitivityInjected(i)), JSON.stringify(sensitivityInjected(i)));
   assert.equal(s.noise.draws, 50);
   assert.ok(
     s.noise.minStakeUsd <= s.noise.meanStakeUsd && s.noise.meanStakeUsd <= s.noise.maxStakeUsd,
@@ -289,7 +292,7 @@ void test("sensitivity: lower probabilities never raise the stake, and enough er
 });
 
 void test("no shift of the probabilities can create a stake without an approved signal", () => {
-  const none = probabilitySensitivity(input({ eligibility: [] }), {
+  const none = sensitivityInjected(input({ eligibility: [] }), {
     shifts: [0.05, 0.2],
     draws: 20,
   });
@@ -297,7 +300,7 @@ void test("no shift of the probabilities can create a stake without an approved 
   assert.ok(none.shifts.every((x) => x.status === "no_action" && x.stakeUsd === 0));
   assert.equal(none.noise.shareWithNoStake, 1);
   assert.equal(none.stakeLostPerPointDown, null);
-  const consensus = probabilitySensitivity(
+  const consensus = sensitivityInjected(
     input({ candidates: [candidate({ expectedReturn: null })] }),
     {
       shifts: [0.2],
@@ -322,7 +325,7 @@ void test("with insufficient data the optimizer does nothing and says what is mi
     ["no capital available", { availableUsd: 0 }, /could be sized within the limits/],
   ];
   for (const [name, over, why] of cases) {
-    const a = optimizeAllocation(input(over));
+    const a = allocateInjected(input(over));
     assert.equal(a.status, "no_action", name);
     assert.equal(a.totals.stakeUsd, 0, name);
     assert.match(a.reasons.join(" "), why, name);

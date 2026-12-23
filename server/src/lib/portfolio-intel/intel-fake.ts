@@ -1,5 +1,9 @@
 /**
- * Synthetic fixtures for the portfolio-intelligence tests. Nothing here is
+ * THE TEST KIT. Synthetic fixtures for the portfolio-intelligence tests,
+ * and the only caller of `registerForTestKit` (`context.ts`): the
+ * injectable forms of the optimizer and the change analysis run only on
+ * an input or a context built here. No file other than a test may import
+ * this one; `review-fixes.test.ts` checks that. Nothing here is
  * real: the events, prices, books, fee schedule and the "approved" signal
  * are made up so the optimizer can be exercised. Production has no
  * approved signal (D-163).
@@ -8,19 +12,31 @@
 import { estimateCosts } from "../costs/estimate.ts";
 import { FORMULA, type FeeVersion } from "../costs/schedule.ts";
 import type { CostResult } from "../costs/types.ts";
-import type { Eligibility } from "../ev/signal.ts";
+import { parseEligibility, type Eligibility } from "../ev/signal.ts";
+import { ELIGIBILITY_SCHEMA } from "../gate/eligibility.ts";
 import type { CorrelationModel } from "../exposure/correlation-model.ts";
 import { limitsAt, type Limits } from "../risk/policy.ts";
 import type { RiskSettings } from "../sizing/settings.ts";
 import { makeBook } from "../venue-data/book.ts";
 import type { BookLevel } from "../venue-data/model.ts";
 import { level } from "../venue-data/units.ts";
-import type { ApprovedReturn, Candidate, OptimizerInput } from "./optimizer.ts";
+import type { InjectedAnalysisInput } from "./change-analysis.ts";
+import { registerForTestKit, type Context } from "./context.ts";
+import type {
+  AllocationRequest,
+  ApprovedReturn,
+  Candidate,
+  CandidateRequest,
+  OptimizerInput,
+  SignalLoader,
+} from "./optimizer-internal.ts";
 import type { IntelEvent, IntelPosition } from "./types.ts";
 
 export const AS_OF = Date.parse("2026-12-20T15:00:00Z");
 export const DAY = 86_400_000;
 export const CAPITAL = 10_000;
+/** Every fixture event kicks off two days after as_of: the decision time is "early". */
+export const KICKOFF = AS_OF + 2 * DAY;
 
 export const event = (
   eventId: string,
@@ -35,6 +51,7 @@ export const event = (
   week: "slate 1",
   outcomes: probabilities?.length === 3 ? ["home", "draw", "away"] : ["home", "away"],
   probabilities,
+  kickoffMs: KICKOFF,
   ...over,
 });
 
@@ -200,7 +217,10 @@ export const settingsFor = (l: Limits, over: Partial<RiskSettings> = {}): RiskSe
   ...over,
 });
 
-export const input = (over: Partial<OptimizerInput> = {}): OptimizerInput => ({
+/** An engine input with made-up limits, settings and list, registered as the test kit's so the injectable forms accept it. */
+export const input = (over: Partial<OptimizerInput> = {}): OptimizerInput =>
+  registerForTestKit(rawInput(over));
+const rawInput = (over: Partial<OptimizerInput>): OptimizerInput => ({
   asOf: AS_OF,
   accountType: "paper",
   capitalUsd: CAPITAL,
@@ -212,5 +232,72 @@ export const input = (over: Partial<OptimizerInput> = {}): OptimizerInput => ({
   limits: POLICY_LIMITS,
   eligibility: APPROVED,
   risk: { simulations: 4000 },
+  ...over,
+});
+
+/** A made-up eligibility document in the committed file's shape, with one approved signal. `parseEligibility` accepts it as it stands. */
+export const eligibilityDoc = (over: Record<string, unknown> = {}, approvedModels = 1) => ({
+  schema: ELIGIBILITY_SCHEMA,
+  approvedModels,
+  signals: [
+    {
+      ...SIGNAL,
+      decision: "early",
+      segments: ["all"],
+      status: "approved",
+      integrity: "clean",
+      vaultVerdict: "adds information beyond market",
+      kind: "independent",
+      ...over,
+    },
+  ],
+});
+
+/** A made-up context: the committed limits, sized settings, and a list read through `parseEligibility`. Not the committed context. */
+export const contextFor = (doc: unknown, over: Partial<Context> = {}): Context =>
+  registerForTestKit({
+    limits: POLICY_LIMITS,
+    settings: settingsFor(over.limits ?? POLICY_LIMITS),
+    eligibility: parseEligibility(doc),
+    ...over,
+  });
+
+/** A change-analysis input carrying its own limits, registered as the test kit's. */
+export const analysisInput = (i: InjectedAnalysisInput): InjectedAnalysisInput =>
+  registerForTestKit(i);
+
+/** A made-up stored forecast of the synthetic signal: P(home) 0.70, read a minute before as_of. */
+export const loader =
+  (over: Record<string, unknown> = {}, calls: string[] = []): SignalLoader =>
+  (signal, gameId, asOf) => {
+    calls.push(gameId);
+    return Promise.resolve({
+      source: "signal" as const,
+      signal,
+      version: SIGNAL.version,
+      pHome: 0.7,
+      samples: [0.66, 0.68, 0.69, 0.7, 0.71, 0.72, 0.74],
+      evidence: true,
+      asOf: asOf - 60_000,
+      ...over,
+    });
+  };
+
+/** A candidate as a caller describes it: the contract's facts and costs, no expected return. */
+export const candidateRequest = (over: Partial<Candidate> = {}): CandidateRequest => {
+  const { expectedReturn: _dropped, ...rest } = candidate(over);
+  return rest;
+};
+
+export const request = (over: Partial<AllocationRequest> = {}): AllocationRequest => ({
+  asOf: AS_OF,
+  accountType: "paper",
+  capitalUsd: CAPITAL,
+  availableUsd: CAPITAL,
+  existing: [],
+  events: EVENTS,
+  candidates: [candidateRequest()],
+  responses: [],
+  loadSignal: loader(),
   ...over,
 });

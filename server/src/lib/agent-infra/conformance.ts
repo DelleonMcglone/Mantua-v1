@@ -8,6 +8,7 @@
  */
 
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import {
   assistantMessage,
   type ModelProvider,
@@ -25,6 +26,17 @@ export type Behaviour =
       call: { name: string; input: Record<string, unknown> };
       text: string;
     }
+  | {
+      /** Two calls in the first response, one more in the next, then the reply. */
+      kind: "two_rounds";
+      first: readonly [
+        { name: string; input: Record<string, unknown> },
+        { name: string; input: Record<string, unknown> },
+      ];
+      second: { name: string; input: Record<string, unknown> };
+      text: string;
+    }
+  | { kind: "stop"; stop: "refusal" | "max_tokens"; text: string }
   | { kind: "fail"; failure: "billing_exhausted" | "rate_limited" | "outage" };
 
 export interface ConformanceSubject {
@@ -85,10 +97,29 @@ const usageIsSane = (u: { inputTokens: number; outputTokens: number }) =>
   u.inputTokens >= 0 &&
   u.outputTokens >= 0;
 
+/**
+ * @returns everything readable on a thrown value, as text: its message,
+ *   stack, own properties (hidden ones too) and its chain of causes.
+ *   `JSON.stringify` of an `Error` is `{}`, which hides all of it.
+ */
+export function errorSurface(e: unknown): string {
+  const parts: string[] = [];
+  let cur: unknown = e;
+  for (let depth = 0; depth < 8 && cur !== undefined && cur !== null; depth += 1) {
+    parts.push(inspect(cur, { depth: 8, showHidden: true, breakLength: Infinity }));
+    if (cur instanceof Error) parts.push(cur.message, cur.stack ?? "");
+    if (typeof cur !== "object") break;
+    cur = (cur as { cause?: unknown }).cause;
+  }
+  return parts.join("\n");
+}
+
 /** @returns the checks an implementation must pass, to be run by a test file */
 export function conformanceChecks(subject: ConformanceSubject): ConformanceCheck[] {
   const CALL = { name: "synthetic_lookup", input: { id: "rec-1", window: { days: 7 } } };
-  const SECRET = "synthetic account acct-000";
+  const OTHER = { name: "synthetic_action", input: {} };
+  // The fakes' raw errors carry these; neither may be readable on what is thrown.
+  const SECRETS = ["synthetic account acct-000", "synthetic org-000"];
   return [
     {
       name: "a plain reply is text, no tool calls, a neutral stop reason and sane usage",
@@ -193,11 +224,63 @@ export function conformanceChecks(subject: ConformanceSubject): ConformanceCheck
           assert.equal(e.kind, failure);
           assert.equal(e.providerId, provider.id);
           assert.equal(e.message, USER_MESSAGES[failure]);
-          assert.ok(
-            !JSON.stringify([Object.entries(e), e.message, e.cause ?? null]).includes(SECRET),
-          );
+          const surface = errorSurface(e);
+          for (const secret of SECRETS)
+            assert.ok(
+              !surface.includes(secret),
+              "the provider's own text is readable on the error",
+            );
           return true;
         });
+      },
+    })),
+    {
+      // The rights gate attributes a result to a tool by call id (review AI-1).
+      name: "every tool call has its own id: two calls in one response, and a call in the next round",
+      async run() {
+        const { provider } = subject.make({
+          kind: "two_rounds",
+          first: [CALL, OTHER],
+          second: CALL,
+          text: "done",
+        });
+        const first = requestOf();
+        const a = await provider.complete(first);
+        assert.equal(a.stop, "tool_calls");
+        assert.deepEqual(
+          a.toolCalls.map((c) => c.name),
+          [CALL.name, OTHER.name],
+        );
+        const second: ModelRequest = {
+          ...first,
+          messages: [
+            ...first.messages,
+            assistantMessage(a),
+            {
+              role: "user",
+              content: a.toolCalls.map((c) => ({
+                type: "tool_result" as const,
+                tool_use_id: c.id,
+                content: JSON.stringify({ resultId: "R", data: {} }),
+              })),
+            },
+          ],
+        };
+        const b = await provider.complete(second);
+        assert.equal(b.toolCalls.length, 1);
+        const ids = [...a.toolCalls, ...b.toolCalls].map((c) => c.id);
+        for (const id of ids)
+          assert.ok(typeof id === "string" && id.length > 0, "a call id is a non-empty string");
+        assert.equal(new Set(ids).size, ids.length, "no two tool calls of a turn share an id");
+      },
+    },
+    ...(["refusal", "max_tokens"] as const).map((stop) => ({
+      name: `a ${stop} stop is reported as "${stop}", not as a finished answer`,
+      async run() {
+        const { provider } = subject.make({ kind: "stop", stop, text: "A made-up part" });
+        const res = await provider.complete(requestOf());
+        assert.equal(res.stop, stop);
+        assert.deepEqual(res.toolCalls, []);
       },
     })),
   ];

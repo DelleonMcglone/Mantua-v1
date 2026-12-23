@@ -35,6 +35,7 @@ void test("simulation only: an adapter not made by createSimulatedVenue is refus
   const lookalike: VenueExecutionAdapter = {
     mode: "simulation",
     venueId: "live-looking",
+    uniqueClientOrderIds: true,
     getQuote: (id) => v.getQuote(id),
     submitOrder: (r) => v.submitOrder(r),
     cancelOrder: (k) => v.cancelOrder(k),
@@ -77,8 +78,10 @@ void test("submit → timeout (order was accepted) → retry with the same key �
   assertMatchesVenue(e, [v]);
 });
 
+// Changed for EX-14: this test used a venue without unique client order ids. A re-send after
+// "absent" is now made only on a venue that has them (the default); the other case is tested below.
 void test("submit → timeout (order was lost) → the venue is asked, holds nothing, and the same key is sent once more", async () => {
-  const v = venue(manualClock(), { uniqueClientOrderIds: false });
+  const v = venue(manualClock());
   const e = await executor(manualClock(), [v]);
   v.inject({ op: "submit", kind: "timeout", applied: false });
   const out = await e.submit(intent("k1"));
@@ -222,8 +225,13 @@ void test("cancellation, and a late fill after the cancel request: reconcile cor
   assert.equal(e.order("k1")?.status, "open");
   v.inject({ op: "cancel", kind: "late_fill", qty: 20n }, { op: "listEvents", kind: "outage" });
   const after = await e.cancel("k1");
-  // The venue's cancel answer did not show the fill, and the feed was down.
-  assert.deepEqual([after?.status, after?.filledQty, after?.venueFilledQty], ["cancelled", 0n, 0n]);
+  // The venue's cancel answer did not show the fill, and the feed was down. Changed with the
+  // EX-2 fix: the cancel now reads the order back, so the venue's own count (20) is already known
+  // while the recorded fills (0) wait for the feed; it used to be 0 here.
+  assert.deepEqual(
+    [after?.status, after?.filledQty, after?.venueFilledQty, after?.confirmed],
+    ["cancelled", 0n, 20n, true],
+  );
   const [r] = await e.reconcile();
   assert.ok(r);
   assert.deepEqual([r.newFills, r.balanced, r.discrepancies], [1, true, []]);
@@ -337,9 +345,11 @@ void test("a quote that expires between routing and sending is not sent, even on
   assert.ok(out.accepted);
   assert.equal(out.order.status, "not_placed");
   clock.advance(5_000);
+  // Changed for EX-18: an order that will never be sent is no longer reported as accepted.
   const late = await e1.submit(intent("k1"));
-  assert.ok(late.accepted);
-  assert.deepEqual([late.order.status, late.order.abandoned], ["not_placed", "expired"]);
+  assert.ok(!late.accepted);
+  assert.equal(late.reason, "abandoned:expired");
+  assert.deepEqual([late.order?.status, late.order?.abandoned], ["not_placed", "expired"]);
   assert.equal(v.truth().orders.length, 0);
 });
 
@@ -408,9 +418,12 @@ void test("emergency stop during an outage: unconfirmed cancels are reported and
   v.inject({ op: "cancel", kind: "outage" });
   const first = await e.emergencyStop("operator");
   assert.deepEqual([first.closed, first.unconfirmed], [[], ["k1"]]);
+  // Changed for EX-18 and EX-19: the stop itself abandons the unplaced order, and a repeat is refused.
+  assert.equal(e.order("k2")?.abandoned, "emergency_stop");
   const retry = await e.submit(intent("k2"));
-  assert.ok(retry.accepted);
-  assert.deepEqual([retry.order.status, retry.order.abandoned], ["not_placed", "emergency_stop"]);
+  assert.ok(!retry.accepted);
+  assert.equal(retry.reason, "abandoned:emergency_stop");
+  assert.deepEqual([retry.order?.status, retry.order?.abandoned], ["not_placed", "emergency_stop"]);
   const second = await e.emergencyStop("operator");
   assert.deepEqual([second.closed, second.unconfirmed], [["k1"], []]);
   assert.deepEqual(

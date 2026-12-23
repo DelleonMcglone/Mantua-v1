@@ -16,8 +16,19 @@
  * central figure stays the model's (zero), the pair is flagged
  * `unsupported`, and the conservative risk run replaces it with
  * `fallbackRho`, signed so that the two exposures lose together. The
- * fallback is an assumption, not an estimate: the default is 0.10, and
- * never less than the widest interval bound of any supplied model.
+ * fallback is an assumption, not an estimate: it is never less than the
+ * default of 0.10, nor than the widest estimate or interval bound of any
+ * supplied model. The sign only helps where a position gains toward one
+ * side: a draw loses on a home win and on an away win, so no adverse
+ * assumption is applied to it, and the model says so in a flag.
+ *
+ * TRUST BOUNDARY, to be closed before any signal is approved or this
+ * module is wired to anything: the models are the caller's. A pair that a
+ * supplied model calls supported (same league, an estimate not marked
+ * small) is used at that model's estimate in the conservative run too, so
+ * a made-up model with a low estimate skips the fallback floor for its
+ * league. Only the committed models (`exposure/correlation-model.ts`
+ * `readModels`), read here rather than passed in, would close it.
  *
  * Pure. One account type at a time: paper and live are never combined.
  */
@@ -28,15 +39,15 @@ import {
   type GameMeta,
 } from "../exposure/correlation-model.ts";
 import { PAIR_KINDS, type PairKind } from "../exposure/pairs.ts";
-import { r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
+import { cmp, r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
 
 export const DEFAULT_FALLBACK_RHO = 0.1;
 export type Models = ReadonlyMap<string, CorrelationModel | null>;
 
 /** What one contract of a position pays in an outcome of its event. */
 export function payoutIn(p: IntelPosition, outcome: string): number {
-  const own = p.payoutBy?.[outcome];
-  if (own !== undefined) return own;
+  // own keys only: an outcome named `constructor` or `toString` must not read the prototype
+  if (p.payoutBy && Object.hasOwn(p.payoutBy, outcome)) return p.payoutBy[outcome];
   return (p.outcome === outcome) === (p.side === "yes") ? 1 : 0;
 }
 
@@ -52,6 +63,30 @@ export function unpricedReason(e: IntelEvent | undefined): string | null {
     return "an outcome probability is outside 0 to 1";
   if (Math.abs(p.reduce((a, x) => a + x, 0) - 1) > 1e-6)
     return "the outcome probabilities do not sum to one";
+  return null;
+}
+
+/** The first event id that appears more than once, or null. Two entries for one event would be read differently in different places. */
+export function duplicateEventId(events: readonly IntelEvent[]): string | null {
+  const seen = new Set<string>();
+  for (const e of events) {
+    if (seen.has(e.eventId)) return e.eventId;
+    seen.add(e.eventId);
+  }
+  return null;
+}
+
+/** Why a position cannot be analysed, or null when it can. A malformed size or cost would loosen a limit or poison a sum. */
+export function positionProblem(p: IntelPosition): string | null {
+  if (!(Number.isFinite(p.contracts) && p.contracts > 0))
+    return `${p.id}: the number of contracts is not a positive number`;
+  if (!(Number.isFinite(p.costUsd) && p.costUsd >= 0))
+    return `${p.id}: the cost is not a dollar amount of zero or more`;
+  if (!Number.isFinite(p.openedAt)) return `${p.id}: the opening time is not a time`;
+  if (p.teamKey !== null && (typeof p.teamKey !== "string" || p.teamKey.trim() === ""))
+    return `${p.id}: the team key is neither a name nor null`;
+  if (p.payoutBy && Object.values(p.payoutBy).some((x) => !(Number.isFinite(x) && x >= 0)))
+    return `${p.id}: a payout is not a number of zero or more`;
   return null;
 }
 
@@ -78,6 +113,12 @@ export interface EventGroup {
   exclusiveOutcomesHeld: string[];
   /** +1 when the group gains on the home side's best result, −1 on the away side's. */
   direction: 1 | -1;
+  /**
+   * True when the P&L only rises or only falls along the line from the home side's best result to
+   * the away side's, and is not flat. False for a draw, which loses at both ends: a signed
+   * correlation between events cannot then make its loss coincide with another event's.
+   */
+  directional: boolean;
   /** False when the event cannot be simulated; `unpricedReason` says why. */
   priced: boolean;
   unpricedReason: string | null;
@@ -108,6 +149,8 @@ export function eventGroups(
   events: readonly IntelEvent[],
 ): EventGroup[] {
   assertOneAccountType(positions);
+  const dup = duplicateEventId(events);
+  if (dup !== null) throw new Error(`the event list names ${dup} more than once`);
   const byId = new Map(events.map((e) => [e.eventId, e]));
   return [...new Set(positions.map((p) => p.eventId))]
     .map((eventId): EventGroup => {
@@ -155,6 +198,10 @@ export function eventGroups(
             ? [...new Set(resolved.filter((p) => p.side === "yes").map((p) => p.outcome))].sort()
             : [],
         direction: pnl.length > 0 && (pnl.at(0) ?? 0) < (pnl.at(-1) ?? 0) ? -1 : 1,
+        directional:
+          (pnl.at(0) ?? 0) !== (pnl.at(-1) ?? 0) &&
+          (pnl.every((x, k) => k === 0 || x >= pnl[k - 1]) ||
+            pnl.every((x, k) => k === 0 || x <= pnl[k - 1])),
         priced: why === null && unresolved.length === 0,
         unpricedReason:
           why ??
@@ -162,7 +209,7 @@ export function eventGroups(
         unresolvedPositionIds: unresolved.map((p) => p.id).sort(),
       };
     })
-    .sort((a, b) => b.worstLossUsd - a.worstLossUsd || a.eventId.localeCompare(b.eventId));
+    .sort((a, b) => b.worstLossUsd - a.worstLossUsd || cmp(a.eventId, b.eventId));
 }
 
 const metaOf = (e: IntelEvent): GameMeta => ({
@@ -227,10 +274,25 @@ export function pairDependence(a: IntelEvent, b: IntelEvent, models: Models): Pa
  * @param floor the least it may be
  */
 export function fallbackRhoOf(models: Models, floor: number = DEFAULT_FALLBACK_RHO): number {
+  if (!(Number.isFinite(floor) && floor >= 0 && floor <= 1))
+    throw new RangeError("the fallback correlation is not a number between 0 and 1");
   const bounds = [...models.values()].flatMap((m) =>
-    m ? PAIR_KINDS.flatMap((k) => [m.estimates[k].ci?.lo ?? 0, m.estimates[k].ci?.hi ?? 0]) : [],
+    m
+      ? PAIR_KINDS.flatMap((k) => [
+          m.estimates[k].rho,
+          m.estimates[k].ci?.lo ?? 0,
+          m.estimates[k].ci?.hi ?? 0,
+        ])
+      : [],
   );
-  return r4(Math.min(Math.max(floor, ...bounds.map((x) => Math.abs(x))), 0.99));
+  if (bounds.some((x) => !(Number.isFinite(x) && Math.abs(x) <= 1)))
+    throw new RangeError(
+      "a supplied correlation model holds an estimate or an interval bound that is not a number between −1 and 1",
+    );
+  // never below the default, whatever the caller asks for: the option can only make the run more conservative
+  return r4(
+    Math.min(Math.max(DEFAULT_FALLBACK_RHO, floor, ...bounds.map((x) => Math.abs(x))), 0.99),
+  );
 }
 
 export interface DependencyModel {
@@ -253,7 +315,8 @@ export interface DependencyModel {
  * @param positions the positions of one account type
  * @param events the events they are on
  * @param models each league's fitted correlation model
- * @param o the least the conservative fallback correlation may be
+ * @param o the least the conservative fallback correlation may be (never taken below the default)
+ * @throws when the event list names an event twice, or a correlation is not a number in −1 to 1
  */
 export function dependencyModel(
   positions: readonly IntelPosition[],
@@ -267,7 +330,7 @@ export function dependencyModel(
     .filter((g) => g.priced)
     .map((g) => byId.get(g.eventId))
     .filter((e): e is IntelEvent => e !== undefined)
-    .sort((a, b) => a.eventId.localeCompare(b.eventId));
+    .sort((a, b) => cmp(a.eventId, b.eventId));
   const pairs = priced.flatMap((a, i) =>
     priced.slice(i + 1).map((b) => pairDependence(a, b, models)),
   );
@@ -276,6 +339,13 @@ export function dependencyModel(
   const unpriced = groups.filter((g) => !g.priced);
   const leagues = [...new Set(groups.map((g) => g.league))].sort();
   const duplicated = groups.filter((g) => g.duplicatedAcrossVenues.length > 0);
+  const bad = pairs.find((p) => !(Number.isFinite(p.rho) && Math.abs(p.rho) <= 1));
+  if (bad)
+    throw new RangeError(
+      `the correlation between ${bad.a} and ${bad.b} is not a number between −1 and 1`,
+    );
+  // positions that lose at both ends of the outcome line (a draw): no signed correlation is adverse to them
+  const undirected = unsupported.length > 0 ? groups.filter((g) => g.priced && !g.directional) : [];
   const noModel = leagues.filter((l) => !models.get(l));
   return {
     groups,
@@ -292,6 +362,11 @@ export function dependencyModel(
         ...(unsupported.length > 0
           ? [
               `${String(unsupported.length)} of ${String(pairs.length)} event pairs have no fitted correlation estimate. The central figures treat them as independent; the conservative figures assume a correlation of ${String(fallbackRho)} in the direction that makes the positions lose together. That number is an assumption, not a measurement.`,
+            ]
+          : []),
+        ...(undirected.length > 0
+          ? [
+              `${String(undirected.length)} event(s) hold positions that do not gain toward one side only (${undirected.map((g) => g.eventId).join(", ")}; for example a draw, which loses on a home win and on an away win). No adverse assumption is applied to them: the conservative correlation cannot make their losses coincide with other events', so for them the conservative figures are not a stressed bound.`,
             ]
           : []),
         ...(unpriced.length > 0

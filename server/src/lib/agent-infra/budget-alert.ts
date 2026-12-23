@@ -21,42 +21,68 @@ export interface BudgetStatus {
   remainingUsd: number;
   /** The thresholds reached, ascending. */
   crossed: number[];
-  /** When the budget runs out at the rate so far; null when nothing is being spent. */
+  /**
+   * When the budget runs out at the rate so far; null when nothing is
+   * being spent or too little of the period has passed to measure a rate.
+   */
   projectedExhaustionMs: number | null;
   /** True when that is before the period ends. */
   exhaustsBeforePeriodEnd: boolean;
 }
 
 export const DEFAULT_THRESHOLDS: readonly number[] = [0.5, 0.8, 0.95];
+/**
+ * A threshold counts as reached within this much: 2.4 of 3 is 80%, though
+ * the division gives 0.7999999999999999. The error is toward alerting.
+ */
+export const FRACTION_EPSILON = 1e-9;
+/**
+ * No projection before this fraction of the period has passed: a rate
+ * measured over the first minute says nothing about the month.
+ */
+export const MIN_PROJECTION_ELAPSED_FRACTION = 0.01;
 
-/** @returns the alert state; throws on a budget or period that is not usable */
+const finite = (...xs: number[]): boolean => xs.every((x) => Number.isFinite(x));
+
+/**
+ * @returns the alert state
+ * @throws on a budget, spend, period, clock or threshold that is not a
+ *   usable finite number (a NaN clock or threshold raises no alert, so it
+ *   is refused, not read as "ok")
+ */
 export function budgetStatus(input: BudgetInput): BudgetStatus {
   const { budgetUsd, spentUsd, periodStartMs, periodEndMs, nowMs } = input;
-  if (!(budgetUsd > 0) || !(spentUsd >= 0)) throw new Error("budget must be positive, spend ≥ 0");
-  if (!(periodEndMs > periodStartMs) || nowMs < periodStartMs)
+  if (!finite(budgetUsd, spentUsd) || !(budgetUsd > 0) || !(spentUsd >= 0))
+    throw new Error("budget must be positive, spend ≥ 0, both finite");
+  if (
+    !finite(periodStartMs, periodEndMs, nowMs) ||
+    !(periodEndMs > periodStartMs) ||
+    !(nowMs >= periodStartMs)
+  )
     throw new Error("the period must have started and must end after it starts");
   const thresholds = [...(input.thresholds ?? DEFAULT_THRESHOLDS)].sort((a, b) => a - b);
+  if (!thresholds.every((t) => Number.isFinite(t) && t > 0 && t <= 1))
+    throw new Error("a threshold is a fraction of the budget: above 0, at most 1");
   const fractionUsed = spentUsd / budgetUsd;
-  const crossed = thresholds.filter((t) => fractionUsed >= t);
+  const reached = (t: number): boolean => fractionUsed >= t - FRACTION_EPSILON;
+  const crossed = thresholds.filter(reached);
+  const periodMs = periodEndMs - periodStartMs;
   const elapsedMs = Math.min(nowMs, periodEndMs) - periodStartMs;
-  const projectedExhaustionMs =
-    spentUsd >= budgetUsd
-      ? nowMs
-      : spentUsd > 0 && elapsedMs > 0
-        ? Math.round(periodStartMs + (elapsedMs * budgetUsd) / spentUsd)
-        : null;
+  const projectedExhaustionMs = reached(1)
+    ? nowMs
+    : spentUsd > 0 && elapsedMs >= periodMs * MIN_PROJECTION_ELAPSED_FRACTION
+      ? Math.round(periodStartMs + (elapsedMs * budgetUsd) / spentUsd)
+      : null;
   const exhaustsBeforePeriodEnd =
     projectedExhaustionMs !== null && projectedExhaustionMs < periodEndMs;
   const top = thresholds.at(-1);
-  const level =
-    fractionUsed >= 1
-      ? "exhausted"
-      : (top !== undefined && fractionUsed >= top) ||
-          (crossed.length > 0 && exhaustsBeforePeriodEnd)
-        ? "critical"
-        : crossed.length > 0 || exhaustsBeforePeriodEnd
-          ? "warning"
-          : "ok";
+  const level = reached(1)
+    ? "exhausted"
+    : (top !== undefined && reached(top)) || (crossed.length > 0 && exhaustsBeforePeriodEnd)
+      ? "critical"
+      : crossed.length > 0 || exhaustsBeforePeriodEnd
+        ? "warning"
+        : "ok";
   return {
     level,
     fractionUsed,
