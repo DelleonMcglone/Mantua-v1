@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { DATA_SOURCES } from "../data-sources/registry.ts";
-import { rightsOf } from "../data-sources/rights.ts";
-import { permissionFor, retentionFor } from "../data-sources/rights-registry.ts";
+import {
+  benchmarkReview,
+  permissionFor,
+  retentionFor,
+  type BenchmarkRole,
+} from "../data-sources/rights-registry.ts";
 import { TARGETS } from "../evidence/prospective.ts";
 import {
   MIN_GAMES,
@@ -45,12 +49,20 @@ export function sourceReadiness() {
   return DATA_SOURCES.map((entry) => {
     const source = entry.id;
     const storage = permissionFor(source, "ingest_store");
-    const evaluation = permissionFor(source, "evaluation");
-    const derivatives = rightsOf(entry).derivatives.decision;
-    const retention = retentionFor(source).status;
+    const role = (Object.keys(proposal.sources) as BenchmarkRole[]).find(
+      (k) => proposal.sources[k] === source,
+    );
+    const review = role ? benchmarkReview(source, proposal.league, role) : null;
+    const evaluation = review?.evaluation ?? "unverified";
+    const derivatives = review?.derivatives ?? "unverified";
+    const retention = review?.retention ?? "unverified";
+    const internalRetention = retentionFor(source).status;
     const league = entry.leagues.includes(proposal.league);
     return {
       source,
+      role,
+      review,
+      internalRetention,
       storage,
       evaluation,
       derivatives,
@@ -60,8 +72,9 @@ export function sourceReadiness() {
         league &&
         storage === "authorized" &&
         evaluation === "authorized" &&
-        derivatives === "approved" &&
-        retention === "set",
+        derivatives === "authorized" &&
+        retention === "permitted indefinitely" &&
+        internalRetention === "set",
     };
   });
 }
@@ -88,7 +101,16 @@ export function preflight() {
       "Independent statistical review pending",
       "No registered experiment, frozen candidate or fresh cohort",
       "No approved collection window",
-      ...permissions.filter((p) => !p.ready).map((p) => p.source + " rights or scope"),
+      ...permissions
+        .filter((p) => !p.ready)
+        .map(
+          (p) =>
+            p.source +
+            " — " +
+            (p.evaluation === "authorized" && p.internalRetention === "unset"
+              ? "internal retention window unset"
+              : (p.review?.basis ?? "outside reviewed scope")),
+        ),
     ],
     collectionAllowed: false,
     liveTradingAllowed: false,

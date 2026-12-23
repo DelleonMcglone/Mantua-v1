@@ -162,6 +162,17 @@ export const RECORDED_USES: readonly RegisteredUse[] = [
     evidence: "D-164 made it operator-only; storage terms not verified. " + D191_2,
   },
 
+  ...(["ingest_store", "evaluation"] as const).map(
+    (category): RegisteredUse => ({
+      source: "kalshi",
+      category,
+      permission: "prohibited",
+      existing: false,
+      where: "Commercial research archive and benchmark of API order books",
+      evidence:
+        "Kalshi Developer Agreement v1.1 §§3–3.1 limits API use to the member's own trading. No separate authorization found. See the 2026-12-23 evaluation review.",
+    }),
+  ),
   // ── Evaluation ────────────────────────────────────────────────────────
   ...["espn-site-api", "sportradar-nfl", "the-odds-api", "nflverse"].map(
     (source): RegisteredUse => ({
@@ -226,6 +237,13 @@ export interface Retention {
  * extended.
  */
 export function retentionFor(source: string): Retention {
+  if (source === "the-odds-api")
+    return {
+      days: null,
+      status: "unset",
+      basis:
+        "Indefinite retention allowed under the public terms. D-191 internal retention schedule still unset.",
+    };
   const waitsOn =
     source === "sportradar-nfl"
       ? "the Sportradar agreement review (E-7)"
@@ -233,6 +251,65 @@ export function retentionFor(source: string): Retention {
         ? "the nflverse licensing verification (E-4)"
         : "contractual verification of the source";
   return { days: null, status: "unset", basis: `D-191 item 7: set after ${waitsOn}` };
+}
+
+// D-194 concerns fresh internal NFL benchmarks only. A narrow grant must
+// never release the assistant corpus, authorize inference or change a retention job.
+export type BenchmarkRole = "results" | "consensus" | "depth";
+interface BenchmarkReview {
+  source: string;
+  role: BenchmarkRole;
+  evaluation: Permission;
+  derivatives: Permission;
+  retention: "permitted indefinitely" | "unverified" | "prohibited";
+  terms: string;
+  basis: string;
+}
+const reviews: readonly BenchmarkReview[] = [
+  {
+    source: "the-odds-api",
+    role: "consensus",
+    evaluation: "authorized",
+    derivatives: "authorized",
+    retention: "permitted indefinitely",
+    terms: "https://the-odds-api.com/terms-and-conditions.html",
+    basis:
+      "Restrictions, 31 August 2026. Research analytics, derived values and model training permitted. No standalone raw feed or resale.",
+  },
+  {
+    source: "sportradar-nfl",
+    role: "results",
+    evaluation: "unverified",
+    derivatives: "unverified",
+    retention: "unverified",
+    terms: "https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions",
+    basis:
+      "Master terms, 13 November 2026 §§2.1–2.3. Need applicable signed terms and written prediction-market consent covering internal evaluation, derivatives and retention.",
+  },
+  {
+    source: "kalshi",
+    role: "depth",
+    evaluation: "prohibited",
+    derivatives: "prohibited",
+    retention: "prohibited",
+    terms: "https://assets.kalshi.com/Kalshi-Developer-Agreement.pdf",
+    basis:
+      "Developer Agreement v1.1 §§3–3.1. Independent benchmark and archive outside member's own trading. Separate written license required.",
+  },
+];
+
+export function benchmarkReview(source: string, league: string, role: BenchmarkRole) {
+  const entry = getDataSource(source);
+  if (league !== "nfl" || !entry?.leagues.includes(league)) return null;
+  const review = reviews.find((r) => r.source === source && r.role === role);
+  return review
+    ? {
+        ...review,
+        league,
+        reviewedOn: "2026-12-23",
+        scope: "Fresh internal NFL moneyline research only",
+      }
+    : null;
 }
 
 export interface RightsRecord {
@@ -246,12 +323,14 @@ export interface RightsRecord {
   /** External destinations this source's content may be sent to. */
   authorizedDestinations: InferenceDestination[];
   retention: Retention;
+  benchmark: ReturnType<typeof benchmarkReview>;
 }
 
 /** Everything the registry holds about one source. */
 export function rightsRecord(sourceId: string): RightsRecord | undefined {
   const s = getDataSource(sourceId);
   if (!s) return undefined;
+  const review = reviews.find((r) => r.source === sourceId);
   const uses: RightsRecord["uses"] = [];
   for (const category of USAGE_CATEGORIES) {
     if (category === "external_inference") continue;
@@ -285,6 +364,7 @@ export function rightsRecord(sourceId: string): RightsRecord | undefined {
       isAuthorized(s.id, "external_inference", d),
     ),
     retention: retentionFor(s.id),
+    benchmark: review ? benchmarkReview(s.id, "nfl", review.role) : null,
   };
 }
 

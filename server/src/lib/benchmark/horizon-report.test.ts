@@ -69,7 +69,14 @@ test("draft fingerprint and rights fail closed before registration", () => {
   assert.equal(r.collectionAllowed, false);
   assert.equal(r.promotionAllowed, false);
   assert.equal(r.permissions.length, 3);
-  assert.ok(r.permissions.every((p) => p.evaluation === "unverified"));
+  assert.deepEqual(
+    r.permissions.map((p) => [p.source, p.evaluation]),
+    [
+      ["sportradar-nfl", "unverified"],
+      ["the-odds-api", "authorized"],
+      ["kalshi", "prohibited"],
+    ],
+  );
 });
 
 for (const league of LEAGUE_REGISTRY) {
@@ -223,7 +230,7 @@ test("D-194 resumes research without granting data, trading or promotion permiss
   assert.equal(r.researchAuthorization, "D-194");
   assert.equal(r.researchResumed, true);
   assert.equal(r.inventory.registered, 42);
-  assert.equal(r.inventory.evaluationAuthorized, 0);
+  assert.equal(r.inventory.evaluationAuthorized, 1);
   assert.deepEqual(r.inventory.eligible, []);
   assert.ok(r.permissions.every((p) => !p.ready));
   assert.equal(r.liveTradingAllowed, false);
