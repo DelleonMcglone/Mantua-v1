@@ -293,3 +293,204 @@ void describe("materialDrift", () => {
     assert.match(materialDrift(a, b).join(";"), /parameters differ/);
   });
 });
+
+/**
+ * Review finding F-2 (PR #576 register): every comparison with NaN is false,
+ * so a cap, spend or limit that was not a real number blocked nothing.
+ *
+ * Executable before the fix (true bypasses): a cap of NaN, Infinity or a
+ * non-number; a spend of NaN, -Infinity or -1; a per-trade or exposure limit
+ * of NaN or Infinity; an exposure that cannot be computed; a zero or negative
+ * amount. The remaining invalid values (for example a cap of -1) were already
+ * refused, with a message that described them as a real limit; they are
+ * covered here so the refusal names the actual cause.
+ */
+void describe("simulateMarketTrade refuses limits that are not valid amounts", () => {
+  const POLICY: UserPolicyRead = { status: "active", maxStakePerTradeUsd: 25, allowedLeagues: [] };
+  const INVALID = [NaN, Infinity, -Infinity, -1] as const;
+  const junk = (v: unknown) => v as number;
+
+  for (const bad of INVALID) {
+    void it(`blocks a buy when the daily cap is ${String(bad)}`, async () => {
+      const sim = await simulateMarketTrade(deps({ wallet: { dailyCapUsd: bad } }), ARGS, 5042);
+      assert.equal(sim.executable, false);
+      assert.equal(sim.walletPolicy.ok, false);
+      assert.match(sim.walletPolicy.reason ?? "", /Daily cap unavailable/);
+      assert.equal(sim.walletPolicy.remainingTodayUsd, 0);
+    });
+
+    void it(`blocks a buy when today's spend is ${String(bad)}`, async () => {
+      const sim = await simulateMarketTrade(deps({ wallet: { spentTodayUsd: bad } }), ARGS, 5042);
+      assert.equal(sim.executable, false);
+      assert.match(sim.walletPolicy.reason ?? "", /Daily cap unavailable/);
+    });
+
+    void it(`blocks a buy when the per-trade limit is ${String(bad)}`, async () => {
+      const sim = await simulateMarketTrade(
+        deps({ policy: { ...POLICY, maxStakePerTradeUsd: bad } }),
+        ARGS,
+        5042,
+      );
+      assert.equal(sim.executable, false);
+      assert.equal(sim.marketPolicy.ok, false);
+      assert.match(sim.marketPolicy.reason ?? "", /Per-trade limit unavailable/);
+    });
+
+    void it(`blocks a buy when the exposure limit is ${String(bad)}`, async () => {
+      const sim = await simulateMarketTrade(
+        deps({ policy: { ...POLICY, maxExposureUsd: bad } }),
+        ARGS,
+        5042,
+      );
+      assert.equal(sim.executable, false);
+      assert.match(sim.marketPolicy.reason ?? "", /Exposure limit unavailable/);
+    });
+  }
+
+  void it("blocks a buy when a limit is not a number at all", async () => {
+    for (const bad of [undefined, null, "100", {}]) {
+      const cap = await simulateMarketTrade(
+        deps({ wallet: { dailyCapUsd: junk(bad) } }),
+        ARGS,
+        5042,
+      );
+      assert.equal(cap.executable, false, `cap of type ${typeof bad}`);
+      const stake = await simulateMarketTrade(
+        deps({ policy: { ...POLICY, maxStakePerTradeUsd: junk(bad) } }),
+        ARGS,
+        5042,
+      );
+      assert.equal(stake.executable, false, `stake of type ${typeof bad}`);
+    }
+  });
+
+  void it("blocks a buy when the resulting exposure cannot be computed", async () => {
+    const sim = await simulateMarketTrade(
+      deps({
+        quote: () => Promise.resolve(quoteOf({ effectivePriceBps: NaN })),
+        policy: { ...POLICY, maxExposureUsd: 100 },
+      }),
+      ARGS,
+      5042,
+    );
+    assert.equal(sim.executable, false);
+    assert.match(sim.marketPolicy.reason ?? "", /Exposure limit unavailable/);
+  });
+
+  void it("blocks an amount that is zero or negative, which would pass every cap", async () => {
+    for (const amountRaw of [0n, -1n, -10_000_000n]) {
+      for (const direction of ["buy", "sell"] as const) {
+        const sim = await simulateMarketTrade(
+          deps({ policy: POLICY }),
+          { ...ARGS, direction, amountRaw },
+          5042,
+        );
+        assert.equal(sim.executable, false, `${direction} ${String(amountRaw)}`);
+        assert.match(sim.walletPolicy.reason ?? "", /Invalid amount/);
+      }
+    }
+  });
+
+  void it("blocks an amount too large to be a number of dollars", async () => {
+    const amountRaw = 10n ** 320n;
+    for (const direction of ["buy", "sell"] as const) {
+      const sim = await simulateMarketTrade(
+        deps({ wallet: { usdcBalanceRaw: amountRaw, yesBalanceRaw: amountRaw } }),
+        { ...ARGS, direction, amountRaw },
+        5042,
+      );
+      assert.equal(sim.executable, false, direction);
+      assert.match(sim.walletPolicy.reason ?? "", /Invalid amount/);
+    }
+  });
+
+  void it("still names the real reason first: balance before an unreadable cap, pause before a bad limit", async () => {
+    const poor = await simulateMarketTrade(
+      deps({ wallet: { usdcBalanceRaw: 1n, dailyCapUsd: NaN } }),
+      ARGS,
+      5042,
+    );
+    assert.match(poor.walletPolicy.reason ?? "", /Insufficient agent balance/);
+    const paused = await simulateMarketTrade(
+      deps({ policy: { ...POLICY, status: "paused", maxStakePerTradeUsd: NaN } }),
+      ARGS,
+      5042,
+    );
+    assert.match(paused.marketPolicy.reason ?? "", /paused/);
+  });
+
+  void it("leaves valid trades exactly as before", async () => {
+    const cases: [Parameters<typeof deps>[0], boolean, RegExp | null][] = [
+      [{}, true, null],
+      [{ wallet: { dailyCapUsd: 10, spentTodayUsd: 0 } }, true, null],
+      [{ wallet: { dailyCapUsd: 10, spentTodayUsd: 0.01 } }, false, /Daily cap: \$10 cap/],
+      [{ wallet: { dailyCapUsd: 0 } }, false, /Daily cap: \$0 cap/],
+      [{ wallet: { dailyCapUsd: 5, spentTodayUsd: 9 } }, false, /\$0\.00 remaining/],
+      [{ policy: { ...POLICY, maxStakePerTradeUsd: 10 } }, true, null],
+      [{ policy: { ...POLICY, maxStakePerTradeUsd: 9.99 } }, false, /Per-trade limit: this buy/],
+      [{ policy: { ...POLICY, maxExposureUsd: 10 } }, true, null],
+      [{ policy: { ...POLICY, maxExposureUsd: 9.99 } }, false, /Exposure limit: this buy/],
+      [{ policy: { ...POLICY, maxExposureUsd: 0 } }, false, /Exposure limit: this buy/],
+    ];
+    for (const [over, executable, reason] of cases) {
+      const sim = await simulateMarketTrade(deps(over), ARGS, 5042);
+      assert.equal(sim.executable, executable, JSON.stringify(over));
+      if (reason) assert.match(sim.blockers.join(";"), reason);
+      else assert.deepEqual(sim.blockers, []);
+    }
+  });
+
+  void it("does not apply the cap or the per-trade limit to a sell, as before", async () => {
+    const sim = await simulateMarketTrade(
+      deps({
+        wallet: { yesBalanceRaw: 20_000_000n, dailyCapUsd: NaN, spentTodayUsd: NaN },
+        policy: { ...POLICY, maxStakePerTradeUsd: NaN, maxExposureUsd: NaN },
+      }),
+      { ...ARGS, direction: "sell" },
+      5042,
+    );
+    assert.equal(sim.executable, true);
+    assert.deepEqual(sim.blockers, []);
+  });
+});
+
+void describe("materialDrift refuses figures it cannot compare", () => {
+  async function base(): Promise<TradeSimulation> {
+    return simulateMarketTrade(deps({}), ARGS, 5042);
+  }
+  const withEstimate = (
+    sim: TradeSimulation,
+    over: Partial<NonNullable<TradeSimulation["estimate"]>>,
+  ): TradeSimulation => ({
+    ...sim,
+    estimate: sim.estimate ? { ...sim.estimate, ...over } : null,
+  });
+
+  void it("reports a price that is not a number on either side", async () => {
+    const a = await base();
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      assert.match(
+        materialDrift(a, withEstimate(a, { effectivePriceBps: bad })).join(";"),
+        /price could not be compared/,
+      );
+      assert.match(
+        materialDrift(withEstimate(a, { effectivePriceBps: bad }), a).join(";"),
+        /price could not be compared/,
+      );
+    }
+  });
+
+  void it("reports an expected output that is not a number on either side", async () => {
+    const a = await base();
+    for (const bad of ["NaN", "abc", "Infinity"]) {
+      assert.match(
+        materialDrift(a, withEstimate(a, { amountOut: bad })).join(";"),
+        /expected output could not be compared/,
+      );
+      assert.match(
+        materialDrift(withEstimate(a, { amountOut: bad }), a).join(";"),
+        /expected output could not be compared/,
+      );
+    }
+  });
+});
