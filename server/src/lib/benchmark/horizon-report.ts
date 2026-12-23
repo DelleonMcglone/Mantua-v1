@@ -36,6 +36,7 @@ export interface Scheduled {
 }
 interface Scored {
   week: string;
+  specialist: Pair;
   blend: Pair;
   market: Pair;
   clv: number | null;
@@ -66,6 +67,7 @@ function intervals(rows: Scored[]) {
       : clusterBootstrapStatsCi(
           keys,
           (idx) => {
+            const specialist = idx.map((i) => rows[i].specialist);
             const blend = idx.map((i) => rows[i].blend);
             const market = idx.map((i) => rows[i].market);
             const values = idx.map((i) => rows[i].clv).filter((v): v is number => v !== null);
@@ -78,6 +80,8 @@ function intervals(rows: Scored[]) {
               expectedCalibrationError(market),
               (logLoss(market) ?? 0) - (logLoss(blend) ?? 0),
               values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
+              (logLoss(market) ?? 0) - (logLoss(specialist) ?? 0),
+              (logLoss(specialist) ?? 0) - (logLoss(blend) ?? 0),
             ];
           },
           proposal.uncertainty,
@@ -87,6 +91,8 @@ function intervals(rows: Scored[]) {
     clvWeeks,
     blend: { brier: ci[0] ?? null, logLoss: ci[1] ?? null, ece: ci[2] ?? null },
     market: { brier: ci[3] ?? null, logLoss: ci[4] ?? null, ece: ci[5] ?? null },
+    specialistGain: ci[8] ?? null,
+    blendVsSpecialist: ci[9] ?? null,
     logLossGain: ci[6] ?? null,
     clvBps: clvWeeks < 30 ? null : (ci[7] ?? null),
   };
@@ -236,6 +242,7 @@ export function horizonReport(
         // Monday UTC week, with season/year boundaries kept in the absolute index.
         group.rows.push({
           week: String(Math.floor((game.kickoff + 3 * 86400000) / 604800000)),
+          specialist: { p: candidate.p, y },
           blend: { p, y },
           market: { p: consensus.p, y },
           clv,
@@ -244,6 +251,7 @@ export function horizonReport(
   }
   return [...groups.values()].map(({ rows, audit, ...cell }) => {
     const clv = rows.map((r) => r.clv).filter((v): v is number => v !== null);
+    const specialist = calibration(rows.map((r) => r.specialist));
     const blend = calibration(rows.map((r) => r.blend)),
       market = calibration(rows.map((r) => r.market));
     return {
@@ -257,6 +265,15 @@ export function horizonReport(
       scored: rows.length,
       coverage: rows.length / audit.length,
       priced: audit.filter((a) => a.execution.state === "priced").length,
+      specialist,
+      specialistGain:
+        market.logLoss.value === null || specialist.logLoss.value === null
+          ? null
+          : market.logLoss.value - specialist.logLoss.value,
+      blendVsSpecialist:
+        specialist.logLoss.value === null || blend.logLoss.value === null
+          ? null
+          : specialist.logLoss.value - blend.logLoss.value,
       blend,
       market,
       logLossGain:

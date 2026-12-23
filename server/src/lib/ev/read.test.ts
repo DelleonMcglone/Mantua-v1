@@ -125,6 +125,14 @@ void describe(
       lock?.release();
       await pool.end();
     });
+    void it("a research loader cannot override consensus when the eligibility file approves no models", async () => {
+      const r = await expectedValue(db, ids[0], "yes", 1, T0 + 1000, null, () => {
+        throw new Error("experimental loader called");
+      });
+      assert.ok(r?.evaluable);
+      assert.equal(r.label, "no approved signal");
+      assert.equal(r.sources.probability, "market consensus");
+    });
     void it("YES on Dolphins at the stored ask, priced on the consensus as of then (0.6, not the later 0.9)", async () => {
       const r = await expectedValue(db, ids[0], "yes", 1, T0 + 1_000);
       assert.ok(r?.evaluable);

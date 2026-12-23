@@ -1,3 +1,4 @@
+import { specialistPanel, specialistPreflight } from "./specialist-panel.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LEAGUE_REGISTRY } from "../schedule/registry.ts";
@@ -130,6 +131,8 @@ test("weekly intervals are reproducible under input reversal with sparse closes"
   const r = run();
   assert.ok(r?.intervals.market.logLoss);
   assert.equal(r.intervals.weeks, 30);
+  assert.ok(r.intervals.specialistGain);
+  assert.ok(r.intervals.blendVsSpecialist);
   assert.equal(r.intervals.clvBps, null);
   games.reverse();
   rows.reverse();
@@ -162,4 +165,43 @@ test("a missing slate remains visible and versions cannot be pooled", () => {
       horizonReport(games, [row, { ...other.row, candidate: { ...candidate, source: "v2" } }], end),
     /Mixed/,
   );
+});
+
+test("all specialists, blends and consensus share the exact decision and paired sample", () => {
+  const data = Array.from({ length: 4 }, (_, i) => fixture("nfl", i));
+  const rows = data.map(({ row }, i) => {
+    const { candidate, ...shared } = row;
+    assert.ok(candidate);
+    const second = {
+      ...candidate,
+      source: "v2",
+      p: 0.2,
+      observedAt: candidate.observedAt - (i === 1 ? 1 : 0),
+      receivedAt: candidate.receivedAt + (i === 2 ? 1 : 0),
+    };
+    return { ...shared, forecasts: i === 3 ? [candidate] : [second, candidate] };
+  });
+  const games = data.map((d) => d.game);
+  const panel = specialistPanel(games, rows, ["v1", "v2"], end);
+  const [a, b] = panel.map((p) => p.cells.find((c) => c.scored));
+  assert.ok(a && b);
+  assert.equal(a.expected, 4);
+  assert.equal(a.scored, 1);
+  assert.deepEqual(a.market, b.market);
+  assert.deepEqual(
+    a.audit.map((r) => r.status),
+    b.audit.map((r) => r.status),
+  );
+  assert.ok((a.specialistGain ?? 0) > 0 && (b.specialistGain ?? 0) < 0);
+  assert.ok((a.blendVsSpecialist ?? 0) < 0 && (b.blendVsSpecialist ?? 0) > 0);
+  assert.throws(() => specialistPanel(games, rows, ["v1"], end), /unknown/);
+  assert.throws(() => specialistPanel(games, rows, ["v1", "v1"], end), /Invalid/);
+});
+test("spent, sealed and unregistered cohorts cannot authorize a specialist comparison", () => {
+  for (const status of ["spent", "sealed"] as const) {
+    const check = specialistPreflight("old", [{ id: "old", status }]);
+    assert.equal(check.allowed, false);
+    assert.ok(check.blockers.includes(status + " holdout excluded"));
+  }
+  assert.equal(specialistPreflight("new", []).allowed, false);
 });

@@ -16,7 +16,7 @@ import { bookProbsAt, priceRiskAt } from "../uncertainty/read.ts";
 import type { CostModel } from "./costs.ts";
 import type { EvInputs, Probability } from "./evaluate.ts";
 import { bookAt, contractBought, mappedGame } from "./ev-read-parts.ts";
-import { approvedSignal, decisionOf, readEligibility } from "./signal.ts";
+import { eligibleProbability, readEligibility } from "./signal.ts";
 
 const spreadOf = (b: EvInputs["book"]): number | null => {
   const [bid, ask] = [b?.bids.at(0)?.[0], b?.asks.at(0)?.[0]];
@@ -56,9 +56,13 @@ export async function readEvInputs(
     getSpec(db, c.bought, asOf),
     bookAt(db, c.venue, c.bought, asOf),
   ]);
-  const approved = approvedSignal(readEligibility(), decisionOf(asOf, game.kickoffMs), "all");
-  const fromSignal =
-    approved && loadSignal ? await loadSignal(approved.signal, game.gameId, asOf) : null;
+  const fromSignal = await eligibleProbability(
+    readEligibility(),
+    game.gameId,
+    game.kickoffMs,
+    asOf,
+    loadSignal,
+  );
   const cons = fromSignal ? null : await getConsensus(db, game.gameId, new Date(asOf));
   const [bookProbs, priceRisk, venueRel] = await Promise.all([
     cons ? bookProbsAt(db, game.gameId, cons.asOf, cons.noVigMethod) : Promise.resolve([]),
