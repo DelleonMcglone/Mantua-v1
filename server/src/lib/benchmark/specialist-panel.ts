@@ -1,3 +1,4 @@
+import { refuseTrialInputs } from "../data-sources/rights-registry.ts";
 import { REGISTRY } from "../models/registry.ts";
 import type { ProspectiveWindow } from "./prospective-window.ts";
 import { preflight, proposal } from "../experiments/prospective-plan.ts";
@@ -20,6 +21,7 @@ export function specialistPanel(
     versions.some((v) => !v.trim())
   )
     throw new Error("Invalid frozen versions");
+  refuseTrialInputs(...versions);
   const aligned = rows.map(({ forecasts, ...shared }) => {
     const byVersion = new Map(forecasts.map((f) => [f.source, f]));
     if (byVersion.size !== forecasts.length || forecasts.some((f) => !versions.includes(f.source)))

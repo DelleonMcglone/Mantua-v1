@@ -1,3 +1,4 @@
+import { refuseTrialInputs } from "../data-sources/rights-registry.ts";
 import {
   checkWindow,
   windowObservation,
@@ -121,6 +122,7 @@ export function horizonReport(
   observations: Observation[],
   window: ProspectiveWindow,
 ) {
+  for (const game of schedule) refuseTrialInputs(game.result?.source);
   checkWindow(window, schedule);
   const { reportAt } = window;
   const events = new Map(schedule.map((g) => [JSON.stringify([g.league, g.eventId]), g]));
@@ -131,6 +133,12 @@ export function horizonReport(
   const sources = new Set<string>();
   const models = new Set<string>();
   for (const raw of observations) {
+    refuseTrialInputs(
+      raw.consensus?.source,
+      raw.candidate?.source,
+      raw.close?.source,
+      raw.quote?.source,
+    );
     const row = windowObservation(raw, window);
     const id = key(row, row.horizon, row.side);
     const market = moneyline(row.league);

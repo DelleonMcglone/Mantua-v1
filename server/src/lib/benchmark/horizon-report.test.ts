@@ -297,3 +297,24 @@ test("original Odds API receipt controls score and CLV expiry after replay", () 
   assert.equal(run(end, { close: { ...close, earlierDeadline: end } })?.clvCount, 0);
   assert.equal(run(end, { close: { ...close, earlierDeadline: end } })?.scored, 1);
 });
+
+test("trial identities cannot enter paired benchmarks, quote checks or specialist panels", () => {
+  const { row, game } = fixture();
+  assert.ok(row.quote && row.consensus && row.candidate && row.close && game.result);
+  const result = game.result;
+  const source = "sr-trial-nfl";
+  for (const over of [
+    { quote: { ...row.quote, source } },
+    { consensus: { ...row.consensus, source } },
+    { candidate: { ...row.candidate, source } },
+    { close: { ...row.close, source } },
+  ]) {
+    assert.throws(() => horizonReport([game], [{ ...row, ...over }], window), /Trial product/);
+  }
+  assert.throws(
+    () => horizonReport([{ ...game, result: { ...result, source } }], [row], window),
+    /Trial product/,
+  );
+  assert.throws(() => specialistPanel([game], [], [source], window), /Trial product/);
+  assert.equal(preflight().developmentTrials.eligibleForScoring, false);
+});

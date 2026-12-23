@@ -211,6 +211,7 @@ export function permissionFor(
   category: UsageCategory,
   destination?: string,
 ): Permission {
+  if (trialProducts.some((p) => p.source === source)) return "prohibited";
   const recorded = RECORDED.get(key(source, category, destination));
   if (recorded) return recorded.permission;
   if (category === "external_inference") return "unverified";
@@ -404,3 +405,138 @@ export function rightsRecord(sourceId: string): RightsRecord | undefined {
 /** The whole registry, one record per source. */
 export const rightsRecords = (): RightsRecord[] =>
   DATA_SOURCES.flatMap((s) => rightsRecord(s.id) ?? []);
+
+// Isolated Development entitlements. Never alias these IDs to the paid NFL source.
+export const trialTerms = {
+  application: "Development",
+  verifiedOn: "2026-12-23",
+  endDate: "2027-01-22",
+  quotaPerProduct: 1000,
+  requestsPerSecond: 1,
+  purpose: "Internal noncommercial assessment of whether to subscribe",
+  terms: "https://developer.sportradar.com/terms-and-conditions",
+  sections: "1.14, 3.1–3.3, 4.1",
+} as const;
+export const trialProducts = [
+  {
+    source: "sr-trial-global-ice-hockey",
+    name: "Global Ice Hockey API",
+    path: "icehockey/trial/v2/en/competitions.json",
+    reference:
+      "https://developer.sportradar.com/ice-hockey/reference/global-ice-hockey-competitions",
+  },
+  {
+    source: "sr-trial-global-basketball",
+    name: "Global Basketball API",
+    path: "basketball/trial/v2/en/competitions.json",
+    reference:
+      "https://developer.sportradar.com/basketball/reference/global-basketball-competitions",
+  },
+  {
+    source: "sr-trial-global-baseball",
+    name: "Global Baseball API",
+    path: "baseball/trial/v2/en/competitions.json",
+    reference: "https://developer.sportradar.com/baseball/reference/global-baseball-competitions",
+  },
+  {
+    source: "sr-trial-global-american-football",
+    name: "Global American Football API",
+    path: "americanfootball/trial/v2/en/competitions.json",
+    reference:
+      "https://developer.sportradar.com/football/reference/global-american-football-competitions",
+  },
+  {
+    source: "sr-trial-odds-comparison-player-props",
+    name: "Odds Comparison Player Props API",
+    path: "oddscomparison-player-props/trial/v2/en/sports.json",
+    reference: "https://developer.sportradar.com/odds/reference/oc-player-props-sports",
+  },
+  {
+    source: "sr-trial-odds-comparison-futures",
+    name: "Odds Comparison Futures API",
+    path: "oddscomparison-futures/trial/v2/en/sports.json",
+    reference: "https://developer.sportradar.com/odds/reference/oc-futures-sports",
+  },
+  {
+    source: "sr-trial-ncaawb",
+    name: "NCAAWB API",
+    path: "ncaawb/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/ncaawb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-ncaamb",
+    name: "NCAAMB API",
+    path: "ncaamb/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/ncaamb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-ncaafb",
+    name: "NCAAFB API",
+    path: "ncaafb/trial/v7/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/football/reference/ncaafb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-wnba",
+    name: "WNBA API",
+    path: "wnba/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/wnba-league-hierarchy",
+  },
+  {
+    source: "sr-trial-mlb",
+    name: "MLB API",
+    path: "mlb/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/baseball/reference/mlb-league-hierarchy",
+  },
+  {
+    source: "sr-trial-nhl",
+    name: "NHL API",
+    path: "nhl/trial/v7/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/ice-hockey/reference/nhl-league-hierarchy",
+  },
+  {
+    source: "sr-trial-nba",
+    name: "NBA API",
+    path: "nba/trial/v8/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/basketball/reference/nba-league-hierarchy",
+  },
+  {
+    source: "sr-trial-soccer",
+    name: "Soccer API",
+    path: "soccer/trial/v4/en/competitions.json",
+    reference: "https://developer.sportradar.com/soccer/reference/soccer-competitions",
+  },
+  {
+    source: "sr-trial-odds-comparison-prematch",
+    name: "Odds Comparison Prematch API",
+    path: "oddscomparison-prematch/trial/v2/en/sports.json",
+    reference: "https://developer.sportradar.com/odds/reference/oc-prematch-sports",
+  },
+  {
+    source: "sr-trial-odds-comparison-regular",
+    name: "Odds Comparison Regular API",
+    path: "oddscomparison-ust1/en/us/sports.json",
+    reference: "https://developer.sportradar.com/odds/v1/reference/oc-regular-sports",
+  },
+  {
+    source: "sr-trial-nfl",
+    name: "NFL API",
+    path: "nfl/official/trial/v7/en/league/hierarchy.json",
+    reference: "https://developer.sportradar.com/football/reference/nfl-league-hierarchy",
+  },
+] as const;
+
+// Marketplace supplies dates, not a precise expiry instant. Stop at the
+// start of the displayed end date UTC. Never infer renewal.
+export function trialProbeAllowed(source: string, at: number) {
+  return (
+    Number.isSafeInteger(at) &&
+    at >= Date.parse(trialTerms.verifiedOn) &&
+    at < Date.parse(trialTerms.endDate) &&
+    trialProducts.some((p) => p.source === source)
+  );
+}
+
+export function refuseTrialInputs(...sources: (string | undefined)[]) {
+  if (sources.some((s) => s?.trim().toLowerCase().startsWith("sr-trial-")))
+    throw new Error("Trial product inputs cannot be scored");
+}

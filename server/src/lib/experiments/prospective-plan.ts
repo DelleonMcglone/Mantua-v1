@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { DATA_SOURCES } from "../data-sources/registry.ts";
 import {
   benchmarkReview,
+  trialProducts,
+  trialTerms,
   permissionFor,
   retentionFor,
   type BenchmarkRole,
@@ -93,6 +95,12 @@ export function preflight() {
     sha256: createHash("sha256").update(JSON.stringify(proposal)).digest("hex"),
     researchAuthorization: "D-194",
     researchResumed: true,
+    developmentTrials: {
+      listed: trialProducts.length,
+      endDate: trialTerms.endDate,
+      purpose: trialTerms.purpose,
+      eligibleForScoring: false,
+    },
     inventory: {
       registered: inventory.length,
       evaluationAuthorized: inventory.filter((r) => r.evaluation === "authorized").length,

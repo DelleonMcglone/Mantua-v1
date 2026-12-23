@@ -299,3 +299,15 @@ The [provider evidence record](../../strategy/data-model-ownership/quant-evaluat
 The owner-provided Marketplace account showed no subscriptions under All, including expired and deactivated entries. No signed terms were available for inspection. This does not disprove D-185 or establish cancellation. See the [account review and evidence needed](../../strategy/data-model-ownership/quant-evaluation-rights.md#signed-in-marketplace-review--2026-12-23). QUANT-02 and QUANT-04 remain blocked on results rights. QUANT-03 remains partial.
 
 `server/src/lib/data-sources/rights-registry.ts` records the account evidence. The new regression in `server/src/lib/data-sources/benchmark-rights.test.ts` checks the distinction between the signing attestation and verified rights. Evaluation, derivatives and retention remain unverified for Sportradar. Only The Odds API passes the scoped source check. The prospective and specialist preflights both exited 2. Collection, live trading and promotion remain disabled for research. The expanded run passed 430 tests in 89 suites with zero skips. ESLint and the server type check passed. No provider observations were acquired or production settings changed.
+
+## Internal Sportradar trial evaluation · 2026-12-23
+
+After the earlier account review, the signed-in Development application showed 17 new trial entitlements. The [rights review](../../strategy/data-model-ownership/quant-evaluation-rights.md#development-trials--2026-12-23) records dates, limits, product classes and the internal-use boundary. The paid NFL agreement question remains open.
+
+- QUANT-02 remains blocked for real-data scoring. `data-sources/rights-registry.ts` records the 17 trial products separately. `experiments/prospective-plan.ts` reports trial scope without authorizing collection, trading or promotion.
+- QUANT-03 remains partial. `data-sources/trial-probe.ts` and `scripts/trial-review.ts` limit checks to eight league hierarchies, five competition catalogs and four sports catalogs. Trial IDs cannot supply decisions, closes, results or execution books to `benchmark/horizon-report.ts`.
+- QUANT-04 remains blocked. `benchmark/specialist-panel.ts` refuses trial versions. Neither trial participation nor an accessible endpoint grants model evaluation rights.
+
+The signed-in check verified subscription metadata. The local inventory listed 17 products in date. `data-sources/trial-probe.test.ts` used synthetic responses for the 17 request paths, including redaction, refusal, date and rate-limit cases. `benchmark/horizon-report.test.ts` covers rejected trial inputs. The expanded run passed 434 tests in 89 suites without skips. Both research preflights returned exit 2. ESLint and the server type check passed. No production settings changed.
+
+Authenticated API requests remain pending configuration of the dedicated Development credential. The catalog and fixture checks establish no live response or feed-quality result.
