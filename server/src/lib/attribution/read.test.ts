@@ -1,7 +1,6 @@
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { sql } from "drizzle-orm";
 import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
@@ -10,10 +9,21 @@ import { appendEvents, createAccount, eventsOf } from "../ledger/store.ts";
 import { vaultFrom } from "../ledger/vault.ts";
 import { facts } from "../trade-quality/facts-fake.ts";
 import { attributeAt, tradeReportCard } from "./attribute-read.ts";
+import { testWipe } from "../test-wipe.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 3).toString("base64"));
-const WIPE = sql`TRUNCATE ledger_events, portfolio_accounts, portfolio_fx_rates, reconciliation_runs, reconciliation_issues, portfolio_audit_log, pnl_records, exposure_snapshots, trade_calls`;
+const WIPE = testWipe([
+  "ledger_events",
+  "portfolio_accounts",
+  "portfolio_fx_rates",
+  "reconciliation_runs",
+  "reconciliation_issues",
+  "portfolio_audit_log",
+  "pnl_records",
+  "exposure_snapshots",
+  "trade_calls",
+]);
 const NOW = Date.parse("2026-12-01T00:00:00Z");
 const END = T0 + 500 * 3_600_000;
 

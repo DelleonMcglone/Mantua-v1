@@ -15,6 +15,7 @@ import { exposureAlertsOf } from "./monitor.ts";
 import { portfolioRisk } from "./risk.ts";
 import { exposureSettingsAt, readExposureSettings } from "./settings.ts";
 import { exposureAlerts, preKickoffWeek, storeSnapshot } from "./snapshots.ts";
+import { testWipe } from "../test-wipe.ts";
 
 const base = exposureSettingsAt(readExposureSettings(), AS_OF);
 const risk = (budget: number | null) =>
@@ -91,7 +92,16 @@ void describe("exposure alerts (Task 024)", () => {
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 5).toString("base64"));
-const WIPE = sql`TRUNCATE ledger_events, portfolio_accounts, portfolio_fx_rates, reconciliation_runs, reconciliation_issues, portfolio_audit_log, pnl_records, exposure_snapshots`;
+const WIPE = testWipe([
+  "ledger_events",
+  "portfolio_accounts",
+  "portfolio_fx_rates",
+  "reconciliation_runs",
+  "reconciliation_issues",
+  "portfolio_audit_log",
+  "pnl_records",
+  "exposure_snapshots",
+]);
 
 void describe(
   "exposure from stored data (Task 024)",
