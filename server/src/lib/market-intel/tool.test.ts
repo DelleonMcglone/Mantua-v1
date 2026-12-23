@@ -387,8 +387,8 @@ void test("MI-1: a reference price goes through the same rights check as a venue
 void test("MI-2: the tool cannot be built without the model provider, and never runs without the provider check", async () => {
   const { d, asked } = deps(BOTH, {}, null);
   const untyped = (x: unknown) => x as Parameters<typeof comparisonTool>[0];
-  const { inferenceDestination: _omitted, ...without } = d;
-  void _omitted;
+  const without: Record<string, unknown> = { ...d };
+  delete without.inferenceDestination;
   for (const bad of [
     without,
     d,
@@ -418,9 +418,9 @@ void test("MI-2: the tool cannot be built without the model provider, and never 
   // runComparison with the destination left out (a caller without types): every venue is
   // restricted, even with a reader that permits everything, and the loader is not called.
   const open = deps(BOTH);
-  const { inferenceDestination: _gone, ...bare } = open.d;
-  void _gone;
-  const o = await runComparison(INPUT, bare as ComparisonToolDeps, NOW);
+  const bare: Record<string, unknown> = { ...open.d };
+  delete bare.inferenceDestination;
+  const o = await runComparison(INPUT, bare as unknown as ComparisonToolDeps, NOW);
   assert.deepEqual(open.asked, []);
   assert.deepEqual(
     books(o).map((r) => r.status),
