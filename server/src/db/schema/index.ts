@@ -8,6 +8,7 @@ export * from "./sports-stats.ts";
 export * from "./circle.ts";
 export * from "./activity.ts";
 export * from "./legal.ts";
+export * from "./eligibility.ts";
 export * from "./reputation.ts";
 export * from "./support.ts";
 export * from "./push.ts";

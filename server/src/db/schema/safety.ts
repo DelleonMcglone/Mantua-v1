@@ -142,4 +142,6 @@ export type AuditAction =
   | "combo_open"
   | "combo_close"
   | "combo_resolve"
-  | "combo_manage";
+  | "combo_manage"
+  // Age gating spec — jurisdiction policy changes and attestation reviews
+  | "eligibility_update";

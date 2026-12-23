@@ -631,6 +631,13 @@
       "when": 1799452800000,
       "tag": "0089_ops_heartbeats",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1799539200000,
+      "tag": "0090_eligibility",
+      "breakpoints": true
     }
   ]
 }

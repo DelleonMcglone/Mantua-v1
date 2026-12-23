@@ -32,6 +32,11 @@ export interface MockOptions {
   paused?: boolean;
   /** The user already accepted the current Terms. */
   termsAccepted?: boolean;
+  /** The account has NOT confirmed its age and the Terms (the onboarding
+   *  eligibility gate). Off by default: every other spec starts confirmed. */
+  noAgeAttestation?: boolean;
+  /** The eligibility read fails. */
+  eligibilityDown?: boolean;
   /** The Chiefs game is in progress: live score, plays, in-game prices. */
   liveGame?: boolean;
   /** This browser has NOT entered the private-beta access code (the
@@ -155,6 +160,10 @@ export async function mockApi(
 ): Promise<{
   state: {
     termsAccepted: boolean;
+    /** The account's age attestation, as the server would report it. */
+    attestation: "valid" | "missing" | "underage";
+    /** Every age attestation the page posted. */
+    attestations: Record<string, unknown>[];
     fills: number;
     /** Every trade the page asked to build: which game and which side. */
     built: { providerEventId: string; outcomeIndex: number; direction: string }[];
@@ -162,6 +171,8 @@ export async function mockApi(
 }> {
   const state = {
     termsAccepted: Boolean(opts.termsAccepted),
+    attestation: (opts.noAgeAttestation ? "missing" : "valid") as "valid" | "missing" | "underage",
+    attestations: [] as Record<string, unknown>[],
     fills: 0,
     built: [] as { providerEventId: string; outcomeIndex: number; direction: string }[],
   };
@@ -252,6 +263,54 @@ export async function mockApi(
     json(route, opts.scheduleMarkets ? withScheduleHistory() : historyRows()),
   );
   await page.route("**/api/portfolio**", (route) => json(route, portfolio()));
+  const required = {
+    ageThreshold: 18,
+    attestationVersion: "2026-12-23",
+    termsVersion: TERMS_VERSION,
+    privacyVersion: TERMS_VERSION,
+  };
+  await page.route("**/api/eligibility", (route) => {
+    if (opts.eligibilityDown) return json(route, { error: "down", code: "INTERNAL" }, 500);
+    const ok = state.attestation === "valid";
+    const reason = ok
+      ? "OK"
+      : state.attestation === "underage"
+        ? "AGE_UNDERAGE"
+        : "AGE_ATTESTATION_MISSING";
+    const tier = { allowed: ok, reasonCode: reason, message: null };
+    return json(route, {
+      attestation: { state: state.attestation },
+      required,
+      access: {
+        research: tier,
+        paperTrading: tier,
+        liveTrading: {
+          allowed: false,
+          reasonCode: ok ? "LOCATION_UNAVAILABLE" : reason,
+          message: null,
+        },
+      },
+    });
+  });
+  await page.route("**/api/eligibility/age-attestation", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    state.attestations.push(body);
+    if (body["underage"] === true || state.attestation === "underage") {
+      state.attestation = "underage";
+      return json(
+        route,
+        {
+          error: "You do not meet the eligibility requirements for this service.",
+          code: "AGE_INELIGIBLE",
+        },
+        403,
+      );
+    }
+    if (body["ageConfirmed"] !== true || body["termsAccepted"] !== true)
+      return json(route, { error: "Invalid attestation", code: "BAD_REQUEST" }, 400);
+    state.attestation = "valid";
+    return json(route, { ok: true, state: "valid", required }, 201);
+  });
   await page.route("**/api/legal/acceptance", (route) => {
     if (route.request().method() === "POST") {
       state.termsAccepted = true;
