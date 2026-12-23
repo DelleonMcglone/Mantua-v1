@@ -56,7 +56,7 @@ insert into synthetic_notes(row_id,note) select g,'fixture '||g from generate_se
 create table synthetic_retention(id int primary key, kind text);
 insert into synthetic_retention values (1,'erased user'),(2,'expired source'),(3,'retained');
 SQL
-for migration in 0081_event_revisions 0084_event_line_history 0090_history_availability; do
+for migration in 0081_event_revisions 0084_event_line_history 0091_history_availability; do
   sql synthetic_source -f "server/drizzle/migrations/$migration.sql"
   sql synthetic_source -c "insert into synthetic_migrations values (${migration%%_*})"
 done

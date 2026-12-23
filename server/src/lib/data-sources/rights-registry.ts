@@ -287,7 +287,7 @@ export function researchExpiry(
     : null;
 }
 
-// D-194 concerns fresh internal NFL benchmarks only. A narrow grant must
+// D-195 concerns fresh internal NFL benchmarks only. A narrow grant must
 // never release the assistant corpus, authorize inference or change a retention job.
 export type BenchmarkRole = "results" | "consensus" | "depth";
 interface BenchmarkReview {

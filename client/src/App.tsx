@@ -26,6 +26,8 @@ import {
   LandingPage,
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
+import { EligibilityGate } from "@/features/eligibility/EligibilityGate.tsx";
+import { useEligibility } from "@/features/eligibility/use-eligibility.ts";
 import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
@@ -218,6 +220,9 @@ export default function App() {
   const { ready, authenticated, logout, user } = usePrivy();
   // A session with no wallet is repaired here, and shown as its own state.
   const walletSetup = useEnsureWallet();
+  // Age gating spec, section 7 — a signed-in user confirms their age and the
+  // Terms before the app; the server records and validates both.
+  const eligibility = useEligibility();
   // Task 070 — `/agents/<handle>` is the one URL the app answers directly:
   // a shared link must open the public record, not the home page.
   // Task 071 (MX-004 / MX-007) — a notification tap or a home-screen
@@ -746,6 +751,20 @@ export default function App() {
 
   return (
     <>
+      <EligibilityGate
+        gate={eligibility.gate}
+        ageThreshold={eligibility.required?.ageThreshold ?? 18}
+        saving={eligibility.saving}
+        error={eligibility.error}
+        onConfirm={() => {
+          void eligibility.confirm();
+        }}
+        onUnderage={() => {
+          void eligibility.discloseUnderage();
+        }}
+        onRetry={eligibility.retry}
+        onSignOut={handleDisconnect}
+      />
       <LoginModal
         open={showLogin}
         onClose={() => {

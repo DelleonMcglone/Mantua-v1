@@ -4187,13 +4187,45 @@ slate serves the market consensus with no model and no score, which also
 confirms the kill switch is on. D-181's code is unchanged; switching the
 score on again needs the founder's instruction.
 
-## D-194 — Resume quantitative research on fresh, rights-cleared data (founder, 2026-12-23)
+---
+
+## D-194 — The testing directive is lifted for phases 1 to 3 of age gating and US geofencing, and for nothing else (founder, 2026-12-23)
+
+**Decision.** The founder supplied the age gating and US geofencing
+specification (`docs/compliance/age-gating-geofencing-spec.md`), reviewed the
+seven-phase plan, and on 2026-12-23 answered "yes, start phases 1 to 3" to
+the question of whether to build them with D-193 lifted for that work.
+
+- In scope: the age self-attestation (record, routes, onboarding dialog), the
+  versioned jurisdiction policy with every jurisdiction UNREVIEWED, and the
+  eligibility service with its audit record. Migration 0090.
+- Not in scope, and still paused under D-193: the geolocation provider,
+  enforcement on the trading, agent, scheduled and wallet paths, the
+  live-trading screens, and contract-level enforcement.
+- No frozen path is changed
+  (`scripts/security/review-freeze.paths`). No production environment
+  variable is changed. Live trading controls are untouched.
+- D-193 otherwise stands as written.
+
+**Consequence.**
+
+- Built as described in `docs/compliance/age-gating-phases-1-3.md`, which
+  also lists what the build does not do and the defaults it chose where the
+  specification is silent.
+- The eligibility service decides and records; nothing on a trading path
+  calls it yet. No jurisdiction is approved, and with no location provider
+  its answer for live trading is always a denial.
+- The founder was told on 2026-12-23 that the real-money trade routes need
+  only a sign-in and that the router on Arc is public, and chose to keep to
+  the plan as written. No restriction was added to those routes.
+
+## D-195 — Resume quantitative research on fresh, rights-cleared data (founder, 2026-12-23)
 
 The founder authorized resuming quantitative research, superseding the pause in D-193 for this work. Continue QUANT-02 through QUANT-04 using only fresh, rights-cleared data. Keep live trading and model promotion disabled.
 
 D-191 source restrictions, consumed holdout protections and independent review still apply. This decision grants no provider rights, registers no experiment and changes no production setting. The D-193 score shutdown remains in force.
 
-## D-195 — Finish the remaining capability plan tasks in code and simulation (founder, 2026-12-23)
+## D-196 — Finish the remaining capability plan tasks in code and simulation (founder, 2026-12-23)
 
 After being told that the market intelligence, portfolio, execution and agent workstreams are new feature work that D-193 still paused, the founder instructed: "Finish all remaining tasks, please." This lifts the D-193 pause for implementing the remaining tasks in `mantua-capability-gap-closure-plan.md`.
 

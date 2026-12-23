@@ -93,7 +93,7 @@ export function preflight() {
   return {
     proposal,
     sha256: createHash("sha256").update(JSON.stringify(proposal)).digest("hex"),
-    researchAuthorization: "D-194",
+    researchAuthorization: "D-195",
     researchResumed: true,
     developmentTrials: {
       listed: trialProducts.length,

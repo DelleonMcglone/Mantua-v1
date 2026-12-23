@@ -12,7 +12,7 @@ const migration = (name: string) =>
   readFileSync(new URL(`../../../drizzle/migrations/${name}.sql`, import.meta.url), "utf8");
 
 test(
-  "0090 preserves legacy history and enforces replay cutoffs and append-only writes",
+  "0091 preserves legacy history and enforces replay cutoffs and append-only writes",
   { skip: !process.env.HISTORY_FIXTURE_URL },
   async () => {
     const client = new pg.Client({ connectionString: process.env.HISTORY_FIXTURE_URL });
@@ -39,8 +39,8 @@ test(
       await client.query(
         "insert into event_line_history(provider,provider_event_id,league_slug,book,kind,home_bps,away_bps,starts_at,read_at) values ('espn','legacy','nba','X','current',5000,5000,to_timestamp(100),'2026-01-01')",
       );
-      await client.query(migration("0090_history_availability"));
-      await client.query(migration("0090_history_availability"));
+      await client.query(migration("0091_history_availability"));
+      await client.query(migration("0091_history_availability"));
       const db = drizzle(client, { schema });
       const key = {
         provider: "espn",

@@ -96,7 +96,7 @@ async function materializeOne(db: Pick<DB, "select">, key: FeatureRequest, sourc
 
 export type FeatureRow = Awaited<ReturnType<typeof materializeOne>>;
 
-/** On-demand materialization from migration 0090. No vendor payloads or persistent cache. */
+/** On-demand materialization from migration 0091. No vendor payloads or persistent cache. */
 export async function materializeFeatures(
   db: Pick<DB, "transaction">,
   requests: readonly FeatureRequest[],
