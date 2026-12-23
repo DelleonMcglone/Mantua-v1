@@ -7,9 +7,10 @@
  * It takes its reads and writes as arguments, so the logic is tested
  * without a database and the database half lives in `store.ts`.
  *
- * Until phase 4 supplies a location provider, `noSources` is the only
- * source: there is never location evidence, so live trading is never
- * allowed by this service.
+ * Location evidence comes from the provider in `location.ts`. Until one is
+ * chosen that is the deny-all default: there is never location evidence, so
+ * live trading is never allowed by this service. `noSources` is the same
+ * answer without a provider, for tests and for the extra-check source.
  */
 import {
   attestationStanding,

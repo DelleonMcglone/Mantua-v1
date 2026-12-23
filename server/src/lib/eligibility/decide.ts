@@ -9,8 +9,9 @@
  * reason code. Nothing here reads a browser flag.
  *
  * Phases 1 to 3 build this and record its answers. Nothing calls it from
- * the trading paths yet (phase 5), and there is no location provider yet
- * (phase 4), so every live-trading answer today is a denial.
+ * the trading paths yet (phase 5), and the location provider in force is
+ * the deny-all default (`location.ts`), so every live-trading answer today
+ * is a denial.
  */
 import { BASE_MIN_AGE, type AttestationStanding } from "./attestation.ts";
 import {
