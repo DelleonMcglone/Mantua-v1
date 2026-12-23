@@ -225,9 +225,9 @@ test("spent, sealed and unregistered cohorts cannot authorize a specialist compa
   assert.equal(specialistPreflight("new", []).allowed, false);
 });
 
-test("D-195 resumes research without granting data, trading or promotion permissions", () => {
+test("D-196 resumes research without granting data, trading or promotion permissions", () => {
   const r = preflight();
-  assert.equal(r.researchAuthorization, "D-195");
+  assert.equal(r.researchAuthorization, "D-196");
   assert.equal(r.researchResumed, true);
   assert.equal(r.inventory.registered, 42);
   assert.equal(r.inventory.evaluationAuthorized, 1);

@@ -1,6 +1,6 @@
 # NFL benchmark evaluation rights · 2026-12-23
 
-This review covers fresh internal NFL moneyline research under D-195. It compares the public terms with the decisions and agreements available in the repository. An account-specific agreement may change the answer. No provider was contacted and no account, paid feed, market data or private contract was accessed. Review the applicable terms again at registration and whenever the plan or licence changes.
+This review covers fresh internal NFL moneyline research under D-196. It compares the public terms with the decisions and agreements available in the repository. An account-specific agreement may change the answer. No provider was contacted and no account, paid feed, market data or private contract was accessed. Review the applicable terms again at registration and whenever the plan or licence changes.
 
 ## The Odds API · consensus authorized
 

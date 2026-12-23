@@ -4219,13 +4219,13 @@ the question of whether to build them with D-193 lifted for that work.
   only a sign-in and that the router on Arc is public, and chose to keep to
   the plan as written. No restriction was added to those routes.
 
-## D-195 — Resume quantitative research on fresh, rights-cleared data (founder, 2026-12-23)
+## D-196 — Resume quantitative research on fresh, rights-cleared data (founder, 2026-12-23)
 
 The founder authorized resuming quantitative research, superseding the pause in D-193 for this work. Continue QUANT-02 through QUANT-04 using only fresh, rights-cleared data. Keep live trading and model promotion disabled.
 
 D-191 source restrictions, consumed holdout protections and independent review still apply. This decision grants no provider rights, registers no experiment and changes no production setting. The D-193 score shutdown remains in force.
 
-## D-196 — Finish the remaining capability plan tasks in code and simulation (founder, 2026-12-23)
+## D-197 — Finish the remaining capability plan tasks in code and simulation (founder, 2026-12-23)
 
 After being told that the market intelligence, portfolio, execution and agent workstreams are new feature work that D-193 still paused, the founder instructed: "Finish all remaining tasks, please." This lifts the D-193 pause for implementing the remaining tasks in `mantua-capability-gap-closure-plan.md`.
 
