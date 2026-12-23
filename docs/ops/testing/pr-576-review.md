@@ -3,7 +3,8 @@
 Review of the four new directories and migration 0091 in PR #576, and the
 production check of PR #577, for founder approval. Sections 1 to 7 are the
 review as first written, before any fix. **Section 8 records the remediation
-and its independent verification, and section 9 the MG-6 correction.** PR #576 is held: no automerge label, no
+and its independent verification, section 9 the MG-6 correction, and section 10 the recovery drill
+correction and the conditions for merging.** PR #576 is held: no automerge label, no
 merge without the founder's explicit authorization.
 
 ## How the review was done
@@ -465,7 +466,7 @@ last change.
 | Ref  | Finding                                                                                                                                                                                                                                                                                     |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | MG-7 | The table owner can still bypass the guard deliberately (disable or drop the trigger, `session_replication_role`, drop the table, a rewriting `ALTER COLUMN TYPE`). Migrations 0086 and 0090 have the same limit. The guard stops bugs and plain statements, not an owner's deliberate act. |
-| MG-8 | `.github/scripts/db-recovery-drill.sh:104` expects migration version 90 but applies 0091 since the renumbering, so the drill exits with "Missing data or migration". No workflow runs it. Changing one number fixes it (checked in a scratch copy). It has no TRUNCATE assertion.           |
+| MG-8 | `.github/scripts/db-recovery-drill.sh` expected migration version 90 but applied 0091 since the renumbering, so the drill exited with "Missing data or migration". **Fixed under a further authorization; see section 10.**                                                                 |
 | MG-9 | CI does not run this regression test: it needs a database and CI has none, so the six checks would stay green with the trigger removed. The evidence for MG-6 is the local database runs recorded here.                                                                                     |
 | Note | A database that already applied the old 0091 does not get the guard from the migrator, which skips a recorded migration. Production is unaffected; a local database migrated before this change must be rebuilt.                                                                            |
 
@@ -481,3 +482,71 @@ last change.
 | Frozen paths touched                                               | None                                            |
 | Temporary database                                                 | Stopped and deleted after verification          |
 | CI on the pushed head                                              | Recorded in the pull request                    |
+
+## 10. Recovery drill correction and merge conditions · 2026-12-23
+
+Authorized by the founder for the drill script only (MG-8). No database
+infrastructure was added to CI and no permission was redesigned.
+
+### What changed
+
+`.github/scripts/db-recovery-drill.sh`: the expected migration version on line
+104 and the message on line 136 now say 91, not 90. Nothing else.
+
+### Evidence
+
+| Check                                                                    | Result                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Corrected drill, run by the author                                       | Exit 0; `PASS local synthetic recovery: rows=200000 notes=5000 migrations=81,84,91`        |
+| Corrected drill, run twice by an independent reviewer                    | Exit 0 both times; row fingerprint `111d6841…5e6246` each time                             |
+| The script as it was before the correction                               | Exit 3, `Missing data or migration`                                                        |
+| Version 91 removed from the synthetic migration record                   | Drill fails (`Missing data or migration`): the check is not vacuous                        |
+| Row trigger absent from 0091, or dropped from the restored database      | Drill fails (`Line update allowed`, or the history comparison)                             |
+| TRUNCATE trigger dropped from the restored database only                 | Drill fails at the history comparison                                                      |
+| `backup-plan.test.ts`                                                    | 14 of 14 pass                                                                              |
+| Other stale references to 90 in the script, its test or the two runbooks | None                                                                                       |
+| Clean-up                                                                 | The drill's private cluster and directory are removed on exit; none remained after any run |
+
+Independent verification: **VERIFIED**. The history fingerprint differs
+between runs by design (fixture rows carry the current time); it only compares
+source with restore inside one run.
+
+### Limitations that remain (documented, not fixed)
+
+1. **CI runs no database regression test (MG-9).** The 27 database-backed test
+   files, including the test that proves the append-only guards, need a real
+   Postgres and are skipped in CI. The six CI checks pass with those tests
+   skipped and would still pass if the guards were removed from the migration.
+   Adding a database to CI was not authorized.
+2. **The table owner can bypass the guards deliberately (MG-7).** Disabling or
+   dropping a trigger, `session_replication_role`, dropping the table and a
+   rewriting `ALTER COLUMN TYPE` all work for the owner, as they do for the
+   guards of migrations 0086 and 0090. The guards stop application bugs and
+   plain statements, including from an ordinary role holding TRUNCATE; they do
+   not stop a deliberate statement by the owner. If the application connects
+   as the owner, that includes the application's own credentials.
+3. **The drill does not execute a TRUNCATE.** It compares triggers between
+   source and restore, so it catches a restore that lost the TRUNCATE guard
+   but not a migration that never created it. The regression test in section
+   9 is the evidence for the guard itself.
+
+### Mandatory before merging: local database test evidence
+
+Because of limitation 1, green CI is not sufficient for this pull request or
+for any later change to it. Before PR #576 is merged, the following must have
+been run locally on a fresh temporary Postgres migrated from zero, against
+the last commit that changes anything other than documentation, and recorded
+here:
+
+1. `drizzle-kit migrate` applies every migration through 0091.
+2. All database-backed test files pass, run serially (27 files, 96 tests).
+3. `bash .github/scripts/db-recovery-drill.sh` exits 0.
+4. The temporary database is stopped and deleted.
+
+Any commit after the one recorded below that touches `server/drizzle/`,
+`server/src/db/` or a database-backed test voids this evidence and it must be
+produced again.
+
+| Commit recorded | Migrations         | Database tests                                  | Recovery drill          | Temporary database             |
+| --------------- | ------------------ | ----------------------------------------------- | ----------------------- | ------------------------------ |
+| `8c7af481`      | 92 applied cleanly | 96 of 96 pass; 14 of 14 truncate guards enabled | Exit 0, both PASS lines | Stopped and deleted; port free |
