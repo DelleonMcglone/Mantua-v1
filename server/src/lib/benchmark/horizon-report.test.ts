@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { LEAGUE_REGISTRY } from "../schedule/registry.ts";
+import { level } from "../venue-data/units.ts";
+import { preflight } from "../experiments/prospective-plan.ts";
+import { moneyline } from "./sport-metrics.ts";
+import { horizonReport, type Scheduled, type Observation } from "./horizon-report.ts";
+
+const end = Date.UTC(2035, 0, 1);
+function fixture(league = "nfl", i = 0, horizon = 1) {
+  const { ruleHash, sides } = moneyline(league);
+  const side = sides.length === 3 ? 2 : 0;
+  const eventId = String(i),
+    kickoff = Date.UTC(2030, 0, 1) + i * 604800000;
+  const at = kickoff - horizon * 3600000;
+  const game: Scheduled = {
+    eventId,
+    league,
+    kickoff,
+    result: {
+      status: "final",
+      homeScore: 2,
+      awayScore: side === 2 ? 2 : i % 2,
+      source: "fixture",
+      providerEventId: eventId,
+      finalDetail: null,
+      ruleHash,
+      availableAt: kickoff + 100,
+      stale: false,
+    },
+  };
+  const ask = level("0.50", "6");
+  assert.ok(ask);
+  const row: Observation = {
+    league,
+    eventId,
+    side,
+    horizon,
+    ruleHash,
+    candidate: { source: "v1", p: 0.8, observedAt: at, receivedAt: at },
+    consensus: { source: "reference", p: 0.4, observedAt: at, receivedAt: at },
+    close: { source: "reference", p: 0.45, observedAt: kickoff - 2, receivedAt: kickoff - 1 },
+    quote: {
+      source: "fixture",
+      contractId: "contract-" + eventId,
+      eventId,
+      side,
+      ruleHash,
+      venueTs: at - 1,
+      receivedAt: at,
+      feeKnownAt: at,
+      feePerContract: 0.02,
+      book: { bids: [], asks: [ask] },
+    },
+  };
+  return { row, game, at };
+}
+
+test("draft fingerprint and rights fail closed before registration", () => {
+  const r = preflight();
+  assert.equal(r.sha256, "9a905cf2545f9d3fa17e4c295b68bf73cca455d1cb9e686e1b22a32e85617a6b");
+  assert.equal(r.collectionAllowed, false);
+  assert.equal(r.promotionAllowed, false);
+  assert.equal(r.permissions.length, 3);
+  assert.ok(r.permissions.every((p) => p.evaluation === "unverified"));
+});
+
+for (const league of LEAGUE_REGISTRY) {
+  test(league.leagueId + " keeps contract and horizon denominators with paired scores", () => {
+    const { game, row } = fixture(league.leagueId);
+    const second = fixture(league.leagueId, 1, 24);
+    const cells = horizonReport([game, second.game], [row, second.row], end);
+    assert.equal(cells.length, moneyline(league.leagueId).sides.length * 2);
+    const scored = cells.filter((c) => c.scored);
+    assert.equal(scored.length, 2);
+    for (const cell of scored) {
+      assert.equal(cell.side, row.side === 2 ? "draw" : "home");
+      assert.equal(cell.coverage, 0.5);
+      assert.equal(cell.jointCount, 1);
+      assert.equal(cell.market.brier, 0.36);
+      assert.ok(Math.abs((cell.blend.brier ?? 0) - 0.16) < 1e-9);
+      assert.ok(Math.abs((cell.blend.ece ?? 0) - 0.4) < 1e-9);
+      assert.ok((cell.logLossGain ?? 0) > 0);
+      assert.ok(Math.abs((cell.clvBps ?? 0) - 500) < 1e-8);
+      assert.equal(cell.intervals.blend.brier, null);
+      const quote = cell.audit.find((a) => a.execution.state === "priced")?.execution;
+      assert.ok(quote?.state === "priced");
+      assert.equal(quote.allIn, 0.52);
+      assert.equal(quote.displayed, 6);
+    }
+  });
+}
+
+test("future, stale and mismatched observations never become valid measurements", () => {
+  const { game, row, at } = fixture();
+  const { candidate, quote, close } = row;
+  assert.ok(candidate && quote && close && game.result);
+  const run = (over: Partial<Observation>, g = game) =>
+    horizonReport([g], [{ ...row, ...over }], end).find(
+      (c) => c.horizon === 1 && c.side === "home",
+    );
+  assert.equal(run({ candidate: { ...candidate, receivedAt: at + 1 } })?.scored, 0);
+  assert.equal(run({ candidate: { ...candidate, observedAt: at - 300001 } })?.scored, 0);
+  assert.equal(run({ candidate: { ...candidate, p: NaN } })?.scored, 0);
+  assert.equal(run({}, { ...game, result: { ...game.result, availableAt: end + 1 } })?.scored, 0);
+  assert.equal(run({ close: { ...close, source: "other" } })?.clvBps, null);
+  assert.equal(run({ close: { ...close, receivedAt: game.kickoff } })?.clvCount, 0);
+  for (const q of [
+    { ...quote, feeKnownAt: at + 1 },
+    { ...quote, feePerContract: null },
+    { ...quote, eventId: "other" },
+    { ...quote, venueTs: at - 300001 },
+    { ...quote, book: { bids: [], asks: [] } },
+  ]) {
+    const cell = run({ quote: q });
+    assert.equal(cell?.priced, 0);
+    assert.equal(cell.scored, 1);
+    assert.equal(cell.jointCount, 0);
+  }
+  assert.throws(() => run({ ruleHash: "wrong" }), /Unmatched/);
+  assert.throws(() => horizonReport([game], [row, row], end), /duplicate/);
+  assert.throws(() => horizonReport([game, game], [], end), /Duplicate/);
+});
+
+test("weekly intervals are reproducible under input reversal with sparse closes", () => {
+  const data = Array.from({ length: 30 }, (_, i) => fixture("nba", i));
+  const games = data.map((d) => d.game);
+  const rows = data.map(({ row }, i) => ({ ...row, close: i ? row.close : null }));
+  const run = () => horizonReport(games, rows, end).find((c) => c.scored);
+  const r = run();
+  assert.ok(r?.intervals.market.logLoss);
+  assert.equal(r.intervals.weeks, 30);
+  assert.equal(r.intervals.clvBps, null);
+  games.reverse();
+  rows.reverse();
+  assert.deepEqual(run(), r);
+});
+
+test("signed CLV reverses on a lower forecast and vanishes on a tie", () => {
+  const { game, row } = fixture();
+  const candidate = row.candidate;
+  assert.ok(candidate);
+  const run = (p: number) =>
+    horizonReport([game], [{ ...row, candidate: { ...candidate, p } }], end).find((c) => c.scored);
+  assert.ok(Math.abs((run(0.2)?.clvBps ?? 0) + 500) < 1e-9);
+  assert.equal(run(0.4)?.clvBps, null);
+  assert.equal(run(0.4)?.jointCount, 0);
+  assert.equal(run(0.2)?.jointCount, 1);
+});
+
+test("a missing slate remains visible and versions cannot be pooled", () => {
+  const { game, row } = fixture();
+  const other = fixture("nfl", 1);
+  const games = [game, other.game];
+  const cells = horizonReport(games, [], end);
+  assert.equal(cells.length, 4);
+  assert.ok(cells.every((c) => c.expected === 2 && c.coverage === 0 && c.logLossGain === null));
+  const candidate = other.row.candidate;
+  assert.ok(candidate);
+  assert.throws(
+    () =>
+      horizonReport(games, [row, { ...other.row, candidate: { ...candidate, source: "v2" } }], end),
+    /Mixed/,
+  );
+});
