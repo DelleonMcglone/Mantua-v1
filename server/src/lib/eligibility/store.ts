@@ -14,6 +14,8 @@ import { legalAcceptances } from "../../db/schema/legal.ts";
 import { users } from "../../db/schema/users.ts";
 import type { AttestationEvent, AttestationKind } from "./attestation.ts";
 import type { Product } from "./jurisdictions.ts";
+import { logger } from "../logger.ts";
+import { locationSource } from "./location.ts";
 import { noSources, type DecisionRecord, type EligibilityDeps } from "./service.ts";
 
 export async function readAttestationEvents(userId: string): Promise<AttestationEvent[]> {
@@ -108,9 +110,23 @@ export async function userIdByPrivyId(privyUserId: string): Promise<string | nul
   return rows.at(0)?.id ?? null;
 }
 
-/** The service wired to the database, with no provider (phases 1 to 3). */
+/**
+ * The service wired to the database and to the location provider in force
+ * (`ACTIVE_LOCATION_PROVIDER`, today the deny-all default). A provider
+ * failure other than "there is no provider" is logged with its reason and
+ * nothing else, so an outage or a rejected report can be alerted on.
+ */
 export const eligibilityDeps: EligibilityDeps = {
   reads: { attestationEvents: readAttestationEvents, policies: readPolicies },
-  sources: noSources,
+  sources: {
+    ...noSources,
+    location: locationSource(undefined, {
+      onFailure: (reason, provider) => {
+        if (reason !== "NO_PROVIDER") {
+          logger.warn({ reason, provider }, "eligibility: location verification failed");
+        }
+      },
+    }),
+  },
   record: insertDecision,
 };

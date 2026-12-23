@@ -16,7 +16,7 @@ Migration `0090_eligibility.sql` adds the three tables. Rows are never updated; 
 
 - **Nothing on the trading paths calls the eligibility service.** The trade, combo, agent and scheduled paths are unchanged, so the service decides and records but does not yet block an order. That is phase 5, and it touches paths frozen for the external security review.
 - **The age attestation is enforced by the onboarding dialog and recorded on the server, but the other API routes do not yet require it.** A request sent straight to, say, the paper trading route is not refused for a missing attestation until phase 5.
-- **There is no location provider.** The service is given no location evidence, so its answer for live trading is always a denial (`LOCATION_UNAVAILABLE`). Phase 4 needs a provider chosen and validated.
+- **No location provider is selected.** Phase 4's interface exists (`server/src/lib/eligibility/location.ts`) with a deny-all default in force, so the service is given no location evidence and its answer for live trading is always a denial (`LOCATION_UNAVAILABLE`). See "Phase 4 interface" below.
 - **Wallet creation is unchanged.** The spec says not to create trading wallets for ineligible accounts; the wallet code is in a frozen path and is left for phase 5.
 - **Direct contract calls are not addressed.** The router on Arc is public. Section 6 of the spec says API-only restrictions are insufficient in that case; this needs its own design, a contract change and a new review.
 - **No jurisdiction is approved.** Every one reads UNREVIEWED until counsel's decision is recorded.
@@ -49,6 +49,19 @@ All need `Authorization: Bearer <MANTUA_OPS_KEY>`.
 - `GET /api/ops/eligibility/jurisdictions` lists every jurisdiction with the policy in force.
 - `POST /api/ops/eligibility/jurisdictions` records a change. Fields: `jurisdiction` (`US-NJ`), `status`, `reviewer`, and optionally `minAge`, `ageAssurance`, `obligations`, `effectiveFrom`, `effectiveTo`, `legalBasis`, `evidence`, `nextReviewDate`, `note`. A SUSPENDED row takes effect at once and is the jurisdiction-level emergency stop.
 - `POST /api/ops/eligibility/attestation-review` with `privyUserId`, `action` (`invalidate` or `clear`), `reviewer` and `note`.
+
+## Phase 4 interface (added 2026-12-23, D-195)
+
+The founder asked for the provider interface with the deny-all default. No provider is chosen, bought or integrated, and nothing changes for a user.
+
+- `LocationProvider` is what a geolocation compliance provider implements: it is given the user, the session and the opaque payload its own client SDK collected, and reports a jurisdiction, its reference for the check, the times, the accuracy and nine fraud signals (VPN, proxy, Tor, remote desktop, emulator, spoofing, tampering, conflicting signals, border ambiguity).
+- `ACTIVE_LOCATION_PROVIDER` is `denyAllProvider`, which never verifies anyone. Replacing it is a release decision: a contracted provider, counsel's validation and the founder's approval.
+- A provider's report is not trusted as it stands. It becomes usable evidence only if it is for this user and this session, dated within the last 30 seconds, and not in the future. Any fraud signal, or a fix coarser than 500 metres, marks it untrusted. Evidence lasts the shorter of the provider's own expiry and 60 seconds. A provider that throws or takes longer than 5 seconds is treated as down.
+- The 30 second, 60 second, 500 metre and 5 second values are conservative placeholders. The spec leaves them to the provider's capabilities and legal requirements.
+- Evidence requires a session. The eligibility service is not yet given one by any caller, so even a real provider could not pass until phase 5 supplies it.
+- No coordinate is stored or logged; only the jurisdiction and the provider's reference are kept.
+
+Not built: the client side that asks for location permission and collects the provider's payload, any provider adapter, and stored location attestations.
 
 ## Remaining phases
 

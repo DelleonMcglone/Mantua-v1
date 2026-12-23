@@ -4218,3 +4218,28 @@ the question of whether to build them with D-193 lifted for that work.
 - The founder was told on 2026-12-23 that the real-money trade routes need
   only a sign-in and that the router on Arc is public, and chose to keep to
   the plan as written. No restriction was added to those routes.
+
+---
+
+## D-195 — The phase 4 location provider interface is built with a deny-all default; no provider is chosen (founder, 2026-12-23)
+
+**Decision.** After verifying phases 1 to 3 on production (signed in, the
+dialog worked), the founder asked on 2026-12-23 to "build the phase 4
+provider interface with the deny-all default".
+
+- In scope: the interface a geolocation compliance provider implements, the
+  default that verifies nobody, the rules that turn a provider's report into
+  evidence, and the wiring into the eligibility service.
+- Not in scope: choosing, buying or integrating a provider; the client side
+  that collects location; stored location attestations; enforcement on any
+  trading path (phase 5). D-193 otherwise stands.
+- No frozen path, no migration, no environment variable.
+
+**Consequence.**
+
+- `server/src/lib/eligibility/location.ts`. The provider in force is
+  `denyAllProvider`, so the service still denies live trading for everyone.
+- The freshness, lifetime, accuracy and timeout values are placeholders for
+  counsel and the chosen provider to set.
+- Replacing the default is a release decision under section 11 of the
+  specification, not a configuration change.
