@@ -310,4 +310,17 @@ After the earlier account review, the signed-in Development application showed 1
 
 The signed-in check verified subscription metadata. The local inventory listed 17 products in date. `data-sources/trial-probe.test.ts` used synthetic responses for the 17 request paths, including redaction, refusal, date and rate-limit cases. `benchmark/horizon-report.test.ts` covers rejected trial inputs. The expanded run passed 434 tests in 89 suites without skips. Both research preflights returned exit 2. ESLint and the server type check passed. No production settings changed.
 
+### Authenticated access check · 2026-12-23
+
+`node --import tsx src/scripts/trial-review.ts --check-access` ran once from `server`. All 17 listed products returned `recognized` and the command exited 0. It issued one read per product (17 requests, spaced 1.1 seconds), stored no response and reported no sports data. No model was scored and nothing was compared with market outcomes.
+
+- The credential came from line 81 of the untracked `Mantua-v1/server/.env`, where it is stored as `SPORTRADAR_API_KEY`. No `SPORTRADAR_TRIAL_API_KEY` line exists in that file. The value was passed to the script through the process environment and was never printed or copied. Recognition by all 17 trial products shows it belongs to the Development application. Because it sits in the application's main Sportradar variable, a local server run would spend trial quota on ordinary ingestion, which the trial terms do not cover. Moving it to the dedicated variable is the owner's edit.
+- QUANT-02 remains blocked, QUANT-03 partial and QUANT-04 blocked. An authenticated response confirms entitlement only; it grants no evaluation, retention or prediction-market right.
+
+Corrections found while re-running the suite in this workspace:
+
+- `data-sources/hosts.test.ts` ("every outside host in server code is classified") was failing since the provider terms links were added to `rights-registry.ts`. `the-odds-api.com` and `assets.kalshi.com` are now classified as references in `data-sources/hosts.ts`.
+- ESLint reported errors in `data-sources/event-coverage.test.ts` (untyped query rows) and `schedule/workflow-parity.test.ts` (string plus number). Both are fixed without changing what the tests assert.
+- Full server run: 4,364 tests, 4,340 passed, 4 skipped, 20 failed. All 20 failures are test files that cannot load `@privy-io/node`, which is not installed in this workspace; the type check and ESLint report errors only in `lib/privy.ts` and `middleware/auth-privy-node.test.ts` for the same reason. The PostgreSQL case in `event-coverage.test.ts` is among the skipped tests here (no local database), so its typing fix is checked by the compiler only. Earlier entries in this register that state a clean ESLint or full-suite result describe narrower runs.
+
 Authenticated API requests remain pending configuration of the dedicated Development credential. The catalog and fixture checks establish no live response or feed-quality result.

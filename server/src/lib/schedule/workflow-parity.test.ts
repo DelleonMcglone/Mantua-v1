@@ -103,7 +103,7 @@ for (const league of LEAGUE_REGISTRY) {
       providerEventId: String(i),
       league: id,
       teamName,
-      opponentName: "Opponent" + i,
+      opponentName: `Opponent${String(i)}`,
       outcomeIndex: 0,
       kickoffAt: now + 3600,
       marketState: "OPEN",

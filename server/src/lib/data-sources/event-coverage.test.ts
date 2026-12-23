@@ -48,7 +48,7 @@ test(
       const run = async (id: string, inputs = optional) => {
         const q = [...eventCoverage(new Set(inputs)), ...COVERAGE_QUERIES].find((q) => q.id === id);
         assert.ok(q);
-        return (await client.query(q.sql)).rows;
+        return (await client.query<Record<string, string | number | null>>(q.sql)).rows;
       };
       assert.deepEqual(await run("season_coverage"), [
         {
@@ -73,19 +73,19 @@ test(
       }
       const detail = await run("event_coverage");
       assert.equal(detail.length, 3);
-      assert.equal(detail.find((r) => r.event_id === 2).samples, null);
-      assert.equal((await run("season_coverage", []))[0].missing_pregame, null);
-      assert.equal((await run("season_coverage", ["event_line_history"]))[0].missing_pregame, "1");
+      assert.equal(detail.find((r) => r.event_id === 2)?.samples, null);
+      assert.equal((await run("season_coverage", []))[0]?.missing_pregame, null);
+      assert.equal((await run("season_coverage", ["event_line_history"]))[0]?.missing_pregame, "1");
       for (const row of [
         detail.find((r) => r.basis === "observed_moneyline"),
         (await run("nfl_historical_markets"))[0],
       ]) {
         assert.deepEqual(
-          [row.at_least_24h, row.one_to_24h, row.last_hour, row.after_start],
+          [row?.at_least_24h, row?.one_to_24h, row?.last_hour, row?.after_start],
           ["1", "1", "1", "1"],
         );
       }
-      assert.equal((await run("nfl_historical_coverage"))[0].missing_pregame, "1");
+      assert.equal((await run("nfl_historical_coverage"))[0]?.missing_pregame, "1");
     } finally {
       await client.query("rollback");
       await client.end();
