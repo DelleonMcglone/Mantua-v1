@@ -29,6 +29,8 @@ import { pushRouter } from "./routes/push.ts";
 import { notificationsRouter } from "./routes/notifications.ts";
 import { marketDiscoverRouter } from "./routes/market-discover.ts";
 import { legalRouter } from "./routes/legal.ts";
+import { eligibilityRouter } from "./routes/eligibility.ts";
+import { opsEligibilityRouter } from "./routes/ops-eligibility.ts";
 import { marketRedeemRouter } from "./routes/market-redeem.ts";
 import { activityRouter } from "./routes/activity.ts";
 import { portfolioEconomicsRouter } from "./routes/portfolio-economics.ts";
@@ -159,6 +161,11 @@ app.use(pushRouter);
 app.use(notificationsRouter);
 // Task 067 (G-014) — recorded Terms acceptance.
 app.use(legalRouter);
+// Age gating spec, phases 1 to 3 — the age attestation, the jurisdiction
+// policy and the eligibility read. Nothing on the trading paths calls the
+// eligibility service yet.
+app.use(eligibilityRouter);
+app.use(opsEligibilityRouter);
 app.use(cspReportRouter);
 app.use(waitlistRouter);
 app.use(waitlistExportRouter);
