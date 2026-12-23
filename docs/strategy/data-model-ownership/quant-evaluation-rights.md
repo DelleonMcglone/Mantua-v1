@@ -6,7 +6,7 @@ This review covers fresh internal NFL moneyline research under D-194. It compare
 
 The [Terms and Conditions](https://the-odds-api.com/terms-and-conditions.html), updated 31 August 2026, under Restrictions allow analytical research, calculation of derived values, statistical and machine learning training, and indefinite storage. The internal comparison of forecasts with de-vigged NFL consensus falls within those permissions. The conclusion about evaluation follows from the stated analytics and model uses. The terms prohibit offering the raw data as a standalone product. They also prohibit making the feed the main product sold or redistributed.
 
-D-152 records the paid NFL use. The review covers that source and purpose only. It grants no extra league coverage, redistribution, transfer, external AI processing or release of quarantined examples. Provider permission to retain indefinitely imposes no obligation to do so. Mantua's own D-191 retention window remains unset. Set it before prospective collection and check the subscribed plan still covers the proposed data.
+D-152 records the paid NFL use. The review covers that source and purpose only. It grants no extra league coverage, redistribution, transfer, external AI processing or release of quarantined examples. Provider permission to retain indefinitely imposes no obligation to do so. The internal window below applies only to new NFL research records. Check the subscribed plan still covers the proposed data before collection.
 
 ## Sportradar NFL · consent unverified
 
@@ -25,3 +25,20 @@ D-164 requires written authorization. No applicable exception was found. Obtain 
 The scoped review in `server/src/lib/data-sources/rights-registry.ts` is keyed by source, NFL and benchmark role. Review dates, terms and the decision basis are included in the rights report. `server/src/lib/experiments/prospective-plan.ts` reads that scoped record separately from broader permissions and internal retention policy. An absent scope confers no rights. Existing controls for training, assistant evaluation and outbound inference remain independent.
 
 Run `node --import tsx src/scripts/prospective-preflight.ts` and `node --import tsx src/scripts/specialist-preflight.ts prospective` from server. Both should exit 2 while the study remains blocked. The protocol also requires independent review, a registered fresh cohort and a frozen collection window. Specialist inputs need their own rights mapping. No replacement feed or reduced study has been approved.
+
+## Internal retention decision · 2026-12-23
+
+The owner requested an internal window. The durations below are engineering choices within the provider's published allowance. They do not extend earlier obligations. Apply to new, authorized NFL research only.
+
+| Record                                                     | Maximum age from original receipt | Rationale                                                                   |
+| ---------------------------------------------------------- | --------------------------------: | --------------------------------------------------------------------------- |
+| Raw The Odds API response and temporary copies             |                           30 days | Short reconciliation period for parsing, mapping and reproducibility checks |
+| Minimal decision or closing consensus, time and provenance |                        2,282 days | Six years including up to two leap days plus 90 days for independent review |
+
+Use fixed 24-hour days in UTC. For derived data use the earliest original receipt among contributing inputs. An earlier applicable deadline wins. Never reset the clock on export, replay, backup restoration or recomputation. Treat the deadline as exclusive. Exclude expired records and missing or inconsistent receipt metadata. Preserve the scheduled denominator. Do not retain raw payloads in the consensus record.
+
+The cap for raw records is policy and deadline calculation only. Before enabling collection, the recorder must persist original receipts and earlier deadlines, and enforce disposal across raw stores, caches, exports and restored copies. No existing database or backup was changed. Benchmark expiry checks do not physically delete records.
+
+## Contract access check · 2026-12-23
+
+The owner supplied the Sportradar Marketplace account location. The account required sign-in. The repository records the signing decision but contained no executed contract in the reviewed files. No order form, amendments or written prediction-market permission were verified. Keep evaluation denied pending review. Do not commit customer identifiers, credentials or contract text.

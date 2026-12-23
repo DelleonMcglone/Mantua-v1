@@ -231,8 +231,11 @@ test("D-194 resumes research without granting data, trading or promotion permiss
   assert.equal(r.researchResumed, true);
   assert.equal(r.inventory.registered, 42);
   assert.equal(r.inventory.evaluationAuthorized, 1);
-  assert.deepEqual(r.inventory.eligible, []);
-  assert.ok(r.permissions.every((p) => !p.ready));
+  assert.deepEqual(r.inventory.eligible, ["the-odds-api"]);
+  assert.deepEqual(
+    r.permissions.map((p) => p.ready),
+    [false, true, false],
+  );
   assert.equal(r.liveTradingAllowed, false);
   assert.equal(r.promotionAllowed, false);
   assert.equal(r.collectionAllowed, false);
@@ -273,4 +276,24 @@ test("a pre-window book, forecast or result gets no credit even inside the age t
   assert.equal(missing.scored, 0);
   const late = { ...game, result: { ...game.result, availableAt: end } };
   assert.ok(horizonReport([late], [row], w).every((c) => c.scored === 0));
+});
+
+test("original Odds API receipt controls score and CLV expiry after replay", () => {
+  const { game, row, at } = fixture();
+  assert.ok(row.consensus && row.close);
+  const firstReceipt = at - 100;
+  const expires = firstReceipt + 2282 * 86400000;
+  const consensus = { ...row.consensus, source: "the-odds-api", firstReceipt };
+  const close = { ...row.close, source: "the-odds-api", firstReceipt: game.kickoff - 1 };
+  const run = (reportAt: number, over: Partial<Observation> = {}) =>
+    horizonReport([game], [{ ...row, consensus, close, ...over }], { ...window, reportAt }).find(
+      (c) => c.horizon === 1 && c.side === "home",
+    );
+  assert.equal(run(expires - 1)?.clvCount, 1);
+  assert.equal(run(expires)?.scored, 0);
+  assert.equal(run(expires)?.expected, 1);
+  assert.equal(run(end, { consensus: { ...row.consensus, source: "the-odds-api" } })?.scored, 0);
+  assert.equal(run(end, { consensus: { ...consensus, firstReceipt: at + 1 } })?.scored, 0);
+  assert.equal(run(end, { close: { ...close, earlierDeadline: end } })?.clvCount, 0);
+  assert.equal(run(end, { close: { ...close, earlierDeadline: end } })?.scored, 1);
 });

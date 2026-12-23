@@ -272,14 +272,24 @@ ESLint passed for changed TypeScript. The server type check passed with the cach
 
 ## Evaluation rights review · 2026-12-23
 
-The [provider evidence record](../../strategy/data-model-ownership/quant-evaluation-rights.md) distinguishes public terms, recorded founder decisions and missing contract evidence. One of the three proposed uses is authorized. None is ready for collection.
+The [provider evidence record](../../strategy/data-model-ownership/quant-evaluation-rights.md) distinguishes public terms, recorded founder decisions and missing contract evidence. One of the three proposed uses is authorized. The subsequent internal retention decision clears that source's policy check only.
 
 | Proposed input             | Evaluation decision                     | Evidence and next dependency                                                                                                                                                                                   |
 | -------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The Odds API NFL consensus | Authorized for fresh internal analytics | [Restrictions](https://the-odds-api.com/terms-and-conditions.html) permit research, derived values and indefinite storage. No standalone feed resale. Set the internal retention window.                       |
+| The Odds API NFL consensus | Authorized for fresh internal analytics | [Restrictions](https://the-odds-api.com/terms-and-conditions.html) permit research, derived values and indefinite storage. No standalone feed resale. Fresh NFL research limits are recorded below.            |
 | Sportradar NFL results     | Unverified, deny                        | [Master terms §§2.1–2.3](https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions) require written consent for prediction-market use. Check the signed order form and applicable consent. |
 | Kalshi depth               | Prohibited under standard terms         | [Developer Agreement §§3–3.1](https://assets.kalshi.com/Kalshi-Developer-Agreement.pdf) excludes this independent use. A separate written data licence is needed.                                              |
 
-`server/src/lib/data-sources/rights-registry.ts` records scoped evidence and rejects unlicensed Kalshi benchmark storage and evaluation. `server/src/lib/experiments/prospective-plan.ts` reports one scoped evaluation authorization among 42 registered sources and zero eligible for collection. Both preflights returned exit 2. QUANT-02 and QUANT-04 remain blocked. QUANT-03 remains partial.
+`server/src/lib/data-sources/rights-registry.ts` records scoped evidence and rejects unlicensed Kalshi benchmark storage and evaluation. `server/src/lib/experiments/prospective-plan.ts` reports one scoped evaluation authorization among 42 registered sources. The initial preflight preceded the retention decision below. Both preflights returned exit 2. QUANT-02 and QUANT-04 remain blocked. QUANT-03 remains partial.
 
 `server/src/lib/data-sources/benchmark-rights.test.ts` and `server/src/lib/benchmark/horizon-report.test.ts` check the decisions, exact role and league, retention separation, unsupported uses and disabled actions. The expanded suite passed 427 tests with zero skips, including inference isolation, execution safeguards, rollback and disposable PostgreSQL fixtures. ESLint and server type checking passed using the cached pinned Privy dependency. No feed data was acquired. Live trading and model promotion remain disabled for research. No production configuration was changed.
+
+## NFL retention and contract access · 2026-12-23
+
+[Provider evidence and policy](../../strategy/data-model-ownership/quant-evaluation-rights.md) record the [published storage allowance](https://the-odds-api.com/terms-and-conditions.html), the chosen internal caps and the missing Sportradar contract. The Marketplace account required authentication. D-185 documents signing. The [public master terms §2.1](https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions) require written prediction-market consent. Keep Sportradar unverified until the applicable agreement and consent are reviewed.
+
+- QUANT-02 remains blocked. The Odds API passed the source readiness check with a 30-day raw limit and 2,282-day minimal consensus limit. The study still requires independent review, fresh registration and an approved window. Both preflights returned exit 2.
+- QUANT-03 remains partial. `server/src/lib/data-sources/rights-registry.ts` calculates exclusive expiry from first receipt. `benchmark/prospective-window.ts` excludes expired consensus or closes and preserves denominators. Raw storage disposal is not deployed. Kalshi depth is still prohibited.
+- QUANT-04 remains blocked. No suitable Sportradar results permission or specialist input clearance was established. Live trading and promotion remain disabled.
+
+`data-sources/benchmark-rights.test.ts` and `benchmark/horizon-report.test.ts` check scope, invalid dates, earlier deadlines, replay, the exact expiry boundary and independent closing-line coverage. The expanded run passed 429 tests in 89 suites without skips. ESLint and server type checking passed with the cached pinned Privy dependency. No real observations were collected or deleted.

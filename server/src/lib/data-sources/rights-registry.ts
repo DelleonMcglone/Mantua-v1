@@ -227,22 +227,27 @@ export const isAuthorized = (source: string, category: UsageCategory, destinatio
 export interface Retention {
   /** Days the data may be kept; null while no window is set. */
   days: number | null;
+  scope?: "fresh-nfl-research";
+  rawDays?: number;
+  anchor?: "first-receipt";
   status: "unset" | "set";
   basis: string;
 }
 
 /**
  * D-191 item 7: windows are set per source after contractual
- * verification. None is set, so nothing is deleted and no retention is
- * extended.
+ * verification. A new research window never extends a prior expiry.
  */
 export function retentionFor(source: string): Retention {
   if (source === "the-odds-api")
     return {
-      days: null,
-      status: "unset",
+      days: 2282,
+      rawDays: 30,
+      anchor: "first-receipt",
+      scope: "fresh-nfl-research",
+      status: "set",
       basis:
-        "Indefinite retention allowed under the public terms. D-191 internal retention schedule still unset.",
+        "2026-12-23 internal policy for fresh NFL research. Raw responses for 30 days. Minimal consensus records for six years including two leap days plus 90 review days. Provider terms allow indefinite retention. Earlier deadlines prevail.",
     };
   const waitsOn =
     source === "sportradar-nfl"
@@ -251,6 +256,34 @@ export function retentionFor(source: string): Retention {
         ? "the nflverse licensing verification (E-4)"
         : "contractual verification of the source";
   return { days: null, status: "unset", basis: `D-191 item 7: set after ${waitsOn}` };
+}
+
+/** Exclusive deadline in UTC milliseconds. Restores and derived copies use
+ * the original receipt clock. Unknown scope or malformed provenance fails closed. */
+export function researchExpiry(
+  source: string,
+  league: string,
+  kind: string,
+  firstReceipt: number,
+  earlierDeadline?: number,
+): number | null {
+  const policy = retentionFor(source);
+  if (
+    league !== "nfl" ||
+    policy.scope !== "fresh-nfl-research" ||
+    policy.status !== "set" ||
+    !Number.isSafeInteger(firstReceipt) ||
+    firstReceipt <= 0
+  )
+    return null;
+  const days = kind === "raw" ? policy.rawDays : kind === "consensus" ? policy.days : null;
+  if (!days) return null;
+  const expires = firstReceipt + days * 86400000;
+  if (!Number.isSafeInteger(expires)) return null;
+  if (earlierDeadline === undefined) return expires;
+  return Number.isSafeInteger(earlierDeadline) && earlierDeadline > 0
+    ? Math.min(expires, earlierDeadline)
+    : null;
 }
 
 // D-194 concerns fresh internal NFL benchmarks only. A narrow grant must
@@ -284,7 +317,7 @@ const reviews: readonly BenchmarkReview[] = [
     retention: "unverified",
     terms: "https://developer.sportradar.com/sportradar-updates/page/terms-and-conditions",
     basis:
-      "Master terms, 13 November 2026 §§2.1–2.3. Need applicable signed terms and written prediction-market consent covering internal evaluation, derivatives and retention.",
+      "Master terms, 13 November 2026 §§2.1–2.3. D-185 attests to signing. Executed order form and written prediction-market consent unavailable for review on 2026-12-23. Internal evaluation, derivatives and retention remain unverified.",
   },
   {
     source: "kalshi",

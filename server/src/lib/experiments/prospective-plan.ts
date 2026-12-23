@@ -56,13 +56,15 @@ export function sourceReadiness() {
     const evaluation = review?.evaluation ?? "unverified";
     const derivatives = review?.derivatives ?? "unverified";
     const retention = review?.retention ?? "unverified";
-    const internalRetention = retentionFor(source).status;
+    const policy = retentionFor(source);
+    const internalRetention = policy.status;
     const league = entry.leagues.includes(proposal.league);
     return {
       source,
       role,
       review,
       internalRetention,
+      policy,
       storage,
       evaluation,
       derivatives,

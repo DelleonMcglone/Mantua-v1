@@ -1,3 +1,4 @@
+import { researchExpiry } from "../data-sources/rights-registry.ts";
 import { proposal } from "../experiments/prospective-plan.ts";
 import type { DepthQuote, Result } from "./sport-metrics.ts";
 
@@ -6,6 +7,9 @@ export interface Estimate {
   observedAt: number;
   receivedAt: number;
   source: string;
+  /** Required for The Odds API. Earliest input receipt, never replay time. */
+  firstReceipt?: number;
+  earlierDeadline?: number;
 }
 export interface Observation {
   eventId: string;
@@ -58,8 +62,22 @@ export function checkWindow(window: ProspectiveWindow, schedule: Scheduled[]) {
 export function windowObservation(row: Observation, window: ProspectiveWindow): Observation {
   const within = (t: number) =>
     Number.isSafeInteger(t) && t >= window.startsAt && t < window.endsAt;
-  const fresh = (value: Observation["candidate"]) =>
-    value && within(value.observedAt) && within(value.receivedAt) ? value : null;
+  const fresh = (value: Observation["candidate"]) => {
+    if (!value || !within(value.observedAt) || !within(value.receivedAt)) return null;
+    if (value.source === proposal.sources.consensus) {
+      const first = value.firstReceipt;
+      if (first === undefined || !within(first) || first > value.receivedAt) return null;
+      const expires = researchExpiry(
+        value.source,
+        row.league,
+        "consensus",
+        first,
+        value.earlierDeadline,
+      );
+      if (expires === null || window.reportAt >= expires) return null;
+    }
+    return value;
+  };
   const q = row.quote;
   return {
     ...row,

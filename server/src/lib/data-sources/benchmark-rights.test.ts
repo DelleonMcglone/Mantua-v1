@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { benchmarkReview, permissionFor, rightsRecord, retentionFor } from "./rights-registry.ts";
+import {
+  benchmarkReview,
+  permissionFor,
+  rightsRecord,
+  retentionFor,
+  researchExpiry,
+} from "./rights-registry.ts";
 import { preflight } from "../experiments/prospective-plan.ts";
 
 test("NFL consensus analytics permission is limited to the reviewed use", () => {
@@ -8,7 +14,7 @@ test("NFL consensus analytics permission is limited to the reviewed use", () => 
   assert.equal(review?.evaluation, "authorized");
   assert.equal(review.derivatives, "authorized");
   assert.equal(review.retention, "permitted indefinitely");
-  assert.equal(retentionFor(review.source).status, "unset");
+  assert.equal(retentionFor(review.source).status, "set");
   assert.equal(benchmarkReview(review.source, "nba", "consensus"), null);
   assert.equal(benchmarkReview(review.source, "nfl", "results"), null);
   assert.equal(benchmarkReview("the-odds-api-multisport", "nfl", "consensus"), null);
@@ -36,8 +42,24 @@ test("review evidence is visible without enabling collection, promotion or exter
     assert.deepEqual(r.review, rightsRecord(r.source)?.benchmark);
     assert.notEqual(permissionFor(r.source, "external_inference", "anthropic"), "authorized");
   }
-  assert.deepEqual(p.inventory.eligible, []);
+  assert.deepEqual(p.inventory.eligible, ["the-odds-api"]);
   assert.equal(p.collectionAllowed, false);
   assert.equal(p.liveTradingAllowed, false);
   assert.equal(p.promotionAllowed, false);
+});
+
+test("retention limits apply only to fresh NFL research and never extend earlier expiries", () => {
+  const t = Date.UTC(2027, 0, 1),
+    day = 86400000;
+  const id = "the-odds-api";
+  assert.equal(researchExpiry(id, "nfl", "raw", t), t + 30 * day);
+  assert.equal(researchExpiry(id, "nfl", "consensus", t), t + 2282 * day);
+  assert.equal(researchExpiry(id, "nfl", "raw", t, t + 40 * day), t + 30 * day);
+  assert.equal(researchExpiry(id, "nfl", "consensus", t, t + day), t + day);
+  assert.equal(researchExpiry(id, "nfl", "unknown", t), null);
+  assert.equal(researchExpiry(id, "nba", "raw", t), null);
+  assert.equal(researchExpiry("sportradar-nfl", "nfl", "consensus", t), null);
+  assert.equal(researchExpiry(id, "nfl", "raw", NaN), null);
+  assert.equal(researchExpiry(id, "nfl", "raw", t, NaN), null);
+  assert.equal(retentionFor("the-odds-api-multisport").status, "unset");
 });
