@@ -101,7 +101,7 @@ do $$
 begin
   if (select count(*) from synthetic_rows) <> 200000 or
      (select count(*) from synthetic_notes) <> 5000 or
-     (select max(version) from synthetic_migrations) is distinct from 90 then
+     (select max(version) from synthetic_migrations) is distinct from 91 then
     raise exception 'Missing data or migration';
   end if;
   begin
@@ -133,7 +133,7 @@ for pass in 1 2; do
 done
 [ "$(sql synthetic_restored -c 'select * from synthetic_retention')" = '3|retained' ]
 [ "$(sql synthetic_source -c 'select * from synthetic_retention')" = '3|retained' ]
-echo "PASS local synthetic recovery: rows=200000 notes=5000 migrations=81,84,90"
+echo "PASS local synthetic recovery: rows=200000 notes=5000 migrations=81,84,91"
 echo "dump_encrypt_readback_ms=$dump_ms decrypt_restore_ms=$restore_ms"
 echo "row_sha256=$rows history_sha256=$metadata"
 echo "PASS reader privileges, readback, negative controls, constraints, history guards, erasure and purge replay"
