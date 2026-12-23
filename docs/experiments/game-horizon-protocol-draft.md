@@ -4,7 +4,7 @@ This proposal has no EXP id and no authority to collect, read or score real obse
 
 ## Registration before any collection
 
-1. Obtain the owner's decision to resume this work, independent statistical review, and recorded storage and evaluation rights for every source and derived input. Verify training and retention obligations separately. Do not use suspended forecasts or substitute another feed. If depth rights are unavailable, keep the proposed run blocked pending a revised registration.
+1. The founder resumed quantitative research under [D-194](../decisions/v2-open-decisions.md#d-194--resume-quantitative-research-on-fresh-rights-cleared-data-founder-2026-12-23). Obtain independent statistical review and recorded storage and evaluation rights for every source and derived input. Verify training and retention obligations separately. Do not use suspended forecasts or substitute another feed. If depth rights are unavailable, keep the proposed run blocked pending a revised registration.
 2. Freeze a single eligible candidate, version, training cutoff, consensus construction, outcome rule hash, event mapping, fee schedule and benchmark code commit. Document upstream provenance. Have the reviewer confirm the fresh cohort is disjoint from all previous evaluation sets. Record six named consecutive future NFL seasons, beginning with the first complete season after approval. Exclude preseason. Exclude every spent holdout.
 3. Before the first forecast, append an experiment entry with owner and reviewer references, this protocol, the frozen artifacts and parameter digest, exact UTC window, new sealed cohort ID and access log. Check both registries. Any changed hypothesis, feed, window or method needs a new registration. The current preflight cannot enable a run.
 
@@ -29,3 +29,15 @@ Report Brier, log loss, fixed-bin calibration, signed reference CLV and their co
 ## Promotion remains separate
 
 Apply every check in [the existing criteria](../shadow-promotion-criteria.md) at both decision times, including a full season, 849 games minimum, at least 99% coverage, at most 1% failures, bias and calibration checks, the 0.002 non-inferiority tolerance and 0.005 equivalence band. No benchmark result bypasses the lifecycle checks, independent review or owner decision. A null, negative or inconclusive result must remain in the registry.
+
+## D-194 implementation update · 2026-12-23
+
+The founder authorized resuming quantitative research only with fresh, rights-cleared observations. The authorization is independent of source rights and experiment registration. Keep live trading and model promotion disabled. The preflight reads registry metadata without contacting providers. The source inventory reports evaluation rights separately from storage, derivative rights, NFL scope and retention readiness. A training or display permission does not grant evaluation rights under this check.
+
+Use a prospective window in UTC milliseconds. Registration must precede the inclusive start. The report cutoff must be at or after the exclusive end. Allow time for both pregame decisions and result confirmation when setting the boundaries. The window validator checks observation and receipt times, fee availability and final availability. A missed input remains missing in the scheduled denominator. These checks use supplied timestamps. An approved pipeline must independently verify the registration, source lineage, actual receipt times and absence of prior cohort use.
+
+### Specialist family proposed for independent review
+
+The separate QUANT-04 draft compares five NFL specialists from the model registry (Elo, quarterback, injury, rest and home) with the same consensus. Each specialist has two variants, standalone and an equal-weight probability blend with consensus. At two horizons this gives 20 planned comparisons. Print the complete list and model input requirements with `node --import tsx src/scripts/specialist-preflight.ts prospective` from server. This identifier is a placeholder for the readiness check only.
+
+Use the primary protocol's practical gain, paired log-loss statistic, sample and weekly uncertainty rules. Keep one Holm family of 20 at 0.05, counting an unavailable comparison as p = 1. The standalone versus blend difference is descriptive. Require the same market snapshot and observation time for every specialist. If a forecast is late or absent exclude the decision for every model and report the loss of coverage. Freeze the full list with input-source mappings, rights evidence, training cutoffs and immutable model artifacts before registration. The draft version list follows the repository registry and must be rechecked at registration. Use a distinct fresh cohort. Do not reuse the primary confirmatory cohort or any previously accessed holdout.

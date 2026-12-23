@@ -1,39 +1,18 @@
+import {
+  checkWindow,
+  windowObservation,
+  type Estimate,
+  type ProspectiveWindow,
+  type Observation,
+  type Scheduled,
+} from "./prospective-window.ts";
 import { clusterBootstrapStatsCi } from "../calibration/cluster-bootstrap.ts";
 import { expectedCalibrationError } from "../calibration/reliability.ts";
 import { brier, logLoss, type Pair } from "../calibration/scores.ts";
 import { proposal } from "../experiments/prospective-plan.ts";
-import {
-  calibration,
-  label,
-  liquidity,
-  moneyline,
-  type DepthQuote,
-  type Result,
-} from "./sport-metrics.ts";
+import { calibration, label, liquidity, moneyline } from "./sport-metrics.ts";
 
-interface Estimate {
-  p: number;
-  observedAt: number;
-  receivedAt: number;
-  source: string;
-}
-export interface Observation {
-  eventId: string;
-  league: string;
-  ruleHash: string;
-  side: number;
-  horizon: number;
-  candidate: Estimate | null;
-  consensus: Estimate | null;
-  close: Estimate | null;
-  quote: (DepthQuote & { feePerContract: number | null; feeKnownAt: number | null }) | null;
-}
-export interface Scheduled {
-  eventId: string;
-  league: string;
-  kickoff: number;
-  result: Result | null;
-}
+export type { Observation, Scheduled } from "./prospective-window.ts";
 interface Scored {
   week: string;
   specialist: Pair;
@@ -140,9 +119,10 @@ function execution(row: Observation | undefined, at: number) {
 export function horizonReport(
   schedule: Scheduled[],
   observations: Observation[],
-  reportAt: number,
+  window: ProspectiveWindow,
 ) {
-  if (!Number.isSafeInteger(reportAt)) throw new Error("Invalid cutoff");
+  checkWindow(window, schedule);
+  const { reportAt } = window;
   const events = new Map(schedule.map((g) => [JSON.stringify([g.league, g.eventId]), g]));
   if (events.size !== schedule.length) throw new Error("Duplicate game");
   const index = new Map<string, Observation>();
@@ -150,7 +130,8 @@ export function horizonReport(
     JSON.stringify([g.league, g.eventId, h, side]);
   const sources = new Set<string>();
   const models = new Set<string>();
-  for (const row of observations) {
+  for (const raw of observations) {
+    const row = windowObservation(raw, window);
     const id = key(row, row.horizon, row.side);
     const market = moneyline(row.league);
     if (
@@ -191,7 +172,12 @@ export function horizonReport(
       throw new Error("Invalid schedule or future game");
     const result = game.result;
     const outcome =
-      result && result.source.trim() && result.providerEventId === game.eventId
+      result &&
+      Number.isSafeInteger(result.availableAt) &&
+      result.availableAt >= window.startsAt &&
+      result.availableAt < window.endsAt &&
+      result.source.trim() &&
+      result.providerEventId === game.eventId
         ? label(market, result, game.kickoff, reportAt)
         : "wait";
     for (const horizon of proposal.hoursBefore)
@@ -260,6 +246,7 @@ export function horizonReport(
       version: [...models][0] ?? null,
       consensusSource: [...sources][0] ?? null,
       reportAt,
+      window: { ...window },
       jointCount: audit.filter((a) => a.clvBps !== null && a.execution.state === "priced").length,
       expected: audit.length,
       scored: rows.length,

@@ -4186,3 +4186,9 @@ from the Actions variables, and production was redeployed. Read back:
 slate serves the market consensus with no model and no score, which also
 confirms the kill switch is on. D-181's code is unchanged; switching the
 score on again needs the founder's instruction.
+
+## D-194 — Resume quantitative research on fresh, rights-cleared data (founder, 2026-12-23)
+
+The founder authorized resuming quantitative research, superseding the pause in D-193 for this work. Continue QUANT-02 through QUANT-04 using only fresh, rights-cleared data. Keep live trading and model promotion disabled.
+
+D-191 source restrictions, consumed holdout protections and independent review still apply. This decision grants no provider rights, registers no experiment and changes no production setting. The D-193 score shutdown remains in force.

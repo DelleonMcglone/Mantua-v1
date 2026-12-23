@@ -1,4 +1,6 @@
-import { preflight } from "../experiments/prospective-plan.ts";
+import { REGISTRY } from "../models/registry.ts";
+import type { ProspectiveWindow } from "./prospective-window.ts";
+import { preflight, proposal } from "../experiments/prospective-plan.ts";
 import { horizonReport, type Observation, type Scheduled } from "./horizon-report.ts";
 
 type Estimate = NonNullable<Observation["candidate"]>;
@@ -10,7 +12,7 @@ export function specialistPanel(
   schedule: Scheduled[],
   rows: PanelRow[],
   versions: string[],
-  reportAt: number,
+  window: ProspectiveWindow,
 ) {
   if (
     !versions.length ||
@@ -44,7 +46,7 @@ export function specialistPanel(
       const timely = kickoff !== undefined && latest <= kickoff - shared.horizon * 3600000;
       return { ...shared, candidate: complete && timely ? (byVersion.get(version) ?? null) : null };
     });
-    return { version, cells: horizonReport(schedule, observations, reportAt) };
+    return { version, cells: horizonReport(schedule, observations, window) };
   });
 }
 
@@ -53,7 +55,35 @@ export function specialistPreflight(
   holdouts: readonly { id: string; status: "sealed" | "spent" }[],
 ) {
   const plan = preflight();
-  const blockers = [...plan.blockers, "Separate specialist family and multiplicity plan required"];
+  const specialists = REGISTRY.filter((m) => m.kind === "specialist").map((m) => ({
+    version: m.name + "@" + m.version,
+    inputs: m.inputs,
+  }));
+  const hypotheses = specialists.flatMap((m) =>
+    proposal.hoursBefore.flatMap((hours) =>
+      ["standalone", "blend"].map((variant) => ({ version: m.version, hours, variant })),
+    ),
+  );
+  const family = {
+    status: "draft",
+    hypotheses,
+    adjustment: "Holm",
+    alpha: proposal.family.alpha,
+    missingP: 1,
+  };
+  const blockers = [
+    ...plan.blockers,
+    "Specialist family registration and input rights mapping pending",
+  ];
   for (const h of holdouts) if (h.id === cohort) blockers.push(h.status + " holdout excluded");
-  return { cohort, blockers, allowed: false };
+  return {
+    cohort,
+    specialists,
+    family,
+    researchAuthorization: plan.researchAuthorization,
+    liveTradingAllowed: plan.liveTradingAllowed,
+    promotionAllowed: plan.promotionAllowed,
+    blockers,
+    allowed: false,
+  };
 }

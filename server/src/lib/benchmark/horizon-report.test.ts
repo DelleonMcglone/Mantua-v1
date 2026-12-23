@@ -8,6 +8,12 @@ import { moneyline } from "./sport-metrics.ts";
 import { horizonReport, type Scheduled, type Observation } from "./horizon-report.ts";
 
 const end = Date.UTC(2035, 0, 1);
+const window = {
+  registeredAt: Date.UTC(2028, 0, 1),
+  startsAt: Date.UTC(2029, 0, 1),
+  endsAt: end,
+  reportAt: end,
+};
 function fixture(league = "nfl", i = 0, horizon = 1) {
   const { ruleHash, sides } = moneyline(league);
   const side = sides.length === 3 ? 2 : 0;
@@ -70,7 +76,7 @@ for (const league of LEAGUE_REGISTRY) {
   test(league.leagueId + " keeps contract and horizon denominators with paired scores", () => {
     const { game, row } = fixture(league.leagueId);
     const second = fixture(league.leagueId, 1, 24);
-    const cells = horizonReport([game, second.game], [row, second.row], end);
+    const cells = horizonReport([game, second.game], [row, second.row], window);
     assert.equal(cells.length, moneyline(league.leagueId).sides.length * 2);
     const scored = cells.filter((c) => c.scored);
     assert.equal(scored.length, 2);
@@ -97,7 +103,7 @@ test("future, stale and mismatched observations never become valid measurements"
   const { candidate, quote, close } = row;
   assert.ok(candidate && quote && close && game.result);
   const run = (over: Partial<Observation>, g = game) =>
-    horizonReport([g], [{ ...row, ...over }], end).find(
+    horizonReport([g], [{ ...row, ...over }], window).find(
       (c) => c.horizon === 1 && c.side === "home",
     );
   assert.equal(run({ candidate: { ...candidate, receivedAt: at + 1 } })?.scored, 0);
@@ -119,15 +125,15 @@ test("future, stale and mismatched observations never become valid measurements"
     assert.equal(cell.jointCount, 0);
   }
   assert.throws(() => run({ ruleHash: "wrong" }), /Unmatched/);
-  assert.throws(() => horizonReport([game], [row, row], end), /duplicate/);
-  assert.throws(() => horizonReport([game, game], [], end), /Duplicate/);
+  assert.throws(() => horizonReport([game], [row, row], window), /duplicate/);
+  assert.throws(() => horizonReport([game, game], [], window), /Duplicate/);
 });
 
 test("weekly intervals are reproducible under input reversal with sparse closes", () => {
   const data = Array.from({ length: 30 }, (_, i) => fixture("nba", i));
   const games = data.map((d) => d.game);
   const rows = data.map(({ row }, i) => ({ ...row, close: i ? row.close : null }));
-  const run = () => horizonReport(games, rows, end).find((c) => c.scored);
+  const run = () => horizonReport(games, rows, window).find((c) => c.scored);
   const r = run();
   assert.ok(r?.intervals.market.logLoss);
   assert.equal(r.intervals.weeks, 30);
@@ -144,7 +150,9 @@ test("signed CLV reverses on a lower forecast and vanishes on a tie", () => {
   const candidate = row.candidate;
   assert.ok(candidate);
   const run = (p: number) =>
-    horizonReport([game], [{ ...row, candidate: { ...candidate, p } }], end).find((c) => c.scored);
+    horizonReport([game], [{ ...row, candidate: { ...candidate, p } }], window).find(
+      (c) => c.scored,
+    );
   assert.ok(Math.abs((run(0.2)?.clvBps ?? 0) + 500) < 1e-9);
   assert.equal(run(0.4)?.clvBps, null);
   assert.equal(run(0.4)?.jointCount, 0);
@@ -155,14 +163,18 @@ test("a missing slate remains visible and versions cannot be pooled", () => {
   const { game, row } = fixture();
   const other = fixture("nfl", 1);
   const games = [game, other.game];
-  const cells = horizonReport(games, [], end);
+  const cells = horizonReport(games, [], window);
   assert.equal(cells.length, 4);
   assert.ok(cells.every((c) => c.expected === 2 && c.coverage === 0 && c.logLossGain === null));
   const candidate = other.row.candidate;
   assert.ok(candidate);
   assert.throws(
     () =>
-      horizonReport(games, [row, { ...other.row, candidate: { ...candidate, source: "v2" } }], end),
+      horizonReport(
+        games,
+        [row, { ...other.row, candidate: { ...candidate, source: "v2" } }],
+        window,
+      ),
     /Mixed/,
   );
 });
@@ -182,7 +194,7 @@ test("all specialists, blends and consensus share the exact decision and paired 
     return { ...shared, forecasts: i === 3 ? [candidate] : [second, candidate] };
   });
   const games = data.map((d) => d.game);
-  const panel = specialistPanel(games, rows, ["v1", "v2"], end);
+  const panel = specialistPanel(games, rows, ["v1", "v2"], window);
   const [a, b] = panel.map((p) => p.cells.find((c) => c.scored));
   assert.ok(a && b);
   assert.equal(a.expected, 4);
@@ -194,8 +206,8 @@ test("all specialists, blends and consensus share the exact decision and paired 
   );
   assert.ok((a.specialistGain ?? 0) > 0 && (b.specialistGain ?? 0) < 0);
   assert.ok((a.blendVsSpecialist ?? 0) < 0 && (b.blendVsSpecialist ?? 0) > 0);
-  assert.throws(() => specialistPanel(games, rows, ["v1"], end), /unknown/);
-  assert.throws(() => specialistPanel(games, rows, ["v1", "v1"], end), /Invalid/);
+  assert.throws(() => specialistPanel(games, rows, ["v1"], window), /unknown/);
+  assert.throws(() => specialistPanel(games, rows, ["v1", "v1"], window), /Invalid/);
 });
 test("spent, sealed and unregistered cohorts cannot authorize a specialist comparison", () => {
   for (const status of ["spent", "sealed"] as const) {
@@ -204,4 +216,54 @@ test("spent, sealed and unregistered cohorts cannot authorize a specialist compa
     assert.ok(check.blockers.includes(status + " holdout excluded"));
   }
   assert.equal(specialistPreflight("new", []).allowed, false);
+});
+
+test("D-194 resumes research without granting data, trading or promotion permissions", () => {
+  const r = preflight();
+  assert.equal(r.researchAuthorization, "D-194");
+  assert.equal(r.researchResumed, true);
+  assert.equal(r.inventory.registered, 42);
+  assert.equal(r.inventory.evaluationAuthorized, 0);
+  assert.deepEqual(r.inventory.eligible, []);
+  assert.ok(r.permissions.every((p) => !p.ready));
+  assert.equal(r.liveTradingAllowed, false);
+  assert.equal(r.promotionAllowed, false);
+  assert.equal(r.collectionAllowed, false);
+  const s = specialistPreflight("prospective", []);
+  assert.equal(s.allowed, false);
+  assert.equal(s.liveTradingAllowed, false);
+  assert.equal(s.promotionAllowed, false);
+  assert.equal(s.family.adjustment, "Holm");
+  assert.equal(s.family.missingP, 1);
+  assert.equal(new Set(s.family.hypotheses.map((h) => JSON.stringify(h))).size, 20);
+});
+
+test("rejects retrospective registration, unfinished windows and pre-window decisions", () => {
+  const { game, row, at } = fixture("nfl", 0, 24);
+  for (const invalid of [
+    { registeredAt: window.startsAt },
+    { reportAt: end - 1 },
+    { startsAt: at + 1 },
+    { endsAt: game.kickoff },
+    { startsAt: NaN },
+  ]) {
+    assert.throws(() => horizonReport([game], [row], { ...window, ...invalid }), /window/);
+  }
+});
+
+test("a pre-window book, forecast or result gets no credit even inside the age tolerance", () => {
+  const { game, row, at } = fixture("nfl", 0, 24);
+  assert.ok(row.candidate && game.result);
+  const w = { ...window, startsAt: at };
+  const cell = horizonReport([game], [row], w).find((c) => c.horizon === 24 && c.side === "home");
+  assert.equal(cell?.scored, 1);
+  assert.equal(cell.priced, 0);
+  const early = { ...row, candidate: { ...row.candidate, observedAt: at - 1 } };
+  const missing = horizonReport([game], [early], w).find(
+    (c) => c.horizon === 24 && c.side === "home",
+  );
+  assert.equal(missing?.expected, 1);
+  assert.equal(missing.scored, 0);
+  const late = { ...game, result: { ...game.result, availableAt: end } };
+  assert.ok(horizonReport([late], [row], w).every((c) => c.scored === 0));
 });

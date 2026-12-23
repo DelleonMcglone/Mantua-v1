@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { permissionFor } from "../data-sources/rights-registry.ts";
+import { DATA_SOURCES } from "../data-sources/registry.ts";
+import { rightsOf } from "../data-sources/rights.ts";
+import { permissionFor, retentionFor } from "../data-sources/rights-registry.ts";
 import { TARGETS } from "../evidence/prospective.ts";
 import {
   MIN_GAMES,
@@ -39,25 +41,57 @@ export const proposal = {
   },
 } as const;
 
+export function sourceReadiness() {
+  return DATA_SOURCES.map((entry) => {
+    const source = entry.id;
+    const storage = permissionFor(source, "ingest_store");
+    const evaluation = permissionFor(source, "evaluation");
+    const derivatives = rightsOf(entry).derivatives.decision;
+    const retention = retentionFor(source).status;
+    const league = entry.leagues.includes(proposal.league);
+    return {
+      source,
+      storage,
+      evaluation,
+      derivatives,
+      retention,
+      league,
+      ready:
+        league &&
+        storage === "authorized" &&
+        evaluation === "authorized" &&
+        derivatives === "approved" &&
+        retention === "set",
+    };
+  });
+}
+
 export function preflight() {
-  const permissions = Object.values(proposal.sources).map((source) => ({
-    source,
-    storage: permissionFor(source, "ingest_store"),
-    evaluation: permissionFor(source, "evaluation"),
-  }));
+  const inventory = sourceReadiness();
+  const permissions = Object.values(proposal.sources).map((source) => {
+    const entry = inventory.find((record) => record.source === source);
+    if (!entry) throw new Error("Unregistered research source");
+    return entry;
+  });
   return {
     proposal,
     sha256: createHash("sha256").update(JSON.stringify(proposal)).digest("hex"),
+    researchAuthorization: "D-194",
+    researchResumed: true,
+    inventory: {
+      registered: inventory.length,
+      evaluationAuthorized: inventory.filter((r) => r.evaluation === "authorized").length,
+      eligible: inventory.filter((r) => r.ready).map((r) => r.source),
+    },
     permissions,
     blockers: [
-      "Owner and independent review pending",
+      "Independent statistical review pending",
       "No registered experiment, frozen candidate or fresh cohort",
       "No approved collection window",
-      ...permissions
-        .filter((p) => p.storage !== "authorized" || p.evaluation !== "authorized")
-        .map((p) => p.source + " rights"),
+      ...permissions.filter((p) => !p.ready).map((p) => p.source + " rights or scope"),
     ],
     collectionAllowed: false,
+    liveTradingAllowed: false,
     promotionAllowed: false,
   };
 }
