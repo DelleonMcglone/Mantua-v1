@@ -99,7 +99,10 @@ export function registryProblems(
     ids.add(e.id);
   }
   const holdoutById = new Map(holdouts.map((h) => [h.id, h]));
+  if (holdoutById.size !== holdouts.length) out.push("duplicate holdout id");
   for (const e of experiments) {
+    if (new Set(e.holdouts).size !== e.holdouts.length)
+      out.push(e.id + ": duplicate holdout reference");
     if (e.evidence && e.evidence.level > maxEvidenceLevel(e)) {
       out.push(
         `${e.id}: claims evidence level ${String(e.evidence.level)}, its fields support ${String(maxEvidenceLevel(e))}`,
@@ -118,6 +121,8 @@ export function registryProblems(
     }
   }
   for (const h of holdouts) {
+    if (new Set(h.uses).size !== h.uses.length) out.push(h.id + ": duplicate use");
+    if (h.status === "spent" && !h.uses.length) out.push(h.id + ": spent without a recorded use");
     for (const use of h.uses) {
       const e = experiments.find((x) => x.id === use);
       if (!e) out.push(`${h.id}: use by unknown entry ${use}`);
@@ -130,6 +135,9 @@ export function registryProblems(
       const e = experiments.find((x) => x.id === u);
       return (e?.evidence?.level ?? 0) >= 3;
     });
+    if (confirming.some((use) => use !== h.uses[0])) {
+      out.push(h.id + ": a later use cannot confirm a consumed holdout");
+    }
     if (confirming.length > 1) {
       out.push(
         `${h.id}: confirmed more than once (${confirming.join(", ")}); a spent holdout is reused`,
