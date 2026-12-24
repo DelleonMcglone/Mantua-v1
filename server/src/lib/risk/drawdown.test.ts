@@ -328,6 +328,31 @@ void describe("winning back a drawdown, whatever the size of the account", () =>
       assert.ok(Math.abs(got - start) < 2e-6, `run ${String(run)}: ${String(got)}`);
     }
   });
+  void it("a new loss always makes it deeper, by its share of the money it was made on", () => {
+    const old = { accounts: ["old"], archived: true };
+    const now = { accounts: ["new"], archived: false };
+    const results = [
+      { pnl: -3000, base: 10_000, by: old },
+      { pnl: -1000, base: 100_000, by: now },
+      // P&L is back at -1,000, where the drawdown was 10%
+      { pnl: 3000, base: 7000, by: old },
+      { pnl: -1000, base: 100_000, by: now },
+    ];
+    const d = drawdowns(
+      results.map((x, k) => ({
+        t: T + k * DAY,
+        startEquity: 0n,
+        endEquity: 0n,
+        pnl: micro(x.pnl),
+        parts: [{ pnl: micro(x.pnl), base: micro(x.base), by: x.by }],
+        stale: false,
+      })),
+    );
+    assert.deepEqual(
+      d.underwater.map((u) => u.pct),
+      [-0.3, -0.307, -0.1, -0.109],
+    );
+  });
   void it("a gain past the peak is a new peak, and a loss after it starts there", () => {
     const d = after([-100, 1000], [200, 900], [-110, 1100]);
     assert.deepEqual([d.current.pct, d.episodes.length], [-0.1, 2]);

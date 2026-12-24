@@ -122,11 +122,12 @@ function nextLoss(lost: readonly Loss[], by: Source): Loss {
 }
 
 /** A loss is one more step down the path, from where the index stood to where it stands. */
-function stepDown(c: Curve, before: number, loss: number): void {
+function stepDown(c: Curve, before: number, loss: Loss): void {
   const last = c.path.at(-1);
   if (last) Object.assign(last, { after: before, all: last.money });
   else c.path.push({ before, after: before, all: 0, money: 0 });
-  c.path.push({ before, after: Math.min(before, left(c.lost)), all: loss, money: loss });
+  const after = Math.min(before * loss.left, left(c.lost));
+  c.path.push({ before, after, all: loss.money, money: loss.money });
 }
 /** A gain climbs back up it. */
 function climb(path: Step[], gain: number): void {
@@ -154,8 +155,9 @@ function move(c: Curve, pnl: number, base: number, by: Source): void {
   c.apart ||= by.archived;
   if (pnl < 0) {
     const before = level(c);
-    c.lost.push({ ...by, left: Math.max(1 + pnl / base, 0), money: -pnl });
-    stepDown(c, before, -pnl);
+    const loss = { ...by, left: Math.max(1 + pnl / base, 0), money: -pnl };
+    c.lost.push(loss);
+    stepDown(c, before, loss);
     return;
   }
   climb(c.path, pnl);
