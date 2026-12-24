@@ -116,6 +116,7 @@ void test("A1: an unknown audience is not an operator", () => {
 const READERS: readonly string[] = [
   join("routes", "assistant.ts"),
   join("scripts", "assistant-eval.ts"),
+  join("lib", "assistant", "tools-slate.ts"), // B1: compare_game's venue rows
 ];
 
 void test("A1: only the listed files read a switch, and none is read around capabilities.ts", () => {

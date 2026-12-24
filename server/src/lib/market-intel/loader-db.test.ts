@@ -19,6 +19,7 @@ import { getExecutablePrice } from "../venue-data/read-executable.ts";
 import { pgSink } from "../venue-data/store.ts";
 import { saveMappings } from "../venue-data/store-mappings.ts";
 import { APPROVED_WORDING_TEMPLATES } from "../venue-data/templates.ts";
+import { gameVenueRows } from "./game-rows.ts";
 import { STORED_READERS, storedComparisonLoader } from "./loader.ts";
 import { runComparison, type ComparisonToolInput } from "./tool.ts";
 
@@ -192,6 +193,22 @@ void describe(
       assert.equal(after.quote?.averageFillPrice, 0.9);
       const early = await run(T0 - 1);
       assert.deepEqual([row(early).status, row(early).quote], ["missing", null]);
+    });
+    void it("a game's rows (B1): the stored price for display, and none of it for a model provider", async () => {
+      const load = storedComparisonLoader(db);
+      const shown = (await gameVenueRows(GAME, null, load, NOW)).venues;
+      const net = row(await run(NOW, { sizeContracts: 10 })).quote?.netPricePerContract;
+      assert.ok(net);
+      assert.deepEqual(
+        shown.map((r) => [r.outcome, r.contractId === homeId, r.netPrice, r.freshness]),
+        [
+          ["home", true, net, "fresh"],
+          ["away", false, "unavailable", "unavailable"],
+        ],
+      );
+      const sent = JSON.stringify(await gameVenueRows(GAME, "anthropic", load, NOW));
+      for (const held of [homeId, String(net), "polymarket-intl", "0.42", "2026-"])
+        assert.ok(!sent.includes(held), held);
     });
     void it("the away contract was never priced: missing, no price", async () => {
       const r = row(await run(NOW, { outcome: "away" }));

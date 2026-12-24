@@ -26,6 +26,8 @@ const { converseOnNewLoop, NOTHING_TO_SHOW, operatorApprovals } = await import("
 const { actionsLine } = await import("./actions-line.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
 const { TOOLS } = await import("./tools.ts");
+const { compareGame } = await import("./tools-slate.ts");
+const { env } = await import("../../env.ts");
 const { MAX_ROUNDS } = await import("./request.ts");
 const { MAX_RESULT_CHARS, MAX_TOOL_CALLS } = await import("./execute.ts");
 const { refusalFor } = await import("./rules.ts");
@@ -254,6 +256,43 @@ void describe("both loops, the same replies: identical", () => {
       ],
     });
     assert.match(JSON.stringify(r.sent[2]?.messages), /sig-first.*opaque.*"sig-"/);
+  });
+
+  void it("the real compare_game, with its venue rows switched off and on (B1)", async () => {
+    const settings = env as { MARKET_INTEL?: string | undefined };
+    const before = settings.MARKET_INTEL;
+    // Answers the consensus read, the only one either setting makes.
+    const row = { homeProb: "0.61", asOf: new Date(NOW - 60_000), bookCount: 9 };
+    const query = {
+      from: () => query,
+      where: () => query,
+      orderBy: () => query,
+      limit: () => Promise.resolve([row]),
+    };
+    const db = { select: () => query } as never;
+    try {
+      for (const value of [undefined, "operator"]) {
+        settings.MARKET_INTEL = value;
+        const scenario = (answers: string[]): Scenario => ({
+          over: {
+            compare_game: (i, c) => compareGame.run(i as { gameId: string }, { ...c, db }),
+          },
+          steps: [use("compare_game", { gameId: GAME }, "t1"), ...answers.map(say)],
+        });
+        const good = await same(scenario(["The sportsbook consensus gives the home team 61%."]));
+        assert.equal(good.answer?.mode, "model");
+        const sent = JSON.stringify(good.sent[1]?.messages);
+        assert.equal(sent.includes("venuesNote"), value === "operator", String(value));
+        assert.equal(sent.includes("no_verdict"), value === "operator", String(value));
+        // The table too, where the operator reads the rows themselves.
+        const invented = "Polymarket's net price is 43¢.";
+        const bad = await same(scenario([invented, invented]));
+        assert.equal(bad.answer?.mode, "table");
+        assert.equal(bad.answer.text.includes("no_verdict"), value === "operator");
+      }
+    } finally {
+      settings.MARKET_INTEL = before;
+    }
   });
 
   void it("a long history, and a focus carried in", async () => {
