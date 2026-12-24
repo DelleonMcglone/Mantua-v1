@@ -11,7 +11,9 @@
  * For paper, the cash that working orders hold back is read from the
  * orders themselves (the part not yet filled), as the pre-trade checks
  * read it: it is inside the ledger's cash, so it moves from "available" to
- * "locked in resting orders" and the total does not change. Read-only.
+ * "locked in resting orders" and the total does not change. When what an
+ * order can still buy cannot be determined there is no view, as there is no
+ * portfolio for sizing then (`ledger/state-read.ts`). Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -20,6 +22,7 @@ import { getBalances, getPositions } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { workingByAccount } from "../paper-trading/account-read.ts";
 import { paperAccountsOf } from "../paper-trading/accounts.ts";
+import { outstandingBuys } from "../paper-trading/outstanding.ts";
 import { num } from "../pnl/dec.ts";
 import { buildPortfolioView, type ViewResult } from "./portfolio-view.ts";
 
@@ -45,6 +48,8 @@ export interface PaperView {
   view: ViewResult;
   /** Orders that can still fill, across every paper account. */
   working: { buys: number; sells: number; reservedUsd: number };
+  /** Ended buys that filled more than the ledger holds, and the most the missing part cost. */
+  missing: { orders: number; usd: number };
   /** Accounts that are not the live paper trading in progress, and what they are worth. */
   apart: { replay: number; archived: number; equityUsd: number };
 }
@@ -57,8 +62,11 @@ export interface PaperView {
 export async function storedPaperViewAt(db: DB, asOf: number): Promise<PaperView> {
   const orders = await workingByAccount(db);
   const locked = new Map([...orders].map(([id, w]) => [id, num(w.reserved)]));
+  const buys = await outstandingBuys(db, asOf);
   const { view, balances } = await read(db, "paper", asOf, locked);
   const all = [...orders.values()];
+  const working = new Set(all.flatMap((w) => w.buys));
+  const missing = buys.ok ? buys.orders.filter((o) => !working.has(o.orderId)) : [];
   const replay = await paperAccountsOf(db, "replay");
   const archived = (await paperAccountsOf(db, "live_paper")).filter((a) => a.replacedBy !== null);
   const apart = new Set([...replay, ...archived].map((a) => a.account.id));
@@ -69,12 +77,13 @@ export async function storedPaperViewAt(db: DB, asOf: number): Promise<PaperView
     ? view.positions.filter((p) => apart.has(p.accountId)).reduce((s, p) => s + p.valueUsd, 0)
     : 0;
   return {
-    view,
+    view: buys.ok ? view : { ok: false, reason: buys.reason },
     working: {
-      buys: all.reduce((n, w) => n + w.buys, 0),
+      buys: working.size,
       sells: all.reduce((n, w) => n + w.sells, 0),
       reservedUsd: num(all.reduce((s, w) => s + w.reserved, 0n)),
     },
+    missing: { orders: missing.length, usd: missing.reduce((s, o) => s + o.cost, 0) },
     apart: { replay: replay.length, archived: archived.length, equityUsd: cash + held },
   };
 }

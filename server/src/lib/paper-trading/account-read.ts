@@ -13,6 +13,7 @@ import { micro, share, ZERO, type Micro } from "../pnl/dec.ts";
 import { paperAccountsOf } from "./accounts.ts";
 import { remaining } from "./lifecycle.ts";
 import { workingOrders } from "./orders-read.ts";
+import { leftToSpend, reserveOf, spentBy } from "./outstanding.ts";
 import type { Mode, WorkingOrder } from "./types.ts";
 
 export interface AccountState {
@@ -35,25 +36,33 @@ const reservedBy = (row: { checks: unknown }, order: WorkingOrder): Micro =>
   );
 
 export interface Working {
-  buys: number;
+  /** The working buys' order ids. */
+  buys: string[];
   sells: number;
-  /** Cash the working buys hold back: still in the ledger's cash, not available. */
+  /** Cash the working buys hold back (`leftToSpend`): still in the ledger's cash, not available. */
   reserved: Micro;
 }
 
 /** Every paper account's working orders, live paper and replay, by account id. An account with none is not in it. */
 export async function workingByAccount(db: DB): Promise<Map<string, Working>> {
   const out = new Map<string, Working>();
-  for (const mode of ["live_paper", "replay"] as const)
-    for (const { row, order } of await workingOrders(db, mode)) {
-      const w = out.get(order.accountId) ?? { buys: 0, sells: 0, reserved: ZERO };
+  for (const mode of ["live_paper", "replay"] as const) {
+    const orders = await workingOrders(db, mode);
+    const spent = await spentBy(
+      db,
+      orders.map((o) => o.row.id),
+    );
+    for (const { row, order } of orders) {
+      const w = out.get(order.accountId) ?? { buys: [], sells: 0, reserved: ZERO };
       if (order.side === "sell") w.sells += 1;
       else {
-        w.buys += 1;
-        w.reserved += reservedBy(row, order);
+        w.buys.push(order.id);
+        const reserve = reserveOf(row.checks) ?? ZERO;
+        w.reserved += leftToSpend(reserve, order.filled, order.quantity, spent.get(row.id) ?? ZERO);
       }
       out.set(order.accountId, w);
     }
+  }
   return out;
 }
 

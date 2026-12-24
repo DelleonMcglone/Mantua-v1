@@ -119,7 +119,8 @@ async function run<T>(
     await send(() => client.query("begin isolation level repeatable read read only"));
     await send(() => client.query(`set local statement_timeout = ${ms}`));
     const one = drizzle({ client: { query } as unknown as PoolClient, schema });
-    const out = await f(one as unknown as DB);
+    // whatever it waits for, it is not waited for past the abort: the next analysis has its turn
+    const out = await Promise.race([f(one as unknown as DB), gone]);
     await send(() => client.query("rollback"));
     release(false);
     return out;

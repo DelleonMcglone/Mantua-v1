@@ -104,7 +104,7 @@ function SectionView({ s, n, extra }: { s: Section; n: number; extra: string | n
         </dl>
       )}
       {notes.length > 0 && (
-        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim">
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim wrap-anywhere">
           {notes.map((t) => (
             <li key={t}>{t}</li>
           ))}

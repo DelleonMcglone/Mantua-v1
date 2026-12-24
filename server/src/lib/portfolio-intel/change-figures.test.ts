@@ -166,15 +166,29 @@ void test("each reason the ledger and the analysis are not shown together", () =
 void test("notes are said only when they apply", () => {
   const none = { buys: 0, sells: 0, reservedUsd: 0 };
   const apart = { replay: 0, archived: 0, equityUsd: 0 };
-  assert.deepEqual(paperNotes({ view: view(), working: none, apart }), []);
+  const missing = { orders: 0, usd: 0 };
+  assert.deepEqual(paperNotes({ view: view(), working: none, missing, apart }), []);
   const said = paperNotes({
     view: view({ positions: [{ liquidity: "partly exitable" }, { liquidity: "exitable now" }] }),
     working: { buys: 2, sells: 1, reservedUsd: 45 },
+    missing: { orders: 1, usd: 12 },
     apart: { replay: 0, archived: 1, equityUsd: 60 },
   });
-  assert.equal(said.length, 4);
+  assert.equal(said.length, 5);
   assert.match(said[0], /2 paper buy order\(s\).*\$45\.00/);
-  assert.match(said[1], /1 paper sell/);
-  assert.match(said[2], /1 position\(s\) are only partly/);
-  assert.match(said[3], /0 replay and 1 archived account\(s\) worth \$60\.00 of the \$100\.00/);
+  assert.match(said[0], /"Portfolio impact" section counts them.*the figures here do not/);
+  assert.match(said[1], /1 ended paper buy.*up to \$12\.00/);
+  assert.match(said[2], /1 paper sell/);
+  assert.match(said[3], /1 position\(s\) are only partly/);
+  assert.match(said[4], /0 replay and 1 archived account\(s\) worth \$60\.00 of the \$100\.00/);
+});
+
+void test("a fall just under a level never reads as the level it does not reach", () => {
+  // 999 of 10,000 lost: 9.99%, under the policy's 10%
+  const at = (lost: number) => {
+    const a = run({ current: [pos({ id: "x", eventId: "g2", contracts: 5000, costUsd: lost })] });
+    return a.tradeoffs.find((t) => t.topic === "drawdown")?.text ?? "";
+  };
+  assert.match(at(999), /9\.99% below its peak.*reaches none of the risk policy's/);
+  assert.match(at(1000), /10% below its peak.*could reach the risk policy's response reduce_kelly/);
 });

@@ -189,7 +189,8 @@ The shared SQL in `.github/scripts/db-synthetic-fingerprint.sql` hashes both tab
 Item B2, `PORTFOLIO_INTEL=operator`, off by default and not activated.
 
 - **Every paper account counts as one portfolio**, replay and archived accounts included. A $1,000,000 replay account turns a $50 risk into 0.0% of capital. The screen says so when such an account is included, with what it is worth.
-- **Working orders are not simulated.** The cash that working buys still hold back is shown as locked, and a note says how much more could be lost if they fill. Working sells are only counted in a note.
+- **Working orders are not simulated.** The cash that working buys still hold back is shown as locked, and a note says how much more could be lost if they fill. The recorded "Portfolio impact" section counts them as if they had filled, so the two differ, and the note says so. Fills that the ledger does not hold yet are in a note too. When an order's remaining cost cannot be determined, the section is unavailable. Working sells are only counted in a note.
+- **The fall from the peak counts today's value.** The risk policy's daily record holds a high only when a day ends on it, so the policy may later report a smaller fall. The sentence says a response "could" be reached.
 - **A position that can only be partly sold now** is valued at what the stored bids would take. The rest counts as zero, and a note says so.
 - **A contract that has closed or settled and is not yet paid into the ledger** makes the whole section unavailable, with that reason.
 - **The stored NFL correlation estimate is zero**, so the bad-week figures hold no caution for games that go wrong together.

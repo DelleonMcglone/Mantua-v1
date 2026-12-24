@@ -117,12 +117,15 @@ opsPreviewRouter.get(
       gone.abort();
     });
     try {
-      const s = await getPreview(db, id(req));
-      if (!s) {
+      const change = await portfolioChangeOf(
+        db,
+        async (one) => (await getPreview(one, id(req)))?.preview ?? null,
+        { signal: gone.signal },
+      );
+      if (!change) {
         res.status(404).json({ error: `unknown trade preview ${id(req)}`, code: "NOT_FOUND" });
         return;
       }
-      const change = await portfolioChangeOf(db, s.preview, { signal: gone.signal });
       res.setHeader("Cache-Control", "no-store");
       res.json(change);
     } catch (e) {
