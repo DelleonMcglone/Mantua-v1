@@ -4255,3 +4255,17 @@ D-191 source restrictions, consumed holdout protections and independent review s
 After being told that the market intelligence, portfolio, execution and agent workstreams are new feature work that D-193 still paused, the founder instructed: "Finish all remaining tasks, please." This lifts the D-193 pause for implementing the remaining tasks in `mantua-capability-gap-closure-plan.md`.
 
 Reading applied to this instruction (the implementer's interpretation, not the founder's words): it covers code, tests, simulation and documentation on the audit branch. It does not grant provider or venue rights, legal clearance, security sign-off, external data transfers, production configuration or deployment, capital movement, live trading, model promotion or live autonomy, each of which the plan's section 12 lists as a separate explicit approval. Frozen security paths stay untouched. Tasks that depend on those approvals stay blocked.
+
+## D-198 — A reported revert never returns daily cap headroom; supersedes C-024 (founder, 2026-12-23)
+
+The founder authorized "removing the reverted trade spending release as a separate P-1 security pull request" and required C-024 to be formally superseded.
+
+**What changes.** C-024 (closed 2026-09-22) let `/api/markets/fills` give back the daily cap reservation of a user-signed buy when the user reported that it had reverted. That release is removed. A reported revert is still answered with 422 `TX_FAILED`; it no longer touches the spending ledger or writes an activity entry, and the response no longer carries `intentReleased`.
+
+**The rule from now on.** For user-signed market and combo trades, a reservation is made when the server issues calldata and stands until the daily period resets at 00:00 UTC. That holds for a trade that succeeds, one that reverts, and one that is never signed. The only exception is a failure while the server is still building the calldata, when nothing was handed out.
+
+**Why.** The release acted on a user's own report. C-024 verified the amount, the sender, the router and the revert, and counted each transaction once, but not that the server had issued the calldata, so self-built reverts minted headroom (finding P-1). Verifying issuance would not be enough: calldata stays valid for 10 minutes, so a user can make a genuine trade revert, collect the release, then submit the same calldata again. The app never used the release.
+
+**Accepted cost.** A user whose trade genuinely reverts has that much less headroom until 00:00 UTC. In the app this was already the case.
+
+**Not covered.** The cap governs what the server issues, not what a user signs on-chain with their own wallet. SC-4 stays open for Circle transactions. Evidence and the review of other release paths: `docs/security/revert-release-removal-2026-12-23.md`.

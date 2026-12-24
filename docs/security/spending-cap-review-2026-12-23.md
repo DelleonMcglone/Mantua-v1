@@ -133,3 +133,17 @@ Found while tracing the NaN defect. None is fixed here.
 
 VG-6 to VG-9 concern the file fixed in PR #580 and were left out of that pull
 request's scope.
+
+## Update: P-1 and the user-signed half of SC-4 (D-198)
+
+The reverted-trade release in `/api/markets/fills` is removed, so no user report
+returns headroom. That was the only way SC-4 could be reached from user-signed
+trades. **SC-4 stays open for Circle transactions**, whose reversals are
+unchanged. See `revert-release-removal-2026-12-23.md`.
+
+## Added by the P-1 review (open, pre-existing, not changed)
+
+| ID    | Severity | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SC-10 | Medium   | **The server can return headroom for an agent spend that went through.** `reservedSpend` reverses on any error except a receipt timeout, so a failed status read after submission counts as a failed trade (basket legs and `fund_job`). `agent-send.ts` reverses when the create call throws, even if Circle accepted it and only the response was lost. Reproduced with faked Circle responses: four $100 spends left the ledger at $0. This corrects SC-5's statement that no spend runs without ink. No reliable way for a user to trigger it was found. Part of the fix is in `lib/circle`, which is frozen. |
+| SC-11 | Low      | **The user-signed cap is per wallet, not per user.** The routes use the first wallet Privy lists, and only agent wallets are grouped. A user who changes that wallet gets a fresh cap. Reproduced by changing the address at the route; whether Privy settings allow a user to do so was not checked.                                                                                                                                                                                                                                                                                                             |
