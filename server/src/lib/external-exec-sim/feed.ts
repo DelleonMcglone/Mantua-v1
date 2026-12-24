@@ -3,7 +3,8 @@
  * is not a number, a field left out) must not stop the ones after it, and
  * must not be forgotten either:
  *  - it is reported, on every read, until it can be read;
- *  - the feed position stays before it, so it is read again each time. A
+ *  - the feed position stays before it, so it is read again each time (a
+ *    record with no place of its own: see `FeedRead.cursor`). A
  *    record after it is then delivered again and is known by its fill id. If
  *    it never becomes readable, every read starts there and grows with the feed;
  *  - nothing is taken from it. Its order's fill stays unrecorded, so the
@@ -28,7 +29,11 @@ export interface FeedRead {
   readonly unreadable: readonly UnreadableRecord[];
   /**
    * Where the next read starts: before every record of this read that could
-   * not be read, in whatever order they came. It never goes back.
+   * not be read, in whatever order they came, when the record says its place.
+   * One that says none is taken to lie where it was delivered, if the others
+   * came in order; if it was in fact delivered late (1, 3, then an unplaced 2)
+   * nothing shows it, the position passes it, and it is reported on that read
+   * only. It never goes back.
    */
   readonly cursor: number;
   /** The last record looked at: one read again only because of the position is not a repeat. */

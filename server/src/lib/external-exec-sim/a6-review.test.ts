@@ -1094,6 +1094,9 @@ void test("R3: a quote's expiry and age are judged by the router's clock, not by
   assert.equal(at(1_500, { expiresAt: T0 + 1 }), "quote_expired");
   assert.equal(at(1_500, { expiresAt: T0 + 1_500 }), "quote_expired");
   assert.equal(at(1_500, { expiresAt: T0 + 1_501 }), "route");
+  // Dated after the decision time is dated in the future, although the clock has reached it.
+  assert.equal(at(1_500, { quotedAt: T0 + 1 }), "quote_from_future");
+  assert.equal(at(1_500, { quotedAt: T0 }), "route");
   // Within the age at the decision time, over it by the clock.
   assert.equal(at(1_500, { quotedAt: T0 - 501 }), "quote_stale");
   assert.equal(at(1_500, { quotedAt: T0 - 500 }), "route");

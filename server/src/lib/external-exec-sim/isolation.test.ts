@@ -75,7 +75,11 @@ const GLOBALS = [
   "Worker",
 ];
 
-/** Members that share a global's name and are something else, by file and exact text. */
+/**
+ * Members that share a global's name and are something else, by file and
+ * exact text. The text of `x.fetch` is the expression around it, so an entry
+ * covers that one use: a call, or handing the member on, is never covered.
+ */
 const MEMBERS: Readonly<Record<string, readonly string[]>> = {
   // How often a league's schedule is read: a word in a table, not a function.
   "schedule/registry.ts": [
@@ -84,9 +88,12 @@ const MEMBERS: Readonly<Record<string, readonly string[]>> = {
     'fetch: "month"',
     'fetch: "week"',
     'fetch: "day"',
-    "l.fetch",
+    'l.fetch !== "none"',
   ],
 };
+
+const allowedMember = (at: string, m: ParsedCode["members"][number]): boolean =>
+  (MEMBERS[at] ?? []).includes(m.in);
 
 /** What no file reached may contain, whatever it imports. */
 const REACHED_BANNED: readonly [string, RegExp][] = [
@@ -128,7 +135,7 @@ function scan(entries: readonly string[]): { reached: string[]; violations: stri
       if (re.test(parsed.code)) violations.push(`${at} touches ${what}`);
     for (const g of GLOBALS) if (parsed.names.has(g)) violations.push(`${at} names ${g}`);
     for (const m of parsed.members)
-      if (GLOBALS.includes(m.name) && !(MEMBERS[at] ?? []).includes(m.in))
+      if (GLOBALS.includes(m.name) && !allowedMember(at, m))
         violations.push(`${at} names ${m.name} in ${m.in}`);
     for (const { spec, names, typeOnly } of parsed.loads) {
       if (typeOnly) continue;
@@ -236,6 +243,9 @@ void test("has teeth: a violation planted two imports away is found, one kind at
       ["fetch of self", 'await self.fetch("x");'],
       ["optional member fetch", 'await deps?.fetch?.("x");'],
       ["fetch by a written key", 'await deps["fetch"]("x");'],
+      ["fetch given under a quoted key", 'export const deps = { "fetch": other };'],
+      ["fetch given under a computed key", 'export const deps = { ["fetch"]: other };'],
+      ["fetch taken by a quoted key", 'const { "fetch": f } = self; await f("x");'],
       ["fetch given as a member", "export const deps = { fetch: other };"],
       ["socket as a member", 'new net.WebSocket("x");'],
       ["require as a member", 'module.require("undici");'],
@@ -247,6 +257,28 @@ void test("has teeth: a violation planted two imports away is found, one kind at
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+void test("the exception for the schedule registry covers its data, never a use of fetch as a function", () => {
+  const at = "schedule/registry.ts";
+  const refused = (code: string): string[] =>
+    parseCode(code)
+      .members.filter((m) => m.name === "fetch" && !allowedMember(at, m))
+      .map((m) => m.in);
+  for (const code of ['x((l) => l.fetch !== "none");', 'export const l = { fetch: "week" };'])
+    assert.deepEqual(refused(code), [], code);
+  for (const code of [
+    'l.fetch("x");',
+    'l?.fetch("x");',
+    'l["fetch"]("x");',
+    '(l.fetch)("x");',
+    'l.fetch.call(l, "x");',
+    "const f = l.fetch;",
+    "g(l.fetch);",
+    'export const l = { "fetch": 1 };',
+    'export const l = { ["fetch"]: 1 };',
+  ])
+    assert.equal(refused(code).length, 1, code);
 });
 
 void test("nothing outside this directory loads the module yet; a file that does must be added to the scan", () => {

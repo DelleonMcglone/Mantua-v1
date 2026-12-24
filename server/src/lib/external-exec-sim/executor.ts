@@ -42,12 +42,15 @@
  *    The capital is the simulated starting cash of the allowlisted venues
  *    recorded before the first order, not equity: gains and losses do not
  *    move it. What is spent and held counts on every venue in the log. A
- *    refused order is not a first order: it does not fix the capital.
+ *    refused order is not a first order: it does not fix the capital. The
+ *    allowlist is the one given at each start and is not in the log, so
+ *    starting again with another one changes the capital, and with it every
+ *    limit. Loss limits and drawdown responses are not applied.
  *  - **A venue's faults make room for nothing.** A fill dated in the future
  *    counts against every day and week until its date has passed, so a venue
  *    clock far ahead can stop all buying for that long. A feed record that
- *    cannot be read is read again, with everything after it, on every pass.
- *    Loss limits and drawdown responses are not applied.
+ *    cannot be read is read again, with everything after it, on every pass
+ *    (one that does not say its place in the feed can be missed: `feed.ts`).
  *  - **An order need not come from the router.** The executor takes any
  *    intent and cannot tell a routed one. It also counts each contract id
  *    apart: equivalent contracts are put together only by the router. Two
