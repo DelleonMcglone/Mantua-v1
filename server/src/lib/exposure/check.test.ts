@@ -204,6 +204,18 @@ void describe("check_exposure (Task 024)", () => {
         [250, 5],
       ],
     );
+    // held in two, its row starts from what both hold, whichever is read first
+    const more = position({ ...big, accountId: "paper-3" });
+    const own = [
+      [small, big],
+      [big, small],
+    ].map((positions) => {
+      const c = checkExposure(more, { capital: CAPITAL, positions }, ctx());
+      const row = c.limits.filter((l) => l.limit === "maximum per position").at(-1);
+      return [row?.usedBefore, row?.usedAfter, c.reasons[0]];
+    });
+    const expected = [255, 250, "maximum per position (shared): 250 of 200 dollars"];
+    assert.deepEqual(own, [expected, expected]);
   });
   void it("the correlated risk budget: a trade that takes the bad week past it does not pass", () => {
     const budget = { ...base, weeklyRiskBudgetPct: 0.045 };

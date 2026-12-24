@@ -38,32 +38,45 @@ async function thesisNow(db: DB, contractId: string, side: "yes" | "no", now: nu
   };
 }
 
-async function afterSettlement(db: DB, contractId: string, now: number) {
+/** @param accounts the accounts the decision's orders were placed in; with none, every account's trades are listed */
+async function afterSettlement(
+  db: DB,
+  contractId: string,
+  accounts: ReadonlySet<unknown>,
+  now: number,
+) {
   const review = (await storedReviews(db)).reviews
     .filter((r) => r.contractId === contractId)
     .at(-1);
   const tolerance = attributionSettingsAt(now).executionTolerance;
   const cards = (await tradesIn(db, "paper", 0, now, now)).trades
-    .filter((t) => t.contractId === contractId)
+    .filter(
+      (t) => t.contractId === contractId && (accounts.size === 0 || accounts.has(t.accountId)),
+    )
     .map((t) => ({ tradeId: t.id, card: reportCard(t, tolerance) }));
   return { review: review ?? null, reportCards: cards };
 }
 
 /**
  * The position a decision is monitored on. Several paper accounts may hold its
- * contract: the one its latest order was placed in is the decision's, not
- * whichever account is read first.
+ * contract, so once the decision has orders only their accounts count: the one
+ * of its latest order that filled, else of its latest order. With no position
+ * in those accounts there is none, never another account's. Before any order
+ * the first position on the contract is shown, with its account.
  * @param v the positions on the decision's contract and the orders made from its previews, oldest first
  */
 export function positionOf<P extends Record<string, unknown>>(v: {
   positions: readonly P[];
   orders: readonly Record<string, unknown>[];
 }): P | null {
-  const ordered = [...v.orders]
-    .reverse()
-    .map((o) => v.positions.find((p) => p["accountId"] === o["accountId"]))
-    .find((p) => p !== undefined);
-  return ordered ?? v.positions.at(0) ?? null;
+  if (v.orders.length === 0) return v.positions.at(0) ?? null;
+  const latest = [...v.orders].reverse();
+  const filled = latest.filter((o) => Number(o["filled"]) > 0);
+  return (
+    [...filled, ...latest]
+      .map((o) => v.positions.find((p) => p["accountId"] === o["accountId"]))
+      .find((p) => p !== undefined) ?? null
+  );
 }
 
 /**
@@ -118,7 +131,9 @@ export async function monitorView(db: DB, id: string, now: number) {
       call: call ? { call: call.assessment.call, wait: call.assessment.wait } : null,
       thesis: contractId ? await thesisNow(db, contractId, side, now) : null,
       settled:
-        v.status === "settled" && contractId ? await afterSettlement(db, contractId, now) : null,
+        v.status === "settled" && contractId
+          ? await afterSettlement(db, contractId, new Set(v.orders.map((o) => o["accountId"])), now)
+          : null,
       account: "paper" as const,
     };
   });

@@ -22,7 +22,7 @@ import { concentration } from "./concentration.ts";
 import { exposureRho } from "./correlation-model.ts";
 import { byGameOutcome } from "./outcomes.ts";
 import { portfolioRisk, type RiskContext } from "./risk.ts";
-import type { ExposurePosition } from "./types.ts";
+import { r2, r4, type ExposurePosition } from "./types.ts";
 
 export interface CheckContext extends RiskContext {
   limits: RiskSettings;
@@ -52,14 +52,16 @@ export function checkExposure(
     const key = JSON.stringify([a.limit, a.scope]);
     const n = seen.get(key) ?? 0;
     seen.set(key, n + 1);
-    const b = same.at(n) ?? same.at(0);
+    const b = same.at(n);
+    // the proposed position's own row: what every account holds of the contract before it
+    const held = (f: (x: (typeof same)[number]) => number) => same.reduce((t, x) => t + f(x), 0);
     return {
       limit: a.limit,
       scope: a.scope,
       limitUsd: a.limitUsd,
-      usedBefore: b?.usedUsd ?? 0,
+      usedBefore: b?.usedUsd ?? r2(held((x) => x.usedUsd)),
       usedAfter: a.usedUsd,
-      shareBefore: b?.usedShare ?? 0,
+      shareBefore: b?.usedShare ?? r4(held((x) => x.usedShare)),
       shareAfter: a.usedShare,
       status: a.status,
     };
