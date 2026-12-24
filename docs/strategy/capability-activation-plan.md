@@ -36,14 +36,18 @@ the routes, tools, gates and pages on main at `0d1b31bc`.
 | Rights gate         | `lib/inference-gate` is not in `scripts/security/review-freeze.paths`.                            |
 | Frozen and relevant | `server/src/env.ts`, `server/src/middleware`, `lib/circle`, `lib/custody`, `server/package.json`. |
 
-Not verified for this revision, and to be done in Gate 0:
+Verified under Gate 0 (authorized by the founder, 2026-12-23). Evidence:
+`docs/ops/testing/pr-576-review.md` section 11.
 
-- The production database was not read. That migration 0091 is applied in
-  production is reported by the directive, not re-checked here.
-- No test was run. The database-backed evidence in the review register was
-  recorded at `8c7af481`, before #580 and #581.
-- A deployment record with status success is not a health check and is not
-  activation. No signed-in workflow was exercised.
+- Migration 0091 is applied in production: 92 migrations recorded, the newest
+  three matching the repository journal. Read in a read-only session.
+- #580 and #581 are deployed and production health is ok.
+- Local database evidence at `0d1b31bc`: 92 migrations, 103 of 103
+  database-backed tests, recovery drill passed, database deleted.
+- The data rights inventory is in `docs/ops/testing/capability-audit.md`.
+
+Still not verified: no signed-in production workflow was exercised.
+Deployment is not activation.
 
 ## 2. What stays fixed
 
@@ -400,13 +404,13 @@ Every pull request below, without exception:
 
 ### Gate 0 · before any code
 
-| #   | Item                                                                                           | Files                                  | Who    | Done when                                                                              |
-| --- | ---------------------------------------------------------------------------------------------- | -------------------------------------- | ------ | -------------------------------------------------------------------------------------- |
-| 0.1 | This plan reviewed; each decision in section 13 answered and recorded.                         | This file                              | F      | Every decision a pull request depends on reads "approved".                             |
-| 0.2 | Evidence for #580 and #581 on main.                                                            | None (record in `pr-576-review.md`)    | I, R   | Fresh database through 0091; database tests and recovery drill pass at `0d1b31bc`.     |
-| 0.3 | Production read-only check.                                                                    | None                                   | F or I | Migration 0091 recorded in production; health endpoint; one signed-in workflow.        |
-| 0.4 | Review register updated: R2, R4, R5, EX-L, EX-R, F-1 to F-5, AU-1 to AU-3 with owner and gate. | `docs/ops/testing/pr-576-review.md`    | I      | Matches section 12. Corrects "frozen path" on F-1 and F-4 once decision 2 is answered. |
-| 0.5 | Inventory of data rights per source and use (ingest, store, display, model).                   | `docs/ops/testing/capability-audit.md` | I, C   | Kalshi and `the-odds-api` rows have a recorded ruling or read "denied".                |
+| #   | Item                                                                   | Files                                     | Who    | State                                                                         |
+| --- | ---------------------------------------------------------------------- | ----------------------------------------- | ------ | ----------------------------------------------------------------------------- |
+| 0.1 | This plan reviewed; each decision in section 13 answered and recorded. | This file                                 | F      | **Open.** Decisions 1 to 10, 13 to 15 and 19 unanswered.                      |
+| 0.2 | Evidence for #580 and #581 on main.                                    | `pr-576-review.md` section 11             | I, R   | **Run by I, passed.** Independent repeat by R open.                           |
+| 0.3 | Production read-only check.                                            | `pr-576-review.md` section 11             | F or I | **Done** for migrations, health and deployments. Signed-in workflow open (F). |
+| 0.4 | Residuals recorded with owner and gate.                                | Section 12, `pr-576-review.md` section 11 | I      | **Done**, for founder acceptance.                                             |
+| 0.5 | Inventory of data rights per source and use.                           | `capability-audit.md`                     | I, C   | **Inventory done.** Rulings open (F, C).                                      |
 
 ### Phase A · close blockers, nothing visible
 
@@ -568,7 +572,8 @@ persisted and B4 does not start.
 ## 11. Forecast version
 
 `forecastModelVersion()` (`agent-chat.ts`) hashes the Sports Agent's prompt,
-tool names and tool descriptions. Every stored forecast carries it. A change
+tool names and tool descriptions, together with the model id and the estimator
+weights. Every stored forecast carries it. A change
 splits the forecast ledger and the calibration record and resets the evidence
 behind the promotion criteria.
 
@@ -595,60 +600,69 @@ Phase C provider wrapper leaves the version unchanged. The capability audit
 says changes to `research-chat.ts` are inside the hashed forecast closure and
 need a founder decision and a new model version. These disagree. Before C3 is
 scoped, the implementer establishes by test which is true. If the wrapper can
-sit outside the closure, C3 proceeds under rule 3. If it cannot, C3 waits for
+sit outside the closure (Gate 0 reading: `forecastModelVersion()` itself takes
+only the model id, prompt, tool names and descriptions, and weights, so a
+wrapper that changes none of them leaves it unchanged; the frozen-family
+closure is still to be tested), C3 proceeds under rule 3. If it cannot, C3 waits for
 the founder's decision; the ops assistant integration (B4) is unaffected
 because the ops assistant is not part of the forecast version.
 
 ## 12. Residual risk register
 
+Finalized under Gate 0 on 2026-12-23, for the founder's acceptance. AU-1 to
+AU-3 and VG-1 to VG-4 were re-read in the code at `0d1b31bc` and are still
+present; the other rows rest on their source reviews.
+
 Severity is as recorded in the source review; "n/r" means the source did not
 rate it. Owner is who closes it. Every row needs the founder's acceptance or
 closure evidence (a test name and a commit) before its gate opens.
 
-| Ref     | Risk                                                           | Severity            | Affects              | Closed by        | Gate it holds                           |
-| ------- | -------------------------------------------------------------- | ------------------- | -------------------- | ---------------- | --------------------------------------- |
-| F-1     | Rights gate attributes results by call id and tool name.       | n/r                 | Agent, market intel  | A3               | Phase B                                 |
-| F-2     | NaN cap or limit in the trade check.                           | n/r                 | Live trading         | **#580, closed** | None                                    |
-| F-3     | Faithfulness check ignores sign; loose integers; slow pattern. | n/r                 | Ops assistant (live) | A2               | B4                                      |
-| F-4     | Comparison tool missing from the source table.                 | n/r                 | Market intel         | A3               | B1                                      |
-| F-5     | A tool can claim "own records"; no gate on action tools.       | n/r                 | Agent                | A8               | B4                                      |
-| AI-4    | Workflow validator misses phrasings.                           | Stated limit        | Agent                | Not closed       | None; a pass is never called proof      |
-| AI-10   | Tool inputs unscreened; destination list from the caller.      | n/r                 | Agent                | A8               | B4                                      |
-| R2      | Forecast, as-of, kickoff and costs from the caller.            | High (PI-1)         | Portfolio            | A5               | B2                                      |
-| R4      | Caller correlation model skips the floor.                      | High (PI-2)         | Portfolio            | A5               | B2                                      |
-| R5      | Empty risk responses indistinguishable from none.              | High (PI-3)         | Portfolio            | A5               | B2                                      |
-| PI-7    | No adverse assumption on draw positions.                       | Stated limit        | Portfolio            | Stated on screen | C2 (founder accepts the wording)        |
-| EX-L    | A timed-out order holds limits for good.                       | n/r                 | Simulator            | A7               | B3                                      |
-| EX-R    | Seed log can share fields by reference.                        | Low                 | Simulator            | A6               | B3                                      |
-| EXEC-03 | Adapter unchecked against a real venue.                        | By design           | Simulator            | Not closed       | Live external execution (not planned)   |
-| AU-1    | Equivalence ignores no-outcome handling.                       | n/r                 | Market intel         | A4               | B1                                      |
-| AU-2    | Simulation expiry not checked.                                 | n/r                 | Live trading         | S3               | Live trading activation                 |
-| AU-3    | Refusal code names the wrong cause.                            | n/r                 | Live trading         | S3               | Live trading activation                 |
-| MKT-02  | USD and USDC equivalence undecided.                            | Decision            | Market intel         | Decision 8       | C1                                      |
-| Rights  | No source cleared for model use; Kalshi display conflict.      | Decision            | Market intel, chats  | Decisions 3, 4   | C1 for Kalshi rows; chats until cleared |
-| SC-1    | Pool starvation; fails closed.                                 | Medium              | Live trading         | S5               | Live trading activation                 |
-| SC-2    | `guardSpend` takes no lock.                                    | Low to medium       | Live trading         | S1               | Live trading activation                 |
-| SC-3    | Lock key changes when a sibling wallet is created.             | Low                 | Live trading         | S6               | Live trading activation                 |
-| SC-4    | Reversal lands on today's row.                                 | Medium              | Live trading         | S4               | Live trading activation                 |
-| SC-5    | Spend recorded without a spend if the lock transaction dies.   | Low                 | Live trading         | S5               | Live trading activation                 |
-| SC-6    | Amounts under half a cent not counted.                         | Low                 | Live trading         | S9               | Live trading activation                 |
-| SC-7    | `recordSpending` has no ceiling.                               | Info                | Live trading         | S9               | None                                    |
-| SC-8    | Misleading client copy.                                        | Low                 | Live trading         | S10              | None                                    |
-| SC-9    | User cap is free text.                                         | Low                 | Live trading         | S9               | Before any code writes the column       |
-| VG-1    | Hedge policy gate passes NaN.                                  | High until assessed | Live trading         | S2               | Live trading activation                 |
-| VG-2    | NaN price reports no drift.                                    | Medium              | Combos               | S7               | Live trading activation                 |
-| VG-3    | Paper per-trade limit passes NaN.                              | Low                 | Paper                | S7               | None                                    |
-| VG-4    | Institution spend gate compares with `>`.                      | Medium              | Custody              | S8               | Live trading activation                 |
-| VG-5    | Display only.                                                  | Info                | Sports Agent         | Not scheduled    | None                                    |
-| VG-6    | Zero-output quote skips the exposure limit.                    | Low                 | Live trading         | S3               | Live trading activation                 |
-| VG-7    | Non-bigint balance or unknown direction not refused.           | Low                 | Live trading         | S3               | Live trading activation                 |
-| VG-8    | Fields read twice; `toFixed` on a non-number.                  | Info                | Live trading         | S3               | None                                    |
-| VG-9    | Null price or empty output skips drift comparison.             | Low                 | Live trading         | S3               | Live trading activation                 |
-| MG-7    | The table owner can bypass append-only guards.                 | Stated limit        | 0091, 0092, 0093     | Not closed       | None; stated in each runbook            |
-| MG-9    | CI runs no database test.                                      | Process             | Everything           | Decision 10      | Local evidence stays mandatory          |
-| Spend   | No model spend recorded.                                       | Gap                 | Agent                | A9               | B4                                      |
-| Stream  | Provider interface unproven with streaming.                    | Gap                 | User chats           | C3               | C3                                      |
-| Version | Whether the provider wrapper changes the forecast version.     | Open                | User chats           | Decision 18      | C3                                      |
+| Ref     | Risk                                                                                                                                                                                       | Severity                   | Affects               | Closed by        | Gate it holds                         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- | --------------------- | ---------------- | ------------------------------------- |
+| F-1     | Rights gate attributes results by call id and tool name.                                                                                                                                   | n/r                        | Agent, market intel   | A3               | Phase B                               |
+| F-2     | NaN cap or limit in the trade check.                                                                                                                                                       | n/r                        | Live trading          | **#580, closed** | None                                  |
+| F-3     | Faithfulness check ignores sign; loose integers; slow pattern.                                                                                                                             | n/r                        | Ops assistant (live)  | A2               | B4                                    |
+| F-4     | Comparison tool missing from the source table.                                                                                                                                             | n/r                        | Market intel          | A3               | B1                                    |
+| F-5     | A tool can claim "own records"; no gate on action tools.                                                                                                                                   | n/r                        | Agent                 | A8               | B4                                    |
+| AI-4    | Workflow validator misses phrasings.                                                                                                                                                       | Stated limit               | Agent                 | Not closed       | None; a pass is never called proof    |
+| AI-10   | Tool inputs unscreened; destination list from the caller.                                                                                                                                  | n/r                        | Agent                 | A8               | B4                                    |
+| R2      | Forecast, as-of, kickoff and costs from the caller.                                                                                                                                        | High (PI-1)                | Portfolio             | A5               | B2                                    |
+| R4      | Caller correlation model skips the floor.                                                                                                                                                  | High (PI-2)                | Portfolio             | A5               | B2                                    |
+| R5      | Empty risk responses indistinguishable from none.                                                                                                                                          | High (PI-3)                | Portfolio             | A5               | B2                                    |
+| PI-7    | No adverse assumption on draw positions.                                                                                                                                                   | Stated limit               | Portfolio             | Stated on screen | C2 (founder accepts the wording)      |
+| EX-L    | A timed-out order holds limits for good.                                                                                                                                                   | n/r                        | Simulator             | A7               | B3                                    |
+| EX-R    | Seed log can share fields by reference.                                                                                                                                                    | Low                        | Simulator             | A6               | B3                                    |
+| EXEC-03 | Adapter unchecked against a real venue.                                                                                                                                                    | By design                  | Simulator             | Not closed       | Live external execution (not planned) |
+| AU-1    | Equivalence ignores no-outcome handling.                                                                                                                                                   | n/r                        | Market intel          | A4               | B1                                    |
+| AU-2    | Simulation expiry not checked.                                                                                                                                                             | n/r                        | Live trading          | S3               | Live trading activation               |
+| AU-3    | Refusal code names the wrong cause.                                                                                                                                                        | n/r                        | Live trading          | S3               | Live trading activation               |
+| MKT-02  | USD and USDC equivalence undecided.                                                                                                                                                        | Decision                   | Market intel          | Decision 8       | C1                                    |
+| RT-1    | The inference gate is off in production (`INFERENCE_GATE` is not set), so chat tools can send data from sources with no model-use right to the provider. Exists today.                     | Decision                   | Chats (live)          | Decision 25      | Any new data into model context       |
+| RT-2    | Kalshi prices are displayed and used for paper fills; commercial use is recorded as not permitted. Exists today.                                                                           | Decision                   | Compare, paper (live) | Decision 3       | Kalshi rows in B1 and C1              |
+| RT-3    | ESPN and Sportradar decide settlements; that use is unverified. Exists today.                                                                                                              | Decision                   | Settlement (live)     | Decision 3a      | None in this plan                     |
+| SC-1    | Pool starvation; fails closed.                                                                                                                                                             | Medium                     | Live trading          | S5               | Live trading activation               |
+| SC-2    | `guardSpend` takes no lock.                                                                                                                                                                | Low to medium              | Live trading          | S1               | Live trading activation               |
+| SC-3    | Lock key changes when a sibling wallet is created.                                                                                                                                         | Low                        | Live trading          | S6               | Live trading activation               |
+| SC-4    | Reversal lands on today's row.                                                                                                                                                             | Medium                     | Live trading          | S4               | Live trading activation               |
+| SC-5    | Spend recorded without a spend if the lock transaction dies.                                                                                                                               | Low                        | Live trading          | S5               | Live trading activation               |
+| SC-6    | Amounts under half a cent not counted.                                                                                                                                                     | Low                        | Live trading          | S9               | Live trading activation               |
+| SC-7    | `recordSpending` has no ceiling.                                                                                                                                                           | Info                       | Live trading          | S9               | None                                  |
+| SC-8    | Misleading client copy.                                                                                                                                                                    | Low                        | Live trading          | S10              | None                                  |
+| SC-9    | User cap is free text.                                                                                                                                                                     | Low                        | Live trading          | S9               | Before any code writes the column     |
+| VG-1    | Hedge policy gate has no finite check. Assessed 2026-12-23: its one caller passes a size computed from a bigint, limits validated as finite, and a database sum, so no NaN path was found. | Low (proposed; R confirms) | Live trading          | S2               | Live trading activation               |
+| VG-2    | NaN price reports no drift.                                                                                                                                                                | Medium                     | Combos                | S7               | Live trading activation               |
+| VG-3    | Paper per-trade limit passes NaN.                                                                                                                                                          | Low                        | Paper                 | S7               | None                                  |
+| VG-4    | Institution spend gate compares with `>`.                                                                                                                                                  | Medium                     | Custody               | S8               | Live trading activation               |
+| VG-5    | Display only.                                                                                                                                                                              | Info                       | Sports Agent          | Not scheduled    | None                                  |
+| VG-6    | Zero-output quote skips the exposure limit.                                                                                                                                                | Low                        | Live trading          | S3               | Live trading activation               |
+| VG-7    | Non-bigint balance or unknown direction not refused.                                                                                                                                       | Low                        | Live trading          | S3               | Live trading activation               |
+| VG-8    | Fields read twice; `toFixed` on a non-number.                                                                                                                                              | Info                       | Live trading          | S3               | None                                  |
+| VG-9    | Null price or empty output skips drift comparison.                                                                                                                                         | Low                        | Live trading          | S3               | Live trading activation               |
+| MG-7    | The table owner can bypass append-only guards.                                                                                                                                             | Stated limit               | 0091, 0092, 0093      | Not closed       | None; stated in each runbook          |
+| MG-9    | CI runs no database test.                                                                                                                                                                  | Process                    | Everything            | Decision 10      | Local evidence stays mandatory        |
+| Spend   | No model spend recorded.                                                                                                                                                                   | Gap                        | Agent                 | A9               | B4                                    |
+| Stream  | Provider interface unproven with streaming.                                                                                                                                                | Gap                        | User chats            | C3               | C3                                    |
+| Version | Whether the provider wrapper changes the forecast version.                                                                                                                                 | Open                       | User chats            | Decision 18      | C3                                    |
 
 ## 13. Founder decision register
 
@@ -687,15 +701,16 @@ and counsel's, with no recommendation that can stand in for the answer.
 
 ### Pending
 
-| #   | Decision                                                                                                                                           | Whose   | Holds                    |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------ |
-| 3   | Kalshi: the registry prohibits commercial use, the Compare page shows its prices. Which is correct? Until answered, the new labels exclude Kalshi. | F and C | Kalshi rows in B1 and C1 |
-| 3a  | Display and model-context permission for each other source, `the-odds-api` first.                                                                  | F and C | That source's rows       |
-| 16  | Operator activation, one decision per capability, after its Phase A is verified.                                                                   | F       | Each of B1 to B4         |
-| 17  | User activation, one decision per capability, after the founder has used its operator version.                                                     | F       | Each of C1 to C3         |
-| 18  | Forecast version: if the provider wrapper cannot sit outside the hashed closure, approve a new version or leave the user chats as they are.        | F       | C3                       |
-| 23  | Authorization of each pull request by name (A1 to A9, B1 to B4, C1 to C4, S1 to S10), and of each merge.                                           | F       | That pull request        |
-| 24  | Merging this plan.                                                                                                                                 | F       | Gate 0                   |
+| #   | Decision                                                                                                                                                                                                                             | Whose   | Holds                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------------ |
+| 3   | Kalshi: the registry prohibits commercial use, the Compare page shows its prices. Which is correct? Until answered, the new labels exclude Kalshi.                                                                                   | F and C | Kalshi rows in B1 and C1 |
+| 3a  | Display and model-context permission for each other source, `the-odds-api` first.                                                                                                                                                    | F and C | That source's rows       |
+| 25  | Rights gate in production: set `INFERENCE_GATE` to `audit` (measures, withholds nothing), to `enforce` (withholds uncleared data; chat answers lose content), or leave it off. Recommended: `audit` first, then decide on `enforce`. | F and C | RT-1                     |
+| 16  | Operator activation, one decision per capability, after its Phase A is verified.                                                                                                                                                     | F       | Each of B1 to B4         |
+| 17  | User activation, one decision per capability, after the founder has used its operator version.                                                                                                                                       | F       | Each of C1 to C3         |
+| 18  | Forecast version: if the provider wrapper cannot sit outside the hashed closure, approve a new version or leave the user chats as they are.                                                                                          | F       | C3                       |
+| 23  | Authorization of each pull request by name (A1 to A9, B1 to B4, C1 to C4, S1 to S10), and of each merge.                                                                                                                             | F       | That pull request        |
+| 24  | Merging this plan.                                                                                                                                                                                                                   | F       | Gate 0                   |
 
 Decisions 1 to 10 are the ten of the first version, unchanged in meaning.
 None of them has been approved.
