@@ -15,6 +15,8 @@ import { isTerminalFailureState, isTerminalSuccessState } from "./execute.ts";
 import {
   agentTradePlan,
   recordAgentTradeFill,
+  reservationRefund,
+  spendDateField,
   type AgentTradePayload,
 } from "./finalize-agent-trade.ts";
 
@@ -49,6 +51,9 @@ export const agentSendPayloadSchema = z.object({
   agentAddress: z.string(),
   /** Set when spend was already recorded provisionally (reversed on revert). */
   provisionalSpendingUsd: z.number().nonnegative().optional(),
+  /** SC-4 — UTC date of the ledger row holding the reservation. Without a
+   *  valid one nothing is refunded, but the execution is still finalized. */
+  provisionalSpendDate: spendDateField,
   /** Task 074 — the custody withdrawal this send executes, stamped at finalization. */
   custodyWithdrawalId: z.string().optional(),
   auditContext: z
@@ -90,13 +95,16 @@ export const comboTradePayloadSchema = z.object({
   hedge: z.boolean().optional(),
   /** SEC-010b — the buy reserved the cap before it was sent: keep on success, reverse on failure. */
   provisionalSpendingUsd: z.number().nonnegative().optional(),
+  /** SC-4 — UTC date of the ledger row holding the reservation. Without a
+   *  valid one nothing is refunded, but the execution is still finalized. */
+  provisionalSpendDate: spendDateField,
 });
 export type ComboTradePayload = z.infer<typeof comboTradePayloadSchema>;
 
 /** One side effect of a finalization — applied in order by `applyFinalization`. */
 export type FinalizationEffect =
   | { type: "record_spend"; walletAddress: string; usdValue: number }
-  | { type: "reverse_spend"; walletAddress: string; usdValue: number }
+  | { type: "reverse_spend"; walletAddress: string; usdValue: number; spendDate: string }
   | { type: "audit"; entry: AuditEntry }
   /** Task 072 — the webhook finalizer records a combo ticket or close itself. */
   | { type: "combo_fill"; payload: ComboTradePayload; txHash: string }
@@ -285,13 +293,7 @@ export function buildFinalizationPlan(input: FinalizationInput): FinalizationPla
       // A revert must leave NO spend on the ledger: reverse a provisional
       // record if the flow wrote one (our send path writes none — the
       // record happens only at confirm — so this is usually a no-op).
-      if ((p.provisionalSpendingUsd ?? 0) > 0) {
-        effects.push({
-          type: "reverse_spend",
-          walletAddress: p.agentAddress,
-          usdValue: p.provisionalSpendingUsd as number,
-        });
-      }
+      effects.push(...reservationRefund(p));
       if (p.custodyWithdrawalId) {
         effects.push({
           type: "custody_withdrawal",
@@ -327,13 +329,7 @@ export function buildFinalizationPlan(input: FinalizationInput): FinalizationPla
       const p = parsed.data;
       const effects: FinalizationEffect[] = [];
       // SEC-010b — a reverted buy spent nothing: hand the reservation back.
-      if ((p.provisionalSpendingUsd ?? 0) > 0) {
-        effects.push({
-          type: "reverse_spend",
-          walletAddress: p.agentAddress,
-          usdValue: p.provisionalSpendingUsd as number,
-        });
-      }
+      effects.push(...reservationRefund(p));
       effects.push(comboAuditEffect(p, input, "failure", reason));
       return { outcome: "failed", source: input.source, effects };
     }
@@ -400,7 +396,7 @@ export async function applyFinalization(plan: FinalizationPlan): Promise<void> {
         await recordSpending(effect.walletAddress, effect.usdValue);
         break;
       case "reverse_spend":
-        await reverseSpending(effect.walletAddress, effect.usdValue);
+        await reverseSpending(effect.walletAddress, effect.usdValue, effect.spendDate);
         break;
       case "audit":
         await logAudit(effect.entry);

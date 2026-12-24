@@ -12,12 +12,37 @@
  * is made there, never here.
  */
 
-import { accuracyReport, accuracyRows, type StoredBook } from "../costs/accuracy.ts";
+import {
+  accuracyReport,
+  accuracyRows,
+  type AccuracyRow,
+  type StoredBook,
+} from "../costs/accuracy.ts";
 import type { Bucket } from "../uncertainty/price.ts";
 import { TIME_BUCKETS, timeBucket, type TimeBucket } from "./over-time.ts";
 
 export const FIX_THRESHOLD = 0.005;
 export const FIX_MIN_ROWS = 30;
+
+type Delay = (b: Bucket) => { expected: number; sd: number } | null;
+type Series = { kickoff: number; books: readonly StoredBook[] };
+export type SlippageRows = Map<TimeBucket, AccuracyRow[]>;
+
+/** Add one contract's rows by time before kickoff. The books are not kept. */
+export function addSlippageRows(
+  rows: SlippageRows,
+  venue: string,
+  s: Series,
+  horizonMs: number,
+  delay: Delay,
+): void {
+  for (const bucket of TIME_BUCKETS) {
+    const part = s.books.filter((b) => timeBucket(s.kickoff - b.t) === bucket);
+    const list = rows.get(bucket) ?? [];
+    for (const r of accuracyRows(venue, [part], horizonMs, delay)) list.push(r);
+    rows.set(bucket, list);
+  }
+}
 
 /**
  * @param venue the venue
@@ -27,17 +52,21 @@ export const FIX_MIN_ROWS = 30;
  */
 export function slippageValidation(
   venue: string,
-  series: readonly { kickoff: number; books: readonly StoredBook[] }[],
+  series: readonly Series[],
   horizonMs: number,
-  delay: (b: Bucket) => { expected: number; sd: number } | null,
+  delay: Delay,
 ) {
-  const byTime = TIME_BUCKETS.map((bucket: TimeBucket) => {
-    const part = series.map((s) => s.books.filter((b) => timeBucket(s.kickoff - b.t) === bucket));
-    return {
-      timeToKickoff: bucket,
-      ...accuracyReport(accuracyRows(venue, part, horizonMs, delay)),
-    };
-  }).filter((r) => r.n > 0);
+  const rows: SlippageRows = new Map();
+  for (const s of series) addSlippageRows(rows, venue, s, horizonMs, delay);
+  return slippageReport(rows);
+}
+
+/** The comparison over rows collected with `addSlippageRows`. */
+export function slippageReport(rows: SlippageRows) {
+  const byTime = TIME_BUCKETS.map((bucket: TimeBucket) => ({
+    timeToKickoff: bucket,
+    ...accuracyReport(rows.get(bucket) ?? []),
+  })).filter((r) => r.n > 0);
   const fixesFor016 = byTime.flatMap((r) =>
     r.groups
       .filter((g) => g.n >= FIX_MIN_ROWS && g.bias > FIX_THRESHOLD)

@@ -934,12 +934,8 @@ void test("AI-10: a turn that one destination has answered is never continued at
     plan: () => ({ text: "ok" }),
   });
   const r = await loop.runTurn({
-    model: gated.createGatedModel({
-      primary,
-      failover: [alt],
-      approvedFailover: ["alt"],
-      approvedDestinations: [APPROVED, ALTERNATE],
-    }),
+    // Two destinations exist only among in-memory fakes: the registry approves one.
+    model: gated.syntheticOnlyModel(primary, [alt], ["alt"]),
     tools: [tool],
     system: "s",
     message: "q",
@@ -957,16 +953,15 @@ void test("AI-10: a turn that one destination has answered is never continued at
   );
   // On the first round of a turn an approved failover is still used.
   const first = await loop.runTurn({
-    model: gated.createGatedModel({
-      primary: fakes.scriptedProvider({
+    model: gated.syntheticOnlyModel(
+      fakes.scriptedProvider({
         id: "primary",
         destination: APPROVED,
         steps: [{ fail: "outage" }],
       }),
-      failover: [alt],
-      approvedFailover: ["alt"],
-      approvedDestinations: [APPROVED, ALTERNATE],
-    }),
+      [alt],
+      ["alt"],
+    ),
     tools: [tool],
     system: "s",
     message: "q",

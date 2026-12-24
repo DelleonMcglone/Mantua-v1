@@ -181,10 +181,20 @@ export function assertCapHeadroom(cap: number, spends: readonly number[], usdAmo
 /**
  * Increment today's ledger entry. Idempotent on (wallet, date) via UPSERT.
  * Caller should pass the actual settled USD value of the transaction.
+ * Returns the UTC date of the row it wrote, which a refund must name (SC-4).
  */
-export async function recordSpending(address: string, usdAmount: number): Promise<void> {
+export async function recordSpending(address: string, usdAmount: number): Promise<string> {
   assertUsdAmount("recordSpending", usdAmount);
-  await writeSpend(db, address.toLowerCase(), utcDate(), usdAmount);
+  const spendDate = utcDate();
+  await writeSpend(db, address.toLowerCase(), spendDate, usdAmount);
+  return spendDate;
+}
+
+/** A real calendar date written YYYY-MM-DD, as the ledger stores it. Postgres has no year 0. */
+export function isSpendDate(v: unknown): v is string {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v.startsWith("0000")) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
 async function writeSpend(
@@ -215,7 +225,8 @@ export interface SpendReserveIo {
   lockKey: (address: string) => Promise<string>;
   withLock: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
   check: (address: string, usdAmount: number) => Promise<void>;
-  record: (address: string, usdAmount: number) => Promise<void>;
+  /** Resolves to the UTC date of the ledger row it wrote. */
+  record: (address: string, usdAmount: number) => Promise<string>;
 }
 
 /**
@@ -224,16 +235,17 @@ export interface SpendReserveIo {
  * total (the record waits for a receipt, seconds later), so N sends can each
  * pass a cap only one of them fits. A reservation inks the spend before the
  * money moves, under a lock held across the check; the caller reverses it
- * (`reverseSpending`) if the transfer is never created or fails.
+ * (`reverseSpending`) if the transfer is never created or fails, naming the
+ * date this returns (SC-4).
  */
 export function makeReserveSpending(io: SpendReserveIo) {
-  return async (address: string, usdAmount: number): Promise<void> => {
+  return async (address: string, usdAmount: number): Promise<string> => {
     assertUsdAmount("reserveSpending", usdAmount);
     const lower = address.toLowerCase();
     const key = await io.lockKey(lower);
-    await io.withLock(key, async () => {
+    return io.withLock(key, async () => {
       await io.check(lower, usdAmount);
-      await io.record(lower, usdAmount);
+      return io.record(lower, usdAmount);
     });
   };
 }
@@ -375,48 +387,46 @@ export async function releaseSpendIntent(reservation: SpendReservation): Promise
   // Claimed before the write: a failed write leaves the intent inked
   // (over-counted, which is safe) and it can never be released twice.
   liveReservations.delete(reservation);
+  await lowerSpend(reservation.address, reservation.spendDate, reservation.usdAmount);
+}
+
+/**
+ * C-015 / SC-4 — reverse a previously-recorded spend whose transaction failed.
+ *
+ * It lowers only the row the spend was written to: `spendDate` is the date
+ * `recordSpending` returned, never "today". Crediting today would let a failure
+ * reported after 00:00 UTC pay for new spending that day. A row that does not
+ * exist is not created. Floors both the accumulated USD and the tx count at
+ * zero so a double reversal cannot produce negative ledger state.
+ */
+export async function reverseSpending(
+  address: string,
+  usdAmount: number,
+  spendDate: string,
+): Promise<void> {
+  assertUsdAmount("reverseSpending", usdAmount);
+  if (!isSpendDate(spendDate)) throw new Error("reverseSpending: spendDate is not a date");
+  await lowerSpend(address.toLowerCase(), spendDate, usdAmount);
+}
+
+/** Take `usdAmount` off one existing ledger row, never below zero. */
+async function lowerSpend(lower: string, spendDate: string, usdAmount: number): Promise<void> {
   await db
     .update(dailyWalletSpend)
     .set({
-      spentUsd: sql`GREATEST(${dailyWalletSpend.spentUsd} - ${reservation.usdAmount}, 0)`,
+      spentUsd: sql`GREATEST(${dailyWalletSpend.spentUsd} - ${usdAmount}, 0)`,
       txCount: sql`GREATEST(${dailyWalletSpend.txCount} - 1, 0)`,
       updatedAt: sql`now()`,
     })
     .where(
-      and(
-        eq(dailyWalletSpend.walletAddress, reservation.address),
-        eq(dailyWalletSpend.spendDate, reservation.spendDate),
-      ),
+      and(eq(dailyWalletSpend.walletAddress, lower), eq(dailyWalletSpend.spendDate, spendDate)),
     );
 }
 
-/**
- * C-015 — reverse a previously-recorded spend for the same wallet and UTC
- * day (a provisional record the on-chain receipt later contradicted: the
- * transaction reverted, so the ledger must show no spend). Floors both the
- * accumulated USD and the tx count at zero so a double-reversal cannot
- * produce negative ledger state.
- */
-export async function reverseSpending(address: string, usdAmount: number): Promise<void> {
-  assertUsdAmount("reverseSpending", usdAmount);
-  const lower = address.toLowerCase();
-  const today = utcDate();
-  await db
-    .insert(dailyWalletSpend)
-    .values({ walletAddress: lower, spendDate: today, spentUsd: "0", txCount: 0 })
-    .onConflictDoUpdate({
-      target: [dailyWalletSpend.walletAddress, dailyWalletSpend.spendDate],
-      set: {
-        spentUsd: sql`GREATEST(${dailyWalletSpend.spentUsd} - ${usdAmount}, 0)`,
-        txCount: sql`GREATEST(${dailyWalletSpend.txCount} - 1, 0)`,
-        updatedAt: sql`now()`,
-      },
-    });
-}
-
 export interface ReservedSpendIo {
-  reserve: (address: string, usdAmount: number) => Promise<void>;
-  reverse: (address: string, usdAmount: number) => Promise<void>;
+  /** Resolves to the UTC date of the ledger row it wrote. */
+  reserve: (address: string, usdAmount: number) => Promise<string>;
+  reverse: (address: string, usdAmount: number, spendDate: string) => Promise<void>;
 }
 
 /**
@@ -444,10 +454,11 @@ export async function reservedSpend<T>(
   io: ReservedSpendIo = { reserve: reserveSpending, reverse: reverseSpending },
 ): Promise<T> {
   assertUsdAmount("reservedSpend", usdAmount);
-  await io.reserve(address, usdAmount);
+  const spendDate = await io.reserve(address, usdAmount);
   const seen = { sending: false, refused: false, submitted: false };
   try {
     return await run({
+      spendDate,
       sending: () => {
         seen.sending = true;
       },
@@ -463,7 +474,7 @@ export async function reservedSpend<T>(
     const sent = seen.sending || seen.submitted;
     const failed = err instanceof Error && err.name === "CircleTransactionFailedError";
     if (!sent || seen.refused || failed) {
-      await io.reverse(address, usdAmount);
+      await io.reverse(address, usdAmount, spendDate);
     } else {
       logger.warn(
         { err, address, usdAmount },

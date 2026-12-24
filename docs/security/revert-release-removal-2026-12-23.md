@@ -84,9 +84,8 @@ afterwards: see `agent-spend-outcomes-2026-12-23.md`.
   user holds their own key and can trade directly, or submit one issued calldata
   more than once within its 10 minutes. It must not be described as a hard limit
   on what a wallet can spend.
-- **SC-4 stays open for Circle transactions.** A failure settled after UTC
-  midnight still credits the new day, whether the finalizer, `agent-send.ts` or
-  `reservedSpend` reverses it.
+- **SC-4 was still open for Circle transactions** when this was written. Fixed
+  afterwards: see `refund-original-day-2026-12-23.md`.
 - **A genuine revert costs headroom until 00:00 UTC.** This is deliberate.
 - **CI has no database**, so `market-fills-revert-db.test.ts` is skipped there.
   Run it locally before changing the fills route or the ledger.

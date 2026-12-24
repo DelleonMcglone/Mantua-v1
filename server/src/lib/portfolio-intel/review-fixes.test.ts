@@ -15,7 +15,8 @@ import { markPosition } from "../ledger/mark.ts";
 import type { LedgerPosition } from "../ledger/types.ts";
 import { limitsAt } from "../risk/policy.ts";
 import { sizingWith, type ActiveResponse } from "../risk/responses.ts";
-import { analyzeChange, analyzeChangeInjected, applyChange } from "./change-analysis.ts";
+import type { DB } from "../../db/client.ts";
+import { analyzeChangeInjected, applyChange } from "./change-analysis.ts";
 import { hardLimits, unevaluatedLimits, violations } from "./constraints.ts";
 import { committedContext, isCommitted, isTestKitObject } from "./context.ts";
 import { dependencyModel, eventGroups, fallbackRhoOf } from "./dependency.ts";
@@ -28,6 +29,7 @@ import {
   KICKOFF,
   POLICY_LIMITS,
   analysisInput,
+  calm,
   candidate,
   candidateRequest,
   contextFor,
@@ -50,7 +52,6 @@ import {
   resolveInput,
   sensitivityFrom,
   sensitivityInjected,
-  type AllocationRequest,
 } from "./optimizer-internal.ts";
 import * as publicSurface from "./optimizer.ts";
 import { optimizeAllocation } from "./optimizer.ts";
@@ -85,7 +86,17 @@ const withOther =
 
 // ---------------------------------------------------------------- PI-1
 
-void test("PI-1: the entry point reads eligibility, limits and settings itself and ignores any a caller sends", async () => {
+/** A database nothing may read: any use of it throws. */
+const NO_DB = new Proxy(
+  {},
+  {
+    get: () => {
+      throw new Error("the database was read");
+    },
+  },
+) as unknown as DB;
+
+void test("PI-1: the entry point reads eligibility, limits and settings itself and refuses any a caller sends", async () => {
   const calls: string[] = [];
   // everything the old entry point trusted, sent by the caller: an approving list, loose limits,
   // sized settings, risk options, and a candidate declaring its own approved return
@@ -98,19 +109,25 @@ void test("PI-1: the entry point reads eligibility, limits and settings itself a
     limits: { ...POLICY_LIMITS, maxPctPerPosition: 1, maxPctPerGame: 1 },
     settings: settingsFor(POLICY_LIMITS),
     risk: { percentile: 5, simulations: 1 },
-  } as AllocationRequest;
-  const a = await optimizeAllocation(hostile);
-  assert.equal(a.status, "no_action");
-  assert.deepEqual(a.reasons, [NO_SIGNAL_REASON]);
+  } as never;
+  const a = await optimizeAllocation(NO_DB, hostile);
+  assert.equal(a.status, "refused");
+  assert.match(a.reasons[0], /eligibility, events, existing, limits, loadSignal, risk, settings/);
   assert.equal(a.totals.stakeUsd, 0);
   assert.deepEqual(a.allocations, []);
-  assert.equal(a.policyVersion, limitsAt(AS_OF).policyVersion);
-  // the committed list approves nothing, so the loader is never asked
   assert.deepEqual(calls, []);
   // the same holds for the sensitivity analysis
-  const s = await probabilitySensitivity(hostile, { shifts: [0.2], draws: 3 });
-  assert.deepEqual([s.base.status, s.base.stakeUsd, s.noise.maxStakeUsd], ["no_action", 0, 0]);
-  assert.ok(s.shifts.every((x) => x.stakeUsd === 0));
+  const s = await probabilitySensitivity(NO_DB, hostile, { shifts: [0.2], draws: 3 });
+  assert.deepEqual([s.base.status, s.base.stakeUsd, s.noise.maxStakeUsd], ["refused", 0, 0]);
+  assert.deepEqual(s.shifts, []);
+  // and the engine under the committed context sizes nothing, whatever the loader would say
+  const run = await allocateFrom(
+    request({ loadSignal: loader({}, calls) }),
+    committedContext(AS_OF, calm()),
+  );
+  assert.deepEqual([run.status, run.reasons], ["no_action", [NO_SIGNAL_REASON]]);
+  assert.equal(run.policyVersion, limitsAt(AS_OF).policyVersion);
+  assert.deepEqual(calls, []);
 });
 
 /** Every source file under server/src, as a path from it. */
@@ -198,7 +215,7 @@ void test("PI-1 (R1): an injectable form runs only on what the test kit register
   await assert.rejects(resolveInput(request(), copied), /test kit registered/);
   await assert.rejects(sensitivityFrom(request(), copied), /test kit registered/);
   // not even the committed context may be run with a test-only option
-  await assert.rejects(resolveInput(request(), committedContext(AS_OF, []), SIMS), /test kit/);
+  await assert.rejects(resolveInput(request(), committedContext(AS_OF, calm()), SIMS), /test kit/);
   assert.throws(
     () =>
       analyzeChangeInjected({
@@ -216,11 +233,9 @@ void test("PI-1 (R1): an injectable form runs only on what the test kit register
   assert.equal((await allocateFrom(request(), made, SIMS)).status, "allocated");
   assert.equal(isTestKitObject(made), true);
   assert.equal(isTestKitObject(copied), false);
-  assert.equal(isTestKitObject(committedContext(AS_OF, [])), false);
-  // and the entry point answers from the committed files
-  assert.equal((await optimizeAllocation(request())).status, "no_action");
+  assert.equal(isTestKitObject(committedContext(AS_OF, calm())), false);
   // the committed context is marked and frozen; a hand-made one is not committed
-  const ctx = committedContext(AS_OF, []);
+  const ctx = committedContext(AS_OF, calm());
   assert.equal(isCommitted(ctx), true);
   assert.equal(isCommitted(made), false);
   assert.equal(isCommitted({ ...ctx }), false);
@@ -296,7 +311,7 @@ void test("PI-1: a list that fails the eligibility module's checks approves noth
 
 void test("PI-1: probabilities come only from the eligibility module's checked loader output", async () => {
   const ctx = contextFor(eligibilityDoc());
-  const bad: [string, Partial<AllocationRequest>][] = [
+  const bad: [string, Parameters<typeof request>[0]][] = [
     ["no loader", { loadSignal: undefined as never }],
     ["another signal's forecast", { loadSignal: loader({ signal: "another-model" }) }],
     ["another version", { loadSignal: loader({ version: "v2" }) }],
@@ -391,29 +406,19 @@ void test("PI-2: no risk option changes the policy's percentile, and the weekly 
     assert.ok(row?.ok && row.usedUsd <= budgetUsd);
   }
   // the same in the change analysis: only the seed is read
-  const change = { add: [pos({ id: "n", eventId: "g2", costUsd: 100 })], reduce: [] };
   const plain = {
     accountType: "paper" as const,
     capitalUsd: CAPITAL,
     current: [pos({ id: "h", eventId: "g1" })],
-    change,
+    change: { add: [pos({ id: "n", eventId: "g2", costUsd: 100 })], reduce: [] },
     events: EVENTS,
-    asOf: AS_OF,
+    limits: POLICY_LIMITS,
   };
-  const forced = analyzeChange({
-    ...plain,
-    risk: { percentile: 0.5, simulations: 1, fallbackRho: 0 } as never,
-  });
-  // R3: the percentile is read from the policy inside; a caller's own "limits" are not read
+  const run = (over: object = {}) => analyzeChangeInjected(analysisInput({ ...plain, ...over }));
+  const forced = run({ risk: { percentile: 0.5, simulations: 1, fallbackRho: 0 } });
   const b1 = pos({ id: "b1x", eventId: "b1", outcome: "home", costUsd: 55 });
   const h1 = pos({ id: "h1x", eventId: "h1", outcome: "home", costUsd: 50 });
-  const two = { ...plain, current: [b1, h1], change: { add: [], reduce: [] } };
-  const read = analyzeChange(two);
-  const spoofed = analyzeChange({
-    ...two,
-    limits: { ...POLICY_LIMITS, badWeekPercentile: 0.5, drawdownResponses: [] },
-  } as never);
-  assert.equal(JSON.stringify(spoofed), JSON.stringify(read));
+  const read = run({ current: [b1, h1], change: { add: [], reduce: [] } });
   assert.ok(read.ok);
   assert.equal(read.current.tail.percentile, limitsAt(AS_OF).badWeekPercentile);
   assert.ok(
@@ -433,15 +438,8 @@ void test("PI-2: no risk option changes the policy's percentile, and the weekly 
   );
   assert.ok(median.ok);
   assert.ok(median.current.tail.badWeekLossUsd < read.current.tail.badWeekLossUsd);
-  // without a time there is no policy in force to read
-  const timeless = analyzeChange({ ...two, asOf: Number.NaN });
-  assert.equal(timeless.ok, false);
-  assert.match(timeless.reason, /as_of is not a time/);
-  assert.equal(JSON.stringify(forced), JSON.stringify(analyzeChange(plain)));
-  assert.notEqual(
-    JSON.stringify(analyzeChange({ ...plain, risk: { seed: 9 } })),
-    JSON.stringify(analyzeChange(plain)),
-  );
+  assert.equal(JSON.stringify(forced), JSON.stringify(run()));
+  assert.notEqual(JSON.stringify(run({ risk: { seed: 9 } })), JSON.stringify(run()));
 });
 
 void test("PI-2: a percentile outside (0, 0.5] is refused, and paths and the fallback correlation have floors", () => {
@@ -499,8 +497,8 @@ void test("PI-2: a percentile outside (0, 0.5] is refused, and paths and the fal
 
 // ---------------------------------------------------------------- PI-3
 
-void test("PI-3: the committed context applies the policy's active responses, and they are required", async () => {
-  const none = committedContext(AS_OF, []);
+void test("PI-3: the committed context applies the policy's active responses, and they are required", () => {
+  const none = committedContext(AS_OF, calm());
   assert.equal(none.settings.policyStop, undefined);
   const cut: ActiveResponse = {
     response: "reduce_kelly",
@@ -511,13 +509,15 @@ void test("PI-3: the committed context applies the policy's active responses, an
     response: "stop_actionable",
     because: "the daily loss limit is breached",
   };
-  const reduced = committedContext(AS_OF, [cut]);
+  const active = (responses: unknown) =>
+    ({ state: "active", asOf: AS_OF, drawdownPct: 0.12, responses }) as never;
+  const reduced = committedContext(AS_OF, active([cut]));
   assert.equal(reduced.settings.kellyFraction, none.settings.kellyFraction * 0.5);
   assert.match(reduced.settings.policyResponse ?? "", /Kelly fraction × 0\.5: drawdown 12%/);
-  const stopped = committedContext(AS_OF, [cut, stop]);
+  const stopped = committedContext(AS_OF, active([cut, stop]));
   assert.match(stopped.settings.policyStop ?? "", /risk policy: the daily loss limit is breached/);
   assert.equal(stopped.settings.kellyFraction, none.settings.kellyFraction * 0.5);
-  // missing or malformed responses: no context, and the entry point refuses rather than run without them
+  // missing or malformed responses: no context
   const malformed: unknown[] = [
     undefined,
     null,
@@ -531,18 +531,9 @@ void test("PI-3: the committed context applies the policy's active responses, an
     [{ response: "reduce_kelly", because: "drawdown 12% passed the 10% level" }],
   ];
   for (const rs of malformed) {
-    assert.throws(() => committedContext(AS_OF, rs as never), /response/);
-    const a = await optimizeAllocation(request({ responses: rs as never }));
-    assert.equal(a.status, "refused");
-    assert.match(a.reasons[0], /could not be read, so nothing is sized/);
-    assert.deepEqual(a.allocations, []);
-    // the sensitivity analysis refuses the same way: a refusal with the reason, not a throw
-    const sens = await probabilitySensitivity(request({ responses: rs as never }));
-    assert.equal(sens.base.status, "refused");
-    assert.match(sens.reasons[0], /could not be read, so nothing is analysed/);
-    assert.deepEqual([sens.base.stakeUsd, sens.shifts, sens.noise.maxStakeUsd], [0, [], 0]);
+    assert.throws(() => committedContext(AS_OF, active(rs)), /response/);
   }
-  assert.throws(() => committedContext(Number.NaN, []), /as_of/);
+  assert.throws(() => committedContext(Number.NaN, calm()), /as_of/);
   // and the responses bind in the engine exactly as sizing applies them
   const version = {
     version: 1,
@@ -566,7 +557,7 @@ void test("PI-3: the committed context applies the policy's active responses, an
 void test("PI-3: a policy limit the checker cannot evaluate makes the optimizer refuse", () => {
   // the committed policy sets none of them, so today's answer is no action, not a refusal
   assert.deepEqual(unevaluatedLimits(limitsAt(AS_OF)), []);
-  assert.deepEqual(unevaluatedLimits(committedContext(AS_OF, []).limits), []);
+  assert.deepEqual(unevaluatedLimits(committedContext(AS_OF, calm()).limits), []);
   // an unknown key that is null sets nothing
   assert.deepEqual(unevaluatedLimits({ ...POLICY_LIMITS, maxPctPerLeague: null } as never), []);
   const cases = [
@@ -821,15 +812,17 @@ void test("PI-6: a correlation that is not a number in −1 to 1 is refused, nev
     assert.equal(a.status, "refused");
     assert.match(a.reasons[0], /could not be analysed, so nothing is sized/);
     assert.deepEqual(a.allocations, []);
-    const c = analyzeChange({
-      accountType: "paper",
-      capitalUsd: CAPITAL,
-      current: ps,
-      change: { add: [], reduce: [] },
-      events,
-      models,
-      asOf: AS_OF,
-    });
+    const c = analyzeChangeInjected(
+      analysisInput({
+        accountType: "paper",
+        capitalUsd: CAPITAL,
+        current: ps,
+        change: { add: [], reduce: [] },
+        events,
+        models,
+        limits: POLICY_LIMITS,
+      }),
+    );
     assert.equal(c.ok, false);
     assert.match(c.reason, /the risk could not be computed/);
   }
@@ -924,14 +917,16 @@ void test("PI-9: malformed inputs that would loosen a limit are refused", () => 
     assert.equal(a.status, "refused");
     assert.match(a.reasons[0], why);
     assert.deepEqual(a.allocations, []);
-    const c = analyzeChange({
-      accountType: "paper",
-      capitalUsd: CAPITAL,
-      current: [held({ id: "bad", ...over })],
-      change: { add: [], reduce: [] },
-      events: EVENTS,
-      asOf: AS_OF,
-    });
+    const c = analyzeChangeInjected(
+      analysisInput({
+        accountType: "paper",
+        capitalUsd: CAPITAL,
+        current: [held({ id: "bad", ...over })],
+        change: { add: [], reduce: [] },
+        events: EVENTS,
+        limits: POLICY_LIMITS,
+      }),
+    );
     assert.equal(c.ok, false);
   }
   // a venue cap that is not a number was skipped; a missing team skipped the per-team limit
@@ -999,14 +994,16 @@ void test("PI-10: an event named twice is refused everywhere", async () => {
     assert.equal(viaRequest.status, "refused");
     assert.throws(() => eventGroups([pos()], events), /names g1 more than once/);
     assert.throws(() => dependencyModel([pos()], events), /names g1 more than once/);
-    const c = analyzeChange({
-      accountType: "paper",
-      capitalUsd: CAPITAL,
-      current: [pos()],
-      change: { add: [], reduce: [] },
-      events,
-      asOf: AS_OF,
-    });
+    const c = analyzeChangeInjected(
+      analysisInput({
+        accountType: "paper",
+        capitalUsd: CAPITAL,
+        current: [pos()],
+        change: { add: [], reduce: [] },
+        events,
+        limits: POLICY_LIMITS,
+      }),
+    );
     assert.equal(c.ok, false);
     assert.match(c.reason, /names g1 more than once/);
   }
@@ -1028,14 +1025,16 @@ void test("PI-11: prototype-named outcomes, capitalised draws and duplicate addi
   // the draws stress finds a draw however the venue spells it
   for (const name of ["Draw", "DRAW", "Tie", " draw "]) {
     const m = event("m9", "epl", [0.45, 0.27, 0.28], { outcomes: ["Home", name, "Away"] });
-    const c = analyzeChange({
-      accountType: "paper",
-      capitalUsd: CAPITAL,
-      current: [pos({ id: "d", eventId: "m9", outcome: name, costUsd: 30, teamKey: null })],
-      change: { add: [], reduce: [] },
-      events: [m],
-      asOf: AS_OF,
-    });
+    const c = analyzeChangeInjected(
+      analysisInput({
+        accountType: "paper",
+        capitalUsd: CAPITAL,
+        current: [pos({ id: "d", eventId: "m9", outcome: name, costUsd: 30, teamKey: null })],
+        change: { add: [], reduce: [] },
+        events: [m],
+        limits: POLICY_LIMITS,
+      }),
+    );
     assert.ok(c.ok);
     // every drawable event is drawn: the position pays 100 − 30, not its expected −3
     assert.equal(c.current.stress.find((s) => s.scenario === "draws")?.pnlUsd, 70);
@@ -1044,14 +1043,16 @@ void test("PI-11: prototype-named outcomes, capitalised draws and duplicate addi
   const add = pos({ id: "n", eventId: "g2", costUsd: 100 });
   const twice = applyChange([pos({ id: "h" })], { add: [add, add], reduce: [] });
   assert.deepEqual(twice.problems, ["n is added more than once"]);
-  const c = analyzeChange({
-    accountType: "paper",
-    capitalUsd: CAPITAL,
-    current: [pos({ id: "h" })],
-    change: { add: [add, { ...add }], reduce: [] },
-    events: EVENTS,
-    asOf: AS_OF,
-  });
+  const c = analyzeChangeInjected(
+    analysisInput({
+      accountType: "paper",
+      capitalUsd: CAPITAL,
+      current: [pos({ id: "h" })],
+      change: { add: [add, { ...add }], reduce: [] },
+      events: EVENTS,
+      limits: POLICY_LIMITS,
+    }),
+  );
   assert.equal(c.ok, false);
   assert.match(c.reason, /n is added more than once/);
 });

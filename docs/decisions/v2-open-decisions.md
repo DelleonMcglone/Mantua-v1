@@ -4268,7 +4268,7 @@ The founder authorized "removing the reverted trade spending release as a separa
 
 **Accepted cost.** A user whose trade genuinely reverts has that much less headroom until 00:00 UTC. In the app this was already the case.
 
-**Not covered.** The cap governs what the server issues, not what a user signs on-chain with their own wallet. SC-4 stays open for Circle transactions. Evidence and the review of other release paths: `docs/security/revert-release-removal-2026-12-23.md`.
+**Not covered.** The cap governs what the server issues, not what a user signs on-chain with their own wallet. SC-4 stayed open for Circle transactions at this decision; it was fixed afterwards (`docs/security/refund-original-day-2026-12-23.md`). Evidence and the review of other release paths: `docs/security/revert-release-removal-2026-12-23.md`.
 
 ## D-199 — Capability plan: decisions 1, 5, 8, 9 and 15 approved (founder, 2026-12-23)
 

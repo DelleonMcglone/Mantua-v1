@@ -147,7 +147,7 @@ export async function sendFromAgentWallet(
   }
 
   // SEC-002 — check and record in one locked step, before any money moves.
-  await deps.reserve(wallet.address, usdValue);
+  const spendDate = await deps.reserve(wallet.address, usdValue);
 
   // C-015 — create the transaction (idempotency-keyed), persist the pending
   // execution BEFORE waiting, then poll to a terminal state. If this lambda
@@ -164,7 +164,7 @@ export async function sendFromAgentWallet(
     // SC-10 — hand the reservation back only when Circle certainly refused.
     // A lost response may hide a created transfer: keep it until the reset.
     if (isCreateRefusal(err)) {
-      await deps.reverse(wallet.address, usdValue);
+      await deps.reverse(wallet.address, usdValue, spendDate);
     } else {
       logger.warn(
         { err, address: wallet.address, usdValue },
@@ -189,6 +189,7 @@ export async function sendFromAgentWallet(
       // SEC-002 — the spend is already on the ledger; the finalizer must
       // keep it on success and reverse it on a revert, never record twice.
       provisionalSpendingUsd: usdValue,
+      provisionalSpendDate: spendDate,
       network: agentNetworkName(chainId),
       agentAddress: wallet.address,
       ...(args.custodyWithdrawalId ? { custodyWithdrawalId: args.custodyWithdrawalId } : {}),
