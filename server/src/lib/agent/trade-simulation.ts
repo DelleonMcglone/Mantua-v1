@@ -133,6 +133,16 @@ function usd(raw: bigint): number {
   return Number(raw) / 1e6;
 }
 
+/**
+ * A dollar figure a limit can be compared against: a real, finite number
+ * that is not negative. Every comparison with NaN is false, so a cap, a
+ * spend or a limit that is NaN would otherwise block nothing; an infinite
+ * one is no limit at all. Callers refuse the trade instead (fail closed).
+ */
+function isUsdFigure(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0;
+}
+
 function tradabilityFromError(err: unknown): { tradability: Tradability; reason: string } {
   if (err instanceof MarketClosedError) return { tradability: "closed", reason: err.message };
   if (err instanceof MarketDataOutageError) return { tradability: "halted", reason: err.message };
@@ -172,12 +182,18 @@ export async function simulateMarketTrade(
   //    spend YES tokens and touch no cap — the trade gate's rule).
   const wallet = await deps.wallet(marketId);
   const spendUsd = args.direction === "buy" ? usd(args.amountRaw) : 0;
-  const remaining = Math.max(0, wallet.dailyCapUsd - wallet.spentTodayUsd);
+  const capReadable = isUsdFigure(wallet.dailyCapUsd) && isUsdFigure(wallet.spentTodayUsd);
+  const remaining = capReadable ? Math.max(0, wallet.dailyCapUsd - wallet.spentTodayUsd) : 0;
   let walletReason: string | null = null;
-  if (args.direction === "buy" && wallet.usdcBalanceRaw < args.amountRaw) {
+  if (args.amountRaw <= 0n || !Number.isFinite(usd(args.amountRaw))) {
+    walletReason = "Invalid amount: a trade must be for a positive amount.";
+  } else if (args.direction === "buy" && wallet.usdcBalanceRaw < args.amountRaw) {
     walletReason = `Insufficient agent balance: needs ${usd(args.amountRaw).toFixed(2)} USDC, has ${usd(wallet.usdcBalanceRaw).toFixed(2)} USDC.`;
   } else if (args.direction === "sell" && wallet.yesBalanceRaw < args.amountRaw) {
     walletReason = `Insufficient position: selling ${usd(args.amountRaw).toFixed(2)} YES but the agent holds ${usd(wallet.yesBalanceRaw).toFixed(2)}.`;
+  } else if (args.direction === "buy" && !capReadable) {
+    walletReason =
+      "Daily cap unavailable: the cap or today's spending could not be read as a valid amount, so no buy is allowed until it can.";
   } else if (spendUsd > remaining) {
     walletReason = `Daily cap: $${String(wallet.dailyCapUsd)} cap, $${wallet.spentTodayUsd.toFixed(2)} spent today, $${remaining.toFixed(2)} remaining — this buy needs $${spendUsd.toFixed(2)}.`;
   }
@@ -190,6 +206,9 @@ export async function simulateMarketTrade(
   if (policy) {
     if (policy.status === "paused") {
       policyReason = "The agent's policy is paused — no trades until it is resumed.";
+    } else if (args.direction === "buy" && !isUsdFigure(policy.maxStakePerTradeUsd)) {
+      policyReason =
+        "Per-trade limit unavailable: the policy's limit is not a valid amount, so no buy is allowed until it is set again.";
     } else if (spendUsd > policy.maxStakePerTradeUsd) {
       policyReason = `Per-trade limit: this buy is $${spendUsd.toFixed(2)}, the policy allows at most $${String(policy.maxStakePerTradeUsd)} per trade.`;
     } else if (
@@ -220,6 +239,16 @@ export async function simulateMarketTrade(
       : null;
   const exposureUsd = eff === null ? null : (Number(afterRaw) / 1e6) * (eff / 10_000);
   if (
+    policy?.maxExposureUsd !== undefined &&
+    policyReason === null &&
+    args.direction === "buy" &&
+    exposureUsd !== null &&
+    (!isUsdFigure(policy.maxExposureUsd) || !isUsdFigure(exposureUsd))
+  ) {
+    policyReason =
+      "Exposure limit unavailable: the limit or the resulting exposure is not a valid amount, so no buy is allowed until it is.";
+    blockers.push(policyReason);
+  } else if (
     policy?.maxExposureUsd !== undefined &&
     policyReason === null &&
     args.direction === "buy" &&
@@ -319,7 +348,9 @@ export function materialDrift(confirmed: TradeSimulation, fresh: TradeSimulation
   if (a && b) {
     if (a.effectivePriceBps !== null && b.effectivePriceBps !== null) {
       const move = Math.abs(b.effectivePriceBps - a.effectivePriceBps);
-      if (move > MATERIAL_PRICE_MOVE_BPS) {
+      if (!Number.isFinite(move)) {
+        reasons.push("the price could not be compared with the confirmed simulation");
+      } else if (move > MATERIAL_PRICE_MOVE_BPS) {
         reasons.push(
           `price moved ${String(move)} bps since the confirmed simulation (limit ${String(MATERIAL_PRICE_MOVE_BPS)})`,
         );
@@ -327,7 +358,9 @@ export function materialDrift(confirmed: TradeSimulation, fresh: TradeSimulation
     }
     const outA = Number(a.amountOut);
     const outB = Number(b.amountOut);
-    if (outA > 0 && outB < outA * (1 - MATERIAL_OUTPUT_SHRINK)) {
+    if (!Number.isFinite(outA) || !Number.isFinite(outB)) {
+      reasons.push("the expected output could not be compared with the confirmed simulation");
+    } else if (outA > 0 && outB < outA * (1 - MATERIAL_OUTPUT_SHRINK)) {
       reasons.push(
         `expected output fell from ${(outA / 1e6).toFixed(2)} to ${(outB / 1e6).toFixed(2)}`,
       );
