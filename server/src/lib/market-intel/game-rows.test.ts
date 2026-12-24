@@ -137,6 +137,15 @@ void test("anything short of a fresh, complete, fee-inclusive fill has no net pr
       /a fee could not be computed/,
       "fresh",
     ],
+    [
+      "partial, with unreviewed fees",
+      {
+        book: book([], [["0.42", "4"]]),
+        feeVersions: [feeVersion({ review: "unreviewed" as never })],
+      },
+      /only part of the size; the fee schedule in force has not been reviewed/,
+      "fresh",
+    ],
     ["no fees", { feeVersions: [] }, /no fee schedule in force/, "fresh"],
     [
       "unreviewed fees",
