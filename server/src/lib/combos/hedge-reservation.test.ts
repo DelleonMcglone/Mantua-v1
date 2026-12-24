@@ -33,6 +33,7 @@ function comboTradePlanForTests(outcome: "confirmed" | "failed") {
       agentAddress: WALLET.address,
       hedge: true,
       provisionalSpendingUsd: 25,
+      provisionalSpendDate: "2026-12-23",
     },
     source: "webhook",
   });
@@ -61,7 +62,7 @@ function fakeIo() {
     io: {
       reserve: (addr: string, usd: number) => {
         log.push(`reserve ${addr} ${String(usd)}`);
-        return Promise.resolve();
+        return Promise.resolve("2026-12-23");
       },
       reverse: (addr: string, usd: number) => {
         log.push(`reverse ${addr} ${String(usd)}`);

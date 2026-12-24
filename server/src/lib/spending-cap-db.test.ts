@@ -117,9 +117,24 @@ void describe("spending cap against Postgres", { skip }, () => {
     await recordSpending(w, 40);
     for (const bad of [NaN, Infinity, -Infinity, -1]) {
       await assert.rejects(recordSpending(w, bad), /finite non-negative/);
-      await assert.rejects(reverseSpending(w, bad), /finite non-negative/);
+      await assert.rejects(reverseSpending(w, bad, today()), /finite non-negative/);
     }
     assert.equal(await stored(w), "40.00", "the recorded spend is unchanged");
+  });
+
+  void it("a refund lowers only the day it names, and never creates a row (SC-4)", async () => {
+    const { recordSpending, reverseSpending } = await lib();
+    const w = fresh();
+    assert.equal(await recordSpending(w, 40), today());
+    await reverseSpending(w, 40, "2020-01-01");
+    assert.equal(await stored(w), "40.00", "another day's refund leaves today alone");
+    for (const bad of ["", "today", "2026-02-30", "0000-01-01", "2026-1-1", undefined, null]) {
+      await assert.rejects(reverseSpending(w, 1, bad as string), /not a date/);
+    }
+    assert.equal(await stored(w), "40.00");
+    const other = fresh();
+    await reverseSpending(other, 5, today());
+    assert.equal(await stored(other), null, "no row was created");
   });
 
   void it("gives valid amounts the same ledger and the same verdicts as before", async () => {
@@ -136,9 +151,9 @@ void describe("spending cap against Postgres", { skip }, () => {
     assert.equal(await stored(w), "15.25");
     await checkSpendingCap(w, 484.75);
     await assert.rejects(checkSpendingCap(w, 484.76), /\$15\.25 already spent today/);
-    await reverseSpending(w, 5);
+    await reverseSpending(w, 5, today());
     assert.equal(await stored(w), "10.25");
-    await reverseSpending(w, 100);
+    await reverseSpending(w, 100, today());
     assert.equal(await stored(w), "0.00", "a reversal floors at zero");
     await recordSpending(w, 0);
     assert.equal(await stored(w), "0.00");

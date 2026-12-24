@@ -8,6 +8,8 @@
  * reservation is kept unless the failure is certain (`spending-cap.ts`).
  */
 export interface SpendProgress {
+  /** UTC date of the ledger row holding the reservation: a refund names it (SC-4). */
+  readonly spendDate: string;
   /** The spending transaction is about to be sent to Circle. */
   sending: () => void;
   /** Circle refused to create it, so it does not exist. */
