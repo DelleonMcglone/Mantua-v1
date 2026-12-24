@@ -106,11 +106,11 @@ opsPreviewRouter.get(
 
 opsPreviewRouter.get(
   "/api/ops/preview/:id/portfolio-change",
-  // off, this is a path that does not exist, before any key is looked at
+  requireOpsAuth,
+  // off, this is a path that does not exist
   (_req: Request, _res: Response, next: NextFunction) => {
     next(changeOn() ? undefined : "route");
   },
-  requireOpsAuth,
   async (req: Request, res: Response) => {
     const gone = new AbortController();
     res.on("close", () => {

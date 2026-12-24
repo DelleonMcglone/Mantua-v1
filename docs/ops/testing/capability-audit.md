@@ -196,7 +196,6 @@ Item B2, `PORTFOLIO_INTEL=operator`, off by default and not activated.
 - **What is taken off is counted at its current exit value**, in proportion to the contracts.
 - **An answer takes at most 5 seconds**, on one database connection. One analysis runs at a time in each server process. After that the section is unavailable. The preview does not wait for it.
 - **Two accounts that hold one contract** are each valued at the stored bids by themselves. The same bids are counted for both, so together they can be worth less than shown.
-- **The per-position limit of `checkExposure`** does not add a new order to what is already held in the same contract. This section does not show that limit.
 
 Every shown figure is worked out a second time from the fills in `preview/portfolio-change-figures-db.test.ts`, and the drawdown is compared with the risk policy's own after the settlement is booked.
 
