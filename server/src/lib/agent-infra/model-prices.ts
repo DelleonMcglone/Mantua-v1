@@ -2,7 +2,8 @@
  * Model prices as versioned data (`docs/ops/model-prices/`): what a call
  * cost at the list price in force when it was made. No price lives in code.
  * All arithmetic is on integers, so a cost is exact. A destination, model or
- * time with no price gives null, never zero. The data file is imported, not
+ * time with no price gives null, never zero. Names are matched exactly, so a
+ * dated name (`<model>-20261224`) is unpriced until it is listed. The data file is imported, not
  * read from disk, because the deployed server is one bundle.
  */
 
@@ -20,6 +21,9 @@ export const TOKEN_KINDS = [
 export type TokenKind = (typeof TOKEN_KINDS)[number];
 export type TokenCounts = Record<TokenKind, number>;
 
+/** What a model name may look like in a record; a price for any other name could never be used. */
+export const MODEL_NAME = /^[A-Za-z][A-Za-z0-9._:/-]{0,63}$/;
+
 const usd = z.string().regex(/^\d{1,6}(\.\d{1,6})?$/);
 const docSchema = z.strictObject({
   destination: z.string().min(1),
@@ -31,16 +35,18 @@ const docSchema = z.strictObject({
         effectiveFrom: z.iso.datetime(),
         retrievedOn: z.iso.date(),
         source: z.url(),
-        models: z.record(
-          z.string(),
-          z.strictObject({
-            input: usd,
-            output: usd,
-            cacheRead: usd,
-            cacheWrite5m: usd,
-            cacheWrite1h: usd,
-          }),
-        ),
+        models: z
+          .record(
+            z.string().regex(MODEL_NAME),
+            z.strictObject({
+              input: usd,
+              output: usd,
+              cacheRead: usd,
+              cacheWrite5m: usd,
+              cacheWrite1h: usd,
+            }),
+          )
+          .refine((models) => Object.keys(models).length > 0, "a price version lists no model"),
       }),
     )
     .min(1),

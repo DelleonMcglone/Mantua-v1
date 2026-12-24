@@ -102,7 +102,7 @@ export function memoryRecorder(over: Partial<UsageRecorderOptions> = {}): Memory
     },
     alert: () => {
       alerts += 1;
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     log: (line) => logs.push(line),
     now: () => NOON,

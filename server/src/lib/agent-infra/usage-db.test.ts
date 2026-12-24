@@ -6,7 +6,7 @@
  */
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -123,6 +123,31 @@ void describe(
         triggers.rows.map((r) => r.t),
         ["model_usage_no_change:O", "model_usage_no_truncate:O"],
       );
+    });
+
+    it("indexes the time of the call, which every total is read by", async () => {
+      const found = await pool.query<{ d: string }>(
+        "select indexdef as d from pg_indexes where tablename = 'model_usage' and indexname = 'model_usage_called_at_idx'",
+      );
+      assert.match(found.rows[0]?.d ?? "", /\(called_at\)$/);
+    });
+
+    it("bounds every token count and the time of the call", async () => {
+      const code = (e: Error & { cause?: { code?: string } }) => e.cause?.code === "23514";
+      for (const key of Object.keys(FULL_USAGE)) {
+        await saveUsage(db, row({ [key]: 0 }));
+        await saveUsage(db, row({ [key]: 1_000_000_000 }));
+        await assert.rejects(saveUsage(db, row({ [key]: -1 })), code, key);
+        await assert.rejects(saveUsage(db, row({ [key]: 1_000_000_001 })), code, key);
+      }
+      for (const at of ["infinity", "-infinity"])
+        await assert.rejects(
+          pool.query(
+            "insert into model_usage (call_id, request_id, called_at, surface, provider, outcome, usage_status) values (gen_random_uuid(), gen_random_uuid(), $1, 'eval', 'p', 'ok', 'missing')",
+            [at],
+          ),
+          /model_usage_called_at_ck/,
+        );
     });
 
     it("has no column that can hold content or identify a person", async () => {
@@ -274,7 +299,7 @@ void describe(
         refused: 1,
         failed: 1,
         unpricedCalls: 3,
-        unpricedAnswered: 2,
+        unpricedBillable: 2,
         incompleteCounts: 2,
         inputTokens: String(4 * FULL_USAGE.inputTokens),
         outputTokens: String(3 * FULL_USAGE.outputTokens),
@@ -382,7 +407,7 @@ void describe(
         checkModelBudget(db, budget({ thresholds: [0.9] })),
         checkModelBudget(db, budget({ thresholds: [0.9] })),
       ]);
-      assert.deepEqual([a.totals.unpricedCalls, b.totals.unpricedAnswered], [2, 1]);
+      assert.deepEqual([a.totals.unpricedCalls, b.totals.unpricedBillable], [2, 2]);
       const raised = await alerts();
       assert.equal(raised.length, 2);
       const text = JSON.stringify(raised);
@@ -399,10 +424,196 @@ void describe(
         { budgetUsd: NaN },
         { nowMs: NaN },
         { periodEndMs: MIDNIGHT },
+        // A window worked out from the clock, not a fixed period.
+        { periodStartMs: NOON - DAY, periodEndMs: NOON },
+        { periodEndMs: MIDNIGHT + DAY - 1 },
       ])
         await assert.rejects(checkModelBudget(db, budget(over)));
       assert.equal((await alerts()).length, 0);
     });
+
+    it("counts every unpriced call that may have been billed, and alerts again as they grow", async () => {
+      const unpriced = { priceVersion: null, costUsd: null };
+      const none = {
+        inputTokens: null,
+        outputTokens: null,
+        cacheReadTokens: null,
+        cacheWrite5mTokens: null,
+        cacheWrite1hTokens: null,
+      };
+      const missing = { ...unpriced, ...none, usageStatus: "missing", model: null };
+      const failed = { ...missing, outcome: "failed", failureKind: "outage" };
+      const steps = async () =>
+        (await alerts())
+          .map(
+            (a) =>
+              /^(\d+) model calls? that may have been billed/.exec(
+                (a.happened as string[])[0] ?? "",
+              )?.[1],
+          )
+          .filter((n) => n !== undefined);
+      const check = async () => (await checkModelBudget(db, budget())).totals.unpricedBillable;
+      // A failed call with no count at all was not billed as far as anyone can tell.
+      await saveUsage(db, row(failed));
+      assert.equal(await check(), 0);
+      assert.deepEqual(await steps(), []);
+      await saveUsage(db, row({ ...failed, failureKind: "malformed_response" }));
+      assert.equal(await check(), 1);
+      let expected = 1;
+      for (const key of Object.keys(none)) {
+        await saveUsage(db, row({ ...failed, [key]: 3 }));
+        expected += 1;
+        assert.equal(await check(), expected, key);
+      }
+      assert.deepEqual(await steps(), ["1"]);
+      const more = async (n: number) => {
+        for (let i = 0; i < n; i += 1) await saveUsage(db, row(missing));
+        await check();
+        await check();
+      };
+      await more(3);
+      assert.deepEqual(await steps(), ["1"]);
+      await more(1);
+      assert.deepEqual(await steps(), ["1", "10"]);
+      await more(89);
+      assert.deepEqual(await steps(), ["1", "10"]);
+      await more(1);
+      assert.deepEqual(await steps(), ["1", "10", "100"]);
+    });
+
+    it("a budget is its amount and both ends of its period; a repeated threshold alerts once", async () => {
+      await saveUsage(db, row({ costUsd: "9" }));
+      const run = async (over: Partial<ModelBudget>) =>
+        (await checkModelBudget(db, budget({ thresholds: [0.5, 0.5], ...over }))).alerted;
+      const first = await checkModelBudget(db, budget({ thresholds: [0.5, 0.5] }));
+      assert.deepEqual([first.alerted, first.status.crossed], [[0.5], [0.5]]);
+      assert.deepEqual(await run({}), []);
+      assert.deepEqual(await run({ budgetUsd: 11 }), [0.5]);
+      assert.deepEqual(await run({ periodEndMs: MIDNIGHT + 2 * DAY }), [0.5]);
+      assert.deepEqual(await run({ periodStartMs: MIDNIGHT - DAY }), [0.5]);
+      assert.equal((await alerts()).length, 4);
+    });
+
+    it("prints a small budget as an amount, not as zero", async () => {
+      await saveUsage(db, row({ costUsd: "0.0004" }));
+      await checkModelBudget(db, budget({ budgetUsd: 0.0005 }));
+      const text = JSON.stringify(await alerts());
+      assert.match(text, /\$0\.00040 of \$0\.00050 spent/);
+      assert.ok(!text.includes("$0.00 "));
+    });
+
+    it("an alert dated in the future does not silence later ones", async () => {
+      assert.equal(await alertRecordsLost(db, NOON + 30 * DAY), "raised");
+      assert.equal(await alertRecordsLost(db, NOON), "raised");
+      assert.equal(await alertRecordsLost(db, NOON + 1), "known");
+    });
+
+    /** As the server's pool, but the client gives up on a statement after 300 ms. */
+    const onShortPool = async (use: (own: pg.Pool, ownDb: DB) => Promise<void>) => {
+      const own = new pg.Pool({
+        connectionString: url,
+        max: 2,
+        query_timeout: 300,
+        application_name: "a9-short",
+      });
+      try {
+        await use(own, drizzle({ client: own, schema }));
+      } finally {
+        await own.end();
+      }
+    };
+    /** Later writes on that pool are seen by another session, and it holds nothing. */
+    const assertClean = async (ownDb: DB) => {
+      const before = await count();
+      const kept = Array.from({ length: 6 }, () => row());
+      for (const r of kept) await saveUsage(ownDb, r);
+      await Promise.all(Array.from({ length: 4 }, () => saveUsage(ownDb, row())));
+      assert.equal(await count(), before + 10, "writes reported as saved are saved");
+      const open = await pool.query<{ state: string; locks: string }>(
+        "select state, (select count(*) from pg_locks l where l.pid = a.pid and l.locktype <> 'virtualxid') as locks from pg_stat_activity a where application_name = 'a9-short' and (xact_start is not null or exists (select from pg_locks l where l.pid = a.pid))",
+      );
+      assert.deepEqual(open.rows, []);
+    };
+    const runIdOf = (key: string) =>
+      `MU-${createHash("sha256").update(key).digest("hex").slice(0, 36)}`;
+
+    it("an alert whose lock is held returns at once, is not taken as sent, and leaves the pool clean", async () => {
+      await onShortPool(async (_own, ownDb) => {
+        await saveUsage(db, row({ costUsd: "6" }));
+        const b = budget({ thresholds: [0.5] });
+        const holder = await pool.connect();
+        try {
+          await holder.query("begin");
+          for (const key of [
+            "records-lost",
+            `budget|10|${String(MIDNIGHT)}|${String(MIDNIGHT + DAY)}|threshold 0.5`,
+          ])
+            await holder.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+              runIdOf(key),
+            ]);
+          const results = await Promise.allSettled([
+            alertRecordsLost(ownDb, NOON),
+            checkModelBudget(ownDb, b).then((r) => r.alerted),
+          ]);
+          assert.deepEqual(
+            results.map((r) => (r.status === "fulfilled" ? r.value : "rejected")),
+            ["busy", []],
+          );
+          // A different alert is not held up by those locks.
+          const other = await checkModelBudget(ownDb, { ...b, budgetUsd: 11 });
+          assert.deepEqual(other.alerted, [0.5]);
+        } finally {
+          await holder.query("rollback");
+          holder.release();
+        }
+        await assertClean(ownDb);
+        assert.equal(await alertRecordsLost(ownDb, NOON), "raised");
+        assert.deepEqual((await checkModelBudget(ownDb, b)).alerted, [0.5]);
+      });
+    });
+
+    it("a statement blocked by a table lock or an unfinished insert leaves the pool clean", async () => {
+      await onShortPool(async (own, ownDb) => {
+        const holder = await pool.connect();
+        const same = row();
+        try {
+          await holder.query("begin");
+          await holder.query("lock table monitor_alerts in access exclusive mode");
+          // Another session is part way through storing the same call id.
+          await drizzle({ client: holder, schema }).insert(schema.modelUsage).values(same);
+          const results = await Promise.allSettled([
+            alertRecordsLost(ownDb, NOON),
+            saveUsage(ownDb, same),
+          ]);
+          assert.deepEqual(
+            results.map((r) => r.status),
+            ["rejected", "rejected"],
+          );
+          // The server gave up first (57014, statement timeout), not the client.
+          const [alert] = results;
+          const reason = alert.status === "rejected" ? (alert.reason as Error) : null;
+          assert.equal((reason?.cause as { code?: string } | undefined)?.code, "57014");
+          assert.equal(own.totalCount, 0, "a connection that saw an error is not reused");
+        } finally {
+          await holder.query("rollback");
+          holder.release();
+        }
+        await sleepUntilIdle();
+        await assertClean(ownDb);
+        assert.equal(await alertRecordsLost(ownDb, NOON), "raised");
+      });
+    });
+    /** The server notices a closed connection only when the wait it was in ends. */
+    const sleepUntilIdle = async () => {
+      for (let i = 0; i < 50; i += 1) {
+        const left = await pool.query(
+          "select 1 from pg_stat_activity where application_name = 'a9-short' and state <> 'idle'",
+        );
+        if (left.rows.length === 0) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      assert.fail("a connection is still at work");
+    };
 
     it("a forced write failure leaves the answer unchanged and raises one alert", async () => {
       const logs: UsageLogLine[] = [];
@@ -421,7 +632,7 @@ void describe(
       );
       for (const a of answers) assert.deepEqual(a, plain);
       assert.deepEqual([await count(), logs.length, (await alerts()).length], [0, 10, 1]);
-      assert.equal(await alertRecordsLost(db, NOON + 3_600_001), true);
+      assert.equal(await alertRecordsLost(db, NOON + 3_600_001), "raised");
       assert.ok(!JSON.stringify([logs, await alerts()]).includes("PLANTED"));
     });
 

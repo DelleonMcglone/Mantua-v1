@@ -3,12 +3,19 @@
  * none, nothing is recorded. No live surface uses it yet.
  *
  * Recording never changes the request it records. Nothing here throws into
- * it; a write is tried twice under one call id, so a retry cannot become a
- * second row; and across the whole request at most `maxWaitMs` is spent
- * waiting, after which writes are started but not waited for. A write that
- * fails or is not confirmed in time is logged by the shape of its error,
- * never its text (a database error quotes the values), and raises one alert
- * per recorder; the store keeps it to one an hour across all of them.
+ * it or leaves a rejected promise unhandled, and a write is tried twice under
+ * one call id, so a retry cannot become a second row. The whole request
+ * spends at most `maxWaitMs` waiting, calls that overlap included: it is one
+ * allowance of wall time, used while anything is waited for. After it, writes
+ * are started but not waited for.
+ *
+ * A record that is not known to be stored leaves one log line: its write
+ * failed ("error"), did not finish in the time left ("timeout"), or was
+ * started when no time was left ("not_waited"). The last two may still land.
+ * The line holds the shape of the error, never its text (a database error
+ * quotes the values). Each recorder also raises one alert; the store keeps
+ * it to one an hour across all of them. That alert is a row in the same
+ * database: while the database is down there is no alert, only the log line.
  *
  * One recorder serves one request. It makes that request's id itself, at
  * random, and takes none: a stored row cannot be removed, so nothing that
@@ -32,7 +39,7 @@ export interface UsageRecorder {
 
 export interface UsageLogLine {
   event: "model_usage_write_failed" | "model_usage_alert_failed";
-  reason: "error" | "timeout";
+  reason: "error" | "timeout" | "not_waited";
   diagnostic: FailureDiagnostic | null;
 }
 
@@ -40,20 +47,42 @@ export interface UsageRecorderOptions {
   surface: UsageSurface;
   /** Stores a row; the same call id twice stores one. */
   write(row: UsageRow): Promise<void>;
-  /** Tells the operator that records are being lost. */
-  alert(): Promise<void>;
-  log(line: UsageLogLine): void;
+  /**
+   * Tells the operator that records are being lost. False: not told, and not
+   * known to have been, so the next lost record tries again.
+   */
+  alert(): Promise<boolean>;
+  /** What it returns is ignored; if that is a promise, so is its rejection. */
+  log(line: UsageLogLine): unknown;
   now(): number;
+  /** At most `MAX_WAIT_LIMIT_MS`. Not a finite number, or negative: the default. */
   maxWaitMs?: number;
   prices?: PriceBook;
 }
 
 export const DEFAULT_MAX_WAIT_MS = 2_000;
+/** No request is held longer than this, whatever the caller asks for. */
+export const MAX_WAIT_LIMIT_MS = 10_000;
+
+const waitLimit = (asked: number | undefined): number =>
+  asked === undefined || !Number.isFinite(asked) || asked < 0
+    ? DEFAULT_MAX_WAIT_MS
+    : Math.min(asked, MAX_WAIT_LIMIT_MS);
+
+/** Runs a caller's function that should not return a promise. If it does, a rejection is dropped. */
+function call<T>(f: () => T): T {
+  const result = f();
+  void Promise.resolve(result).catch(() => undefined);
+  return result;
+}
 
 export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
   const requestId = randomUUID();
-  const maxWaitMs = opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
-  let waitedMs = 0;
+  const maxWaitMs = waitLimit(opts.maxWaitMs);
+  /** Wall time used up by earlier waits; the one going on now began at `since`. */
+  let usedMs = 0;
+  let waiting = 0;
+  let since = 0;
   let alerted = false;
 
   const log = (
@@ -61,43 +90,56 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
     reason: UsageLogLine["reason"],
     error: unknown = null,
   ): void => {
+    const diagnostic = error === null ? null : diagnosticOf(error);
     try {
-      opts.log({ event, reason, diagnostic: error === null ? null : diagnosticOf(error) });
+      call(() => opts.log({ event, reason, diagnostic }));
     } catch {
       // Nothing is left to tell.
     }
   };
-  const lost = async (reason: "error" | "timeout", error: unknown = null): Promise<void> => {
+  /** Never rejects. Reports a record once, by the first reason found. */
+  const lost = async (
+    record: { reported: boolean },
+    reason: UsageLogLine["reason"],
+    error: unknown = null,
+  ): Promise<void> => {
+    if (record.reported) return;
+    record.reported = true;
     log("model_usage_write_failed", reason, error);
     if (alerted) return;
     alerted = true;
     try {
-      await opts.alert();
+      if (!(await opts.alert())) alerted = false;
     } catch (e) {
       log("model_usage_alert_failed", "error", e);
     }
   };
 
-  /** Never rejects. */
+  /** Writes the row, and waits for it no longer than the request has left. Never rejects. */
   const store = async (row: () => UsageRow): Promise<void> => {
-    try {
-      const made = row();
+    const record = { reported: false };
+    const write = async (): Promise<void> => {
       try {
-        await opts.write(made);
-      } catch {
-        await opts.write(made);
+        const made = row();
+        try {
+          await opts.write(made);
+        } catch {
+          await opts.write(made);
+        }
+      } catch (e) {
+        await lost(record, "error", e);
       }
-    } catch (e) {
-      await lost("error", e);
-    }
-  };
-
-  /** Waits for the work, but never past what is left of the request's waiting time. */
-  const bounded = async (work: Promise<void>): Promise<void> => {
-    const left = maxWaitMs - waitedMs;
-    // Written so that a limit that is not a number does not wait.
-    if (!(left > 0)) return;
+    };
+    const work = write();
     const started = performance.now();
+    if (waiting === 0) since = started;
+    const left = maxWaitMs - usedMs - (started - since);
+    // The alert below is not waited for: it goes to the store that is not answering.
+    if (left <= 0) {
+      void lost(record, "not_waited");
+      return;
+    }
+    waiting += 1;
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<"late">((resolve) => {
       timer = setTimeout(() => {
@@ -106,27 +148,38 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
     });
     const first = await Promise.race([work, late]);
     clearTimeout(timer);
-    waitedMs += performance.now() - started;
+    waiting -= 1;
+    if (waiting === 0) usedMs += performance.now() - since;
     if (first === "late") {
-      waitedMs = maxWaitMs;
-      // Not waited for: the alert goes to the store that is not answering.
-      void lost("timeout");
+      // A timer may fire a moment early; the time is used up all the same.
+      usedMs = maxWaitMs;
+      void lost(record, "timeout");
     }
   };
 
   return {
     begin(provider, destination) {
-      // Fixed before the request is sent: the price is the one in force then.
+      // Read before the request is sent: the price is the one in force then.
+      let calledAtMs = NaN;
+      let clockError: { error: unknown } | null = null;
+      try {
+        calledAtMs = call(() => opts.now());
+      } catch (error) {
+        clockError = { error };
+      }
       const context = {
         callId: randomUUID(),
         requestId,
         surface: opts.surface,
         provider,
         destination,
-        calledAtMs: opts.now(),
+        calledAtMs,
       };
       const end = (e: CallEnd): Promise<void> =>
-        bounded(store(() => usageRow(context, e, opts.prices)));
+        store(() => {
+          if (clockError !== null) throw clockError.error;
+          return usageRow(context, e, opts.prices);
+        });
       return {
         answered: (response) => end({ kind: "answered", response }),
         failed: (failure, error) => end({ kind: "failed", failure, error }),

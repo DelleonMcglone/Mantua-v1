@@ -23,7 +23,7 @@ import {
   told,
 } from "./usage-fake.ts";
 import { MAX_TOKENS, type UsageRow } from "./usage-record.ts";
-import type { UsageRecorder } from "./usage-recorder.ts";
+import { DEFAULT_MAX_WAIT_MS, MAX_WAIT_LIMIT_MS, type UsageRecorder } from "./usage-recorder.ts";
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const WALLET = `0x${"ab".repeat(20)}`;
@@ -151,6 +151,8 @@ void test("an unusable count keeps the record, says so, and leaves it unpriced",
     [7, "malformed"],
   ] as const)
     assert.equal((await rowOf(reply({ usage }))).usageStatus, status);
+  const most = await rowOf(reply({ usage: { ...FULL_USAGE, inputTokens: 1_000_000_000 } }));
+  assert.deepEqual([most.usageStatus, most.inputTokens], ["reported", 1_000_000_000]);
   const zero = await rowOf(reply({ usage: { ...FULL_USAGE, inputTokens: -0 } }));
   assert.ok(Object.is(zero.inputTokens, 0));
 });
@@ -245,6 +247,12 @@ void test("prices: the version in force at the call, exact, and never zero for a
   assert.throws(() => priceBook([doc([v1, { ...v2, version: "v1" }])]), /used twice/);
   assert.throws(() => priceBook([doc([v1]), doc([v2])]), /one destination/);
   assert.throws(() => priceBook([doc([version("v1", "2026-01-01T00:00:00Z", "-4")])]));
+  const sameStart = { ...v2, effectiveFrom: v1.effectiveFrom };
+  assert.throws(() => priceBook([doc([v1, sameStart])]), /oldest first/);
+  // A name no record can hold would never be used, and an empty list would price nothing.
+  for (const name of ["", "two words", "4-model", "x".repeat(65)])
+    assert.throws(() => priceBook([doc([{ ...v1, models: { [name]: price("4") } }])]), name);
+  assert.throws(() => priceBook([doc([{ ...v1, models: {} }])]), /lists no model/);
 });
 
 void test("the committed prices cover every model the code calls, as published", () => {
@@ -323,10 +331,177 @@ void test("a store that never answers costs the request its waiting limit once, 
   for (let i = 0; i < 20; i += 1) assert.equal((await model.complete(request())).ok, true);
   assert.ok(performance.now() - started < 700, "waited once");
   assert.equal(writes, 20);
+  // Every record that is not known to be stored is in the log, once.
   assert.deepEqual(
     hung.logs.map((l) => l.reason),
-    ["timeout"],
+    ["timeout", ...Array.from({ length: 19 }, () => "not_waited")],
   );
+});
+
+const never = () => new Promise<never>(() => undefined);
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Ends a call through the recorder alone. @returns how long the request was held */
+async function held(recorder: UsageRecorder): Promise<number> {
+  const started = performance.now();
+  await recorder.begin("p", "anthropic").answered(reply());
+  return performance.now() - started;
+}
+
+void test("waiting adds up over the calls of a request", async () => {
+  const slow = memoryRecorder({ maxWaitMs: 100, write: () => sleep(40) });
+  let total = 0;
+  for (let i = 0; i < 10; i += 1) total += await held(slow.recorder);
+  assert.ok(total < 250, `ten writes of 40 ms held the request for ${String(total)} ms`);
+  assert.ok(slow.logs.length >= 7);
+});
+
+void test("calls that overlap share one allowance of wall time", async () => {
+  // The second starts when most of the time is gone, so it gets only the rest.
+  const hung = memoryRecorder({ maxWaitMs: 400, write: never, alert: never });
+  const started = performance.now();
+  const first = held(hung.recorder);
+  await sleep(300);
+  await Promise.all([first, held(hung.recorder)]);
+  const both = performance.now() - started;
+  assert.ok(both < 600, `held for ${String(both)} ms`);
+
+  // Waits at the same moment are counted once: 5 x 60 ms together is 60 ms, not 300.
+  const slow = memoryRecorder({ maxWaitMs: 250, write: () => sleep(60) });
+  await Promise.all(Array.from({ length: 5 }, () => held(slow.recorder)));
+  await held(slow.recorder);
+  assert.deepEqual(slow.logs, []);
+});
+
+void test("the waiting limit: 2 seconds unless told otherwise, never unusable or over the maximum", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  assert.deepEqual([DEFAULT_MAX_WAIT_MS, MAX_WAIT_LIMIT_MS], [2_000, 10_000]);
+  const limits: [number | undefined, number][] = [
+    [undefined, 2_000],
+    [NaN, 2_000],
+    [Infinity, 2_000],
+    [-1, 2_000],
+    [500, 500],
+    [1e12, 10_000],
+  ];
+  for (const [asked, limit] of limits) {
+    const m = memoryRecorder({
+      write: never,
+      ...(asked === undefined ? {} : { maxWaitMs: asked }),
+    });
+    let done = false;
+    const end = m.recorder
+      .begin("p", "anthropic")
+      .answered(reply())
+      .then(() => {
+        done = true;
+      });
+    t.mock.timers.tick(limit - 1);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    assert.equal(done, false, `${String(asked)} waited less than ${String(limit)}`);
+    t.mock.timers.tick(1);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    assert.equal(done, true, `${String(asked)} waited more than ${String(limit)}`);
+    await end;
+  }
+  const none = memoryRecorder({ maxWaitMs: 0, write: never });
+  await none.recorder.begin("p", "anthropic").answered(reply());
+  assert.equal(none.logs[0]?.reason, "not_waited");
+});
+
+void test("a write that is stored leaves no timer behind", async () => {
+  const timers = () => process.getActiveResourcesInfo().filter((r) => r === "Timeout").length;
+  const before = timers();
+  await held(memoryRecorder().recorder);
+  assert.equal(timers(), before);
+});
+
+void test("the time recorded and priced is the one at the start of the call", async () => {
+  let now = NOON;
+  const m = memoryRecorder({ now: () => now });
+  const slow = () => {
+    now += 86_400_000;
+    return reply();
+  };
+  await modelOver(slow, m.recorder).complete(request());
+  assert.deepEqual(m.rows[0]?.calledAt, new Date(NOON));
+});
+
+void test("no lost record is silent: each leaves one line, with no text of the error", async () => {
+  const boom = (): never => {
+    throw new Error(PLANTED.database);
+  };
+  const unreadable = Object.defineProperty({}, "name", { get: boom });
+  const cases: [string, Parameters<typeof memoryRecorder>[0], string][] = [
+    ["a clock that throws", { now: boom }, "error"],
+    ["a clock that is no number", { now: () => NaN }, "error"],
+    [
+      "a clock that rejects",
+      { now: () => Promise.reject(new Error("x")) as unknown as number },
+      "error",
+    ],
+    ["a write that throws", { write: boom }, "error"],
+    [
+      "an error that cannot be read",
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      { write: () => Promise.reject(unreadable) },
+      "error",
+    ],
+    [
+      "a write that fails after it was given up on",
+      { maxWaitMs: 5, write: () => sleep(20).then(boom) },
+      "timeout",
+    ],
+    ["a write that never ends", { maxWaitMs: 5, write: never }, "timeout"],
+    ["a write that never ends, not waited for", { maxWaitMs: 0, write: never }, "not_waited"],
+  ];
+  for (const [what, over, reason] of cases) {
+    const m = memoryRecorder(over);
+    assert.equal((await modelOver(reply(), m.recorder).complete(request())).ok, true, what);
+    await sleep(60);
+    assert.deepEqual(
+      m.logs.map((l) => [l.event, l.reason]),
+      [["model_usage_write_failed", reason]],
+      what,
+    );
+    assert.ok(!JSON.stringify(m.logs).includes("PLANTED"), what);
+  }
+  // An unreadable error from the provider itself: still an ordinary failed call, and recorded.
+  const row = await rowOf(throwing(unreadable));
+  assert.deepEqual([row.outcome, row.failureKind], ["failed", "unknown"]);
+});
+
+void test("nothing the recorder is given can cause an unhandled rejection", async () => {
+  const seen: unknown[] = [];
+  const note = (e: unknown) => seen.push(e);
+  process.on("unhandledRejection", note);
+  try {
+    const rejects = () => Promise.reject(new Error("boom"));
+    const later = () => sleep(10).then(rejects);
+    for (const bad of [rejects, later])
+      for (const maxWaitMs of [0, 5, 100]) {
+        const parts = [
+          { write: bad, alert: bad, log: bad },
+          { now: bad as unknown as () => number, log: bad },
+          { write: never, alert: bad, log: bad },
+        ];
+        for (const over of parts) await held(memoryRecorder({ ...over, maxWaitMs }).recorder);
+      }
+    await sleep(80);
+  } finally {
+    process.off("unhandledRejection", note);
+  }
+  assert.deepEqual(seen, []);
+});
+
+void test("an alert that another run holds is asked for again at the next lost record", async () => {
+  const answers = [false, true, true];
+  let asked = 0;
+  const m = memoryRecorder({
+    write: () => Promise.reject(new Error("down")),
+    alert: () => Promise.resolve(answers[asked++] ?? assert.fail()),
+  });
+  for (let i = 0; i < 4; i += 1) await held(m.recorder);
+  assert.equal(asked, 2);
 });
 
 void test("a recorder, log or alert that throws changes nothing", async () => {

@@ -167,9 +167,18 @@ function statusOf(error: unknown): number | null {
  *
  * A caller's own abort (`AbortError`) is deliberately left `unknown`: it
  * is not a provider failure, and `unknown` never fails over, so a request
- * the caller cancelled is not sent on to another provider.
+ * the caller cancelled is not sent on to another provider. Never throws: an
+ * error whose fields cannot be read is `unknown` too.
  */
 export function classifyFailure(error: unknown): ProviderFailureKind {
+  try {
+    return kindOf(error);
+  } catch {
+    return "unknown";
+  }
+}
+
+function kindOf(error: unknown): ProviderFailureKind {
   if (error instanceof ProviderError) return error.kind;
   if (analystFailure(error).code === "provider_credit_exhausted") return "billing_exhausted";
   const status = statusOf(error);
@@ -207,13 +216,18 @@ const token = (v: unknown): string | null =>
  * @returns what kind of error a provider call threw, redacted to its
  *   class name, HTTP status and error code. The provider's own text
  *   (message, body, headers) is never copied, so the record can be kept.
+ *   Never throws: all null when the error's fields cannot be read.
  */
 export function diagnosticOf(error: unknown): FailureDiagnostic {
-  return {
-    name: token(field(error, "name")),
-    status: statusOf(error),
-    code: token(field(error, "code") ?? field(field(error, "cause"), "code")),
-  };
+  try {
+    return {
+      name: token(field(error, "name")),
+      status: statusOf(error),
+      code: token(field(error, "code") ?? field(field(error, "cause"), "code")),
+    };
+  } catch {
+    return { name: null, status: null, code: null };
+  }
 }
 
 /** @returns the classified error an adapter throws in place of the provider's own */

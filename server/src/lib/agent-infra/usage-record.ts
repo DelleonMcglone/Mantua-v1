@@ -13,7 +13,13 @@
 
 import { types } from "node:util";
 import type { NewModelUsageRow } from "../../db/schema/model-usage.ts";
-import { MODEL_PRICES, type PriceBook, priceCall, type TokenCounts } from "./model-prices.ts";
+import {
+  MODEL_NAME,
+  MODEL_PRICES,
+  type PriceBook,
+  priceCall,
+  type TokenCounts,
+} from "./model-prices.ts";
 import { type ProviderFailureKind, STOP_REASONS } from "./provider.ts";
 
 export const USAGE_SURFACES = [
@@ -70,10 +76,13 @@ const countOf = (usage: unknown, key: string): Count => {
     : "malformed";
 };
 
-/** A short identifier, or null: text with spaces, an email or a 0x address never passes. */
+/**
+ * A short identifier, or null. Refuses anything with a space or an `@`, and
+ * anything that starts with a digit (so an address written `0x…`). It cannot
+ * tell a name from another single word: one that fits the pattern is kept.
+ */
 const identifier = (v: unknown, pattern: RegExp): string | null =>
   typeof v === "string" && pattern.test(v) ? v : null;
-const MODEL_NAME = /^[A-Za-z][A-Za-z0-9._:/-]{0,63}$/;
 const PROVIDER_ID = /^[A-Za-z][A-Za-z0-9._-]{0,39}$/;
 
 /** Recorded in place of a provider id that is not a short identifier. */
@@ -91,8 +100,13 @@ function endOf(end: CallEnd): Pick<UsageRow, "outcome" | "failureKind"> {
   return { outcome: stop === "refusal" ? "refused" : "ok", failureKind: null };
 }
 
-/** @returns the row for one call */
+/**
+ * @returns the row for one call
+ * @throws when the call's time is not a usable one: a record cannot be placed or priced without it
+ */
 export function usageRow(c: CallContext, end: CallEnd, prices: PriceBook = MODEL_PRICES): UsageRow {
+  const calledAt = new Date(c.calledAtMs);
+  if (Number.isNaN(calledAt.getTime())) throw new Error("the time of the call is not usable");
   const from = end.kind === "answered" ? end.response : end.error;
   const usage = plainField(from, "usage");
   const counts = {
@@ -117,7 +131,7 @@ export function usageRow(c: CallContext, end: CallEnd, prices: PriceBook = MODEL
   return {
     callId: c.callId,
     requestId: c.requestId,
-    calledAt: new Date(c.calledAtMs),
+    calledAt,
     surface: c.surface,
     provider: identifier(c.provider, PROVIDER_ID) ?? UNRECOGNISED_PROVIDER,
     model,

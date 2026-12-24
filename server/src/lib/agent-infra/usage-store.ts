@@ -2,12 +2,17 @@
  * The model usage table (migration 0092): writing a record, reading totals,
  * and the operator alerts about them. Alerts go through the event monitor's
  * own store, so they show on `/ops/events`. The database is handed in.
+ *
+ * An alert is therefore a row in the same database as the records: while the
+ * database is down none can be raised, and the server log is the only sign.
  */
 
 import { createHash } from "node:crypto";
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import type { DB } from "../../db/client.ts";
 import { monitorAlerts } from "../../db/schema/event-alerts.ts";
+import * as schema from "../../db/schema/index.ts";
 import { modelUsage } from "../../db/schema/model-usage.ts";
 import type { Alert } from "../events/alerts.ts";
 import { saveAlerts, saveDelivery } from "../events/store.ts";
@@ -34,22 +39,73 @@ export type UsageAlert = Pick<Alert, "priority" | "title" | "happened" | "affect
  */
 export const USAGE_ALERT_LINK = "/ops/events?about=model-usage";
 
+/** Longer than any statement here needs; a pool with a short `query_timeout` gets half of that. */
+const STATEMENT_LIMIT_MS = 2_000;
+/** A process frozen while it holds the lock loses it after this long. */
+const IDLE_LIMIT_MS = 10_000;
+
 /**
- * Raises an operator alert unless one with this key was raised already (at
- * or after `sinceMs`, when given). Callers with the same key take turns on a
- * lock, so runs at the same moment raise one.
- * @returns whether this call raised it
+ * Runs a transaction that can never leave its connection in the pool still
+ * open. If a statement outlasts the pool's client-side `query_timeout`, the
+ * rollback queues behind it and times out too; the connection would then go
+ * back with the transaction open, and later writes on it would report
+ * success and never be committed (see `reserveSpendIntent`). So the server
+ * gives up first, and a connection that saw any error is closed, not reused.
+ */
+async function isolated<T>(db: DB, work: (tx: DB) => Promise<T>): Promise<T> {
+  const pool = db.$client;
+  const clientMs = pool.options.query_timeout ?? 0;
+  const limitMs =
+    clientMs > 0
+      ? Math.max(1, Math.min(STATEMENT_LIMIT_MS, Math.floor(clientMs / 2)))
+      : STATEMENT_LIMIT_MS;
+  const client = await pool.connect();
+  let failed = true;
+  try {
+    const result = await drizzle({ client, schema }).transaction(
+      async (tx) => {
+        await tx.execute(
+          sql`select set_config('statement_timeout', ${String(limitMs)}, true), set_config('idle_in_transaction_session_timeout', ${String(IDLE_LIMIT_MS)}, true)`,
+        );
+        return work(tx as unknown as DB);
+      },
+      // Each read must see what the lock's last holder committed.
+      { isolationLevel: "read committed" },
+    );
+    failed = false;
+    return result;
+  } finally {
+    client.release(failed);
+  }
+}
+
+/**
+ * "raised": by this call. "known": it was raised before. "busy": another run
+ * is raising it now; it is not known to be raised, so a later run must ask again.
+ */
+export type AlertOutcome = "raised" | "known" | "busy";
+
+/** A clock may run ahead by this much; an alert dated later than that does not count. */
+const CLOCK_SKEW_MS = 60_000;
+
+/**
+ * Raises an operator alert unless one with this key was raised already (with
+ * `windowMs`, within that long before `nowMs`). Runs at the same moment raise
+ * one: the lock belongs to this key alone, and none waits for it.
  */
 export async function alertOnce(
   db: DB,
   key: string,
   alert: UsageAlert,
   nowMs: number,
-  sinceMs?: number,
-): Promise<boolean> {
+  windowMs?: number,
+): Promise<AlertOutcome> {
   const runId = `MU-${createHash("sha256").update(key).digest("hex").slice(0, 36)}`;
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${runId}, 0))`);
+  return isolated(db, async (tx) => {
+    const lock = await tx.execute<{ got: boolean }>(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${runId}, 0)) as got`,
+    );
+    if (!lock.rows[0]?.got) return "busy";
     const t = monitorAlerts;
     const before = await tx
       .select({ id: t.id })
@@ -58,12 +114,16 @@ export async function alertOnce(
         and(
           eq(t.userId, OPERATOR),
           eq(t.runId, runId),
-          sinceMs === undefined ? undefined : gte(t.createdAt, new Date(sinceMs)),
+          ...(windowMs === undefined
+            ? []
+            : [
+                gte(t.createdAt, new Date(nowMs - windowMs)),
+                lte(t.createdAt, new Date(nowMs + CLOCK_SKEW_MS)),
+              ]),
         ),
       )
       .limit(1);
-    if (before.length > 0) return false;
-    const store = tx as unknown as DB;
+    if (before.length > 0) return "known";
     const made: Alert = {
       ...alert,
       userId: OPERATOR,
@@ -74,16 +134,16 @@ export async function alertOnce(
       deliverAfterMs: nowMs,
       mode: "new",
     };
-    for (const id of await saveAlerts(store, runId, [made]))
-      await saveDelivery(store, id, "in_app", nowMs, "shown", "listed in the app");
-    return true;
+    for (const id of await saveAlerts(tx, runId, [made]))
+      await saveDelivery(tx, id, "in_app", nowMs, "shown", "listed in the app");
+    return "raised";
   });
 }
 
 const HOUR_MS = 3_600_000;
 
 /** Tells the operator that usage records are being lost: at most once an hour. */
-export const alertRecordsLost = (db: DB, nowMs: number): Promise<boolean> =>
+export const alertRecordsLost = (db: DB, nowMs: number): Promise<AlertOutcome> =>
   alertOnce(
     db,
     "records-lost",
@@ -95,7 +155,7 @@ export const alertRecordsLost = (db: DB, nowMs: number): Promise<boolean> =>
       mantuaDid: ["answered the request as usual; the server log has the kind of error"],
     },
     nowMs,
-    nowMs - HOUR_MS,
+    HOUR_MS,
   );
 
 /** @returns a recorder that writes to this database and alerts through it */
@@ -106,9 +166,7 @@ export const databaseUsageRecorder = (
   createUsageRecorder({
     ...opts,
     write: (row) => saveUsage(db, row),
-    alert: async () => {
-      await alertRecordsLost(db, opts.now());
-    },
+    alert: async () => (await alertRecordsLost(db, opts.now())) !== "busy",
   });
 
 /** From `fromMs` up to, not including, `toMs`, by the time each call was made. */
@@ -127,8 +185,10 @@ const TOTALS = {
   failed: count(sql`${u.outcome} = 'failed'`),
   /** Calls with no cost: `costUsd` leaves them out, so it is then a lower bound. */
   unpricedCalls: count(sql`${u.costUsd} is null`),
-  /** Those of them that were answered, so were most likely billed. */
-  unpricedAnswered: count(sql`${u.costUsd} is null and ${u.outcome} <> 'failed'`),
+  /** Those of them that may have been billed: an answer came, readable or not, or any count did. */
+  unpricedBillable: count(
+    sql`${u.costUsd} is null and (${u.outcome} <> 'failed' or ${u.failureKind} = 'malformed_response' or num_nonnulls(${u.inputTokens}, ${u.outputTokens}, ${u.cacheReadTokens}, ${u.cacheWrite5mTokens}, ${u.cacheWrite1hTokens}) > 0)`,
+  ),
   /** Calls missing one or more counts: the token sums leave those counts out. */
   incompleteCounts: count(sql`${u.usageStatus} <> 'reported'`),
   // Sums are exact decimal strings; null when nothing was summed.
@@ -145,7 +205,7 @@ export interface UsageTotals {
   refused: number;
   failed: number;
   unpricedCalls: number;
-  unpricedAnswered: number;
+  unpricedBillable: number;
   incompleteCounts: number;
   inputTokens: string | null;
   outputTokens: string | null;

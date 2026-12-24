@@ -103,10 +103,17 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
   };
 }
 
+/** One budget for one fixed period, such as a calendar month. */
 export interface ModelBudget {
+  /** Changing it makes this a new budget: thresholds already reached alert again. */
   budgetUsd: number;
   /** Fractions of the budget that each raise one alert; at least one. */
   thresholds: readonly number[];
+  /**
+   * Start and end are fixed UTC midnights, the end not included. Do not work
+   * them out from the clock ("the last 30 days"): an alert is raised once per
+   * period, so a window that moves would raise every alert again on each run.
+   */
   periodStartMs: number;
   periodEndMs: number;
   nowMs: number;
@@ -115,9 +122,18 @@ export interface ModelBudgetCheck {
   status: BudgetStatus;
   /** The stored totals the status was worked out from, with the calls that have no price. */
   totals: UsageTotals;
-  /** The thresholds this run raised an alert for (one already raised is not in it). */
+  /**
+   * The thresholds this run raised an alert for. Not one already raised, nor
+   * one another run was raising at that moment: a later run asks again.
+   */
   alerted: number[];
 }
+
+const DAY_MS = 86_400_000;
+
+/** Two decimals, or more for an amount under a dollar, so a small one does not read as $0.00. */
+const dollars = (n: number): string =>
+  `$${n.toFixed(n > 0 && n < 1 ? Math.min(12, 1 - Math.floor(Math.log10(n))) : 2)}`;
 
 const calls = (n: number): string => `${String(n)} model call${n === 1 ? "" : "s"}`;
 
@@ -125,8 +141,9 @@ const calls = (n: number): string => `${String(n)} model call${n === 1 ? "" : "s
  * Compares the period's stored spend with the budget. Each threshold
  * crossed raises one alert for this budget and period, however often and
  * however many at once this runs. A call with no price is not counted as
- * free: every alert says how many the amount leaves out, and if any was
- * answered (so most likely billed) that raises one alert of its own.
+ * free: every alert says how many the amount leaves out, and those that may
+ * have been billed raise an alert of their own at 1, 10, 100, 1000 and so on,
+ * each once (a run that finds several steps passed raises only the highest).
  * @throws on an unusable budget, period, clock or threshold, before any alert
  */
 export async function checkModelBudget(db: DB, b: ModelBudget): Promise<ModelBudgetCheck> {
@@ -135,6 +152,8 @@ export async function checkModelBudget(db: DB, b: ModelBudget): Promise<ModelBud
   const thresholds = [...new Set(b.thresholds)];
   const at = { budgetUsd, periodStartMs, periodEndMs, nowMs, thresholds };
   budgetStatus({ ...at, spentUsd: 0 });
+  if (periodStartMs % DAY_MS !== 0 || periodEndMs % DAY_MS !== 0)
+    throw new Error("a budget period starts and ends at a fixed UTC midnight");
   const totals = await usageTotal(db, { fromMs: periodStartMs, toMs: periodEndMs });
   const spentUsd = Number(totals.costUsd ?? "0");
   const status = budgetStatus({ ...at, spentUsd });
@@ -154,29 +173,32 @@ export async function checkModelBudget(db: DB, b: ModelBudget): Promise<ModelBud
       priority: urgent ? "high" : "medium",
       title: `${urgent ? "High" : "Medium"} priority: model spend has reached ${String(Math.round(t * 1000) / 10)}% of its budget`,
       happened: [
-        `$${spentUsd.toFixed(2)} of $${budgetUsd.toFixed(2)} spent at list price, ${period}`,
+        `${dollars(spentUsd)} of ${dollars(budgetUsd)} spent at list price, ${period}`,
         ...leftOut,
       ],
       affects: ["the model budget for this period"],
       mantuaDid: ["raised this alert; no model call is stopped by it"],
     };
-    if (await alertOnce(db, key(`threshold ${String(t)}`), alert, nowMs)) alerted.push(t);
+    if ((await alertOnce(db, key(`threshold ${String(t)}`), alert, nowMs)) === "raised")
+      alerted.push(t);
   }
-  if (totals.unpricedAnswered > 0)
+  if (totals.unpricedBillable > 0) {
+    const step = 10 ** (String(totals.unpricedBillable).length - 1);
     await alertOnce(
       db,
-      key("unpriced"),
+      key(`unpriced ${String(step)}`),
       {
         priority: "medium",
         title: "Medium priority: some model calls have no price",
         happened: [
-          `${calls(totals.unpricedAnswered)} answered with no known price, ${period}`,
-          "the model is not in the price list, or the provider's token counts were incomplete",
+          `${calls(totals.unpricedBillable)} that may have been billed had no known price, ${period}`,
+          "the model is not in the price list, or the answer or its token counts could not be read",
         ],
         affects: ["the model budget for this period: spend is higher than the stored total"],
         mantuaDid: ["kept the records without a cost"],
       },
       nowMs,
     );
+  }
   return { status, totals, alerted };
 }
