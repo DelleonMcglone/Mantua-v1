@@ -11,7 +11,9 @@ import type { EvInputs } from "./evaluate.ts";
  * @param i the evaluation inputs
  * @returns the reason EV cannot be computed, or null
  */
-export function notEvaluable(i: EvInputs): string | null {
+export function notEvaluable(
+  i: Pick<EvInputs, "spec" | "status" | "book" | "probability">,
+): string | null {
   if (i.spec === null) return "no contract spec in force at as_of";
   if (!i.spec.complete) return `spec incomplete: ${i.spec.missing.join(", ")}`;
   if (i.status !== null && i.status !== "open") return `market ${i.status}`;

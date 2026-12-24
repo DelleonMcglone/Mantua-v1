@@ -33,15 +33,16 @@ export const bucketOf = (spread: number | null): Bucket =>
         ? "medium"
         : "wide";
 
-/**
- * @param series each contract's stored top-of-book changes, ascending
- * @param horizonMs the fill horizon
- */
-export function priceRisk(
+/** The measured steps per bucket, collected contract by contract. */
+export type PriceSteps = Record<Bucket, number[]>;
+export const noSteps = (): PriceSteps => ({ tight: [], medium: [], wide: [] });
+
+/** Add the steps of some contracts; their rows are not kept. */
+export function addPriceSteps(
+  acc: PriceSteps,
   series: readonly (readonly TopRow[])[],
   horizonMs: number = FILL_HORIZON_MS,
-): PriceRisk {
-  const acc: Record<Bucket, number[]> = { tight: [], medium: [], wide: [] };
+): void {
   for (const rows of series) {
     const first = rows.at(0);
     const last = rows.at(-1);
@@ -58,6 +59,23 @@ export function priceRisk(
       acc[bucketOf(a.bid === null ? null : a.ask - a.bid)].push(b.ask - a.ask);
     }
   }
+}
+
+/**
+ * @param series each contract's stored top-of-book changes, ascending
+ * @param horizonMs the fill horizon
+ */
+export function priceRisk(
+  series: readonly (readonly TopRow[])[],
+  horizonMs: number = FILL_HORIZON_MS,
+): PriceRisk {
+  const acc = noSteps();
+  addPriceSteps(acc, series, horizonMs);
+  return priceRiskOf(acc);
+}
+
+/** The risk by bucket over collected steps. */
+export function priceRiskOf(acc: PriceSteps): PriceRisk {
   const stat = (xs: number[]) => ({
     sd: xs.length ? Math.sqrt(xs.reduce((s, x) => s + x * x, 0) / xs.length) : 0,
     pairs: xs.length,
