@@ -33,7 +33,9 @@
  * timestamp has no such limit: it is when the book last changed, which in a
  * quiet market is rightly long before it was received.
  *
- * No route, page, chat or tool list uses this loader yet.
+ * Used by the ops assistant's `compare_game` behind the owner's
+ * switch (`game-rows.ts`), which does not call it while no source is cleared for
+ * the model provider. No route or page uses it.
  */
 
 import { and, eq, inArray } from "drizzle-orm";

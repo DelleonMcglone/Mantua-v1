@@ -86,6 +86,16 @@ export function markPosition(i: MarkInput) {
 export type Mark = ReturnType<typeof markPosition>;
 
 /**
+ * The key of one account's mark for one contract. Two accounts may hold
+ * the same contract in different quantities, and the exit value depends on
+ * the quantity, so a contract id alone does not say whose mark it is. The
+ * type is branded: looking a mark up by a plain contract id does not compile.
+ */
+export type MarkKey = string & { readonly __markKey: true };
+export const markKey = (accountId: string, contractId: string): MarkKey =>
+  JSON.stringify([accountId, contractId]) as MarkKey;
+
+/**
  * The value to use for capital and risk: the exit value when current,
  * otherwise the last good exit value, flagged.
  */

@@ -65,6 +65,7 @@ export async function decisionView(db: DB, id: string, now: number) {
         .map((o) =>
           pick(o.order, [
             "id",
+            "accountId",
             "contractId",
             "state",
             "quantity",

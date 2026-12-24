@@ -4,10 +4,24 @@
  * the whole slate's calls (Task 020) and a game's model-against-market
  * comparison (Task 009's stored slate, with its date, and the live Task
  * 001 consensus, labelled as a game's P(home)). Read-only.
+ *
+ * With the `MARKET_INTEL` switch on for operators, the comparison also
+ * carries one row per venue (B1, `market-intel/game-rows.ts`). Every caller
+ * is behind the operator key (`tools-slate.test.ts`).
+ *
+ * Known limits of those rows. Today every one is withheld and the loader is
+ * not called; these matter once a source is cleared for the model provider:
+ *  - the rows then hold venue data, and must be wrapped as untrusted text
+ *    (`external` is false for this tool);
+ *  - the loader has no overall time limit;
+ *  - a loader failure is shown as a row's reason and is not logged.
  */
 
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { capabilityOn } from "../capabilities.ts";
+import { gameVenueRows } from "../market-intel/game-rows.ts";
+import { storedComparisonLoader } from "../market-intel/loader.ts";
 import { getConsensus } from "../odds/read.ts";
 import { assessSlate } from "../trade-quality/assess-read.ts";
 import { getMarket } from "../venue-data/read.ts";
@@ -26,6 +40,12 @@ const CALL_FIELDS = ["contractId", "gameId", "call", "summary", "reasons", "toCh
 /** O4-1 (2026-11-24): the consensus is a game's P(home), not a contract's payout probability. */
 const CONSENSUS_NOTE =
   "Sportsbook consensus P(home win) for the game, not a contract's payout probability: compare a contract's price with expected_value's payout probability.";
+/**
+ * Where this tool's result goes. A step run on the flow page (Task 033) goes
+ * to the browser and stores only its summary and ids, but the tool cannot
+ * tell that caller from chat, so every caller gets what the model may see.
+ */
+const MODEL_PROVIDER = "anthropic";
 const SLATE_009 = new URL(
   "../../../../docs/benchmarks/slate-009-2026-w11/slate.json",
   import.meta.url,
@@ -137,6 +157,9 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
             note: CONSENSUS_NOTE,
           }
         : null,
+      ...(capabilityOn("MARKET_INTEL", "operator")
+        ? await gameVenueRows(id, MODEL_PROVIDER, storedComparisonLoader(db), now)
+        : {}),
     };
   },
 };
