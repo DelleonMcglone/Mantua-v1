@@ -9,16 +9,21 @@ import assert from "node:assert/strict";
 import * as api from "./index.ts";
 import { Executor, type ExecutorDeps } from "./executor.ts";
 import { fold, memoryLog, type ExecEvent, type ExecLogStore } from "./order-log.ts";
-import { route, type RouteRequest, type RouterVenueInput } from "./router.ts";
+import type { RouteRequest, RouterVenueInput } from "./router.ts";
 import { createSimulatedVenue, isSimulatedVenue, type Fault } from "./sim-venue.ts";
 import {
+  account,
+  ASKED,
   assertMatchesVenue,
   C,
+  EQUIVALENT,
+  held,
   executor,
   intent,
   LIMITS,
   lv,
   manualClock,
+  routeNow as route,
   sportsFees,
   T0,
   USD,
@@ -397,6 +402,7 @@ const quoteIn = (over: Partial<RouterVenueInput["quote"]> = {}): RouterVenueInpu
     settlementMs: 2_000,
     ...over,
   },
+  terms: over.venueId === undefined ? ASKED : EQUIVALENT,
   freeCashMicro: 1_000n * USD,
   freePositionContracts: 0n,
 });
@@ -404,6 +410,8 @@ const req = (over: Partial<RouteRequest> = {}): RouteRequest => ({
   user: { id: "u1", eligible: true },
   venueAllowlist: ["sim-a", "sim-b"],
   contractId: C,
+  asked: ASKED,
+  exposure: account(),
   side: "buy",
   qty: 50n,
   limitPriceMicro: 500_000n,
@@ -699,7 +707,14 @@ void test("EX-15: a negative free position or free cash is an unused venue with 
     ...quoteIn({ venueId: "sim-b", bids: lv([390_000, 100]) }),
     freePositionContracts: 30n,
   };
-  const d = route(req({ side: "sell", limitPriceMicro: 300_000n, venues: [short, other] }));
+  const d = route(
+    req({
+      side: "sell",
+      limitPriceMicro: 300_000n,
+      venues: [short, other],
+      exposure: account(1_000_000, [held({ venue: "kalshi", contracts: 30 })]),
+    }),
+  );
   assert.ok(d.kind === "route");
   assert.deepEqual(
     d.legs.map((l) => [l.venueId, l.qty]),

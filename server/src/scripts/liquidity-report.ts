@@ -14,19 +14,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { db } from "../db/client.ts";
 import { errorText } from "../lib/error-text.ts";
-import {
-  aroundEvents,
-  newsTimes,
-  overTime,
-  type LiquidityObs,
-} from "../lib/liquidity/over-time.ts";
-import { bookProfile } from "../lib/liquidity/profile.ts";
-import { booksWithKickoff, LOOKBACK_MS, tradesOf } from "../lib/liquidity/read.ts";
+import { aroundEvents, newsTimes, overTime } from "../lib/liquidity/over-time.ts";
+import { liquidityObs, LOOKBACK_MS, tradesOf } from "../lib/liquidity/read.ts";
 import { LEVELS, venueReliability } from "../lib/liquidity/reliability-read.ts";
 import { liquiditySlate } from "../lib/liquidity/slate.ts";
-import { slippageValidation } from "../lib/liquidity/slippage.ts";
-import { getConsensus } from "../lib/odds/read.ts";
+import { addSlippageRows, slippageReport, type SlippageRows } from "../lib/liquidity/slippage.ts";
 import { FILL_HORIZON_MS, MIN_PRICE_PAIRS } from "../lib/uncertainty/constants.ts";
+import type { Bucket } from "../lib/uncertainty/price.ts";
 import { priceRiskAt } from "../lib/uncertainty/read.ts";
 
 const VENUE = "polymarket";
@@ -38,24 +32,17 @@ const n = (x: number | null | undefined): string =>
 async function main(): Promise<void> {
   const now = Date.now();
   const from = now - LOOKBACK_MS;
-  const series = await booksWithKickoff(db, VENUE, from, now);
-  const consensus = new Map<string, number | null>();
-  for (const g of new Set(series.map((s) => s.gameId)))
-    consensus.set(g, Number((await getConsensus(db, g, new Date(now)))?.homeProb ?? NaN) || null);
-  const obs: LiquidityObs[] = series.flatMap((s) =>
-    s.books.map((b) => {
-      const p = bookProfile(b.book);
-      return {
-        venue: VENUE,
-        contractId: s.contractId,
-        t: b.t,
-        kickoff: s.kickoff,
-        spread: p.spread,
-        depth2c: p.ask.bands.find((x) => x.band === 0.02)?.contracts ?? 0,
-        consensus: consensus.get(s.gameId) ?? null,
-      };
-    }),
-  );
+  const risk = await priceRiskAt(db, VENUE, now);
+  const delay = (b: Bucket) =>
+    risk && risk[b].pairs >= MIN_PRICE_PAIRS
+      ? { expected: Math.max(risk[b].mean, 0), sd: risk[b].sd }
+      : null;
+  const contracts: { contractId: string; kickoff: number }[] = [];
+  const slippageRows: SlippageRows = new Map();
+  const obs = await liquidityObs(db, VENUE, from, now, (s) => {
+    contracts.push({ contractId: s.contractId, kickoff: s.kickoff });
+    addSlippageRows(slippageRows, VENUE, s, FILL_HORIZON_MS, delay);
+  });
   const history = overTime(obs);
   const slate = await liquiditySlate(db, now, history);
   if (arg("slate", "0") === "1") {
@@ -71,7 +58,7 @@ async function main(): Promise<void> {
     .map((t) => t.size)
     .sort((a, b) => a - b);
   const large = sizes.at(Math.floor(sizes.length * 0.9)) ?? Infinity;
-  const news = series.flatMap((s) => {
+  const news = contracts.flatMap((s) => {
     const mine = obs.filter((o) => o.contractId === s.contractId);
     const events = [
       ...newsTimes(s.kickoff),
@@ -82,12 +69,7 @@ async function main(): Promise<void> {
     return aroundEvents(mine, events).map((r) => ({ contractId: s.contractId, ...r }));
   });
   const reliability = await venueReliability(db, VENUE, now);
-  const risk = await priceRiskAt(db, VENUE, now);
-  const slippage = slippageValidation(VENUE, series, FILL_HORIZON_MS, (b) =>
-    risk && risk[b].pairs >= MIN_PRICE_PAIRS
-      ? { expected: Math.max(risk[b].mean, 0), sd: risk[b].sd }
-      : null,
-  );
+  const slippage = slippageReport(slippageRows);
   const kinds = [...new Set(news.map((x) => x.kind))];
   const pooled = kinds.map((kind) => {
     const xs = news.filter((x) => x.kind === kind && x.before.n > 0 && x.after.n > 0);
@@ -110,7 +92,7 @@ async function main(): Promise<void> {
   const md = [
     `# Liquidity report — ${new Date(now).toISOString()}`,
     "",
-    `${VENUE}, stored books of the last 7 days (${String(obs.length)} books on ${String(series.length)} contracts). Read-only analysis; nothing is ordered.`,
+    `${VENUE}, stored books of the last 7 days (${String(obs.length)} books on ${String(contracts.length)} contracts). Read-only analysis; nothing is ordered.`,
     "",
     "## Liquidity by time before kickoff",
     "",
@@ -188,9 +170,10 @@ async function main(): Promise<void> {
   console.log(
     JSON.stringify({
       books: obs.length,
-      contracts: series.length,
+      contracts: contracts.length,
       slate: slate.rows.length,
       fixesFor016: slippage.fixesFor016.length,
+      peakMemoryMb: Math.round(process.resourceUsage().maxRSS / 1024),
     }),
   );
 }
