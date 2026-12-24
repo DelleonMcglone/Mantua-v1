@@ -67,12 +67,13 @@ const isIdentifier = (t: string) =>
     : /^\d{4}_\d{2}$/.test(t);
 
 const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
-const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\\.?";
+const MONTH =
+  "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
 const MONTH_DAY = new RegExp(`\\b${MONTH} (\\d{1,2})(?:, (\\d{4}))?\\b`, "gi");
 const DAY_MONTH = new RegExp(`\\b(\\d{1,2}) ${MONTH}(?: (\\d{4}))?(?![\\w])`, "gi");
 const SLASH_DATE = /(?<![\d/])(\d{1,2})\/(\d{1,2})\/(\d{4})(?![\d/])/g;
 const WEEK = /\bweek (\d{1,2})\b/gi;
-const COUNTED = /^ (?:contracts?|trades?|games?|shares?|orders?|events?|positions?|dollars?)\b/i;
+const COUNTED = /^ (?:contracts?|trades?|shares?|orders?|events?|positions?|dollars?)\b/i;
 
 const SCALE: Readonly<Partial<Record<string, number>>> = {
   k: 1e3,
@@ -90,75 +91,132 @@ const SCALE: Readonly<Partial<Record<string, number>>> = {
 const SUFFIX =
   /^(?:(k|mm|bn|b|m|t|x|×)(?![\p{L}\p{N}_])|(?:[ \t]{0,8}|-)(thousand|million|billion|trillion|mil)\b|e([+-]?\d{1,2})\b)/iu;
 /** Letters that make a whole number a name or an hour: "49ers", "1st", "5pm". */
-const NOT_AMOUNT = /^(?:ers|st|nd|rd|th|s|am|pm)(?![\p{L}\p{N}_])/iu;
+const NOT_AMOUNT = /^(?:ers|st|nd|rd|th|s|am|pm|h|hrs?|d|w|wks?|mins?|secs?|ms)(?![\p{L}\p{N}_])/iu;
 
 /** How a claim's sign must agree with the value it comes from. */
 type Says = Sign | "loss" | "either";
 
 // ── What the words around an amount say about its sign ──────────────────────
+// Only the words that govern the amount count: those right against it, or a
+// noun it is the value of ("the loss on Miami is $5"). A loss word elsewhere
+// in the sentence says nothing about this number.
 
-const LOSS =
-  "loss|losses|lost|loses?|losing|down|fell|fallen|dropped|declined|slipped|shrank|deficit|negative";
-const GAIN =
-  "gain|gains|gained|profits?|up|rose|made|makes?|earn(?:s|ed)?|returns?|returned|pays?|receives?|wins?|won|positive";
-const DIRECTION = new RegExp(`\\b(?:(${LOSS})|(${GAIN}))\\b`, "gi");
-/** After a loss word: the amount is a limit, a chance or a level, not the loss. */
-const LEVEL = /\b(?:limits?|caps?|thresholds?|budgets?|to|from|at|than|between)\b/i;
-/** Before a loss word: it is denied, or it is the chance or the name of an order. */
+const words = (...parts: string[]) => new RegExp(parts.join(""), "i");
+/** Small words that may stand between a governing word and its amount. */
+const FILL =
+  "(?::|(?: (?:of|by|about|around|roughly|nearly|approximately|only|just|another|money,?|today|overall|so far|this week)))*";
+const IS = "(?::| (?:is|was|are|were|came to|comes to|totals?|totall?ed))";
+const ABOUT =
+  "(?: (?:on|in|from|for|to|between|with|versus|over|so far|today|this|per)\\b[^.;,:|()\\d]{0,40}?)?";
+const LOSS_NOUN = "loss(?:es)?|deficit|drops?|declines?|decreases?|falls?";
+const LOSS_VERB =
+  "lost|loses?|losing|down|fell|fallen|dropped|declined|decreased|slipped|shrank|in the red|underwater";
+const NEGATIVE =
+  "negative(?: (?:[a-z&]+ ){0,2}(?:p&l|pnl|ev|results?|returns?|edge|value|balance))?(?: at)?";
+const LOSS_BEFORE = words(
+  `\\b(?:(?:${LOSS_NOUN}|${LOSS_VERB}|${NEGATIVE})${FILL}|(?:${LOSS_NOUN})${ABOUT}${IS}${FILL}) $`,
+);
+/** Just before a loss word: it is denied, or it is a chance, or part of another phrase. */
 const DENIED =
-  /\b(?:not|no|never|without|isn't|wasn't|chances?|odds|probability|risk|stop|break|breaks|breaking|broke|broken|touch|shut|breakdown)(?: (?:a|an|any|of|the|it|them|this|paper|net))*[ -]$/i;
+  /\b(?:not|no|never|without|isn't|wasn't|chances?|odds|probability|risk|stop|break|breaks|breaking|broke|broken|touch|shut)(?: (?:a|an|any|of|the|it|them|this|paper|net))*[ -]$/i;
 /** A loss that has not happened is a size: the most a trade can lose. */
-const POSSIBLE = /\b(?:max|maximum|most|worst|largest|can|could|would|may|might|potential|if)\b/i;
-/** Sizes with no direction: a fee, a drawdown, a gap. Not "P&L after fees". */
-const SIZE =
-  /(?<!\b(?:after|before|of|including|excluding|less|with|plus|minus) (?:the |all |any )?)\b(?:fees?|costs?|drawdown|gap|difference|slippage)\b[^\d]{0,24}$/i;
-const SIGNED = /\b(?:P&L|PnL|EV|results?|value|equity|edge)\b/i;
-/** "exceeds it by 4¢", "gave back $4", "luck cost $8". */
-const BY =
-  /\b(?:exceed(?:s|ed)?|(?:over|under)(?:priced|valued)|favou?red|lower|higher|below|above|ahead|behind|short|off|differs?|trails?|leads?|reduc\w+|decreas\w+|cut|shrank|slipped)(?: [\w'’.-]+){0,5} by $|\b(?:cost|paid|took|gave back|hit)(?: (?:you|us|it|about|the account))? $/i;
-const AFTER_LOSS =
-  /^ (?:(?:paper|net|realized|unrealized) ){0,2}(?:loss|losses|down|deficit|in the red)\b(?! (?:limit|cap|threshold|budget|to|from))/i;
-const AFTER_SIZE =
-  /^ (?:points? )?(?:below|under|lower|higher|above|less|more|behind|ahead|short|worse|better|cheaper|off|away|apart|in (?:fees|costs|slippage)|of (?:fees|costs|slippage|drawdown))\b/i;
+const POSSIBLE =
+  /\b(?:max|maximum|most|worst[- ]case|can|could|would|might|potential|loses?)\b|'d\b|\bmay\b/;
+const IF = /\bif\b/i;
 
-/** The words that govern an amount: its own clause, or in a table its cell and the one before. */
-function clauseBefore(body: string, start: number): string {
+const NOT_THE_AMOUNT = "limit|cap|threshold|budget|probability|chance|risk|rate|streak|to|from|by";
+const LOSS_AFTER = words(
+  "^ (?:(?:paper|net|realized|unrealized) ){0,2}",
+  "(?:loss|losses|down|deficit|in the red|underwater)\\b",
+  `(?! (?:${NOT_THE_AMOUNT})\\b| [$\\d])`,
+);
+/** "45% of the limit", "38% of the time": a share, whatever word comes before. */
+const SHARE_AFTER =
+  /^ (?:of (?:the|its|your|a|that)\b[^.;,|\n]{0,20}\b(?:limit|cap|threshold|budget|allowance|time)|chance|probability|likely)\b/i;
+
+/** Money against a starting point has a direction; a gap in points or cents does not. */
+const START = "(?:its|the|your|their) (?:start|open|initial|deposit)";
+const MONEY_LOSS_AFTER = words(`^ (?:behind|worse|below ${START})`);
+const MONEY_GAIN_AFTER = words(`^ (?:ahead|better|up|above ${START})`);
+const MONEY_LOSS_BEFORE = /\b(?:behind|worse) by $/i;
+const MONEY_GAIN_BEFORE = /\b(?:ahead|better|up) by $/i;
+const LAST_DIRECTION =
+  /\b(?:(loss|losses|lost|losing|down|fell|negative|deficit)|(gains?|gained|profits?|up|made|earned|won|positive|ahead))\b/gi;
+
+/** Sizes with no direction of their own: a fee, a drawdown, a gap. Not "P&L after fees". */
+const SIZE_BEFORE = words(
+  "(?<!\\b(?:after|before|of|including|excluding|less|with|plus|minus) (?:the |all |any )?)",
+  `\\b(?:fees?|costs?|drawdown|gap|difference|slippage|execution)${ABOUT}(?:${IS})?${FILL} $`,
+);
+const CHANGE_BEFORE =
+  /\b(?:exceed(?:s|ed)?|(?:over|under)(?:priced|valued)|favou?red|lower|higher|below|above|ahead|behind|short|off|differs?|trails?|leads?|reduc\w+|cut)(?: [\w'’.-]+){0,5} by $|\b(?:costs?|paid|took(?: away)?|(?:gave|gives?) (?:back|up)|hit)(?: (?:you|us|it|about|the account))? $/i;
+const SIZE_AFTER =
+  /^ (?:points? )?(?:below|under|lower|higher|above|less than|more|behind|ahead|short|worse|better|cheaper|off|away|apart|hit|favou?rites?|underdogs?|from (?:its|the) (?:peak|high)|in (?:fees|costs|slippage)|of (?:fees|costs|slippage|drawdown))\b/i;
+
+/** Where a spaced minus is a minus and not a dash: "P&L is - $4", "| - $4 |". */
+const SPACED_MINUS = /(?:\b(?:is|was|of|at)|[:|]) ?[-–—] $/i;
+const SPACED_MINUS_COUNT = /\b(?:is|was) [-–—] $/i;
+/** The same amount said twice: "0.4%, or $42.50", "4.2¢ per contract, $0.42 in total". */
+const RESTATES = /^(?: (?:per|a|an|each) ?[a-z]*)?(?:(,? or (?:about )?)|(, | \())$/i;
+
+/** The text that can govern an amount: its line, or in a table its cell and the one before. */
+function textBefore(body: string, start: number): string {
   const line =
     body
       .slice(Math.max(0, start - 96), start)
       .split("\n")
       .at(-1) ?? "";
   const cells = line.split("|");
-  if (cells.length > 1) return `${cells.at(-2)?.trim() ?? ""} ${(cells.at(-1) ?? "").trimStart()}`;
-  return line.split(/[.;!?] |, |\(| (?:and|but|while|though|so) /i).at(-1) ?? "";
+  return cells.length > 1
+    ? `${cells.at(-2)?.trim() ?? ""} ${(cells.at(-1) ?? "").trimStart()}`
+    : line.replace(/^\s+/, "");
 }
 
-/**
- * @param amount false for a plain count, which has no direction ("10 contracts")
- * @returns what the text says about the sign of the number at `start`
- */
-function says(body: string, start: number, end: number, amount: boolean): Says {
-  const line = body.slice(Math.max(0, start - 8), start);
-  if (/(?:±|\+\/-)\s?$/.test(line)) return "either";
-  const clause = clauseBefore(body, start);
-  if (/\b(?:minus|negative) $/i.test(clause)) return "negative";
-  if (!amount) return "positive";
-  const next = body.slice(end, end + 32);
-  // "- $4", "| ($4) |", "is ($4)": a spaced minus and accounting brackets.
-  if (/[^\s\d%¢][ |] ?- $/.test(line)) return "negative";
-  const bracketed = body.charAt(start - 1) === "(" && next.startsWith(")");
-  if (bracketed) return /(?:\bis|\bwas|:|\|)\s?\($/.test(line) ? "negative" : "either";
-  if (AFTER_LOSS.test(next)) return POSSIBLE.test(clause) ? "either" : "loss";
-  if (AFTER_SIZE.test(next) || BY.test(clause)) return "either";
-  let last: RegExpExecArray | undefined;
-  for (const w of clause.matchAll(DIRECTION)) last = w;
-  if (last?.[1] !== undefined) {
-    const upTo = clause.slice(0, last.index);
-    const level = LEVEL.test(clause.slice(last.index + last[0].length));
-    if (!level && !DENIED.test(upTo)) return POSSIBLE.test(clause) ? "either" : "loss";
-    return "positive";
+interface Written {
+  start: number;
+  end: number;
+  unit: Unit;
+  /** a bare whole number: a count, which has no direction ("10 contracts") */
+  count: boolean;
+}
+
+/** @returns what the text says about the sign of a number written without one */
+function says(body: string, n: Written, previous: { end: number; say: Says } | null): Says {
+  const near = body.slice(Math.max(0, n.start - 12), n.start);
+  if (/(?:±|\+\/-)\s?$/.test(near)) return "either";
+  if ((n.count ? SPACED_MINUS_COUNT : SPACED_MINUS).test(near)) return "negative";
+  const next = body.slice(n.end, n.end + 48);
+  const money = n.unit === "$";
+  const before = textBefore(body, n.start);
+  if (!n.count && previous !== null && n.start - previous.end < 24) {
+    const gap = RESTATES.exec(body.slice(previous.end, n.start));
+    const closes = /^(?: (?:in total|overall|in all)|[.;)\n]|$)/i.test(next);
+    if (gap && (gap.at(1) !== undefined || closes) && previous.say !== "positive")
+      return previous.say === "negative" ? "either" : previous.say;
   }
-  if (last === undefined && SIZE.test(clause) && !SIGNED.test(clause)) return "either";
+  if (near.endsWith("(") && next.startsWith(")") && (money || n.unit === "")) {
+    // Accounting brackets, or an amount in passing after "up this week".
+    if (/\b(?:is|was) \($/i.test(near) || (money && /[:|] ?\($/.test(near))) return "negative";
+    if (money) {
+      let last: RegExpExecArray | undefined;
+      for (const w of (before.split(/[.;,]/).at(-1) ?? "").matchAll(LAST_DIRECTION)) last = w;
+      return last === undefined ? "either" : last.at(1) === undefined ? "positive" : "loss";
+    }
+  }
+  if (/\b(?:minus|negative) $/i.test(before)) return "negative";
+  if (n.count || SHARE_AFTER.test(next)) return "positive";
+  const loss = LOSS_BEFORE.exec(before);
+  if ((loss && !DENIED.test(before.slice(0, loss.index))) || LOSS_AFTER.test(next)) {
+    const sentence = before.split(/[.;!?] /).at(-1) ?? "";
+    const clause = sentence.split(/, |: /).at(-1) ?? "";
+    return POSSIBLE.test(clause) || IF.test(sentence) ? "either" : "loss";
+  }
+  if (money) {
+    if (MONEY_LOSS_AFTER.test(next) || MONEY_LOSS_BEFORE.test(before)) return "loss";
+    if (MONEY_GAIN_AFTER.test(next) || MONEY_GAIN_BEFORE.test(before)) return "positive";
+  }
+  if (SIZE_AFTER.test(next) || CHANGE_BEFORE.test(before) || SIZE_BEFORE.test(before))
+    return "either";
   return "positive";
 }
 
@@ -193,6 +251,7 @@ function supported(e: Evidence, form: Form, say: Says): boolean {
 /** Checks every written number. @returns how many it checked */
 function checkNumbers(body: string, e: Evidence, out: Unsupported[]): number {
   let checked = 0;
+  let previous: { end: number; say: Says } | null = null;
   // Digits of another script are not read as numbers, so they are not let through either.
   for (const m of body.matchAll(/(?![0-9])\p{Nd}+/gu)) {
     checked += 1;
@@ -233,12 +292,13 @@ function checkNumbers(body: string, e: Evidence, out: Unsupported[]): number {
     const decimals = whole ? 0 : raw.length - raw.indexOf(".") - 1;
     const half = (0.5 * 10 ** -decimals + EPS) * by;
     const from = start - (sign === 0 ? 0 : 1) - (dollar ? 1 : 0);
-    const say =
+    const say: Says =
       sign < 0
         ? "negative"
         : sign > 0
           ? "positive"
-          : says(body, from, end, !(whole && unit === ""));
+          : says(body, { start: from, end, unit, count: plain }, previous);
+    previous = { end, say };
     // A rounded thousand or million is still within five percent of the value.
     const tol = by === 1 ? half : Math.min(half, size * 0.05);
     if (forms(size, tol, whole && by === 1, unit).some((f) => supported(e, f, say))) continue;
@@ -263,7 +323,7 @@ function claimsOf(plain: string, e: Evidence): string {
     const md = `${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`;
     return e.dates.has(year ? `${year}-${md}` : md) ? " " : whole;
   };
-  const month = (name: string) => MONTHS.indexOf(name.toLowerCase()) + 1;
+  const month = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
   return plain
     .replace(/[*`]/g, "")
     .replace(/_+/g, dropEmphasis)

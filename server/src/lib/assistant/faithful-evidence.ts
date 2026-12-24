@@ -39,11 +39,11 @@ const MAX_DEPTH = 64;
 export function plainText(s: string): string {
   return s
     .normalize("NFKC")
-    .replace(/[\p{Cf}]/gu, "")
+    .replace(/[\p{Cf}\uFE00-\uFE0F]/gu, "")
     .replace(/&minus;/gi, "-")
-    .replace(/<\/?[a-z][^<>]{0,40}>/gi, "")
+    .replace(/<\/?(?:b|i|em|strong|u|s|span|br|su[bp]|p|code)\s?\/?>/gi, "")
     .replace(/\\(?=[!-/:-@[-`{-~])/g, "")
-    .replace(/[‐‑‒−﹣－]/g, "-")
+    .replace(/[‐‑‒−﹣－➖]/gu, "-")
     .replace(/[~≈]/g, "")
     .replace(/\bUS\$|\bUSD ?(?=[\d.])/g, "$");
 }
@@ -51,7 +51,7 @@ export function plainText(s: string): string {
 /** One written number. A comma groups thousands only. */
 export const NUMBER = /(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|\.\d+/g;
 export const UNIT =
-  /^(?:[ \t]{0,8}|-)(%|¢|bps?\b|basis points?\b|percentage points?\b|percent\b|per cent\b|pct\b|pp\b|points?\b|pts?\b|cents?\b)/i;
+  /^(?:[ \t]{0,8}|-)(%|¢|bps?\b|basis points?\b|percentage points?\b|percent\b|per cent\b|pct\b|pp\b|points?\b|pts?\b|cents?\b|dollars?\b|USDC?\b)/i;
 /** Whole words: "closed" and "breakdown" say nothing about a loss. */
 const LOSS_WORD = /\b(?:loss|losses|lost|lose|drawdown|drop|decline)\b/i;
 const LOSS_NEAR = /\b(?:loss|losses|lost|lose|losing|drawdown|down|fell|dropped|declined)\b/i;
@@ -72,6 +72,7 @@ const PLAIN_NUMBER = /^\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d{1,3})?\s*$/i;
 export function unitOf(suffix: string): Unit {
   const s = suffix.toLowerCase();
   if (s === "%" || s === "pp" || s === "pct" || s.startsWith("per")) return "%";
+  if (s.startsWith("dollar") || s.startsWith("usd")) return "$";
   if (s === "¢" || s.startsWith("cent")) return "¢";
   if (s === "bps" || s === "bp" || s.startsWith("basis")) return "bps";
   return s === "" ? "" : "points";

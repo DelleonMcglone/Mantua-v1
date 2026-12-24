@@ -463,3 +463,117 @@ test("F-3 bounded: joined runs, many names, and deep or hostile results", () => 
   const ms = performance.now() - at;
   assert.ok(ms < 10_000, `${ms.toFixed(0)} ms`);
 });
+
+// ── Review round 2: only the words that govern an amount decide its sign ─────
+
+test("F-3 a loss word elsewhere in the sentence leaves the other amounts alone", () => {
+  const r = [
+    { ev: -0.042, p: 0.543, price: 0.585, equity: 9957.5, deposit: 10_000, week: -42.5 },
+    { used: 0.45, limitUsd: 600, chance: 0.38, costUsd: 5.9, call: "Pass" },
+  ];
+  for (const t of [
+    "Pass because net EV is negative: the payout probability is 54.3% against a price of 58.5¢.",
+    "Net EV is negative with a 54.3% payout probability.",
+    "The EV is negative because the 58.5¢ price is above the 54.3% payout probability.",
+    "The paper account is down this week with equity of $9,957.50.",
+    "After the loss your paper equity is $9,957.50.",
+    "You lost $42.50 of your $10,000 paper equity.",
+    "Paper equity is $9,957.50 down $42.50 this week.",
+    "Daily loss is 45% of the limit.",
+    "Today's loss uses 45% of the $600 limit.",
+    "A 38% loss probability.",
+    "You lose 38% of the time.",
+    "If the Dolphins lose, you lose your $5.90.",
+    "You'd lose the $5.90 you paid.",
+    "The price fell to 58.5¢.",
+    "It is down from 58.5¢.",
+  ])
+    passes(t, r);
+});
+
+test("F-3 an amount said twice keeps its sign", () => {
+  const r = [{ ev: -0.042, total: -0.42, pct: -0.004, usd: -42.5 }];
+  const up = [{ ev: 0.042, total: 0.42, pct: 0.004, usd: 42.5 }];
+  for (const t of [
+    "Net EV is negative: 4.2¢ per contract, $0.42 in total.",
+    "Down 0.4%, or $42.50.",
+    "Down 0.4% ($42.50).",
+    "You lost 4.2¢ a contract, or $0.42.",
+  ]) {
+    passes(t, r);
+    assert.equal(fails(t, up).length, 2, `${t} against gains`);
+  }
+  passes("EV is −4.2¢ per contract, or $0.42.", r);
+});
+
+test("F-3 falls and drops need a negative value", () => {
+  for (const t of [
+    "A drop of $42.50.",
+    "A decline of $42.50.",
+    "A decrease of $42.50.",
+    "Equity falls $42.50.",
+    "Losses came to $42.50.",
+    "You are $42.50 behind.",
+    "Equity is $42.50 below its start.",
+    "You are $42.50 underwater.",
+    "You lost money, about $42.50.",
+    "Down this week ($42.50).",
+    "Your worst trade is a loss of $42.50.",
+    "In May you had a loss of $42.50.",
+    "P&L is – $42.50.",
+    "P&L is ➖$42.50.",
+  ]) {
+    passes(t, LOST);
+    assert.equal(fails(t, MADE).length, 1, `${t} against a gain`);
+  }
+});
+
+test("F-3 words that say gain need a positive value", () => {
+  for (const t of [
+    "You are $42.50 ahead.",
+    "You are ahead by $42.50.",
+    "Paper equity is $42.50 above its start.",
+    "You are up this week ($42.50).",
+    "The paper account made money ($42.50).",
+    "P&L is $42.50 less fees.",
+    "After last week's loss your paper P&L is $42.50.",
+    "Despite a losing Sunday your total is $42.50.",
+    "No loss of $42.50.",
+  ]) {
+    passes(t, MADE);
+    assert.equal(fails(t, LOST).length, 1, `${t} against a loss`);
+  }
+});
+
+test("F-3 whole dollars in words have a sign", () => {
+  for (const t of [
+    "A loss of 42 dollars.",
+    "You are down 42 dollars.",
+    "You lost 42 USDC.",
+    "P&L is - 42.",
+    "P&L is (42).",
+  ]) {
+    passes(t, [{ pnl: -42 }]);
+    assert.equal(fails(t, [{ pnl: 42 }]).length, 1, t);
+  }
+});
+
+test("F-3 comparison signs, dashes, durations and plain brackets are not misread", () => {
+  for (const t of ["If bid<ask and 70%>50% then buy", "<about $999>", "Payout is <mid 70% high>"])
+    assert.ok(fails(t, [{ x: 1 }]).length >= 1, t);
+  passes(
+    "Cash - $10,000\n- Price - 58.5¢\nBid - 58¢, ask - 59¢\n10 contracts - $5.90\n58 cents - 59 cents\nPayout probability: (54.3%)\n| Payout | (54.3%) |\n24h volume, 7d window, 60min, 24hr window",
+    [{ cash: 10_000, price: 0.585, bid: 0.58, ask: 0.59, contracts: 10, cost: 5.9, p: 0.543 }],
+  );
+  passes("Miami is a 3-point favorite and a 3.5-point favorite.", [{ a: -3, b: -3.5 }]);
+  passes("Luck took away $8.40; it is 3.12% from its peak; a $42.50 hit.", [
+    { luck: -8.4, off: -0.0312, pnl: -42.5 },
+  ]);
+});
+
+test("F-3 a month name is a whole word", () => {
+  const r = [{ asOf: "2026-12-11", other: "2026-03-24" }];
+  assert.equal(fails("There are 11 decisions.", r).length, 1);
+  assert.equal(fails("There are 24 markets.", r).length, 1);
+  passes("December 11, Dec 11, March 24 and the 2026 games.", r);
+});
