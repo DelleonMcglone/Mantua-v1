@@ -138,6 +138,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     const a = await account();
     assert.equal(heldOf(a), 300);
     assert.ok(a.freeMicro <= 9_850_000_000n, String(a.freeMicro));
+    assert.ok(a.exposure.capital.available <= 9850, String(a.exposure.capital.available));
     assert.match((await ran((await stored({ size: 300 })).id)).reason ?? "", /per position/);
     const paper = await placed({ size: 20 });
     assert.equal(heldOf(await account()), 320);

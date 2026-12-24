@@ -92,12 +92,11 @@ export function mostUsd(fees: FeeParams, contracts: number, limitMicro: bigint |
 /** What one run's order bought, or may still buy. */
 function boughtBy(
   o: LocalOrder,
-  late: boolean,
   fees: FeeParams,
   now: number,
 ): Omit<Extra, "what" | "accountId"> | null {
   const { contractId, qty, limitPriceMicro, validUntil } = o.intent;
-  const neverSent = late || (o.attempts === 0 && (o.abandoned !== null || validUntil <= now));
+  const neverSent = o.attempts === 0 && (o.abandoned !== null || validUntil <= now);
   const over =
     neverSent ||
     (["filled", "cancelled", "rejected"].includes(o.status) && o.filledQty === o.venueFilledQty);
@@ -141,7 +140,7 @@ async function earlierRuns(db: DB) {
   const settled = (ids: readonly string[]) => settledOf(db, ids);
   const runs = [
     ...(await databaseRuns(RUN_PREFIX, COUNT_DAYS, MOST_RUNS, settled, db.$client)),
-  ].map(([runId, r]) => ({ runId, of: runId.slice(RUN_PREFIX.length), ...r }));
+  ].map(([runId, events]) => ({ runId, of: runId.slice(RUN_PREFIX.length), events }));
   const accounts = await accountsOfPreviews(
     db,
     runs.map((r) => r.of),
@@ -158,7 +157,7 @@ function otherRuns(
   now: number,
 ): Extra[] {
   const out: Extra[] = [];
-  for (const { runId, of, accountId, events, late } of runs) {
+  for (const { runId, of, accountId, events } of runs) {
     if (of === previewId) continue;
     // All of it is counted already: in the ledger, or as an outstanding order.
     const covered = buys
@@ -173,7 +172,7 @@ function otherRuns(
       );
     }
     for (const o of orders) {
-      const b = boughtBy(o, late.has(o.key), fees, now);
+      const b = boughtBy(o, fees, now);
       if (b === null || b.contracts <= covered) continue;
       const left = b.contracts - covered;
       out.push({

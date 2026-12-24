@@ -318,16 +318,10 @@ export async function databaseLate(
   return new Set(sentOf(rows).flatMap((o) => (o.late ? [o.key] : [])));
 }
 
-export interface StoredRun {
-  readonly events: readonly ExecEvent[];
-  /** `databaseLate` of the run. */
-  readonly late: ReadonlySet<string>;
-}
-
 /**
  * The logs of the runs of one kind that hold an order lately and still
  * matter, by run id, for a caller that must count what other runs bought. A
- * run whose orders are all over (never sent and expired, or in a contract
+ * run whose orders are all over (never sent, or only after expiry, and expired, or in a contract
  * that has settled) is left out before the limit is applied. Read-only. By
  * the database's clock.
  * @param prefix what the run ids start with
@@ -342,7 +336,7 @@ export async function databaseRuns(
   most: number,
   settledOf: (contractIds: readonly string[]) => Promise<ReadonlySet<string>>,
   pool: Pool = db.$client,
-): Promise<Map<string, StoredRun>> {
+): Promise<Map<string, readonly ExecEvent[]>> {
   const heads = await transaction(pool, (c) =>
     c.query<Head>(
       `${HEADS} AND run_id IN (
@@ -380,13 +374,5 @@ export async function databaseRuns(
       );
     events?.push(read(row));
   }
-  return new Map(
-    open.map(({ runId, of }) => [
-      runId,
-      {
-        events: logs.get(runId) ?? [],
-        late: new Set(of.flatMap((o) => (o.late ? [o.key] : []))),
-      },
-    ]),
-  );
+  return logs;
 }
