@@ -7,7 +7,9 @@
  *   venue, settlement  when the policy sets one
  *   loss limits        the day's, week's and season's realized plus
  *                      unrealized loss against its share of the equity at
- *                      the period's start (Task 023)
+ *                      the period's start (Task 023), or the money the
+ *                      accounts opened with when there was none
+ *                      (`loss-base.ts`); a loss on no money is a breach
  *   drawdown           today's drawdown (time-weighted) and the levels it
  *                      has passed
  *   capital floor      equity against the floor, when one is set
@@ -30,7 +32,7 @@ export interface StatusInput {
     "factor" | "signal" | "venue" | "settlementSource",
     { name: string; capital: number; contracts: string[] }[]
   >;
-  /** Each period's P&L (realized + change in unrealized) and the equity it started from (Task 023). */
+  /** Each period's P&L (realized + change in unrealized) and the equity it started from, or opened with (`loss-base.ts`). */
   losses: Record<"day" | "week" | "season", { pnl: number; startEquity: number }>;
   drawdownPct: number;
 }
@@ -97,7 +99,7 @@ export function riskStatus(i: StatusInput) {
       const x = i.losses[key];
       const limitUsd = p * x.startEquity;
       const used = Math.max(-x.pnl, 0);
-      const share = limitUsd > 0 ? used / limitUsd : 0;
+      const share = limitUsd > 0 ? used / limitUsd : used > 0 ? 9999 : 0;
       return [
         {
           limit: name,

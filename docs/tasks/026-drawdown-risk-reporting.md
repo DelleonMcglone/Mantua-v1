@@ -92,6 +92,31 @@ passes on the code before and after the fix. A 40-seed sweep, six rows
 each, also gave byte-identical output. `forward-shared.test.ts` checks
 that `forward.ts` contains no Kelly or payoff arithmetic of its own.
 
+## Correction (2026-12-24): loss limits for accounts opened during the period
+
+The loss limits are a share of the equity at the period's start. When every
+account was opened during the period that equity is zero, and the limit read
+0 dollars and "ok" whatever was lost. So an account opened today had no
+daily limit, one opened mid-week no weekly limit that week, and one opened
+after 1 March no season limit until the next season.
+
+- **With no money at the period's start,** the limits are now a share of the
+  money put in before the first trade or other P&L of the period
+  (`server/src/lib/risk/loss-base.ts`). Accounts opened together before any
+  trade all count. An account reset before any trade counts once, at its new
+  size.
+- **Money added after that does not count** until the next period: a new
+  account, a deposit or a reset after a loss never makes the loss a smaller
+  share. This can be strict: an account opened later in the season is held to
+  the limits of the money that was there first.
+- **With money at the period's start** nothing changed: the limits are a
+  share of it, and money added during the period does not count.
+- **A loss measured on no money at all** reads as breached, not ok.
+- **What to expect.** A limit that was silently off can now read as breached,
+  which stops new Actionable calls and new paper buys until the period ends.
+  The policy file is unchanged, and nothing recorded was changed: status
+  snapshots already stored keep what they said.
+
 ## What is not built
 
 - **Drawdown response for open positions.** A response gates new sizes

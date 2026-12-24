@@ -194,6 +194,23 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   and the read-only `paper-exposure-audit` now checks them against the
   corrected capital.
 
+## Correction (2026-12-24): a reset waits its turn and is saved whole
+
+A reset read the account's working orders without taking the order book's
+turn. An order being placed at that moment could be accepted on the account
+just archived, with no cancel request, and stay there until it filled or was
+cancelled by hand. A reset that failed part-way could also leave cancel
+requests, or an account without its deposit.
+
+- **The turn.** A reset now takes the same turn as placing an order and
+  saving an engine run (`turn.ts`). It requests the cancel of every order
+  accepted before it, and an order that waited for it is refused because the
+  account is archived.
+- **Saved whole.** The cancel requests, the new account and its deposit are
+  one transaction: all are saved, or none.
+- **Its time** is the later of the time given and the latest order or engine
+  run recorded, so it is never dated before an order it cancels.
+
 ## What is not built
 
 - **Live execution and its fills:** the paper-vs-live comparison reports
