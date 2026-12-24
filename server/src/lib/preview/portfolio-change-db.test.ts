@@ -201,7 +201,7 @@ void describe(
       const r = await call(`/${p.id}/refresh`, { size: 8 });
       assert.equal(r.status, 201);
       assert.equal("portfolioChange" in r.body, false);
-      // the path does not exist, with or without a key: exactly what an unknown path answers
+      // with the key, exactly what an unknown path answers; without it, 401 like every operator path
       const change = await fetch(`${base}/api/ops/preview/${p.id}/portfolio-change`, {
         headers: { authorization: `Bearer ${KEY}` },
       });
@@ -209,6 +209,7 @@ void describe(
       const [a, b] = [await change.text(), await other.text()];
       assert.deepEqual([change.status, other.status], [404, 404]);
       assert.equal(a.replace("portfolio-change", "nothing-here"), b);
+      assert.equal((await fetch(`${base}/api/ops/preview/${p.id}/portfolio-change`)).status, 401);
     });
 
     void it("on: proposed, current and no action, with the ledger's parts; the record is what it is when off", async () => {
