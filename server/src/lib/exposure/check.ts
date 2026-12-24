@@ -4,7 +4,8 @@
  * position beside the open ones and reports:
  *
  *   - every Task 018 limit before and after the trade, and each one that
- *     would be breached;
+ *     would be breached (the proposed contract's "per position" limit
+ *     counts what is already held of it, as Task 018's cap does);
  *   - the change in bad-week risk with correlation, and whether the
  *     weekly risk budget (when one is set) still holds;
  *   - the change in concentration and in the effective number of bets.
@@ -22,7 +23,9 @@ import { concentration } from "./concentration.ts";
 import { exposureRho } from "./correlation-model.ts";
 import { byGameOutcome } from "./outcomes.ts";
 import { portfolioRisk, type RiskContext } from "./risk.ts";
-import { r2, r4, type ExposurePosition } from "./types.ts";
+import type { ExposurePosition } from "./types.ts";
+
+const PER_POSITION = "maximum per position";
 
 export interface CheckContext extends RiskContext {
   limits: RiskSettings;
@@ -41,27 +44,37 @@ export function checkExposure(
 ) {
   const before = portfolio.positions;
   const after = [...before, proposed];
-  const use = (ps: readonly ExposurePosition[]) =>
+  const sameContract = (p: ExposurePosition) =>
+    p.venue === proposed.venue && p.contractId === proposed.contractId;
+  const usage = (ps: readonly ExposurePosition[]) =>
     limitUsage(c.capitalUsd, ps, c.limits, c.asOf, c.settings.warnLevel);
+  // `limitUsage` gives every position its own "per position" row. Here the proposed contract has one
+  // row for all that is held and proposed of it, or an order could pass a limit the holding has used.
+  const use = (ps: readonly ExposurePosition[]) => {
+    const own = ps.filter(sameContract);
+    const whole = { ...proposed, cost: own.reduce((t, p) => t + p.cost, 0) };
+    const rows = [...ps.filter((p) => !sameContract(p)), ...(own.length > 0 ? [whole] : [])];
+    return [
+      ...usage(rows).filter((l) => l.limit === PER_POSITION),
+      ...usage(ps).filter((l) => l.limit !== PER_POSITION),
+    ];
+  };
   const was = use(before);
   const seen = new Map<string, number>();
   const limits = use(after).map((a) => {
-    // two accounts holding one contract give two "per position" rows of one scope, in the
+    // two accounts holding another contract give two "per position" rows of one scope, in the
     // portfolio's order both times: the n-th after is the n-th before, not the first one found
-    const same = was.filter((x) => x.limit === a.limit && x.scope === a.scope);
     const key = JSON.stringify([a.limit, a.scope]);
     const n = seen.get(key) ?? 0;
     seen.set(key, n + 1);
-    const b = same.at(n);
-    // the proposed position's own row: what every account holds of the contract before it
-    const held = (f: (x: (typeof same)[number]) => number) => same.reduce((t, x) => t + f(x), 0);
+    const b = was.filter((x) => x.limit === a.limit && x.scope === a.scope).at(n);
     return {
       limit: a.limit,
       scope: a.scope,
       limitUsd: a.limitUsd,
-      usedBefore: b?.usedUsd ?? r2(held((x) => x.usedUsd)),
+      usedBefore: b?.usedUsd ?? 0,
       usedAfter: a.usedUsd,
-      shareBefore: b?.usedShare ?? r4(held((x) => x.usedShare)),
+      shareBefore: b?.usedShare ?? 0,
       shareAfter: a.usedShare,
       status: a.status,
     };
