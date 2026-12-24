@@ -20,7 +20,42 @@ import { z } from "zod";
 import type { DB } from "../../db/client.ts";
 import { recordActivity } from "../activity.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
+import { logger } from "../logger.ts";
+import { isSpendDate } from "../spending-cap.ts";
 import type { FinalizationEffect, FinalizationInput, FinalizationPlan } from "./finalize.ts";
+
+/** A malformed date reads as absent, so it can never stop a finalization. */
+export const spendDateField = z.string().refine(isSpendDate).optional().catch(undefined);
+
+/**
+ * SC-4 — the refund of a failed execution's reservation, or nothing when it
+ * reserved nothing. It names the ledger row the reservation was written to.
+ * With no date recorded that row is unknown, so nothing is refunded: crediting
+ * another day would let that day overspend.
+ */
+export function reservationRefund(p: {
+  agentAddress: string;
+  provisionalSpendingUsd?: number | undefined;
+  provisionalSpendDate?: string | undefined;
+}): FinalizationEffect[] {
+  const usdValue = p.provisionalSpendingUsd ?? 0;
+  if (usdValue <= 0) return [];
+  if (!p.provisionalSpendDate) {
+    logger.warn(
+      { address: p.agentAddress, usdValue },
+      "finalize: failed execution has no reservation date, nothing refunded",
+    );
+    return [];
+  }
+  return [
+    {
+      type: "reverse_spend",
+      walletAddress: p.agentAddress,
+      usdValue,
+      spendDate: p.provisionalSpendDate,
+    },
+  ];
+}
 
 export const agentTradePayloadSchema = z.object({
   agentAddress: z.string(),
@@ -36,6 +71,9 @@ export const agentTradePayloadSchema = z.object({
   confirmationId: z.string().nullable().optional(),
   /** SEC-010b — the buy reserved the cap before it was sent: keep on success, reverse on failure. */
   provisionalSpendingUsd: z.number().nonnegative().optional(),
+  /** SC-4 — UTC date of the ledger row holding the reservation. Without a
+   *  valid one nothing is refunded, but the execution is still finalized. */
+  provisionalSpendDate: spendDateField,
 });
 export type AgentTradePayload = z.infer<typeof agentTradePayloadSchema>;
 
@@ -68,9 +106,9 @@ export function agentTradePlan(
         userId: input.userId ?? null,
       });
     }
-  } else if (provisional > 0) {
+  } else {
     // SEC-010b — a reverted buy spent nothing: hand the reservation back.
-    effects.push({ type: "reverse_spend", walletAddress: p.agentAddress, usdValue: provisional });
+    effects.push(...reservationRefund(p));
   }
   effects.push({
     type: "audit",

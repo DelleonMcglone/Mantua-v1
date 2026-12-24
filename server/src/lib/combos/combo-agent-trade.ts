@@ -39,6 +39,8 @@ export interface ComboExecutionPayload {
   hedge?: boolean;
   /** SEC-010b — spend already reserved: the finalizer keeps it or reverses it. */
   provisionalSpendingUsd?: number;
+  /** SC-4 — UTC date of the ledger row holding it. */
+  provisionalSpendDate?: string;
 }
 
 export interface AgentComboTradeResult {
@@ -97,6 +99,7 @@ export async function agentComboTrade(
     ...(args.provisionalSpendingUsd !== undefined
       ? { provisionalSpendingUsd: args.provisionalSpendingUsd }
       : {}),
+    ...(args.spend ? { provisionalSpendDate: args.spend.spendDate } : {}),
   };
   await recordPendingExecution({
     circleTxId: created.id,

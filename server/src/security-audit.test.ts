@@ -258,6 +258,7 @@ function ledger(cap: number) {
     record: async (_a: string, usd: number) => {
       await sleep();
       spent += usd;
+      return "2026-12-23";
     },
   };
 }
@@ -317,9 +318,10 @@ void describe("SEC-002 — concurrent agent sends cannot exceed the daily cap", 
       priceUsd: () => Promise.resolve(25),
       reserve: (_a, usd) => {
         log.push(`reserve:${String(usd)}`);
-        return Promise.resolve();
+        return Promise.resolve("2026-12-23");
       },
-      reverse: (_a, usd) => {
+      reverse: (_a, usd, spendDate) => {
+        assert.equal(spendDate, "2026-12-23", "SC-4: refunds the row it reserved on");
         log.push(`reverse:${String(usd)}`);
         return Promise.resolve();
       },
@@ -328,7 +330,8 @@ void describe("SEC-002 — concurrent agent sends cannot exceed the daily cap", 
         return Promise.resolve({ id: "circle-tx-1" });
       },
       recordPending: (row) => {
-        const p = row.payload as { provisionalSpendingUsd?: number };
+        const p = row.payload as { provisionalSpendingUsd?: number; provisionalSpendDate?: string };
+        assert.equal(p.provisionalSpendDate, "2026-12-23", "the finalizer needs the ledger date");
         log.push(`pending:provisional=${String(p.provisionalSpendingUsd)}`);
         return Promise.resolve();
       },
@@ -654,9 +657,9 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       l,
       io: {
         reserve,
-        reverse: (_a: string, usd: number) => {
+        reverse: async (_a: string, usd: number) => {
           reversed += usd;
-          return l.record(_a, -usd);
+          await l.record(_a, -usd);
         },
       },
       reversed: () => reversed,
@@ -789,13 +792,32 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
     ["combo_trade", comboPayload],
   ] as const) {
     void it(`${kind}: a reserved buy is not recorded twice on confirm, and is reversed on failure`, () => {
-      const p = { ...payload, provisionalSpendingUsd: 25 };
+      const p = { ...payload, provisionalSpendingUsd: 25, provisionalSpendDate: "2026-12-23" };
       const ok = buildFinalizationPlan({ ...base, kind, state: "COMPLETE", payload: p });
       assert.deepEqual(spendEffects(ok), []);
       const failed = buildFinalizationPlan({ ...base, kind, state: "FAILED", payload: p });
       assert.deepEqual(spendEffects(failed), [
-        { type: "reverse_spend", walletAddress: "0xAgent", usdValue: 25 },
+        {
+          type: "reverse_spend",
+          walletAddress: "0xAgent",
+          usdValue: 25,
+          spendDate: "2026-12-23",
+        },
       ]);
+    });
+
+    void it(`${kind}: with no valid date nothing is refunded, but it is still finalized (SC-4)`, () => {
+      for (const date of [undefined, null, "", "2026-13-01", "0000-01-01", "tomorrow", 20261223]) {
+        const failed = buildFinalizationPlan({
+          ...base,
+          kind,
+          state: "FAILED",
+          payload: { ...payload, provisionalSpendingUsd: 25, provisionalSpendDate: date },
+        });
+        assert.equal(failed?.outcome, "failed");
+        assert.deepEqual(spendEffects(failed), []);
+        assert.ok(failed.effects.some((e) => e.type === "audit"));
+      }
     });
 
     void it(`${kind}: an unreserved buy (monitor hedge, older rows) still records at confirm`, () => {
@@ -807,6 +829,38 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       assert.deepEqual(spendEffects(failed), []);
     });
   }
+
+  void it("agent_send: the refund names the stored date, and needs a valid one (SC-4)", () => {
+    const failed = (provisionalSpendDate: unknown) =>
+      buildFinalizationPlan({
+        ...base,
+        kind: "agent_send",
+        state: "FAILED",
+        payload: {
+          to: "0xTo",
+          symbol: "USDC",
+          amountDecimal: "25",
+          amountAtomic: "25000000",
+          usdValue: 25,
+          network: "arc",
+          agentAddress: "0xAgent",
+          provisionalSpendingUsd: 25,
+          provisionalSpendDate,
+        },
+      });
+    assert.deepEqual(spendEffects(failed("2026-12-23")), [
+      {
+        type: "reverse_spend",
+        walletAddress: "0xAgent",
+        usdValue: 25,
+        spendDate: "2026-12-23",
+      },
+    ]);
+    for (const bad of [undefined, null, "", "0000-01-01"]) {
+      assert.equal(failed(bad)?.outcome, "failed");
+      assert.deepEqual(spendEffects(failed(bad)), []);
+    }
+  });
 
   void it("no agent money path uses the racy check-then-record pair any more", () => {
     for (const file of [
