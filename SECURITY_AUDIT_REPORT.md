@@ -493,7 +493,7 @@ Both fixes change the Dynamic Market Hook. **Neither is live until the owner dep
   - The live hook ignores `hookData`, so sending it now changes nothing on-chain until the redeploy.
   - Nothing stores calldata for later execution, so no current path can hit the deadline in normal use.
   - A `SwapExpired` revert decodes to `SWAP_EXPIRED` (409) with a "get a fresh quote" message.
-  - The C-024 reverted-buy release decoder still reads the calldata.
+  - The C-024 reverted-buy release decoder still reads the calldata. (Superseded 2026-12-23 by D-198: the release and its decoder are removed.)
 - **Tests:**
   - Foundry:
     - within the deadline, the fee is unchanged;
