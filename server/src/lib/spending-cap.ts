@@ -23,6 +23,23 @@ import { SafetyError } from "./errors.ts";
  * usd-pricing's strict helpers — no feed, no trade).
  */
 
+/**
+ * A dollar figure the cap can be compared with or the ledger can hold: a
+ * real, finite number that is not negative. Every comparison with NaN is
+ * false, so `NaN < 0` and `spent + NaN > cap` both let a spend through, and
+ * Postgres stores NaN in a numeric column without complaint. Each function
+ * below refuses such a value before it compares or writes anything.
+ */
+function isUsdFigure(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0;
+}
+
+function assertUsdAmount(fn: string, usdAmount: unknown): asserts usdAmount is number {
+  if (!isUsdFigure(usdAmount)) {
+    throw new Error(`${fn}: usdAmount must be a finite non-negative number`);
+  }
+}
+
 function utcDate(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
@@ -106,7 +123,7 @@ async function capAddressGroup(lower: string): Promise<string[]> {
  * Enforced on every network, unconditionally (C-019 — no env off-switch).
  */
 export async function checkSpendingCap(address: string, usdAmount: number): Promise<void> {
-  if (usdAmount < 0) throw new Error("checkSpendingCap: usdAmount must be non-negative");
+  assertUsdAmount("checkSpendingCap", usdAmount);
   if (usdAmount > HARD_DAILY_CAP_USD) {
     throw new SafetyError(
       "spending_cap_hard_ceiling",
@@ -122,7 +139,25 @@ export async function checkSpendingCap(address: string, usdAmount: number): Prom
     getDailyCap(address),
     ...group.map((a) => getDailySpend(a)),
   ]);
+  assertCapHeadroom(cap, spends, usdAmount);
+}
+
+/**
+ * The cap comparison itself, apart from the reads: `spends` are today's
+ * recorded totals for every wallet that shares the cap. A cap or a recorded
+ * spend that is not a real amount cannot be compared with anything, so the
+ * spend is refused: no verified headroom, no spend (fails closed).
+ */
+export function assertCapHeadroom(cap: number, spends: readonly number[], usdAmount: number): void {
+  assertUsdAmount("checkSpendingCap", usdAmount);
   const spent = spends.reduce((s, v) => s + v, 0);
+  if (!isUsdFigure(cap) || !spends.every(isUsdFigure) || !isUsdFigure(spent)) {
+    throw new SafetyError(
+      "spending_cap_exceeded",
+      "The daily cap cannot be verified right now, so this transaction is not allowed.",
+      { reason: "cap_unavailable", usdAmount },
+    );
+  }
   if (spent + usdAmount > cap) {
     throw new SafetyError(
       "spending_cap_exceeded",
@@ -137,7 +172,7 @@ export async function checkSpendingCap(address: string, usdAmount: number): Prom
  * Caller should pass the actual settled USD value of the transaction.
  */
 export async function recordSpending(address: string, usdAmount: number): Promise<void> {
-  if (usdAmount < 0) throw new Error("recordSpending: usdAmount must be non-negative");
+  assertUsdAmount("recordSpending", usdAmount);
   const lower = address.toLowerCase();
   const today = utcDate();
   await db
@@ -175,9 +210,7 @@ export interface SpendReserveIo {
  */
 export function makeReserveSpending(io: SpendReserveIo) {
   return async (address: string, usdAmount: number): Promise<void> => {
-    if (!(usdAmount >= 0) || !Number.isFinite(usdAmount)) {
-      throw new Error("reserveSpending: usdAmount must be a finite non-negative number");
-    }
+    assertUsdAmount("reserveSpending", usdAmount);
     const lower = address.toLowerCase();
     const key = await io.lockKey(lower);
     await io.withLock(key, async () => {
@@ -215,7 +248,7 @@ export const reserveSpending = makeReserveSpending({
  * produce negative ledger state.
  */
 export async function reverseSpending(address: string, usdAmount: number): Promise<void> {
-  if (usdAmount < 0) throw new Error("reverseSpending: usdAmount must be non-negative");
+  assertUsdAmount("reverseSpending", usdAmount);
   const lower = address.toLowerCase();
   const today = utcDate();
   await db
@@ -257,6 +290,7 @@ export async function reservedSpend<T>(
   opts: { finalizerSettles: boolean },
   io: ReservedSpendIo = { reserve: reserveSpending, reverse: reverseSpending },
 ): Promise<T> {
+  assertUsdAmount("reservedSpend", usdAmount);
   await io.reserve(address, usdAmount);
   const progress = { submitted: false };
   try {
@@ -306,6 +340,7 @@ export async function guardSpend<T>(
   io: SpendGuardIo = defaultSpendGuardIo,
 ): Promise<T> {
   const usd = await resolveUsd();
+  assertUsdAmount("guardSpend", usd);
   await io.check(address, usd);
   const result = await issue(usd);
   await io.record(address, usd);
