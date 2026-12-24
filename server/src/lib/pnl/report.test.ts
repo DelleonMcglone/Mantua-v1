@@ -157,7 +157,6 @@ void describe("groups and exports (Task 023)", () => {
         cumulative: p.total,
         endEquity: p.endEquity,
         startEquity: p.startEquity,
-        archivedAtStart: false,
         archived: false,
         tiesOut: p.tieOut.ok,
         final: p.final,
@@ -185,7 +184,6 @@ void describe("groups and exports (Task 023)", () => {
           cumulative: 0n,
           endEquity: 0n,
           startEquity: 0n,
-          archivedAtStart: false,
           archived: false,
           tiesOut: false,
           final: false,
@@ -236,6 +234,7 @@ void describe("the P&L report (Task 023)", () => {
       rows: [],
       curve: [],
       returns: [],
+      pieces: new Map(),
     };
     const result = (final: boolean) => ({
       accountType: "paper" as const,

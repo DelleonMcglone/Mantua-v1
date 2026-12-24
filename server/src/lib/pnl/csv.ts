@@ -72,9 +72,8 @@ export interface PeriodRow {
   total: Micro;
   cumulative: Micro;
   endEquity: Micro;
-  /** Not exported: the equity at the period's start, and whether a reset had replaced the account by each end (its equity is then not capital). */
+  /** Not exported: the equity at the period's start, and whether a reset had replaced the account by its end (its equity is then not capital). */
   startEquity: Micro;
-  archivedAtStart: boolean;
   archived: boolean;
   tiesOut: boolean;
   final: boolean;

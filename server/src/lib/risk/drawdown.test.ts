@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { A1, trade } from "../attribution/attribution-fake.ts";
 import { micro, num } from "../pnl/dec.ts";
 import { drivers } from "./drawdown-attr.ts";
-import type { PeriodRow } from "../pnl/csv.ts";
+import type { Piece } from "../pnl/series-read.ts";
 import { drawdowns, type Day } from "./drawdown.ts";
 import { partsOf } from "./series-read.ts";
 
@@ -149,78 +149,137 @@ void describe("historical drawdowns, by hand (Task 026)", () => {
   });
 });
 
-void describe("a day's P&L in parts across paper account resets", () => {
-  /** One account's day: its starting equity, the money added and its P&L. */
-  const row = (
-    account: string,
-    [start, added, pnl]: [number, number, number],
-    archived: "no" | "today" | "before" = "no",
-  ): PeriodRow => ({
-    accountType: "paper",
+void describe("winning back a drawdown, whatever the size of the account", () => {
+  /** The drawdown after each [P&L, money it was made on]. */
+  const after = (...parts: [number, number][]) =>
+    drawdowns(
+      parts.map(([pnl, base], k) => ({
+        t: T + (k + 1) * DAY,
+        startEquity: micro(base),
+        endEquity: micro(base + pnl),
+        pnl: micro(pnl),
+        parts: [{ pnl: micro(pnl), base: micro(base) }],
+        stale: false,
+      })),
+    );
+  const pct = (...parts: [number, number][]) => after(...parts).current.pct;
+  void it("on less money than it was lost on, only the dollars won come back", () => {
+    assert.equal(pct([-15_000, 50_000], [380, 1000]), -0.2924);
+    // and what is won after that on the large account counts on the large account
+    assert.equal(pct([-15_000, 50_000], [380, 1000], [500, 50_000]), -0.285324);
+    assert.equal(pct([-15_000, 50_000], [14_999, 1000]), -0.00002);
+    const all = after([-15_000, 50_000], [15_000, 1000]);
+    assert.deepEqual([all.current.pct, all.episodes.at(0)?.recoveredAt], [0, T + 2 * DAY]);
+  });
+  void it("on more money, by the percentage of that money", () => {
+    assert.equal(pct([-3000, 10_000], [3000, 20_000]), -0.195);
+  });
+  void it("the latest loss is won back first, each at its own rate", () => {
+    // 100 of a 1,000 account is a tenth; the 380 after it is of the 15,000
+    assert.equal(pct([-15_000, 50_000], [-100, 1000]), -0.37);
+    assert.equal(pct([-15_000, 50_000], [-100, 1000], [100, 900]), -0.3);
+    assert.equal(pct([-15_000, 50_000], [-100, 1000], [480, 900]), -0.2924);
+  });
+  void it("a gain past the peak is a new peak, and a loss after it starts there", () => {
+    const d = after([-100, 1000], [200, 900], [-110, 1100]);
+    assert.deepEqual([d.current.pct, d.episodes.length], [-0.1, 2]);
+    assert.equal(d.episodes.at(1)?.peakAt, T + 2 * DAY);
+  });
+  void it("a peak reached and lost again within one day ends one drawdown and starts another", () => {
+    const day = (k: number, parts: [number, number][]): Day => ({
+      t: T + k * DAY,
+      startEquity: 0n,
+      endEquity: 0n,
+      pnl: micro(parts.reduce((a, p) => a + p[0], 0)),
+      parts: parts.map(([pnl, base]) => ({ pnl: micro(pnl), base: micro(base) })),
+      stale: false,
+    });
+    const d = drawdowns([
+      day(1, [[-100, 1000]]),
+      day(2, [
+        [200, 900],
+        [-110, 1100],
+      ]),
+    ]);
+    assert.deepEqual(
+      d.episodes.map((e) => [e.depthPct, num(e.depthUsd), e.recoveredAt]),
+      [
+        [-0.1, -100, T + 2 * DAY],
+        [-0.1, -110, null],
+      ],
+    );
+  });
+  void it("everything lost stays lost", () => {
+    assert.equal(pct([-1000, 1000], [500, 1000]), -1);
+  });
+  void it("with no money moved it is the time-weighted index, for any run of results", () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    for (let run = 0; run < 200; run++) {
+      let money = 10_000;
+      let index = 1;
+      let peak = 1;
+      const parts: [number, number][] = [];
+      for (let k = 0; k < 40; k++) {
+        const pnl = Math.round((random() - 0.5) * 0.4 * money * 100) / 100;
+        parts.push([pnl, money]);
+        index *= 1 + pnl / money;
+        peak = Math.max(peak, index);
+        money = Math.round((money + pnl) * 100) / 100;
+      }
+      const got = pct(...parts);
+      assert.ok(Math.abs(got - (index / peak - 1)) < 2e-6, `run ${String(run)}: ${String(got)}`);
+    }
+  });
+  void it("no change of size makes a gain worth more than its dollars", () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    for (let run = 0; run < 200; run++) {
+      const parts: [number, number][] = [[-3000, 10_000]];
+      let won = 0;
+      for (let k = 0; k < 20; k++) {
+        const win = Math.round(random() * 10_000) / 100;
+        won += win;
+        parts.push([win, Math.round(10 ** (1 + random() * 5))]);
+      }
+      assert.ok(pct(...parts) <= -0.3 * (1 - won / 3000) + 2e-6, `run ${String(run)}`);
+    }
+  });
+});
+
+void describe("the P&L between two moves of money, in parts across paper account resets", () => {
+  const row = (account: string, money: number, pnl: number, archived = false): Piece => ({
     account,
-    currency: "USD",
-    period: "a day",
-    from: T,
-    to: T + DAY,
-    lotMethod: "fifo",
-    markMethod: "exit",
-    realized: micro(pnl),
-    unrealizedChange: 0n,
-    total: micro(pnl),
-    cumulative: micro(pnl),
-    startEquity: micro(start),
-    endEquity: micro(start + added + pnl),
-    archivedAtStart: archived === "before",
-    archived: archived !== "no",
-    tiesOut: true,
-    final: true,
+    money: micro(money),
+    pnl: micro(pnl),
+    archived,
   });
   const reset = new Map([["new", "old"]]);
-  const parts = (rows: PeriodRow[], replaced: ReadonlyMap<string, string> = reset) => {
+  const parts = (rows: Piece[], replaced: ReadonlyMap<string, string> = reset) => {
     const out = partsOf(rows, replaced);
-    // whatever the split, it is the whole day's P&L
+    // whatever the split, it is the whole P&L
     assert.equal(
       out.reduce((a, p) => a + p.pnl, 0n),
-      rows.reduce((a, r) => a + r.total, 0n),
+      rows.reduce((a, r) => a + r.pnl, 0n),
     );
-    return out.filter((p) => p.pnl !== 0n).map((p) => [num(p.pnl), num(p.base)]);
+    return out.map((p) => [num(p.pnl), num(p.base)]);
   };
-  void it("without a reset the day is one part, on the starting equity and any money added", () => {
-    assert.deepEqual(parts([row("a", [1000, 0, 50]), row("b", [500, 200, -10])], new Map()), [
-      [40, 1700],
-    ]);
+  void it("without a reset it is one part, on the money of every account", () => {
+    assert.deepEqual(parts([row("a", 1000, 50), row("b", 700, -10)], new Map()), [[40, 1700]]);
+    assert.deepEqual(parts([row("a", 1000, 0)], new Map()), []);
   });
-  void it("a loss is measured on its own account's money, before, on and after the day of the reset", () => {
-    assert.deepEqual(
-      parts([row("old", [1000, 0, -300], "today"), row("new", [0, 50_000, -5000])]),
-      [
-        [-300, 1000],
-        [-5000, 50_000],
-      ],
-    );
-    assert.deepEqual(parts([row("old", [700, 0, -70], "before"), row("new", [50_000, 0, 0])]), [
-      [-70, 700],
-    ]);
+  void it("a loss left in an archived account is on its own money", () => {
+    assert.deepEqual(parts([row("old", 700, -70, true), row("new", 50_000, 0)]), [[-70, 700]]);
   });
-  void it("a gain in an archived account is measured on all the money in use, on the day of the reset too", () => {
-    assert.deepEqual(
-      parts([row("old", [1000, 0, 380], "today"), row("new", [0, 50_000, -15_000])]),
-      [
-        [380, 51_000],
-        [-15_000, 50_000],
-      ],
-    );
-    assert.deepEqual(parts([row("old", [1000, 0, 380], "before"), row("new", [35_000, 0, 0])]), [
+  void it("a gain in an archived account is on all the money in use too, and comes after a loss beside it", () => {
+    assert.deepEqual(parts([row("old", 1000, 380, true), row("new", 35_000, -3500)]), [
+      [-3500, 35_000],
       [380, 36_000],
     ]);
   });
   void it("accounts of another strategy stand beside each part", () => {
     assert.deepEqual(
-      parts([
-        row("old", [1000, 0, -100], "before"),
-        row("new", [2000, 0, -20]),
-        row("side", [3000, 0, 0]),
-      ]),
+      parts([row("old", 1000, -100, true), row("new", 2000, -20), row("side", 3000, 0)]),
       [
         [-20, 5000],
         [-100, 4000],

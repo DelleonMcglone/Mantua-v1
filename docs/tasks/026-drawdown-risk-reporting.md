@@ -69,6 +69,9 @@ at once. Task 018's and Task 024's existing tests pass unchanged.
   the next status, whatever the day.
 - **Deposits during a drawdown:** neither end it nor hide it (the
   time-weighted index).
+- **Less money during a drawdown** (a withdrawal, a smaller paper reset): a
+  gain recovers the dollars won, not its larger percentage of what is left
+  (owner's decision, 2026-12-24).
 - **No trades in a period:** no drawdown, and the forward simulation says
   there is nothing to simulate when there is no equity.
 

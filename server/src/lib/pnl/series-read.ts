@@ -2,7 +2,8 @@
  * Task 023 — P&L over time from stored data: one row per account and
  * period (day, NFL week or season) with realized, the change in
  * unrealized, the total and the running total; the equity curve; and the
- * two return measures over the whole span. Each period is the difference
+ * two return measures over the whole span; and each period in pieces, cut
+ * just before every flow, for the drawdown (Task 026). Each period is the difference
  * between the account's state at its two ends, and each is tied out.
  * Read-only.
  */
@@ -12,12 +13,22 @@ import { ledgerAt } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { accountPnl, type AccountPnl } from "./account-pnl.ts";
 import type { PeriodRow } from "./csv.ts";
-import { micro, num, ZERO } from "./dec.ts";
+import { micro, num, ZERO, type Micro } from "./dec.ts";
 import { accountInputs, lotMethodAt } from "./inputs-read.ts";
 import { effective } from "./lots.ts";
 import { periodsBetween, type PeriodKind } from "./periods.ts";
 import { simpleReturn, timeWeightedReturn } from "./returns.ts";
 import { periodPnl } from "./tie-out.ts";
+
+/** One account over a piece of a period: any money moved in or out moved at its start. */
+export interface Piece {
+  account: string;
+  /** The equity it started with, after that money. */
+  money: Micro;
+  pnl: Micro;
+  /** Replaced by a reset at or before the piece's start. */
+  archived: boolean;
+}
 
 const FLOW = ["deposit", "withdrawal", "transfer", "adjustment"];
 
@@ -47,6 +58,7 @@ export async function pnlSeries(
       rows: [],
       curve: [],
       returns: [],
+      pieces: new Map<number, Piece[][]>(),
     };
   const periods = periodsBetween(kind, first, asOf);
   const states = new Map<number, AccountPnl[]>();
@@ -86,7 +98,6 @@ export async function pnlSeries(
         cumulative,
         endEquity: x.endEquity,
         startEquity: x.startEquity,
-        archivedAtStart: archived.get(p.start)?.has(a.id) ?? false,
         archived: archived.get(p.end)?.has(a.id) ?? false,
         tiesOut: x.tieOut.ok,
         final: x.final,
@@ -113,6 +124,31 @@ export async function pnlSeries(
       timeWeighted: timeWeightedReturn(ZERO, flows, end.equity),
     });
   }
+  // a reset opens its new account with a deposit, so every change of size is a flow
+  const cuts = [
+    ...new Set(all.filter((e) => FLOW.includes(e.type)).map((e) => e.venueTime - 1)),
+  ].sort((x, y) => x - y);
+  const pieces = new Map<number, Piece[][]>();
+  for (const p of periods) {
+    const times = [p.start, ...cuts.filter((t) => t > p.start && t < p.end), p.end];
+    const out: Piece[][] = [];
+    for (let k = 1; k < times.length; k++) {
+      const before = new Map((await at(times[k - 1])).map((x) => [x.accountId, x]));
+      const after = await at(times[k]);
+      out.push(
+        after.map((end) => {
+          const x = periodPnl(before.get(end.accountId) ?? null, end);
+          return {
+            account: end.accountId,
+            money: x.endEquity - x.total,
+            pnl: x.total,
+            archived: archived.get(times[k])?.has(end.accountId) ?? false,
+          };
+        }),
+      );
+    }
+    pieces.set(p.end, out);
+  }
   return {
     accountType: type,
     lotMethod: method,
@@ -120,5 +156,7 @@ export async function pnlSeries(
     rows,
     curve,
     returns,
+    /** By the period's end. */
+    pieces,
   };
 }

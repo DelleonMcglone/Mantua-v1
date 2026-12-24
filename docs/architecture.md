@@ -3226,10 +3226,13 @@ breach is reported, never acted on.
 
 ### Drawdown methods (`drawdown.ts`, `drawdown-attr.ts`)
 
-- **%:** a time-weighted index. Each day's return is its P&L ÷ (its
-  starting equity + any money added that day); drawdown is the index ÷
-  its running peak − 1. Deposits and withdrawals neither make nor hide a
-  drawdown.
+- **%:** a time-weighted index. Each day is cut at every flow, and each
+  piece's return is its P&L ÷ the money it was made on; drawdown is the
+  index ÷ its running peak − 1. Deposits and withdrawals neither make nor
+  hide a drawdown.
+- **Recovery:** a gain wins back a loss no faster, per dollar, than the loss
+  was taken, the latest loss first. So a win on a smaller account, after a
+  withdrawal or a paper reset, recovers only its dollars.
 - **$:** cumulative P&L (equity less every flow) − its running peak, in
   exact micro-units.
 - **Episodes:** from a peak to the low point to the recovery (or ongoing),
