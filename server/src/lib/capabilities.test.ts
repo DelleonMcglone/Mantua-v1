@@ -16,7 +16,11 @@ const ALL: Capability[] = ["MARKET_INTEL", "PORTFOLIO_INTEL", "EXEC_SIM_ROUTING"
 const SRC = resolve(import.meta.dirname, "..");
 
 /** The four values as env.ts itself reads them, in a process of its own. */
-function loaded(vars: Record<string, string>): { ok: boolean; values: Record<string, string> } {
+function loaded(vars: Record<string, string>): {
+  ok: boolean;
+  on: string[];
+  values: Record<string, string>;
+} {
   const base = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !(ALL as string[]).includes(k)),
   );
@@ -28,13 +32,17 @@ function loaded(vars: Record<string, string>): { ok: boolean; values: Record<str
       "--input-type=module",
       "-e",
       `const { env } = await import(${JSON.stringify(join(SRC, "env.ts"))});
+       const { capabilityOn } = await import(${JSON.stringify(join(SRC, "lib", "capabilities.ts"))});
+       console.log("ON" + JSON.stringify(${JSON.stringify(ALL)}.filter((k) => capabilityOn(k, "operator"))));
        console.log("VALUES" + JSON.stringify(Object.fromEntries(${JSON.stringify(ALL)}.map((k) => [k, env[k]]))));`,
     ],
-    { cwd: resolve(SRC, ".."), env: { ...base, ...vars }, encoding: "utf8" },
+    { cwd: resolve(SRC, ".."), env: { ...base, ...vars }, encoding: "utf8", timeout: 60_000 },
   );
+  const on = run.stdout.split("\n").find((l) => l.startsWith("ON"));
   const line = run.stdout.split("\n").find((l) => l.startsWith("VALUES"));
   return {
     ok: run.status === 0,
+    on: on ? (JSON.parse(on.slice(2)) as string[]) : [],
     values: line ? (JSON.parse(line.slice(6)) as Record<string, string>) : {},
   };
 }
@@ -79,13 +87,29 @@ void test("A1: no switch turns on another", () => {
 });
 
 void test("A1: env.ts leaves all four unset by default, reads each on its own, and refuses a bad value", () => {
-  assert.deepEqual(loaded({}), { ok: true, values: {} });
+  assert.deepEqual(loaded({}), { ok: true, on: [], values: {} });
   assert.deepEqual(loaded({ MARKET_INTEL: "", AGENT_INFRA: "operator" }), {
     ok: true,
+    on: ["AGENT_INFRA"],
     values: { AGENT_INFRA: "operator" },
   });
-  assert.equal(loaded({ PORTFOLIO_INTEL: "yes" }).ok, false);
-  assert.equal(loaded({ EXEC_SIM_ROUTING: "users" }).ok, false);
+  for (const bad of [
+    { MARKET_INTEL: "Operator" },
+    { PORTFOLIO_INTEL: "1" },
+    { EXEC_SIM_ROUTING: "users" },
+    { AGENT_INFRA: "users" },
+  ])
+    assert.equal(loaded(bad).ok, false, JSON.stringify(bad));
+});
+
+void test("A1: an unknown audience is not an operator", () => {
+  for (const audience of ["users", "User", "anonymous", "", undefined, null])
+    for (const c of ALL)
+      assert.equal(
+        capabilityOn(c, audience as never, { [c]: "operator" }),
+        false,
+        String(audience),
+      );
 });
 
 /** Every file that reads a switch, so a new reader is a reviewed change. */
@@ -99,7 +123,7 @@ void test("A1: nothing reads a switch yet, and none is read around capabilities.
   const readers = files.filter(
     (f) =>
       !own.includes(f) &&
-      /\b(MARKET_INTEL|PORTFOLIO_INTEL|EXEC_SIM_ROUTING|AGENT_INFRA)\b|capabilities\.ts"/.test(
+      /\b(MARKET_INTEL|PORTFOLIO_INTEL|EXEC_SIM_ROUTING|AGENT_INFRA)\b|capabilities\.[jt]s\b/.test(
         readFileSync(join(SRC, f), "utf8"),
       ),
   );

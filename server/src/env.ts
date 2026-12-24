@@ -66,7 +66,8 @@ const schema = z.object({
    *  as without the capability. "operator" = the operator pages only; "users"
    *  also opens the existing user pages, a second deliberate step. Each is
    *  independent; none enables trading, a venue, a model or another switch.
-   *  Simulated routing and the assistant's new loop have no user value. */
+   *  Simulated routing and the assistant's new loop have no user value. As
+   *  with the other switches, any other value stops the server at boot. */
   MARKET_INTEL: z.enum(["0", "operator", "users"]).optional(),
   PORTFOLIO_INTEL: z.enum(["0", "operator", "users"]).optional(),
   EXEC_SIM_ROUTING: z.enum(["0", "operator"]).optional(),
