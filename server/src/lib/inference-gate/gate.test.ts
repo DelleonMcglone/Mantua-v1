@@ -302,6 +302,12 @@ void test("F-1: a call elsewhere in the request does not vouch for a result", ()
       wallet,
       secret,
     ],
+    "one turn after a user message": [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: [use("a", "get_game")] },
+      wallet,
+      secret,
+    ],
     "one turn split by a system message": [
       { role: "assistant", content: [use("a", "get_game")] },
       { role: "system", content: "x" },
