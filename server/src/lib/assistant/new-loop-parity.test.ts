@@ -122,12 +122,6 @@ async function onBoth(s: Scenario): Promise<{ old: Ran; now: Ran }> {
 
 /** As stored: the database holds JSON. */
 const stored = (a: Answer | null) => JSON.parse(JSON.stringify(a)) as Answer;
-/**
- * The requests whole, but for the focus line, which stays as the turn began
- * (asserted below).
- */
-const comparable = (sent: Params[]) =>
-  sent.map((p) => ({ ...p, system: (p.system as unknown[]).slice(0, 1) }));
 /** The old loop's answer with Mantua's line on the actions, which only the new loop adds. */
 const withLine = (a: Answer | null): Answer | null => {
   const line = a === null ? null : actionsLine(a.sources);
@@ -139,7 +133,7 @@ async function same(s: Scenario): Promise<Ran> {
   assert.equal(old.error, null);
   assert.equal(now.error, null);
   assert.deepEqual(now.ran, old.ran, "the same tool calls");
-  assert.deepEqual(comparable(now.sent), comparable(old.sent), "the same requests");
+  assert.deepEqual(now.sent, old.sent, "the same requests");
   assert.deepEqual(
     stored(now.answer),
     stored(withLine(old.answer)),
@@ -165,6 +159,14 @@ const inputFor = (t: AssistantTool) => {
 };
 
 void describe("both loops, the same replies: identical", () => {
+  void it("the focus line stays as the turn began, in both: the provider ties thinking to the system text", async () => {
+    const now = await same({ steps: [use("compare_game", { gameId: GAME }, "t1"), say(GOOD)] });
+    const line = (n: number) => (now.sent[n]?.system as { text: string }[])[1]?.text;
+    assert.equal(line(0), "No game is in focus yet.");
+    assert.equal(line(1), line(0));
+    assert.deepEqual(now.answer?.focus.gameIds, [GAME]);
+  });
+
   void it("every tool, asked for side by side, with its own name, schema and result", async () => {
     const seen: string[] = [];
     for (let i = 0; i < TOOLS.length; i += 8) {
@@ -402,17 +404,6 @@ void describe("both loops, the same replies: identical", () => {
 });
 
 void describe("both loops, the same replies: the intended differences", () => {
-  void it("the focus line stays as the turn began: the provider ties thinking to the system text", async () => {
-    const { old, now } = await onBoth({
-      steps: [use("compare_game", { gameId: GAME }, "t1"), say(GOOD)],
-    });
-    const line = (r: Ran, n: number) => (r.sent[n]?.system as { text: string }[])[1]?.text;
-    assert.equal(line(now, 0), "No game is in focus yet.");
-    assert.equal(line(now, 1), line(now, 0));
-    assert.notEqual(line(old, 1), line(old, 0), "the existing loop changes it within the turn");
-    assert.deepEqual(now.answer?.focus, old.answer?.focus, "what is stored is the same");
-  });
-
   void it("a provider failure: both give no answer; the new loop's error has no provider text", async () => {
     for (const fail of [
       Object.assign(new Error("acct-123 credit balance is too low"), { status: 400 }),
