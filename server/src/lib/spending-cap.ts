@@ -4,9 +4,11 @@ import { agentWallets } from "../db/schema/agent.ts";
 import { dailyWalletSpend } from "../db/schema/safety.ts";
 import { userPreferences } from "../db/schema/users.ts";
 import { users } from "../db/schema/users.ts";
+import { env } from "../env.ts";
 import { DEFAULT_DAILY_CAP_USD, HARD_DAILY_CAP_USD } from "./constants.ts";
 import { assertCustodySpend } from "./custody/custody-gate.ts";
 import { SafetyError } from "./errors.ts";
+import { logger } from "./logger.ts";
 
 /**
  * Cap enforcement is ON, unconditionally, on every network. Phase 5b-2
@@ -40,6 +42,13 @@ function assertUsdAmount(fn: string, usdAmount: unknown): asserts usdAmount is n
   }
 }
 
+/**
+ * What a read or write runs on: the pool, or one transaction's connection.
+ * The atomic reservation passes its transaction so the lock, the reads and
+ * the write all share ONE connection.
+ */
+type Conn = Pick<typeof db, "select" | "insert" | "update" | "execute">;
+
 function utcDate(d: Date = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
@@ -49,9 +58,9 @@ function utcDate(d: Date = new Date()): string {
  * primary wallet first, then agent wallets. Falls back to the default if no
  * record is found (treats it as an unknown wallet — we still cap it).
  */
-export async function getDailyCap(address: string): Promise<number> {
+export async function getDailyCap(address: string, conn: Conn = db): Promise<number> {
   const lower = address.toLowerCase();
-  const [user] = await db
+  const [user] = await conn
     .select({ cap: userPreferences.dailyCapUsd })
     .from(users)
     .innerJoin(userPreferences, eq(userPreferences.userId, users.id))
@@ -60,7 +69,7 @@ export async function getDailyCap(address: string): Promise<number> {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- drizzle types the row as defined, but the array is empty when no row matches.
   if (user) return Math.min(Number(user.cap), HARD_DAILY_CAP_USD);
 
-  const [agent] = await db
+  const [agent] = await conn
     .select({ cap: agentWallets.dailyCapUsd })
     .from(agentWallets)
     .where(eq(agentWallets.address, lower))
@@ -75,9 +84,10 @@ export async function getDailyCap(address: string): Promise<number> {
 export async function getDailySpend(
   address: string,
   spendDate: string = utcDate(),
+  conn: Conn = db,
 ): Promise<number> {
   const lower = address.toLowerCase();
-  const [row] = await db
+  const [row] = await conn
     .select({ spent: dailyWalletSpend.spentUsd })
     .from(dailyWalletSpend)
     .where(
@@ -94,16 +104,16 @@ export async function getDailySpend(
  * wallet addresses so today's spend aggregates across chains — otherwise
  * two per-chain wallets would silently double the daily cap.
  */
-async function capAddressGroup(lower: string): Promise<string[]> {
+async function capAddressGroup(lower: string, conn: Conn = db): Promise<string[]> {
   const owner = (
-    await db
+    await conn
       .select({ userId: agentWallets.userId })
       .from(agentWallets)
       .where(eq(agentWallets.address, lower))
       .limit(1)
   ).at(0);
   if (!owner) return [lower];
-  const rows = await db
+  const rows = await conn
     .select({ address: agentWallets.address })
     .from(agentWallets)
     .where(eq(agentWallets.userId, owner.userId));
@@ -173,11 +183,18 @@ export function assertCapHeadroom(cap: number, spends: readonly number[], usdAmo
  */
 export async function recordSpending(address: string, usdAmount: number): Promise<void> {
   assertUsdAmount("recordSpending", usdAmount);
-  const lower = address.toLowerCase();
-  const today = utcDate();
-  await db
+  await writeSpend(db, address.toLowerCase(), utcDate(), usdAmount);
+}
+
+async function writeSpend(
+  conn: Conn,
+  lower: string,
+  spendDate: string,
+  usdAmount: number,
+): Promise<void> {
+  await conn
     .insert(dailyWalletSpend)
-    .values({ walletAddress: lower, spendDate: today, spentUsd: String(usdAmount), txCount: 1 })
+    .values({ walletAddress: lower, spendDate, spentUsd: String(usdAmount), txCount: 1 })
     .onConflictDoUpdate({
       target: [dailyWalletSpend.walletAddress, dailyWalletSpend.spendDate],
       set: {
@@ -227,10 +244,7 @@ export function makeReserveSpending(io: SpendReserveIo) {
  * is released when the transaction commits — after the record is visible.
  */
 export const reserveSpending = makeReserveSpending({
-  lockKey: async (lower) => {
-    const group = await capAddressGroup(lower);
-    return `mantua:spend:${[...group].sort()[0] ?? lower}`;
-  },
+  lockKey: async (lower) => capLockName((await capAddressGroup(lower)).sort()[0] ?? lower),
   withLock: (key, fn) =>
     db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
@@ -239,6 +253,141 @@ export const reserveSpending = makeReserveSpending({
   check: checkSpendingCap,
   record: recordSpending,
 });
+
+/**
+ * The advisory-lock name for one wallet of a cap group. The agent path locks
+ * the group's lowest address and the user-signed path locks them all, so the
+ * two meet on the same name, except while a lower-sorting sibling wallet is
+ * being created (SC-3: the agent path does not re-read the group).
+ */
+function capLockName(address: string): string {
+  return `mantua:spend:${address}`;
+}
+
+/**
+ * One inked spend intent: which ledger row holds it and for how much. Only
+ * `reserveSpendIntent` creates one, and `releaseSpendIntent` gives back
+ * exactly that row and amount, once.
+ */
+export interface SpendReservation {
+  readonly address: string;
+  readonly usdAmount: number;
+  /** UTC date of the ledger row that was inked. */
+  readonly spendDate: string;
+}
+
+/** Reservations this process inked and has not yet given back. */
+const liveReservations = new WeakSet<SpendReservation>();
+
+/**
+ * SC-2 — check and ink as ONE step for calldata the user signs themselves.
+ *
+ * One transaction on one connection: lock every wallet that shares the cap,
+ * read its cap and today's spends, compare, write the intent,
+ * commit. Two requests against the same cap therefore run one after the
+ * other, and the second sees the first one's ink. Because nothing inside the
+ * lock needs a second connection, a burst of requests queues for the pool
+ * instead of starving it.
+ *
+ * Anything that goes wrong (no connection, a failed query, a failed commit)
+ * throws before the caller issues calldata, and the transaction's write is
+ * rolled back: no verified reservation, no calldata.
+ *
+ * The institution check (`assertCustodySpend`) runs first, on its own
+ * connection, because that module reads through the pool. It is a
+ * pre-check here, not serialized by the lock.
+ */
+export async function reserveSpendIntent(
+  address: string,
+  usdAmount: number,
+): Promise<SpendReservation> {
+  assertUsdAmount("reserveSpendIntent", usdAmount);
+  if (usdAmount > HARD_DAILY_CAP_USD) {
+    throw new SafetyError(
+      "spending_cap_hard_ceiling",
+      `Single transaction $${String(usdAmount)} exceeds the absolute ceiling of $${String(HARD_DAILY_CAP_USD)}.`,
+      { usdAmount, hardCeiling: HARD_DAILY_CAP_USD },
+    );
+  }
+  const lower = address.toLowerCase();
+  await assertCustodySpend(address, usdAmount);
+  // The server gives up on the lock well before the client-side
+  // `query_timeout` does. If the client gave up first, the rollback would
+  // queue behind the lock wait, time out too, and return a connection to the
+  // pool with this transaction still open on it.
+  const lockTimeoutMs = Math.min(5_000, Math.floor(env.DATABASE_QUERY_TIMEOUT_MS / 2));
+  const reserve = async (tx: Conn): Promise<SpendReservation> => {
+    await tx.execute(sql`select set_config('lock_timeout', ${String(lockTimeoutMs)}, true)`);
+    // Lock EVERY wallet that shares the cap, then read the group again: a
+    // sibling wallet can be created while we wait. Holding each member's
+    // name means any two requests against the same cap have at least one
+    // name in common, even if one of them read the group before the sibling
+    // existed. Sorted, so two requests take shared names in the same order.
+    const held = new Set<string>();
+    let group = await capAddressGroup(lower, tx);
+    for (let i = 0; i < 4 && group.some((a) => !held.has(a)); i++) {
+      for (const member of [...group].sort()) {
+        if (held.has(member)) continue;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${capLockName(member)}))`);
+        held.add(member);
+      }
+      group = await capAddressGroup(lower, tx);
+    }
+    if (group.some((a) => !held.has(a))) {
+      throw new SafetyError(
+        "spending_cap_exceeded",
+        "The daily cap cannot be verified right now, so this transaction is not allowed.",
+        { reason: "cap_unavailable", usdAmount },
+      );
+    }
+    // Read the date only once the lock is held: a request that waited across
+    // UTC midnight is checked and inked against the new day.
+    const spendDate = utcDate();
+    const cap = await getDailyCap(lower, tx);
+    const spends: number[] = [];
+    for (const member of group) spends.push(await getDailySpend(member, spendDate, tx));
+    assertCapHeadroom(cap, spends, usdAmount);
+    await writeSpend(tx, lower, spendDate, usdAmount);
+    return Object.freeze({ address: lower, usdAmount, spendDate });
+  };
+  // Read committed, pinned: each read after the lock must see what the
+  // previous holder committed, whatever the database's default is.
+  const reservation = await db.transaction(reserve, { isolationLevel: "read committed" });
+  liveReservations.add(reservation);
+  return reservation;
+}
+
+/**
+ * Give back an intent that `reserveSpendIntent` inked, because the calldata
+ * it was for was never issued. It subtracts exactly the reserved amount from
+ * exactly the row that was inked (the reservation's own UTC date, never
+ * "today"), and floors at zero.
+ *
+ * Only a reservation this process created and has not already released is
+ * accepted, so a release can never be repeated or invented: it cannot lower
+ * the ledger by more than the one reservation raised it.
+ */
+export async function releaseSpendIntent(reservation: SpendReservation): Promise<void> {
+  if (!liveReservations.has(reservation)) {
+    throw new Error("releaseSpendIntent: not a live reservation");
+  }
+  // Claimed before the write: a failed write leaves the intent inked
+  // (over-counted, which is safe) and it can never be released twice.
+  liveReservations.delete(reservation);
+  await db
+    .update(dailyWalletSpend)
+    .set({
+      spentUsd: sql`GREATEST(${dailyWalletSpend.spentUsd} - ${reservation.usdAmount}, 0)`,
+      txCount: sql`GREATEST(${dailyWalletSpend.txCount} - 1, 0)`,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(dailyWalletSpend.walletAddress, reservation.address),
+        eq(dailyWalletSpend.spendDate, reservation.spendDate),
+      ),
+    );
+}
 
 /**
  * C-015 — reverse a previously-recorded spend for the same wallet and UTC
@@ -306,32 +455,37 @@ export async function reservedSpend<T>(
 }
 
 /**
- * IO seam for `guardSpend` — defaults to the real daily-ledger functions;
- * tests inject fakes to assert the check-then-issue-then-record order.
+ * IO seam for `guardSpend` — defaults to the real atomic reservation; tests
+ * inject fakes to assert the reserve-then-issue order and the release.
  */
 export interface SpendGuardIo {
-  check: typeof checkSpendingCap;
-  record: typeof recordSpending;
+  reserve: (address: string, usdAmount: number) => Promise<SpendReservation>;
+  release: (reservation: SpendReservation) => Promise<void>;
 }
 
-const defaultSpendGuardIo: SpendGuardIo = {
-  check: checkSpendingCap,
-  record: recordSpending,
+export const defaultSpendGuardIo: SpendGuardIo = {
+  reserve: reserveSpendIntent,
+  release: releaseSpendIntent,
 };
 
 /**
- * C-019 — the sequence every money-moving path runs: price the spend, assert
- * cap headroom, issue the thing that moves money (executable calldata, a
- * swap tx), then record the spend on the daily ledger. Each step only runs
- * when the previous one succeeded — a failed check or a failed issuance
- * leaves no ink, and a pricing failure blocks the whole sequence.
+ * C-019 / SC-2 — the sequence every user-signed money path runs: price the
+ * spend, RESERVE it (cap check and ledger ink as one atomic step), then
+ * issue the thing that moves money (executable calldata). Each step only
+ * runs when the previous one succeeded: a pricing failure or a refused
+ * reservation issues nothing, and a failed issuance gives the reservation
+ * back, so it leaves no ink.
  *
- * For user-signed calldata routes the record is a provisional INTENT: the
- * user submits the transaction themselves, so the server inks the ledger at
- * the moment it hands out executable calldata. Abandoned calldata consumes
- * headroom until the UTC reset — conservative by design (an intent that
- * overcounts is safe; one that undercounts is the bug this guard exists
- * to close).
+ * The reservation comes BEFORE the calldata. With the earlier
+ * check-issue-record order, concurrent requests each saw the same "spent"
+ * total and each passed a cap only one of them fitted.
+ *
+ * The ink is a provisional INTENT: the user submits the transaction
+ * themselves. Abandoned calldata consumes headroom until the UTC reset —
+ * conservative by design (an intent that overcounts is safe; one that
+ * undercounts is the bug this guard exists to close). If the release after
+ * a failed issuance itself fails, the intent stays inked for the same
+ * reason, and the issuance error is the one reported.
  */
 export async function guardSpend<T>(
   resolveUsd: () => Promise<number>,
@@ -341,8 +495,18 @@ export async function guardSpend<T>(
 ): Promise<T> {
   const usd = await resolveUsd();
   assertUsdAmount("guardSpend", usd);
-  await io.check(address, usd);
-  const result = await issue(usd);
-  await io.record(address, usd);
-  return result;
+  const reservation = await io.reserve(address, usd);
+  try {
+    return await issue(usd);
+  } catch (err) {
+    try {
+      await io.release(reservation);
+    } catch (releaseErr) {
+      logger.warn(
+        { err: releaseErr, address: reservation.address, usd },
+        "spending-cap: intent release failed; the intent stays inked",
+      );
+    }
+    throw err;
+  }
 }

@@ -7,6 +7,8 @@ import {
   guardSpend,
   makeReserveSpending,
   recordSpending,
+  releaseSpendIntent,
+  reserveSpendIntent,
   reservedSpend,
   reverseSpending,
   type SpendGuardIo,
@@ -16,27 +18,30 @@ import { PriceUnavailableError } from "./usd-pricing.ts";
 const WALLET = "0xabc0000000000000000000000000000000000001";
 
 /**
- * C-019 — the money-moving sequence is: price the spend, check the cap,
- * issue the trade, record the intent. These fakes log every call so each
- * test asserts the exact ordering and what happens when a step fails.
+ * SC-2 — the money-moving sequence is: price the spend, reserve it (check
+ * and ink in one step), issue the trade, give the reservation back if the
+ * issue fails. These fakes log every call so each test asserts the exact
+ * ordering and what happens when a step fails.
  */
 function makeIo(overrides: Partial<SpendGuardIo> = {}): { io: SpendGuardIo; calls: string[] } {
   const calls: string[] = [];
   const io: SpendGuardIo = {
-    check: (address, usd) => {
-      calls.push(`check:${address}:${String(usd)}`);
-      return overrides.check ? overrides.check(address, usd) : Promise.resolve();
+    reserve: (address, usd) => {
+      calls.push(`reserve:${address}:${String(usd)}`);
+      return overrides.reserve
+        ? overrides.reserve(address, usd)
+        : Promise.resolve({ address, usdAmount: usd, spendDate: "2026-12-23" });
     },
-    record: (address, usd) => {
-      calls.push(`record:${address}:${String(usd)}`);
-      return overrides.record ? overrides.record(address, usd) : Promise.resolve();
+    release: (r) => {
+      calls.push(`release:${r.address}:${String(r.usdAmount)}:${r.spendDate}`);
+      return overrides.release ? overrides.release(r) : Promise.resolve();
     },
   };
   return { io, calls };
 }
 
-describe("guardSpend (C-019 calldata cap sequence)", () => {
-  it("prices, then checks, then issues, then records — in that order", async () => {
+describe("guardSpend (SC-2 reserve, then issue)", () => {
+  it("prices, then reserves, then issues, and keeps the reservation", async () => {
     const { io, calls } = makeIo();
     const issued = await guardSpend(
       () => Promise.resolve(12.5),
@@ -48,49 +53,56 @@ describe("guardSpend (C-019 calldata cap sequence)", () => {
       io,
     );
     assert.equal(issued, "calldata");
-    assert.deepEqual(calls, [`check:${WALLET}:12.5`, "issue:12.5", `record:${WALLET}:12.5`]);
+    assert.deepEqual(calls, [`reserve:${WALLET}:12.5`, "issue:12.5"]);
   });
 
-  it("issues nothing when the cap check rejects (SafetyError path)", async () => {
-    const { io, calls } = makeIo({
-      check: () => {
-        throw new Error("spending_cap_exceeded");
+  it("issues nothing when the reservation is refused or cannot be made", async () => {
+    for (const message of ["spending_cap_exceeded", "timeout exceeded when trying to connect"]) {
+      const { io, calls } = makeIo({ reserve: () => Promise.reject(new Error(message)) });
+      await assert.rejects(
+        guardSpend(
+          () => Promise.resolve(50),
+          WALLET,
+          () => {
+            calls.push("issue");
+            return Promise.resolve("calldata");
+          },
+          io,
+        ),
+        new RegExp(message),
+      );
+      assert.deepEqual(calls, [`reserve:${WALLET}:50`], "no issuance and nothing to release");
+    }
+  });
+
+  it("gives the exact reservation back, once, when issuance fails", async () => {
+    for (const fail of [
+      () => Promise.reject(new Error("upstream down")),
+      () => {
+        throw new Error("upstream down");
       },
-    });
-    await assert.rejects(
-      guardSpend(
-        () => Promise.resolve(50),
-        WALLET,
-        () => {
-          calls.push("issue");
-          return Promise.resolve("calldata");
-        },
-        io,
-      ),
-      /spending_cap_exceeded/,
-    );
-    assert.deepEqual(calls, [`check:${WALLET}:50`], "no issuance, no ledger ink after a cap block");
+    ]) {
+      const { io, calls } = makeIo();
+      await assert.rejects(
+        guardSpend(() => Promise.resolve(5), WALLET, fail, io),
+        /upstream down/,
+      );
+      assert.deepEqual(calls, [`reserve:${WALLET}:5`, `release:${WALLET}:5:2026-12-23`]);
+    }
   });
 
-  it("records nothing when issuance fails (no ink for undelivered calldata)", async () => {
-    const { io, calls } = makeIo();
+  it("reports the issuance error, not the release error, and does not retry the release", async () => {
+    const { io, calls } = makeIo({ release: () => Promise.reject(new Error("db down")) });
     await assert.rejects(
       guardSpend(
         () => Promise.resolve(5),
         WALLET,
-        () => {
-          calls.push("issue");
-          return Promise.reject(new Error("upstream down"));
-        },
+        () => Promise.reject(new Error("upstream down")),
         io,
       ),
       /upstream down/,
     );
-    assert.deepEqual(
-      calls,
-      [`check:${WALLET}:5`, "issue"],
-      "record must not run after a failed issue",
-    );
+    assert.equal(calls.filter((c) => c.startsWith("release:")).length, 1);
   });
 
   it("touches nothing when pricing itself fails (the fail-closed seam)", async () => {
@@ -107,7 +119,50 @@ describe("guardSpend (C-019 calldata cap sequence)", () => {
       ),
       /No USD price available for WETH/,
     );
-    assert.deepEqual(calls, [], "no price, no check, no issue, no record");
+    assert.deepEqual(calls, [], "no price, no reservation, no issue");
+  });
+
+  it("ten concurrent $400 requests against a $500 cap issue exactly one", async () => {
+    // Issue is slow, as a real quote is: with a check-issue-record order all
+    // ten would read the same total and pass. (Real locks: guard-spend-db.)
+    let spent = 0;
+    const io: SpendGuardIo = {
+      reserve: async (address, usd) => {
+        assertCapHeadroom(500, [spent], usd);
+        spent += usd;
+        return Promise.resolve({ address, usdAmount: usd, spendDate: "2026-12-23" });
+      },
+      release: (r) => {
+        spent -= r.usdAmount;
+        return Promise.resolve();
+      },
+    };
+    let issued = 0;
+    const results = await Promise.allSettled(
+      Array.from({ length: 10 }, () =>
+        guardSpend(
+          () => Promise.resolve(400),
+          WALLET,
+          async () => {
+            await new Promise((r) => setTimeout(r, 5));
+            issued++;
+          },
+          io,
+        ),
+      ),
+    );
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(issued, 1);
+    assert.equal(spent, 400);
+  });
+
+  it("a release needs a reservation this process made", async () => {
+    // No database is reachable here: getting past the guard would fail with
+    // a connection error, not this message.
+    await assert.rejects(
+      releaseSpendIntent({ address: WALLET, usdAmount: 400, spendDate: "2026-12-23" }),
+      /not a live reservation/,
+    );
   });
 });
 
@@ -123,7 +178,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
   const junk = (v: unknown) => v as number;
   const REFUSED = /usdAmount must be a finite non-negative number/;
 
-  it("guardSpend checks, issues and records nothing", async () => {
+  it("guardSpend reserves and issues nothing", async () => {
     for (const bad of INVALID) {
       const { io, calls } = makeIo();
       await assert.rejects(
@@ -204,6 +259,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
       await assert.rejects(checkSpendingCap(WALLET, junk(bad)), REFUSED);
       await assert.rejects(recordSpending(WALLET, junk(bad)), REFUSED);
       await assert.rejects(reverseSpending(WALLET, junk(bad)), REFUSED);
+      await assert.rejects(reserveSpendIntent(WALLET, junk(bad)), REFUSED);
     }
   });
 
@@ -219,11 +275,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
         },
         io,
       );
-      assert.deepEqual(calls, [
-        `check:${WALLET}:${String(usd)}`,
-        "issue",
-        `record:${WALLET}:${String(usd)}`,
-      ]);
+      assert.deepEqual(calls, [`reserve:${WALLET}:${String(usd)}`, "issue"]);
       const order: string[] = [];
       const reserve = makeReserveSpending({
         lockKey: (a) => Promise.resolve(a),

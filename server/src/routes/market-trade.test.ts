@@ -98,32 +98,42 @@ function postTrade(origin: string, body: Record<string, unknown>): Promise<Respo
  *  against what record has accumulated; every call is logged. */
 function makeLedger(capUsd: number): {
   io: SpendGuardIo;
+  check: (address: string, usd: number) => Promise<void>;
   calls: string[];
   spent: () => number;
 } {
   const calls: string[] = [];
   let spent = 0;
+  const assertFits = (usd: number) => {
+    if (spent + usd > capUsd) {
+      throw new SafetyError(
+        "spending_cap_exceeded",
+        `Daily cap $${String(capUsd)} would be exceeded ($${String(spent)} already spent today, +$${String(usd)}).`,
+        { cap: capUsd, spent, usdAmount: usd },
+      );
+    }
+  };
+  /** The quote route's read-only check. */
+  const check = async (_address: string, usd: number): Promise<void> => {
+    calls.push(`check:${String(usd)}`);
+    assertFits(usd);
+    return Promise.resolve();
+  };
+  /** Check and ink as one step, as the real reservation does. */
   const io: SpendGuardIo = {
-    check: (_address, usd) => {
-      calls.push(`check:${String(usd)}`);
-      if (spent + usd > capUsd) {
-        return Promise.reject(
-          new SafetyError(
-            "spending_cap_exceeded",
-            `Daily cap $${String(capUsd)} would be exceeded ($${String(spent)} already spent today, +$${String(usd)}).`,
-            { cap: capUsd, spent, usdAmount: usd },
-          ),
-        );
-      }
-      return Promise.resolve();
-    },
-    record: (_address, usd) => {
-      calls.push(`record:${String(usd)}`);
+    reserve: async (address, usd) => {
+      calls.push(`reserve:${String(usd)}`);
+      assertFits(usd);
       spent += usd;
+      return Promise.resolve({ address, usdAmount: usd, spendDate: "2026-12-23" });
+    },
+    release: (reservation) => {
+      calls.push(`giveback:${String(reservation.usdAmount)}`);
+      spent = Math.max(0, spent - reservation.usdAmount);
       return Promise.resolve();
     },
   };
-  return { io, calls, spent: () => spent };
+  return { io, check, calls, spent: () => spent };
 }
 
 /** A deterministic built trade: the quoter "fills" 1 YES per 0.5 USDC. */
@@ -180,7 +190,7 @@ function capRouter(capUsd: number) {
   const builder = fakeBuild();
   const router = createMarketTradeRouter({
     build: builder.build,
-    checkCap: ledger.io.check,
+    checkCap: ledger.check,
     spendIo: ledger.io,
   });
   return { router, ledger, builds: builder.builds };
@@ -313,7 +323,7 @@ void describe("POST /api/markets/trade/quote (task 050 — quotes leave the ledg
 // ─── 050 — calldata issuance is the one place a buy inks the ledger ─────────
 
 void describe("POST /api/markets/trade/calldata (task 050 — C-019 ink at issuance, once)", () => {
-  void it("runs check → build → record exactly once and returns signable calldata", async () => {
+  void it("reserves, then builds, exactly once and returns signable calldata", async () => {
     const { router, ledger, builds } = capRouter(100);
     const origin = await serve(true, router);
     const res = await post(origin, "/api/markets/trade/calldata", {
@@ -325,7 +335,7 @@ void describe("POST /api/markets/trade/calldata (task 050 — C-019 ink at issua
     assert.equal(body.to, "0x00000000000000000000000000000000000000f1");
     assert.equal(body.data, "0xdeadbeef");
     assert.equal(body.quote.amountIn, "40000000");
-    assert.deepEqual(ledger.calls, ["check:40", "record:40"], "C-019: check, issue, record");
+    assert.deepEqual(ledger.calls, ["reserve:40"], "SC-2: one atomic reservation, kept");
     assert.deepEqual(builds, ["buy:40000000"]);
     assert.equal(ledger.spent(), 40, "the intent is inked at issuance — once");
   });
@@ -335,11 +345,11 @@ void describe("POST /api/markets/trade/calldata (task 050 — C-019 ink at issua
   // in market-trade-cap-e2e.test.ts — kept there so this file stays under
   // the write limiter's 20 requests/minute (it counts per process).
 
-  void it("a failed build leaves no ink (check ran, record did not)", async () => {
+  void it("a failed build leaves no ink (the reservation is given back)", async () => {
     const ledger = makeLedger(100);
     const router = createMarketTradeRouter({
       build: () => Promise.reject(new Error("quoter reverted")),
-      checkCap: ledger.io.check,
+      checkCap: ledger.check,
       spendIo: ledger.io,
     });
     const origin = await serve(true, router);
@@ -349,7 +359,7 @@ void describe("POST /api/markets/trade/calldata (task 050 — C-019 ink at issua
     });
     assert.equal(res.status, 502);
     assert.equal(((await res.json()) as { code?: string }).code, "QUOTE_FAILED");
-    assert.deepEqual(ledger.calls, ["check:10"]);
+    assert.deepEqual(ledger.calls, ["reserve:10", "giveback:10"]);
     assert.equal(ledger.spent(), 0);
   });
 });
