@@ -91,4 +91,23 @@ P-1. They are recorded as SC-10 and SC-11 in
 
 ## Evidence
 
-EVIDENCE_PLACEHOLDER
+All on commit `03203bf6`; later commits change only this section.
+
+| Check                               | This change alone                  | Combined with PR #582              |
+| ----------------------------------- | ---------------------------------- | ---------------------------------- |
+| Full server suite                   | 4,930 tests, 0 failures, 4 skipped | 4,935 tests, 0 failures, 4 skipped |
+| Database test files, fresh Postgres | 108 of 108                         | 126 of 126                         |
+| Root lint and typecheck             | Pass                               | Pass                               |
+| Database recovery drill             | Not run (no schema change)         | Pass                               |
+
+- With the original route restored, all five tests in
+  `market-fills-revert-db.test.ts` fail, and so does the CI revert test.
+- On the original route, the exploit test issues $2,000 on a $500 cap. It now
+  issues $400.
+- The combination has one merge conflict, in the fake ledger of
+  `market-trade-cap-e2e.test.ts`. The resolution keeps #582's `check` and drops
+  `release`. No product code conflicts.
+- Independent review: approve with notes. Its corrections are included; SC-10
+  and SC-11 are recorded, not fixed.
+- Once both pull requests are merged, `guard-spend-atomic-2026-12-23.md`
+  (PR #582) needs its P-1 section marked closed.
