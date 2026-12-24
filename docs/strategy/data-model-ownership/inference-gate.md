@@ -129,6 +129,13 @@ off, and switching it on is a separate, owner-approved step
     reference row can name another; only the tool's own rights check covers
     it. Revisit this before the tool is allowlisted.
 
+13. **A destination is a label.** It is read once, when the model is built,
+    and names where an adapter says it sends. It does not prove where the
+    adapter does send.
+14. **No time limit on a tool or an approval.** In the new tool loop
+    (`agent-infra/tool-loop.ts`, unused today), an action that never returns
+    holds the turn open and is not reported. Add a limit before activation.
+
 ## Operational impact of this change
 
 None while `INFERENCE_GATE` is unset: the wrapper returns the request it

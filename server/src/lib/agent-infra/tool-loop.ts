@@ -230,13 +230,16 @@ export const MALFORMED_RESPONSE_ANSWER = USER_MESSAGES.unknown;
 export const MAX_CHECKED_ANSWER_CHARS = 12_000;
 
 /** Never throws: an action that failed with an unreadable error still has to be recorded. */
-const errorText = (e: unknown): string => {
+export const errorText = (e: unknown): string => {
   try {
     return String(e instanceof Error ? e.message : e);
   } catch {
     return "the tool failed";
   }
 };
+
+/** The error result of a tool whose own result cannot be written as JSON. */
+export const UNSERIALIZABLE_RESULT = "the tool's result could not be serialized";
 
 /**
  * @returns the value as plain JSON (a bigint as its decimal string)
@@ -537,7 +540,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       output = toJsonSafe(ran.value);
     } catch {
       failed = true;
-      output = { error: "the tool's result could not be serialized" };
+      output = { error: UNSERIALIZABLE_RESULT };
     }
     // Wrapped unless the tool says its results are internal; an error is always wrapped.
     const wrapped = failed || tool.external !== false;
