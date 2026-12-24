@@ -80,9 +80,24 @@ off, and switching it on is a separate, owner-approved step
    source content is an owner question in the activation checklist.
 6. **Direct text.** No surface was found to put source content into the
    system or user text, but this was checked by reading, not by a test.
-   It is on the activation checklist.
+   It is on the activation checklist. The gate reads `tool_result` blocks
+   only: restricted text in any other block or message is sent.
 7. **The red-team script** (`scripts/chat-redteam.ts`) is exempt: it sends
    planted synthetic tool results only.
+8. **Other content.** Search or remote-server result blocks, a result nested
+   inside another tool's result, and extra fields on a withheld block are not
+   screened. No caller sends them.
+9. **Thinking blocks** written after a restricted result are sent back
+   unchanged. The assistant and research callers use adaptive thinking.
+10. **Ids are read within one assistant turn.** An id reused in a later turn
+    is read as that turn's call. A blank but non-empty user message ends a
+    turn.
+11. **The completeness test reads source text.** It finds tools declared as
+    `name: "snake_case"` or through a constant, in the listed folders only. A
+    tool it misses is unclassified, so its results are withheld.
+12. **Venue comparison.** `compare_venue_prices` lists four sources. A
+    reference row can name another; only the tool's own rights check covers
+    it. Revisit this before the tool is allowlisted.
 
 ## Operational impact of this change
 

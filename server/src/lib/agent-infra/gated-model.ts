@@ -21,7 +21,7 @@
  * Two further refusals, both before anything is sent:
  *
  *  - Tool-call ids. The rights gate attributes a tool result to a tool by
- *    the call id alone. A request in which a `tool_use` id is empty or
+ *    its position and call id. A request in which a `tool_use` id is empty or
  *    appears twice cannot be attributed, so it is refused whole (review
  *    AI-1). `runTurn` refuses such a model response earlier still; this is
  *    the same rule for any other caller.
