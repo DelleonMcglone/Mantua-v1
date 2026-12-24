@@ -71,17 +71,13 @@ void describe("unknown agent spend outcomes against Postgres (SC-10)", { skip },
     );
     return { userId, address, privyUserId: `test:${userId}` };
   };
-  const spent = async (address: string) =>
-    Number(
-      (
-        (
-          await admin.query(
-            "select coalesce(sum(spent_usd), 0)::float8 as usd from daily_wallet_spend where wallet_address = $1",
-            [address],
-          )
-        ).rows as { usd: number }[]
-      )[0].usd,
+  const spent = async (address: string) => {
+    const { rows } = await admin.query<{ usd: number }>(
+      "select coalesce(sum(spent_usd), 0)::float8 as usd from daily_wallet_spend where wallet_address = $1",
+      [address],
     );
+    return rows[0].usd;
+  };
   const circle = async (a: { create?: Error; poll?: Error | "FAILED" }) => {
     const { setCircleClientForTesting } = await import("./circle/client.ts");
     setCircleClientForTesting({
