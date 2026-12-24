@@ -185,7 +185,7 @@ export const readJointRisk = async (db: DB) =>
   }));
 
 /** Runs `read` only when every source of the tool may go to the provider. */
-async function ifCleared(tool: string, read: () => Promise<unknown>): Promise<unknown> {
+export async function ifCleared(tool: string, read: () => Promise<unknown>): Promise<unknown> {
   const denied = [
     ...new Set(INFERENCE_DESTINATIONS.flatMap((destination) => deniedSources(tool, destination))),
   ];

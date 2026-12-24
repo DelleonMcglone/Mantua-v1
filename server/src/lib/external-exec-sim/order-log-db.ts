@@ -3,8 +3,9 @@
  * (`simulated_order_events`). SIMULATION ONLY: every event is about a
  * simulated order at a simulated venue.
  *
- * NOT WIRED IN. Nothing outside tests makes this store; a test holds that.
- * It is the one file of the simulator that may load the app's database
+ * One surface makes this store: the operator's simulated routing of a confirmed
+ * trade preview (`preview/routing.ts`, plan B3, off by default); a test holds
+ * that. It is the one file of the simulator that may load the app's database
  * layer, and it loads nothing else outside this directory.
  *
  * How it keeps the `ExecLogStore` contract:
@@ -248,4 +249,43 @@ export function databaseLog(runId: string, pool: Pool = db.$client): ExecLogStor
       return rows.at(0)?.ms ?? null;
     },
   };
+}
+
+/**
+ * The logs of the runs of one kind that hold an order and wrote an event
+ * lately, by run id, for a caller that must count what other runs bought.
+ * Read-only, in one statement. By the database's clock.
+ * @param prefix what the run ids start with
+ * @param days how far back
+ * @param most the most runs to read
+ * @throws when there are more than `most`, or a log cannot be read whole
+ */
+export async function databaseRuns(
+  prefix: string,
+  days: number,
+  most: number,
+  pool: Pool = db.$client,
+): Promise<Map<string, ExecEvent[]>> {
+  const { rows } = await transaction(pool, (c) =>
+    c.query<{ run_id: string; seq: number; event: unknown }>(
+      `SELECT run_id, seq, event FROM simulated_order_events
+       WHERE run_id IN (
+         SELECT run_id FROM simulated_order_events
+         WHERE starts_with(run_id, $1) AND event->>'type' = 'intent'
+           AND recorded_at > clock_timestamp() - make_interval(days => $2::integer)
+         ORDER BY run_id LIMIT $3)
+       ORDER BY run_id, seq`,
+      [prefix, days, most + 1],
+    ),
+  );
+  const out = new Map<string, ExecEvent[]>();
+  for (const { run_id, seq, event } of rows) {
+    const events = out.get(run_id) ?? [];
+    if (seq !== events.length + 1) refuse(`event ${String(events.length + 1)} is missing`);
+    events.push(copyEvent(decode(event) as ExecEvent));
+    out.set(run_id, events);
+  }
+  if (out.size > most)
+    throw new Error(`simulated order log: more than ${String(most)} runs to count`);
+  return out;
 }

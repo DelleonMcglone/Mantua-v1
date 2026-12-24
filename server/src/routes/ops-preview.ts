@@ -1,14 +1,16 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import type { ZodType } from "zod";
 import { db } from "../db/client.ts";
 import { capabilityOn } from "../lib/capabilities.ts";
 import { followConfirm, followRefresh } from "../lib/decisions/follow.ts";
 import { errorText } from "../lib/error-text.ts";
+import { logger } from "../lib/logger.ts";
 import { confirmPaperOrder } from "../lib/preview/confirm.ts";
 import { abandonPreview, createPreview, refreshPreview } from "../lib/preview/create.ts";
 import { currentOf } from "../lib/preview/current-read.ts";
 import { validity } from "../lib/preview/freeze.ts";
 import { portfolioChangeOf, type SentPreview } from "../lib/preview/portfolio-change.ts";
+import { runRouting, storedRouting } from "../lib/preview/routing.ts";
 import { previewSettingsAt, readPreviewSettings } from "../lib/preview/settings.ts";
 import { decisionsOf, getPreview } from "../lib/preview/store.ts";
 import type { Preview } from "../lib/preview/types.ts";
@@ -29,6 +31,13 @@ import { confirmSchema, createSchema, refreshSchema } from "./ops-preview-schema
  * Plan B2, with PORTFOLIO_INTEL=operator: a preview is sent with one more
  * field, `portfolioChange`, read for the response and never recorded
  * (`lib/preview/portfolio-change.ts`). Off, the field does not exist.
+ *
+ * Plan B3, with EXEC_SIM_ROUTING=operator: the simulated routing of a
+ * confirmed preview (`lib/preview/routing.ts`), and `simulatedRouting: true`
+ * beside a confirmation and a confirmed preview. Off, neither path is found.
+ *
+ *   POST /api/ops/preview/:id/routing     run it once, or give the run there is
+ *   GET  /api/ops/preview/:id/routing     the stored run, or null
  */
 export const opsPreviewRouter = Router();
 
@@ -46,6 +55,18 @@ const sent = async (p: Preview, decided = false): Promise<SentPreview> =>
   capabilityOn("PORTFOLIO_INTEL", "operator")
     ? { ...p, portfolioChange: await portfolioChangeOf(db, p, decided) }
     : p;
+/** What tells the page that simulated routing can be asked for; nothing when the switch is off. */
+const routing = (confirmed: boolean): { simulatedRouting?: true } =>
+  confirmed && capabilityOn("EXEC_SIM_ROUTING", "operator") ? { simulatedRouting: true } : {};
+/**
+ * Off: this path is passed over, so the operator gets the answer any unknown
+ * path gets. The key is checked before it: every operator path refuses a
+ * caller without one (`security-audit.test.ts`, V01), this one also when off.
+ */
+const ifRouting = (_req: Request, _res: Response, next: NextFunction): void => {
+  if (capabilityOn("EXEC_SIM_ROUTING", "operator")) next();
+  else next("route");
+};
 const id = (req: Request): string => String(req.params["id"]);
 const fail = (res: Response, e: unknown) => {
   const msg = errorText(e);
@@ -59,6 +80,14 @@ const fail = (res: Response, e: unknown) => {
   res.status(status).json({
     error: msg,
     code: status === 404 ? "NOT_FOUND" : status === 409 ? "CONFLICT" : "ERROR",
+  });
+};
+/** A run that failed: logged here, and a fixed text for the page. Asking again finishes or repeats it. */
+const failRouting = (res: Response, e: unknown): void => {
+  logger.error({ err: e }, "simulated routing failed");
+  res.status(500).json({
+    error: "the simulated run failed: ask again, a run that started is finished and not repeated",
+    code: "ERROR",
   });
 };
 
@@ -98,6 +127,7 @@ opsPreviewRouter.get(
       preview: await sent(s.preview, decisions.length > 0),
       decisions,
       validity: validity(s.frozen, current, tolerance),
+      ...routing(decisions.at(0)?.decision === "confirmed"),
     });
   },
 );
@@ -139,7 +169,7 @@ opsPreviewRouter.post(
     await followConfirm(db, id(req), r, now);
     const status =
       r.status === "placed" || r.status === "rejected" ? 201 : r.status === "blocked" ? 422 : 409;
-    res.status(status).json(r);
+    res.status(status).json({ ...r, ...routing(status === 201) });
   },
 );
 
@@ -152,6 +182,42 @@ opsPreviewRouter.post(
       res.json({ abandoned: id(req) });
     } catch (e) {
       fail(res, e);
+    }
+  },
+);
+
+opsPreviewRouter.post(
+  "/api/ops/preview/:id/routing",
+  requireOpsAuth,
+  ifRouting,
+  async (req: Request, res: Response) => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const r = await runRouting(db, id(req), capabilityOn("MARKET_INTEL", "operator"));
+      if (r.status === "ran") res.json({ run: r.run });
+      else
+        res.status(r.status === "unknown" ? 404 : r.status === "busy" ? 503 : 409).json({
+          error: r.reason,
+          code: r.status === "unknown" ? "NOT_FOUND" : r.status === "busy" ? "BUSY" : "CONFLICT",
+        });
+    } catch (e) {
+      failRouting(res, e);
+    }
+  },
+);
+
+opsPreviewRouter.get(
+  "/api/ops/preview/:id/routing",
+  requireOpsAuth,
+  ifRouting,
+  async (req: Request, res: Response) => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const r = await storedRouting(db, id(req));
+      if (r) res.json(r);
+      else res.status(404).json({ error: `unknown trade preview ${id(req)}`, code: "NOT_FOUND" });
+    } catch (e) {
+      failRouting(res, e);
     }
   },
 );

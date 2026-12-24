@@ -1,5 +1,5 @@
 import { API_BASE } from "@/lib/api.ts";
-import type { Confirm, Preview } from "./preview-core.ts";
+import type { Confirm, Preview, RoutingRun } from "./preview-core.ts";
 
 /**
  * Task 028 — the trade preview API from the screen. These are operator
@@ -19,6 +19,8 @@ export interface ConfirmResult {
   status: "refused" | "invalid" | "blocked" | "placed" | "rejected";
   reasons: string[];
   orderId?: string;
+  /** Plan B3: the simulated routing of this preview can be asked for */
+  simulatedRouting?: true;
 }
 
 async function call<T>(key: string, path: string, body?: unknown): Promise<T> {
@@ -37,7 +39,10 @@ async function call<T>(key: string, path: string, body?: unknown): Promise<T> {
 export const previewApi = {
   /** A stored preview, e.g. one the assistant created (Task 032) */
   get: (key: string, id: string) =>
-    call<{ preview: Preview }>(key, `/api/ops/preview/${encodeURIComponent(id)}`),
+    call<{ preview: Preview; simulatedRouting?: true }>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}`,
+    ),
   /** `create_preview` */
   create: (key: string, b: CreateBody) => call<Preview>(key, "/api/ops/preview", b),
   /** `refresh_preview`, with any edits */
@@ -48,4 +53,10 @@ export const previewApi = {
     call<ConfirmResult>(key, `/api/ops/preview/${encodeURIComponent(id)}/confirm`, c),
   abandon: (key: string, id: string) =>
     call<{ abandoned: string }>(key, `/api/ops/preview/${encodeURIComponent(id)}/abandon`, {}),
+  /** The stored simulated routing of a confirmed preview, or null */
+  routing: (key: string, id: string) =>
+    call<{ run: RoutingRun | null }>(key, `/api/ops/preview/${encodeURIComponent(id)}/routing`),
+  /** Run it once, or get the run there is */
+  runRouting: (key: string, id: string) =>
+    call<{ run: RoutingRun }>(key, `/api/ops/preview/${encodeURIComponent(id)}/routing`, {}),
 };

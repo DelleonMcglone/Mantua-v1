@@ -12,7 +12,7 @@ import type { AssistantTool } from "./registry.ts";
 import { INFO_ACTION_TOOLS } from "./tools-actions.ts";
 import { CONTRACT_TOOLS } from "./tools-contract.ts";
 import { DECISION_TOOLS } from "./tools-decisions.ts";
-import { PAPER_TOOLS } from "./tools-paper.ts";
+import { EXEC_SIM_TOOLS, PAPER_TOOLS } from "./tools-paper.ts";
 import { PLAN_TOOLS } from "./tools-plan.ts";
 import { PORTFOLIO_INTEL_TOOLS, PORTFOLIO_TOOLS_LIST } from "./tools-portfolio.ts";
 import { SLATE_TOOLS } from "./tools-slate.ts";
@@ -29,14 +29,18 @@ export const TOOLS: readonly AssistantTool[] = [
 ];
 
 /**
- * The tools offered this turn: the allowlist, and the portfolio analysis
- * when the owner's switch is on (plan B2). Off, it is the allowlist itself.
+ * The tools offered this turn: the allowlist, the portfolio analysis when the
+ * owner's switch for it is on (plan B2), and the stored simulated routing when
+ * that one's is (plan B3). With both off it is the allowlist itself.
  * @param settings the switches; the server's own unless a test gives some
  */
-export const offeredTools = (settings?: CapabilitySettings): readonly AssistantTool[] =>
-  capabilityOn("PORTFOLIO_INTEL", "operator", settings)
-    ? [...TOOLS, ...PORTFOLIO_INTEL_TOOLS]
-    : TOOLS;
+export function offeredTools(settings?: CapabilitySettings): readonly AssistantTool[] {
+  const more: AssistantTool[] = [
+    ...(capabilityOn("PORTFOLIO_INTEL", "operator", settings) ? PORTFOLIO_INTEL_TOOLS : []),
+    ...(capabilityOn("EXEC_SIM_ROUTING", "operator", settings) ? EXEC_SIM_TOOLS : []),
+  ];
+  return more.length > 0 ? [...TOOLS, ...more] : TOOLS;
+}
 
 export const ACTION_TOOL_NAMES = [
   "create_preview",

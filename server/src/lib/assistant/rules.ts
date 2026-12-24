@@ -76,6 +76,8 @@ export const PORTFOLIO_TOOLS: ReadonlySet<string> = new Set([
   "paper_orders",
   "start_paper_order",
 ]);
+/** Tools whose results are of a simulated order: the answer must say so. */
+export const SIMULATION_TOOLS: ReadonlySet<string> = new Set(["routing_rehearsal"]);
 
 /**
  * @param answer the assistant's text
@@ -95,5 +97,7 @@ export function ruleProblems(answer: string, tools: readonly string[]): string[]
   }
   if (tools.some((t) => PORTFOLIO_TOOLS.has(t)) && !/\bpaper\b/i.test(answer))
     out.push("portfolio figures are not labeled paper");
+  if (tools.some((t) => SIMULATION_TOOLS.has(t)) && !/\bsimulat/i.test(answer))
+    out.push("simulated routing is not labeled a simulation");
   return out;
 }

@@ -7,7 +7,8 @@
 
 import type { VenueAdapter } from "../adapter.ts";
 import type { HttpDeps } from "../http.ts";
-import { POLYMARKET_CAPABILITIES, polymarketRest } from "./rest.ts";
+import { polymarketRest } from "./rest.ts";
+import { POLYMARKET_CAPABILITIES } from "../venue-limits.ts";
 import { polymarketStream, type StreamDeps } from "./stream.ts";
 
 /**

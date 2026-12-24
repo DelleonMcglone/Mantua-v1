@@ -205,6 +205,76 @@ void test("the same holds for everything it loads, transitively: no network, sig
   );
 });
 
+/** The files outside this directory that load it: the operator's simulated routing of a confirmed preview (plan B3). */
+const ROUTING = ["routing-account.ts", "routing-view.ts", "routing.ts"].map((f) =>
+  join("preview", f),
+);
+/** What the routing surface reaches that the simulator's core may not, each with its reason. */
+const ROUTING_MAY: readonly string[] = [
+  // Names for the turn's holder; the settings' files, and the check of their form.
+  "preview/routing.ts imports randomUUID from node:crypto",
+  "job-lease.ts imports randomUUID from node:crypto",
+  "ev/signal.ts imports readFileSync from node:fs",
+  "ev/signal.ts imports z from zod",
+  "ledger/settings.ts imports readFileSync from node:fs",
+  // The ledger's reader takes its types and its log from the store; nothing here appends (tested below).
+  "ledger/store.ts is reached",
+  "ledger/store.ts touches a ledger write",
+  "venue-data/read-rows.ts is reached",
+  // The app's own database client and logger, and the configuration both read.
+  "external-exec-sim/order-log-db.ts imports ../../db/client.ts",
+  "logger.ts imports default from pino",
+  "logger.ts imports ../env.ts",
+  "rpc-config.ts touches the network",
+];
+
+void test("the operator's routing surface reaches no network client, signer, wallet, custody or venue client", () => {
+  const { reached, violations } = scan(ROUTING.map((f) => join(LIB, f)));
+  const beyond = violations.filter(
+    (v) =>
+      // The database layer itself (the schema, the client and its configuration) is what it is for.
+      !/^\.\.\/(?:db\/|env\.ts )/.test(v) &&
+      !/ (?:touches a database write|imports [\w, ]+ from drizzle-orm|imports (?:\.\.\/)+db\/schema\/[\w-]+\.ts)$/.test(
+        v,
+      ),
+  );
+  assert.deepEqual(beyond.sort(), [...ROUTING_MAY].sort());
+  assert.deepEqual(
+    reached.filter((f) =>
+      /(?:^|\/)(?:http|rest|adapter|recorder|ws|clob)\.ts$|^(?:sports|circle)\//.test(f),
+    ),
+    [],
+  );
+  // What it reaches that can change a row, and that it uses for reading only, the turn and the log apart.
+  const writes = /\bdb\s*\.\s*(?:insert|update|delete|execute|transaction)\b|\btx\s*\.\s*insert\b/;
+  assert.deepEqual(
+    reached.filter(
+      (f) => !f.startsWith("..") && writes.test(codeOf(readFileSync(join(LIB, f), "utf8"))),
+    ),
+    // Stores of the app: the surface calls their readers, and the lease's own update.
+    [
+      "contract-spec/settlement-store.ts",
+      "contract-spec/store.ts",
+      "costs/store.ts",
+      "job-lease.ts",
+      "ledger/store.ts",
+      "preview/store.ts",
+    ],
+  );
+});
+
+void test("the routing surface names no writer, and its one venue is a simulated one", () => {
+  const code = ROUTING.map((f) => codeOf(readFileSync(join(LIB, f), "utf8"))).join("\n");
+  assert.ok(
+    !/\bappendEvents\b|\bplaceOrder\b|\binsertDecision\b|\binsertPreview\b|\bcreatePaperAccount\b|\.insert\(|\.update\(|\.delete\(|\.execute\(|\bsql`/.test(
+      code,
+    ),
+  );
+  assert.equal([...code.matchAll(/\bcreateSimulatedVenue\(/g)].length, 1);
+  assert.equal([...code.matchAll(/\bExecutor\.open\(/g)].length, 1);
+  assert.match(code, /venues: \[venue\],\s*venueAllowlist: \[SIM_VENUE\]/);
+});
+
 void test("has teeth: a violation planted two imports away is found, one kind at a time", () => {
   const dir = mkdtempSync(join(tmpdir(), "exec-sim-isolation-"));
   try {
@@ -330,7 +400,7 @@ void test("the database order log loads the app's database layer and the order l
   assert.ok(!/\b(?:UPDATE|DELETE|TRUNCATE|DROP|ALTER|MERGE)\b/.test(parsed.code));
 });
 
-void test("nothing but its own test loads the database order log: no route, script, tool or simulator file can make one", () => {
+void test("nothing but the routing surface and its own tests load the database order log: no other route, script, tool or simulator file can make one", () => {
   const src = resolve(LIB, "..");
   const users = readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((f) => /\.[cm]?[jt]sx?$/.test(f))
@@ -341,14 +411,24 @@ void test("nothing but its own test loads the database order log: no route, scri
         parseCode(text).loads.some((x) => x.spec === null || x.spec.includes("order-log-db"))
       );
     });
-  assert.deepEqual(users, [join("lib", "external-exec-sim", "order-log-db.test.ts")]);
+  assert.deepEqual(users.sort(), [
+    join("lib", "external-exec-sim", "order-log-db.test.ts"),
+    ...["routing-account.ts", "routing-db.test.ts", "routing.ts"].map((f) =>
+      join("lib", "preview", f),
+    ),
+  ]);
   assert.ok(!Object.keys(api).some((k) => /databaseLog/i.test(k)));
 });
 
-void test("nothing outside this directory loads the module yet; a file that does must be added to the scan", () => {
+void test("only the routing surface loads the module, and all of it is in the scan above; a file that does must be added to the scan", () => {
   const src = resolve(LIB, "..");
   const users = readdirSync(src, { recursive: true, encoding: "utf8" })
-    .filter((f) => f.endsWith(".ts") && !f.startsWith(join("lib", "external-exec-sim")))
+    .filter(
+      (f) =>
+        f.endsWith(".ts") &&
+        !f.endsWith(".test.ts") &&
+        !f.startsWith(join("lib", "external-exec-sim")),
+    )
     .filter((f) =>
       // Read as text first: only a file that names the directory can load it.
       ((text) =>
@@ -357,7 +437,10 @@ void test("nothing outside this directory loads the module yet; a file that does
         readFileSync(join(src, f), "utf8"),
       ),
     );
-  assert.deepEqual(users, []);
+  assert.deepEqual(
+    users.sort(),
+    ROUTING.map((f) => join("lib", f)),
+  );
 });
 
 void test("no limit is written here and no policy is taken from a caller: the one reader is policy-limits.ts", () => {

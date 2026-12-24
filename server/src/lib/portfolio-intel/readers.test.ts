@@ -401,7 +401,7 @@ void test("R2: a forecast values a contract through its stored payout rule, a ti
     assert.equal(await p(over), null, name);
 });
 
-void test("the readers are used only by the entry points' path, and only the two operator surfaces import the module", () => {
+void test("the readers are used only by the entry points' path, and only the three operator surfaces import the module", () => {
   const src = fileURLToPath(new URL("../../", import.meta.url));
   const files = (readdirSync(src, { recursive: true }) as string[])
     .map((f) => f.split("\\").join("/"))
@@ -432,6 +432,8 @@ void test("the readers are used only by the entry points' path, and only the two
           "portfolio-intel/optimizer.ts",
         ],
       ],
+      // plan B3: the account's risk state, which decides whether a simulated run may start; no analysis
+      ["lib/preview/routing-account.ts", ["portfolio-intel/risk-state-read.ts"]],
     ],
   );
   assert.deepEqual(importing("/request.ts"), [

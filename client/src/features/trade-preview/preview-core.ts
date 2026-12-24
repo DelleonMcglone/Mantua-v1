@@ -6,6 +6,25 @@
  * expiry is a time, never a countdown.
  */
 
+/** Plan B3 — a stored simulated routing run, as the server sent it. */
+export interface RoutingRun {
+  label: "Simulation";
+  status: "filled" | "partly_filled" | "not_filled" | "not_routed" | "unfinished";
+  reason: string | null;
+  at: number;
+  book: { snapshotId: number | null; receivedAt: number | null };
+  venue: string;
+  requested: number;
+  routed: number;
+  filled: number;
+  limitPrice: number | null;
+  averagePrice: number | null;
+  feesUsd: number | null;
+  totalUsd: number | null;
+  fills: { price: number; contracts: number; feeUsd: number }[];
+  notes: string[];
+}
+
 export const TRADE_PREVIEW_PATH = "/ops/preview";
 export const isTradePreviewPath = (pathname: string): boolean =>
   pathname.replace(/\/+$/, "") === TRADE_PREVIEW_PATH;

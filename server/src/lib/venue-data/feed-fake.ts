@@ -11,7 +11,7 @@ import { VenueFeed } from "./feed.ts";
 import type { BookSnapshot } from "./model.ts";
 import { parseClobBook } from "./polymarket/book.ts";
 import { parseGammaEvent } from "./polymarket/gamma.ts";
-import { POLYMARKET_CAPABILITIES } from "./polymarket/rest.ts";
+import { POLYMARKET_CAPABILITIES } from "./venue-limits.ts";
 import { MemorySink } from "./sink-memory.ts";
 import type { FeedSink } from "./sink.ts";
 

@@ -5,6 +5,7 @@ import {
   PREVIEW,
   PREVIEW_CHANGE_UNAVAILABLE,
   PREVIEW_WITH_CHANGE,
+  ROUTING_RUN,
 } from "./fixtures-preview.ts";
 
 /**
@@ -14,9 +15,9 @@ import {
  * confirmation, the Pass acknowledgement, the confirmation restating the
  * order, an edit refreshing the preview, and no urgency or live option.
  */
-async function open(page: Page, preview = PREVIEW) {
+async function open(page: Page, preview = PREVIEW, routing?: Parameters<typeof mockPreviewApi>[2]) {
   await mockApi(page);
-  const api = await mockPreviewApi(page, preview);
+  const api = await mockPreviewApi(page, preview, routing);
   await page.goto("/ops/preview");
   await page.getByLabel("Operator key").fill("ops-key-e2e");
   await page.getByLabel("Contract (token id)").fill("tok-mia");
@@ -151,4 +152,66 @@ test("an unavailable portfolio change gives the reason and no figure", async ({ 
   );
   await expect(region.getByRole("table")).toHaveCount(0);
   expect(await region.innerText()).not.toMatch(/\$\d/);
+});
+
+const routingPanel = (page: Page) => page.getByRole("region", { name: "Simulated routing" });
+const confirmIt = async (page: Page) => {
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Confirm paper order" }).click();
+  await expect(page.getByRole("status")).toContainText("Paper order placed");
+};
+
+test("without an offer from the server, nothing about simulated routing is shown or asked for", async ({
+  page,
+}) => {
+  const api = await open(page);
+  await confirmIt(page);
+  await expect(page.getByText(/simulat/i)).toHaveCount(0);
+  expect(api.sent.some((x) => x.path.endsWith("/routing"))).toBe(false);
+});
+
+test("simulated routing: only after confirming, on request, and every figure says Simulation", async ({
+  page,
+}) => {
+  const api = await open(page, PREVIEW, {});
+  await expect(routingPanel(page)).toHaveCount(0);
+  await confirmIt(page);
+  await expect(routingPanel(page)).toContainText("your paper portfolio does not change");
+  await expect(routingPanel(page).locator("[data-sim-row]")).toHaveCount(0);
+  const button = routingPanel(page).getByRole("button", { name: "Run simulated routing" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(routingPanel(page)).toContainText(
+    "Simulation: partly filled. Reason: the recorded book did not hold the whole size within the limit.",
+  );
+  const rows = await routingPanel(page).locator("[data-sim-row]").allInnerTexts();
+  expect(rows).toHaveLength(9);
+  for (const r of rows) expect(r).toMatch(/^Simulation: /);
+  await expect(routingPanel(page)).toContainText("there was one venue to route to");
+  // one run a preview: once it is there, there is nothing more to press
+  await expect(button).toHaveCount(0);
+  const asked = api.sent.filter((x) => x.path.endsWith("/routing"));
+  // the page may read the stored run more than once (React's development mode); it asks for one run
+  expect(asked.filter((x) => x.body !== null).map((x) => x.body)).toEqual([{}]);
+  expect(new Set(asked.map((x) => x.auth))).toEqual(new Set(["Bearer ops-key-e2e"]));
+  // an edited preview is another one, not confirmed: the panel goes
+  await page.getByRole("button", { name: "Update the preview" }).click();
+  await expect(routingPanel(page)).toHaveCount(0);
+});
+
+test("a stored simulated run is shown without running one, and a refusal gives its reason and no figure", async ({
+  page,
+}) => {
+  const api = await open(page, PREVIEW, { stored: ROUTING_RUN });
+  await confirmIt(page);
+  await expect(routingPanel(page)).toContainText("Simulation: Contracts filled");
+  expect(api.sent.some((x) => x.path.endsWith("/routing") && x.body !== null)).toBe(false);
+  await page.unrouteAll();
+  await open(page, PREVIEW, { refuses: "the market intelligence switch is off" });
+  await confirmIt(page);
+  await routingPanel(page).getByRole("button", { name: "Run simulated routing" }).click();
+  await expect(routingPanel(page).getByRole("alert")).toHaveText(
+    "Unavailable: the market intelligence switch is off",
+  );
+  await expect(routingPanel(page).locator("[data-sim-row]")).toHaveCount(0);
 });

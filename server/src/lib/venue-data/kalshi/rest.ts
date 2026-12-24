@@ -10,7 +10,8 @@
  * switch is on AND Kalshi's written authorization is recorded.
  */
 
-import type { VenueAdapter, VenueCapabilities } from "../adapter.ts";
+import type { VenueAdapter } from "../adapter.ts";
+import { KALSHI_CAPABILITIES } from "../venue-limits.ts";
 import { requestJson, type HttpDeps } from "../http.ts";
 import type { MatchGame } from "../../odds/game-match.ts";
 import type { BookSnapshot, VenueContract } from "../model.ts";
@@ -31,19 +32,6 @@ export const BOOK_CONCURRENCY = 4;
 export const SETTLED_LOOKBACK_MS = 24 * 3_600_000;
 const PAGE = 1000;
 const MAX_PAGES = 5;
-
-/**
- * Kalshi's capabilities. The recorder polls each book every 10 s
- * (`recorder.ts`), so a book unconfirmed for 30 s (three missed polls) is
- * stale; the venue-gap test only counts books under 60 s old.
- */
-export const KALSHI_CAPABILITIES: VenueCapabilities = {
-  sequence: "hash",
-  hasStream: false,
-  priceUnit: "usd_per_share",
-  stalenessMs: 30_000,
-  maxBatch: 50,
-};
 
 type Json = Record<string, unknown>;
 

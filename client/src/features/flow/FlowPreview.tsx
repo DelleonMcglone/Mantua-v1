@@ -3,6 +3,7 @@ import { ConfirmStep } from "../trade-preview/ConfirmStep.tsx";
 import { previewApi, type ConfirmResult } from "../trade-preview/preview-api.ts";
 import { expiryLine, type Preview } from "../trade-preview/preview-core.ts";
 import { PreviewSections } from "../trade-preview/PreviewSections.tsx";
+import { SimulatedRouting } from "../trade-preview/SimulatedRouting.tsx";
 
 /**
  * Task 033 — a decision's trade preview opened in place, with Task 028's
@@ -71,6 +72,7 @@ export function FlowPreview({
         {expiryLine(p, now)} Settings v{p.settingsVersion}.
       </p>
       <PreviewSections p={p} />
+      {result?.simulatedRouting && <SimulatedRouting opKey={opKey} previewId={p.id} />}
       {!result && (
         <ConfirmStep
           key={p.id}

@@ -1,5 +1,5 @@
 import type { Page, Route } from "@playwright/test";
-import type { Preview } from "../src/features/trade-preview/preview-core.ts";
+import type { Preview, RoutingRun } from "../src/features/trade-preview/preview-core.ts";
 
 /**
  * Task 028 — a trade preview as the server returns it (a Pass on a
@@ -174,6 +174,28 @@ export const PREVIEW_CHANGE_UNAVAILABLE: Preview = {
   },
 };
 
+/** Plan B3: a stored simulated routing run, as the server sends it. */
+export const ROUTING_RUN: RoutingRun = {
+  label: "Simulation",
+  status: "partly_filled",
+  reason: "the recorded book did not hold the whole size within the limit",
+  at: Date.parse("2026-11-29T17:00:20Z"),
+  book: { snapshotId: 7, receivedAt: Date.parse("2026-11-29T16:59:58Z") },
+  venue: "polymarket",
+  requested: 10,
+  routed: 10,
+  filled: 8,
+  limitPrice: 0.42,
+  averagePrice: 0.4125,
+  feesUsd: 0.0969,
+  totalUsd: 3.3969,
+  fills: [
+    { price: 0.41, contracts: 6, feeUsd: 0.07257 },
+    { price: 0.42, contracts: 2, feeUsd: 0.02433 },
+  ],
+  notes: ["Only one venue's prices are recorded, so there was one venue to route to."],
+};
+
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
@@ -181,6 +203,8 @@ const json = (route: Route, body: unknown, status = 200) =>
 export async function mockPreviewApi(
   page: Page,
   preview: Preview = PREVIEW,
+  /** Plan B3: what the server answers about simulated routing; without it the server offers none */
+  routing?: { stored?: RoutingRun; refuses?: string },
 ): Promise<{ sent: { path: string; body: unknown; auth: string | null }[] }> {
   const sent: { path: string; body: unknown; auth: string | null }[] = [];
   await page.route("**/api/ops/preview**", async (route) => {
@@ -192,7 +216,22 @@ export async function mockPreviewApi(
       auth: req.headers()["authorization"] ?? null,
     });
     if (path.endsWith("/confirm"))
-      return json(route, { status: "placed", orderId: "12", reasons: [] }, 201);
+      return json(
+        route,
+        {
+          status: "placed",
+          orderId: "12",
+          reasons: [],
+          ...(routing ? { simulatedRouting: true } : {}),
+        },
+        201,
+      );
+    if (routing && path.endsWith("/routing")) {
+      if (req.method() === "GET") return json(route, { run: routing.stored ?? null });
+      return routing.refuses
+        ? json(route, { error: routing.refuses, code: "CONFLICT" }, 409)
+        : json(route, { run: ROUTING_RUN });
+    }
     if (path.endsWith("/refresh"))
       return json(
         route,
