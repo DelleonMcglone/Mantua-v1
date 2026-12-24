@@ -249,6 +249,12 @@ export const clockedLog = (
     await inner.append(e, seen, ticket);
     times.set(seen + 1, now);
   },
+  appendStop: async (e, ticket) => {
+    const now = clock.now();
+    const at = await inner.appendStop(e, ticket);
+    if (at.written) times.set(at.place, now);
+    return at;
+  },
   age: (place) => {
     const at = times.get(place);
     return Promise.resolve(at === undefined ? null : clock.now() - at);
@@ -269,5 +275,11 @@ export const faultyLog = (
     on.before?.(e);
     await inner.append(e, seen, ticket);
     on.after?.(e);
+  },
+  appendStop: async (e, ticket) => {
+    on.before?.(e);
+    const at = await inner.appendStop(e, ticket);
+    on.after?.(e);
+    return at;
   },
 });

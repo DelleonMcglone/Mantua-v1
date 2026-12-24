@@ -13,15 +13,26 @@
  *  - **One writer per place.** An event goes in at the place after those the
  *    writer has seen, under a primary key of run and place. The second writer
  *    waits for the first one's transaction and is then told of the conflict.
+ *  - **Writers take turns.** Every write holds a lock on its run until its
+ *    transaction ends. Postgres serves such a lock in the order it was asked
+ *    for, so a stop, which takes the next place whatever it is, waits behind
+ *    the writes that were there before it and not behind a writer that keeps
+ *    writing. The lock is named by a hash of the run id: other runs are not
+ *    held up, but for two in some four thousand million that share a name. It
+ *    decides only who goes first: the primary key and the trigger decide what
+ *    is written, also against a writer that does not take the lock.
  *  - **Unknown outcomes.** Only a COMMIT without an answer leaves one: before
  *    it, nothing can have been kept. Each write carries the writer's id and a
- *    number, so `wrote` can tell this writer's event from another's.
+ *    number, so `wrote` can tell this writer's event from another's, and
+ *    `placeOf` can find a stop wherever it went.
  *  - **Bounded waits.** The server gives up on a lock or a statement at half
  *    the pool's `query_timeout` or five seconds, whichever is less, so before
  *    the client does. If anything fails the connection is closed, not handed
  *    back: no transaction stays open on a shared one, where later writes
  *    would be lost with it (see `reserveSpendIntent` in `spending-cap.ts`).
  *    A server that has stopped answering is given up on at the first query.
+ *    A process that stops in the middle of a write is cut off by the server
+ *    after the same time, so it does not keep the others waiting for good.
  *  - **The database's clock.** The table sets the time of each row itself, so
  *    `age` compares two times of one clock, whatever its writers' clocks say.
  *  - **Whole or not at all.** A gap in the places, or an event that does not
@@ -49,6 +60,9 @@ const connect = (pool: Pool) => pool.connect();
 type Client = Awaited<ReturnType<typeof connect>>;
 
 const MAX_WAIT_MS = 5_000;
+
+/** Every write of a run takes this lock first, held to the end of its transaction. */
+const TURN = "SELECT pg_advisory_xact_lock(hashtext('simulated_order_events'), hashtext($1))";
 
 const refuse = (what: string): never => {
   throw new Error(`simulated order log: ${what}; the log is refused`);
@@ -108,7 +122,7 @@ async function transaction<T>(pool: Pool, run: (c: Client) => Promise<T>): Promi
   let clean = false;
   try {
     const begin = {
-      text: `BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = ${wait}; SET LOCAL statement_timeout = ${wait}`,
+      text: `BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = ${wait}; SET LOCAL statement_timeout = ${wait}; SET LOCAL idle_in_transaction_session_timeout = ${wait}`,
       // A server that does not answer this takes nothing long: it is given up on sooner.
       query_timeout: Number(wait),
     };
@@ -135,18 +149,25 @@ export function databaseLog(runId: string, pool: Pool = db.$client): ExecLogStor
   let writer: string | undefined;
   let writes = 0;
   const mine = new WeakMap<object, number>();
+  /** Name a write as this writer's own, wait for the run's turn, and make it. */
+  const write = <T>(ticket: object, run: (c: Client, name: unknown[]) => Promise<T>): Promise<T> =>
+    transaction(pool, async (c) => {
+      // The server makes the id: this module has no source of randomness.
+      writer ??= (await c.query<{ id: string }>("SELECT gen_random_uuid() AS id")).rows[0]?.id;
+      writes += 1;
+      mine.set(ticket, writes);
+      const name = [runId, writer, writes];
+      await c.query(TURN, [runId]);
+      return run(c, name);
+    });
   return {
     append: async (e, after, ticket) => {
       const event = JSON.stringify(encode(copyEvent(e)));
-      await transaction(pool, async (c) => {
-        // The server makes the id: this module has no source of randomness.
-        writer ??= (await c.query<{ id: string }>("SELECT gen_random_uuid() AS id")).rows[0]?.id;
-        writes += 1;
-        mine.set(ticket, writes);
+      await write(ticket, async (c, name) => {
         const { rowCount } = await c.query(
-          `INSERT INTO simulated_order_events (run_id, seq, writer, write_no, event)
+          `INSERT INTO simulated_order_events (run_id, writer, write_no, seq, event)
            VALUES ($1, $2, $3, $4, $5) ON CONFLICT (run_id, seq) DO NOTHING`,
-          [runId, after + 1, writer, writes, event],
+          [...name, after + 1, event],
         );
         if (rowCount !== 1)
           throw new LogConflict(
@@ -167,6 +188,39 @@ export function databaseLog(runId: string, pool: Pool = db.$client): ExecLogStor
       throw new LogConflict(
         `simulated order log ${runId}: event ${String(after + 1)} is another write`,
       );
+    },
+    appendStop: async (e, ticket) => {
+      const event = JSON.stringify(encode(copyEvent(e)));
+      return write(ticket, async (c, name) => {
+        // Statements of their own, after the lock: each sees all that was committed before it.
+        const held = await c.query<{ seq: number }>(
+          `SELECT seq FROM simulated_order_events
+           WHERE run_id = $1 AND event->>'type' = 'stop' ORDER BY seq LIMIT 1`,
+          [runId],
+        );
+        const first = held.rows.at(0);
+        if (first) return { place: first.seq, written: false };
+        const { rows } = await c.query<{ seq: number }>(
+          `INSERT INTO simulated_order_events (run_id, writer, write_no, seq, event)
+           SELECT $1::varchar, $2::uuid, $3::integer, coalesce(max(seq), 0) + 1, $4::jsonb
+             FROM simulated_order_events WHERE run_id = $1::varchar
+           RETURNING seq`,
+          [...name, event],
+        );
+        const own = rows.at(0);
+        if (!own) throw new Error(`simulated order log ${runId}: the stop was not written`);
+        return { place: own.seq, written: true };
+      });
+    },
+    placeOf: async (ticket) => {
+      const { rows } = await transaction(pool, (c) =>
+        c.query<{ seq: number }>(
+          `SELECT seq FROM simulated_order_events
+           WHERE run_id = $1 AND event->>'type' = 'stop' AND writer = $2 AND write_no = $3`,
+          [runId, writer ?? null, mine.get(ticket) ?? null],
+        ),
+      );
+      return rows.at(0)?.seq ?? null;
     },
     readAll: async () => {
       const { rows } = await transaction(pool, (c) =>

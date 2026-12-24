@@ -392,28 +392,38 @@ export async function raceScenario(
     const dead = new Promise<void>((done) => {
       die = done;
     });
+    const attempt = async <T>(write: () => Promise<T>): Promise<T> => {
+      const roll = faults ? rng.int(100) : 100;
+      if (roll < 14) tally.logFaults += 1;
+      if (roll < 4) throw new Error("the log failed before");
+      if (roll < 6) {
+        late.push(() =>
+          write().then(
+            () => undefined,
+            () => undefined,
+          ),
+        );
+        throw new Error("the log failed, and writes later");
+      }
+      const out = await write();
+      if (roll < 11) {
+        if (rng.chance(0.3)) blind = 2;
+        throw new Error("the log failed after");
+      }
+      if (roll < 14) {
+        tally.died += 1;
+        alive = false;
+        die();
+        await new Promise<never>(() => undefined);
+      }
+      return out;
+    };
     const log: ExecLogStore = {
       ...inner,
-      append: async (e, after, ticket) => {
-        const roll = faults ? rng.int(100) : 100;
-        if (roll < 14) tally.logFaults += 1;
-        if (roll < 4) throw new Error("the log failed before");
-        if (roll < 6) {
-          late.push(() => inner.append(e, after, ticket).catch(() => undefined));
-          throw new Error("the log failed, and writes later");
-        }
-        await inner.append(e, after, ticket);
-        if (roll < 11) {
-          if (rng.chance(0.3)) blind = 2;
-          throw new Error("the log failed after");
-        }
-        if (roll < 14) {
-          tally.died += 1;
-          alive = false;
-          die();
-          await new Promise<never>(() => undefined);
-        }
-      },
+      append: (e, after, ticket) => attempt(() => inner.append(e, after, ticket)),
+      appendStop: (e, ticket) => attempt(() => inner.appendStop(e, ticket)),
+      placeOf: (ticket) =>
+        blind-- > 0 ? Promise.reject(new Error("the log cannot say")) : inner.placeOf(ticket),
       wrote: (after, ticket) =>
         blind-- > 0 ? Promise.reject(new Error("the log cannot say")) : inner.wrote(after, ticket),
     };

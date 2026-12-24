@@ -189,7 +189,9 @@ const hanging = (inner: ExecLogStore): { log: ExecLogStore; hang: (which: string
   return {
     log: {
       append: (e, n, t) => or("append", () => inner.append(e, n, t)),
+      appendStop: (e, t) => or("append", () => inner.appendStop(e, t)),
       wrote: (n, t) => or("wrote", () => inner.wrote(n, t)),
+      placeOf: (t) => or("wrote", () => inner.placeOf(t)),
       readAll: () => inner.readAll(),
     },
     hang: (which) => {
@@ -257,9 +259,9 @@ void test("F3: a cancel the venue did not take is sent again although the log is
   const { log, hang } = hanging(memoryLog([], clock));
   const failing: ExecLogStore = {
     ...log,
-    append: (e, n, t) =>
-      e.type === "stop" ? Promise.reject(new Error("no connection")) : log.append(e, n, t),
+    appendStop: () => Promise.reject(new Error("no connection")),
     wrote: () => Promise.reject(new Error("no connection")),
+    placeOf: () => Promise.reject(new Error("no connection")),
   };
   const e = await executor(clock, [v], failing);
   await e.submit(intent("A", REST));
@@ -270,28 +272,31 @@ void test("F3: a cancel the venue did not take is sent again although the log is
   assert.equal(v.truth().orders[0]?.status, "cancelled");
 });
 
-void test("F3: a stop whose time is up does not start again from the log", async () => {
+void test("F3: a stop whose time is up is in the log, and reads the log again only once, to report every order in it", async () => {
   const clock = manualClock();
   const v = venue(clock);
   const inner = memoryLog([], clock);
-  let tries = 0;
+  let reads = 0;
   const log: ExecLogStore = {
     ...inner,
-    append: async (e, n, t) => {
-      if (e.type === "stop") {
-        tries += 1;
-        clock.advance(6_000);
-        await inner.append({ type: "blocked", key: "z", reason: "another's", at: T0 }, n, {});
-      }
-      return inner.append(e, n, t);
+    appendStop: (e, t) => {
+      clock.advance(10_001);
+      return inner.appendStop(e, t);
+    },
+    readAll: () => {
+      reads += 1;
+      return inner.readAll();
     },
   };
   const e = await executor(clock, [v], log);
-  await e.submit(intent("A", REST));
+  const other = await executor(clock, [v], inner);
+  await other.submit(intent("B", REST));
+  reads = 0;
   const r = await e.emergencyStop("halt");
-  assert.equal(tries, 2);
-  assert.ok(r.unconfirmed.includes("log:stop_not_recorded"));
+  assert.deepEqual([reads, r.closed, r.unconfirmed], [1, [], ["B", "log:not_recorded"]]);
+  assert.equal(fold(await inner.readAll()).stopped?.reason, "halt");
   assert.equal(v.truth().orders[0]?.status, "cancelled");
+  assert.deepEqual(e.state(), fold(await inner.readAll()));
 });
 
 void test("F3: what a stop did at the venues is logged once the log answers", async () => {
@@ -302,7 +307,9 @@ void test("F3: what a stop did at the venues is logged once the log answers", as
   const fail = (): Promise<never> => Promise.reject(new Error("no connection"));
   const log: ExecLogStore = {
     append: (e, n, t) => (down ? fail() : inner.append(e, n, t)),
+    appendStop: (e, t) => (down ? fail() : inner.appendStop(e, t)),
     wrote: (n, t) => (down ? fail() : inner.wrote(n, t)),
+    placeOf: (t) => (down ? fail() : inner.placeOf(t)),
     readAll: () => inner.readAll(),
   };
   const e = await executor(clock, [v], log);
@@ -347,26 +354,204 @@ void test("F3: a stop writes for ten seconds at most, by the clock: the venues a
   await assertMatchesVenue(e, [v]);
 });
 
-void test("a stop is logged in the end although other executors keep writing first, five times over", async () => {
+void test("R3-1: a stop is logged at once although another executor writes before every event; what follows it is tried six times and then reported", async () => {
+  for (const [times, closed, unconfirmed] of [
+    [5, ["A"], []],
+    [Infinity, [], ["A", "log:not_recorded"]],
+  ] as const) {
+    const clock = manualClock();
+    const v = venue(clock);
+    const inner = memoryLog([], clock);
+    let on = false;
+    let others = 0;
+    let reads = 0;
+    const log: ExecLogStore = {
+      ...inner,
+      append: async (e, n, t) => {
+        if (on && others < times) {
+          others += 1;
+          await inner.append({ type: "blocked", key: "z", reason: "another's", at: T0 }, n, {});
+        }
+        return inner.append(e, n, t);
+      },
+      readAll: () => {
+        reads += 1;
+        return inner.readAll();
+      },
+    };
+    const e = await executor(clock, [v], log);
+    await e.submit(intent("A", REST));
+    const before = (await inner.readAll()).length;
+    on = true;
+    reads = 0;
+    const r = await e.emergencyStop("halt");
+    assert.deepEqual([r.closed, r.unconfirmed], [closed, unconfirmed]);
+    assert.equal(reads, 5);
+    assert.equal((await inner.readAll())[before]?.type, "stop");
+    assert.equal(v.truth().orders[0]?.status, "cancelled");
+    assert.equal(e.stopped, true);
+  }
+});
+
+void test("R3-1: a stop that lands behind another executor's events, or finds one there: the state is the log's afterwards, nothing under way writes over it, and a second call closes", async () => {
+  for (const theirs of [false, true]) {
+    const clock = manualClock();
+    const v = venue(clock);
+    const log = memoryLog([], clock);
+    const e = await executor(clock, [v], log);
+    const other = await executor(clock, [v], log);
+    // Its own request is on its way when the other one writes.
+    const release = v.holdNext("submit");
+    const sent = e.submit(intent("A", REST)).then(
+      () => "answered",
+      (x: unknown) => x,
+    );
+    await tick();
+    const next = await executor(clock, [v], log);
+    await next.submit(intent("B", REST));
+    if (theirs) await next.emergencyStop("theirs");
+    const r = await e.emergencyStop("mine");
+    assert.equal(r.reason, theirs ? "theirs" : "mine");
+    assert.deepEqual([e.stopped, e.lost], [true, true]);
+    assert.deepEqual(e.state(), fold(await log.readAll()));
+    release();
+    assert.ok((await sent) instanceof LogConflict);
+    assert.ok(v.truth().orders.every((o) => o.status === "cancelled"));
+    assert.deepEqual((await e.emergencyStop("again")).unconfirmed, []);
+    assert.deepEqual(e.state(), fold(await log.readAll()));
+    assert.equal((await log.readAll()).filter((x) => x.type === "stop").length, 1);
+    await assert.rejects(other.submit(intent("Y", REST)), LogConflict);
+  }
+});
+
+void test("R3-1: a stop behind another executor's events goes on to the log while one venue is dead: what landed late at the other is withdrawn too", async () => {
+  const clock = manualClock();
+  const a = venue(clock);
+  const b = venue(clock, { venueId: "sim-b" });
+  const log = memoryLog([], clock);
+  const e = await executor(clock, [a, b], log);
+  await (await executor(clock, [a, b], log)).submit(intent("no", { userEligible: false }));
+  // It lands at the second call from now: after the stop's first look at the open orders.
+  a.inject({ op: "submit", kind: "delayed_apply", afterCalls: 1 });
+  await a.submitOrder({
+    clientOrderId: "late",
+    contractId: C,
+    side: "buy",
+    qty: 3n,
+    limitPriceMicro: 300_000n,
+    tif: "GTC",
+  });
+  b.holdNext("listOpenOrders");
+  void e.emergencyStop("halt");
+  await tick();
+  assert.deepEqual(
+    a.truth().orders.map((o) => o.status),
+    ["cancelled"],
+  );
+});
+
+void test("R3-1: another executor's stop at the very next place is not taken for this one's", async () => {
+  const clock = manualClock();
+  const v = venue(clock);
+  const log = memoryLog([], clock);
+  const [e, other] = [await executor(clock, [v], log), await executor(clock, [v], log)];
+  await other.emergencyStop("theirs");
+  assert.equal((await e.emergencyStop("mine")).reason, "theirs");
+  assert.deepEqual(e.state(), fold(await log.readAll()));
+});
+
+void test("R3-1: a stopped executor settles a write of unknown outcome on the next stop call, which then has nothing left to report", async () => {
   const clock = manualClock();
   const v = venue(clock);
   const inner = memoryLog([], clock);
-  let others = 0;
+  let down = false;
+  const no = (): Promise<never> => Promise.reject(new Error("no connection"));
   const log: ExecLogStore = {
     ...inner,
-    append: async (e, n, t) => {
-      if (e.type === "stop" && others < 5) {
-        others += 1;
-        await inner.append({ type: "blocked", key: "z", reason: "another's", at: T0 }, n, {});
-      }
-      return inner.append(e, n, t);
-    },
+    append: (e, n, t) => (down ? no() : inner.append(e, n, t)),
+    wrote: (n, t) => (down ? no() : inner.wrote(n, t)),
   };
   const e = await executor(clock, [v], log);
-  await e.submit(intent("A", REST));
-  const r = await e.emergencyStop("halt");
-  assert.deepEqual([r.closed, r.unconfirmed, others], [["A"], [], 5]);
-  assert.equal(fold(await inner.readAll()).stopped?.reason, "halt");
+  await e.emergencyStop("halt");
+  down = true;
+  await assert.rejects(e.submit(intent("A", REST)), LogFailure);
+  assert.deepEqual((await e.emergencyStop("again")).unconfirmed, ["log:not_recorded"]);
+  down = false;
+  assert.deepEqual((await e.emergencyStop("again")).unconfirmed, []);
+});
+
+void test("R3-1: of two stops at once on one executor, the one that ends later does not bring back an older state", async () => {
+  const clock = manualClock();
+  const v = venue(clock);
+  const log = memoryLog([], clock);
+  const e = await executor(clock, [v], log);
+  const refuse = async (): Promise<void> => {
+    await (await executor(clock, [v], log)).submit(intent("no", { userEligible: false }));
+  };
+  await refuse();
+  // It has read the log and has only the venue's feed left to read.
+  const release = v.holdNext("listEvents");
+  const first = e.emergencyStop("halt");
+  await tick();
+  await refuse();
+  await e.emergencyStop("again");
+  const now = fold(await log.readAll());
+  assert.deepEqual(e.state(), now);
+  release();
+  await first;
+  assert.deepEqual(e.state(), now);
+});
+
+void test("R3-1: an earlier write of unknown outcome does not keep the stop out of the log", async () => {
+  for (const landed of [true, false]) {
+    const clock = manualClock();
+    const v = venue(clock);
+    const inner = memoryLog([], clock);
+    let down = false;
+    const log: ExecLogStore = {
+      ...inner,
+      append: async (e, n, t) => {
+        if (e.type !== "blocked") return inner.append(e, n, t);
+        if (landed) await inner.append(e, n, t);
+        down = true;
+        throw new Error("no answer");
+      },
+      // Its place cannot be asked for; the rest of the log works.
+      wrote: (n, t) => (down ? Promise.reject(new Error("no connection")) : inner.wrote(n, t)),
+    };
+    const e = await executor(clock, [v], log);
+    await e.submit(intent("A", REST));
+    await assert.rejects(e.submit(intent("no", { userEligible: false })), LogFailure);
+    const r = await e.emergencyStop("halt");
+    assert.deepEqual([r.closed, r.unconfirmed], [["A"], []], String(landed));
+    assert.deepEqual(e.state(), fold(await inner.readAll()));
+  }
+});
+
+void test("R3-1: a stop whose write arrives after it was looked for and not found is in the log once, and the next call finds it", async () => {
+  const clock = manualClock();
+  const v = venue(clock);
+  const inner = memoryLog([], clock);
+  let late: (() => Promise<unknown>) | null = null;
+  const log: ExecLogStore = {
+    ...inner,
+    appendStop: (e, t) => {
+      if (late) return inner.appendStop(e, t);
+      late = () => inner.appendStop(e, t);
+      return Promise.reject(new Error("no answer"));
+    },
+    // The log takes nothing else before the late one is there.
+    append: (e, n, t) => (late ? Promise.reject(new Error("busy")) : inner.append(e, n, t)),
+  };
+  const e = await executor(clock, [v], log);
+  const first = await e.emergencyStop("halt");
+  assert.deepEqual(first.unconfirmed, ["log:stop_not_recorded"]);
+  const write: (() => Promise<unknown>) | null = late;
+  assert.ok(write);
+  await (write as () => Promise<unknown>)();
+  assert.deepEqual((await e.emergencyStop("again")).unconfirmed, []);
+  assert.deepEqual(e.state(), fold(await inner.readAll()));
+  assert.equal((await inner.readAll()).filter((x) => x.type === "stop").length, 1);
 });
 
 /** How one of two venues, or the log, answers during a stop. */
@@ -392,7 +577,9 @@ async function stopWith(way: { b: Way; log: Way }, raced: boolean) {
   };
   const log: ExecLogStore = {
     append: (e, n, t) => answer(() => inner.append(e, n, t)),
+    appendStop: (e, t) => answer(() => inner.appendStop(e, t)),
     wrote: (n, t) => answer(() => inner.wrote(n, t)),
+    placeOf: (t) => answer(() => inner.placeOf(t)),
     readAll: () => answer(() => inner.readAll()),
   };
   const x = await executor(clock, [a, b], log);
@@ -483,7 +670,9 @@ void test("a stop whose log is dead or cannot be read again reports every order:
     const fail = (): Promise<never> => Promise.reject(new Error("no connection"));
     const log: ExecLogStore = {
       append: (e, n, t) => (down && !lost ? fail() : inner.append(e, n, t)),
+      appendStop: (e, t) => (down ? fail() : inner.appendStop(e, t)),
       wrote: (n, t) => (down && !lost ? fail() : inner.wrote(n, t)),
+      placeOf: (t) => (down ? fail() : inner.placeOf(t)),
       readAll: () => (down ? fail() : inner.readAll()),
     };
     const e = await executor(clock, [v], log, { maxAttempts: 1 });
@@ -529,7 +718,7 @@ void test("N1: a stop that cannot read the log again still reports only once its
   await tick();
   assert.equal(done, false);
   release();
-  assert.deepEqual((await call).unconfirmed, ["log:stop_not_recorded", "A"]);
+  assert.deepEqual((await call).unconfirmed, ["A", "log:not_recorded"]);
 });
 
 // ── F4 ──

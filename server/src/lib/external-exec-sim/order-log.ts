@@ -446,12 +446,17 @@ export class LogFailure extends Error {
   }
 }
 
+/** The event of an emergency stop. */
+export type StopEvent = Extract<ExecEvent, { type: "stop" }>;
+
 /**
  * An append-only log with any number of writers, of which one at a time can
  * write. A writer says how many events it has seen; an event is added only if
  * the log holds exactly those. So whatever was decided from the events seen
  * (that a key is new, that a limit has room) still holds when the event is
- * written, or the event is not written.
+ * written, or the event is not written. A stop is the one exception: it is
+ * right whatever came before it, so it is added at whatever place is next and
+ * never loses that place to a writer that keeps writing.
  *
  * Every call must end in a bounded time, with an error if need be: the
  * executor has no timer of its own and waits for it, a stop included (after
@@ -474,6 +479,21 @@ export interface ExecLogStore {
    * @throws LogConflict when another writer's event is in its place
    */
   wrote(after: number, ticket: object): Promise<boolean>;
+  /**
+   * Add a stop at whatever place is next, unless the log holds one. It waits
+   * its turn behind the writes under way and no longer: writers that come
+   * after it, however many, are served after it. Resolves only once the stop
+   * is durable. Calling it again is harmless.
+   * @param ticket a new object for each call, which names this write to `placeOf`
+   * @returns where the log's first stop is, and whether this call wrote it
+   * @throws when the outcome is not known, or nothing was written: ask `placeOf`
+   */
+  appendStop(e: StopEvent, ticket: object): Promise<{ place: number; written: boolean }>;
+  /**
+   * After an `appendStop` of unknown outcome: where that very write is in the
+   * log, or null when it is not there now (it may still arrive).
+   */
+  placeOf(ticket: object): Promise<number | null>;
   /**
    * Every event, oldest first.
    * @throws when any of them is missing or cannot be read: the log is used whole or not at all
@@ -519,6 +539,20 @@ export function memoryLog(seed: readonly ExecEvent[] = [], clock?: Clock): ExecL
     wrote: async (after, ticket) => {
       if (events.length <= after) return false;
       return tickets.get(after) === ticket || taken(after);
+    },
+    // eslint-disable-next-line @typescript-eslint/require-await -- as above
+    appendStop: async (e, ticket) => {
+      const copy = copyEvent(e);
+      const held = events.findIndex((x) => x.type === "stop");
+      if (held >= 0) return { place: held + 1, written: false };
+      tickets.set(events.length, ticket);
+      events.push(copy);
+      if (clock) times.set(events.length, clock.now());
+      return { place: events.length, written: true };
+    },
+    placeOf: (ticket) => {
+      const at = [...tickets].find(([, t]) => t === ticket);
+      return Promise.resolve(at ? at[0] + 1 : null);
     },
     readAll: () => Promise.resolve([...events]),
     age: (place) => {

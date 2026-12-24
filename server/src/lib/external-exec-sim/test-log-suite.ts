@@ -119,15 +119,17 @@ function dyingLog(
     died = done;
   });
   let n = 0;
+  const either = async <T>(write: () => Promise<T>): Promise<T> => {
+    n += 1;
+    if (n < dies.at) return write();
+    if (n === dies.at && dies.written) await write();
+    died();
+    return new Promise<never>(() => undefined);
+  };
   const log: ExecLogStore = {
     ...inner,
-    append: async (e, after, ticket) => {
-      n += 1;
-      if (n < dies.at) return inner.append(e, after, ticket);
-      if (n === dies.at && dies.written) await inner.append(e, after, ticket);
-      died();
-      return new Promise<never>(() => undefined);
-    },
+    append: (e, after, ticket) => either(() => inner.append(e, after, ticket)),
+    appendStop: (e, ticket) => either(() => inner.appendStop(e, ticket)),
   };
   return { log, dead };
 }
@@ -252,6 +254,44 @@ export function logSuite(kind: string, newLog: (clock?: Clock) => OpenLog): void
     const both = await Promise.allSettled([a.append(stop("x"), 2, {}), b.append(stop("x"), 2, {})]);
     assert.deepEqual(both.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
     assert.equal((await open().readAll()).length, 3);
+  });
+
+  void test(`${kind}: a stop takes the next place, whatever its writer has seen; a log holds one, and each writer can find its own`, async () => {
+    const open = newLog();
+    const [a, b] = [open(), open()];
+    const halt = (reason: string) => ({ type: "stop", reason, at: T0 }) as const;
+    const other: ExecEvent = { type: "blocked", key: "k", reason: "r", at: T0 };
+    const [mine, theirs] = [{}, {}];
+    assert.equal(await a.placeOf(mine), null);
+    await fill(b, [other, other]);
+    assert.deepEqual(await a.appendStop(halt("a"), mine), { place: 3, written: true });
+    assert.deepEqual(await b.appendStop(halt("b"), theirs), { place: 3, written: false });
+    const again = {};
+    assert.deepEqual(await a.appendStop(halt("c"), again), { place: 3, written: false });
+    assert.equal(await a.placeOf(again), null);
+    // The first write of another writer, as the stop was the first of its own.
+    const [c, first] = [open(), {}];
+    await c.appendStop(halt("d"), first);
+    assert.equal(await c.placeOf(first), null);
+    assert.deepEqual([await a.placeOf(mine), await b.placeOf(theirs)], [3, null]);
+    assert.equal(await a.wrote(2, mine), true);
+    // An ordinary write is refused past it, as past any other event.
+    await assert.rejects(b.append(other, 2, {}), isConflict);
+    await b.append(other, 3, {});
+    assert.deepEqual(await open().readAll(), [other, other, halt("a"), other]);
+    await assert.rejects(
+      a.appendStop({ type: "stop", reason: "x" } as ReturnType<typeof halt>, {}),
+      /the log is refused/,
+    );
+    // Several at once, on an empty log.
+    const fresh = newLog();
+    const all = await Promise.all(["x", "y", "z"].map((r) => fresh().appendStop(halt(r), {})));
+    assert.deepEqual(all.map((r) => [r.place, r.written]).sort(), [
+      [1, false],
+      [1, false],
+      [1, true],
+    ]);
+    assert.equal((await fresh().readAll()).length, 1);
   });
 
   for (const [what, work] of Object.entries(WORK))
@@ -413,6 +453,7 @@ export function logSuite(kind: string, newLog: (clock?: Clock) => OpenLog): void
         const inner = open();
         const down = { on: false, once: true };
         const log: ExecLogStore = {
+          ...inner,
           append: async (e, after, ticket) => {
             if (down.on) throw new Error("no connection");
             if (down.once && e.type === type) {
@@ -454,6 +495,7 @@ export function logSuite(kind: string, newLog: (clock?: Clock) => OpenLog): void
     const report = await a.emergencyStop("halt");
     assert.deepEqual(report, { reason: "halt", closed: ["B"], unconfirmed: [], mayStillLand: [] });
     assert.deepEqual([a.stopped, a.lost], [true, true]);
+    assert.deepEqual(a.state(), fold(await open().readAll()));
     assert.equal(v.truth().orders[0]?.status, "cancelled");
     assert.equal(b.stopped, false);
     await assert.rejects(b.submit(intent("B2")), isConflict);
@@ -473,7 +515,7 @@ export function logSuite(kind: string, newLog: (clock?: Clock) => OpenLog): void
     const all = await Promise.all([1, 2, 3].map(() => executor(clock, [v], open())));
     await Promise.all(all.map((e, i) => e.emergencyStop(`halt ${String(i)}`)));
     assert.ok(v.truth().orders.every((o) => o.status === "cancelled"));
-    assert.ok((await types(open())).includes("stop"));
+    assert.equal((await types(open())).filter((t) => t === "stop").length, 1);
     const last = await executor(clock, [v], open());
     assert.deepEqual((await last.emergencyStop("again")).unconfirmed, []);
     await last.reconcile();

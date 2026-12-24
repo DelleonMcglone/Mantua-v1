@@ -1110,6 +1110,7 @@ void test("EX-1 residual: a seed event changed after the log is built changes ne
     { type: "intent", key: "L", intent: live, at: T0 },
   ];
   const leaky: ExecLogStore = {
+    ...memoryLog(),
     append: (x) => {
       events.push(x);
       return Promise.resolve();

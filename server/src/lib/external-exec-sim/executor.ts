@@ -79,15 +79,19 @@
  *  - **Emergency stop.** From the call on no new submission is accepted,
  *    every working order is cancelled, and every order open at the venue that
  *    the executor does not hold as open is cancelled too, at the venues and
- *    in the log at the same time, so neither waits for the other. Once logged the stop survives a restart and no
- *    executor of the log can log a new attempt. A request that is already
- *    under way, in this process or another, can still go out and land; it is
- *    listed in the report, and the next stop or reconcile cancels it (this
- *    executor withdraws its own as soon as the venue answers). If the log
- *    cannot be written this executor is stopped all the same, reports
+ *    in the log at the same time, so neither waits for the other. The stop
+ *    does not compete for its place in the log: it takes the next one, so
+ *    another executor that keeps writing cannot keep it out. Once logged the
+ *    stop survives a restart and no executor of the log can log a new attempt;
+ *    until then the others may still trade. A request that is already under
+ *    way, in this process or another, can still go out and land; it is listed
+ *    in the report, and the next stop or reconcile cancels it (this executor
+ *    withdraws its own as soon as the venue answers). If the log cannot be
+ *    written this executor is stopped all the same, reports
  *    `log:stop_not_recorded`, and tries again on every stop call and before
- *    any other event: an executor started from the log before that succeeds
- *    does not know of the stop. There is no resume in this module, and `state()` is a
+ *    any other event. The other executors, and one started from the log before
+ *    that succeeds, do not know of the stop: the operator must stop their
+ *    processes. There is no resume in this module, and `state()` is a
  *    copy: nothing handed out can clear the stop.
  *
  * SIMULATION ONLY: the executor refuses any venue that was not created by
@@ -118,6 +122,7 @@ import {
   type LocalStatus,
   type OrderIntent,
   type RecordedFill,
+  type StopEvent,
   type WriteOff,
 } from "./order-log.ts";
 import { readFeed, type UnreadableRecord } from "./feed.ts";
@@ -430,6 +435,13 @@ interface Unsure {
   readonly ticket: object;
 }
 
+/** A stop in force that the log is not known to hold. */
+interface Owed {
+  readonly e: StopEvent;
+  /** The write of it whose outcome is not known, or null when none is open. */
+  ticket: object | null;
+}
+
 export class Executor {
   readonly #d: Pick<ExecutorDeps, "clock" | "log">;
   readonly #limits: ExecLimits;
@@ -451,8 +463,8 @@ export class Executor {
   #unsure: Unsure | null = null;
   /** Set when another executor wrote to the log: this one's state is out of date for good. */
   #lost: LogConflict | null = null;
-  /** A stop in force that the log does not hold yet, because writing it failed. */
-  #unlogged: ExecEvent | null = null;
+  /** Set from the moment of the stop until the log has said that it holds one. */
+  #unlogged: Owed | null = null;
   /** Keys a cancel was asked for: they count from the call on, before the log holds the request. */
   readonly #cancelAsked = new Set<string>();
   /** Where in the log each order's last attempt is. */
@@ -551,7 +563,8 @@ export class Executor {
    * A copy of the state held in memory. It equals `fold(log)` except while a
    * stop could not be logged, while the outcome of a write is not known (it is
    * settled before the next one), and once another executor has written to the
-   * log (`lost`). Changing the copy changes nothing in the executor: in
+   * log (`lost`). A stop called on a lost executor reads the log again, and
+   * this then shows what the stop ended with. Changing the copy changes nothing in the executor: in
    * particular it cannot clear the stop.
    */
   state(): ExecState {
@@ -743,8 +756,10 @@ export class Executor {
    *    log when this executor opened it counts from then. A logged time that is
    *    ahead of this executor's clock is wrong: with a clock of the log's own
    *    to prove the wait, this clock counts from when the log was opened;
-   *    without one, the write-off has to wait for that time. If both clocks
-   *    jump forward the wait can still end early. The order is never sent
+   *    without one, the write-off has to wait for that time. The
+   *    wait can still end early if the log's clock jumps forward, and with it
+   *    this executor's does too, or was ahead only while it logged the attempt
+   *    (the wait then counts from when it opened the log, perhaps long ago). The order is never sent
    *    again. If it lands after all, reconciling records
    *    it, counts it against the limits again whatever they are, cancels what
    *    is open of it, and reports `landed_after_write_off` on every pass.
@@ -855,19 +870,33 @@ export class Executor {
    * What is open at the venues is withdrawn and the stop is logged at the same
    * time. A slow or dead log does not delay the cancels, and a slow or dead
    * venue delays neither the stop in the log nor the cancels at the others.
-   * Then what was cancelled is read back and logged. That ends when
-   * the log cannot say whether it took an event, or `STOP_WAIT_MS` after the
-   * call (plus the write under way then): nothing more is written on this
-   * call, the venues are gone through once more, and everything that could
-   * not be logged is reported as unconfirmed. Call again to finish. The
+   *
+   * The stop goes into the log at whatever place is next, whatever other
+   * executors write: one that keeps submitting cannot keep it out. It waits
+   * for this executor's writes under way and its turn at the log, no more.
+   * Until then other executors can go on trading; once the log holds the stop
+   * none can log a new attempt. A request already on its way can still land:
+   * it is in the report if its attempt was logged before the log was last
+   * read. If the report says `log:stop_not_recorded`, the log is not known to
+   * hold the stop, and the other executors do not know of it: call again, and
+   * if that does not help, the operator must stop their processes.
+   *
+   * Then what was cancelled is read back and logged. These events do compete
+   * with other executors' (a refusal, a fill): each time one of them was
+   * first, the log is read again and the rest is done from there, at most
+   * `STOP_RESTARTS` times. If the stop itself landed behind events this
+   * executor had not seen, the log is read before anything is closed or
+   * reported, also when it now holds a venue this executor was not given: that
+   * one is reported as unconfirmed. If it cannot be read, or not again, the
+   * report is of what this executor knew and says `log:not_recorded`.
+   *
+   * It ends when the log cannot say whether it took an event, or
+   * `STOP_WAIT_MS` after the call (plus the calls under way then, and one
+   * more reading of the log): nothing more is written on this
+   * call, the venues are gone through once more, and every order whose end
+   * could not be logged is reported as unconfirmed. Call again to finish. The
    * report needs an answer or an error from every venue and from the log: one
    * whose calls never end keeps this call from returning, with the rest done.
-   *
-   * If another executor has written to the log, the stop is written after
-   * what it wrote and carried out from there, also when the log now holds a
-   * venue this executor was not given: that one is reported as unconfirmed.
-   * Once the log holds the stop no executor of it can log a new attempt. A
-   * request already on its way can still land; it is in the report.
    */
   async emergencyStop(reason: string): Promise<StopReport> {
     // Stored as text, whatever was passed: the state holds no object a caller can change.
@@ -875,33 +904,50 @@ export class Executor {
     return this.#stop(textOf(given), STOP_RESTARTS, this.#clock());
   }
 
-  /** @param began when the stop was asked for, by the clock; null when it gave no time */
+  /**
+   * One pass of a stop: put it in the log, then close what is open. An
+   * executor that has not seen every event before the stop has the rest done
+   * by a new one read from the log, and takes over the state that one ends with.
+   * @param restarts how many times more the log may be read again
+   * @param began when the stop was asked for, by the clock; null when it gave no time
+   */
   async #stop(reason: string, restarts: number, began: number | null): Promise<StopReport> {
     if (!this.#s.stopped) {
-      const e = copyEvent({ type: "stop", reason, at: this.#now() });
+      const e = Object.freeze({ type: "stop", reason, at: this.#now() } as const);
       // The stop takes effect in memory, at once, even if it cannot be written.
       apply(this.#s, e);
-      this.#unlogged = e;
+      this.#unlogged = { e, ticket: null };
     }
     // Every venue at once, and the log beside them: none of them waits for another, dead or slow.
     // What was withdrawn is read back and logged below, or by the next pass.
     const withdrawn = Promise.all(
       [...this.#venues.values()].map((v) => this.#withdrawOpen(v).catch(() => undefined)),
     );
-    // Every write tries an owed stop first. This one has nothing else to write.
-    await this.#write(() => null).catch(() => undefined);
+    // It needs no more than its turn: not a state that is up to date, nor an earlier write settled.
+    await this.#inTurn(async () => {
+      await this.#logStop();
+      if (!this.#lost) await this.#settle();
+    }).catch(() => undefined);
     let report: StopReport | null = null;
-    // When another executor has written, the stop is not in the log yet: that comes first, below.
+    // Out of date when another executor has written: what is open is then read from the log, below.
     if (!this.#lost) {
       await withdrawn;
       report = await this.#close(began);
     }
     // Read again: another executor can have written while the orders were being closed.
-    if (this.lost && restarts > 0 && !this.#overdue(began)) {
+    // Also when the stop's time is up: that pass writes nothing, so it is the last, and reports
+    // what the log holds.
+    if (this.lost && restarts > 0) {
       try {
         const fresh = new Executor(this.#deps());
         await fresh.#load();
-        return await fresh.#stop(this.#s.stopped?.reason ?? reason, restarts - 1, began);
+        report = await fresh.#stop(this.#s.stopped?.reason ?? reason, restarts - 1, began);
+        // Shown from here on. This executor stays lost, so nothing it still has under way can write.
+        if (fresh.#seen >= this.#seen) {
+          this.#s = fresh.#s;
+          this.#seen = fresh.#seen;
+        }
+        return report;
       } catch {
         // The log cannot be read. What is open at the venues is still cancelled, below.
       }
@@ -937,9 +983,12 @@ export class Executor {
     // Then nothing more is written on this call: another writer has the log, it does not say whether
     // it took the last event, or the stop has waited long enough.
     const dead = (): boolean =>
-      this.#lost !== null || this.#unsure !== null || this.#overdue(began);
-    // Reported when the stop could not be written at first, also if a later event then carried it
-    // into the log: the next call confirms it.
+      this.#lost !== null ||
+      this.#unsure !== null ||
+      (this.#unlogged?.ticket ?? null) !== null ||
+      this.#overdue(began);
+    // Reported when the stop could not be written at first, also if it went in ahead of a later
+    // event: the next call confirms it.
     if (this.#unlogged) unconfirmed.push("log:stop_not_recorded");
     for (const id of this.#missing()) unconfirmed.push(`venue:${id}`);
     for (const o of [...this.#s.orders.values()]) {
@@ -1044,21 +1093,31 @@ export class Executor {
     return this.#turn(async () => {
       const given = decide();
       if (given === null) return null;
-      await this.#append(given, true);
+      await this.#append(given);
       return given;
     });
   }
 
   /** Run one step when the ones before it are done, with nothing unsettled and no stop owed that the log would take. */
   #turn<T>(step: () => Promise<T>): Promise<T> {
-    const run = this.#queue.then(async () => {
-      if (this.#lost) throw this.#lost;
+    return this.#inTurn(async () => {
+      this.#throwIfLost();
       await this.#settle();
       await this.#logStop();
+      this.#throwIfLost();
       return step();
     });
+  }
+
+  /** Run one step when the ones before it are done, whatever became of them. */
+  #inTurn<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(step);
     this.#queue = run.catch(() => undefined);
     return run;
+  }
+
+  #throwIfLost(): void {
+    if (this.#lost) throw this.#lost;
   }
 
   /**
@@ -1094,24 +1153,50 @@ export class Executor {
   }
 
   /**
-   * Write a stop the log does not hold yet. A refusal by the log is not
-   * thrown: the stop stays owed, is tried again before the next event, and is
-   * in every stop report. If only the stop is refused, a cancel is still
-   * worth recording.
+   * Write a stop the log does not hold yet, at whatever place is next. A
+   * refusal by the log is not thrown: the stop stays owed, is tried again
+   * before the next event, and is in every stop report. If only the stop is
+   * refused, a cancel is still worth recording. If the stop goes in behind
+   * events this executor has not seen, or the log holds another executor's,
+   * this one is lost: its state lacks them.
+   * @throws when it is not known whether the log holds it: nothing else can be written now
    */
   async #logStop(): Promise<void> {
-    if (!this.#unlogged) return;
+    const owed = this.#unlogged;
+    if (!owed) return;
+    let place = owed.ticket ? await this.#findStop(owed.ticket) : null;
+    let written = true;
+    owed.ticket = null;
+    if (place === null) {
+      const ticket = {};
+      owed.ticket = ticket;
+      try {
+        ({ place, written } = await this.#d.log.appendStop(owed.e, ticket));
+      } catch {
+        place = await this.#findStop(ticket);
+      }
+      owed.ticket = null;
+      if (place === null) return;
+    }
+    this.#unlogged = null;
+    if (written && place === this.#seen + 1 && !this.#unsure && !this.#lost) this.#took(owed.e);
+    else
+      this.#lost ??= new LogConflict(
+        `order log: the stop is event ${String(place)}, and this executor has seen ${String(this.#seen)}`,
+      );
+  }
+
+  /** The log's `placeOf`: a failure is a fault of the log. */
+  async #findStop(ticket: object): Promise<number | null> {
     try {
-      await this.#append(this.#unlogged, false);
-      this.#unlogged = null;
-    } catch (e) {
-      // Another writer, or an outcome not known: nothing more can be written now.
-      if (e instanceof LogConflict || this.#unsure) throw e;
+      return await this.#d.log.placeOf(ticket);
+    } catch (x) {
+      throw new LogFailure(x);
     }
   }
 
   /** Append one event; when the outcome is not known, find it out before anything else happens. */
-  async #append(given: ExecEvent, show: boolean): Promise<void> {
+  async #append(given: ExecEvent): Promise<void> {
     // Checked before it is written: a malformed event reaches neither the log nor the state.
     const e = copyEvent(given);
     const after = this.#seen;
@@ -1119,7 +1204,7 @@ export class Executor {
     try {
       await this.#d.log.append(e, after, ticket);
       this.#took(e);
-      if (show) apply(this.#s, e);
+      apply(this.#s, e);
     } catch (x) {
       if (x instanceof LogConflict) {
         this.#lost = x;
@@ -1150,9 +1235,7 @@ export class Executor {
     this.#unsure = null;
     if (!landed) return false;
     this.#took(u.e);
-    // A stop is in the state already, and taking it twice changes nothing.
     apply(this.#s, u.e);
-    if (u.e.type === "stop") this.#unlogged = null;
     return true;
   }
 

@@ -5,7 +5,7 @@ import { integer, jsonb, pgTable, primaryKey, timestamp, uuid, varchar } from "d
  * venues: no row is a real order, a real fill or real money. One log per
  * `runId`, events 1, 2, 3, … with no gap. Written and read only by
  * `lib/external-exec-sim/order-log-db.ts`; the migration that creates the
- * table holds its checks, its unique indexes and its append-only guards.
+ * table holds its checks, its other indexes and its append-only guards.
  */
 export const simulatedOrderEvents = pgTable(
   "simulated_order_events",

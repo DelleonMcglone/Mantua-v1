@@ -28,7 +28,12 @@ const DB_LAYER = "../../db/client.ts";
 /** Every import of a path below that is allowed, by file: the store's, and its own test's. */
 const DB_IMPORTS: Partial<Record<string, readonly string[]>> = {
   [DB_STORE]: [DB_LAYER],
-  "order-log-db.test.ts": [DB_LAYER, "../../db/schema/simulated-order-events.ts"],
+  // It starts itself as a second process that writes to the same log.
+  "order-log-db.test.ts": [
+    DB_LAYER,
+    "../../db/schema/simulated-order-events.ts",
+    "node:child_process",
+  ],
 };
 const sources = files.filter((f) => !f.endsWith(".test.ts") && f !== DB_STORE);
 const read = (f: string): string => readFileSync(join(HERE, f), "utf8");

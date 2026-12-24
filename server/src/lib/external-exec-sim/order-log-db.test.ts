@@ -4,13 +4,16 @@
  * evidence and is skipped there. Every run has its own id: nothing is wiped.
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { simulatedOrderEvents } from "../../db/schema/simulated-order-events.ts";
-import { LogConflict, type ExecEvent, type ExecLogStore } from "./order-log.ts";
+import { fold, LogConflict, type ExecEvent, type ExecLogStore } from "./order-log.ts";
 import { clockedLog, executor, intent, manualClock, T0, venue } from "./test-kit.ts";
 import { EVERY_KIND, fill, logSuite } from "./test-log-suite.ts";
 import {
@@ -23,6 +26,46 @@ import {
 } from "./test-scenario.ts";
 import type { Clock } from "./types.ts";
 
+/** Another process: submits order after order until it is refused, opening the log again when it lost it. */
+async function submitter(database: string, id: string): Promise<void> {
+  const { databaseLog } = await import("./order-log-db.ts");
+  const p = new pg.Pool({
+    connectionString: database,
+    max: 2,
+    connectionTimeoutMillis: 5_000,
+    query_timeout: 15_000,
+  });
+  const clock = { now: () => Date.now() };
+  const v = venue(clock);
+  const open = () => executor(clock, [v], databaseLog(id, p));
+  let e = await open();
+  let orders = 0;
+  let key = 0;
+  let ended = "time";
+  process.stdout.write("ready\n");
+  for (const end = Date.now() + 20_000; Date.now() < end; ) {
+    // Refused by the venue's book at once, so no limit fills up.
+    const none = { tif: "IOC", limitPriceMicro: 10_000n, validUntil: Date.now() + 60_000 } as const;
+    try {
+      const r = await e.submit(intent(`${String(process.pid)}-${String(key)}`, none));
+      if (r.accepted) orders += 1;
+      // The stopping executor ended this one before it was sent. The next one is refused.
+      if (r.accepted || r.reason.startsWith("abandoned:")) key += 1;
+      else {
+        ended = r.reason;
+        break;
+      }
+    } catch (x) {
+      if (!(x instanceof LogConflict)) throw x;
+      e = await open().catch(open);
+    }
+  }
+  process.stdout.write(`${JSON.stringify({ orders, ended })}\n`);
+  await p.end();
+  const { db } = await import("../../db/client.ts");
+  await db.$client.end();
+}
+
 const url = process.env.VENUE_TEST_DATABASE_URL;
 if (url) {
   process.env.NODE_ENV = "test";
@@ -31,7 +74,12 @@ if (url) {
   process.env.PRIVY_APP_SECRET ??= "test-stub";
 }
 
-if (!url) void test("the order log in a database", { skip: "VENUE_TEST_DATABASE_URL not set" });
+/** Set in a process this file starts: the run it submits orders to, without a pause. */
+const SUBMIT_TO = process.env.EXEC_SIM_TEST_SUBMIT_TO;
+
+if (url && SUBMIT_TO) await submitter(url, SUBMIT_TO);
+else if (!url)
+  void test("the order log in a database", { skip: "VENUE_TEST_DATABASE_URL not set" });
 else {
   const { databaseLog } = await import("./order-log-db.ts");
   const { db } = await import("../../db/client.ts");
@@ -711,6 +759,226 @@ else {
     assert.equal(v.truth().orders.length, 1);
   });
 
+  // ── stops and turns ────────────────────────────────────────────────────
+
+  const halt = { type: "stop", reason: "halt", at: T0 } as const;
+  const LOCK = "SELECT pg_advisory_xact_lock(hashtext('simulated_order_events'), hashtext($1))";
+  const other = { type: "blocked", key: "k", reason: "r", at: T0 } as const;
+  /** Wait until that many connections of an application wait for a lock. */
+  const waiting = async (app: string, n: number): Promise<void> => {
+    for (const end = Date.now() + 4_000; Date.now() < end; ) {
+      const { rowCount } = await pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND wait_event = 'advisory'",
+        [app],
+      );
+      if (rowCount === n) return;
+    }
+    assert.fail(`${String(n)} connections never waited`);
+  };
+
+  void test("writers of one run are served in the order they came: a stop goes before every write asked for after it, and no other run waits", async () => {
+    const app = `turns-${unique()}`;
+    const p = newPool({ max: 8, application_name: app });
+    const id = run();
+    const log = databaseLog(id, p);
+    await log.append(other, 0, {});
+    const holder = new pg.Client({ connectionString: url });
+    await holder.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query(LOCK, [id]);
+      const first = log.append(other, 1, {});
+      await waiting(app, 1);
+      const stopped = log.appendStop(halt, {});
+      await waiting(app, 2);
+      const after = [2, 3, 4].map((n) => log.append(other, n, {}));
+      const all = Promise.allSettled(after);
+      await waiting(app, 5);
+      const began = Date.now();
+      await databaseLog(run(), p).append(other, 0, {});
+      assert.ok(Date.now() - began < 1_000, "another run waited");
+      // A read waits for nobody.
+      assert.equal((await log.readAll()).length, 1);
+      await holder.query("COMMIT");
+      await first;
+      assert.deepEqual(await stopped, { place: 3, written: true });
+      const [two, ...rest] = await all;
+      assert.ok(two.status === "rejected" && two.reason instanceof LogConflict);
+      assert.deepEqual(
+        rest.map((r) => r.status),
+        ["fulfilled", "fulfilled"],
+      );
+    } finally {
+      await holder.end();
+    }
+  });
+
+  void test("a turn that does not come in time: the stop is reported as not recorded, the venue is cleared, and the next call logs it", async () => {
+    const small = newPool({ max: 2, query_timeout: 600 });
+    const id = run();
+    const clock = manualClock();
+    const v = venue(clock);
+    const e = await executor(clock, [v], databaseLog(id, small));
+    await e.submit(intent("A", { tif: "GTC", limitPriceMicro: 300_000n, validUntil: T0 + 1e6 }));
+    const holder = new pg.Client({ connectionString: url });
+    await holder.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query(LOCK, [id]);
+      const began = Date.now();
+      const r = await e.emergencyStop("halt");
+      assert.ok(Date.now() - began < 5_000, String(Date.now() - began));
+      assert.deepEqual([...r.unconfirmed].sort(), ["A", "log:stop_not_recorded"]);
+      assert.equal(v.truth().orders[0]?.status, "cancelled");
+      await assert.rejects(
+        databaseLog(id, small).append(stop("x"), 0, {}),
+        /lock timeout|statement timeout/,
+      );
+      await holder.query("ROLLBACK");
+    } finally {
+      await holder.end();
+    }
+    assert.deepEqual((await e.emergencyStop("again")).unconfirmed, []);
+    assert.deepEqual(e.state(), fold(await databaseLog(id, pool).readAll()));
+  });
+
+  void test("a writer that goes silent in the middle of its write is cut off by the server, and the next one gets its turn", async () => {
+    const id = run();
+    // Before its COMMIT is sent, for good.
+    const silent = withCommit(
+      1,
+      () => new Promise<never>(() => undefined),
+      undefined,
+      newPool({ query_timeout: 1_000 }),
+    );
+    void databaseLog(id, silent)
+      .append(other, 0, {})
+      .catch(() => undefined);
+    let held = 0;
+    for (const end = Date.now() + 4_000; held === 0 && Date.now() < end; )
+      held =
+        (
+          await pool.query(
+            "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND classid = hashtext('simulated_order_events')::oid AND objid = hashtext($1)::oid",
+            [id],
+          )
+        ).rowCount ?? 0;
+    assert.equal(held, 1);
+    assert.deepEqual(await databaseLog(id, pool).appendStop(halt, {}), { place: 1, written: true });
+  });
+
+  void test("a stop with an unknown outcome in each phase, alone and behind another executor: in the log once, and the state is the log's", async () => {
+    for (const raced of [false, true])
+      for (const done of [true, false])
+        for (const blind of [false, true]) {
+          const what = JSON.stringify({ raced, done, blind });
+          const id = run();
+          const clock = manualClock();
+          const v = venue(clock);
+          let n = Infinity;
+          const cut = withCommit("all", async (send) => {
+            n += 1;
+            // The first is the stop's, the second that of the look for it.
+            if (n === 1 && done) await send();
+            if (n === 1 || (n === 2 && blind)) throw new Error("no answer");
+            return send();
+          });
+          const e = await executor(clock, [v], databaseLog(id, cut));
+          await e.submit(
+            intent("A", { tif: "GTC", limitPriceMicro: 300_000n, validUntil: T0 + 1e6 }),
+          );
+          if (raced)
+            await (
+              await executor(clock, [v], databaseLog(id, pool))
+            ).submit(intent("no", { userEligible: false }));
+          n = 0;
+          const first = await e.emergencyStop("halt");
+          assert.equal(v.truth().orders[0]?.status, "cancelled", what);
+          if (done && !blind) assert.deepEqual(first.unconfirmed, [], what);
+          assert.deepEqual((await e.emergencyStop("again")).unconfirmed, [], what);
+          const events = await databaseLog(id, pool).readAll();
+          assert.equal(events.filter((x) => x.type === "stop").length, 1, what);
+          assert.deepEqual(e.state(), fold(events), what);
+        }
+  });
+
+  /** Start processes that submit to a run without pause; each promises how it ended. */
+  const submitters = async (id: string, n: number) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, EXEC_SIM_TEST_SUBMIT_TO: id };
+    // Not a part of this test run: its output is ours to read.
+    delete env.NODE_TEST_CONTEXT;
+    const kids = Array.from({ length: n }, () =>
+      spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url)], {
+        env,
+        stdio: ["ignore", "pipe", "inherit"],
+      }),
+    );
+    const texts = kids.map(() => "");
+    const ended = kids.map(async (kid, i) => {
+      await once(kid, "close");
+      return JSON.parse(texts[i].trim().split("\n").at(-1) ?? "") as {
+        orders: number;
+        ended: string;
+      };
+    });
+    await Promise.all(
+      kids.map(
+        (kid, i) =>
+          new Promise<void>((ready) => {
+            kid.stdout.on("data", (d: Buffer) => {
+              texts[i] += d.toString();
+              if (texts[i].includes("ready")) ready();
+            });
+          }),
+      ),
+    );
+    return Promise.all(
+      ended.map((p) => p.catch((x: unknown) => ({ orders: -1, ended: String(x) }))),
+    );
+  };
+
+  void test("R3-1: other processes submit without a pause, and every stop is in the log at its first call: each of them ends refused", async () => {
+    for (const [processes, stops] of [
+      [1, 1],
+      [1, 1],
+      [1, 1],
+      [3, 1],
+      [3, 3],
+    ] as const) {
+      const what = `${String(processes)} submitting, ${String(stops)} stopping`;
+      const id = run();
+      const clock = { now: () => Date.now() };
+      const v = venue(clock);
+      // The baseline first: only one of them can write it.
+      await executor(clock, [v], databaseLog(id, pool));
+      const mine = await Promise.all(
+        Array.from({ length: stops }, () => executor(clock, [v], databaseLog(id, newPool()))),
+      );
+      const run1 = { over: false };
+      const ends = submitters(id, processes).then((r) => {
+        run1.over = true;
+        return r;
+      });
+      // Once they are well under way.
+      while (!run1.over && (await count(id)) < 200);
+      assert.equal(run1.over, false, what);
+      const reports = await Promise.all(mine.map((e) => e.emergencyStop("halt")));
+      for (const r of reports)
+        assert.ok(
+          !r.unconfirmed.includes("log:stop_not_recorded"),
+          `${what}: ${r.unconfirmed.join()}`,
+        );
+      for (const r of await ends) {
+        assert.equal(r.ended, "emergency_stop", what);
+        assert.ok(r.orders > 0 || processes > 1, what);
+      }
+      const events = await databaseLog(id, pool).readAll();
+      const at = events.findIndex((e) => e.type === "stop");
+      assert.equal(events.filter((e) => e.type === "stop").length, 1, what);
+      assert.ok(!events.slice(at).some((e) => e.type === "attempt"), what);
+    }
+  });
+
   void test("every wait in a write or a read is bounded by the server: half the client's limit, five seconds at most", async () => {
     for (const [limit, bound] of [
       [15_000, "5s"],
@@ -728,7 +996,11 @@ else {
         withCommit(
           "all",
           async (send, c) => {
-            for (const name of ["lock_timeout", "statement_timeout"])
+            for (const name of [
+              "lock_timeout",
+              "statement_timeout",
+              "idle_in_transaction_session_timeout",
+            ])
               seen.push(((await c.query(`SHOW ${name}`)).rows[0] as Record<string, unknown>)[name]);
             const level = await c.query<{ transaction_isolation: string }>(
               "SHOW transaction_isolation",
@@ -744,7 +1016,9 @@ else {
       await log.append(stop("x"), 0, ticket);
       await log.wrote(0, ticket);
       await log.readAll();
-      assert.deepEqual(seen, Array(6).fill(bound));
+      await log.appendStop({ type: "stop", reason: "x", at: 1 }, ticket);
+      await log.placeOf(ticket);
+      assert.deepEqual(seen, Array(15).fill(bound));
       assert.deepEqual([...levels], ["read committed"]);
       // Set for the transaction only: the connection goes back as it was.
       assert.equal(

@@ -146,6 +146,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "simulated_order_events_intent_uq"
 CREATE UNIQUE INDEX IF NOT EXISTS "simulated_order_events_baseline_uq"
   ON "simulated_order_events" ("run_id", (event->'venueId')) WHERE event->>'type' = 'baseline';
 --> statement-breakpoint
+-- So that finding a run's stop takes no longer as the run grows.
+CREATE INDEX IF NOT EXISTS "simulated_order_events_stop_idx"
+  ON "simulated_order_events" ("run_id", "seq") WHERE event->>'type' = 'stop';
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION mantua_guard_simulated_order_events() RETURNS trigger
 SET search_path = pg_catalog, pg_temp AS $$
 BEGIN

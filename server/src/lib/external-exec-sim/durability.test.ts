@@ -130,9 +130,20 @@ function lostAnswer(
         if (state === "fine" && e.type === type) state = "down";
         dead();
       },
+      appendStop: async (e, ticket) => {
+        dead();
+        const at = await inner.appendStop(e, ticket);
+        if (state === "fine" && e.type === type) state = "down";
+        dead();
+        return at;
+      },
       wrote: async (seen, ticket) => {
         dead();
         return inner.wrote(seen, ticket);
+      },
+      placeOf: async (ticket) => {
+        dead();
+        return inner.placeOf(ticket);
       },
       readAll: () => inner.readAll(),
     },
@@ -167,8 +178,10 @@ void test("a stop cancels what is open at the venues before it waits again for a
   const inner = memoryLog();
   let stops = 0;
   const log: ExecLogStore = {
-    append: (e, seen, ticket) => {
-      if (stops === 0 && e.type !== "stop") return inner.append(e, seen, ticket);
+    ...inner,
+    append: (e, seen, ticket) =>
+      stops === 0 ? inner.append(e, seen, ticket) : new Promise<never>(() => undefined),
+    appendStop: () => {
       stops += 1;
       return stops === 1 ? Promise.reject(new Error("log")) : new Promise<never>(() => undefined);
     },
@@ -188,6 +201,7 @@ void test("a write of unknown outcome that another writer's event replaced: the 
   const inner = memoryLog();
   let once = true;
   const log: ExecLogStore = {
+    ...inner,
     append: async (e, seen, ticket) => {
       if (once && e.type === "blocked") {
         once = false;
@@ -250,15 +264,19 @@ void test("a stop refused at first and then written unconfirmed ahead of another
   let stops = 0;
   let down = false;
   const log: ExecLogStore = {
-    append: async (e, seen, ticket) => {
-      if (e.type === "stop") stops += 1;
-      if (e.type === "stop" && stops === 1) throw new Error("refused");
-      await inner.append(e, seen, ticket);
-      if (e.type === "stop" && stops === 2) {
+    ...inner,
+    appendStop: async (e, ticket) => {
+      stops += 1;
+      if (stops === 1) throw new Error("refused");
+      const at = await inner.appendStop(e, ticket);
+      if (stops === 2) {
         down = true;
         throw new Error("no answer");
       }
+      return at;
     },
+    placeOf: (ticket) =>
+      down ? Promise.reject(new Error("no connection")) : inner.placeOf(ticket),
     wrote: (seen, ticket) =>
       down ? Promise.reject(new Error("no connection")) : inner.wrote(seen, ticket),
     readAll: () => inner.readAll(),
