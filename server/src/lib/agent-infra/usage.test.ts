@@ -1,6 +1,7 @@
 /** Model usage records (plan section 10, A9) without a database. No provider is called. */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { z } from "zod";
 import { getTableColumns } from "drizzle-orm";
@@ -22,7 +23,7 @@ import {
   throwing,
   told,
 } from "./usage-fake.ts";
-import { MAX_TOKENS, type UsageRow } from "./usage-record.ts";
+import { MAX_TOKENS, USAGE_SURFACES, type UsageRow } from "./usage-record.ts";
 import { DEFAULT_MAX_WAIT_MS, MAX_WAIT_LIMIT_MS, type UsageRecorder } from "./usage-recorder.ts";
 
 const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -547,6 +548,45 @@ void test("a store that does not answer within the allowance raises the alert", 
   assert.equal(m.alerts(), 1);
 });
 
+void test("a hung write raises the alert when it had at least half of the allowance, and not when it had less", async (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pass = async (ms: number) => {
+    clock += ms;
+    t.mock.timers.tick(ms);
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  };
+  for (const [used, alerts] of [
+    [400, 1],
+    [500, 1],
+    [501, 0],
+    [600, 0],
+  ] as const) {
+    let finish = (): void => undefined;
+    let writes = 0;
+    const m = memoryRecorder({
+      maxWaitMs: 1_000,
+      write: () => {
+        writes += 1;
+        return writes > 1 ? never() : new Promise<void>((resolve) => (finish = resolve));
+      },
+    });
+    const first = m.recorder.begin("p", "anthropic").answered(reply());
+    await pass(used);
+    finish();
+    await first;
+    const second = m.recorder.begin("p", "anthropic").answered(reply());
+    await pass(1_000 - used);
+    await second;
+    assert.deepEqual(
+      [m.logs.map((l) => l.reason), m.alerts()],
+      [["timeout"], alerts],
+      String(used),
+    );
+  }
+});
+
 void test("an alert that another run holds is asked for again at the next lost record", async () => {
   const answers = [false, true, true];
   let asked = 0;
@@ -667,4 +707,20 @@ void test("the table's columns are these and no others, and none names a person"
     "cost_usd numeric(24, 12)",
     "recorded_at timestamp with time zone",
   ]);
+});
+
+void test("the surfaces are the approved ones, and the table takes exactly these", () => {
+  assert.deepEqual(
+    [...USAGE_SURFACES],
+    ["ops_assistant", "home_chat", "sports_agent", "support_chat", "research_agents", "eval"],
+  );
+  const sql = readFileSync(
+    new URL("../../../drizzle/migrations/0092_model_usage.sql", import.meta.url),
+    "utf8",
+  );
+  const listed = /"model_usage_surface_ck" CHECK \("surface" IN \(([^)]*)\)\)/.exec(sql)?.[1];
+  assert.deepEqual(
+    listed?.split(", ").map((x) => x.slice(1, -1)),
+    [...USAGE_SURFACES],
+  );
 });

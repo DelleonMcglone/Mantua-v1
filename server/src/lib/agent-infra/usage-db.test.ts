@@ -31,7 +31,7 @@ import {
   throwing,
   told,
 } from "./usage-fake.ts";
-import type { UsageRow } from "./usage-record.ts";
+import { USAGE_SURFACES, type UsageRow } from "./usage-record.ts";
 import type { UsageLogLine, UsageRecorderOptions } from "./usage-recorder.ts";
 import {
   alertRecordsLost,
@@ -310,6 +310,20 @@ void describe(
       });
       const none = await usageTotal(db, { fromMs: 0, toMs: 1 });
       assert.deepEqual([none.calls, none.costUsd], [0, null]);
+    });
+
+    it("takes a record from every approved surface, support chat among them", async () => {
+      const logs: UsageLogLine[] = [];
+      for (const surface of USAGE_SURFACES) {
+        const model = createGatedModel({
+          primary: told("p", [reply()]),
+          usage: recorder(logs, { surface }),
+        });
+        await model.complete(request());
+      }
+      assert.deepEqual(logs, []);
+      const groups = await usageByDay(db, TODAY);
+      assert.deepEqual(groups.map((g) => g.surface).sort(), [...USAGE_SURFACES].sort());
     });
 
     it("a price change does not rewrite what earlier calls cost", async () => {

@@ -26,6 +26,7 @@ export const USAGE_SURFACES = [
   "ops_assistant",
   "home_chat",
   "sports_agent",
+  "support_chat",
   "research_agents",
   "eval",
 ] as const;

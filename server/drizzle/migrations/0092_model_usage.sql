@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS "model_usage" (
   "recorded_at" timestamp with time zone DEFAULT now() NOT NULL,
   CONSTRAINT "model_usage_random_ids_ck" CHECK ("call_id"::text ~ '^.{14}4.{4}[89ab]' AND "request_id"::text ~ '^.{14}4.{4}[89ab]'),
   CONSTRAINT "model_usage_called_at_ck" CHECK (isfinite("called_at")),
-  CONSTRAINT "model_usage_surface_ck" CHECK ("surface" IN ('ops_assistant', 'home_chat', 'sports_agent', 'research_agents', 'eval')),
+  CONSTRAINT "model_usage_surface_ck" CHECK ("surface" IN ('ops_assistant', 'home_chat', 'sports_agent', 'support_chat', 'research_agents', 'eval')),
   CONSTRAINT "model_usage_provider_ck" CHECK ("provider" ~ '^[A-Za-z][A-Za-z0-9._-]*$'),
   CONSTRAINT "model_usage_model_ck" CHECK ("model" ~ '^[A-Za-z][A-Za-z0-9._:/-]*$'),
   CONSTRAINT "model_usage_price_version_ck" CHECK ("price_version" ~ '^[a-z0-9][a-z0-9._-]*$'),
