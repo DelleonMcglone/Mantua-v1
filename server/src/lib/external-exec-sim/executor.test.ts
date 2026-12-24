@@ -430,7 +430,8 @@ void test("emergency stop during an outage: unconfirmed cancels are reported and
   );
   await e.submit(intent("k2"));
   assert.equal(e.order("k2")?.status, "not_placed");
-  v.inject({ op: "cancel", kind: "outage" });
+  // Asked twice: before the log is waited for, and again when what was asked is logged.
+  v.inject({ op: "cancel", kind: "outage" }, { op: "cancel", kind: "outage" });
   const first = await e.emergencyStop("operator");
   assert.deepEqual([first.closed, first.unconfirmed], [[], ["k1"]]);
   // Changed for EX-18 and EX-19: the stop itself abandons the unplaced order, and a repeat is refused.

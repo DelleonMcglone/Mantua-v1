@@ -67,7 +67,7 @@ const VALID: { readonly [K in ExecEvent["type"]]: Extract<ExecEvent, { readonly 
   },
   intent: { type: "intent", key: "A", intent: intent("A"), at: T0 },
   blocked: { type: "blocked", key: "", reason: "invalid_order", at: T0 },
-  attempt: { type: "attempt", key: "A", attempt: 1, at: T0 },
+  attempt: { type: "attempt", key: "A", attempt: 1, windowMs: 1_000, at: T0 },
   not_sent: { type: "not_sent", key: "A", at: T0 },
   timed_out: { type: "timed_out", key: "A", at: T0 },
   absent: { type: "absent", key: "A", at: T0 },

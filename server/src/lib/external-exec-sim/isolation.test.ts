@@ -307,7 +307,7 @@ void test("the database order log loads the app's database layer and the order l
     parsed.loads.map((l) => [l.spec, [...l.names].sort()]),
     [
       [DB_LAYER, ["db"]],
-      ["./order-log.ts", ["LogConflict", "copyEvent"]],
+      ["./order-log.ts", ["LogConflict", "ODD_TEXT", "copyEvent"]],
     ],
   );
   for (const [what, re] of REACHED_BANNED)
@@ -317,7 +317,11 @@ void test("the database order log loads the app's database layer and the order l
   assert.ok(!/Date\.now|new Date|Math\.random|setTimeout|setInterval/.test(parsed.code));
   // One table, added to and read: no other statement.
   const tables = [...parsed.code.matchAll(/\b(?:FROM|INTO|UPDATE|TABLE|JOIN)\s+(\w+)/g)];
-  assert.deepEqual([...new Set(tables.map((m) => m[1]))], ["simulated_order_events"]);
+  assert.deepEqual(
+    // `extract(… FROM clock_timestamp() - …)` reads the server's clock, not a table.
+    [...new Set(tables.map((m) => m[1]).filter((t) => t !== "clock_timestamp"))],
+    ["simulated_order_events"],
+  );
   assert.ok(!/\b(?:UPDATE|DELETE|TRUNCATE|DROP|ALTER|MERGE)\b/.test(parsed.code));
 });
 

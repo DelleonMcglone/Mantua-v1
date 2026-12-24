@@ -6,7 +6,8 @@
 
 import assert from "node:assert/strict";
 import type { Executor } from "./executor.ts";
-import type { ExecLogStore } from "./order-log.ts";
+import { fold, maybeLive, type ExecLogStore } from "./order-log.ts";
+import type { Clock } from "./types.ts";
 import { seededRng, type Rng } from "./rng.ts";
 import type { Fault, SimOp, SimulatedVenue } from "./sim-venue.ts";
 import {
@@ -17,6 +18,7 @@ import {
   LIMITS,
   lv,
   manualClock,
+  T0,
   USD,
   venue,
   WINDOW,
@@ -106,11 +108,15 @@ export const noTally = (): Tally => ({
  * changes from call to call, the fill feed goes unread for stretches, a
  * timed-out submit can land later, and the caller rewrites its own intent
  * object after every call. An operator writes orders off now and then.
- * @param open the log, opened again each time the process "restarts"
+ * @param opener given the schedule's clock, opens the log again each time the process "restarts"
  */
-export async function scenario(seed: number, open: () => ExecLogStore): Promise<Tally> {
+export async function scenario(
+  seed: number,
+  opener: (clock: Clock) => () => ExecLogStore,
+): Promise<Tally> {
   const rng = seededRng(seed);
   const clock = manualClock();
+  const open = opener(clock);
   const limits = seed % 2 === 0 ? TIGHT : LIMITS;
   const venues = [
     venue(clock, { venueId: "sim-a", startingPositions: { [C]: 300n } }),
@@ -327,5 +333,209 @@ export async function scenario(seed: number, open: () => ExecLogStore): Promise<
     0,
   );
   tally.fills = venues.reduce((a, v) => a + v.truth().fills.length, 0);
+  return tally;
+}
+
+export interface RaceTally {
+  orders: number;
+  /** Executors opened again: the one before was lost, or its process died. */
+  reopened: number;
+  /** Processes that died in the middle of a call. */
+  died: number;
+  /** Writes that failed, landed unconfirmed or landed late. */
+  logFaults: number;
+  /** Requests that had not reached the venue when the schedule ended. */
+  late: number;
+  writeOffs: number;
+  stops: number;
+}
+export const noRaceTally = (): RaceTally => ({
+  orders: 0,
+  reopened: 0,
+  died: 0,
+  logFaults: 0,
+  late: 0,
+  writeOffs: 0,
+  stops: 0,
+});
+
+/**
+ * One random schedule of three executors on one log and one venue, with up to
+ * three calls under way at once. The venue fails as in `scenario`; a write to
+ * the log can fail, land unconfirmed, land later, or never return because the
+ * process died; an executor is opened again in the middle of another's calls.
+ * Checked at the venue throughout: one order per key and no limit passed
+ * (but for orders written off that landed); and at the end, from the log
+ * alone: no order forgotten, the venue's state, and nothing open after a stop.
+ * @param opener given the schedule's clock, opens the log for one more executor
+ */
+export async function raceScenario(
+  seed: number,
+  opener: (clock: Clock) => () => ExecLogStore,
+): Promise<RaceTally> {
+  const rng = seededRng(seed);
+  const clock = manualClock();
+  const open = opener(clock);
+  const where = `seed ${String(seed)}`;
+  const tally = noRaceTally();
+  const writes = rng.chance(0.5);
+  const v = venue(clock, { uniqueClientOrderIds: rng.chance(0.6) });
+  const limits = { ...LIMITS, maxOpenOrders: 3, maxPositionContracts: 30n };
+  let faults = false;
+  const late: (() => Promise<void>)[] = [];
+  /** One process: its log, and when it dies. From then on none of its calls to the log returns. */
+  const handle = (): { log: ExecLogStore; dead: Promise<void>; alive: () => boolean } => {
+    const inner = open();
+    let blind = 0;
+    let alive = true;
+    let die = (): void => undefined;
+    const dead = new Promise<void>((done) => {
+      die = done;
+    });
+    const log: ExecLogStore = {
+      ...inner,
+      append: async (e, after, ticket) => {
+        const roll = faults ? rng.int(100) : 100;
+        if (roll < 14) tally.logFaults += 1;
+        if (roll < 4) throw new Error("the log failed before");
+        if (roll < 6) {
+          late.push(() => inner.append(e, after, ticket).catch(() => undefined));
+          throw new Error("the log failed, and writes later");
+        }
+        await inner.append(e, after, ticket);
+        if (roll < 11) {
+          if (rng.chance(0.3)) blind = 2;
+          throw new Error("the log failed after");
+        }
+        if (roll < 14) {
+          tally.died += 1;
+          alive = false;
+          die();
+          await new Promise<never>(() => undefined);
+        }
+      },
+      wrote: (after, ticket) =>
+        blind-- > 0 ? Promise.reject(new Error("the log cannot say")) : inner.wrote(after, ticket),
+    };
+    return { log, dead, alive: () => alive };
+  };
+  interface Process {
+    readonly e: Executor;
+    readonly dead: Promise<void>;
+    readonly alive: () => boolean;
+  }
+  const start = async (): Promise<Process> => {
+    const { log, dead, alive } = handle();
+    const e = await executor(clock, [v], log, { limits, maxAttempts: 1 + rng.int(2) });
+    return { e, dead, alive };
+  };
+  const es = [await start(), await start(), await start()];
+  faults = true;
+  const writtenOff = new Set<string>();
+  const check = (): void => {
+    const orders = v.truth().orders;
+    const keys = new Set(orders.map((o) => o.clientOrderId));
+    assert.equal(keys.size, orders.length, `${where}: two orders under one key`);
+    const own = orders.filter((o) => !writtenOff.has(o.clientOrderId));
+    assert.ok(
+      own.filter((o) => o.status === "open").length <= limits.maxOpenOrders,
+      `${where}: orders open beyond the limit`,
+    );
+    assert.ok(
+      own.reduce((a, o) => a + (o.status === "open" ? o.qty : o.filledQty), 0n) <=
+        limits.maxPositionContracts,
+      `${where}: position beyond the limit`,
+    );
+  };
+  /** One call by one of the processes, opened again first if it died, was lost, or at random. */
+  const call = async (n: number): Promise<void> => {
+    if (!es[n].alive() || es[n].e.lost || rng.chance(0.08)) {
+      es[n] = await start();
+      tally.reopened += 1;
+    }
+    const { e, dead } = es[n];
+    // A call whose process dies never returns.
+    await Promise.race([work(e), dead]);
+  };
+  const work = async (e: Executor): Promise<void> => {
+    const key = `k${String(rng.int(8))}`;
+    const roll = rng.int(100);
+    if (roll < 55)
+      await e.submit(intent(key, { tif: "GTC", limitPriceMicro: 300_000n, validUntil: T0 + 1e9 }));
+    else if (roll < 65) await e.cancel(key);
+    else if (roll < 73) await e.reconcile();
+    else if (roll < 90 && writes) {
+      const stuck = e.orders().filter((o) => o.mayStillLand && o.writtenOff === null);
+      if (stuck.length > 0 && rng.chance(0.5)) clock.advance(2 * WINDOW + 1);
+      const it = stuck.length > 0 ? rng.pick(stuck).key : key;
+      // In the log even if this call is never told so: read back from there.
+      await e.writeOff({ key: it, reason: "stuck", operator: "ops" });
+    } else if (roll < 97) v.setBook(C, [], lv([rng.chance(0.5) ? 290_000 : 420_000, 7]));
+    else if (roll === 99) {
+      tally.stops += 1;
+      await e.emergencyStop("halt");
+    }
+  };
+  const expected = /the log |order log/;
+  for (let i = 0; i < 25; i++) {
+    if (rng.chance(0.6)) v.inject(randomFault(rng));
+    if (rng.chance(0.3)) v.inject({ op: "submit", kind: "delayed_apply", afterCalls: 1_000 });
+    // Requests on their way while a later attempt of the same order is known not to have been sent.
+    if (rng.chance(0.3)) v.inject({ op: "submit", kind: "outage" });
+    if (rng.chance(0.2)) clock.advance(rng.int(4_000));
+    if (rng.chance(0.2)) void late.shift()?.();
+    const calls = [0, 1, 2].filter((n) => n === 0 || rng.chance(0.5)).map(() => call(rng.int(3)));
+    for (const r of await Promise.allSettled(calls))
+      if (r.status === "rejected") assert.match(String(r.reason), expected, where);
+    for (const e of await open().readAll()) if (e.type === "written_off") writtenOff.add(e.key);
+    check();
+  }
+  tally.late = v.truth().delayed;
+  // Every request that lands only now was still counted, or an operator had given it up: none was forgotten.
+  const before = new Set(v.truth().orders.map((o) => o.clientOrderId));
+  const counted = fold(await open().readAll()).orders;
+  v.landDelayed();
+  for (const { clientOrderId: key } of v.truth().orders) {
+    const o = counted.get(key);
+    assert.ok(
+      before.has(key) || (o !== undefined && (maybeLive(o) || o.writtenOff !== null)),
+      `${where}: ${key} could still land and was not counted`,
+    );
+  }
+  check();
+  faults = false;
+  v.clearFaults();
+  for (const l of late) await l();
+  const last = (await start()).e;
+  await last.reconcile();
+  await last.reconcile();
+  for (const r of await last.reconcile()) {
+    assert.equal(r.balanced, true, `${where}: ${JSON.stringify(r.discrepancies)}`);
+    for (const o of v.truth().orders)
+      if (writtenOff.has(o.clientOrderId))
+        assert.ok(
+          r.discrepancies.some(
+            (d) => d.code === "landed_after_write_off" && d.key === o.clientOrderId,
+          ),
+          `${where}: ${o.clientOrderId} landed after its write-off and is not reported`,
+        );
+  }
+  await assertMatchesVenue(last, [v]);
+  const events = await open().readAll();
+  assert.deepEqual(last.state(), fold(events), where);
+  for (const key of writtenOff) {
+    const mine = events.filter((e) => "key" in e && e.key === key);
+    const at = mine.findIndex((e) => e.type === "written_off");
+    const tried = mine.findLastIndex((e) => e.type === "attempt");
+    assert.ok(tried < at, `${where}: ${key} was sent after its write-off`);
+    assert.ok(mine[at].at - mine[tried].at > 2 * WINDOW, `${where}: ${key} written off early`);
+  }
+  if (last.stopped)
+    assert.ok(
+      v.truth().orders.every((o) => o.status !== "open"),
+      `${where}: an order is open after a stop`,
+    );
+  tally.orders = v.truth().orders.length;
+  tally.writeOffs = writtenOff.size;
   return tally;
 }

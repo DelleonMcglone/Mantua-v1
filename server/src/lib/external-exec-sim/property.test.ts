@@ -1,15 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { memoryLog } from "./order-log.ts";
+import { memoryLog, type ExecLogStore } from "./order-log.ts";
 import { seededRng } from "./rng.ts";
 import { executor, intent, manualClock, T0, venue } from "./test-kit.ts";
-import { noTally, randomFault, scenario, type Tally } from "./test-scenario.ts";
+import {
+  noRaceTally,
+  noTally,
+  raceScenario,
+  randomFault,
+  scenario,
+  type RaceTally,
+  type Tally,
+} from "./test-scenario.ts";
+import type { Clock } from "./types.ts";
+
+/** One memory log for a schedule, by the schedule's clock. */
+const memory = (clock: Clock): (() => ExecLogStore) => {
+  const log = memoryLog([], clock);
+  return () => log;
+};
+
+void test("1,500 seeded schedules of three executors on one log, their calls overlapping, with failing, unconfirmed and late writes and processes that die in the middle of a call: one order per key, no limit passed even when every late request lands, nothing forgotten", async () => {
+  const total = noRaceTally();
+  for (let seed = 1; seed <= 1_500; seed++) {
+    const r = await raceScenario(seed, memory);
+    for (const k of Object.keys(total) as (keyof RaceTally)[]) total[k] += r[k];
+  }
+  for (const [k, least] of [
+    ["orders", 2_000],
+    ["reopened", 2_000],
+    ["died", 500],
+    ["logFaults", 2_000],
+    ["late", 300],
+    ["writeOffs", 100],
+    ["stops", 100],
+  ] as const)
+    assert.ok(total[k] > least, `only ${String(total[k])} ${k}`);
+});
 
 void test("600 seeded failure schedules, half under tight limits, with changing eligibility, an unread fill feed and late-landing submits, and write-offs: one venue order per key, no overfill, no limit breach at the venue, nothing sent for a caller not eligible, and local state equals the venue's after reconcile", async () => {
   const total = noTally();
   for (let seed = 1; seed <= 600; seed++) {
-    const log = memoryLog();
-    const r = await scenario(seed, () => log);
+    const r = await scenario(seed, memory);
     for (const k of Object.keys(total) as (keyof Tally)[]) total[k] += r[k];
   }
   // The schedules must actually exercise the system, not pass vacuously.

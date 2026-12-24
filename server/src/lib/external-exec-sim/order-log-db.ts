@@ -21,13 +21,26 @@
  *    the client does. If anything fails the connection is closed, not handed
  *    back: no transaction stays open on a shared one, where later writes
  *    would be lost with it (see `reserveSpendIntent` in `spending-cap.ts`).
+ *    A server that has stopped answering is given up on at the first query.
+ *  - **The database's clock.** The table sets the time of each row itself, so
+ *    `age` compares two times of one clock, whatever its writers' clocks say.
  *  - **Whole or not at all.** A gap in the places, or an event that does not
  *    pass `copyEvent`, refuses the log. Events missing at the end cannot be
  *    seen from the rows that are left; the table's guards are what prevents it.
+ *    So one row that the table took and this refuses makes its run unusable
+ *    for good, as no row can be taken back. The table's checks refuse most of
+ *    them; text wrapped as `$s`, holdings and the values inside an intent or a
+ *    fill are checked in full only here. Only this store may write there.
  */
 
 import { db } from "../../db/client.ts";
-import { copyEvent, LogConflict, type ExecEvent, type ExecLogStore } from "./order-log.ts";
+import {
+  copyEvent,
+  LogConflict,
+  ODD_TEXT,
+  type ExecEvent,
+  type ExecLogStore,
+} from "./order-log.ts";
 
 type Pool = typeof db.$client;
 const connect = (pool: Pool) => pool.connect();
@@ -39,13 +52,10 @@ const refuse = (what: string): never => {
   throw new Error(`simulated order log: ${what}; the log is refused`);
 };
 
-/** NUL and half a surrogate pair: text that jsonb does not take. */
-const ODD = /[\0\ud800-\udfff]/u;
-
 /** A value as JSON the database keeps exactly: `decode` gives back an equal one. */
 function encode(x: unknown): unknown {
   if (typeof x === "bigint") return { $n: String(x) };
-  if (typeof x === "string") return ODD.test(x) ? { $s: JSON.stringify(x) } : x;
+  if (typeof x === "string") return ODD_TEXT.test(x) ? { $s: JSON.stringify(x) } : x;
   if (x === undefined) return { $u: true };
   if (typeof x !== "object" || x === null) return x;
   return Object.fromEntries(
@@ -67,7 +77,13 @@ function decode(x: unknown): unknown {
   if (entries.length !== 1 || !k.startsWith("$"))
     return Object.fromEntries(entries.map(([name, value]) => [name, decode(value)]));
   if (k === "$n" && typeof v === "string" && /^(?:0|-?[1-9]\d*)$/.test(v)) return BigInt(v);
-  if (k === "$s" && typeof v === "string") return JSON.parse(v) as unknown;
+  if (k === "$s" && typeof v === "string") {
+    try {
+      return JSON.parse(v) as unknown;
+    } catch {
+      return refuse("an event holds text that cannot be read");
+    }
+  }
   if (k === "$u") return undefined;
   if (k === "$m" && Array.isArray(v))
     return Object.fromEntries(
@@ -89,9 +105,12 @@ async function transaction<T>(pool: Pool, run: (c: Client) => Promise<T>): Promi
   const client = await connect(pool);
   let clean = false;
   try {
-    await client.query(
-      `BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = ${wait}; SET LOCAL statement_timeout = ${wait}`,
-    );
+    const begin = {
+      text: `BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = ${wait}; SET LOCAL statement_timeout = ${wait}`,
+      // A server that does not answer this takes nothing long: it is given up on sooner.
+      query_timeout: Number(wait),
+    };
+    await client.query(begin);
     const out = await run(client);
     const end = await client.query("COMMIT");
     // A failed transaction answers COMMIT with ROLLBACK, and no error.
@@ -158,6 +177,16 @@ export function databaseLog(runId: string, pool: Pool = db.$client): ExecLogStor
         if (seq !== i + 1) refuse(`event ${String(i + 1)} is missing`);
         return copyEvent(decode(event) as ExecEvent);
       });
+    },
+    age: async (place) => {
+      const { rows } = await transaction(pool, (c) =>
+        c.query<{ ms: number }>(
+          `SELECT extract(epoch FROM clock_timestamp() - recorded_at)::float8 * 1000 AS ms
+           FROM simulated_order_events WHERE run_id = $1 AND seq = $2`,
+          [runId, place],
+        ),
+      );
+      return rows.at(0)?.ms ?? null;
     },
   };
 }

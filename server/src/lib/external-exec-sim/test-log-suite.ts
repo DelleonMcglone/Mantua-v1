@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { Executor, type ExecutorDeps } from "./executor.ts";
 import { fold, LogConflict, memoryLog, type ExecEvent, type ExecLogStore } from "./order-log.ts";
 import type { SimulatedVenue } from "./sim-venue.ts";
+import type { Clock } from "./types.ts";
 import {
   assertMatchesVenue,
   C,
@@ -57,7 +58,7 @@ export const EVERY_KIND: readonly ExecEvent[] = [
     at: T0,
   },
   { type: "intent", key: "U", intent: intent("U", { userEligible: undefined }), at: T0 },
-  { type: "attempt", key: "A", attempt: 1, at: T0 + 1 },
+  { type: "attempt", key: "A", attempt: 1, windowMs: 1_000, at: T0 + 1 },
   { type: "not_sent", key: "A", at: T0 + 2 },
   { type: "timed_out", key: "A", at: T0 + 3 },
   { type: "absent", key: "A", at: T0 + 4 },
@@ -119,6 +120,7 @@ function dyingLog(
   });
   let n = 0;
   const log: ExecLogStore = {
+    ...inner,
     append: async (e, after, ticket) => {
       n += 1;
       if (n < dies.at) return inner.append(e, after, ticket);
@@ -126,8 +128,6 @@ function dyingLog(
       died();
       return new Promise<never>(() => undefined);
     },
-    wrote: (after, ticket) => inner.wrote(after, ticket),
-    readAll: () => inner.readAll(),
   };
   return { log, dead };
 }
@@ -205,9 +205,9 @@ interface Here {
 /**
  * Register the suite for one kind of log.
  * @param kind names the log in the test titles
- * @param newLog makes an empty log
+ * @param newLog makes an empty log, keeping the given clock's time for what is written to it
  */
-export function logSuite(kind: string, newLog: () => OpenLog): void {
+export function logSuite(kind: string, newLog: (clock?: Clock) => OpenLog): void {
   void test(`${kind}: every kind of event comes back exactly as written, on another handle`, async () => {
     const open = newLog();
     await fill(open(), EVERY_KIND);
@@ -262,7 +262,7 @@ export function logSuite(kind: string, newLog: () => OpenLog): void {
           for (let at = 1; ; at++) {
             const clock = manualClock();
             const v = venue(clock, { uniqueClientOrderIds: unique });
-            const open = newLog();
+            const open = newLog(clock);
             const before = await executor(clock, [v], open());
             await work.before?.({ e: before, v, clock });
             const { log, dead } = dyingLog(open(), { at, written });
@@ -367,8 +367,9 @@ export function logSuite(kind: string, newLog: () => OpenLog): void {
   });
 
   void test(`${kind}: a write that landed and was not confirmed is found, for every write of a day's work: nothing is written or sent twice`, async () => {
-    const day = async (log: ExecLogStore) => {
+    const day = async (made: (clock: Clock) => ExecLogStore) => {
       const clock = manualClock();
+      const log = made(clock);
       const v = venue(clock, { uniqueClientOrderIds: false });
       const e = await executor(clock, [v], log);
       v.inject({ op: "submit", kind: "timeout", applied: false }, { op: "submit", kind: "outage" });
@@ -386,13 +387,13 @@ export function logSuite(kind: string, newLog: () => OpenLog): void {
       await assertMatchesVenue(e, [v]);
       return { events: await log.readAll(), orders: v.truth().orders.length };
     };
-    const plain = await day(memoryLog());
+    const plain = await day((clock) => memoryLog([], clock));
     const kinds = new Set(plain.events.map((e) => e.type));
     assert.equal(kinds.size, 15, [...kinds].join());
     for (let at = 1; at <= plain.events.length; at++) {
       let n = 0;
-      const got = await day(
-        faultyLog(newLog()(), {
+      const got = await day((clock) =>
+        faultyLog(newLog(clock)(), {
           after: () => {
             n += 1;
             if (n === at) throw new Error("the answer was lost");
@@ -482,7 +483,7 @@ export function logSuite(kind: string, newLog: () => OpenLog): void {
   void test(`${kind}: two operators write one order off at once: one event, and its limits are released once`, async () => {
     const clock = manualClock();
     const v = venue(clock, { uniqueClientOrderIds: false });
-    const open = newLog();
+    const open = newLog(clock);
     const deps: Partial<ExecutorDeps> = {
       limits: { ...LIMITS, maxPositionContracts: 15n, maxOrderNotionalMicro: 500n * USD },
     };

@@ -33,8 +33,9 @@
  *    Reconciliation reports each one as `may_still_land` on every pass and
  *    the stop report lists it. Only an operator's write-off (`writeOff`)
  *    gives that share back, once the venue has been asked and two landing
- *    windows have passed. If the order lands after all it is recorded and
- *    counted again, beyond a limit if need be, and reported.
+ *    windows have passed by every clock there is to ask. If the order lands
+ *    after all it is recorded and counted again, beyond a limit if need be,
+ *    and reported.
  *  - **Written before it is acted on.** Every event is durable in the log
  *    before the executor does what it says. Events are written one at a time
  *    and each is decided from a state that holds all the ones before it. When
@@ -47,7 +48,8 @@
  *    executor is `lost`: a new one must be opened. So no two of them spend the
  *    same room under a limit, and no two send the same attempt. A send that is
  *    already on its way when another executor writes is an attempt without an
- *    outcome to that one: it asks the venue.
+ *    outcome to that one: it asks the venue, and if it sends the key again
+ *    the first request stays in doubt until an order is found.
  *  - **The policy's limits, always.** Every buy is also held to the risk
  *    policy in force (`policy-limits.ts`): per position, per day, per week
  *    and in total, as shares of the cash the venue accounts started with.
@@ -76,10 +78,13 @@
  *    (`order-log.ts`); that the events of a log follow from each other is not.
  *  - **Emergency stop.** From the call on no new submission is accepted,
  *    every working order is cancelled, and every order open at the venue that
- *    the executor does not hold as open is cancelled too. The stop is logged
- *    first, and once logged it survives a restart and no executor of the log
- *    can send again, since a send needs a write. If the log cannot be
- *    written this executor is stopped all the same, reports
+ *    the executor does not hold as open is cancelled too: at the venues
+ *    first, then in the log. Once logged the stop survives a restart and no
+ *    executor of the log can log a new attempt. A request that is already
+ *    under way, in this process or another, can still go out and land; it is
+ *    listed in the report, and the next stop or reconcile cancels it (this
+ *    executor withdraws its own as soon as the venue answers). If the log
+ *    cannot be written this executor is stopped all the same, reports
  *    `log:stop_not_recorded`, and tries again on every stop call and before
  *    any other event: an executor started from the log before that succeeds
  *    does not know of the stop. There is no resume in this module, and `state()` is a
@@ -101,6 +106,7 @@ import {
   isVenueStatus,
   landedAfterWriteOff,
   LogConflict,
+  LogFailure,
   maybeLive,
   mayStillLand,
   snapshotIntent,
@@ -149,11 +155,12 @@ export interface ExecutorDeps {
   readonly maxAttempts: number;
   /**
    * Simulation setting. The longest a request sent to a venue can take to land
-   * there, in milliseconds: a whole number, one or more, the same for every
-   * executor of one log. After the log has an attempt, its request leaves
-   * within one window (or not at all) and lands within another, so an order
-   * the venue does not hold two windows after its last attempt is taken as
-   * one that will not land. The venue does not promise it: if one lands
+   * there, in milliseconds: a whole number, one or more. Each attempt is
+   * logged with the window it was made with, so executors of one log can have
+   * different ones: a write-off waits for the longest. After the log has an
+   * attempt, its request leaves within one window (or not at all) and lands
+   * within another, so an order the venue does not hold two windows after its
+   * last attempt is taken as one that will not land. The venue does not promise it: if one lands
    * later all the same, it is recorded, counted and reported.
    */
   readonly landingWindowMs: number;
@@ -234,6 +241,7 @@ export interface Discrepancy {
     | "balance_mismatch"
     | "may_still_land"
     | "landed_after_write_off"
+    | "venue_fill_reduced"
     | "unreadable_record"
     | "venue_unreachable";
   readonly key: string | null;
@@ -337,6 +345,8 @@ const DAY = 86_400_000;
 const MAX_WINDOW = 7 * DAY;
 /** How often a stop starts again from the log because another executor wrote to it meanwhile. */
 const STOP_RESTARTS = 5;
+/** How long a stop goes on writing to the log, by the clock. The venues are done before that. */
+const STOP_WAIT_MS = 10_000;
 
 const atVenueOrUnknown = (o: LocalOrder): boolean => o.status === "unknown" || o.status === "open";
 
@@ -348,6 +358,8 @@ const textOf = (x: unknown): string => {
     return "(not text)";
   }
 };
+/** An error of the order log, not of a venue. */
+const isLogFault = (e: unknown): boolean => e instanceof LogConflict || e instanceof LogFailure;
 const message = (e: unknown): string => (e instanceof Error ? e.message : textOf(e));
 
 function checkedSettings(d: ExecutorDeps): {
@@ -441,6 +453,12 @@ export class Executor {
   #lost: LogConflict | null = null;
   /** A stop in force that the log does not hold yet, because writing it failed. */
   #unlogged: ExecEvent | null = null;
+  /** Keys a cancel was asked for: they count from the call on, before the log holds the request. */
+  readonly #cancelAsked = new Set<string>();
+  /** Where in the log each order's last attempt is. */
+  readonly #attemptPlace = new Map<string, number>();
+  /** This executor's own time when it read the log; the first it gave since, if it gave none then. */
+  #openedAt: number | null = null;
 
   private constructor(d: ExecutorDeps) {
     const settings = checkedSettings(d);
@@ -471,6 +489,12 @@ export class Executor {
   static async open(d: ExecutorDeps): Promise<Executor> {
     const e = new Executor(d);
     await e.#load();
+    // Without the venue, what was spent and is held there could not be read back or priced.
+    const missing = e.#missing();
+    if (missing.length > 0)
+      throw new Error(
+        `the log holds venue ${missing.join(", ")}, which was not given; nothing can be sent`,
+      );
     return e;
   }
 
@@ -478,11 +502,16 @@ export class Executor {
     const events = await this.#d.log.readAll();
     this.#s = fold(events);
     this.#seen = events.length;
-    // Without the venue, what was spent and is held there could not be read back or priced.
-    for (const id of this.#logged())
-      if (!this.#venues.has(id))
-        throw new Error(`the log holds venue ${id}, which was not given; nothing can be sent`);
-    for (const { at } of events) if (isLogTime(at) && at > this.#lastAt) this.#lastAt = at;
+    this.#openedAt = this.#clock();
+    for (const [i, e] of events.entries()) {
+      if (e.at > this.#lastAt) this.#lastAt = e.at;
+      if (e.type === "attempt") this.#attemptPlace.set(e.key, i + 1);
+    }
+  }
+
+  /** The venues the log holds that this executor was not given. */
+  #missing(): string[] {
+    return this.#logged().filter((id) => !this.#venues.has(id));
   }
 
   // ── reads ──────────────────────────────────────────────────────────────
@@ -649,13 +678,20 @@ export class Executor {
    * cancelled as soon as it is found, and an order not yet placed is never
    * sent. The local state follows the venue's read-back; a fill the venue
    * made before cancelling arrives with the feed.
-   * @returns the order after the request, or null when the key is unknown
+   * It counts from this call on: an order whose attempt is still being
+   * written is not sent. If the log then fails, the call throws, and this
+   * executor still never sends the order.
+   * @returns the order after the request, or null when the log holds none under the key
+   * @throws LogConflict when another executor has written to the log: the order may be there
    */
   async cancel(key: string): Promise<OrderView | null> {
+    if (this.#s.orders.has(key) || this.#inflight.has(key)) this.#cancelAsked.add(key);
     await this.#upToDate();
     const o = this.#s.orders.get(key);
+    if (o) await this.#cancel(o);
+    // The log holds the request now, or there is nothing left to cancel. Had it failed, the mark stays.
+    this.#cancelAsked.delete(key);
     if (!o) return null;
-    await this.#cancel(o);
     await this.#pullFills(o.intent.venueId);
     return view(o);
   }
@@ -666,6 +702,8 @@ export class Executor {
    * when stopped, cancel) every open venue order the executor does not hold
    * as open, take new fills from the feed, and check cash and positions
    * against baseline + recorded fills.
+   * @throws LogConflict when another executor has written to the log, LogFailure when the log fails:
+   *   neither is a venue's fault, and nothing found could be recorded
    */
   async reconcile(): Promise<ReconcileReport[]> {
     await this.#upToDate();
@@ -674,8 +712,7 @@ export class Executor {
       try {
         out.push(await this.#reconcileVenue(id));
       } catch (e) {
-        // Nothing can be recorded any more: a new executor has to be opened.
-        if (e instanceof LogConflict) throw e;
+        if (isLogFault(e)) throw e;
         // One venue's failure does not stop the others from being reconciled.
         out.push({
           venueId: id,
@@ -697,25 +734,32 @@ export class Executor {
    * buying after a stop. Two cases, told apart by what the venue answers now:
    *
    *  - The venue does not hold the order. Its limits are released if the
-   *    venue is asked on this call and says so, and two landing windows
-   *    (`landingWindowMs`) have passed since its last attempt was logged. The
-   *    order is never sent again. If it lands after all, reconciling records
+   *    venue is asked on this call and says so, and two landing windows have
+   *    passed since its last attempt was logged: the longest window any of
+   *    its attempts was made with, or this executor's if that is longer. They
+   *    must have passed by this executor's clock, and also by the log's own
+   *    clock, which all its writers share. If the log keeps none, a time
+   *    another executor wrote proves nothing, so an attempt that was in the
+   *    log when this executor opened it counts from then. The order is never
+   *    sent again. If it lands after all, reconciling records
    *    it, counts it against the limits again whatever they are, cancels what
    *    is open of it, and reports `landed_after_write_off` on every pass.
    *  - The venue holds the order, finished, and says it filled more than the
    *    feed's records show (a record that can never be read). The contracts
    *    were bought, so nothing is released: the operator accepts that number
    *    (`acceptUnreadQty`) as a buy at the worst price and fee, on the day of
-   *    the write-off. It then ages out of the day's and the week's limit like
-   *    any other buy, instead of counting as bought today for good. If the
-   *    record is read later, it replaces what was accepted.
+   *    the write-off, or of its last attempt if that is later. It then ages
+   *    out of the day's and the week's limit like any other buy, instead of
+   *    counting as bought today for good. If the record is read later, it
+   *    replaces what was accepted.
    *
    * Refused, with nothing written, in every other case: the order is open at
    * the venue, the venue or its feed cannot be asked, it is still being sent,
-   * a window has not passed, or it holds nothing.
+   * a window has not passed, or it holds nothing. An order that landed after
+   * it was written off is refused as `landed_after_write_off`.
    *
-   * The operator is an argument: whatever calls this must have authenticated
-   * them. A route must use `requireOpsAuth` and pass the operator it gives.
+   * The operator is an argument and is trusted: nothing here checks who asks.
+   * Whatever calls this must have authenticated them. A route must use `requireOpsAuth` and pass the operator it gives.
    * @param given the order, the reason, the operator and what they accept (each read once)
    */
   async writeOff(given: WriteOffRequest): Promise<WriteOffOutcome> {
@@ -738,11 +782,15 @@ export class Executor {
     // Taken before the venue is asked: its answer is at least this recent.
     const since = this.#clock();
     if (since === null) return no(key, "clock_invalid", o);
+    const opened = (this.#openedAt ??= since);
+    const place = this.#attemptPlace.get(key) ?? 0;
+    const age = await this.#age(place);
     const found = await venue.findOrders(key);
     if (!found.ok) return no(key, "venue_cannot_say", o);
     const own = this.#own(o, found.value);
     await this.#take(o, found.value);
-    if (found.value.some((x) => x.status === "open")) return no(key, "open_at_venue", o);
+    if (found.value.some((x) => x.status === "open"))
+      return no(key, o.writtenOff ? "landed_after_write_off" : "open_at_venue", o);
     if (!(await this.#pullFills(o.intent.venueId)).ok) return no(key, "venue_cannot_say", o);
     const refusal: { why?: string } = {};
     // Decided when it is this event's turn to be written, from the state at that moment.
@@ -759,13 +807,20 @@ export class Executor {
         if (o.filledQty > 0n) return refuse("venue_cannot_say");
         if (o.writtenOff !== null) return null;
         if (acceptUnreadQty !== 0n) return refuse("unread_fills:0");
-        // An attempt logged since the venue was asked is refused here too.
-        return since - o.attemptedAt > 2 * this.#window ? write(0n) : refuse("landing_window");
+        const wait = 2 * Math.max(this.#window, o.windowMs);
+        const from = age === null ? Math.max(o.attemptedAt, opened) : o.attemptedAt;
+        return this.#attemptPlace.get(key) === place &&
+          since - from > wait &&
+          (age === null || age > wait)
+          ? write(0n)
+          : refuse("landing_window");
       }
       if (own && isSettled(o)) {
         const unread = o.intent.side === "buy" ? unrecordedBuy(o) : 0n;
-        if (unread === 0n)
-          return o.writtenOff === null && o.accepted === null ? refuse("nothing_held") : null;
+        if (unread === 0n) {
+          if (o.accepted !== null) return null;
+          return refuse(o.writtenOff ? "landed_after_write_off" : "nothing_held");
+        }
         return acceptUnreadQty === unread
           ? write(unread)
           : refuse(`unread_fills:${String(unread)}`);
@@ -782,39 +837,62 @@ export class Executor {
    * Halt: refuse new submissions from now on, abandon every order not yet
    * placed, cancel every working order, and cancel every order open at a
    * venue that is not held here as open. Safe to call again to retry cancels
-   * that were not confirmed and a log write that failed. An error on one order or venue is reported as
-   * unconfirmed and does not stop the rest. If another executor has written
-   * to the log, the stop is written after what it wrote and carried out from
-   * there: once the log holds it, no executor of the log can send again.
+   * that were not confirmed and a log write that failed. An error on one
+   * order or venue is reported as unconfirmed and does not stop the rest.
+   *
+   * What is open at the venues is withdrawn first, before the log is waited
+   * for: a slow or dead log delays the report, not the cancels. Then the stop
+   * is logged and what was cancelled is read back and logged. That ends when
+   * the log cannot say whether it took an event, or `STOP_WAIT_MS` after the
+   * call (plus the write under way then): nothing more is written on this
+   * call, the venues are gone through once more, and everything that could
+   * not be logged is reported as unconfirmed. Call again to finish.
+   *
+   * If another executor has written to the log, the stop is written after
+   * what it wrote and carried out from there, also when the log now holds a
+   * venue this executor was not given: that one is reported as unconfirmed.
+   * Once the log holds the stop no executor of it can log a new attempt. A
+   * request already on its way can still land; it is in the report.
    */
   async emergencyStop(reason: string): Promise<StopReport> {
     // Stored as text, whatever was passed: the state holds no object a caller can change.
     const given: unknown = reason;
-    return this.#stop(textOf(given), STOP_RESTARTS);
+    return this.#stop(textOf(given), STOP_RESTARTS, this.#clock());
   }
 
-  async #stop(reason: string, restarts: number): Promise<StopReport> {
+  /** @param began when the stop was asked for, by the clock; null when it gave no time */
+  async #stop(reason: string, restarts: number, began: number | null): Promise<StopReport> {
     if (!this.#s.stopped) {
       const e = copyEvent({ type: "stop", reason, at: this.#now() });
       // The stop takes effect in memory, at once, even if it cannot be written.
       apply(this.#s, e);
       this.#unlogged = e;
     }
+    // Every venue at once. What was withdrawn is read back and logged below, or by the next pass.
+    await Promise.all(
+      [...this.#venues.values()].map((v) => this.#withdrawOpen(v).catch(() => undefined)),
+    );
     // Every write tries an owed stop first. This one has nothing else to write.
     await this.#write(() => null).catch(() => undefined);
     let report: StopReport | null = null;
-    if (!this.#lost) report = await this.#close();
+    if (!this.#lost) report = await this.#close(began);
     // Read again: another executor can have written while the orders were being closed.
-    if (this.lost && restarts > 0) {
+    if (this.lost && restarts > 0 && !this.#overdue(began)) {
       try {
         const fresh = new Executor(this.#deps());
         await fresh.#load();
-        return await fresh.#stop(this.#s.stopped?.reason ?? reason, restarts - 1);
+        return await fresh.#stop(this.#s.stopped?.reason ?? reason, restarts - 1, began);
       } catch {
         // The log cannot be read. What is open at the venues is still cancelled, below.
       }
     }
-    return report ?? this.#close();
+    return report ?? this.#close(began);
+  }
+
+  /** Whether a stop has waited for the log as long as it may. Without a time, only a failure ends the wait. */
+  #overdue(began: number | null): boolean {
+    const now = this.#clock();
+    return began !== null && now !== null && now - began > STOP_WAIT_MS;
   }
 
   /** What this executor was made with, for one that starts again from the log. */
@@ -830,19 +908,26 @@ export class Executor {
   }
 
   /** Close every order and report, with the stop in force. */
-  async #close(): Promise<StopReport> {
+  async #close(began: number | null): Promise<StopReport> {
     const closed: string[] = [];
     const unconfirmed: string[] = [];
     const mayLand: string[] = [];
     const errored = new Set<string>();
+    // Then nothing more is written on this call: another writer has the log, it does not say whether
+    // it took the last event, or the stop has waited long enough.
+    const dead = (): boolean =>
+      this.#lost !== null || this.#unsure !== null || this.#overdue(began);
     // Reported when the stop could not be written at first, also if a later event then carried it
     // into the log: the next call confirms it.
-    if (this.#unlogged) {
-      unconfirmed.push("log:stop_not_recorded");
-      // Each write below may wait for a log that does not answer: what is open is cancelled first.
-      for (const v of this.#venues.values()) await this.#withdrawOpen(v).catch(() => undefined);
-    }
+    if (this.#unlogged) unconfirmed.push("log:stop_not_recorded");
+    for (const id of this.#missing()) unconfirmed.push(`venue:${id}`);
     for (const o of [...this.#s.orders.values()]) {
+      if (dead()) {
+        if (mayStillLand(o)) mayLand.push(o.key);
+        else if (atVenueOrUnknown(o) || (!isTerminal(o.status) && o.abandoned === null))
+          unconfirmed.push(o.key);
+        continue;
+      }
       try {
         await this.#abandonUnplaced(o, "emergency_stop");
         if (o.status === "unknown" || o.status === "open") {
@@ -871,17 +956,19 @@ export class Executor {
             local?.intent.venueId === id &&
             local.status === "open" &&
             local.venueOrderId === vo.venueOrderId &&
-            !errored.has(local.key)
+            !errored.has(local.key) &&
+            !dead()
           )
             continue;
           const res = await v.withdrawOrder(vo.clientOrderId);
           if (!res.ok) unconfirmed.push(`venue:${id}:${vo.clientOrderId}`);
         }
-        await this.#pullFills(id);
+        if (!dead()) await this.#pullFills(id);
       } catch {
         unconfirmed.push(`venue:${id}`);
       }
     }
+    if (dead() && !this.#unlogged) unconfirmed.push("log:not_recorded");
     return {
       reason: this.#s.stopped?.reason ?? "",
       closed,
@@ -933,27 +1020,56 @@ export class Executor {
    *   take the event or its outcome is not known. The state does not show the event then
    */
   #write<E extends ExecEvent>(decide: () => E | null): Promise<E | null> {
-    const run = this.#queue.then(async () => {
-      if (this.#lost) throw this.#lost;
-      await this.#settle();
-      await this.#logStop();
+    return this.#turn(async () => {
       const given = decide();
       if (given === null) return null;
       await this.#append(given, true);
       return given;
+    });
+  }
+
+  /** Run one step when the ones before it are done, with nothing unsettled and no stop owed that the log would take. */
+  #turn<T>(step: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(async () => {
+      if (this.#lost) throw this.#lost;
+      await this.#settle();
+      await this.#logStop();
+      return step();
     });
     this.#queue = run.catch(() => undefined);
     return run;
   }
 
   /**
-   * Wait for the writes asked for so far, and settle one of unknown outcome:
-   * an order whose intent is on its way to the log, or in it unconfirmed, is
-   * then known.
-   * @throws when another executor has written to the log, or the outcome cannot be found out
+   * Wait for the writes asked for so far, settle one of unknown outcome, and
+   * ask the log whether it holds anything more: an order in it is then known
+   * here, or this throws.
+   * @throws when another executor has written to the log, or the log cannot say
    */
-  async #upToDate(): Promise<void> {
-    await this.#write(() => null);
+  #upToDate(): Promise<void> {
+    return this.#turn(async () => {
+      await this.#holds(this.#seen, {});
+    });
+  }
+
+  /** The log's `wrote`, with another writer's event and a failure told apart from an answer. */
+  async #holds(after: number, ticket: object): Promise<boolean> {
+    try {
+      return await this.#d.log.wrote(after, ticket);
+    } catch (x) {
+      if (!(x instanceof LogConflict)) throw new LogFailure(x);
+      this.#lost = x;
+      throw x;
+    }
+  }
+
+  /** How long ago the event at a place was written, by the log's own clock; null when it keeps none. */
+  async #age(place: number): Promise<number | null> {
+    try {
+      return (await this.#d.log.age?.(place)) ?? null;
+    } catch (x) {
+      throw new LogFailure(x);
+    }
   }
 
   /**
@@ -981,7 +1097,7 @@ export class Executor {
     const ticket = {};
     try {
       await this.#d.log.append(e, after, ticket);
-      this.#seen += 1;
+      this.#took(e);
       if (show) apply(this.#s, e);
     } catch (x) {
       if (x instanceof LogConflict) {
@@ -989,8 +1105,13 @@ export class Executor {
         throw x;
       }
       this.#unsure = { e, after, ticket };
-      if (!(await this.#settle())) throw x;
+      if (!(await this.#settle())) throw new LogFailure(x);
     }
+  }
+
+  #took(e: ExecEvent): void {
+    this.#seen += 1;
+    if (e.type === "attempt") this.#attemptPlace.set(e.key, this.#seen);
   }
 
   /**
@@ -1004,16 +1125,10 @@ export class Executor {
   async #settle(): Promise<boolean> {
     const u = this.#unsure;
     if (!u) return false;
-    let landed: boolean;
-    try {
-      landed = await this.#d.log.wrote(u.after, u.ticket);
-    } catch (x) {
-      if (x instanceof LogConflict) this.#lost = x;
-      throw x;
-    }
+    const landed = await this.#holds(u.after, u.ticket);
     this.#unsure = null;
     if (!landed) return false;
-    this.#seen += 1;
+    this.#took(u.e);
     // A stop is in the state already, and taking it twice changes nothing.
     apply(this.#s, u.e);
     if (u.e.type === "stop") this.#unlogged = null;
@@ -1113,7 +1228,15 @@ export class Executor {
         if (qty === 0n || o.accepted === null) return [];
         const { contractId, limitPriceMicro: priceMicro } = o.intent;
         const feeMicro = worst(o.intent, qty) - notionalMicro(priceMicro, qty);
-        return [{ contractId, qty, priceMicro, feeMicro, countsAt: o.accepted.at }];
+        return [
+          {
+            contractId,
+            qty,
+            priceMicro,
+            feeMicro,
+            countsAt: Math.max(o.accepted.at, o.attemptedAt),
+          },
+        ];
       });
     let assumed: Buy[];
     /**
@@ -1238,7 +1361,7 @@ export class Executor {
     if ((o.status !== "pending" && o.status !== "not_placed") || o.abandoned !== null) return null;
     const at = this.#now();
     const never = (reason: string): ExecEvent => ({ type: "abandoned", key: o.key, reason, at });
-    if (o.cancelRequested) return never("cancel_requested");
+    if (o.cancelRequested || this.#cancelAsked.has(o.key)) return never("cancel_requested");
     // "Absent" after a timeout is not "will never exist": the request may still land. Only a venue
     // that refuses a second order under the same client id makes sending the key again safe.
     const unique: unknown = venue.uniqueClientOrderIds;
@@ -1248,26 +1371,37 @@ export class Executor {
     const why = this.#refusal(o.intent, o.key);
     if (why === "emergency_stop" || why === "expired") return never(why);
     if (why !== null) return { type: "blocked", key: o.key, reason: why, at };
-    return { type: "attempt", key: o.key, attempt: o.attempts + 1, at };
+    return {
+      type: "attempt",
+      key: o.key,
+      attempt: o.attempts + 1,
+      windowMs: this.#window,
+      at,
+    };
   }
 
   /**
    * Whether an order whose attempt is logged may still be sent. Writing the
    * attempt took time. The limits hold, since every write after it counted
-   * it; a stop, a cancel, the expiry and the landing window are read again.
+   * it. What can have changed is read again: a stop and a cancel (both count
+   * from the moment they are asked for), the expiry and the landing window.
+   * No other event of this order can have been taken in between: the next
+   * write starts only after this.
    */
   #sendable(o: LocalOrder, loggedAt: number): boolean {
-    if (this.#lost) throw this.#lost;
     const now = this.#clock();
     return (
       now !== null &&
       now >= loggedAt &&
       now - loggedAt <= this.#window &&
       o.intent.validUntil > now &&
-      !this.#s.stopped &&
-      !o.cancelRequested &&
-      o.abandoned === null
+      !this.#unwanted(o)
     );
+  }
+
+  /** Whether a stop is in force or a cancel of the order was asked for, logged or not. */
+  #unwanted(o: LocalOrder): boolean {
+    return this.#s.stopped !== null || o.cancelRequested || this.#cancelAsked.has(o.key);
   }
 
   /**
@@ -1304,6 +1438,9 @@ export class Executor {
         limitPriceMicro: o.intent.limitPriceMicro,
         tif: o.intent.tif,
       });
+      // A stop or a cancel asked for meanwhile found nothing to withdraw. It is withdrawn before the
+      // log is waited for: read back and logged below.
+      if (this.#unwanted(o)) await venue.withdrawOrder(o.key).catch(() => undefined);
       if (res.ok) await this.#adopt(o, res.value.order, false, true);
       else {
         const type = res.error === "outage" ? "not_sent" : "timed_out";
@@ -1312,7 +1449,7 @@ export class Executor {
     }
     if (o.status === "unknown") await this.#resolve(o, venue);
     // A stop or a cancel that arrived while the order was in flight still closes it.
-    if ((this.#s.stopped || o.cancelRequested) && o.status === "open") await this.#cancel(o);
+    if (this.#unwanted(o) && o.status === "open") await this.#cancel(o);
     await this.#pullFills(o.intent.venueId);
     return refused;
   }
@@ -1401,7 +1538,7 @@ export class Executor {
       const final = confirmed && vo.status !== "open";
       if (
         o.status === vo.status &&
-        o.venueFilledQty === vo.filledQty &&
+        o.venueSaysQty === vo.filledQty &&
         o.rejectReason === vo.rejectReason &&
         !(final && !o.confirmed)
       )
@@ -1625,6 +1762,12 @@ export class Executor {
           "landed_after_write_off",
           o.key,
           `written off by ${o.writtenOff?.operator ?? ""} and at the venue after all: ${o.status}, ${String(o.filledQty)} filled; it counts against the limits again`,
+        );
+      if (o.venueSaysQty < o.venueFilledQty)
+        note(
+          "venue_fill_reduced",
+          o.key,
+          `the venue said ${String(o.venueFilledQty)} filled and now says ${String(o.venueSaysQty)}; the larger number counts`,
         );
       if (o.filledQty > o.intent.qty)
         note("overfill", o.key, `${String(o.filledQty)} filled of ${String(o.intent.qty)}`);

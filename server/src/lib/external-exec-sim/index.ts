@@ -20,7 +20,7 @@ export type {
   RouterVenueInput,
 } from "./router.ts";
 export type { RouterExposure } from "./order-gate.ts";
-export { fold, LogConflict, memoryLog } from "./order-log.ts";
+export { fold, LogConflict, LogFailure, memoryLog } from "./order-log.ts";
 export type {
   ExecEvent,
   ExecLogStore,

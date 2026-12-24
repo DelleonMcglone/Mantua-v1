@@ -21,8 +21,8 @@ import {
   WINDOW,
 } from "./test-kit.ts";
 
-logSuite("memory log", () => {
-  const log = memoryLog();
+logSuite("memory log", (clock) => {
+  const log = memoryLog([], clock);
   return () => log;
 });
 
@@ -88,10 +88,9 @@ void test("a stop or a cancel asked for while the attempt is being written: noth
     box.e = e;
     const out = await e.submit(intent("A", { tif: "GTC", limitPriceMicro: 300_000n }));
     await box.asked;
-    if (ask === "stop") {
-      assert.equal(out.accepted, false);
-      assert.equal(v.truth().orders.length, 0);
-    } else assert.ok(v.truth().orders.every((o) => o.status === "cancelled"));
+    assert.equal(out.accepted, false, ask);
+    assert.equal(v.truth().orders.length, 0, ask);
+    assert.equal(e.order("A")?.mayStillLand, false);
     assert.ok(!["open", "unknown"].includes(e.order("A")?.status ?? ""));
   }
 });

@@ -171,7 +171,7 @@ export const WINDOW = 1_000;
 export async function executor(
   clock: Clock,
   venues: readonly SimulatedVenue[],
-  log: ExecLogStore = memoryLog(),
+  log: ExecLogStore = memoryLog([], clock),
   over: Partial<ExecutorDeps> = {},
 ): Promise<Executor> {
   const e = await Executor.open({
@@ -234,6 +234,28 @@ export async function assertMatchesVenue(
 }
 
 /**
+ * A log over `inner` that keeps the given clock's time of each event, for a
+ * log with a clock of its own, which a test cannot move.
+ * @param times shared by every handle on the same log
+ */
+export const clockedLog = (
+  inner: ExecLogStore,
+  clock: Clock,
+  times: Map<number, number>,
+): ExecLogStore => ({
+  ...inner,
+  append: async (e, seen, ticket) => {
+    const now = clock.now();
+    await inner.append(e, seen, ticket);
+    times.set(seen + 1, now);
+  },
+  age: (place) => {
+    const at = times.get(place);
+    return Promise.resolve(at === undefined ? null : clock.now() - at);
+  },
+});
+
+/**
  * A log whose writes can go wrong: `before` runs ahead of each write and
  * `after` behind it, and either can throw. An error from `after` is a write
  * that is in the log and was never confirmed.
@@ -242,11 +264,10 @@ export const faultyLog = (
   inner: ExecLogStore,
   on: { before?: (e: ExecEvent) => void; after?: (e: ExecEvent) => void },
 ): ExecLogStore => ({
+  ...inner,
   append: async (e, seen, ticket) => {
     on.before?.(e);
     await inner.append(e, seen, ticket);
     on.after?.(e);
   },
-  wrote: (seen, ticket) => inner.wrote(seen, ticket),
-  readAll: () => inner.readAll(),
 });

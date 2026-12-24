@@ -238,7 +238,8 @@ void test("EX-3: a simulated venue cannot be patched, subclassed, re-prototyped,
       typeof x !== "function" ||
         !/^class\b/.test(Function.prototype.toString.call(x)) ||
         name === "Executor" ||
-        x === api.LogConflict,
+        x === api.LogConflict ||
+        x === api.LogFailure,
       `${name} is an exported class`,
     );
   class Evil extends (Object.getPrototypeOf(v) as { constructor: ObjectConstructor }).constructor {
@@ -359,7 +360,8 @@ void test("EX-5: with the stop on, reconcile cancels such an order too, and a fa
   await e.emergencyStop("halt");
   const dup = { clientOrderId: "A", contractId: C, side: "buy", qty: 10n, tif: "GTC" } as const;
   await v.submitOrder({ ...dup, limitPriceMicro: 300_000n });
-  v.inject({ op: "cancel", kind: "outage" });
+  // Asked twice: before the log is waited for, and again when the venue is gone through.
+  v.inject({ op: "cancel", kind: "outage" }, { op: "cancel", kind: "outage" });
   const again = await e.emergencyStop("halt");
   assert.deepEqual(again.unconfirmed, ["venue:sim-a:A"]);
   assert.equal(openAt(v), 1);

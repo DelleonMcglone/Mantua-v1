@@ -211,7 +211,7 @@ void test("an order whose process stopped while it was being sent can be written
   const cut = [
     ...(await e.log.readAll()),
     { type: "intent", key: "A", intent: intent("A", REST), at: T0 },
-    { type: "attempt", key: "A", attempt: 1, at: T0 },
+    { type: "attempt", key: "A", attempt: 1, windowMs: 1_000, at: T0 },
   ] as ExecEvent[];
   const next = await executor(clock, [v], memoryLog(cut), ONE);
   assert.equal(why(await off(next, "A")), "landing_window");
@@ -281,7 +281,7 @@ void test("an order that lands filled after its write-off is recorded, counted a
   assert.equal(await sent(e, "F", { qty: 1n }), "limit:max_position");
   await assertMatchesVenue(e, [v]);
   // The report survives a restart, and a later write-off does not hide it.
-  assert.equal(why(await off(e, "A")), "repeated");
+  assert.equal(why(await off(e, "A")), "landed_after_write_off");
   assert.deepEqual(await codes(await executor(clock, [v], e.log, ONE)), [
     "landed_after_write_off:A",
   ]);
@@ -505,7 +505,7 @@ const byHand = async (events: readonly ExecEvent[]): Promise<Executor> => {
   return executor(clock, [v], memoryLog([...start, ...events]));
 };
 const INTENT: ExecEvent = { type: "intent", key: "A", intent: intent("A", LONG), at: T0 };
-const ATTEMPT: ExecEvent = { type: "attempt", key: "A", attempt: 1, at: T0 };
+const ATTEMPT: ExecEvent = { type: "attempt", key: "A", attempt: 1, windowMs: 1_000, at: T0 };
 const fillOf = (qty: bigint, fillId = "f"): ExecEvent => ({
   type: "fill",
   venueId: "sim-a",
@@ -577,7 +577,7 @@ void test("the events of a write-off, applied: what is accepted never shrinks, p
   assert.equal(await view(...filled(10n), fillOf(4n), accept(6n)), 6n);
   assert.equal(await view(...filled(10n), fillOf(4n), accept(6n), fillOf(1n, "g")), 5n);
   assert.equal(await view(...filled(4n), accept(10n)), 4n);
-  const s = fold([INTENT, { ...ATTEMPT, at: T0 + 9 }, { ...ATTEMPT, attempt: 2 }]);
+  const s = fold([INTENT, { ...ATTEMPT, at: T0 + 9 }, { ...ATTEMPT, at: T0 }]);
   const o = s.orders.get("A");
   assert.ok(o);
   // A clock that went back between two attempts does not shorten the wait.

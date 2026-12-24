@@ -11,9 +11,17 @@ import { getTableConfig } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { simulatedOrderEvents } from "../../db/schema/simulated-order-events.ts";
 import { LogConflict, type ExecEvent, type ExecLogStore } from "./order-log.ts";
-import { executor, intent, manualClock, T0, venue } from "./test-kit.ts";
+import { clockedLog, executor, intent, manualClock, T0, venue } from "./test-kit.ts";
 import { EVERY_KIND, fill, logSuite } from "./test-log-suite.ts";
-import { noTally, scenario, type Tally } from "./test-scenario.ts";
+import {
+  noRaceTally,
+  noTally,
+  raceScenario,
+  scenario,
+  type RaceTally,
+  type Tally,
+} from "./test-scenario.ts";
+import type { Clock } from "./types.ts";
 
 const url = process.env.VENUE_TEST_DATABASE_URL;
 if (url) {
@@ -68,22 +76,35 @@ else {
       )
     ).rowCount ?? 0;
 
-  logSuite("database log", () => {
+  /** The database log of one new run, by the clock of a test: the database's own clock cannot be moved. */
+  const byClock = (clock?: Clock) => {
     const id = run();
-    return () => databaseLog(id, pool);
-  });
+    const times = new Map<number, number>();
+    return (): ExecLogStore =>
+      clock ? clockedLog(databaseLog(id, pool), clock, times) : databaseLog(id, pool);
+  };
+  logSuite("database log", byClock);
 
   const SEEDS = 40;
   void test(`${String(SEEDS)} seeded failure schedules against the database log, opened again at each restart: every property of the 600 on the memory log`, async () => {
     const total = noTally();
     for (let seed = 1; seed <= SEEDS; seed++) {
-      const id = run();
-      const r = await scenario(seed, () => databaseLog(id, pool));
+      const r = await scenario(seed, byClock);
       for (const k of Object.keys(total) as (keyof Tally)[]) total[k] += r[k];
     }
     for (const [k, n] of Object.entries(total))
       if (k !== "landedAfterWriteOff") assert.ok(n > 0, k);
     assert.ok(total.orders > 100 && total.fills > 50, JSON.stringify(total));
+  });
+
+  const RACES = 60;
+  void test(`${String(RACES)} seeded schedules of three executors on one database log with overlapping calls, failing writes and dying processes`, async () => {
+    const total = noRaceTally();
+    for (let seed = 1; seed <= RACES; seed++) {
+      const r = await raceScenario(seed, byClock);
+      for (const k of Object.keys(total) as (keyof RaceTally)[]) total[k] += r[k];
+    }
+    for (const [k, n] of Object.entries(total)) assert.ok(n > 0, k);
   });
 
   void test("by default the store uses the app's own pool", async () => {
@@ -164,12 +185,14 @@ else {
     // A refused write leaves the log usable, and another key and venue are taken.
     await log.append({ ...first, key: "B", intent: intent("B") } as ExecEvent, 2, {});
     await log.append({ ...baseline, venueId: "sim-b" } as ExecEvent, 3, {});
-    // A key too long for the index is refused, not cut.
-    const long = Array.from({ length: 400 }, () => Math.random().toString(36)).join("");
-    await assert.rejects(
-      log.append({ type: "intent", key: long, intent: intent(long), at: 1 }, 4, {}),
-    );
-    assert.equal(await count(id), 4);
+    // The longest key there can be fits the index, whatever its characters take.
+    for (const [n, c] of ["€", "k"].entries()) {
+      const key = Array.from({ length: 200 }, (_, i) =>
+        c === "k" ? "k" : String.fromCodePoint(0x4e00 + ((i * 7_919) % 20_000)),
+      ).join("");
+      await log.append({ type: "intent", key, intent: intent(key), at: 1 }, 4 + n, {});
+    }
+    assert.equal(await count(id), 6);
   });
 
   void test("the table refuses a malformed row: every kind with a field missing or added, an unknown kind, a bad amount, time or name", async () => {
@@ -216,13 +239,108 @@ else {
       await bad(event, JSON.stringify(event));
     const of = (type: string) => rows.find((r) => r.event.type === type)?.event ?? {};
     await bad({ ...of("intent"), key: "other" }, "an intent under another key");
-    await bad({ ...of("attempt"), attempt: 0 }, "attempt zero");
+    const longKey = "k".repeat(201);
+    await bad(
+      {
+        ...of("intent"),
+        key: longKey,
+        intent: { ...(of("intent").intent as object), key: longKey },
+      },
+      "a key too long",
+    );
+    for (const type of ["attempt", "fill"])
+      await bad({ ...of(type), key: longKey }, `${type}: long`);
+    // What the reader would refuse, and so make the run unusable for good, the table refuses first.
+    for (const reason of [5, null, true, ["x"], { $n: "1" }])
+      for (const type of ["stop", "blocked", "abandoned", "written_off"])
+        await bad({ ...of(type), reason }, `${type}: reason ${JSON.stringify(reason)}`);
+    for (const n of [0, 1.5, "1", null])
+      for (const k of ["attempt", "windowMs"])
+        await bad({ ...of("attempt"), [k]: n }, `${k} ${String(n)}`);
+    for (const [type, k] of [
+      ["cursor", "seq"],
+      ["baseline", "cursor"],
+    ] as const)
+      for (const n of [-1, 1.5, "1"])
+        await bad({ ...of(type), [k]: n }, `${type}.${k} ${String(n)}`);
+    await bad({ ...of("fill"), fill: {} }, "an empty fill");
+    await bad(
+      { ...of("fill"), fill: { ...(of("fill").fill as object), x: 1 } },
+      "a fill's extra field",
+    );
+    await bad({ ...of("intent"), intent: { key: of("intent").key } }, "an intent of a key only");
+    await bad({ ...of("baseline"), venueId: "" }, "a baseline of no venue");
+    await bad({ ...of("baseline"), venueId: 5 }, "a baseline of a number");
+    await bad({ ...of("baseline"), positions: { $m: {} } }, "holdings that are not a list");
+    await bad({ ...of("blocked"), key: 5 }, "a refusal under a number");
+    await bad(
+      { ...of("fill"), fill: { ...(of("fill").fill as object), qty: { $n: "-1" } } },
+      "a fill of less than nothing",
+    );
+    await bad({ ...of("written_off"), operator: "x".repeat(101) }, "an operator's name too long");
+    await bad({ ...of("written_off"), reason: "  " }, "a blank reason");
+    await bad({ ...of("written_off"), operator: "\n" }, "a blank operator");
     await bad({ ...of("venue_state"), status: "pending" }, "a status no venue gives");
     await bad({ ...of("venue_state"), confirmed: "true" }, "a flag that is text");
     await bad({ ...of("written_off"), reason: "x".repeat(501) }, "a reason too long");
     await bad({ ...of("written_off"), operator: "" }, "no operator");
     assert.equal(await count(other), 0);
     for (const badRun of ["", "a b"]) await assert.rejects(insert(badRun, 1, of("stop")), check);
+  });
+
+  void test("the time of a row is the database's, whatever an INSERT says, and is how the store tells an event's age", async () => {
+    const id = run();
+    await pool.query(
+      `INSERT INTO simulated_order_events (run_id, seq, writer, write_no, event, recorded_at)
+       VALUES ($1, 1, gen_random_uuid(), 1, '{"type":"stop","reason":"","at":1}', '2001-01-01')`,
+      [id],
+    );
+    const log = databaseLog(id, pool);
+    const young = (await log.age?.(1)) ?? Infinity;
+    assert.ok(young >= 0 && young < 10_000, String(young));
+    await pool.query("SELECT pg_sleep(0.05)");
+    assert.ok(((await log.age?.(1)) ?? 0) >= young + 50);
+    assert.equal(await log.age?.(2), null);
+  });
+
+  void test("a write-off waits by the database's clock too: executors whose clocks say that days have passed are refused until it agrees", async () => {
+    const id = run();
+    const clock = manualClock();
+    const v = venue(clock, { uniqueClientOrderIds: false });
+    const a = await executor(clock, [v], databaseLog(id, pool), { landingWindowMs: 200 });
+    v.inject({ op: "submit", kind: "delayed_apply", afterCalls: 1_000 });
+    await a.submit(intent("A"));
+    clock.advance(10 * 86_400_000);
+    const b = await executor(clock, [v], databaseLog(id, pool), { landingWindowMs: 200 });
+    const ask = { key: "A", reason: "lost", operator: "ops" };
+    const early = await b.writeOff(ask);
+    assert.equal(early.done ? "" : early.reason, "landing_window");
+    await pool.query("SELECT pg_sleep(0.45)");
+    assert.ok((await b.writeOff(ask)).done);
+  });
+
+  void test("a session's temporary table or search path does not mislead the guard about an event's predecessor", async () => {
+    const id = run();
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      await c.query("CREATE TEMP TABLE simulated_order_events (run_id text, seq int)");
+      await c.query("INSERT INTO pg_temp.simulated_order_events VALUES ($1, 4)", [id]);
+      for (const path of ["pg_temp, public", "public, pg_temp", "pg_temp"]) {
+        await c.query(`SET search_path = ${path}`);
+        await assert.rejects(
+          c.query(
+            `INSERT INTO public.simulated_order_events (run_id, seq, writer, write_no, event)
+             VALUES ($1, 5, gen_random_uuid(), 1, '{"type":"stop","reason":"","at":1}')`,
+            [id],
+          ),
+          /has no predecessor/,
+          path,
+        );
+      }
+    } finally {
+      await c.end();
+    }
   });
 
   void test("the table says it is simulated, and its schema file has its columns", async () => {
@@ -272,18 +390,17 @@ else {
   void test("a missing or unreadable event refuses the whole log, and no executor starts from it", async () => {
     const set =
       "UPDATE simulated_order_events SET event = event || $2 WHERE run_id = $1 AND seq = 3";
+    const first = set.replace("seq = 3", "seq = 1");
     for (const [what, sql, args] of [
       ["the first gone", "DELETE FROM simulated_order_events WHERE run_id = $1 AND seq = 1", []],
       ["one gone", "DELETE FROM simulated_order_events WHERE run_id = $1 AND seq = 3", []],
-      ["a number for text", set, [{ reason: 5 }]],
-      ["an unknown value", set, [{ reason: { $x: "1" } }]],
-      ["a list", set, [{ reason: ["a"] }]],
-      ["a number for a text", set, [{ reason: { $n: "7" } }]],
-      [
-        "a number written another way",
-        set.replace("seq = 3", "seq = 1"),
-        [{ cashMicro: { $n: "007" } }],
-      ],
+      // Malformed in ways the table's checks do not see.
+      ["a number for text", set, [{ reason: { $s: "5" } }]],
+      ["text that is not JSON", set, [{ reason: { $s: "{" } }]],
+      ["a value with more in it", set, [{ reason: { $s: '"a"', x: 1 } }]],
+      ["an unknown value", first, [{ positions: { $m: [["c", { $x: "1" }]] } }]],
+      ["a list", first, [{ positions: { $m: [["c", ["1"]]] } }]],
+      ["a number written another way", first, [{ cashMicro: { $n: "007" } }]],
     ] as const) {
       const id = run();
       const v = venue(manualClock());
@@ -463,8 +580,13 @@ else {
       [15_000, "5s"],
       [600, "300ms"],
     ] as const) {
-      const p = newPool({ query_timeout: limit });
+      // Whatever the database or the role has as its default.
+      const p = newPool({
+        query_timeout: limit,
+        options: "-c default_transaction_isolation=serializable",
+      });
       const seen: unknown[] = [];
+      const levels = new Set<unknown>();
       const log = databaseLog(
         run(),
         withCommit(
@@ -472,6 +594,10 @@ else {
           async (send, c) => {
             for (const name of ["lock_timeout", "statement_timeout"])
               seen.push(((await c.query(`SHOW ${name}`)).rows[0] as Record<string, unknown>)[name]);
+            const level = await c.query<{ transaction_isolation: string }>(
+              "SHOW transaction_isolation",
+            );
+            levels.add(level.rows[0]?.transaction_isolation);
             return send();
           },
           undefined,
@@ -483,11 +609,41 @@ else {
       await log.wrote(0, ticket);
       await log.readAll();
       assert.deepEqual(seen, Array(6).fill(bound));
+      assert.deepEqual([...levels], ["read committed"]);
       // Set for the transaction only: the connection goes back as it was.
       assert.equal(
         (await p.query<{ lock_timeout: string }>("SHOW lock_timeout")).rows[0]?.lock_timeout,
         "0",
       );
+    }
+  });
+
+  void test("a server that does not answer the first query is given up on after the same wait, not after the whole query_timeout", async () => {
+    for (const [limit, wait] of [
+      [15_000, 5_000],
+      [600, 300],
+    ] as const) {
+      const p = newPool({ query_timeout: limit });
+      const begins: unknown[] = [];
+      const watched = Object.create(p, {
+        connect: {
+          value: async () => {
+            const c = await p.connect();
+            return {
+              query: (q: string | pg.QueryConfig, args?: unknown[]) => {
+                if (typeof q === "object") begins.push(q);
+                return c.query(q as string, args);
+              },
+              release: (destroy?: boolean) => {
+                c.release(destroy);
+              },
+            };
+          },
+        },
+      }) as Pool;
+      await databaseLog(run(), watched).readAll();
+      assert.equal(begins.length, 1);
+      assert.equal((begins[0] as { query_timeout?: number }).query_timeout, wait);
     }
   });
 

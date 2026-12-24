@@ -13,7 +13,7 @@
  * event, wherever it is kept, is about a simulated order.
  */
 
-import type { Micro, Side, Tif, VenueFill, VenueOrderStatus } from "./types.ts";
+import type { Clock, Micro, Side, Tif, VenueFill, VenueOrderStatus } from "./types.ts";
 import { MAX_QTY, PRICE_SCALE } from "./units.ts";
 
 /**
@@ -76,7 +76,7 @@ export function snapshotIntent(x: unknown): OrderIntent | null {
     // A property that throws when read is not an order.
     return null;
   }
-  if (typeof key !== "string" || key === "") return null;
+  if (!isKey(key)) return null;
   if (typeof venueId !== "string" || venueId === "") return null;
   if (typeof contractId !== "string" || contractId === "") return null;
   if (side !== "buy" && side !== "sell") return null;
@@ -97,6 +97,16 @@ export function snapshotIntent(x: unknown): OrderIntent | null {
     userEligible,
   });
 }
+
+/**
+ * The longest idempotency key. A database index holds the key: it refuses an
+ * entry above about 2,700 bytes, and 200 characters are 800 at most.
+ */
+const MAX_KEY = 200;
+/** NUL and half a surrogate pair: text that a database does not take as it is. */
+export const ODD_TEXT = /[\0\ud800-\udfff]/u;
+const isKey = (x: unknown): x is string =>
+  typeof x === "string" && x !== "" && x.length <= MAX_KEY && !ODD_TEXT.test(x);
 
 /** Whether a value is a time the log can hold: a finite number of unix ms, not negative. */
 export const isLogTime = (x: unknown): x is number =>
@@ -127,6 +137,7 @@ const note = (max: number): Rule<string> =>
     `one line of text, at most ${String(max)} characters`,
   );
 const id = rule((x): x is string => typeof x === "string" && x !== "", "an id");
+const keyed = rule(isKey, `a key of 1 to ${String(MAX_KEY)} characters`);
 const flag = rule((x): x is boolean => typeof x === "boolean", "true or false");
 /** A checked number, with -0 stored as 0: a database keeps no such difference, and nor does the log. */
 const plain =
@@ -140,7 +151,7 @@ const count = plain(
     "a whole number, zero or more",
   ),
 );
-const attemptNo = rule(
+const positive = rule(
   (x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1,
   "a whole number, one or more",
 );
@@ -271,29 +282,35 @@ const EVENTS: {
     cursor: count,
     at: time,
   },
-  intent: { type: oneOf("intent"), key: id, intent: loggedIntent, at: time },
+  intent: { type: oneOf("intent"), key: keyed, intent: loggedIntent, at: time },
   // A refused call may have had no usable key: it is logged under the text it gave, or "".
   blocked: { type: oneOf("blocked"), key: text, reason: text, at: time },
-  attempt: { type: oneOf("attempt"), key: id, attempt: attemptNo, at: time },
-  not_sent: { type: oneOf("not_sent"), key: id, at: time },
-  timed_out: { type: oneOf("timed_out"), key: id, at: time },
-  absent: { type: oneOf("absent"), key: id, at: time },
-  abandoned: { type: oneOf("abandoned"), key: id, reason: text, at: time },
-  acked: { type: oneOf("acked"), key: id, venueOrderId: id, at: time },
+  attempt: {
+    type: oneOf("attempt"),
+    key: keyed,
+    attempt: positive,
+    windowMs: positive,
+    at: time,
+  },
+  not_sent: { type: oneOf("not_sent"), key: keyed, at: time },
+  timed_out: { type: oneOf("timed_out"), key: keyed, at: time },
+  absent: { type: oneOf("absent"), key: keyed, at: time },
+  abandoned: { type: oneOf("abandoned"), key: keyed, reason: text, at: time },
+  acked: { type: oneOf("acked"), key: keyed, venueOrderId: id, at: time },
   venue_state: {
     type: oneOf("venue_state"),
-    key: id,
+    key: keyed,
     status: oneOf("open", "filled", "cancelled", "rejected"),
     venueFilledQty: whole,
     rejectReason: orNull(text),
     confirmed: flag,
     at: time,
   },
-  cancel_requested: { type: oneOf("cancel_requested"), key: id, at: time },
+  cancel_requested: { type: oneOf("cancel_requested"), key: keyed, at: time },
   fill: {
     type: oneOf("fill"),
     venueId: id,
-    key: orNull(id),
+    key: orNull(keyed),
     fill: copyFill,
     at: time,
   },
@@ -301,7 +318,7 @@ const EVENTS: {
   stop: { type: oneOf("stop"), reason: text, at: time },
   written_off: {
     type: oneOf("written_off"),
-    key: id,
+    key: keyed,
     reason: note(MAX_REASON),
     operator: note(MAX_OPERATOR),
     unreadQty: upToQty,
@@ -345,6 +362,8 @@ export type ExecEvent =
       readonly type: "attempt";
       readonly key: string;
       readonly attempt: number;
+      /** The landing window of the executor that sends it (`executor.ts`). */
+      readonly windowMs: number;
       readonly at: number;
     }
   /** The venue was not reached: the attempt placed nothing. */
@@ -417,11 +436,26 @@ export class LogConflict extends Error {
 }
 
 /**
+ * The log did not take an event, or could not be asked whether it holds one:
+ * a fault of the log, never of a venue. The executor's calls throw it.
+ */
+export class LogFailure extends Error {
+  override readonly name = "LogFailure";
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "the order log failed", { cause });
+  }
+}
+
+/**
  * An append-only log with any number of writers, of which one at a time can
  * write. A writer says how many events it has seen; an event is added only if
  * the log holds exactly those. So whatever was decided from the events seen
  * (that a key is new, that a limit has room) still holds when the event is
  * written, or the event is not written.
+ *
+ * Every call must end in a bounded time, with an error if need be: the
+ * executor has no timer of its own and waits for it, a stop included (after
+ * it has withdrawn what is open at the venues).
  */
 export interface ExecLogStore {
   /**
@@ -445,20 +479,28 @@ export interface ExecLogStore {
    * @throws when any of them is missing or cannot be read: the log is used whole or not at all
    */
   readAll(): Promise<readonly ExecEvent[]>;
+  /**
+   * How long ago, in milliseconds, the event at a place (1 is the first) was
+   * written, by the one clock the log keeps for all its writers; null when it
+   * has no time for it. A log without such a clock leaves this out.
+   */
+  age?(place: number): Promise<number | null>;
 }
 
 /**
  * An in-memory log. It keeps a frozen deep copy of every event, seeded or
  * appended (`copyEvent`), so a caller that keeps a reference to an event, an
  * intent or a fill cannot rewrite the log.
- * @param seed events to start from (each is copied)
+ * @param seed events to start from (each is copied); when they were written is not known
+ * @param clock the clock the log keeps for all its writers; without one it has no times
  * @throws when an event, seeded or appended, is malformed (`copyEvent`)
  */
-export function memoryLog(seed: readonly ExecEvent[] = []): ExecLogStore {
+export function memoryLog(seed: readonly ExecEvent[] = [], clock?: Clock): ExecLogStore {
   if (!Array.isArray(seed)) refuse("the seed is not a list of events");
   // Not `map`, which skips a hole: a missing event is refused like any other that is not one.
   const events: ExecEvent[] = Array.from(seed, (e) => copyEvent(e));
   const tickets = new Map<number, object>();
+  const times = new Map<number, number>();
   const taken = (after: number): never => {
     throw new LogConflict(
       `order log: ${String(events.length)} events, and the writer has seen ${String(after)}`,
@@ -471,6 +513,7 @@ export function memoryLog(seed: readonly ExecEvent[] = []): ExecLogStore {
       if (after !== events.length) taken(after);
       tickets.set(after, ticket);
       events.push(copy);
+      if (clock) times.set(events.length, clock.now());
     },
     // eslint-disable-next-line @typescript-eslint/require-await -- as above
     wrote: async (after, ticket) => {
@@ -478,6 +521,10 @@ export function memoryLog(seed: readonly ExecEvent[] = []): ExecLogStore {
       return tickets.get(after) === ticket || taken(after);
     },
     readAll: () => Promise.resolve([...events]),
+    age: (place) => {
+      const at = times.get(place);
+      return Promise.resolve(clock && at !== undefined ? clock.now() - at : null);
+    },
   };
 }
 
@@ -495,8 +542,10 @@ export interface LocalOrder {
   status: LocalStatus;
   attempts: number;
   venueOrderId: string | null;
-  /** Filled quantity as the venue's order record last said. */
+  /** The most the venue's order record ever said was filled: a lower figure later releases nothing. */
   venueFilledQty: bigint;
+  /** What it said last. Lower than `venueFilledQty` only if the venue contradicted itself. */
+  venueSaysQty: bigint;
   /** Filled quantity from recorded fills (the ledger of record). */
   filledQty: bigint;
   fills: VenueFill[];
@@ -515,6 +564,8 @@ export interface LocalOrder {
   inDoubt: boolean;
   /** When the last attempt was logged; a send follows it within one landing window (`executor.ts`). */
   attemptedAt: number;
+  /** The longest landing window any attempt was made with. */
+  windowMs: number;
   /** Given up by an operator while it might still land. It is never sent again. */
   writtenOff: WriteOff | null;
   /** Unread fills an operator accepted, up to this much filled in all (`filledQty` included). */
@@ -641,6 +692,7 @@ export function apply(s: ExecState, given: ExecEvent): void {
         attempts: 0,
         venueOrderId: null,
         venueFilledQty: 0n,
+        venueSaysQty: 0n,
         filledQty: 0n,
         fills: [],
         rejectReason: null,
@@ -650,6 +702,7 @@ export function apply(s: ExecState, given: ExecEvent): void {
         attemptOpen: false,
         inDoubt: false,
         attemptedAt: 0,
+        windowMs: 0,
         writtenOff: null,
         accepted: null,
       });
@@ -692,6 +745,10 @@ export function apply(s: ExecState, given: ExecEvent): void {
     case "attempt":
       o.attempts = e.attempt;
       o.attemptedAt = Math.max(o.attemptedAt, e.at);
+      o.windowMs = Math.max(o.windowMs, e.windowMs);
+      // An earlier attempt that never had an outcome may still land. What is learnt from here on is
+      // about this one: "not sent" says nothing of the other.
+      if (o.attemptOpen) o.inDoubt = true;
       o.status = "unknown";
       o.confirmed = false;
       o.attemptOpen = true;
@@ -725,7 +782,8 @@ export function apply(s: ExecState, given: ExecEvent): void {
       return;
     case "venue_state":
       o.status = e.status;
-      o.venueFilledQty = e.venueFilledQty;
+      o.venueSaysQty = e.venueFilledQty;
+      if (e.venueFilledQty > o.venueFilledQty) o.venueFilledQty = e.venueFilledQty;
       o.rejectReason = e.rejectReason;
       o.confirmed = e.confirmed && e.status !== "open";
       o.attemptOpen = false;
