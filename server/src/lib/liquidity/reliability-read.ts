@@ -142,8 +142,8 @@ export { LEVELS };
  */
 export async function recentActivity(db: DB, venue: string, contractId: string, asOf: number) {
   const [tops, trades] = await Promise.all([
-    sizedTops(db, venue, asOf - DAY, asOf),
-    tradesOf(db, venue, asOf - LOOKBACK_MS, asOf),
+    sizedTops(db, venue, asOf - DAY, asOf, contractId),
+    tradesOf(db, venue, asOf - LOOKBACK_MS, asOf, contractId),
   ]);
   const mine = trades.get(contractId) ?? [];
   const day = mine.filter((t) => t.t >= asOf - DAY);
