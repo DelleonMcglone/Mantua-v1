@@ -4283,3 +4283,9 @@ The founder approved the recommended answers to five decisions of the capability
 Not granted: any merge, any production setting or activation, any data right (Kalshi and the other sources stay with the founder and counsel), live execution, seeding, or phase 5 enforcement. Each merge needs its own approval.
 
 **Consequence.** The settings are read through `server/src/lib/capabilities.ts`. Simulated routing and the assistant's new loop have no user value. Comparison and portfolio have separate operator and user values, so opening them to users is a second deliberate step.
+
+## D-200 — Quantitative research is paused again during application testing (founder, 2026-12-24)
+
+Asked whether new research under D-196 should pause during testing, the founder answered: "Pause research". D-196 is suspended, not withdrawn: QUANT-02 to QUANT-04 stop where they are and nothing is registered, collected or run for them until the founder resumes it. D-193 applies to research again.
+
+Not affected: capability work already authorized and in progress (#603, #604, B3), the scheduled production jobs that were already running, and the rights, holdout and promotion rules. No setting was changed.
