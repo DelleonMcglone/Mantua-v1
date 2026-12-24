@@ -1,4 +1,4 @@
-import { Router, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import type { ZodType } from "zod";
 import { db } from "../db/client.ts";
 import { capabilityOn } from "../lib/capabilities.ts";
@@ -27,8 +27,11 @@ import { confirmSchema, createSchema, refreshSchema } from "./ops-preview-schema
  *   POST /api/ops/preview/:id/abandon     record that the preview was left
  *
  * Plan B2, with PORTFOLIO_INTEL=operator: a preview is sent with one more
- * field, `portfolioChange`, read for the response and never recorded
- * (`lib/preview/portfolio-change.ts`). Off, the field does not exist.
+ * field, `portfolioChange: { status: "pending" }`, never recorded, and the
+ * screen then asks for the change itself, so the preview is not held back
+ * (`lib/preview/portfolio-change.ts`). Off, neither exists.
+ *
+ *   GET  /api/ops/preview/:id/portfolio-change
  */
 export const opsPreviewRouter = Router();
 
@@ -41,11 +44,10 @@ function body<T>(schema: ZodType<T>, req: Request, res: Response): T | null {
   });
   return null;
 }
-/** The preview as it is sent: itself, or with the portfolio change when the owner's switch is on. */
-const sent = async (p: Preview, decided = false): Promise<SentPreview> =>
-  capabilityOn("PORTFOLIO_INTEL", "operator")
-    ? { ...p, portfolioChange: await portfolioChangeOf(db, p, decided) }
-    : p;
+const changeOn = (): boolean => capabilityOn("PORTFOLIO_INTEL", "operator");
+/** The preview as it is sent: itself, or with word that its portfolio change can be asked for. */
+const sent = (p: Preview): SentPreview =>
+  changeOn() ? { ...p, portfolioChange: { status: "pending" } } : p;
 const id = (req: Request): string => String(req.params["id"]);
 const fail = (res: Response, e: unknown) => {
   const msg = errorText(e);
@@ -67,7 +69,7 @@ opsPreviewRouter.post("/api/ops/preview", requireOpsAuth, async (req: Request, r
   if (!b) return;
   try {
     res.setHeader("Cache-Control", "no-store");
-    res.status(201).json(await sent(await createPreview(db, { ...b, side: "yes" }, Date.now())));
+    res.status(201).json(sent(await createPreview(db, { ...b, side: "yes" }, Date.now())));
   } catch (e) {
     fail(res, e);
   }
@@ -95,10 +97,37 @@ opsPreviewRouter.get(
     const decisions = await decisionsOf(db, id(req));
     res.setHeader("Cache-Control", "no-store");
     res.json({
-      preview: await sent(s.preview, decisions.length > 0),
+      preview: sent(s.preview),
       decisions,
       validity: validity(s.frozen, current, tolerance),
     });
+  },
+);
+
+opsPreviewRouter.get(
+  "/api/ops/preview/:id/portfolio-change",
+  // off, this is a path that does not exist, before any key is looked at
+  (_req: Request, _res: Response, next: NextFunction) => {
+    next(changeOn() ? undefined : "route");
+  },
+  requireOpsAuth,
+  async (req: Request, res: Response) => {
+    const gone = new AbortController();
+    res.on("close", () => {
+      gone.abort();
+    });
+    try {
+      const s = await getPreview(db, id(req));
+      if (!s) {
+        res.status(404).json({ error: `unknown trade preview ${id(req)}`, code: "NOT_FOUND" });
+        return;
+      }
+      const change = await portfolioChangeOf(db, s.preview, { signal: gone.signal });
+      res.setHeader("Cache-Control", "no-store");
+      res.json(change);
+    } catch (e) {
+      fail(res, e);
+    }
   },
 );
 
@@ -114,7 +143,7 @@ opsPreviewRouter.post(
       const p = await refreshPreview(db, id(req), edits, now);
       // Task 033: the decision that made the old preview follows the new one
       await followRefresh(db, id(req), { id: p.id, size: p.input.size, call: p.call }, now);
-      res.status(201).json(await sent(p));
+      res.status(201).json(sent(p));
     } catch (e) {
       fail(res, e);
     }

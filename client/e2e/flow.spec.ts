@@ -142,4 +142,5 @@ test("the open preview's portfolio change is repeated beside the decision, until
   await preview.getByRole("button", { name: "Confirm paper order" }).click();
   await expect(preview.getByRole("status")).toContainText("Paper order placed");
   await expect(beside).toHaveCount(0);
+  await expect(preview.getByRole("table")).toHaveCount(0);
 });

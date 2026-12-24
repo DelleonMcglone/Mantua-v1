@@ -13,7 +13,7 @@ import { micro, share, ZERO, type Micro } from "../pnl/dec.ts";
 import { paperAccountsOf } from "./accounts.ts";
 import { remaining } from "./lifecycle.ts";
 import { workingOrders } from "./orders-read.ts";
-import type { Mode } from "./types.ts";
+import type { Mode, WorkingOrder } from "./types.ts";
 
 export interface AccountState {
   mode: Mode;
@@ -22,6 +22,37 @@ export interface AccountState {
   reserved: Micro;
   held: Micro;
   selling: Micro;
+}
+
+/** What a working buy still holds back: its reserve, for the part that has not filled. */
+const reservedBy = (row: { checks: unknown }, order: WorkingOrder): Micro =>
+  share(
+    micro((row.checks as { reserve?: string }).reserve ?? "0"),
+    remaining(order),
+    order.quantity,
+  );
+
+export interface Working {
+  buys: number;
+  sells: number;
+  /** Cash the working buys hold back: still in the ledger's cash, not available. */
+  reserved: Micro;
+}
+
+/** Every paper account's working orders, live paper and replay, by account id. An account with none is not in it. */
+export async function workingByAccount(db: DB): Promise<Map<string, Working>> {
+  const out = new Map<string, Working>();
+  for (const mode of ["live_paper", "replay"] as const)
+    for (const { row, order } of await workingOrders(db, mode)) {
+      const w = out.get(order.accountId) ?? { buys: 0, sells: 0, reserved: ZERO };
+      if (order.side === "sell") w.sells += 1;
+      else {
+        w.buys += 1;
+        w.reserved += reservedBy(row, order);
+      }
+      out.set(order.accountId, w);
+    }
+  return out;
 }
 
 /**
@@ -52,8 +83,7 @@ export async function accountState(
       if (order.contractId === contractId) selling += remaining(order);
       continue;
     }
-    const reserve = micro((row.checks as { reserve?: string }).reserve ?? "0");
-    reserved += share(reserve, remaining(order), order.quantity);
+    reserved += reservedBy(row, order);
   }
   return { mode, archived: p.replacedBy !== null, cash, reserved, held: micro(held), selling };
 }

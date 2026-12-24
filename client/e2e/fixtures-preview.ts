@@ -181,6 +181,8 @@ const json = (route: Route, body: unknown, status = 200) =>
 export async function mockPreviewApi(
   page: Page,
   preview: Preview = PREVIEW,
+  /** What the server answers when the screen asks for the portfolio change. */
+  change: unknown = null,
 ): Promise<{ sent: { path: string; body: unknown; auth: string | null }[] }> {
   const sent: { path: string; body: unknown; auth: string | null }[] = [];
   await page.route("**/api/ops/preview**", async (route) => {
@@ -191,6 +193,8 @@ export async function mockPreviewApi(
       body: req.postDataJSON() as unknown,
       auth: req.headers()["authorization"] ?? null,
     });
+    if (path.endsWith("/portfolio-change"))
+      return change === null ? json(route, { error: "not found" }, 404) : json(route, change);
     if (path.endsWith("/confirm"))
       return json(route, { status: "placed", orderId: "12", reasons: [] }, 201);
     if (path.endsWith("/refresh"))

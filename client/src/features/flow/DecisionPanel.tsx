@@ -15,9 +15,12 @@ function ChangeSummary({ p }: { p: Preview }) {
     >
       <h3 className="font-semibold">Portfolio change</h3>
       <p className="text-xs text-text-dim">
-        Preview {p.id} · paper portfolio · read at {readAt(c.asOf)}
+        Preview {p.id} · paper portfolio
+        {c.status === "pending" ? "" : ` · read at ${readAt(c.asOf)}`}
       </p>
-      {c.status === "unavailable" ? (
+      {c.status === "pending" ? (
+        <p>Being read.</p>
+      ) : c.status === "unavailable" ? (
         <p>Unavailable: {c.reason}</p>
       ) : (
         <ul className="list-disc pl-5">

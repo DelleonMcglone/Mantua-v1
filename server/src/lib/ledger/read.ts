@@ -97,9 +97,15 @@ export async function ledgerAt(db: DB, type: AccountType, asOf: number) {
  * @param db the Drizzle client
  * @param type paper or live
  * @param asOf unix ms
+ * @param locked what each account's resting orders hold back, in its currency, when the caller has read it (none otherwise)
  * @returns each account's balances and the type's totals by currency; cost under the lot method in force now, as the P&L
  */
-export async function getBalances(db: DB, type: AccountType, asOf: number) {
+export async function getBalances(
+  db: DB,
+  type: AccountType,
+  asOf: number,
+  locked?: ReadonlyMap<string, number>,
+) {
   const l = await ledgerAt(db, type, asOf);
   const settings = portfolioSettingsAt(readPortfolioSettings(), asOf);
   const opts = {
@@ -108,7 +114,12 @@ export async function getBalances(db: DB, type: AccountType, asOf: number) {
     treatAsUsd: settings?.treatAsUsd ?? [],
     method: l.method,
   };
-  const accounts = l.accounts.map((a) => balancesAt(a, l.events.get(a.id) ?? [], asOf, opts));
+  const accounts = l.accounts.map((a) =>
+    balancesAt(a, l.events.get(a.id) ?? [], asOf, {
+      ...opts,
+      lockedInOrders: locked?.get(a.id) ?? 0,
+    }),
+  );
   return { accountType: type, asOf, accounts, totals: totalsByType(accounts, type) };
 }
 

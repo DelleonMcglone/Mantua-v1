@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { PortfolioChangeSection } from "./PortfolioChangeSection.tsx";
 import { shown, spoken, type Preview, type Section } from "./preview-core.ts";
 
@@ -11,6 +12,7 @@ import { shown, spoken, type Preview, type Section } from "./preview-core.ts";
  * from them.
  */
 export function PreviewSections({ p }: { p: Preview }) {
+  const change = p.portfolioChange;
   return (
     <div className="space-y-4">
       {p.callNotice && (
@@ -44,10 +46,21 @@ export function PreviewSections({ p }: { p: Preview }) {
           key={s.id}
           s={s}
           n={k + 1}
-          extra={s.id === "size" ? (p.portfolioChange?.optimizer ?? null) : null}
+          extra={
+            s.id === "size"
+              ? change && change.status !== "pending"
+                ? change.optimizer
+                : null
+              : null
+          }
         />
       ))}
-      {p.portfolioChange && <PortfolioChangeSection c={p.portfolioChange} />}
+      {change && (
+        // it is extra: whatever goes wrong in it, the preview and its confirmation stay
+        <ErrorBoundary key={p.id} label="Portfolio change" onClose={() => undefined}>
+          <PortfolioChangeSection c={change} />
+        </ErrorBoundary>
+      )}
     </div>
   );
 }
