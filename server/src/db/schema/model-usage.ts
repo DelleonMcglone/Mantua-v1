@@ -5,7 +5,9 @@ import { bigint, index, numeric, pgTable, timestamp, uuid, varchar } from "drizz
  * indefinitely and insert-only (UPDATE, DELETE and TRUNCATE are refused).
  * Nothing here can hold a prompt, a tool result, an answer or a provider's
  * error text: the text columns are closed lists or short identifiers, held
- * by CHECKs in the migration. Written by `lib/agent-infra/usage-recorder.ts`.
+ * by CHECKs in the migration. Nothing identifies a person: a row cannot be
+ * removed, so there is no user, account, wallet, session or chat id.
+ * Written by `lib/agent-infra/usage-recorder.ts`.
  */
 const tokens = (name: string) => bigint(name, { mode: "number" });
 
@@ -14,13 +16,14 @@ export const modelUsage = pgTable(
   {
     /** Made once per call, before the write: a retried write is the same row. */
     callId: uuid("call_id").primaryKey(),
-    /** The request the call belongs to: its rounds and failovers share it. */
+    /**
+     * Shared by one request's rounds and failovers. A fresh random id, never
+     * derived from a user, session, wallet or chat.
+     */
     requestId: uuid("request_id").notNull(),
     calledAt: timestamp("called_at", { withTimezone: true, precision: 3 }).notNull(),
     /** "ops_assistant" | "home_chat" | "sports_agent" | "research_agents" | "eval". */
     surface: varchar("surface", { length: 16 }).notNull(),
-    /** Mantua's own user id, or none. No foreign key: see the migration. */
-    userId: uuid("user_id"),
     provider: varchar("provider", { length: 40 }).notNull(),
     /** The model the provider named; null when it named none (a failed call) or no usable name. */
     model: varchar("model", { length: 64 }),

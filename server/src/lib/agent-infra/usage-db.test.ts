@@ -23,6 +23,7 @@ import {
   FULL_COST,
   FULL_USAGE,
   MODEL,
+  namesAPerson,
   NOON,
   PLANTED,
   reply,
@@ -71,7 +72,6 @@ void describe(
       requestId: randomUUID(),
       calledAt: new Date(NOON),
       surface: "ops_assistant",
-      userId: null,
       provider: "primary",
       model: MODEL,
       outcome: "ok",
@@ -85,11 +85,8 @@ void describe(
     const recorder = (logs: UsageLogLine[], over: Partial<UsageRecorderOptions> = {}, on = db) =>
       databaseUsageRecorder(on, {
         surface: "eval",
-        requestId: randomUUID(),
-        userId: null,
         log: (l) => logs.push(l),
         now: () => NOON,
-        newId: randomUUID,
         ...over,
       });
     const count = async (): Promise<number> => (await db.select().from(schema.modelUsage)).length;
@@ -128,15 +125,22 @@ void describe(
       );
     });
 
-    it("has no column that can hold content", async () => {
+    it("has no column that can hold content or identify a person", async () => {
       const columns = await pool.query<{ name: string; type: string; max: number | null }>(
         "select column_name as name, udt_name as type, character_maximum_length as max from information_schema.columns where table_schema = 'public' and table_name = 'model_usage'",
       );
-      assert.equal(columns.rows.length, 18);
+      assert.equal(columns.rows.length, 17);
       const checks = await pool.query<{ def: string }>(
         "select pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'model_usage'::regclass and contype = 'c'",
       );
+      const planted = ["user_id", "account_id", "email", "wallet", "address", "session_id", "name"];
+      for (const p of planted) assert.ok(namesAPerson(p), p);
+      const comment = await pool.query<{ c: string }>(
+        "select obj_description('model_usage'::regclass) as c",
+      );
+      assert.match(comment.rows[0]?.c ?? "", /never derived from a user, session, wallet or chat/);
       for (const c of columns.rows) {
+        assert.ok(!namesAPerson(c.name), c.name);
         assert.ok(["uuid", "timestamptz", "int8", "numeric", "varchar"].includes(c.type), c.name);
         if (c.type !== "varchar") continue;
         assert.ok(c.max !== null && c.max <= 64, c.name);
@@ -174,8 +178,13 @@ void describe(
         { model: "" },
         { provider: "two words" },
         { priceVersion: "Two words" },
-        { userId: "someone@example.com" },
+        { model: "someone@example.com" },
+        { model: `0x${"ab".repeat(20)}` },
         { requestId: "text" },
+        // Not random: a version 1 id, a version 5 id (made from a name) and a padded number.
+        { requestId: "6ba7b810-9dad-11d1-80b4-00c04fd430c8" },
+        { requestId: "2ed6657d-e927-568b-95e1-2665a8aea6a2" },
+        { callId: "00000000-0000-0000-0000-000000000042" },
       ];
       for (const over of bad)
         await assert.rejects(
@@ -426,7 +435,7 @@ void describe(
       ];
       const model = createGatedModel({
         primary: told("p", steps),
-        usage: recorder(logs, { requestId: PLANTED.message, userId: PLANTED.message }),
+        usage: recorder(logs),
       });
       for (const _ of steps) await model.complete(request());
       await checkModelBudget(db, budget({ budgetUsd: 0.0001 }));

@@ -1,8 +1,9 @@
 -- Model usage records (capability plan section 10): one row per model call
 -- that reached a provider. No column can hold content: every text column is a
 -- closed list or a short identifier, and there is no error text and no JSON.
--- user_id is Mantua's own user id and deliberately has no foreign key: a
--- cascade or a set-null would need the DELETE or UPDATE this table refuses.
+-- No column identifies a person either: a row can never be edited or deleted,
+-- so it holds no user, account, wallet, session or chat id. Both ids are
+-- random (version 4) UUIDs, which the CHECKs below hold to that form.
 -- A null count is one the provider did not usably report; a null cost is
 -- unpriced, never free. NaN is refused by name because numeric 'NaN' >= 0.
 -- Insert-only, the guards of 0086 and 0091. Idempotent.
@@ -11,7 +12,6 @@ CREATE TABLE IF NOT EXISTS "model_usage" (
   "request_id" uuid NOT NULL,
   "called_at" timestamp (3) with time zone NOT NULL,
   "surface" varchar(16) NOT NULL,
-  "user_id" uuid,
   "provider" varchar(40) NOT NULL,
   "model" varchar(64),
   "outcome" varchar(8) NOT NULL,
@@ -25,9 +25,10 @@ CREATE TABLE IF NOT EXISTS "model_usage" (
   "price_version" varchar(40),
   "cost_usd" numeric(24, 12),
   "recorded_at" timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT "model_usage_random_ids_ck" CHECK ("call_id"::text ~ '^.{14}4.{4}[89ab]' AND "request_id"::text ~ '^.{14}4.{4}[89ab]'),
   CONSTRAINT "model_usage_surface_ck" CHECK ("surface" IN ('ops_assistant', 'home_chat', 'sports_agent', 'research_agents', 'eval')),
-  CONSTRAINT "model_usage_provider_ck" CHECK ("provider" ~ '^[A-Za-z0-9][A-Za-z0-9._-]*$'),
-  CONSTRAINT "model_usage_model_ck" CHECK ("model" ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'),
+  CONSTRAINT "model_usage_provider_ck" CHECK ("provider" ~ '^[A-Za-z][A-Za-z0-9._-]*$'),
+  CONSTRAINT "model_usage_model_ck" CHECK ("model" ~ '^[A-Za-z][A-Za-z0-9._:/-]*$'),
   CONSTRAINT "model_usage_price_version_ck" CHECK ("price_version" ~ '^[a-z0-9][a-z0-9._-]*$'),
   CONSTRAINT "model_usage_outcome_ck" CHECK ("outcome" IN ('ok', 'refused', 'failed')),
   CONSTRAINT "model_usage_failure_kind_ck" CHECK ("failure_kind" IN ('billing_exhausted', 'rate_limited', 'outage', 'auth', 'invalid_request', 'malformed_response', 'unknown')),
@@ -42,6 +43,8 @@ CREATE TABLE IF NOT EXISTS "model_usage" (
   CONSTRAINT "model_usage_cost_ck" CHECK ("cost_usd" >= 0 AND "cost_usd" <> 'NaN'),
   CONSTRAINT "model_usage_priced_ck" CHECK (("cost_usd" IS NULL) = ("price_version" IS NULL) AND ("cost_usd" IS NULL OR ("usage_status" = 'reported' AND "model" IS NOT NULL)))
 );
+--> statement-breakpoint
+COMMENT ON TABLE "model_usage" IS 'One row per model call, kept indefinitely and append-only. Holds no content and nothing that identifies a person. request_id must be a fresh random id, never derived from a user, session, wallet or chat.';
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "model_usage_called_at_idx" ON "model_usage" ("called_at");
 --> statement-breakpoint

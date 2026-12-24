@@ -42,7 +42,6 @@ export interface CallContext {
   callId: string;
   requestId: string;
   surface: UsageSurface;
-  userId: string | null;
   provider: string;
   destination: string;
   calledAtMs: number;
@@ -71,11 +70,11 @@ const countOf = (usage: unknown, key: string): Count => {
     : "malformed";
 };
 
-/** A short identifier, or null: text with spaces or other punctuation never passes. */
+/** A short identifier, or null: text with spaces, an email or a 0x address never passes. */
 const identifier = (v: unknown, pattern: RegExp): string | null =>
   typeof v === "string" && pattern.test(v) ? v : null;
-const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$/;
-const PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+const MODEL_NAME = /^[A-Za-z][A-Za-z0-9._:/-]{0,63}$/;
+const PROVIDER_ID = /^[A-Za-z][A-Za-z0-9._-]{0,39}$/;
 
 /** Recorded in place of a provider id that is not a short identifier. */
 export const UNRECOGNISED_PROVIDER = "unrecognised";
@@ -120,7 +119,6 @@ export function usageRow(c: CallContext, end: CallEnd, prices: PriceBook = MODEL
     requestId: c.requestId,
     calledAt: new Date(c.calledAtMs),
     surface: c.surface,
-    userId: c.userId,
     provider: identifier(c.provider, PROVIDER_ID) ?? UNRECOGNISED_PROVIDER,
     model,
     ...endOf(end),

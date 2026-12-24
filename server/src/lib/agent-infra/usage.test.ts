@@ -13,18 +13,20 @@ import {
   FULL_COST,
   FULL_USAGE,
   memoryRecorder,
+  namesAPerson,
   MODEL,
   NOON,
   PLANTED,
   reply,
   request,
-  REQUEST_ID,
   throwing,
   told,
 } from "./usage-fake.ts";
 import { MAX_TOKENS, type UsageRow } from "./usage-record.ts";
 import type { UsageRecorder } from "./usage-recorder.ts";
 
+const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const WALLET = `0x${"ab".repeat(20)}`;
 const modelOver = (step: unknown, usage: UsageRecorder): GatedModel =>
   createGatedModel({ primary: told("primary", [step]), usage });
 async function rowOf(step: unknown): Promise<UsageRow> {
@@ -36,12 +38,12 @@ async function rowOf(step: unknown): Promise<UsageRow> {
 }
 
 void test("an answered call leaves one complete, exactly priced record", async () => {
-  assert.deepEqual(await rowOf(reply()), {
-    callId: "00000000-0000-4000-8000-000000000001",
-    requestId: REQUEST_ID,
+  const { callId, requestId, ...rest } = await rowOf(reply());
+  for (const id of [callId, requestId]) assert.match(id, V4);
+  assert.notEqual(callId, requestId);
+  assert.deepEqual(rest, {
     calledAt: new Date(NOON),
     surface: "eval",
-    userId: null,
     provider: "primary",
     model: MODEL,
     outcome: "ok",
@@ -98,13 +100,14 @@ void test("a failover leaves one record per attempt; a request that was never se
   });
   assert.equal((await model.complete(request())).ok, true);
   assert.deepEqual(
-    m.rows.map((r) => [r.provider, r.outcome, r.requestId]),
+    m.rows.map((r) => [r.provider, r.outcome]),
     [
-      ["first", "failed", REQUEST_ID],
-      ["second", "ok", REQUEST_ID],
+      ["first", "failed"],
+      ["second", "ok"],
     ],
   );
   assert.equal(new Set(m.rows.map((r) => r.callId)).size, 2);
+  assert.equal(new Set(m.rows.map((r) => r.requestId)).size, 1);
 
   const unsent = memoryRecorder();
   const never = told("p", [reply()]);
@@ -174,7 +177,16 @@ void test("reading a response runs no accessor and asks no Proxy, so the turn re
 });
 
 void test("a model or provider name is kept only as a short identifier", async () => {
-  for (const model of [PLANTED.model, "", "x".repeat(65), "a\nb", 5, undefined]) {
+  for (const model of [
+    PLANTED.model,
+    WALLET,
+    "someone@example.com",
+    "",
+    "x".repeat(65),
+    "a\nb",
+    5,
+    undefined,
+  ]) {
     const row = await rowOf(reply({ model }));
     assert.deepEqual([row.model, row.costUsd], [null, null]);
   }
@@ -325,7 +337,7 @@ void test("a recorder, log or alert that throws changes nothing", async () => {
     { begin: boom },
     { begin: () => ({ answered: boom, failed: boom }) },
     memoryRecorder({ write: boom, alert: boom, log: boom }).recorder,
-    memoryRecorder({ newId: boom }).recorder,
+    memoryRecorder({ now: boom }).recorder,
   ];
   for (const usage of broken) {
     assert.equal((await modelOver(reply(), usage).complete(request())).ok, true);
@@ -334,16 +346,22 @@ void test("a recorder, log or alert that throws changes nothing", async () => {
   }
 });
 
-void test("a request or user id that is not a UUID is not recorded, nor logged", async () => {
-  const m = memoryRecorder({ requestId: PLANTED.message, userId: "someone@example.com" });
-  await modelOver(reply(), m.recorder).complete(request());
-  assert.equal(m.rows[0]?.userId, null);
-  assert.equal(m.rows[0].requestId, "00000000-0000-4000-8000-000000000001");
-  assert.deepEqual(
-    m.logs.map((l) => l.reason),
-    ["request_id", "user_id"],
-  );
-  assert.ok(!/PLANTED|example/.test(JSON.stringify([m.rows, m.logs])));
+void test("the recorder makes a new random request id each time and takes none from its caller", async () => {
+  const given = {
+    surface: "eval" as const,
+    requestId: PLANTED.message,
+    userId: "someone@example.com",
+  };
+  const ids = new Set<string>();
+  for (let i = 0; i < 3; i += 1) {
+    // Fields the options do not have, as an untyped caller might pass them.
+    const m = memoryRecorder({ ...given });
+    await modelOver(reply(), m.recorder).complete(request());
+    ids.add(m.rows[0]?.requestId ?? "");
+    assert.ok(!/PLANTED|example/.test(JSON.stringify([m.rows, m.logs])));
+  }
+  assert.equal(ids.size, 3);
+  for (const id of ids) assert.match(id, V4);
 });
 
 void test("a whole turn: one record per round, and no planted text in any record or log line", async () => {
@@ -395,7 +413,9 @@ void test("a whole turn: one record per round, and no planted text in any record
   assert.ok(!kept.includes("PLANTED"), kept);
 });
 
-void test("the table's columns are these and no others", () => {
+void test("the table's columns are these and no others, and none names a person", () => {
+  for (const c of Object.values(getTableColumns(modelUsage)))
+    assert.ok(!namesAPerson(c.name), c.name);
   const columns = Object.values(getTableColumns(modelUsage)).map(
     (c) => `${c.name} ${c.getSQLType()}`,
   );
@@ -404,7 +424,6 @@ void test("the table's columns are these and no others", () => {
     "request_id uuid",
     "called_at timestamp (3) with time zone",
     "surface varchar(16)",
-    "user_id uuid",
     "provider varchar(40)",
     "model varchar(64)",
     "outcome varchar(8)",

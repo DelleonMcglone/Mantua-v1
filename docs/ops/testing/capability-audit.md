@@ -376,7 +376,7 @@ Merging this branch runs migration 0091 against production. It is not labelled f
 
 Capability plan section 10, item A9. **Nothing is active.** No route, page, tool, job, setting or live surface uses this code. The assistant, home chat, Sports Agent, support chat and research agents still record no model spend; connecting them is a later, separately authorized step.
 
-- **Table.** Migration `0092_model_usage` adds `model_usage`: one row per call that reached a provider, kept indefinitely. UPDATE, DELETE and TRUNCATE are refused. Every text column is a closed list or a short identifier; there is no error text and no JSON column. The number may change if another branch merges 0092 first.
+- **Table.** Migration `0092_model_usage` adds `model_usage`: one row per call that reached a provider, kept indefinitely. UPDATE, DELETE and TRUNCATE are refused. Every text column is a closed list or a short identifier; there is no error text and no JSON column. No column identifies a person, because a row can never be removed: there is no user, account, wallet, session or chat id, and the recorder makes each request id itself, at random. Spend can therefore not be split by user. The number may change if another branch merges 0092 first.
 - **Recording.** `createGatedModel` takes an optional `usage` recorder (`agent-infra/usage-recorder.ts`). Answered, refused and failed calls each leave one record, and a failover leaves one per attempt. A request blocked before it was sent leaves none. A failed write is retried under the same call id, then logged without its text and alerted at most once an hour. One request waits at most two seconds in total for its records.
 - **Prices.** `docs/ops/model-prices/anthropic.json`, read from the provider's pricing page on 2026-12-24 for the three models the code calls. A call with an unknown model, no price in force, or an incomplete or unusable token count is recorded as unpriced, never as zero.
 - **Budget.** `checkModelBudget` reads the stored totals for a budget, thresholds and period its caller gives (there is no default) and raises one `/ops/events` alert per threshold crossed. Nothing calls it yet.
@@ -386,8 +386,7 @@ Limits:
 
 - Cost is list price on the tokens the provider reported, not the invoice. A refusal before any output is not billed in some categories, so its cost here can be too high. Batch and fast-mode prices, the US-only inference multiplier, search fees and discounts are not modelled.
 - The gated model returns whole answers. A streamed call, and one that fails part-way through a stream, are not proven; a failed call has counts only if the adapter puts them on its `ProviderError`.
-- A model name is stored if it looks like one (letters, digits and `._:/-`, up to 64). A provider that put a single such word there would have it stored.
-- `user_id` is Mantua's internal id and cannot be removed from a stored row, including after the account is deleted. The privacy page does not describe this record. Settle both before any surface passes a user id.
+- A model name is stored if it looks like one (a letter, then letters, digits and `._:/-`, up to 64). A provider that put a single such word there would have it stored.
 - As with migrations 0086 and 0091, the table owner can still remove the guards deliberately, and CI runs no database test.
 
 Local evidence on a fresh temporary PostgreSQL 16, deleted afterwards: 93 migrations applied from zero; the 32 database-backed test files, one at a time, 143 of 143 passed; 15 of 15 truncate guards enabled before and after; the recovery drill exited 0. The drill does not include this table. With the TRUNCATE guard dropped, or the alert lock removed, the matching tests fail.

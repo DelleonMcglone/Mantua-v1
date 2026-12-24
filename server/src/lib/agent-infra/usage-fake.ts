@@ -23,10 +23,15 @@ export const PLANTED = {
   database: "PLANTED-database error text",
 } as const;
 
+/** Whether a column name says it holds something that leads to a person. */
+export const namesAPerson = (column: string): boolean =>
+  /user|account|e?mail|wallet|address|session|name|chat|conversation|person|customer|phone|(^|_)ip(_|$)/i.test(
+    column,
+  );
+
 export const MODEL = "claude-opus-5-5";
 /** A time the first price version covers. */
 export const NOON = Date.parse("2026-12-24T12:00:00Z");
-export const REQUEST_ID = "00000000-0000-4000-8000-0000000000aa";
 /** At the first price version: 0.004928 + 0.0042 + 0.00001 + 0.0005 + 0.0016 dollars. */
 export const FULL_USAGE = {
   inputTokens: 1_232,
@@ -78,8 +83,6 @@ export const throwing = (error: unknown) => (): never => {
   throw error;
 };
 
-const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
 export interface MemoryRecorder {
   recorder: UsageRecorder;
   rows: UsageRow[];
@@ -90,12 +93,9 @@ export interface MemoryRecorder {
 export function memoryRecorder(over: Partial<UsageRecorderOptions> = {}): MemoryRecorder {
   const rows: UsageRow[] = [];
   const logs: UsageLogLine[] = [];
-  let ids = 0;
   let alerts = 0;
   const recorder = createUsageRecorder({
     surface: "eval",
-    requestId: REQUEST_ID,
-    userId: null,
     write: (row) => {
       if (!rows.some((r) => r.callId === row.callId)) rows.push(row);
       return Promise.resolve();
@@ -106,7 +106,6 @@ export function memoryRecorder(over: Partial<UsageRecorderOptions> = {}): Memory
     },
     log: (line) => logs.push(line),
     now: () => NOON,
-    newId: () => uuid((ids += 1)),
     ...over,
   });
   return { recorder, rows, logs, alerts: () => alerts };

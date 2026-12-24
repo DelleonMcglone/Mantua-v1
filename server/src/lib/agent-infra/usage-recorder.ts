@@ -10,10 +10,13 @@
  * never its text (a database error quotes the values), and raises one alert
  * per recorder; the store keeps it to one an hour across all of them.
  *
- * One recorder serves one request: build it with that request's id. The
- * clock, ids, log and store are handed in.
+ * One recorder serves one request. It makes that request's id itself, at
+ * random, and takes none: a stored row cannot be removed, so nothing that
+ * leads back to a user, session, wallet or chat may be put in it. The clock,
+ * log and store are handed in.
  */
 
+import { randomUUID } from "node:crypto";
 import { diagnosticOf, type FailureDiagnostic, type ProviderFailureKind } from "./provider.ts";
 import type { PriceBook } from "./model-prices.ts";
 import { type CallEnd, type UsageRow, usageRow, type UsageSurface } from "./usage-record.ts";
@@ -28,32 +31,27 @@ export interface UsageRecorder {
 }
 
 export interface UsageLogLine {
-  event: "model_usage_write_failed" | "model_usage_alert_failed" | "model_usage_bad_id";
-  reason: "error" | "timeout" | "request_id" | "user_id";
+  event: "model_usage_write_failed" | "model_usage_alert_failed";
+  reason: "error" | "timeout";
   diagnostic: FailureDiagnostic | null;
 }
 
 export interface UsageRecorderOptions {
   surface: UsageSurface;
-  /** The request's own id, a UUID. One that is not a UUID is replaced. */
-  requestId: string;
-  /** Mantua's internal user id, a UUID, or null. Anything else is recorded as null. */
-  userId: string | null;
   /** Stores a row; the same call id twice stores one. */
   write(row: UsageRow): Promise<void>;
   /** Tells the operator that records are being lost. */
   alert(): Promise<void>;
   log(line: UsageLogLine): void;
   now(): number;
-  newId(): string;
   maxWaitMs?: number;
   prices?: PriceBook;
 }
 
 export const DEFAULT_MAX_WAIT_MS = 2_000;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
+  const requestId = randomUUID();
   const maxWaitMs = opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
   let waitedMs = 0;
   let alerted = false;
@@ -79,11 +77,6 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
       log("model_usage_alert_failed", "error", e);
     }
   };
-
-  const requestId = UUID.test(opts.requestId) ? opts.requestId : opts.newId();
-  if (requestId !== opts.requestId) log("model_usage_bad_id", "request_id");
-  const userId = opts.userId !== null && UUID.test(opts.userId) ? opts.userId : null;
-  if (userId !== opts.userId) log("model_usage_bad_id", "user_id");
 
   /** Never rejects. */
   const store = async (row: () => UsageRow): Promise<void> => {
@@ -125,10 +118,9 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
     begin(provider, destination) {
       // Fixed before the request is sent: the price is the one in force then.
       const context = {
-        callId: opts.newId(),
+        callId: randomUUID(),
         requestId,
         surface: opts.surface,
-        userId,
         provider,
         destination,
         calledAtMs: opts.now(),
