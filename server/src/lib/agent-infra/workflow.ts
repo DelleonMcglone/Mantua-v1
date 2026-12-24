@@ -41,6 +41,7 @@ import {
   MAX_CHECKED_ANSWER_CHARS,
   type NeutralTool,
   runTurn,
+  toJsonSafe,
   type TraceEntry,
   type TurnResult,
 } from "./tool-loop.ts";
@@ -267,8 +268,10 @@ export async function validateWorkflow(input: {
       problems.push({ kind: "unknown_tool", detail: `${entry.resultId} ${entry.tool}` });
       continue;
     }
-    const replay = await tool.call(input.reference, entry.input).then(
-      (value: unknown) => ({ failed: false, value }),
+    // A copy, so a tool that writes to its input leaves the trace as it was.
+    // The trace holds results as plain JSON, so the replay is read the same way.
+    const replay = await tool.call(input.reference, structuredClone(entry.input)).then(
+      (value: unknown) => ({ failed: false, value: toJsonSafe(value) }),
       (e: unknown) => ({
         failed: true,
         value: { error: e instanceof Error ? e.message : String(e) },

@@ -19,7 +19,7 @@
  *    summarizes), tool-call inputs (a model can repeat the result in its
  *    next call) and thinking (AI-10). So is the result of a call whose
  *    input was withheld, even an own-records one: tools echo their input.
- *    A result that is already the withheld notice counts too: the request
+ *    A result that is already a withheld notice counts too: the request
  *    cannot show whether the model that wrote what follows read the data
  *    or the notice.
  *  - A destination the rights registry does not list is sent nothing.
@@ -96,6 +96,20 @@ export const WITHHELD_RESULT = JSON.stringify({
   message:
     "This data is not available right now. Tell the user this information is unavailable at the moment and do not guess or fill it in from memory.",
 });
+/**
+ * What the model reads in place of an own-records result withheld only
+ * because its call's input was. The call may have been an action, and "not
+ * available right now" would invite the model to make it again. The gate
+ * cannot tell what the call did, so this claims only that it was made.
+ */
+export const WITHHELD_RECEIPT = JSON.stringify({
+  withheld: true,
+  reason: "data_rights_policy",
+  message:
+    "This call was made. Its result cannot be shown here. Do not make the call again. Tell the user to check their own records to see what happened, and do not guess.",
+});
+const isWithheldNotice = (content: unknown): boolean =>
+  content === WITHHELD_RESULT || content === WITHHELD_RECEIPT;
 export const WITHHELD_TEXT = "[An earlier answer is not available.]";
 /** What stands in for a withheld tool input. An object, as the provider requires. */
 export const WITHHELD_INPUT: Readonly<Record<string, unknown>> = Object.freeze({ withheld: true });
@@ -110,18 +124,27 @@ export class InferenceBlocked extends Error {
 }
 
 const sizeOf = (v: unknown): number =>
-  typeof v === "string" ? v.length : JSON.stringify(v ?? null).length;
+  typeof v === "string"
+    ? v.length
+    : ((JSON.stringify(v ?? null) as string | undefined) ?? "").length;
 
 /** True when the rights registry lists this external destination. */
 export const isKnownDestination = (destination: string): boolean =>
   (INFERENCE_DESTINATIONS as readonly string[]).includes(destination);
 
-/** What a tool input holds: nothing (no fields), the stand-in for a withheld one, or content. */
+/**
+ * What a tool input holds: nothing (no fields), the stand-in for a withheld
+ * one, or content. Only a plain object can be the first two: anything that
+ * could be written out as something else (an array, a class instance, a
+ * `toJSON`, a getter, a hidden or symbol key) is content.
+ */
 function inputHolds(input: unknown): "nothing" | "stand_in" | "content" {
-  if (input === null || typeof input !== "object" || Array.isArray(input)) return "content";
-  const keys = Object.keys(input);
+  if (input === null || typeof input !== "object") return "content";
+  const proto: unknown = Object.getPrototypeOf(input);
+  if ((proto !== Object.prototype && proto !== null) || "toJSON" in input) return "content";
+  const keys = Reflect.ownKeys(input);
   if (keys.length === 0) return "nothing";
-  return keys.length === 1 && (input as Record<string, unknown>)["withheld"] === true
+  return keys.length === 1 && Object.getOwnPropertyDescriptor(input, "withheld")?.value === true
     ? "stand_in"
     : "content";
 }
@@ -251,17 +274,19 @@ export function screenRequest<R extends OutboundRequest>(
         const tool = call?.tool ?? null;
         const denied = tool === null ? ["unclassified"] : deniedSources(tool, opts.destination);
         const derived = call !== undefined && derivedCalls.has(call.at);
-        if (denied.length === 0 && !derived) return [b];
+        const withheld = isWithheldNotice(b.content);
+        if (denied.length === 0 && !derived && !withheld) return [b];
         tainted = true;
         // A result the gate already withheld carries nothing itself.
-        if (b.content === WITHHELD_RESULT) return [b];
+        if (withheld) return [b];
         violations.push({
           kind: denied.length > 0 ? "tool_result" : "derived_result",
           tool,
           sources: denied,
           size: sizeOf(b.content),
         });
-        return [enforce ? { ...b, content: WITHHELD_RESULT } : b];
+        const notice = denied.length > 0 ? WITHHELD_RESULT : WITHHELD_RECEIPT;
+        return [enforce ? { ...b, content: notice } : b];
       }
       if (!tainted) return [b];
       if (b.type === "tool_use") {

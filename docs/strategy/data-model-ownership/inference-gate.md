@@ -52,11 +52,12 @@ off, and switching it on is a separate, owner-approved step
   - The inputs of tool calls written after a restricted result are
     restricted the same way (AI-10), whatever tool they call. So is the
     result of such a call, even an own-records one, because tools echo
-    their input. A call with an empty input is not affected. Inputs written
-    before the result, or beside the call that fetched it, are kept.
+    their input. A call with an empty input is not affected; only a plain
+    object with no fields counts as empty. Inputs written before the
+    result, or beside the call that fetched it, are kept.
   - Thinking written after a restricted result is restricted too.
-  - A result that already reads as the withheld notice still counts as a
-    restricted result for what follows it.
+  - A result that already reads as either withheld notice still counts as a
+    restricted result for what follows it, whatever tool it belongs to.
   - A destination the registry does not list is sent nothing: the request
     is refused whole.
   - A caller that puts source content straight into the system or user
@@ -65,8 +66,10 @@ off, and switching it on is a separate, owner-approved step
   records and sends unchanged; `enforce` withholds. Audit mode measures.
   It does not permit: content it reports is still restricted.
 - **Withholding.** A restricted tool result is replaced by a short notice
-  telling the model the data is unavailable and not to guess. A derived
-  answer is replaced by a placeholder. A tool input becomes
+  telling the model the data is unavailable and not to guess. An
+  own-records result withheld only because of its call's input gets another
+  notice: the call was made, its result cannot be shown, it must not be
+  made again, and the user should check their records. A derived answer is replaced by a placeholder. A tool input becomes
   `{ "withheld": true }`, so the call keeps its id, its name and an object
   input. Thinking is signed and cannot be edited, so the block is left
   out. The caller's own history is not changed.
@@ -82,13 +85,19 @@ off, and switching it on is a separate, owner-approved step
 2. **Derived content is a rule, not a proof.** Everything the assistant
    wrote after a restricted result is withheld, including text and inputs
    that did not use it, and including what a model wrote after reading only
-   the notice: the gate keeps no state, so it cannot tell the two apart. Text written before it, or by a model that saw the data in
-   an earlier session whose history was not kept, is not caught.
+   the notice: the gate keeps no state, so it cannot tell the two apart. Text
+   written before it, or by a model that saw the data in an earlier session
+   whose history was not kept, is not caught.
 3. **A call's name and id are sent as they are.** Tool inputs are screened
    since A8, but a made-up tool name written after a restricted result is
    not. In enforce, the model also does not see the result of a call it made
    with an input after a restricted result, including an action's result
-   (a preview, a send). Weigh this before enforcing on the Sports Agent.
+   (a preview, a send). The notice asks it not to make the call again, but
+   that is wording, not a control: what stops a repeated action is an
+   approval that is spent by one call. The notice says only that the call
+   was made, because the gate cannot tell an action that ran from one that
+   was refused. An action tool with no provenance entry gets the plain "not
+   available" notice. Weigh this before enforcing on the Sports Agent.
 4. **Provenance is by tool, not by field.** A tool that mixes Mantua's
    records with a source's is withheld whole.
 5. **Names.** Tools marked as Mantua's own records still carry team and

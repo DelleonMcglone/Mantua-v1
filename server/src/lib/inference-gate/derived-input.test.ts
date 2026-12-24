@@ -52,7 +52,7 @@ void test("AI-10: a restricted result repeated in the next call's input is withh
   const out = screen(messages);
   assert.ok(!sent(out.request).includes("Bills 27"));
   assert.deepEqual(blocks(out.request, 3), [use("b", "search_help", gate.WITHHELD_INPUT)]);
-  assert.deepEqual(blocks(out.request, 4), [result("b", gate.WITHHELD_RESULT)]);
+  assert.deepEqual(blocks(out.request, 4), [result("b", gate.WITHHELD_RECEIPT)]);
   assert.deepEqual(kinds(out), ["tool_result", "derived_input", "derived_result"]);
   assert.deepEqual(out.violations[1], {
     kind: "derived_input",
@@ -70,7 +70,7 @@ void test("AI-10: an own-records result that echoes a withheld input is withheld
     gives(result("b", `no help for: ${SECRET}`), result("w", OWN)),
   ]);
   assert.ok(!sent(out.request).includes("Bills 27"));
-  assert.deepEqual(blocks(out.request, 4), [result("b", gate.WITHHELD_RESULT), result("w", OWN)]);
+  assert.deepEqual(blocks(out.request, 4), [result("b", gate.WITHHELD_RECEIPT), result("w", OWN)]);
   // The stand-in marks its call too, for a caller that kept a screened request.
   const kept = screen([
     ...RESTRICTED,
@@ -158,6 +158,92 @@ void test("AI-10: a result that is already the notice still marks what follows i
   const again = screen(once.request.messages);
   assert.deepEqual(again.request, once.request);
   assert.deepEqual(again.violations, [], "screening twice finds nothing new");
+});
+
+void test("A8 review B-4, L-6: only a plain empty object or the exact stand-in is not content", () => {
+  const written = { toJSON: () => ({ q: SECRET }) };
+  const hidden = Object.defineProperty({}, "toJSON", { value: written.toJSON });
+  const getter = Object.defineProperty({}, "withheld", {
+    enumerable: true,
+    get: () => SECRET,
+  });
+  const inputs: [string, unknown][] = [
+    ["the stand-in with another field", { withheld: true, x: SECRET }],
+    ["a stand-in that is not true", { withheld: SECRET }],
+    ["a list", [SECRET]],
+    ["an empty list", []],
+    ["a prototype that writes itself out", Object.create(written)],
+    ["a hidden toJSON", hidden],
+    ["a hidden field", Object.defineProperty({}, "q", { value: SECRET })],
+    ["a symbol field", { [Symbol("q")]: SECRET }],
+    ["a class instance", new Map()],
+    ["a getter", getter],
+    ["text", SECRET],
+    ["nothing at all", null],
+  ];
+  for (const [name, input] of inputs) {
+    const out = screen([
+      ...RESTRICTED,
+      says(use("b", "search_help", input)),
+      gives(result("b", OWN)),
+    ]);
+    assert.deepEqual(blocks(out.request, 3)[0]?.input, gate.WITHHELD_INPUT, name);
+    assert.ok(!sent(out.request).includes("Bills 27"), name);
+    assert.deepEqual(kinds(out), ["tool_result", "derived_input", "derived_result"], name);
+  }
+  // A plain object without a prototype is still plain.
+  const bare = Object.create(null) as object;
+  const out = screen([...RESTRICTED, says(use("b", "search_help", bare))]);
+  assert.equal(blocks(out.request, 3)[0]?.input, bare);
+
+  // A `toJSON` every object inherits would write an empty input out as something else.
+  Object.defineProperty(Object.prototype, "toJSON", { value: () => 1, configurable: true });
+  let kept: unknown;
+  try {
+    kept = blocks(screen([...RESTRICTED, says(use("b", "search_help"))]).request, 3)[0]?.input;
+  } finally {
+    delete (Object.prototype as { toJSON?: unknown }).toJSON;
+  }
+  assert.equal(kept, gate.WITHHELD_INPUT);
+});
+
+void test("A8 review L-1: an own-records result withheld for its input says the call was made and must not be repeated", () => {
+  const messages = [
+    ...RESTRICTED,
+    says(use("b", "mantua_execute_trade", { note: SECRET }), use("c", "get_game", { g: SECRET })),
+    gives(result("b", OWN), result("c", SECRET)),
+  ];
+  const once = screen(messages);
+  assert.deepEqual(blocks(once.request, 4), [
+    result("b", gate.WITHHELD_RECEIPT),
+    result("c", gate.WITHHELD_RESULT),
+  ]);
+  assert.match(gate.WITHHELD_RECEIPT, /was made.*Do not make the call again.*records/);
+  assert.doesNotMatch(gate.WITHHELD_RECEIPT, /not available/);
+  const again = screen(once.request.messages);
+  assert.deepEqual(again.request, once.request);
+  assert.deepEqual(again.violations, [], "the receipt is not withheld a second time");
+});
+
+void test("A8 review L-2: either notice marks what follows it, even behind an own-records call", () => {
+  for (const notice of [gate.WITHHELD_RESULT, gate.WITHHELD_RECEIPT]) {
+    const out = screen([
+      { role: "user", content: "q" },
+      says(use("a", "get_user_wallet")),
+      gives(result("a", notice)),
+      says({ type: "text", text: SECRET }, use("b", "search_help", { q: SECRET })),
+    ]);
+    assert.ok(!sent(out.request).includes("Bills 27"));
+    assert.deepEqual(blocks(out.request, 2), [result("a", notice)]);
+    assert.deepEqual(kinds(out), ["derived_text", "derived_input"]);
+  }
+});
+
+void test("A8 review: string content that is already the notice is not reported again", () => {
+  const once = screen([...RESTRICTED, { role: "assistant", content: SECRET }]);
+  assert.equal(once.request.messages[3]?.content, gate.WITHHELD_TEXT);
+  assert.deepEqual(kinds(once), ["tool_result", "derived_text"]);
+  assert.deepEqual(screen(once.request.messages).violations, []);
 });
 
 void test("AI-10: thinking after a restricted result is left out; thinking before it is kept as it was", () => {

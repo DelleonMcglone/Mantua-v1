@@ -149,19 +149,40 @@ export function hasAmbiguousToolCallIds(request: ModelRequest): boolean {
   return false;
 }
 
+/** A provider with its id and destination as they were when the model was built. */
+interface Candidate {
+  provider: ModelProvider;
+  id: string;
+  destination: string;
+}
+/** Read once: a provider that later names another destination is still held to the one approved. */
+const candidateOf = (provider: ModelProvider): Candidate => ({
+  provider,
+  id: provider.id,
+  destination: provider.destination,
+});
+
+/** Who may be sent a request, fixed when the model is built. */
+interface Route {
+  primary: Candidate;
+  failover: readonly Candidate[];
+  /** Provider ids that may be failed over to. */
+  failoverIds: readonly string[];
+  /** Destinations that may be sent anything. */
+  approved: readonly string[];
+  /** Checked again for each candidate immediately before it is sent anything. */
+  permitted?: (provider: ModelProvider) => boolean;
+}
+
 async function run(
-  opts: GatedModelOptions,
+  route: Route,
   given: ModelRequest,
   screen: Screen,
-  approved: readonly string[],
   pin: DestinationPin | undefined,
-  /** Checked again for each candidate immediately before it is sent anything. */
-  permitted: (provider: ModelProvider) => boolean = () => true,
 ): Promise<GatedResult> {
   const attempts: Attempt[] = [];
-  const failoverIds = opts.approvedFailover ?? [];
   let firstFailure: ProviderFailureKind | null = null;
-  const candidates = [opts.primary, ...(opts.failover ?? [])];
+  const candidates = [route.primary, ...route.failover];
   // The caller's request is copied once at entry into plain data, and that
   // copy is never handed to anyone: not to the screen, not to a provider.
   // Each candidate is screened from its own fresh copy of it and is sent a
@@ -179,25 +200,25 @@ async function run(
   const request = cloned(given);
   if (request === null || hasAmbiguousToolCallIds(request)) {
     attempts.push({
-      provider: opts.primary.id,
-      destination: opts.primary.destination,
+      provider: route.primary.id,
+      destination: route.primary.destination,
       outcome: "blocked_by_rights_gate",
       withheld: 0,
     });
     return { ok: false, code: "data_not_cleared", message: NOT_CLEARED_MESSAGE, attempts };
   }
   let pinnedOut = 0;
-  for (const [i, provider] of candidates.entries()) {
-    const base = { provider: provider.id, destination: provider.destination };
-    if (pin !== undefined && provider.destination !== pin.destination) {
+  for (const [i, { provider, id, destination }] of candidates.entries()) {
+    const base = { provider: id, destination };
+    if (pin !== undefined && destination !== pin.destination) {
       attempts.push({ ...base, outcome: "not_pinned", withheld: 0 });
       pinnedOut += 1;
       continue;
     }
     const allowed =
-      permitted(provider) &&
-      approved.includes(provider.destination) &&
-      (i === 0 || failoverIds.includes(provider.id));
+      (route.permitted?.(provider) ?? true) &&
+      route.approved.includes(destination) &&
+      (i === 0 || route.failoverIds.includes(id));
     if (!allowed) {
       attempts.push({ ...base, outcome: "not_approved", withheld: 0 });
       if (i === 0)
@@ -210,7 +231,7 @@ async function run(
       continue;
     }
     const fresh = cloned(request);
-    const screened = fresh === null ? null : screen(fresh, provider.destination);
+    const screened = fresh === null ? null : screen(fresh, destination);
     const outbound = screened === null ? null : cloned(screened.request);
     const withheld = screened?.violations.length ?? 0;
     if (screened === null || outbound === null || screened.blocked) {
@@ -226,8 +247,8 @@ async function run(
       return {
         ok: true,
         response,
-        provider: provider.id,
-        destination: provider.destination,
+        provider: id,
+        destination,
         violations: screened.violations,
         attempts,
       };
@@ -253,14 +274,19 @@ async function run(
 /** @returns a model that screens every request with the rights gate before any provider sees it */
 export function createGatedModel(opts: GatedModelOptions): GatedModel {
   const only = opts.approvedDestinations;
-  const approved = INFERENCE_DESTINATIONS.filter((d) => only === undefined || only.includes(d));
+  const route: Route = {
+    primary: candidateOf(opts.primary),
+    failover: (opts.failover ?? []).map(candidateOf),
+    failoverIds: [...(opts.approvedFailover ?? [])],
+    approved: INFERENCE_DESTINATIONS.filter((d) => only === undefined || only.includes(d)),
+  };
   const screen: Screen = (request, destination) =>
     screenRequest(request, {
       mode: "enforce",
       destination,
       ...(opts.inputSources ? { inputSources: opts.inputSources } : {}),
     });
-  return { complete: (request, pin) => run(opts, request, screen, approved, pin) };
+  return { complete: (request, pin) => run(route, request, screen, pin) };
 }
 
 /**
@@ -289,28 +315,22 @@ export function syntheticOnlyModel(
 ): GatedModel {
   // Copies: the caller keeps no handle on the lists this model reads.
   const fakes = [primary, ...failover];
-  const failoverIds = [...approvedFailover];
   for (const p of fakes)
     if (!isInMemoryFake(p))
       throw new Error("syntheticOnlyModel takes in-memory fake providers only");
-  const rest = fakes.slice(1);
-  const approved = fakes.map((p) => p.destination);
-  const screen: Screen = (request) => ({ request, violations: [], blocked: false });
-  return {
-    complete: (request, pin) =>
-      run(
-        { primary, failover: rest, approvedFailover: failoverIds },
-        request,
-        screen,
-        approved,
-        pin,
-        // Asked again as each candidate is about to be sent the unscreened
-        // request. This is redundant defence: the lists above are private
-        // copies, a listed fake is frozen, and nothing can leave the
-        // WeakSet, so no known trigger reaches this check with a provider
-        // that construction did not already accept. It stays so that a
-        // later change to any of those three does not silently reopen AI-2.
-        isInMemoryFake,
-      ),
+  const route: Route = {
+    primary: candidateOf(primary),
+    failover: fakes.slice(1).map(candidateOf),
+    failoverIds: [...approvedFailover],
+    approved: fakes.map((p) => p.destination),
+    // Asked again as each candidate is about to be sent the unscreened
+    // request. This is redundant defence: the lists above are private
+    // copies, a listed fake is frozen, and nothing can leave the
+    // WeakSet, so no known trigger reaches this check with a provider
+    // that construction did not already accept. It stays so that a
+    // later change to any of those three does not silently reopen AI-2.
+    permitted: isInMemoryFake,
   };
+  const screen: Screen = (request) => ({ request, violations: [], blocked: false });
+  return { complete: (request, pin) => run(route, request, screen, pin) };
 }

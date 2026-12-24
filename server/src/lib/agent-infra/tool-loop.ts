@@ -75,7 +75,7 @@ export interface NeutralTool<I = unknown> {
    * registered with it.
    */
   ownRecords?: true;
-  /** For an action tool the input is frozen, and is plain data only. */
+  /** The input is the tool's own copy; for an action tool it is also frozen, and is plain data only. */
   run(input: I): Promise<unknown>;
 }
 
@@ -152,7 +152,7 @@ export interface TraceEntry {
   resultId: string;
   tool: string;
   input: unknown;
-  /** The tool's own result (before the untrusted envelope), or `{ error }`. */
+  /** The tool's own result as plain JSON (before the untrusted envelope), or `{ error }`. */
   output: unknown;
   error: boolean;
   /** Whether the model was given the result inside the untrusted envelope. */
@@ -209,6 +209,11 @@ export interface TurnOptions {
    * time limit. The call is frozen, and its input is the object the tool
    * is run with. This is where a caller puts its execution gate; the loop
    * holds none.
+   *
+   * An approval must be single-use: spent by the call it was given for, so
+   * a second call is refused until the user approves again. The model may
+   * ask for the same action twice, more so when it was not shown the first
+   * result, and a hook that always answers `true` runs it twice.
    */
   authorizeAction?: (
     call: Readonly<{ tool: string; input: unknown }>,
@@ -224,7 +229,14 @@ export const MALFORMED_RESPONSE_ANSWER = USER_MESSAGES.unknown;
 /** The longest answer the faithfulness check is run on (a second bound; the check has its own). */
 export const MAX_CHECKED_ANSWER_CHARS = 12_000;
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Never throws: an action that failed with an unreadable error still has to be recorded. */
+const errorText = (e: unknown): string => {
+  try {
+    return String(e instanceof Error ? e.message : e);
+  } catch {
+    return "the tool failed";
+  }
+};
 
 /**
  * @returns the value as plain JSON (a bigint as its decimal string)
@@ -245,7 +257,11 @@ export function toJsonSafe(value: unknown): unknown {
 export function frozenCopy(value: unknown): unknown {
   if (typeof value === "function") throw new TypeError("not plain data");
   if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return Object.freeze(value.map(frozenCopy));
+  if (Array.isArray(value)) {
+    // By index: a method the array carries itself is not trusted.
+    const list = value as unknown[];
+    return Object.freeze(Array.from({ length: list.length }, (_, i) => frozenCopy(list[i])));
+  }
   const proto: unknown = Object.getPrototypeOf(value);
   if (proto !== Object.prototype && proto !== null) throw new TypeError("not plain data");
   return Object.freeze(
@@ -391,7 +407,12 @@ export function toolCallIdProblem(
   return null;
 }
 
-/** @returns the result of one checked turn; it never throws for a provider failure */
+/**
+ * @returns the result of one checked turn. It rejects only for a tool list
+ *   that cannot be offered, before any request is made. Whatever fails
+ *   after that is an `error` result, so the actions already carried out
+ *   are always listed.
+ */
 export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   const maxRounds = opts.maxRounds ?? 12;
   const maxToolCalls = opts.maxToolCalls ?? 16;
@@ -457,6 +478,12 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     content: JSON.stringify({ error: reason }),
   });
 
+  /** Lists the actions of a response none of whose calls is run. */
+  const refuseActions = (calls: readonly ToolCall[], reason: string): void => {
+    for (const c of calls)
+      if (byName.get(c.name)?.kind === "action") refusedActions.push({ tool: c.name, reason });
+  };
+
   const runTool = async (call: ToolCall, rewriting: boolean): Promise<ToolResultBlock> => {
     const tool = byName.get(call.name);
     if (!tool) return refusal(call, `no tool ${call.name}`);
@@ -465,30 +492,33 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       if (action) refusedActions.push({ tool: tool.name, reason });
       return refusal(call, reason);
     };
-    const parsed = tool.input.safeParse(call.input);
-    if (!parsed.success) return refuse("invalid input");
+    // `call.input` is also in the conversation, where what a tool wrote into
+    // it would be read as the model's: the schema and the tool get copies.
+    // An action's one frozen copy is authorized, run and traced, so nothing
+    // can change it in between. A read tool may write to its own copy, so
+    // the trace keeps another.
+    let input: unknown;
+    let traced: unknown;
+    try {
+      const parsed = tool.input.safeParse(structuredClone(call.input));
+      // An async schema throws here; it is not supported.
+      if (!parsed.success) return refuse("invalid input");
+      input = action ? frozenCopy(parsed.data) : structuredClone(parsed.data);
+      traced = action ? input : structuredClone(input);
+    } catch {
+      return refuse("invalid input");
+    }
     // Written so that a limit that is not a number refuses.
     if (!(trace.length < maxToolCalls)) return refuse("tool-call limit reached");
-    let input: unknown = parsed.data;
     if (action) {
       if (rewriting) return refuse("actions are not available while an answer is rewritten");
-      // One frozen copy is authorized, run and traced, so nothing can change it in between.
-      try {
-        input = frozenCopy(input);
-      } catch {
-        return refuse("invalid input");
-      }
       const asked = Object.freeze({ tool: tool.name, input });
-      const authorize = opts.authorizeAction;
-      const allowed =
-        authorize === undefined
-          ? false
-          : await Promise.resolve()
-              .then(() => authorize(asked))
-              .then(
-                (v: unknown) => v === true,
-                () => false,
-              );
+      const allowed = await Promise.resolve()
+        .then(() => opts.authorizeAction?.(asked))
+        .then(
+          (v: unknown) => v === true,
+          () => false,
+        );
       if (!allowed) return refuse("action not authorized");
     }
     const resultId = `R${String(trace.length + 1)}`;
@@ -498,16 +528,16 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
         (value: unknown) => ({ failed: false, value }),
         (e: unknown) => ({ failed: true, value: { error: errorText(e) } }),
       );
-    // What the model is handed must be plain JSON; a result that is not is an error result.
-    let sendable: unknown;
+    // From here to the trace nothing may throw: the tool has run. The result
+    // is kept as a plain JSON copy, which the tool holds no reference to; one
+    // that cannot be written as JSON is an error result.
+    let output: unknown;
     let failed = ran.failed;
-    let output: unknown = ran.value;
     try {
-      sendable = toJsonSafe(output);
+      output = toJsonSafe(ran.value);
     } catch {
       failed = true;
       output = { error: "the tool's result could not be serialized" };
-      sendable = output;
     }
     // Wrapped unless the tool says its results are internal; an error is always wrapped.
     const wrapped = failed || tool.external !== false;
@@ -515,7 +545,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       seq: trace.length + 1,
       resultId,
       tool: tool.name,
-      input,
+      input: traced,
       output,
       error: failed,
       wrapped,
@@ -527,7 +557,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       ...(failed ? { is_error: true } : {}),
       content: JSON.stringify({
         resultId,
-        data: wrapped ? wrapExternalResult(tool.name, sendable) : sendable,
+        data: wrapped ? wrapExternalResult(tool.name, output) : output,
       }),
     };
   };
@@ -544,78 +574,90 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     };
   };
 
-  let rounds = 0;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const rewriting = attempt > 0;
-    for (;;) {
-      rounds += 1;
-      // Written so that a limit that is not a number ends the turn.
-      if (!(rounds <= maxRounds)) {
-        problems = [...problems, `no answer within ${String(maxRounds)} model rounds`];
-        return done("withheld", WITHHELD_ANSWER, null);
+  const answer = async (): Promise<TurnResult> => {
+    let rounds = 0;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const rewriting = attempt > 0;
+      for (;;) {
+        rounds += 1;
+        // Written so that a limit that is not a number ends the turn.
+        if (!(rounds <= maxRounds)) {
+          problems = [...problems, `no answer within ${String(maxRounds)} model rounds`];
+          return done("withheld", WITHHELD_ANSWER, null);
+        }
+        const result = await opts.model.complete(
+          {
+            system: opts.system,
+            messages,
+            tools: rewriting ? readSpecs : specs,
+            maxOutputTokens: opts.maxOutputTokens ?? 4096,
+          },
+          pin,
+        );
+        attempts.push(...result.attempts);
+        if (!result.ok) {
+          problems = [...problems, result.code];
+          return done("error", result.message, null);
+        }
+        // The rest of the turn goes to the destination that answered first, or nowhere.
+        pin ??= { destination: result.destination };
+        provider = result.provider;
+        // One read of the provider's object; only the copy is used from here on.
+        const snapshot = snapshotResponse(result.response);
+        if (!snapshot.ok) {
+          problems = [...problems, snapshot.problem];
+          return done("error", MALFORMED_RESPONSE_ANSWER, null);
+        }
+        const response = snapshot.response;
+        model = response.model;
+        usage.inputTokens += response.usage.inputTokens;
+        usage.outputTokens += response.usage.outputTokens;
+        if (response.stop === "refusal") {
+          problems = [...problems, "the model refused"];
+          refuseActions(response.toolCalls, "the model refused");
+          return done("error", REFUSED_ANSWER, null);
+        }
+        if (response.stop === "max_tokens") {
+          // Cut off: neither a complete answer nor a complete tool call.
+          problems = [...problems, "the response was cut off at the output limit"];
+          refuseActions(response.toolCalls, "the response was cut off at the output limit");
+          return done("withheld", WITHHELD_ANSWER, null);
+        }
+        // Before the response is recorded and before any tool runs.
+        const idProblem = toolCallIdProblem(response.toolCalls, usedIds);
+        if (idProblem !== null) {
+          problems = [...problems, idProblem];
+          refuseActions(response.toolCalls, idProblem);
+          return done("error", MALFORMED_RESPONSE_ANSWER, null);
+        }
+        for (const c of response.toolCalls) usedIds.add(c.id);
+        messages.push(assistantMessage(response));
+        if (response.toolCalls.length === 0) {
+          const text = response.text.trim();
+          const { found, faithfulness } = checkAnswer(text);
+          if (found.length === 0 && faithfulness !== null)
+            return done(rewriting ? "regenerated" : "model", text, faithfulness);
+          problems = [...problems, ...found];
+          // A fixed message: nothing from the answer is quoted back (it may derive from restricted data).
+          messages.push({
+            role: "user",
+            content: `[Mantua check] Your answer was not shown: ${String(found.length)} thing(s) in it could not be checked against this turn's tool results. Rewrite it using only values in this turn's tool results. Answer the user directly; don't mention this check.`,
+          });
+          break;
+        }
+        // One at a time and in the order asked, as the assistant's loop runs them.
+        const results: ToolResultBlock[] = [];
+        for (const call of response.toolCalls) results.push(await runTool(call, rewriting));
+        messages.push({ role: "user", content: results });
       }
-      const result = await opts.model.complete(
-        {
-          system: opts.system,
-          messages,
-          tools: rewriting ? readSpecs : specs,
-          maxOutputTokens: opts.maxOutputTokens ?? 4096,
-        },
-        pin,
-      );
-      attempts.push(...result.attempts);
-      if (!result.ok) {
-        problems = [...problems, result.code];
-        return done("error", result.message, null);
-      }
-      // The rest of the turn goes to the destination that answered first, or nowhere.
-      pin ??= { destination: result.destination };
-      provider = result.provider;
-      // One read of the provider's object; only the copy is used from here on.
-      const snapshot = snapshotResponse(result.response);
-      if (!snapshot.ok) {
-        problems = [...problems, snapshot.problem];
-        return done("error", MALFORMED_RESPONSE_ANSWER, null);
-      }
-      const response = snapshot.response;
-      model = response.model;
-      usage.inputTokens += response.usage.inputTokens;
-      usage.outputTokens += response.usage.outputTokens;
-      if (response.stop === "refusal") {
-        problems = [...problems, "the model refused"];
-        return done("error", REFUSED_ANSWER, null);
-      }
-      if (response.stop === "max_tokens") {
-        // Cut off: neither a complete answer nor a complete tool call.
-        problems = [...problems, "the response was cut off at the output limit"];
-        return done("withheld", WITHHELD_ANSWER, null);
-      }
-      // Before the response is recorded and before any tool runs.
-      const idProblem = toolCallIdProblem(response.toolCalls, usedIds);
-      if (idProblem !== null) {
-        problems = [...problems, idProblem];
-        return done("error", MALFORMED_RESPONSE_ANSWER, null);
-      }
-      for (const c of response.toolCalls) usedIds.add(c.id);
-      messages.push(assistantMessage(response));
-      if (response.toolCalls.length === 0) {
-        const text = response.text.trim();
-        const { found, faithfulness } = checkAnswer(text);
-        if (found.length === 0 && faithfulness !== null)
-          return done(rewriting ? "regenerated" : "model", text, faithfulness);
-        problems = [...problems, ...found];
-        // A fixed message: nothing from the answer is quoted back (it may derive from restricted data).
-        messages.push({
-          role: "user",
-          content: `[Mantua check] Your answer was not shown: ${String(found.length)} thing(s) in it could not be checked against this turn's tool results. Rewrite it using only values in this turn's tool results. Answer the user directly; don't mention this check.`,
-        });
-        break;
-      }
-      // One at a time and in the order asked, as the assistant's loop runs them.
-      const results: ToolResultBlock[] = [];
-      for (const call of response.toolCalls) results.push(await runTool(call, rewriting));
-      messages.push({ role: "user", content: results });
     }
+    return done("withheld", WITHHELD_ANSWER, null);
+  };
+  try {
+    return await answer();
+  } catch {
+    // Not the error's own text: it may carry what the turn read.
+    problems = [...problems, "the turn stopped on an unexpected error"];
+    return done("error", USER_MESSAGES.unknown, null);
   }
-  return done("withheld", WITHHELD_ANSWER, null);
 }

@@ -24,6 +24,7 @@ const { runFindingsAgent } = await import("../research/agent/runtime.ts");
 const { fakeReaders, NOW } = await import("../research/research-fake.ts");
 const { runSupportChat } = await import("../support/support-chat.ts");
 const { guardInference } = await import("./gate.ts");
+const { sourcesOfTool } = await import("./provenance.ts");
 type OutboundRequest = import("./gate.ts").OutboundRequest;
 type Block = import("./gate.ts").Block;
 type AgentLoopDeps = import("../agent-chat.ts").AgentLoopDeps;
@@ -253,6 +254,8 @@ void describe("the live callers behind the gate", () => {
       assert.equal(last.includes(SECRET), !caller.restricted);
       assert.equal(last.includes(`sig-${SECRET}`), !caller.restricted);
       assert.equal(last.includes("data_rights_policy"), caller.restricted);
+      const ownTool = caller.restricted && sourcesOfTool(caller.second.name)?.length === 0;
+      assert.equal(last.includes("Do not make the call again"), ownTool);
       // Each round only adds to what the provider was sent the round before.
       const [a, b, c] = fake.copies.map((r) => r.messages);
       assert.deepEqual(b.slice(0, a.length), a);
