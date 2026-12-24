@@ -19,6 +19,7 @@ import { portfolioStateAt } from "../ledger/state-read.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
 import { atSize } from "../sizing/at-size.ts";
 import { opportunityOf } from "../sizing/opportunity.ts";
+import { paperPortfolio } from "../sizing/portfolio.ts";
 import { latestThesis } from "../thesis/record.ts";
 import { assessDetailed } from "../trade-quality/assess-read.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
@@ -40,7 +41,8 @@ export async function readSources(db: DB, i: PreviewInput, now: number, settings
   const pf = await portfolioStateAt(db, "paper", now);
   const risk = await riskStatusAt(db, "paper", now, now).catch(() => null);
   const d = await assessDetailed(db, i.contractId, "yes", now, {
-    ...(pf.ok ? { portfolio: pf.state } : {}),
+    // no portfolio to size against means no size, never an empty portfolio's
+    portfolio: pf.ok ? pf.state : paperPortfolio(0),
     ...(risk ? { responses: risk.responses } : {}),
   });
   if (!d) throw new Error(`unknown contract or game: ${i.contractId}`);

@@ -14,9 +14,10 @@ import {
   simOrderRests,
   simOrders,
 } from "../../db/schema/paper-trading.ts";
-import { micro, ZERO } from "../pnl/dec.ts";
+import { micro, ZERO, type Micro } from "../pnl/dec.ts";
 import { emptyImpact, type Impact } from "./impact.ts";
 import { isWorking } from "./lifecycle.ts";
+import { leftToSpend, reserveOf, spentBy } from "./outstanding.ts";
 import type { Mode, OrderKind, OrderState, TimeInForce, WorkingOrder } from "./types.ts";
 
 type Row = typeof simOrders.$inferSelect;
@@ -37,14 +38,36 @@ export async function ordersOf(db: DB, mode: Mode, ids: readonly number[] | null
     .where(inArray(simOrderEvents.orderId, all))
     .orderBy(asc(simOrderEvents.id));
   const rests = await db.select().from(simOrderRests).where(inArray(simOrderRests.orderId, all));
+  const spent = await spentBy(db, all);
   return rows.map((r) => {
     const last = events.filter((e) => e.orderId === r.id).at(-1);
     const rest = rests.find((x) => x.orderId === r.id) ?? null;
     return {
       row: r,
-      order: toWorking(r, (last?.state ?? "new") as OrderState, last?.filled ?? "0", rest),
+      order: toWorking(
+        r,
+        (last?.state ?? "new") as OrderState,
+        last?.filled ?? "0",
+        rest,
+        spent.get(r.id) ?? ZERO,
+      ),
     };
   });
+}
+
+/** A ten-thousandth of a dollar: the parts of an order round on their own. */
+const ROUNDING = 100n;
+/** What is left of a buy's reserve for the part not yet filled. */
+function budgetOf(
+  r: { checks: unknown; quantity: string },
+  filled: string,
+  spent: Micro,
+): Micro | null {
+  const reserve = reserveOf(r.checks);
+  const quantity = micro(r.quantity);
+  if (reserve === null || quantity <= ZERO) return null;
+  const left = leftToSpend(reserve, micro(filled), quantity, spent);
+  return left > ZERO ? left + ROUNDING : ZERO;
 }
 
 function toWorking(
@@ -52,6 +75,7 @@ function toWorking(
   state: OrderState,
   filled: string,
   rest: { queueAhead: string } | null,
+  spent: Micro,
 ): WorkingOrder {
   return {
     id: String(r.id),
@@ -73,6 +97,7 @@ function toWorking(
     arrived: rest !== null,
     queueAhead: rest === null ? null : micro(rest.queueAhead),
     previewId: r.previewId,
+    ...(r.side === "buy" ? { budget: budgetOf(r, filled, spent) } : {}),
   };
 }
 

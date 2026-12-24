@@ -42,6 +42,7 @@ const position = (over: Partial<LedgerPosition> = {}): LedgerPosition => ({
   costBasis: 50,
   lotMethod: "fifo",
   openedAt: T - 24 * HOUR,
+  bought: [{ at: T - 24 * HOUR, quantity: over.quantity ?? 100, cost: over.costBasis ?? 50 }],
   status: "open",
   realized: 0,
   inconsistent: false,

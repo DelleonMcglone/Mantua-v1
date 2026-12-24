@@ -13,7 +13,8 @@
  *      reasons; it is recorded, and the order is marked against the call
  *      for Task 025's attribution.
  *   5. The decision is recorded as confirmed, and the paper order is
- *      placed carrying the preview's id. There is no live order path.
+ *      placed carrying the preview's id, both or neither. There is no
+ *      live order path.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -101,32 +102,36 @@ export async function confirmPaperOrder(
     };
   const against = p.call === "Pass";
   const reasons = p.sections.find((x) => x.id === "call")?.notes ?? [];
-  await insertDecision(db, {
-    ...base,
-    decision: "confirmed",
-    acknowledgements: against ? { pass: true, call: p.call, reasons } : {},
-    reason: against ? "confirmed against a Pass, acknowledged" : "confirmed",
-  });
-  const order = await placeOrder(
-    db,
-    {
-      accountId: p.input.accountId,
-      contractId: p.input.contractId,
-      side: "buy",
-      kind: p.input.kind,
-      quantity: micro(p.input.size),
-      limitPrice: p.input.limitPrice === null ? null : micro(p.input.limitPrice),
-      tif: p.input.kind === "market" ? "IOC" : "GTC",
-      expiresAt: null,
-      links: {
-        preview: { id, call: p.call, againstCall: against },
-        ...(p.sourceIds.thesisId === null ? {} : { thesisId: p.sourceIds.thesisId }),
+  // one transaction: a placement that fails leaves the preview undecided, to confirm again
+  const order = await db.transaction(async (nested) => {
+    const tx = nested as unknown as DB;
+    await insertDecision(tx, {
+      ...base,
+      decision: "confirmed",
+      acknowledgements: against ? { pass: true, call: p.call, reasons } : {},
+      reason: against ? "confirmed against a Pass, acknowledged" : "confirmed",
+    });
+    return placeOrder(
+      tx,
+      {
+        accountId: p.input.accountId,
+        contractId: p.input.contractId,
+        side: "buy",
+        kind: p.input.kind,
+        quantity: micro(p.input.size),
+        limitPrice: p.input.limitPrice === null ? null : micro(p.input.limitPrice),
+        tif: p.input.kind === "market" ? "IOC" : "GTC",
+        expiresAt: null,
+        links: {
+          preview: { id, call: p.call, againstCall: against },
+          ...(p.sourceIds.thesisId === null ? {} : { thesisId: p.sourceIds.thesisId }),
+        },
+        previewId: id,
       },
-      previewId: id,
-    },
-    now,
-    "live_paper",
-  );
+      now,
+      "live_paper",
+    );
+  });
   return {
     status: order.state === "accepted" ? "placed" : "rejected",
     orderId: order.orderId,

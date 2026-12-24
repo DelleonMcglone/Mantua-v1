@@ -1,7 +1,8 @@
 /**
  * Task 027 — how much of an order the account can carry at a price: a
- * buy is capped by the paper cash left after the fill's fee, a sell by
- * the contracts held (no short sales). Capped quantities are whole
+ * buy is capped by the paper cash left after the fill's fee, and
+ * by what it reserved when the limits were checked, a sell by the
+ * contracts held (no short sales). Capped quantities are whole
  * hundredths of a contract, the venue's size step. Pure.
  */
 
@@ -35,7 +36,9 @@ export function cap(
     const held = s.held.get(heldKey(o.accountId, o.contractId)) ?? ZERO;
     return held < want ? held : want;
   }
-  const cash = s.cash.get(o.accountId) ?? ZERO;
+  const all = s.cash.get(o.accountId) ?? ZERO;
+  const budget = o.budget === undefined ? all : (o.budget ?? ZERO);
+  const cash = budget < all ? budget : all;
   const rules = s.fees(o.contractId, t);
   const cost = (q: Micro) =>
     mul(q, price) + (rules.ok ? simulatedFee(rules.params, q, price, liquidity) : ZERO);
