@@ -92,7 +92,8 @@ export async function riskStateAt(db: DB, type: AccountType, asOf: number): Prom
       return unknown(
         `${String(stale)} day(s) of the equity curve rest on a stale mark or do not tie out`,
       );
-    const drawdownPct = s.drawdown.currentPct;
+    // the history's own figure: the status rounds it for display, and the peak is worked out from it
+    const drawdownPct = Math.max(-s.drawdownHistory.current.pct, 0);
     return s.responses.length === 0
       ? { state: "none active", asOf, drawdownPct }
       : { state: "active", asOf, drawdownPct, responses: s.responses };

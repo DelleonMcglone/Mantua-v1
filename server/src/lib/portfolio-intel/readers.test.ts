@@ -401,7 +401,7 @@ void test("R2: a forecast values a contract through its stored payout rule, a ti
     assert.equal(await p(over), null, name);
 });
 
-void test("the readers are used only by the entry points' path, and nothing outside the module imports it", () => {
+void test("the readers are used only by the entry points' path, and only the two operator surfaces import the module", () => {
   const src = fileURLToPath(new URL("../../", import.meta.url));
   const files = (readdirSync(src, { recursive: true }) as string[])
     .map((f) => f.split("\\").join("/"))
@@ -416,10 +416,23 @@ void test("the readers are used only by the entry points' path, and nothing outs
       .map((f) => f.path.replace(DIR, ""))
       .sort();
   };
-  // no route, chat, assistant, job or script reaches the module
+  // plan B2: the operator's preview and the assistant's portfolio tools, through the entry points only
   assert.deepEqual(
-    files.filter((f) => !f.path.startsWith(DIR) && f.text.includes("portfolio-intel")),
-    [],
+    files
+      .filter((f) => !f.path.startsWith(DIR) && f.text.includes("portfolio-intel"))
+      .map((f) => [f.path, [...f.text.matchAll(/portfolio-intel\/[\w-]+\.ts/g)].map(String).sort()])
+      .sort(),
+    [
+      ["lib/assistant/tools-portfolio.ts", ["portfolio-intel/change-report.ts"]],
+      [
+        "lib/preview/portfolio-change.ts",
+        [
+          "portfolio-intel/change-report.ts",
+          "portfolio-intel/change-report.ts",
+          "portfolio-intel/optimizer.ts",
+        ],
+      ],
+    ],
   );
   assert.deepEqual(importing("/request.ts"), [
     "change-analysis.ts",

@@ -70,6 +70,8 @@ export const PORTFOLIO_TOOLS: ReadonlySet<string> = new Set([
   "pnl",
   "exposure",
   "risk_status",
+  "portfolio_change",
+  "portfolio_joint_risk",
   "attribution",
   "paper_orders",
   "start_paper_order",

@@ -1,12 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  exactUsd,
   expiryLine,
   isTradePreviewPath,
+  readChange,
   restatement,
+  rowLine,
   shown,
   spoken,
+  withoutChange,
+  withReadableChange,
   type Num,
+  type Preview,
 } from "./preview-core.ts";
 
 const n = (over: Partial<Num>): Num => ({
@@ -57,6 +63,58 @@ void describe("trade preview screen, pure half (Task 028)", () => {
         "Maximum loss: $4.20",
       ],
     );
+  });
+  void it("shows ledger parts to the last digit kept, so they add up to the total (plan B2)", () => {
+    assert.deepEqual([9897.5, 97.502501, 0, -1.25, 0.1 + 0.2].map(exactUsd), [
+      "$9897.50",
+      "$97.502501",
+      "$0.00",
+      "−$1.25",
+      "$0.30",
+    ]);
+  });
+  void it("says a comparison row in one sentence, an absent figure included (plan B2)", () => {
+    assert.equal(
+      rowLine({
+        key: "k",
+        label: "Bad-week loss",
+        unit: "usd",
+        proposed: 5,
+        current: null,
+        noAction: null,
+      }),
+      "Bad-week loss: $5.00 with this trade, not available now, not available with no action",
+    );
+  });
+  void it("shows a portfolio change only when it is whole, else that it is unavailable (plan B2)", () => {
+    const whole = {
+      status: "available",
+      asOf: 1,
+      accountType: "paper",
+      optimizer: null,
+      accounts: 1,
+      change: { added: 1, reduced: 0, addedCostUsd: 5 },
+      rows: [{ key: "k", label: "l", unit: "usd", proposed: 1, current: null, noAction: null }],
+      ledger: { equityUsd: 1, parts: [{ name: "available", usd: 1 }] },
+      tradeoffs: [{ topic: "t", direction: "worse", text: "x" }],
+      responses: [],
+      notes: ["n"],
+    };
+    assert.equal(readChange(whole), whole);
+    for (const k of Object.keys(whole).filter((x) => x !== "accountType")) {
+      const { [k]: _gone, ...rest } = whole as Record<string, unknown>;
+      const c = readChange(rest);
+      assert.ok(c.status === "unavailable" && /could not be read/.test(c.reason), k);
+    }
+    for (const x of [null, undefined, [], "x", { ...whole, asOf: NaN }, { ...whole, notes: [1] }])
+      assert.equal(readChange(x).status, "unavailable");
+    const p = { id: "p" } as Preview;
+    assert.equal(withReadableChange(p), p);
+    const pending: Preview = { ...p, portfolioChange: { status: "pending" } };
+    assert.equal(withReadableChange(pending), pending);
+    const odd = { ...p, portfolioChange: { status: "?" } } as unknown as Preview;
+    assert.equal(withReadableChange(odd).portfolioChange?.status, "unavailable");
+    assert.deepEqual(withoutChange(pending), p);
   });
   void it("lives at /ops/preview", () => {
     assert.ok(isTradePreviewPath("/ops/preview/") && !isTradePreviewPath("/ops"));

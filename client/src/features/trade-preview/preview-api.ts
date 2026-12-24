@@ -1,5 +1,12 @@
 import { API_BASE } from "@/lib/api.ts";
-import type { Confirm, Preview } from "./preview-core.ts";
+import {
+  changeUnavailable,
+  readChange,
+  withReadableChange,
+  type Confirm,
+  type Preview,
+  type ReadChange,
+} from "./preview-core.ts";
 
 /**
  * Task 028 — the trade preview API from the screen. These are operator
@@ -21,11 +28,17 @@ export interface ConfirmResult {
   orderId?: string;
 }
 
-async function call<T>(key: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(
+  key: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(signal === undefined ? {} : { signal }),
   });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   // a refused, invalid or blocked confirmation is an answer, not an error
@@ -36,13 +49,26 @@ async function call<T>(key: string, path: string, body?: unknown): Promise<T> {
 
 export const previewApi = {
   /** A stored preview, e.g. one the assistant created (Task 032) */
-  get: (key: string, id: string) =>
-    call<{ preview: Preview }>(key, `/api/ops/preview/${encodeURIComponent(id)}`),
+  get: async (key: string, id: string) => {
+    const r = await call<{ preview: Preview }>(key, `/api/ops/preview/${encodeURIComponent(id)}`);
+    return { ...r, preview: withReadableChange(r.preview) };
+  },
   /** `create_preview` */
-  create: (key: string, b: CreateBody) => call<Preview>(key, "/api/ops/preview", b),
+  create: async (key: string, b: CreateBody) =>
+    withReadableChange(await call<Preview>(key, "/api/ops/preview", b)),
   /** `refresh_preview`, with any edits */
-  refresh: (key: string, id: string, edits: { size?: number; limitPrice?: number | null }) =>
-    call<Preview>(key, `/api/ops/preview/${encodeURIComponent(id)}/refresh`, edits),
+  refresh: async (key: string, id: string, edits: { size?: number; limitPrice?: number | null }) =>
+    withReadableChange(
+      await call<Preview>(key, `/api/ops/preview/${encodeURIComponent(id)}/refresh`, edits),
+    ),
+  /** Plan B2: what the trade would do to the paper portfolio. Never fails: a failure is its reason. */
+  change: (key: string, id: string, signal: AbortSignal): Promise<ReadChange> =>
+    call<unknown>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}/portfolio-change`,
+      undefined,
+      signal,
+    ).then(readChange, () => changeUnavailable("it could not be read from the server")),
   /** `confirm_paper_order` */
   confirm: (key: string, id: string, c: Confirm & { acknowledgePass?: boolean }) =>
     call<ConfirmResult>(key, `/api/ops/preview/${encodeURIComponent(id)}/confirm`, c),
