@@ -731,7 +731,7 @@ void test("PI-5: a mark is used only for the position it was built for", () => {
     if (!v.ok) throw new Error(v.reason);
     return v;
   };
-  // the mark built for A's 10 contracts, keyed by contract alone as the ledger keys them
+  // the mark built for A's 10 contracts, keyed by contract alone
   const shared = view(new Map([["c1", markOf(small, 6)]]));
   const b = shared.positions.find((p) => p.accountId === "B");
   assert.deepEqual([b?.basis, b?.valueUsd, b?.costUsd], ["cost (no mark)", 500, 500]);

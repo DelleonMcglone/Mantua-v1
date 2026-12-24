@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Balances } from "../ledger/balances.ts";
-import { markPosition, type Mark, type Quote } from "../ledger/mark.ts";
+import { markKey, markPosition, type Mark, type Quote } from "../ledger/mark.ts";
 import { ledgerPortfolio } from "../ledger/portfolio-state.ts";
 import type { AccountType, LedgerEvent, LedgerPosition } from "../ledger/types.ts";
 import { paperPortfolio } from "../sizing/portfolio.ts";
@@ -236,7 +236,7 @@ void test("paper and live are never combined, and a partial dollar total is neve
 void test("the view ties out to the state sizing reads, and says when it does not", () => {
   const ps = [position({ contractId: "c1" }), position({ contractId: "c2", costBasis: 30 })];
   const balances = [balance({ cash: 920, lockedInPositions: 80 })];
-  const marks = new Map([["c1", mark(ps[0], quote(56, 100), null)]]);
+  const marks = new Map([[markKey(ps[0].accountId, "c1"), mark(ps[0], quote(56, 100), null)]]);
   const state = ledgerPortfolio("paper", balances, ps, new Map(), marks);
   assert.ok(state.ok);
   const v = built({

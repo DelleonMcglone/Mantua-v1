@@ -15,6 +15,7 @@ import type { DB } from "../../db/client.ts";
 import { reconciliationRuns } from "../../db/schema/portfolio-ledger.ts";
 import { getExposure } from "../exposure/get-exposure.ts";
 import { marksAt } from "../ledger/mark-read.ts";
+import { markKey } from "../ledger/mark.ts";
 import { held } from "../ledger/positions.ts";
 import { accountsOf } from "../ledger/store.ts";
 import { getBalances, getPositions } from "../ledger/read.ts";
@@ -80,7 +81,10 @@ export async function portfolioReport(
     incomplete,
     pnl,
     balances: await getBalances(db, type, asOf),
-    open: open.map((x) => ({ position: x, mark: marks.get(x.contractId) ?? null })),
+    open: open.map((x) => ({
+      position: x,
+      mark: marks.get(markKey(x.accountId, x.contractId)) ?? null,
+    })),
     exposure: await getExposure(db, type, asOf),
     risk,
     reconciliation: recon,

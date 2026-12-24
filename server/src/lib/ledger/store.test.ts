@@ -7,6 +7,7 @@ import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
 import { reversal } from "./events.ts";
 import { buy, ev, fee, LIVE, PAPER, T0 } from "./ledger-fake.ts";
+import { markKey } from "./mark.ts";
 import { positionsAt } from "./positions.ts";
 import { getBalances, getPositions } from "./read.ts";
 import { reconciliationAlerts } from "./reconcile-alerts.ts";
@@ -182,7 +183,7 @@ void describe(
       const far = Date.now() + 1e12;
       const state = await portfolioStateAt(db, "paper", far);
       assert.ok(state.ok);
-      const m = state.marks.get("c1");
+      const m = state.marks.get(markKey(PAPER.id, "c1"));
       assert.deepEqual(
         [m?.stale, m?.current, m?.staleReasons.includes("unknown contract")],
         [true, null, true],
@@ -221,7 +222,7 @@ void describe(
         flags: [],
         statuses: [],
       });
-      const settled = (await portfolioStateAt(db, "paper", far)).marks.get("c1");
+      const settled = (await portfolioStateAt(db, "paper", far)).marks.get(markKey(PAPER.id, "c1"));
       assert.deepEqual(
         [settled?.basis, settled?.stale, settled?.current?.exitValue],
         ["settlement payout", false, 100],

@@ -6,7 +6,7 @@
  */
 
 import type { getBalances, getPositions } from "./read.ts";
-import type { Mark } from "./mark.ts";
+import { markKey, type Mark, type MarkKey } from "./mark.ts";
 import type { RunResult } from "./reconcile-run.ts";
 import type { AccountType } from "./types.ts";
 
@@ -14,7 +14,7 @@ export interface TypeReport {
   accountType: AccountType;
   balances: Awaited<ReturnType<typeof getBalances>>;
   positions: Awaited<ReturnType<typeof getPositions>>;
-  marks: Map<string, Mark>;
+  marks: Map<MarkKey, Mark>;
   reconciliation: RunResult[];
 }
 const n = (x: number | string | null | undefined): string =>
@@ -57,7 +57,7 @@ export function renderType(r: TypeReport): string[] {
           "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
           ...open.map(
             (p) =>
-              `| ${p.contractId.slice(0, 14)}… | ${p.gameId} | ${n(p.quantity)} | ${n(p.averageCost)} | ${n(p.costBasis)} | ${p.status} | ${markCells(r.marks.get(p.contractId))} |`,
+              `| ${p.contractId.slice(0, 14)}… | ${p.gameId} | ${n(p.quantity)} | ${n(p.averageCost)} | ${n(p.costBasis)} | ${p.status} | ${markCells(r.marks.get(markKey(p.accountId, p.contractId)))} |`,
           ),
           "",
         ]

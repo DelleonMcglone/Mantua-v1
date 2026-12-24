@@ -31,7 +31,7 @@
  */
 
 import type { Balances } from "../ledger/balances.ts";
-import { riskValue, type Mark } from "../ledger/mark.ts";
+import { markKey, riskValue, type Mark } from "../ledger/mark.ts";
 import type { AccountType, LedgerEvent, LedgerPosition } from "../ledger/types.ts";
 import { micro, num, type Micro } from "../pnl/dec.ts";
 import type { PortfolioState } from "../sizing/portfolio.ts";
@@ -48,7 +48,7 @@ export interface ViewInput {
   /** Their held positions (Task 022). */
   positions: readonly LedgerPosition[];
   /**
-   * Each position's mark, by `markKey(accountId, contractId)` or, as `ledgerPortfolio` takes them,
+   * Each position's mark, by `markKey(accountId, contractId)` (as `marksAt` returns them) or
    * by contract. A mark is used only when its contract and quantity are the position's.
    */
   marks?: ReadonlyMap<string, Mark>;
@@ -122,9 +122,7 @@ const BASES: readonly ValueBasis[] = [
 const LIQUIDITY: readonly Liquidity[] = ["exitable now", "partly exitable", "not exitable now"];
 const total = (xs: readonly Micro[]): Micro => xs.reduce((a, x) => a + x, 0n);
 
-/** The key of a mark that belongs to one account's position (a contract id alone is shared by every account holding it). */
-export const markKey = (accountId: string, contractId: string): string =>
-  JSON.stringify([accountId, contractId]);
+export { markKey };
 
 /** @param i the balances, positions and marks of one account type */
 export function buildPortfolioView(i: ViewInput): ViewResult {

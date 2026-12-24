@@ -22,6 +22,7 @@ import { db } from "../db/client.ts";
 import { errorText } from "../lib/error-text.ts";
 import { audit } from "../lib/ledger/access.ts";
 import { marksAt } from "../lib/ledger/mark-read.ts";
+import { markKey } from "../lib/ledger/mark.ts";
 import { held } from "../lib/ledger/positions.ts";
 import { getBalances, getPositions } from "../lib/ledger/read.ts";
 import { reconcileAccount, type RunResult } from "../lib/ledger/reconcile-run.ts";
@@ -85,7 +86,10 @@ async function main(): Promise<void> {
           accountType: t.accountType,
           balances: t.balances,
           positions: { ...t.positions, info: undefined },
-          marks: [...t.marks.values()],
+          marks: held(t.positions.positions).flatMap((p) => {
+            const mark = t.marks.get(markKey(p.accountId, p.contractId));
+            return mark ? [{ accountId: p.accountId, ...mark }] : [];
+          }),
           reconciliation: t.reconciliation,
         })),
       },

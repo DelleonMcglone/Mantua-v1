@@ -5,7 +5,7 @@ import { scanText } from "../security/secret-scan.ts";
 import { assertReadOnly, credentialFromEnv } from "./access.ts";
 import { balancesAt, totalsByType } from "./balances.ts";
 import { buy, ev, fee, HOUR, LIVE, PAPER, T0 } from "./ledger-fake.ts";
-import { markPosition } from "./mark.ts";
+import { markKey, markPosition } from "./mark.ts";
 import { held, positionsAt } from "./positions.ts";
 import { renderPortfolio, type TypeReport } from "./render.ts";
 import { vaultFrom } from "./vault.ts";
@@ -52,7 +52,7 @@ function report(type: "paper" | "live"): TypeReport {
       totals: totalsByType(balances, type),
     },
     positions: { accountType: type, asOf: END, positions, byGame: [], info: new Map() },
-    marks: new Map([["c1", stale]]),
+    marks: new Map([[markKey(account.id, "c1"), stale]]),
     reconciliation: [],
   };
 }
