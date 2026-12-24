@@ -382,6 +382,12 @@ void describe(
         await run(T + 5000);
         const spent = await used(T + 5000);
         assert.ok(spent > 190 && spent < 198.77, String(spent));
+        // the contracts left cannot use the same reserve again in a later run
+        await heartbeat(db, T + 6000);
+        await trade(db, T + 7000, "0.34", "1000");
+        await run(T + 9000);
+        const later = await used(T + 9000);
+        assert.ok(later < 198.77, String(later));
       } finally {
         await db.delete(schema.feeScheduleVersions);
       }

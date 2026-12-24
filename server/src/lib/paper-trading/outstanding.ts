@@ -1,7 +1,6 @@
 /**
  * Buy orders that can still fill, as the exposure limits count them: the
- * contracts not yet filled, at the most they can cost (the order's reserve,
- * taker fee included, for the part that is left). What has filled is in the
+ * contracts not yet filled, at the most they can cost (`leftToSpend`). What has filled is in the
  * ledger and is not counted here. A cancel request changes nothing until
  * the engine applies it: until then the order can still fill. An order that
  * has ended but filled more than the ledger holds (a run stopped halfway,
@@ -15,7 +14,7 @@
 
 import { and, asc, eq, inArray, lt, lte, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
-import { simOrderEvents, simOrders } from "../../db/schema/paper-trading.ts";
+import { simFills, simOrderEvents, simOrders } from "../../db/schema/paper-trading.ts";
 import { ledgerEvents } from "../../db/schema/portfolio-ledger.ts";
 import { micro, num, share, text, ZERO, type Micro } from "../pnl/dec.ts";
 import { isFinal, isWorking } from "./lifecycle.ts";
@@ -42,11 +41,39 @@ export interface BuyRow {
   reserve: Micro | null;
   /** The latest state; null when the order has none: it was never accepted. */
   state: string | null;
+  /** What its fills have cost, fees included. */
+  spent: Micro;
   /** Filled by the order log, and by the ledger. */
   filled: Micro;
   inLedger: Micro;
   /** Whether the contract has settled. */
   settled: boolean;
+}
+
+/**
+ * The most a buy can still spend, taker fee included: its reserve's share for the contracts left,
+ * and never more than the reserve less what its fills cost. The engine holds the order to the same.
+ */
+export function leftToSpend(reserve: Micro, filled: Micro, quantity: Micro, spent: Micro): Micro {
+  const part = share(reserve, quantity - filled, quantity);
+  const rest = reserve - spent;
+  if (rest <= ZERO) return ZERO;
+  return rest < part ? rest : part;
+}
+
+/** What each order's fills cost by a time, fees included, by order id. */
+export async function spentBy(db: DB, ids: readonly number[], asOf: number | null = null) {
+  if (ids.length === 0) return new Map<number, Micro>();
+  const f = simFills;
+  const rows = await db
+    .select({
+      id: f.orderId,
+      spent: sql<string>`round(sum(${f.price} * ${f.quantity} + ${f.fee}), 6)::text`,
+    })
+    .from(f)
+    .where(and(inArray(f.orderId, [...ids]), asOf === null ? undefined : lte(f.at, new Date(asOf))))
+    .groupBy(f.orderId);
+  return new Map(rows.map((r) => [r.id, micro(r.spent)]));
 }
 
 /** The outstanding part of each buy, or why it cannot be determined. Pure. */
@@ -56,13 +83,13 @@ export function outstandingOf(rows: readonly BuyRow[]): Outstanding {
     ok: false,
     reason: `the outstanding exposure of paper order ${r.id} cannot be determined: ${why}`,
   });
-  const add = (r: BuyRow, contracts: Micro, reserve: Micro) => {
+  const add = (r: BuyRow, contracts: Micro, cost: Micro) => {
     orders.push({
       orderId: r.id,
       accountId: r.accountId,
       contractId: r.contractId,
       contracts: num(contracts),
-      cost: num(share(reserve, contracts, r.quantity)),
+      cost: num(cost),
     });
   };
   for (const r of rows) {
@@ -75,14 +102,14 @@ export function outstandingOf(rows: readonly BuyRow[]): Outstanding {
     if (ended && (missing <= ZERO || r.settled)) continue;
     if (r.reserve === null || r.reserve <= ZERO) return no(r, "it has no recorded reserve");
     if (ended) {
-      add(r, missing, r.reserve);
+      add(r, missing, share(r.reserve, missing, r.quantity));
       continue;
     }
     if (r.filled < ZERO || r.filled >= r.quantity)
       return no(r, `it is working with ${text(r.filled)} of ${text(r.quantity)} filled`);
     if (r.filled !== r.inLedger)
       return no(r, `it has ${text(r.filled)} filled but the ledger holds ${text(r.inLedger)}`);
-    add(r, r.quantity - r.filled, r.reserve);
+    add(r, r.quantity - r.filled, leftToSpend(r.reserve, r.filled, r.quantity, r.spent));
   }
   return { ok: true, orders };
 }
@@ -151,6 +178,11 @@ export async function outstandingBuys(
     )
     .groupBy(orderId);
   const inLedger = new Map(ledger.map((r) => [r.id, micro(r.quantity)]));
+  const spent = await spentBy(
+    db,
+    counted.map((r) => r.id),
+    asOf,
+  );
   const settled = await settlementsAt(db, [...new Set(counted.map((r) => r.contractId))], asOf);
   return outstandingOf(
     counted.map((r) => ({
@@ -160,6 +192,7 @@ export async function outstandingBuys(
       quantity: micro(r.quantity),
       reserve: reserveOf(r.checks),
       state: last.get(r.id)?.state ?? null,
+      spent: spent.get(r.id) ?? ZERO,
       filled: micro(last.get(r.id)?.filled ?? "0"),
       inLedger: inLedger.get(String(r.id)) ?? ZERO,
       settled: settled.has(r.contractId),
