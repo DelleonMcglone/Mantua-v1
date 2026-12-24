@@ -77,24 +77,22 @@ void describe("historical drawdowns, by hand (Task 026)", () => {
     );
     assert.deepEqual([wd.episodes.length, wd.current.pct], [0, 0]);
   });
-  void it("a reset on the day of a loss leaves the loss its full share; an archived position's loss still counts", () => {
-    const day = (k: number, start: number, end: number, pnl: number, archivedPnl: number): Day => ({
-      t: T + k * DAY,
-      startEquity: micro(start),
-      endEquity: micro(end),
-      pnl: micro(pnl),
-      archivedPnl: micro(archivedPnl),
-      stale: false,
-    });
-    // 1000 loses 100 and is replaced by a new 1000; the next day the old account loses 50 more
-    const d = drawdowns([day(1, 1000, 1000, -100, -100), day(2, 1000, 1000, -50, -50)]);
-    assert.deepEqual(
-      d.underwater.map((u) => [u.pct, num(u.usd)]),
-      [
-        [-0.1, -100],
-        [-0.145, -150],
-      ],
-    );
+  void it("a day in parts multiplies their returns, so money from a reset does not dilute the loss before it", () => {
+    const d = drawdowns([
+      {
+        t: T + DAY,
+        startEquity: micro(1000),
+        endEquity: micro(4500),
+        pnl: micro(-800),
+        // 30% lost in the old account, then 10% in the 5000 that replaced it
+        parts: [
+          { pnl: micro(-300), base: micro(1000) },
+          { pnl: micro(-500), base: micro(5000) },
+        ],
+        stale: false,
+      },
+    ]);
+    assert.deepEqual([d.current.pct, num(d.current.usd)], [-0.37, -800]);
   });
   void it("an ongoing drawdown across a season boundary is one episode; a small account's one loss is a large share; no trades is no drawdown", () => {
     const steps: [number, number][] = [

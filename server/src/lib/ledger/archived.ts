@@ -32,3 +32,20 @@ export async function archivedAt(
     .where(and(isNotNull(a.replaces), lte(a.createdAt, new Date(asOf))));
   return new Set(rows.flatMap((r) => r.id ?? []));
 }
+
+/**
+ * Which account each replacement took over from, at any time.
+ * @returns the replaced account's id, by its replacement's id
+ */
+export async function replacementsOf(
+  db: DB,
+  type: AccountType,
+): Promise<ReadonlyMap<string, string>> {
+  if (type !== "paper") return new Map();
+  const a = simAccounts;
+  const rows = await db
+    .select({ id: a.accountId, replaces: a.replaces })
+    .from(a)
+    .where(isNotNull(a.replaces));
+  return new Map(rows.flatMap((r) => (r.replaces === null ? [] : [[r.id, r.replaces] as const])));
+}

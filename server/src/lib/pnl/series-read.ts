@@ -85,6 +85,8 @@ export async function pnlSeries(
         total: x.total,
         cumulative,
         endEquity: x.endEquity,
+        startEquity: x.startEquity,
+        archivedAtStart: archived.get(p.start)?.has(a.id) ?? false,
         archived: archived.get(p.end)?.has(a.id) ?? false,
         tiesOut: x.tieOut.ok,
         final: x.final,

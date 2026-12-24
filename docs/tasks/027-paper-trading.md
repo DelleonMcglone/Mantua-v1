@@ -178,8 +178,9 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   capital. An account's own cash, equity and P&L stay in its own rows, marked
   archived.
 - **Losses are kept.** The loss limits and the drawdown still count what an
-  archived account lost. The drawdown treats its equity as money taken out.
-  Before, a reset on the day of a 10% loss halved the drawdown to 5%.
+  archived account lost. The drawdown measures each account's result on that
+  account's own money, so a reset to any size leaves it as it was. Before, a
+  reset on the day of a 10% loss halved the drawdown to 5%.
 - Accounts opened side by side, without a reset, still add up.
 - Nothing recorded was changed. Orders accepted before this correction stay,
   and the read-only `paper-exposure-audit` now checks them against the

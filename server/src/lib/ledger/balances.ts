@@ -122,6 +122,11 @@ export function totalsByType(all: readonly Balances[], type: AccountType) {
         lockedInOrders: sum(active(bs), (b) => b.lockedInOrders),
         lockedInPositions: sum(bs, (b) => b.lockedInPositions),
         pendingSettlement: sum(bs, (b) => b.pendingSettlement),
+        /** The part of the two figures above held by archived accounts: not capital. */
+        inArchivedAccounts: sum(
+          bs.filter((b) => b.archived),
+          (b) => b.lockedInPositions + b.pendingSettlement,
+        ),
         available: sum(active(bs), (b) => b.available),
       };
     }),

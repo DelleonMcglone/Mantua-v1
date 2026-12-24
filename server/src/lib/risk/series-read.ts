@@ -2,15 +2,67 @@
  * Task 026 — the equity curve of one account type by day, from Task
  * 023's period series (each day's P&L and ending equity, tied out), and
  * its drawdowns. The accounts of the type are added day by day; a day
- * that does not tie out or rests on a stale mark is flagged. The equity of
- * an account replaced by a reset leaves the curve as money taken out; its
- * P&L stays in, so a reset neither ends nor shrinks a drawdown. Read-only.
+ * that does not tie out or rests on a stale mark is flagged.
+ *
+ * A reset neither ends, shrinks nor deepens a drawdown, whatever the new
+ * account's size. The equity curve holds the capital (`ledger/archived.ts`),
+ * so the archived account's money leaves it. What each account earns or
+ * loses is measured on the money it was made on:
+ *
+ *   accounts in use at the day's start   together, on their equity
+ *   one a reset opened that day          on its own deposit
+ *   one archived before that day         on its own equity
+ *
+ * the last two with the accounts of the other strategies beside them, as if
+ * the account had never been replaced. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
+import { replacementsOf } from "../ledger/archived.ts";
 import type { AccountType } from "../ledger/types.ts";
+import type { PeriodRow } from "../pnl/csv.ts";
 import { pnlSeries } from "../pnl/series-read.ts";
 import { drawdowns, type Day } from "./drawdown.ts";
+
+/** One day's P&L in parts, each with the money it was made on. */
+function partsOf(rows: readonly PeriodRow[], replaced: ReadonlyMap<string, string>) {
+  const archivedAtStart = new Set(rows.filter((r) => r.archivedAtStart).map((r) => r.account));
+  /** The first account of a line of resets. */
+  const first = (id: string): string => {
+    const before = replaced.get(id);
+    return before === undefined ? id : first(before);
+  };
+  /** The day's P&L and its base: the starting equity and any money added. */
+  const own = (r: PeriodRow) => {
+    const flow = r.endEquity - r.startEquity - r.total;
+    return { pnl: r.total, start: r.startEquity, flow };
+  };
+  const openedByReset = (r: PeriodRow) => {
+    const before = replaced.get(r.account);
+    return before !== undefined && !archivedAtStart.has(before);
+  };
+  const inUse = rows.filter((r) => !r.archivedAtStart && !openedByReset(r));
+  const base = (start: bigint, flow: bigint) => start + (flow > 0n ? flow : 0n);
+  const all = inUse
+    .map(own)
+    .reduce((a, x) => ({ pnl: a.pnl + x.pnl, start: a.start + x.start, flow: a.flow + x.flow }), {
+      pnl: 0n,
+      start: 0n,
+      flow: 0n,
+    });
+  return [
+    { pnl: all.pnl, base: base(all.start, all.flow) },
+    ...rows
+      .filter((r) => !inUse.includes(r) && r.total !== 0n)
+      .map((r) => {
+        const x = own(r);
+        const beside = inUse
+          .filter((o) => first(o.account) !== first(r.account))
+          .reduce((a, o) => a + o.startEquity, 0n);
+        return { pnl: x.pnl, base: base(x.start, x.flow) + beside };
+      }),
+  ];
+}
 
 /**
  * @param db the Drizzle client
@@ -24,29 +76,23 @@ export async function equityDays(
   now: number = Date.now(),
 ): Promise<Day[]> {
   const s = await pnlSeries(db, type, "day", asOf, now);
-  const by = new Map<number, { pnl: bigint; archivedPnl: bigint; end: bigint; stale: boolean }>();
-  for (const r of s.rows) {
-    const d = by.get(r.to) ?? { pnl: 0n, archivedPnl: 0n, end: 0n, stale: false };
-    by.set(r.to, {
-      pnl: d.pnl + r.total,
-      archivedPnl: d.archivedPnl + (r.archived ? r.total : 0n),
-      end: d.end + (r.archived ? 0n : r.endEquity),
-      stale: d.stale || !r.final,
-    });
-  }
+  const replaced = await replacementsOf(db, type);
+  const by = new Map<number, PeriodRow[]>();
+  for (const r of s.rows) by.set(r.to, [...(by.get(r.to) ?? []), r]);
   let prev = 0n;
   return [...by]
     .sort((a, b) => a[0] - b[0])
-    .map(([t, d]) => {
+    .map(([t, rows]) => {
+      const end = rows.reduce((a, r) => a + (r.archived ? 0n : r.endEquity), 0n);
       const day = {
         t,
         startEquity: prev,
-        endEquity: d.end,
-        pnl: d.pnl,
-        archivedPnl: d.archivedPnl,
-        stale: d.stale,
+        endEquity: end,
+        pnl: rows.reduce((a, r) => a + r.total, 0n),
+        parts: partsOf(rows, replaced),
+        stale: rows.some((r) => !r.final),
       };
-      prev = d.end;
+      prev = end;
       return day;
     });
 }

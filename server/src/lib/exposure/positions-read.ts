@@ -133,6 +133,9 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
   const capital: Capital = {
     cash,
     available: active.reduce((a, b) => a + b.available * (b.usdRate?.usd ?? 1), 0),
+    archivedAtCost: positions
+      .filter((p) => archived.has(p.accountId))
+      .reduce((a, p) => a + p.cost, 0),
     equity:
       cash +
       positions

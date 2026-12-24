@@ -72,8 +72,31 @@ void describe(
         venue: "polymarket",
         at,
       });
-    const reset = (oldId: string, newId: string, at: number) =>
-      resetPaperAccount(db, vault, oldId, { newId, at, note: "test" });
+    const reset = (oldId: string, newId: string, at: number, capital = "10000") =>
+      resetPaperAccount(db, vault, oldId, { newId, at, note: "test", capital: micro(capital) });
+    const lose = (accountId: string, amount: number, venueTime: number) =>
+      appendEvents(db, vault, [
+        {
+          accountId,
+          venue: "polymarket",
+          type: "fee",
+          contractId: null,
+          side: null,
+          quantity: null,
+          price: null,
+          amount: -amount,
+          currency: "USD",
+          venueTime,
+          source: "paper",
+          venueRecordId: null,
+          reverses: null,
+          estimated: false,
+          note: "a loss",
+          links: null,
+        },
+      ]);
+    const drawdown = async (t: number) =>
+      (await riskStatusAt(db, "paper", t, t)).drawdown.currentPct;
     const run = (to: number) => runPaperEngine(db, vault, "live_paper", to);
     const state = async (t: number) => {
       const s = await portfolioStateAt(db, "paper", t);
@@ -178,7 +201,7 @@ void describe(
 
       const e = await getExposure(db, "paper", t);
       assert.deepEqual([e.capital.equity, e.capital.cash, e.capital.available], [1e4, 1e4, 1e4]);
-      assert.equal(e.capital.inPositionsAtCost, 140);
+      assert.deepEqual([e.capital.inPositionsAtCost, e.capital.inArchivedAccounts], [140, 140]);
       const use = e.limits.use.find((l) => l.limit === "maximum per position");
       assert.deepEqual([use?.limitUsd, use?.usedUsd], [200, 140]);
 
@@ -216,26 +239,7 @@ void describe(
     });
 
     void it("a loss before the reset stays in the drawdown, and later loss limits use the new capital", async () => {
-      await appendEvents(db, vault, [
-        {
-          accountId: "paper-a",
-          venue: "polymarket",
-          type: "fee",
-          contractId: null,
-          side: null,
-          quantity: null,
-          price: null,
-          amount: -1000,
-          currency: "USD",
-          venueTime: T,
-          source: "paper",
-          venueRecordId: null,
-          reverses: null,
-          estimated: false,
-          note: "a 10% loss",
-          links: null,
-        },
-      ]);
+      await lose("paper-a", 1000, T);
       // lost and reset on one day: the new deposit does not make the loss a smaller share
       await reset("paper-a", "paper-a2", T + 1000);
       const same = await riskStatusAt(db, "paper", T + 2000, T + 2000);
@@ -246,6 +250,45 @@ void describe(
       const day = later.limits.find((l) => l.limit === "daily loss limit");
       near(day?.limitUsd ?? 0, 300, "3% of 10,000, not of 19,000");
       assert.equal(num(later.drawdownHistory.days.at(-1)?.endEquity ?? 0n), 10_000);
+    });
+
+    for (const capital of ["1000", "10000", "50000"])
+      void it(`the size of the new account does not change what was lost (reset to ${capital})`, async () => {
+        await lose("paper-a", 3000, T);
+        await reset("paper-a", "paper-a2", T + 1000, capital);
+        near(await drawdown(T + 2000), 0.3, "on the day of the reset");
+        near(await drawdown(T + 7 * DAY), 0.3, "a week later");
+        // a tenth of the new account's own money
+        await lose("paper-a2", Number(capital) / 10, T + 8 * DAY);
+        near(await drawdown(T + 9 * DAY), 1 - 0.7 * 0.9, "after a loss in the new account");
+      });
+
+    void it("a loss left in the archived account is measured on its own money, whatever the new one holds", async () => {
+      await reset("paper-a", "paper-a2", T, "40");
+      await lose("paper-a", 100, T + DAY);
+      near(await drawdown(T + 2 * DAY), 0.01, "100 of 10,000");
+      await lose("paper-a", 99, T + 3 * DAY);
+      near(await drawdown(T + 4 * DAY), 0.0199, "and 99 of 9,900");
+    });
+
+    void it("a gain left in the archived account does not wipe out the drawdown of a smaller new one", async () => {
+      await hold();
+      await lose("paper-a", 1200, T + 6000);
+      await reset("paper-a", "paper-a2", T + DAY, "1000");
+      await heartbeat(db, T + 2 * DAY - 1000);
+      await settle(db, T + 2 * DAY, "1");
+      await run(T + 2 * DAY + 5000);
+      // 400 contracts at 0.35 paid 400: the account ends at 10,000 - 1,200 + 260
+      near(Math.round((await drawdown(T + 3 * DAY)) * 1000) / 1000, 0.094, "940 of 10,000");
+    });
+
+    void it("beside another account, a reset leaves the drawdown what it was without one", async () => {
+      await account("paper-b", T - 5000);
+      await lose("paper-a", 1000, T);
+      await reset("paper-a", "paper-a2", T + DAY, "9000");
+      near(await drawdown(T + 2 * DAY), 0.05, "1,000 of 20,000");
+      await lose("paper-a", 950, T + 3 * DAY);
+      near(await drawdown(T + 4 * DAY), 1 - 0.95 * 0.95, "950 of 19,000");
     });
   },
 );

@@ -4,7 +4,8 @@
  *
  *   %   from a time-weighted index: each day's return is its P&L ÷ (its
  *       starting equity + any money added that day), and the index is
- *       their running product. Drawdown % = index ÷ its running peak − 1.
+ *       their running product. Accounts replaced by a reset are measured
+ *       on their own money (`series-read.ts`). Drawdown % = index ÷ its running peak − 1.
  *   $   from cumulative P&L (equity less every deposit, withdrawal,
  *       transfer and adjustment): drawdown $ = cumulative P&L − its
  *       running peak. Exact micro-units.
@@ -23,8 +24,12 @@ export interface Day {
   startEquity: Micro;
   endEquity: Micro;
   pnl: Micro;
-  /** The part of the P&L earned on accounts whose equity is not in `endEquity` (replaced by a reset). */
-  archivedPnl?: Micro;
+  /**
+   * The P&L in parts, each with the money it was made on, when an account
+   * was replaced by a reset: the parts' returns are multiplied together.
+   * They add up to `pnl`. Without them the day is one part.
+   */
+  parts?: readonly { pnl: Micro; base: Micro }[];
   /** Whether the day's figure rests on a stale mark or does not tie out. */
   stale: boolean;
 }
@@ -54,10 +59,9 @@ export function drawdowns(days: readonly Day[]) {
   const episodes: Episode[] = [];
   let open: Episode | null = null;
   for (const d of days) {
-    // the equity moved by the P&L of the accounts in it, and by nothing else but flows
-    const flows = d.endEquity - d.startEquity - (d.pnl - (d.archivedPnl ?? 0n));
-    const base = d.startEquity + (flows > 0n ? flows : 0n);
-    if (base > 0n) index *= 1 + Number(d.pnl) / Number(base);
+    const flows = d.endEquity - d.startEquity - d.pnl;
+    const parts = d.parts ?? [{ pnl: d.pnl, base: d.startEquity + (flows > 0n ? flows : 0n) }];
+    for (const p of parts) if (p.base > 0n) index *= 1 + Number(p.pnl) / Number(p.base);
     cum += d.pnl;
     if (index >= peak - 1e-12) {
       if (open) {
