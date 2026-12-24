@@ -23,6 +23,8 @@ export interface Day {
   startEquity: Micro;
   endEquity: Micro;
   pnl: Micro;
+  /** The part of the P&L earned on accounts whose equity is not in `endEquity` (replaced by a reset). */
+  archivedPnl?: Micro;
   /** Whether the day's figure rests on a stale mark or does not tie out. */
   stale: boolean;
 }
@@ -52,7 +54,8 @@ export function drawdowns(days: readonly Day[]) {
   const episodes: Episode[] = [];
   let open: Episode | null = null;
   for (const d of days) {
-    const flows = d.endEquity - d.startEquity - d.pnl;
+    // the equity moved by the P&L of the accounts in it, and by nothing else but flows
+    const flows = d.endEquity - d.startEquity - (d.pnl - (d.archivedPnl ?? 0n));
     const base = d.startEquity + (flows > 0n ? flows : 0n);
     if (base > 0n) index *= 1 + Number(d.pnl) / Number(base);
     cum += d.pnl;

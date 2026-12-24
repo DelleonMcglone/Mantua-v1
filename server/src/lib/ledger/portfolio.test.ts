@@ -4,7 +4,7 @@ import { paperPortfolio } from "../sizing/portfolio.ts";
 import { CAPITAL, opp, settings } from "../sizing/size-fake.ts";
 import { sizeOne } from "../sizing/size.ts";
 import { assertReadOnly, credentialFromEnv, refusedSecret } from "./access.ts";
-import { balancesAt } from "./balances.ts";
+import { balancesAt, totalsByType } from "./balances.ts";
 import { eventsFrom, outsidePositions } from "./ingest.ts";
 import { buy, ev, fee, HOUR, LIVE, PAPER, T0 } from "./ledger-fake.ts";
 import { markPosition, riskValue, type MarkInput, type Quote } from "./mark.ts";
@@ -299,6 +299,38 @@ void describe("PortfolioState from the ledger (Task 022)", () => {
     assert.deepEqual(
       sizeOne(opp({ gameId: "g1" }), s, settings()),
       sizeOne(opp({ gameId: "g1" }), paper, settings()),
+    );
+  });
+  void it("an account replaced by a reset gives no capital; its position and order still count", () => {
+    const fresh = { ...PAPER, id: "paper-new" };
+    const balances = [
+      balancesAt(PAPER, events, END, { archived: true }),
+      balancesAt(fresh, [ev({ type: "deposit", amount: 5000, accountId: fresh.id })], END),
+    ];
+    const order = (orderId: string, accountId: string, cost: number) => ({
+      orderId,
+      accountId,
+      contractId: "c1",
+      contracts: 100,
+      cost,
+    });
+    const r = ledgerPortfolio("paper", balances, held(positionsAt(events, END)), info, new Map(), {
+      orders: [order("1", PAPER.id, 30), order("2", fresh.id, 50)],
+      asOf: END,
+    });
+    assert.ok(r.ok);
+    assert.deepEqual(
+      [r.state.capitalUsd(), r.state.availableUsd(), r.state.exposureUsd(), r.outstandingUsd],
+      [5000, 4950, 204 + 30 + 50, 80],
+    );
+    const t = totalsByType(balances, "paper");
+    assert.deepEqual(
+      [t.accounts, t.archivedAccounts, t.cashUsd, t.availableUsd],
+      [2, 1, 5000, 5000],
+    );
+    assert.deepEqual(
+      [t.byCurrency.at(0)?.cash, t.byCurrency.at(0)?.lockedInPositions],
+      [5000, 204],
     );
   });
   void it("paper and live are never combined, and a stablecoin with no dollar rate cannot be sized on", () => {

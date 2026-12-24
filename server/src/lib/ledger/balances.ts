@@ -13,7 +13,8 @@
  * Amounts are in the account's currency. A dollar value is given only
  * with a rate: the account is in dollars, the owner has set the
  * stablecoin equal to a dollar, or a rate was recorded; each comes with
- * its source and time. Paper and live are never added together. Pure.
+ * its source and time. An archived paper account's own figures are given,
+ * but its cash is in no total: it can never be traded with. Paper and live are never added together. Pure.
  */
 
 import { micro, num, sum } from "../pnl/dec.ts";
@@ -52,13 +53,18 @@ export function usdRate(currency: string, t: number, o: RateOpts = {}): Rate | n
  * @param account the account
  * @param events its events
  * @param t the time to derive at (unix ms)
- * @param o closed markets (Task 013), the venue's locked order collateral, the rates, and the lot method (FIFO when not given)
+ * @param o closed markets (Task 013), the venue's locked order collateral, the rates, the lot method (FIFO when not given), and whether the account is archived at t
  */
 export function balancesAt(
   account: Account,
   events: readonly LedgerEvent[],
   t: number,
-  o: RateOpts & { closed?: ReadonlySet<string>; lockedInOrders?: number; method?: LotMethod } = {},
+  o: RateOpts & {
+    closed?: ReadonlySet<string>;
+    lockedInOrders?: number;
+    method?: LotMethod;
+    archived?: boolean;
+  } = {},
 ) {
   const mine = asOf(events, t).filter((e) => e.accountId === account.id);
   const cash = r6(mine.reduce((a, e) => a + e.amount, 0));
@@ -73,6 +79,8 @@ export function balancesAt(
     accountType: account.type,
     venue: account.venue,
     currency: account.currency,
+    /** Replaced by a reset: what it has is not capital (`archived.ts`). */
+    archived: o.archived ?? false,
     asOf: t,
     cash,
     lockedInOrders,
@@ -91,6 +99,7 @@ export type Balances = ReturnType<typeof balancesAt>;
 /**
  * Balances of one account type added by currency. Paper and live are
  * never combined: the type is required and only its accounts are counted.
+ * Cash and available leave archived accounts out; what they still hold is in.
  * @param all balances of any accounts
  * @param type paper or live
  */
@@ -99,23 +108,25 @@ export function totalsByType(all: readonly Balances[], type: AccountType) {
   const currencies = [...new Set(mine.map((b) => b.currency))].sort();
   const sum = (bs: readonly Balances[], f: (b: Balances) => number) =>
     r6(bs.reduce((a, b) => a + f(b), 0));
+  const active = (bs: readonly Balances[]) => bs.filter((b) => !b.archived);
   const convertible = mine.every((b) => b.usdRate !== null);
   return {
     accountType: type,
     accounts: mine.length,
+    archivedAccounts: mine.length - active(mine).length,
     byCurrency: currencies.map((c) => {
       const bs = mine.filter((b) => b.currency === c);
       return {
         currency: c,
-        cash: sum(bs, (b) => b.cash),
-        lockedInOrders: sum(bs, (b) => b.lockedInOrders),
+        cash: sum(active(bs), (b) => b.cash),
+        lockedInOrders: sum(active(bs), (b) => b.lockedInOrders),
         lockedInPositions: sum(bs, (b) => b.lockedInPositions),
         pendingSettlement: sum(bs, (b) => b.pendingSettlement),
-        available: sum(bs, (b) => b.available),
+        available: sum(active(bs), (b) => b.available),
       };
     }),
     /** Null when any account's currency has no dollar rate: a partial dollar total is not shown. */
-    cashUsd: convertible ? sum(mine, (b) => b.cashUsd ?? 0) : null,
-    availableUsd: convertible ? sum(mine, (b) => b.availableUsd ?? 0) : null,
+    cashUsd: convertible ? sum(active(mine), (b) => b.cashUsd ?? 0) : null,
+    availableUsd: convertible ? sum(active(mine), (b) => b.availableUsd ?? 0) : null,
   };
 }

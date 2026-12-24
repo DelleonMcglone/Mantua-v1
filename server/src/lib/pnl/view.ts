@@ -16,12 +16,14 @@ type Dollars = ReturnType<typeof dollarView>;
  * @param p the account's period P&L
  * @param mark which mark the headline unrealized figure uses
  * @param dollars the dollar view, when a rate exists at both ends
+ * @param archived whether a reset had replaced the account by the period's start, and by its end
  * @param reconciled for a live account, the status of its latest reconciliation; null for paper
  */
 export function accountView(
   p: PeriodPnl,
   mark: "exit" | "mid",
   dollars: Dollars,
+  archived: { start: boolean; end: boolean },
   reconciled: string | null,
 ) {
   const headline = mark === "exit" ? p.unrealizedChange : p.unrealizedChangeMid;
@@ -58,6 +60,11 @@ export function accountView(
     },
     startEquity: num(p.startEquity),
     endEquity: num(p.endEquity),
+    /** Replaced by a reset by the period's end. */
+    archived: archived.end,
+    /** The equity limits and returns are measured on: none once archived (`ledger/archived.ts`). Add these across accounts, not the equity. */
+    startCapital: archived.start ? 0 : num(p.startEquity),
+    endCapital: archived.end ? 0 : num(p.endEquity),
     tieOut: { ok: p.tieOut.ok, difference: num(p.tieOut.difference), events: p.tieOut.events },
     final: p.final,
     stale: p.stale,

@@ -4,6 +4,8 @@
  *
  *   capital    equity, cash, capital in open positions at cost and at
  *              exit value, pending settlement, available
+ *              (an archived account's positions are in these figures and
+ *              against the limits, but not in equity)
  *   by group   cost and exit value by venue, account, game, team, week,
  *              contract type, call type, signal version and thesis
  *   limits     each Task 018 limit: used, remaining, the share used, and

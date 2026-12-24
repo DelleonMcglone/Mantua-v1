@@ -35,7 +35,7 @@ export function renderType(r: TypeReport): string[] {
     "",
     ...(p.accounts.length === 0 ? [`No ${p.accountType} account exists.`, ""] : []),
     ...p.accounts.flatMap((a) => [
-      `### ${label} ${a.accountId} (${a.currency})`,
+      `### ${label} ${a.accountId} (${a.currency})${a.archived ? " — archived (reset)" : ""}`,
       "",
       "| Figure | Trading result | Fees | Execution cost | Total |",
       "| --- | --- | --- | --- | --- |",

@@ -15,6 +15,11 @@
  *   exposure   what was paid for held positions, fees included (Task
  *              018's definition), and what outstanding buys can still cost
  *
+ * An account replaced by a reset (`archived.ts`) gives no capital and
+ * nothing available: neither its cash nor what its positions are worth. Its
+ * positions and outstanding orders are in positions and exposure like any
+ * other, so they use up the limits until they end.
+ *
  * One account type at a time: paper and live are never combined. Dollar
  * amounts need a dollar rate for each account's currency; without one the
  * state cannot be built, and the reason is returned. Pure.
@@ -59,6 +64,8 @@ export function ledgerPortfolio(
       ok: false,
       reason: `no dollar rate for ${unpriced.currency}: record a rate, or set it equal to a dollar in docs/portfolio/settings.json`,
     };
+  const archived = new Set(balances.filter((b) => b.archived).map((b) => b.accountId));
+  const active = balances.filter((b) => !b.archived);
   const rate = new Map(balances.map((b) => [b.accountId, b.usdRate?.usd ?? 1]));
   const held = positions.filter((p) => p.quantity > 0 && rate.has(p.accountId));
   for (const o of outstanding.orders) {
@@ -94,12 +101,18 @@ export function ledgerPortfolio(
     const m = marks.get(markKey(p.accountId, p.contractId));
     const v = m ? riskValue(m) : null;
     if (!v || v.stale) staleMarks.push(p.contractId);
+    if (archived.has(p.accountId)) return a;
     return a + (v?.value ?? p.costBasis) * (rate.get(p.accountId) ?? 1);
   }, 0);
-  const cash = balances.reduce((a, b) => a + (b.cashUsd ?? 0), 0);
+  const cash = active.reduce((a, b) => a + (b.cashUsd ?? 0), 0);
   const sum = (ps: readonly Position[]) => ps.reduce((a, p) => a + p.costUsd, 0);
   const outstandingUsd = sum(waiting);
-  const available = balances.reduce((a, b) => a + (b.availableUsd ?? 0), 0) - outstandingUsd;
+  // an archived account's order is paid from its own cash, which is not counted here
+  const reserved = outstanding.orders.reduce(
+    (a, o) => a + (archived.has(o.accountId) ? 0 : o.cost * (rate.get(o.accountId) ?? 1)),
+    0,
+  );
+  const available = active.reduce((a, b) => a + (b.availableUsd ?? 0), 0) - reserved;
   return {
     ok: true,
     staleMarks,

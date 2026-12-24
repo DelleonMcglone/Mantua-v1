@@ -53,7 +53,13 @@ export const pnlTool: AssistantTool<{ period: "day" | "nfl_week" | "season" | "a
     return {
       ...PAPER,
       ...pick(r, ["period", "asOf", "lotMethod", "markMethod", "final", "notFinalBecause"]),
-      accounts: pickList(r.accounts, ["accountId", "total", "startEquity", "endEquity"]),
+      accounts: pickList(r.accounts, [
+        "accountId",
+        "archived",
+        "total",
+        "startEquity",
+        "endEquity",
+      ]),
     };
   },
 };

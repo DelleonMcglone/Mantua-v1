@@ -2,7 +2,9 @@
  * Task 026 — the equity curve of one account type by day, from Task
  * 023's period series (each day's P&L and ending equity, tied out), and
  * its drawdowns. The accounts of the type are added day by day; a day
- * that does not tie out or rests on a stale mark is flagged. Read-only.
+ * that does not tie out or rests on a stale mark is flagged. The equity of
+ * an account replaced by a reset leaves the curve as money taken out; its
+ * P&L stays in, so a reset neither ends nor shrinks a drawdown. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -22,16 +24,28 @@ export async function equityDays(
   now: number = Date.now(),
 ): Promise<Day[]> {
   const s = await pnlSeries(db, type, "day", asOf, now);
-  const by = new Map<number, { pnl: bigint; end: bigint; stale: boolean }>();
+  const by = new Map<number, { pnl: bigint; archivedPnl: bigint; end: bigint; stale: boolean }>();
   for (const r of s.rows) {
-    const d = by.get(r.to) ?? { pnl: 0n, end: 0n, stale: false };
-    by.set(r.to, { pnl: d.pnl + r.total, end: d.end + r.endEquity, stale: d.stale || !r.final });
+    const d = by.get(r.to) ?? { pnl: 0n, archivedPnl: 0n, end: 0n, stale: false };
+    by.set(r.to, {
+      pnl: d.pnl + r.total,
+      archivedPnl: d.archivedPnl + (r.archived ? r.total : 0n),
+      end: d.end + (r.archived ? 0n : r.endEquity),
+      stale: d.stale || !r.final,
+    });
   }
   let prev = 0n;
   return [...by]
     .sort((a, b) => a[0] - b[0])
     .map(([t, d]) => {
-      const day = { t, startEquity: prev, endEquity: d.end, pnl: d.pnl, stale: d.stale };
+      const day = {
+        t,
+        startEquity: prev,
+        endEquity: d.end,
+        pnl: d.pnl,
+        archivedPnl: d.archivedPnl,
+        stale: d.stale,
+      };
       prev = d.end;
       return day;
     });

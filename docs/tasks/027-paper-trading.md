@@ -159,6 +159,32 @@ an order made from them still passes the checks above. The exposure and
 risk reports still show held positions only, dated by when each position was
 first opened, so their day and week use can read lower than the checks'.
 
+## Correction (2026-12-24): a reset does not add capital
+
+Until this correction the cash of an account archived by a reset still
+counted as capital. One reset of a 10,000 account gave 20,000 of capital, so
+a buy of 380 dollars passed a per-position limit that should be 200.
+
+- **What an archived account gives.** Nothing: neither its cash nor what its
+  positions are worth is capital, and none of it is available. It takes no
+  orders, so none of it can be traded with again. When a position in it
+  pays out, capital does not change.
+- **What still counts.** Its positions, and any order the engine has not yet
+  cancelled, count in every limit until they end.
+- **When.** An account is archived from the moment its replacement opens
+  (`ledger/archived.ts`). A time before that reads as it was.
+- **Everywhere the same.** Sizing, previews, placement, exposure, risk
+  status, the portfolio totals and reports, and attribution use this
+  capital. An account's own cash, equity and P&L stay in its own rows, marked
+  archived.
+- **Losses are kept.** The loss limits and the drawdown still count what an
+  archived account lost. The drawdown treats its equity as money taken out.
+  Before, a reset on the day of a 10% loss halved the drawdown to 5%.
+- Accounts opened side by side, without a reset, still add up.
+- Nothing recorded was changed. Orders accepted before this correction stay,
+  and the read-only `paper-exposure-audit` now checks them against the
+  corrected capital.
+
 ## What is not built
 
 - **Live execution and its fills:** the paper-vs-live comparison reports

@@ -10,7 +10,9 @@
  * Task 009's factor attributions are not stored with a trade, so every
  * position's factors are null and exposure by factor shows it as
  * unattributed. A position whose currency has no dollar rate is listed
- * and counted in its own currency. Read-only.
+ * and counted in its own currency. An account replaced by a reset gives no
+ * capital; what it still holds is listed and counts against the limits
+ * (`ledger/archived.ts`). Read-only.
  */
 
 import { inArray } from "drizzle-orm";
@@ -125,12 +127,17 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
       openedAt: p.openedAt ?? asOf,
     });
   }
-  const cash = balances.accounts.reduce((a, b) => a + b.cash * (b.usdRate?.usd ?? 1), 0);
+  const active = balances.accounts.filter((b) => !b.archived);
+  const archived = new Set(balances.accounts.filter((b) => b.archived).map((b) => b.accountId));
+  const cash = active.reduce((a, b) => a + b.cash * (b.usdRate?.usd ?? 1), 0);
   const capital: Capital = {
     cash,
-    available: balances.accounts.reduce((a, b) => a + b.available * (b.usdRate?.usd ?? 1), 0),
+    available: active.reduce((a, b) => a + b.available * (b.usdRate?.usd ?? 1), 0),
     equity:
-      cash + positions.reduce((a, p) => a + (p.pending ? p.cost : (p.exitValue ?? p.cost)), 0),
+      cash +
+      positions
+        .filter((p) => !archived.has(p.accountId))
+        .reduce((a, p) => a + (p.pending ? p.cost : (p.exitValue ?? p.cost)), 0),
   };
   return {
     accounts: balances.accounts.length,

@@ -73,6 +73,7 @@ void describe("one cost-basis definition (Stage 2 gate F3-2)", () => {
         periodPnl(null, account),
         "exit",
         { available: false, reason: "test" },
+        { start: false, end: false },
         null,
       );
       const ofAccount = account.positions.find((x) => x.contractId === "c1")?.pnl;

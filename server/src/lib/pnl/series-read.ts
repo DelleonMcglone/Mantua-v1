@@ -50,10 +50,13 @@ export async function pnlSeries(
     };
   const periods = periodsBetween(kind, first, asOf);
   const states = new Map<number, AccountPnl[]>();
+  const archived = new Map<number, ReadonlySet<string>>();
   const at = async (t: number): Promise<AccountPnl[]> => {
     const known = states.get(t);
     if (known) return known;
-    const s = (await accountInputs(db, type, t, method)).inputs.map(accountPnl);
+    const i = await accountInputs(db, type, t, method);
+    const s = i.inputs.map(accountPnl);
+    archived.set(t, i.archived);
     states.set(t, s);
     return s;
   };
@@ -82,6 +85,7 @@ export async function pnlSeries(
         total: x.total,
         cumulative,
         endEquity: x.endEquity,
+        archived: archived.get(p.end)?.has(a.id) ?? false,
         tiesOut: x.tieOut.ok,
         final: x.final,
       });

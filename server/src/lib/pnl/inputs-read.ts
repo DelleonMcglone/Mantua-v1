@@ -49,7 +49,7 @@ export async function callsOf(db: DB, ids: readonly number[]) {
  * @param type paper or live
  * @param asOf unix ms
  * @param method the lot method
- * @returns one input per account of that type, with the contract mapping and the linked calls
+ * @returns one input per account of that type, with the contract mapping, the linked calls and the accounts archived at as_of
  */
 export async function accountInputs(db: DB, type: AccountType, asOf: number, method: LotMethod) {
   const l = await ledgerAt(db, type, asOf);
@@ -87,5 +87,5 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
       decisionMid,
     });
   }
-  return { inputs, info, calls };
+  return { inputs, info, calls, archived: l.archived };
 }

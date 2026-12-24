@@ -52,7 +52,7 @@ export async function attributeAt(
     accountType: type,
     trades,
     calls: scored,
-    capitalUsd: pnl.accounts.reduce((s, a) => s + a.endEquity, 0),
+    capitalUsd: pnl.accounts.reduce((s, a) => s + a.endCapital, 0),
     tieOut: pnl.accounts.map((a) => ({
       accountId: a.accountId,
       ok: a.tieOut.ok,
