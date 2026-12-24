@@ -10,7 +10,12 @@
  * takes an estimate only from a marked model used for that league, so a
  * model from anywhere else gives no estimate and its pairs carry the
  * conservative fallback correlation. A file that cannot be read gives no
- * model, with the same result. Read-only.
+ * model, with the same result.
+ *
+ * WHAT THE STORED MODEL SAYS: version 1 estimates zero correlation for
+ * every kind of NFL pair, and from enough pairs to count as supported. So
+ * NFL games are taken as independent in the conservative run too: a
+ * portfolio of NFL positions only gets no conservative uplift. Read-only.
  */
 
 import {

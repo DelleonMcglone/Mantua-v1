@@ -18,8 +18,9 @@
  * sizes, and reads the rest itself as of the server's clock: the holdings
  * and capital, what an addition costs, the events, the stored correlation
  * model, the policy, and the account's risk state, which must be known. A
- * request that carries any of these is refused. The analysis itself is
- * pure and seeded. Advisory only.
+ * request that carries any of these is refused. The reads are not one
+ * database snapshot (`request.ts`). The analysis itself is pure and
+ * seeded. Advisory only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -34,8 +35,25 @@ import {
 } from "./dependency.ts";
 import { storedEventsAt } from "./forecast-read.ts";
 import { storedModelsAt } from "./models-read.ts";
-import { storedAdditionAt, storedPortfolioAt, type ContractRef } from "./portfolio-read.ts";
-import { accountTypeProblem, fieldsProblem, refProblem } from "./request.ts";
+import {
+  refId,
+  storedAdditionAt,
+  storedPortfolioAt,
+  type ContractRef,
+  type Read,
+} from "./portfolio-read.ts";
+import {
+  accepted,
+  accountTypeOf,
+  distinct,
+  idOf,
+  listOnce,
+  MAX_LISTED,
+  numberOf,
+  once,
+  refOf,
+  seedOf,
+} from "./request.ts";
 import { riskStateAt } from "./risk-state-read.ts";
 import {
   badWeekLossUsd,
@@ -309,7 +327,7 @@ export function applyChange(
   for (const r of change.reduce) {
     const p = current.find((x) => x.id === r.positionId);
     if (!p) problems.push(`${r.positionId} is not a held position`);
-    else if (!(r.contracts > 0) || r.contracts > p.contracts + 1e-9)
+    else if (!(Number.isFinite(r.contracts) && r.contracts > 0) || r.contracts > p.contracts + 1e-9)
       problems.push(
         `${r.positionId}: cannot take ${String(r.contracts)} contracts off ${String(p.contracts)}`,
       );
@@ -324,7 +342,14 @@ export function applyChange(
     if (current.some((p) => p.id === a.id)) problems.push(`${a.id} is already a held position`);
     if (addIds.has(a.id)) problems.push(`${a.id} is added more than once`);
     addIds.add(a.id);
-    if (!(a.contracts > 0) || !(a.costUsd >= 0))
+    if (
+      !(
+        Number.isFinite(a.contracts) &&
+        a.contracts > 0 &&
+        Number.isFinite(a.costUsd) &&
+        a.costUsd >= 0
+      )
+    )
       problems.push(`${a.id}: an addition needs a positive size and a cost`);
   }
   const kept = current.flatMap((p) => {
@@ -403,47 +428,62 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
   return out;
 }
 
-function changeProblem(req: unknown): string | null {
-  const bad = fieldsProblem(req, ["accountType", "change", "seed"], "the request");
-  if (bad !== null) return bad;
-  const r = req as Record<string, unknown>;
-  const type = accountTypeProblem(r["accountType"]);
-  if (type !== null) return type;
-  const change = fieldsProblem(r["change"], ["add", "reduce"], "the change");
-  if (change !== null) return change;
-  const { add, reduce } = r["change"] as Record<string, unknown>;
-  if (!Array.isArray(add) || !Array.isArray(reduce)) return "the change is not two lists";
-  for (const x of add as unknown[]) {
-    const why = refProblem(x, ["contracts"], "an addition");
-    if (why !== null) return why;
-    const n = (x as Record<string, unknown>)["contracts"];
-    if (!(Number.isSafeInteger(n) && (n as number) > 0))
-      return "an addition's size is not a whole number of contracts above zero";
-  }
-  for (const x of reduce as unknown[]) {
-    const why = fieldsProblem(x, ["positionId", "contracts"], "a reduction");
-    if (why !== null) return why;
-  }
-  return null;
-}
+const changeOnce = (req: unknown): Read<ChangeRequest> =>
+  accepted(() => {
+    const r = once(req, ["accountType", "change", "seed"], "the request");
+    const accountType = accountTypeOf(r["accountType"]);
+    const c = once(r["change"], ["add", "reduce"], "the change");
+    const add = listOnce(c["add"], MAX_LISTED, "the additions", (x) => {
+      const a = once(x, ["contractId", "side", "contracts"], "an addition");
+      const contracts = numberOf(
+        a["contracts"],
+        (n) => Number.isSafeInteger(n) && n > 0,
+        "an addition's size is not a whole number of contracts above zero",
+      );
+      return Object.freeze({ ...refOf(a, "an addition"), contracts });
+    });
+    // a holding can be a fraction of a contract, so a reduction can be too
+    const reduce = listOnce(c["reduce"], MAX_LISTED, "the reductions", (x) => {
+      const a = once(x, ["positionId", "contracts"], "a reduction");
+      return Object.freeze({
+        positionId: idOf(a["positionId"], "a reduction names no position"),
+        contracts: numberOf(
+          a["contracts"],
+          (n) => n > 0,
+          "a reduction's size is not a number of contracts above zero",
+        ),
+      });
+    });
+    distinct(add.map(refId), "the additions");
+    distinct(
+      reduce.map((x) => x.positionId),
+      "the reductions",
+    );
+    return Object.freeze({
+      accountType,
+      change: Object.freeze({ add, reduce }),
+      ...seedOf(r["seed"]),
+    });
+  });
 
 /**
  * @param db the Drizzle client
- * @param req the account type and the proposed change
+ * @param given the account type and the proposed change; only a checked copy, read once, is used (`request.ts`)
  * @returns the comparison and the risk state it was made under, or the reason there is none
  */
-export async function analyzeChange(db: DB, req: ChangeRequest) {
+export async function analyzeChange(db: DB, given: ChangeRequest) {
   const asOf = Date.now();
+  const copy = changeOnce(given);
   const refuse = (reason: string) => ({
     kind: "advisory" as const,
     executable: false as const,
-    accountType: req.accountType,
+    accountType: copy.ok ? copy.value.accountType : null,
     asOf,
     ok: false as const,
     reason,
   });
-  const why = changeProblem(req);
-  if (why !== null) return refuse(why);
+  if (!copy.ok) return refuse(copy.reason);
+  const req = copy.value;
   try {
     const riskState = await riskStateAt(db, req.accountType, asOf);
     if (riskState.state === "unknown")

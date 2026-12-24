@@ -25,7 +25,8 @@
  * Only the stored models give an estimate (`models-read.ts`): a model
  * from anywhere else, or used for another league, is treated as no model,
  * so its pairs are unsupported and carry the fallback. Its figures can
- * still raise the fallback, never lower it.
+ * still raise the fallback, never lower it. The stored NFL model estimates
+ * zero and counts as supported, so NFL pairs get no conservative uplift.
  *
  * Pure. One account type at a time: paper and live are never combined.
  */

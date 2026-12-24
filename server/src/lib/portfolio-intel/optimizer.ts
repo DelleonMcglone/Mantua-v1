@@ -3,7 +3,8 @@
  *
  * This is the one entry point. A caller names an account type and
  * contracts, and may set the seed and the longest lock-up; a request that
- * carries anything else is refused (`request.ts`). Everything the answer
+ * carries anything else, names a contract twice or names more than 50 is
+ * refused (`request.ts`). Everything the answer
  * rests on is read here, as of the server's clock:
  *   - the risk policy's limits in force (`risk/policy.ts`, from
  *     docs/risk/policy.json), including the bad-week percentile, the
@@ -29,8 +30,10 @@
  * The method, the screens and the refusals are described in
  * `optimizer-internal.ts`, which holds the engine. Nothing there is part
  * of this surface: its injectable forms run only on objects the test kit
- * registered (a static control on the import graph, checked by a test;
- * not a runtime barrier against a deliberate deep import). Read-only; no
+ * registered. That is a static control: a test scans the imports of
+ * server/src, and of nothing else, so it is no runtime barrier against a
+ * deliberate deep import and says nothing of code outside that folder.
+ * The reads are not one database snapshot (`request.ts`). Read-only; no
  * order is placed or prepared.
  */
 
@@ -55,7 +58,7 @@ export async function optimizeAllocation(db: DB, req: PortfolioRequest): Promise
   const asOf = Date.now();
   const r = await readRequest(db, req, asOf);
   if (!r.ok)
-    return refusedAdvice({ asOf, accountType: req.accountType }, [`nothing is sized: ${r.reason}`]);
+    return refusedAdvice({ asOf, accountType: r.accountType }, [`nothing is sized: ${r.reason}`]);
   const { request, context, unavailable } = r.value;
   const a = await allocateFrom(request, context);
   if (unavailable.length === 0) return a;

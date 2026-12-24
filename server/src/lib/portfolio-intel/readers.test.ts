@@ -10,7 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { DB } from "../../db/client.ts";
-import { analyzeChange } from "./change-analysis.ts";
+import { analyzeChange, applyChange } from "./change-analysis.ts";
 import { committedContext } from "./context.ts";
 import { dependencyModel, pairDependence } from "./dependency.ts";
 import {
@@ -106,6 +106,207 @@ void test("paper and live are never combined: one account type a request, and no
     } as never);
     assert.ok(!c.ok && /neither paper nor live/.test(c.reason));
   }
+});
+
+void test("a request is read once: a getter or proxy that changes its answer changes nothing", async () => {
+  const counts = new Map<string, number>();
+  /** An object whose every field answers the first value once and the second ever after. */
+  const turning = (what: string, first: object, second: Record<string, unknown>): never =>
+    new Proxy(first, {
+      get: (t, k) => {
+        const key = `${what}.${String(k)}`;
+        const n = (counts.get(key) ?? 0) + 1;
+        counts.set(key, n);
+        return (n === 1 ? t : second)[k as never];
+      },
+    }) as never;
+  const live = { accountType: "live", candidates: [], change: {}, seed: 9 };
+  const other = { contractId: "c9", side: "no", contracts: 9e9, positionId: "p9" };
+  const candidates = [turning("candidate", REF, other)];
+  const a = await optimizeAllocation(
+    NO_DB,
+    turning("request", { accountType: "paper", candidates, seed: 1 }, live),
+  );
+  assert.equal(a.accountType, "paper");
+  assert.match(a.reasons[0], /connection refused/, "it was accepted, as first read");
+  const s = await probabilitySensitivity(
+    NO_DB,
+    { accountType: "paper", candidates: [REF] },
+    turning("options", { shifts: [0.1], draws: 1, seed: 1 }, { draws: 1e9 }),
+  );
+  assert.match(s.reasons[0], /connection refused/);
+  const change = turning(
+    "change",
+    {
+      add: [turning("addition", { ...REF, contracts: 1 }, other)],
+      reduce: [turning("reduction", { positionId: "p", contracts: 1 }, other)],
+    },
+    { add: [], reduce: [] },
+  );
+  const c = await analyzeChange(NO_DB, turning("whole", { accountType: "paper", change }, live));
+  assert.equal(c.accountType, "paper");
+  assert.ok(!c.ok && /connection refused/.test(c.reason));
+  assert.ok(counts.size >= 13, [...counts.keys()].join(", "));
+  for (const [k, n] of counts) assert.equal(n, 1, `${k} was read ${String(n)} times`);
+  // a list that grows after its length was read, and a field that throws
+  let lengths = 0;
+  const growing = new Proxy([REF], {
+    get: (t, k) => (k === "length" ? ((lengths += 1), lengths === 1 ? 1 : 1e6) : t[k as never]),
+  });
+  await optimizeAllocation(NO_DB, { accountType: "paper", candidates: growing });
+  assert.equal(lengths, 1);
+  const throwing = {
+    get accountType(): never {
+      throw new Error("no");
+    },
+    candidates: [REF],
+  };
+  const t = await optimizeAllocation(NO_DB, throwing);
+  assert.deepEqual([t.status, t.accountType], ["refused", null]);
+  assert.match(t.reasons[0], /the request could not be read/);
+});
+
+void test("only own fields count: an inherited one is not used, and a hidden one is refused", async () => {
+  let asked = 0;
+  const parent = {
+    get seed() {
+      asked += 1;
+      return 7;
+    },
+    get accountType() {
+      asked += 1;
+      return "paper";
+    },
+  };
+  const own = Object.assign(Object.create(parent) as object, { candidates: [REF] }) as never;
+  const a = await optimizeAllocation(NO_DB, own);
+  assert.match(a.reasons[0], /neither paper nor live/);
+  assert.equal(asked, 0);
+  const hide = (o: object, k: string | symbol): never =>
+    Object.defineProperty(o, k, { value: 1, enumerable: false }) as never;
+  const ok = () => ({ accountType: "paper" as const, candidates: [{ ...REF }] });
+  const change = () => ({ accountType: "paper" as const, change: { add: [], reduce: [] } });
+  for (const k of ["asOf", "toString", Symbol("asOf")]) {
+    const why = (await optimizeAllocation(NO_DB, hide(ok(), k))).reasons[0];
+    assert.ok(why.includes(`the request carries ${String(k)}: `), why);
+    const inner = await optimizeAllocation(NO_DB, {
+      accountType: "paper",
+      candidates: [hide({ ...REF }, k)],
+    });
+    assert.ok(inner.reasons[0].includes(`a candidate carries ${String(k)}: `));
+    const c = await analyzeChange(NO_DB, hide(change(), k));
+    assert.ok(!c.ok && c.reason.includes(`the request carries ${String(k)}: `));
+  }
+});
+
+void test("sizes, ids, sides, seeds and lists are checked before any read", async () => {
+  reads = 0;
+  const optimize = async (over: object) =>
+    (
+      await optimizeAllocation(NO_DB, {
+        accountType: "paper",
+        candidates: [REF],
+        ...over,
+      } as never)
+    ).reasons[0];
+  const long = "x".repeat(201);
+  const many = Array.from({ length: 51 }, (_, k) => ({ contractId: `c${String(k)}`, side: "yes" }));
+  const cases: [object, RegExp][] = [
+    ...["1", 1.5, Number.NaN, Infinity, null, 1n, [1]].map((seed): [object, RegExp] => [
+      { seed },
+      /the seed is not a whole number/,
+    ]),
+    ...["1", -1, Number.NaN, Infinity].map((maxLockupDays): [object, RegExp] => [
+      { maxLockupDays },
+      /longest lock-up is not a number of days/,
+    ]),
+    ...["", 5, null, long, ["c1"]].map((contractId): [object, RegExp] => [
+      { candidates: [{ contractId, side: "yes" }] },
+      /names no contract/,
+    ]),
+    ...["YES", "", null, true, ["yes"], undefined].map((side): [object, RegExp] => [
+      { candidates: [{ contractId: "c1", side }] },
+      /a side other than yes or no/,
+    ]),
+    [{ candidates: "c1" }, /not a list/],
+    [{ candidates: { length: 1, 0: REF } }, /not a list/],
+    [{ candidates: [REF, REF] }, /name c1:yes more than once/],
+    [{ candidates: many }, /more than 50/],
+    // a hole in a list is not filled from the prototype
+    [{ candidates: new Array(1) }, /a candidate is not an object/],
+  ];
+  for (const [over, why] of cases) assert.match(await optimize(over), why);
+
+  const reason = async (change: object, over: object = {}) => {
+    const c = await analyzeChange(NO_DB, {
+      accountType: "paper",
+      change: { add: [], reduce: [], ...change },
+      ...over,
+    } as never);
+    return c.ok ? "accepted" : c.reason;
+  };
+  const off = (contracts: unknown, positionId: unknown = "p") => ({ positionId, contracts });
+  // two strings would have been joined into 11 contracts
+  assert.match(
+    await reason({ reduce: [off("1", "p"), off("1", "p")] }),
+    /not a number of contracts/,
+  );
+  for (const n of ["1", 0, -1, Number.NaN, Infinity, null, undefined, 1n, [1], true]) {
+    assert.match(await reason({ reduce: [off(n)] }), /a reduction's size is not a number/);
+    assert.match(
+      await reason({ add: [{ ...REF, contracts: n }] }),
+      /an addition's size is not a whole number/,
+    );
+  }
+  assert.match(await reason({ add: [{ ...REF, contracts: 1.5 }] }), /not a whole number/);
+  assert.match(await reason({ reduce: [off(1, 7)] }), /names no position/);
+  assert.match(await reason({ reduce: [off(1), off(2)] }), /reductions name p more than once/);
+  const plus = { ...REF, contracts: 1 };
+  assert.match(await reason({ add: [plus, plus] }), /additions name c1:yes more than once/);
+  assert.match(await reason({ add: many }), /additions are more than 50/);
+  assert.match(
+    await reason({ reduce: many.map((x) => off(1, x.contractId)) }),
+    /reductions are more than 50/,
+  );
+  assert.match(await reason({}, { seed: "1" }), /the seed is not a whole number/);
+  for (const o of [
+    { draws: 501 },
+    { draws: "1" },
+    { seed: 0.5 },
+    { noiseSd: "0.1" },
+    { shifts: ["0.1"] },
+    { shifts: new Array(51).fill(0) },
+    { approved: true },
+    null,
+  ]) {
+    const s = await probabilitySensitivity(
+      NO_DB,
+      { accountType: "paper", candidates: [REF] },
+      o as never,
+    );
+    assert.equal(s.base.status, "refused");
+    assert.doesNotMatch(s.reasons[0], /connection refused/);
+  }
+  assert.equal(reads, 0, "nothing was read");
+  // fifty are accepted, and so is a fraction off a holding
+  assert.match(await optimize({ candidates: many.slice(1) }), /connection refused/);
+  assert.match(await reason({ reduce: [off(0.5)] }), /connection refused/);
+});
+
+void test("no request at all is a refusal, not an error", async () => {
+  for (const req of [null, undefined, 1, "paper", [], () => 1] as never[]) {
+    const a = await optimizeAllocation(NO_DB, req);
+    assert.deepEqual([a.status, a.accountType, a.totals.stakeUsd], ["refused", null, 0]);
+    assert.equal((await probabilitySensitivity(NO_DB, req)).base.status, "refused");
+    const c = await analyzeChange(NO_DB, req);
+    assert.deepEqual([c.ok, c.accountType], [false, null]);
+  }
+});
+
+void test("a size that is not a number is refused by the analysis itself too", () => {
+  const held = [pos({ id: "h", eventId: "g1", contracts: 100 })];
+  const off = { positionId: "h", contracts: "1" as never };
+  assert.equal(applyChange(held, { add: [], reduce: [off, off] }).problems.length, 2);
 });
 
 void test("R5: a database that cannot be read is an unknown risk state, and every entry point refuses", async () => {

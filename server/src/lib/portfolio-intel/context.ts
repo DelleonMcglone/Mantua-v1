@@ -16,7 +16,8 @@
  * is not a state: an empty one could mean either of the first or the last.
  * A response can only reduce the Kelly fraction or stop new stakes, never
  * loosen anything. `request.ts` is the only caller outside the tests, and
- * passes only what it read (checked by the import scan test).
+ * passes only what it read (checked by a static import scan of server/src,
+ * which sees nothing outside that folder and is no runtime barrier).
  *
  * Read-only: nothing here writes or loosens any of them, and nothing
  * reads the environment. The context is frozen and marked as the

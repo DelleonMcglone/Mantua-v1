@@ -206,7 +206,8 @@ export interface AllocationAdvice {
   status: "allocated" | "no_action" | "refused";
   reasons: string[];
   asOf: number;
-  accountType: AccountType;
+  /** Null when the request was refused before an account type was accepted. */
+  accountType: AccountType | null;
   policyVersion: number | null;
   method: string;
   allocations: AdviceLine[];
@@ -264,7 +265,7 @@ function assertTestKit(o: object, what: string): void {
  * @param reasons why
  */
 export function refusedAdvice(
-  head: { asOf: number; accountType: AccountType; policyVersion?: number | null },
+  head: { asOf: number; accountType: AccountType | null; policyVersion?: number | null },
   reasons: string[],
 ): AllocationAdvice {
   return {
@@ -976,6 +977,17 @@ export interface SensitivityOptions {
   draws?: number;
   seed?: number;
 }
+/** Why the options are out of their bounds, or null. */
+export function sensitivityOptionsProblem(o: SensitivityOptions): string | null {
+  const { shifts = [], noiseSd = 0, draws = 0, seed = 0 } = o;
+  if (shifts.length > MAX_SHIFTS || shifts.some((x) => !Number.isFinite(x)))
+    return `the shifts must be at most ${String(MAX_SHIFTS)} finite numbers`;
+  if (!(Number.isSafeInteger(draws) && draws >= 0 && draws <= MAX_DRAWS))
+    return `the number of draws must be a whole number from 0 to ${String(MAX_DRAWS)}`;
+  if (!(Number.isFinite(noiseSd) && noiseSd >= 0 && noiseSd <= 0.5))
+    return "the size of the random error must be a number from 0 to 0.5";
+  return Number.isSafeInteger(seed) ? null : "the seed must be a whole number";
+}
 const clamp = (x: number): number => Math.min(Math.max(x, 0.0001), 0.9999);
 
 const moved = (c: Candidate, by: number): Candidate =>
@@ -992,19 +1004,12 @@ const moved = (c: Candidate, by: number): Candidate =>
     : c;
 
 function sensitivityOf(i: OptimizerInput, o: SensitivityOptions) {
+  const why = sensitivityOptionsProblem(o);
+  if (why !== null) throw new RangeError(why);
   const shiftsGiven = o.shifts ?? DEFAULT_SHIFTS;
   const sd = o.noiseSd ?? 0.02;
   const draws = o.draws ?? 50;
   const seed = o.seed ?? SENSITIVITY_SEED;
-  if (shiftsGiven.length > MAX_SHIFTS || shiftsGiven.some((x) => !Number.isFinite(x)))
-    throw new RangeError(`the shifts must be at most ${String(MAX_SHIFTS)} finite numbers`);
-  if (!(Number.isSafeInteger(draws) && draws >= 0 && draws <= MAX_DRAWS))
-    throw new RangeError(
-      `the number of draws must be a whole number from 0 to ${String(MAX_DRAWS)}`,
-    );
-  if (!(Number.isFinite(sd) && sd >= 0 && sd <= 0.5))
-    throw new RangeError("the size of the random error must be a number from 0 to 0.5");
-  if (!Number.isSafeInteger(seed)) throw new RangeError("the seed must be a whole number");
   const base = allocate(i);
   const contractsOf = (a: typeof base, id: string) =>
     a.allocations.find((x) => x.candidateId === id)?.contracts ?? 0;

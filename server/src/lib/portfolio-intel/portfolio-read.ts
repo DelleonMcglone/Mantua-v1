@@ -21,7 +21,7 @@ import { getPositions } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import type { PayoutRule } from "../scenarios/position-payout.ts";
 import { opportunityOf } from "../sizing/opportunity.ts";
-import { storedSignalLoader } from "./forecast-read.ts";
+import { hasFinalScore, storedSignalLoader } from "./forecast-read.ts";
 import { tiePayoutOf } from "./payout-rule.ts";
 import { quoteAt } from "./quote.ts";
 import type { CandidateRequest } from "./request-types.ts";
@@ -118,6 +118,8 @@ async function contractAt(db: DB, c: ContractRef, asOf: number) {
   if (!i.spec?.spec) return { ok: false as const, reason: "no contract spec in force" };
   if (i.status !== "open")
     return { ok: false as const, reason: `the market is ${i.status ?? "of unknown status"}` };
+  if (await hasFinalScore(db, i.game.gameId))
+    return { ok: false as const, reason: "its game has a final score" };
   const rule: PayoutRule = { spec: i.spec.spec, seasonType: i.game.seasonType };
   const side = sideOf(rule, i.game.gameId);
   if (!side)

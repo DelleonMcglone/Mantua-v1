@@ -4,10 +4,10 @@
  * Events: the canonical schedule (`canonical_games`: teams, week and
  * kickoff) with the stored market consensus as of then, turned into
  * outcome probabilities by Task 013's `outcomeProbs`. A game that has
- * started, a consensus that is missing, too old, or made for another
- * kickoff time gives an event with no probabilities and the reason: it is
- * then carried at its largest loss, never simulated. A game not in the
- * schedule gives no event.
+ * started or has a final score, and a consensus that is missing, too old,
+ * or made for another kickoff time, give an event with no probabilities
+ * and the reason: it is then carried at its largest loss, never simulated.
+ * A game not in the schedule gives no event.
  *
  * Forecasts: the current forecast in `model_serving_forecasts`, only for
  * the model and version the lifecycle log names as the slot's production
@@ -37,6 +37,18 @@ import type { IntelEvent } from "./types.ts";
 /** A consensus older than this is not used: the age the schedule's own markets stop using a line at. */
 export const CONSENSUS_MAX_AGE_MS = LINE_MAX_AGE_SECONDS * 1000;
 
+/** Whether the schedule holds a final score for a game, whatever its kickoff says. */
+const isFinal = (g: CanonicalGameRow): boolean => g.homeScore !== null || g.awayScore !== null;
+
+/** Whether a stored game has a final score. */
+export async function hasFinalScore(db: DB, gameId: string): Promise<boolean> {
+  const rows = await db
+    .select()
+    .from(canonicalGames)
+    .where(inArray(canonicalGames.gameId, [gameId]));
+  return rows.some(isFinal);
+}
+
 async function eventOf(db: DB, g: CanonicalGameRow, asOf: number): Promise<IntelEvent> {
   const kickoffMs = g.kickoffAt.getTime();
   const post = g.seasonType === "POST";
@@ -58,6 +70,7 @@ async function eventOf(db: DB, g: CanonicalGameRow, asOf: number): Promise<Intel
   });
   if (!post && g.seasonType !== "REG")
     return without("not a regular season or playoff game, so no tie rate is known");
+  if (isFinal(g)) return without("the game has a final score");
   if (asOf >= kickoffMs) return without("the game has started");
   const c = await getConsensus(db, g.gameId, new Date(asOf));
   if (!c) return without("no market consensus is stored");
@@ -119,7 +132,7 @@ export async function storedForecastAt(
   const row = await readServingForecast(db, serving, g.espnEventId);
   const now = currentForecast(
     row,
-    { status: g.homeScore === null ? "scheduled" : "final", kickoffMs: g.kickoffAt.getTime() },
+    { status: isFinal(g) ? "final" : "scheduled", kickoffMs: g.kickoffAt.getTime() },
     asOf,
   );
   if (now.homeBps === null) return { ok: false, reason: now.reason };
