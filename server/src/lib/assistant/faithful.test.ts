@@ -268,3 +268,198 @@ test("F-3 names: a bold name is not joined to the heading after it", () => {
   passes("**Miami Dolphins**\n\n**Limits** none", RESULTS);
   assert.deepEqual(fails("**Harbor Hawks** win", RESULTS), ["Harbor Hawks"]);
 });
+
+// ── Review round 1: every reported case, in both directions ─────────────────
+
+const LOST = [{ pnlUsd: -42.5 }];
+const MADE = [{ pnlUsd: 42.5 }];
+
+test("F-3 sign notation: every way of writing a negative needs a negative value", () => {
+  for (const t of [
+    "P&L is −\\$42.50.",
+    "P&L is \u2011$42.50.",
+    "P&L is \u2010$42.50.",
+    "P&L is \u2012$42.50.",
+    "P&L is –$42.50.",
+    "P&L is —$42.50.",
+    "P&L is ($42.50).",
+    "| P&L | ($42.50) |",
+    "P&L is - $42.50.",
+    "P&L is − 42.50.",
+    "P&L is -US$42.50.",
+    "P&L is -USD 42.50.",
+    "P&L is −\u200E$42.50.",
+    "P&L is &minus;$42.50.",
+    "P&L is -<b>$42.50</b>.",
+    "P&L is -~$42.50.",
+  ]) {
+    assert.equal(fails(t, MADE).length, 1, `${t} against a gain`);
+    passes(t, LOST);
+  }
+});
+
+test("F-3 sign wording: a stated loss needs a loss", () => {
+  for (const t of [
+    "Loss: $42.50",
+    "**Loss:** $42.50",
+    "| Loss | $42.50 |",
+    "| Paper loss | $42.50 |",
+    "Negative P&L of $42.50.",
+    "You are $42.50 down.",
+    "You are $42.50 in the red.",
+    "A deficit of $42.50.",
+    "The paper account's loss on the Dolphins position is $42.50.",
+  ]) {
+    assert.equal(fails(t, MADE).length, 1, `${t} against a gain`);
+    passes(t, LOST);
+  }
+});
+
+test("F-3 sign wording: a loss word about something else does not excuse a missing minus", () => {
+  for (const t of [
+    "The spread is lower, and P&L is $42.50.",
+    "Not a loss: P&L is $42.50.",
+    "The Dolphins fell but you made $42.50.",
+    "| Daily loss limit | none | P&L | $42.50 |",
+    "The loss limit is not reached; P&L is $42.50.",
+    "P&L after fees is $42.50.",
+    "You lost earlier and gained $42.50.",
+  ]) {
+    assert.equal(fails(t, LOST).length, 1, `${t} against a loss`);
+    passes(t, MADE);
+  }
+  assert.equal(
+    fails("The EV is lower than the market implies: 4.2¢ per contract.", [{ ev: -0.042 }]).length,
+    1,
+  );
+});
+
+test("F-3 loss labels are whole words, on the row's own amounts only", () => {
+  for (const r of [
+    { status: "closed", pnl: 42.5 },
+    { closePnl: 42.5 },
+    { breakdown: 42.5 },
+    { note: "touchdown", pnl: 42.5 },
+    { note: "Position closed at a profit of $42.50" },
+    { limit: "daily loss limit", equity: 42.5 },
+  ])
+    assert.equal(fails("A loss of $42.50.", [r]).length, 1, JSON.stringify(r));
+  passes("A loss of $42.50.", [{ limit: "daily loss", usedUsd: 42.5 }]);
+  passes("A loss of $42.50.", [{ note: "It closed at a loss of $42.50." }]);
+});
+
+test("F-3 signs written in a result's own text are kept", () => {
+  const r = [{ note: "interval -1.2 points to 9.4 points, fee 150 bps, now −$42.50" }];
+  passes("The interval is −1.2¢ to 9.4¢, the fee 1.5%, and P&L −$42.50.", r);
+  assert.equal(fails("P&L is $42.50.", r).length, 1);
+  assert.equal(fails("The low end is 1.2%.", r).length, 1);
+  assert.equal(fails("At 14:23.", [{ x: 1 }]).length, 0);
+  assert.equal(fails("There are 23 games.", [{ note: "as of 14:23" }]).length, 1);
+});
+
+test("F-3 a loss word beside a count or another idea leaves the number alone", () => {
+  const r = [
+    { contracts: 10, maxLossUsd: 4.27, games: 3, p: 0.38, stop: 0.4, pays: 5.8, costUsd: 5.9 },
+  ];
+  for (const t of [
+    "Mantua can't break down the costs for 10 contracts.",
+    "The maximum loss on 10 contracts is $4.27.",
+    "The Dolphins lost 3 games.",
+    "The chance of a loss is 38%.",
+    "The stop loss is 40¢.",
+    "If Miami loses you make $5.80.",
+    "If the Jets lose it returns $5.80 on paper.",
+    "The most you can lose is $5.90, the cost.",
+    "Your maximum loss is $5.90, what you paid.",
+  ])
+    passes(t, r);
+});
+
+test("F-3 a size with no direction may come from a negative value", () => {
+  passes("Fees of $1.25 were paid.\n| Fees | $1.25 |\nLuck cost $8.40.", [
+    { fees: -1.25, luck: -8.4 },
+  ]);
+  passes("The market is 3.5 points higher than Mantua. Overpriced by 3.5 points.", [
+    { gap: -0.035 },
+  ]);
+  passes("Miami is favored by 3.5.", [{ spread: -3.5 }]);
+  passes("Miami is favored by 3.5 points.", [{ spread: -3.5 }]);
+});
+
+test("F-3 scaled, foreign and oddly joined amounts are all read", () => {
+  const r = [{ x: 5, games: 70, seven: 7, usd: 600_000 }];
+  for (const t of [
+    "$1 million",
+    "$1M",
+    "$250K",
+    "$3m",
+    "$3MM",
+    "$3B",
+    "1.5m",
+    "$5 trillion",
+    "$5 mil",
+    "5  million",
+    "5-million",
+    "70 pct",
+    "70 per cent",
+    "70 pp",
+    "70    %",
+    "70-percent",
+    "7 bp",
+    "3×",
+    "3x",
+    "edge_70%",
+    "٧٠%",
+    "$42.50USD",
+    "250USDC",
+    "70:30",
+    "71. ",
+  ])
+    assert.ok(fails(t, r).length >= 1, t);
+  passes("$600k, $0.6 million, $0.6M and 5e0", r);
+  // A ratio is stored as a plain number, so a multiple needs that exact number.
+  passes("7× and 7x", r);
+  passes("$1.2 billion and $12 thousand", [{ a: 1.2e9, b: 12_000 }]);
+  assert.equal(fails("2026 contracts", [{ asOf: "2026-11-24" }]).length, 1);
+  passes("The 49ers' 1st game, a 24-hour window, Task-9.", [{ x: 1 }]);
+});
+
+test("F-3 other date orders are read as dates, and must be in the results", () => {
+  const r = [{ asOf: "2026-11-24T14:23:08Z" }];
+  passes("24 November 2026, 24 Nov and 11/24/2026.", r);
+  for (const t of ["25 November 2026", "25 Nov", "11/25/2026"])
+    assert.ok(fails(t, r).length >= 1, t);
+});
+
+test("F-3 tolerance is the precision written, no more", () => {
+  const r = [{ p: 0.6231, usd: 299.9961 }];
+  passes("$300", r);
+  for (const t of ["62.4%", "62.2%", "0.627", "0.619", "$299", "$301", "300 games"])
+    assert.equal(fails(t, r).length, 1, t);
+});
+
+test("F-3 bounded: joined runs, many names, and deep or hostile results", () => {
+  const n = 60_000;
+  const joined = ["_", "-", ".", "*", " ", "\n", "1", ",", "$", "(", "|", "<", "&", "\\", "a_"];
+  const at = performance.now();
+  for (const u of joined) {
+    const s = `a${u.repeat(Math.floor(n / u.length))}a`;
+    checkFaithfulness(s, RESULTS);
+    checkFaithfulness("9%", [{ note: s }]);
+  }
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  const names = Array.from({ length: 4_000 }, (_, i) => {
+    const w =
+      (letters[i % 26] ?? "a") +
+      (letters[Math.floor(i / 26) % 26] ?? "a") +
+      (letters[Math.floor(i / 676) % 26] ?? "a");
+    return `Qa${w} Zb${w}.`;
+  }).join(" ");
+  const big = [{ note: "lorem ipsum dolor ".repeat(60_000) }];
+  assert.equal(checkFaithfulness(names, big).ok, false);
+  let deep: unknown = 5;
+  for (let i = 0; i < 20_000; i += 1) deep = { a: deep };
+  assert.equal(checkFaithfulness("5 games", [deep]).ok, false);
+  const ms = performance.now() - at;
+  assert.ok(ms < 10_000, `${ms.toFixed(0)} ms`);
+});

@@ -5,8 +5,8 @@
  * clock times, hashes and long contract ids are not amounts: a date is
  * kept as a date, so its day never supports a count.
  *
- * Every lookup is a binary search and every pattern reads the text once,
- * so the cost grows with the size of the results and not with its square.
+ * Every number lookup is a binary search and every pattern reads the text
+ * once, so the cost grows with the size of the results, not its square.
  */
 
 /** "" is a plain number: a JSON number, or one written with no unit. */
@@ -28,12 +28,37 @@ export interface Evidence {
 }
 
 export const ID_DIGITS = 16;
-export const MINUS = "−-﹣－";
+/** Deeper than any tool result; what lies below is not evidence. */
+const MAX_DEPTH = 64;
+
+/**
+ * One written form for text from either side: no invisible characters,
+ * no Markdown escapes or HTML tags, one hyphen for every minus and hyphen
+ * character, and "$" for "US$" and "USD".
+ */
+export function plainText(s: string): string {
+  return s
+    .normalize("NFKC")
+    .replace(/[\p{Cf}]/gu, "")
+    .replace(/&minus;/gi, "-")
+    .replace(/<\/?[a-z][^<>]{0,40}>/gi, "")
+    .replace(/\\(?=[!-/:-@[-`{-~])/g, "")
+    .replace(/[‐‑‒−﹣－]/g, "-")
+    .replace(/[~≈]/g, "")
+    .replace(/\bUS\$|\bUSD ?(?=[\d.])/g, "$");
+}
+
 /** One written number. A comma groups thousands only. */
 export const NUMBER = /(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|\.\d+/g;
 export const UNIT =
-  /^[ \t]{0,3}(%|¢|bps\b|basis points?\b|percentage points?\b|percent\b|points?\b|pts?\b|cents?\b)/i;
-const LOSS_LABEL = /loss|lose|lost|down|drop|declin|fall|fell/i;
+  /^(?:[ \t]{0,8}|-)(%|¢|bps?\b|basis points?\b|percentage points?\b|percent\b|per cent\b|pct\b|pp\b|points?\b|pts?\b|cents?\b)/i;
+/** Whole words: "closed" and "breakdown" say nothing about a loss. */
+const LOSS_WORD = /\b(?:loss|losses|lost|lose|drawdown|drop|decline)\b/i;
+const LOSS_NEAR = /\b(?:loss|losses|lost|lose|losing|drawdown|down|fell|dropped|declined)\b/i;
+/** The field that names a row, and the fields that hold what it names. */
+const ROW_NAME = /^(?:limit|label|name|measure|kind|title)$/;
+const ROW_VALUE = /\b(?:used|limit|value|amount|max)\b/i;
+const words = (key: string) => key.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/_/g, " ");
 const DATE =
   /\b(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?)?/g;
 const GAME_ID = /\b(\d{4})_(\d{2})_[A-Z]{2,3}_[A-Z]{2,3}\b/g;
@@ -46,9 +71,9 @@ const PLAIN_NUMBER = /^\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d{1,3})?\s*$/i;
 /** @returns the unit a written suffix names */
 export function unitOf(suffix: string): Unit {
   const s = suffix.toLowerCase();
-  if (s === "%" || s === "percent") return "%";
+  if (s === "%" || s === "pp" || s === "pct" || s.startsWith("per")) return "%";
   if (s === "¢" || s.startsWith("cent")) return "¢";
-  if (s === "bps" || s.startsWith("basis")) return "bps";
+  if (s === "bps" || s === "bp" || s.startsWith("basis")) return "bps";
   return s === "" ? "" : "points";
 }
 
@@ -64,9 +89,9 @@ export function signAt(text: string, at: number): { sign: -1 | 0 | 1; dollar: bo
   for (let k = 0; k < 2 && i >= 0; k += 1) {
     const c = text.charAt(i);
     if (c === "$" && !dollar) dollar = true;
-    else if (sign === 0 && (MINUS.includes(c) || c === "–" || c === "+")) {
+    else if (sign === 0 && (c === "-" || c === "–" || c === "—" || c === "+")) {
       // After a digit, a letter or a unit it joins two things ("3-7", "T-90"): not a sign.
-      if (/[\p{L}\p{N}_%¢)]/u.test(text.charAt(i - 1))) break;
+      if (/[\p{L}\p{N}_%¢)*]/u.test(text.charAt(i - 1))) break;
       sign = c === "+" ? 1 : -1;
     } else break;
     i -= 1;
@@ -91,7 +116,7 @@ export function evidenceIn(results: readonly unknown[]): Evidence {
       else bins.set(k, [Math.abs(v)]);
     }
   };
-  const readText = (s: string, lossSize: boolean): void => {
+  const readText = (s: string, labelled: boolean): void => {
     const body = s
       .replace(DATE, (_m, y: string, m: string, d: string) => {
         dates.add(`${m}-${d}`).add(`${y}-${m}-${d}`);
@@ -114,34 +139,41 @@ export function evidenceIn(results: readonly unknown[]): Evidence {
       const { sign, dollar } = signAt(body, m.index);
       const end = m.index + m[0].length;
       const v = Number(digits) * (sign || 1);
+      const lossSize =
+        labelled ||
+        LOSS_NEAR.test(body.slice(Math.max(0, m.index - 40), Math.min(body.length, end + 12)));
       const unit = dollar ? "$" : unitOf(UNIT.exec(body.slice(end, end + 24))?.[1] ?? "");
       add(v, unit, lossSize);
-      if (unit === "%" || unit === "¢") add(v / 100, "", lossSize);
+      if (unit === "%" || unit === "¢" || unit === "points") add(v / 100, "", lossSize);
       if (unit === "bps") add(v / 10_000, "", lossSize);
     }
   };
-  const walk = (v: unknown, label: string, around: boolean): void => {
-    const lossSize = around || LOSS_LABEL.test(label);
+  const walk = (v: unknown, key: string, lossSize: boolean, depth: number): void => {
+    if (depth > MAX_DEPTH) return;
     if (typeof v === "number") {
       add(v, "", lossSize);
-      if (/pct|percent/i.test(label)) add(v, "%", lossSize);
-      else if (/cents/i.test(label)) add(v, "¢", lossSize);
-      else if (/bps/i.test(label)) add(v, "bps", lossSize);
+      if (/pct|percent/i.test(key)) add(v, "%", lossSize);
+      else if (/cents/i.test(key)) add(v, "¢", lossSize);
+      else if (/bps/i.test(key)) add(v, "bps", lossSize);
     } else if (typeof v === "string") {
-      strings.push(v);
-      if (v.length < ID_DIGITS && PLAIN_NUMBER.test(v)) walk(Number(v), label, around);
-      else readText(v, lossSize || LOSS_LABEL.test(v));
-    } else if (Array.isArray(v)) for (const x of v) walk(x, label, around);
+      const s = plainText(v);
+      strings.push(s);
+      if (s.length < ID_DIGITS && PLAIN_NUMBER.test(s)) walk(Number(s), key, lossSize, depth + 1);
+      else readText(s, lossSize);
+    } else if (Array.isArray(v)) for (const x of v) walk(x, key, lossSize, depth + 1);
     else if (v && typeof v === "object") {
       const entries = Object.entries(v);
-      // A row that names itself ("limit: daily loss") labels the numbers beside it.
+      // A row that names itself ({limit: "daily loss limit", usedUsd: 0}) labels its own amounts.
       const named = entries.some(
-        ([, x]) => typeof x === "string" && x.length <= 80 && LOSS_LABEL.test(x),
+        ([k, x]) => typeof x === "string" && ROW_NAME.test(k) && LOSS_WORD.test(x.slice(0, 80)),
       );
-      for (const [k, x] of entries) walk(x, k, named || (around && typeof x !== "object"));
+      for (const [k, x] of entries) {
+        const label = words(k);
+        walk(x, k, LOSS_WORD.test(label) || (named && ROW_VALUE.test(label)), depth + 1);
+      }
     }
   };
-  for (const r of results) walk(r, "", false);
+  for (const r of results) walk(r, "", false, 0);
   for (const bin of bins.values()) bin.sort((a, b) => a - b);
   return {
     dates,
