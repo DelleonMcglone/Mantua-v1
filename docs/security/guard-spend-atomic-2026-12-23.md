@@ -59,28 +59,16 @@ a hard limit on what a wallet can spend. Agent trades differ: the
 server submits those, so its cap does bind them, subject to SC-3 and SC-4. A hard limit for user wallets would
 have to live on-chain or in the wallet.
 
-### 2. P-1: a reported revert returns headroom (open, pre-existing, Medium)
+### 2. P-1: a reported revert returned headroom (closed 2026-12-23, D-198)
 
-`routes/market-fills.ts` (`releaseRevertedIntent`, C-024) gives headroom back
-when a user reports a reverted buy sent to our router. It checks that the
-transaction came from the caller's wallet and counts each transaction once. It
-does not check that Mantua issued that calldata. The reviewer demonstrated
-$2,000 of calldata issued against a $500 cap by reporting self-built reverted
-transactions between requests (real fills router and ledger, faked chain reads).
-Combos share the ledger, so headroom freed this way can be spent on either
-route; from reading the code, a reverted combo buy reported to the same endpoint
-is released too.
+When this change was written, `routes/market-fills.ts` gave headroom back when a
+user reported a reverted buy, without checking that Mantua had issued that
+calldata. The reviewer obtained $2,000 of calldata on a $500 cap that way.
 
-**So "exactly one of ten" holds for issuance, but a user who sets out to can
-still raise their own headroom through this path.** It affects only the user's
-own limit and their own money. It is not changed here because each fix alters
-approved C-024 behaviour or needs a migration:
-
-- Remove the release: no schema change; a genuinely reverted trade then holds
-  its headroom until UTC midnight, as an abandoned one does.
-- Store issued intents and release only a matching one, once: needs a
-  migration. Reverting genuine calldata and
-  resubmitting it within its 10-minute deadline still works.
+PR #584 (`087b05d9`) removed the release, so no user report returns headroom on
+the market or combo route. A reverted or abandoned trade holds its reservation
+until 00:00 UTC. D-198 supersedes C-024. See
+`revert-release-removal-2026-12-23.md`.
 
 ### 3. Others
 
@@ -94,7 +82,8 @@ approved C-024 behaviour or needs a migration:
   it can still starve the pool, which makes user-signed requests fail closed.
   While a lower-sorting sibling wallet is being created, an agent reservation
   can still miss a user-signed one.
-- **SC-4 remains:** a revert reported after UTC midnight credits the new day.
+- **SC-4 remains for Circle transactions:** a failure settled after UTC midnight
+  credits the new day. User-signed trades can no longer reach it.
 - **Error text:** a database failure is shown as `QUOTE_FAILED`, as before.
 - A valid request can be refused while a concurrent one, which later fails to
   build, holds the headroom.
