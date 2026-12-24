@@ -238,6 +238,7 @@ class SimCore implements VenueExecutionAdapter {
   readonly mode = "simulation" as const;
   readonly venueId: string;
   readonly uniqueClientOrderIds: boolean;
+  readonly feeParams: FeeParams;
   readonly #cfg: SimVenueConfig;
   readonly #books = new Map<string, Book>();
   readonly #orders: Order[] = [];
@@ -257,6 +258,7 @@ class SimCore implements VenueExecutionAdapter {
     const cfg: SimVenueConfig = Object.freeze({
       ...given,
       startingPositions: Object.freeze({ ...given.startingPositions }),
+      feeParams: Object.freeze({ ...given.feeParams }),
     });
     if (typeof cfg.venueId !== "string" || cfg.venueId === "")
       throw new Error("createSimulatedVenue: a venue id is required");
@@ -270,6 +272,7 @@ class SimCore implements VenueExecutionAdapter {
     this.#cfg = cfg;
     this.venueId = cfg.venueId;
     this.uniqueClientOrderIds = cfg.uniqueClientOrderIds !== false;
+    this.feeParams = cfg.feeParams;
     this.#cash = cfg.startingCashMicro;
     for (const [k, v] of Object.entries(cfg.startingPositions ?? {})) this.#positions.set(k, v);
   }
@@ -359,7 +362,7 @@ class SimCore implements VenueExecutionAdapter {
     return ok(ack);
   }
 
-  async cancelOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>> {
+  async withdrawOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>> {
     const f = this.#next("cancel");
     if (f?.kind === "outage") return outage("cancel");
     if (f?.kind === "timeout" && !f.applied) return timeout("cancel");
@@ -431,22 +434,22 @@ class SimCore implements VenueExecutionAdapter {
     return null;
   }
 
+  /** Contracts by id, zeros left out. `fromEntries` keeps an id such as "__proto__" as data. */
+  #byContract(of: (contractId: string) => bigint): Record<string, bigint> {
+    return Object.fromEntries(
+      [...this.#positions.keys()]
+        .sort()
+        .map((k) => [k, of(k)] as const)
+        .filter(([, v]) => v !== 0n),
+    );
+  }
+
   #positionRecord(): Record<string, bigint> {
-    const out: Record<string, bigint> = {};
-    for (const k of [...this.#positions.keys()].sort()) {
-      const v = this.#positions.get(k) ?? 0n;
-      if (v !== 0n) out[k] = v;
-    }
-    return out;
+    return this.#byContract((k) => this.#positions.get(k) ?? 0n);
   }
 
   #reservedPositionRecord(): Record<string, bigint> {
-    const out: Record<string, bigint> = {};
-    for (const k of [...this.#positions.keys()].sort()) {
-      const v = this.#reservedPosition(k);
-      if (v !== 0n) out[k] = v;
-    }
-    return out;
+    return this.#byContract((k) => this.#reservedPosition(k));
   }
 
   /** What open buys hold back: the unfilled part at the limit, and the maker fee it would pay. */
@@ -680,9 +683,10 @@ export function createSimulatedVenue(cfg: SimVenueConfig): SimulatedVenue {
     mode: "simulation" as const,
     venueId: core.venueId,
     uniqueClientOrderIds: core.uniqueClientOrderIds,
+    feeParams: core.feeParams,
     getQuote: (contractId: string) => core.getQuote(contractId),
     submitOrder: (req: OrderRequest) => core.submitOrder(req),
-    cancelOrder: (clientOrderId: string) => core.cancelOrder(clientOrderId),
+    withdrawOrder: (clientOrderId: string) => core.withdrawOrder(clientOrderId),
     findOrders: (clientOrderId: string) => core.findOrders(clientOrderId),
     listOpenOrders: () => core.listOpenOrders(),
     listEvents: (afterSeq: number) => core.listEvents(afterSeq),
