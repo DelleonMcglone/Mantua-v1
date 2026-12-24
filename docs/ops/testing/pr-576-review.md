@@ -4,8 +4,10 @@ Review of the four new directories and migration 0091 in PR #576, and the
 production check of PR #577, for founder approval. Sections 1 to 7 are the
 review as first written, before any fix. **Section 8 records the remediation
 and its independent verification, section 9 the MG-6 correction, and section 10 the recovery drill
-correction and the conditions for merging.** PR #576 is held: no automerge label, no
-merge without the founder's explicit authorization.
+correction and the conditions for merging.** PR #576 was merged on
+2026-12-23 at 22:49 UTC (`bb55ccb3`) on the founder's explicit approval, after
+the remediation and checks in sections 8 to 10. Text below that calls it held
+describes the state before the merge.
 
 ## How the review was done
 

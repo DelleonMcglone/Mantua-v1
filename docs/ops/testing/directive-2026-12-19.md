@@ -2,6 +2,8 @@
 
 **This is the current engineering priority.** It is in force from 2026-12-19 until the founder lifts it. It is recorded as D-193 in `docs/decisions/v2-open-decisions.md`. Testing sessions are recorded in `session-log.md` beside this file.
 
+**Exceptions since (2026-12-24):** D-194 and D-195 (age gating, done), D-196 (research on rights-cleared data; paused again by D-200), D-197 and D-199 (capability plan, code and simulation), and Phase B building. On 2026-12-24 the founder instructed that authorized work in progress be finished, nothing new started, and work then return exclusively to testing and bug resolution. See `docs/ops/status/2026-12-24.md`.
+
 Part 1 is the state of the restricted controls as read when the directive was recorded. Part 2 is the directive as the founder gave it.
 
 ## Part 1. State of the controls on 2026-12-19

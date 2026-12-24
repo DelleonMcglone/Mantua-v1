@@ -16,7 +16,9 @@ Every box needs evidence: a link, a command output or a signed line. "Owner" mea
 | Pending  | 6     | the per-role Circle credentials in the server; the production `status` and `key-check` runs; the watchdog heartbeat and paging drill; last week's NFL dual-source rows; the non-NFL weights once set |
 | Founder  | 13    | the external review; the two Circle entities and role moves; the override and recovery keys; the drills; alert paging; the Circle console check; the limits, the funding and the switch              |
 
-Section D is checked only after activation, so its boxes carry no mark. Also outside this list: the GitHub Actions billing interruption must be resolved before activation (D-192.10). It has stopped CI three times (2026-11-25, 2026-11-29, 2026-12-19).
+Section D is checked only after activation, so its boxes carry no mark. Also outside this list: the GitHub Actions billing interruption must be resolved before activation (D-192.10). It has stopped CI repeatedly (2026-11-25, 2026-11-29, 2026-12-19, 2026-12-22 to 23, 2026-12-24).
+
+**Re-read 2026-12-24 (reads only).** Unchanged on chain: `marketCount()` 0; seeder, router v3 and recovery key 0 USDC; primary, recovery, keeper and Resolver signer as below. No `SEEDER_*` or `OVERRIDE_OWNER_ADDRESS` variable in production. Migrations are applied through 0093. No box changed its mark.
 
 Activation order: the external review and the F-18 move first; then the drills and rehearsals on the activation commit; then section C, each step on the founder's explicit authorization.
 
