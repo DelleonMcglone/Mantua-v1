@@ -75,7 +75,8 @@ pass; only the local database test would catch that.
 
 The review found two related, pre-existing weaknesses that are not equivalent to
 P-1. They are recorded as SC-10 and SC-11 in
-`spending-cap-review-2026-12-23.md` and are not changed here.
+`spending-cap-review-2026-12-23.md` and are not changed here. SC-10 was fixed
+afterwards: see `agent-spend-outcomes-2026-12-23.md`.
 
 ## Remaining limitations
 
