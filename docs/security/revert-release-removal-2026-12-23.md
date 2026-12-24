@@ -49,7 +49,8 @@ the full cap, and reporting yesterday's revert changes neither day.
 What a direct API caller will notice: `intentReleased` is gone from that
 response, and the report no longer writes a "failed" activity entry. The old
 entry had a side effect: a trade first reported as reverted and later confirmed
-never got its completed activity entry. It does now.
+(a chain reorganisation or an inconsistent node, so rare) never got its completed
+activity entry. It does now.
 
 The decoder `decodeRevertedBuyAmountIn` had one consumer, the release, so it
 and its tests are removed.
@@ -59,15 +60,21 @@ and its tests are removed.
 Every caller of `reverseSpending`, and every other write to
 `daily_wallet_spend`, was checked.
 
-| Path                                             | Who decides that the spend failed        | User-reportable? |
-| ------------------------------------------------ | ---------------------------------------- | ---------------- |
-| `lib/agent-send.ts`                              | The server: Circle refused to create it  | No               |
-| `reservedSpend` (agent trades, combos, commerce) | The server, from the outcome it observed | No               |
-| `lib/circle/finalize.ts` (frozen)                | Circle, through the webhook or poll      | No               |
-| `/api/combos/fills`                              | Never returns headroom                   | No               |
+| Path                                             | Who decides that the spend failed                                      | User-reportable? |
+| ------------------------------------------------ | ---------------------------------------------------------------------- | ---------------- |
+| `lib/agent-send.ts`                              | The server: the Circle create call failed, for any reason (see SC-10)  | No               |
+| `reservedSpend` (agent trades, combos, commerce) | The server: the spend threw anything but a receipt timeout (see SC-10) | No               |
+| `lib/circle/finalize.ts` (frozen)                | Circle, through its signed webhook                                     | No               |
+| `/api/combos/fills`                              | Never returns headroom                                                 | No               |
 
-No other route or service returns headroom on a user's report. A CI test fails
-if any new file calls a release function.
+No route or service returns headroom on a user's report. Two CI tests list the
+files that may name a release function or the ledger table, and fail when a new
+one appears. They match names, so an alias exported from `spending-cap.ts` would
+pass; only the local database test would catch that.
+
+The review found two related, pre-existing weaknesses that are not equivalent to
+P-1. They are recorded as SC-10 and SC-11 in
+`spending-cap-review-2026-12-23.md` and are not changed here.
 
 ## Remaining limitations
 
@@ -75,8 +82,9 @@ if any new file calls a release function.
   user holds their own key and can trade directly, or submit one issued calldata
   more than once within its 10 minutes. It must not be described as a hard limit
   on what a wallet can spend.
-- **SC-4 stays open for Circle transactions.** A failure reported after UTC
-  midnight still credits the new day.
+- **SC-4 stays open for Circle transactions.** A failure settled after UTC
+  midnight still credits the new day, whether the finalizer, `agent-send.ts` or
+  `reservedSpend` reverses it.
 - **A genuine revert costs headroom until 00:00 UTC.** This is deliberate.
 - **CI has no database**, so `market-fills-revert-db.test.ts` is skipped there.
   Run it locally before changing the fills route or the ledger.

@@ -42,7 +42,7 @@ export interface FillReceiptReader {
   }): Promise<{ status: "success" | "reverted"; logs: readonly Log[] }>;
   getTransaction(args: {
     hash: `0x${string}`;
-  }): Promise<{ to: `0x${string}` | null; from: `0x${string}`; input: `0x${string}` }>;
+  }): Promise<{ to: `0x${string}` | null; from: `0x${string}` }>;
 }
 
 type NewMarketFill = typeof marketFills.$inferInsert;

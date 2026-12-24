@@ -589,22 +589,43 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
 
 /**
  * P-1 / D-198 — headroom comes back only from code that knows, without asking
- * the user, that nothing moved. A new caller of either release function has to
- * be added here, and justified, before CI passes.
+ * the user, that nothing moved. A file that starts using a release function or
+ * the ledger table has to be added here, and justified, before CI passes. This
+ * matches names, so an alias exported from `spending-cap.ts` would pass; the
+ * behaviour itself is proven by `market-fills-revert-db.test.ts`.
  */
 void describe("P-1 — who may return daily cap headroom", () => {
-  void it("only the server's own spends and the frozen Circle finalizer", () => {
-    const src = fileURLToPath(new URL("..", import.meta.url));
-    const callers = readdirSync(src, { recursive: true, encoding: "utf8" })
+  const src = fileURLToPath(new URL("..", import.meta.url));
+  const filesNaming = (pattern: RegExp) =>
+    readdirSync(src, { recursive: true, encoding: "utf8" })
       .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
-      .filter((f) =>
-        /\b(reverseSpending|releaseSpendIntent)\b/.test(readFileSync(`${src}/${f}`, "utf8")),
-      )
+      .filter((f) => pattern.test(readFileSync(`${src}/${f}`, "utf8")))
       .sort();
-    assert.deepEqual(callers, [
-      "lib/agent-send.ts", // the Circle transfer was never created
-      "lib/circle/finalize.ts", // Circle reported the failure (SC-4 open)
-      "lib/spending-cap.ts", // the definitions, and guards around issuance
+
+  void it("only the server's own spends and the frozen Circle finalizer release", () => {
+    // `releaseSpendIntent` arrives with SC-2 (PR #582).
+    assert.deepEqual(filesNaming(/\b(reverseSpending|releaseSpendIntent)\b/), [
+      "lib/agent-send.ts",
+      "lib/circle/finalize.ts",
+      "lib/spending-cap.ts",
+    ]);
+    assert.deepEqual(filesNaming(/\breservedSpend\b/), [
+      "lib/agent-chat.ts",
+      "lib/agent-commerce.ts",
+      "lib/combos/combo-agent-tools.ts",
+      "lib/combos/combo-monitor-run.ts",
+      "lib/spending-cap.ts",
+    ]);
+  });
+
+  void it("only spending-cap.ts writes the ledger; the rest of these read it", () => {
+    assert.deepEqual(filesNaming(/dailyWalletSpend|daily_wallet_spend/), [
+      "db/schema/safety.ts",
+      "lib/custody/custody-reports.ts",
+      "lib/custody/custody-statement-rows.ts",
+      "lib/custody/custody-store.ts",
+      "lib/spending-cap.ts",
+      "scripts/circle-e2e.ts",
     ]);
   });
 });
