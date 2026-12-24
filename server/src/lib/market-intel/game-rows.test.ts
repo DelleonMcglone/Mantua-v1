@@ -10,8 +10,10 @@ import { test } from "node:test";
 import { known } from "../contract-spec/field.ts";
 import type { ContractSpec } from "../contract-spec/model.ts";
 import { book, feeVersion, FEE_TYPE, terms } from "./fixtures-fake.ts";
+import { USD_USDC_NOTE } from "./equivalence.ts";
 import {
   GAME_ROW_SIZE,
+  GAME_ROWS_NOTE,
   gameVenueRows,
   UNAVAILABLE,
   venueRowsOf,
@@ -95,7 +97,7 @@ void test("a fresh book: net price after fees, source, freshness, verdict and la
 
 void test("anything short of a fresh, complete, fee-inclusive fill has no net price, and says why", async () => {
   const cases: [string, Partial<LoadedContract>, RegExp, GameVenueRow["freshness"]][] = [
-    ["stale", { receivedAt: NOW - 400_000 }, /last confirmed 400000 ms/, "stale"],
+    ["stale", { receivedAt: NOW - 400_000 }, /not confirmed recently enough/, "stale"],
     ["after as-of", { venueTs: NOW + 1 }, /timestamped by the venue after/, "stale"],
     ["no book", { book: null }, /no book at as_of/, UNAVAILABLE],
     [
@@ -104,12 +106,42 @@ void test("anything short of a fresh, complete, fee-inclusive fill has no net pr
       /best bid is at or above/,
       UNAVAILABLE,
     ],
-    ["partial", { book: book([], [["0.42", "4"]]) }, /only 4 of 10 contracts/, "fresh"],
+    ["partial", { book: book([], [["0.42", "4"]]) }, /fills only part of the size/, "fresh"],
+    [
+      "bad level",
+      { book: { bids: [], asks: [{ price: { prob: 1.2 }, sizeContracts: 5 }] } as never },
+      /levels that cannot be used/,
+      UNAVAILABLE,
+    ],
+    ["feed", { feedStaleReasons: ["no heartbeat for 90 s"] }, /feed did not confirm/, "stale"],
+    ["unknown fee type", { feeType: "fees_v3" }, /no fee rules for the contract's/, "fresh"],
+    [
+      "undocumented fee",
+      {
+        feeVersions: [
+          feeVersion({
+            feeTypes: { [FEE_TYPE]: { ...feeVersion().feeTypes[FEE_TYPE], exponent: 2 } as never },
+          }),
+        ],
+      },
+      /outside the documented formula/,
+      "fresh",
+    ],
+    [
+      "a reason with no words of its own",
+      {
+        feeVersions: [
+          feeVersion({ other: [{ name: "levy 7", scope: "per_trade", usd: null } as never] }),
+        ],
+      },
+      /a fee could not be computed/,
+      "fresh",
+    ],
     ["no fees", { feeVersions: [] }, /no fee schedule in force/, "fresh"],
     [
       "unreviewed fees",
       { feeVersions: [feeVersion({ review: "unreviewed" as never })] },
-      /not reviewed/,
+      /has not been reviewed/,
       "fresh",
     ],
   ];
@@ -119,7 +151,51 @@ void test("anything short of a fresh, complete, fee-inclusive fill has no net pr
     assert.equal(r.sizeContracts, null, name);
     assert.match(r.reason ?? "", why, name);
     assert.equal(r.freshness, freshness, name);
+    assert.doesNotMatch(r.reason ?? "", /\d/, `${name}: a figure the answer check would accept`);
   }
+});
+
+void test("a contract both not equivalent and stale: the freshness and the reason both say stale", async () => {
+  const differs = (s: ContractSpec): ContractSpec => ({
+    ...s,
+    settlement: { ...s.settlement, noOutcomeHandling: known("the stake is returned", "venue_api") },
+  });
+  for (const over of [
+    { receivedAt: NOW - 400_000 },
+    { receivedAt: NOW + 1 },
+    { venueTs: NOW + 1 },
+    { feedStaleReasons: ["book_stale"] },
+  ]) {
+    const r = (await homeRows([loaded("a"), loaded("b", over, differs)]))[1];
+    assert.equal(r.equivalence, "not_equivalent");
+    assert.equal(r.freshness, "stale", JSON.stringify(over));
+    assert.match(r.reason ?? "", /not equivalent.*(?:book|feed)/);
+  }
+  // No book at all is not a stale one, whatever the feed says.
+  const none = await one(
+    loaded("a", { book: null, receivedAt: null, feedStaleReasons: ["no_book"] }),
+  );
+  assert.equal(none.freshness, UNAVAILABLE);
+});
+
+void test("the USD and USDC note reaches the row: whole beside a price, without figures beside none", async () => {
+  const usdc = (over: Partial<LoadedContract> = {}) => ({
+    ...loaded("b", over),
+    terms: terms("polymarket", "b", { settlementCurrency: "USDC" }),
+  });
+  const priced = (await homeRows([loaded("a"), usdc()]))[1];
+  assert.equal(priced.equivalence, "equivalent");
+  assert.equal(typeof priced.netPrice, "number");
+  assert.ok(priced.reason?.includes(USD_USDC_NOTE));
+  const stale = (await homeRows([loaded("a"), usdc({ receivedAt: NOW - 400_000 })]))[1];
+  assert.match(stale.reason ?? "", /USD and USDC are treated as equal/);
+  assert.doesNotMatch(stale.reason ?? "", /\d/);
+});
+
+void test("the note explains every verdict a row can show, without figures", () => {
+  for (const v of ["anchor", "equivalent", "not_equivalent", "ambiguous", "no_verdict"])
+    assert.ok(GAME_ROWS_NOTE.includes(`'${v}'`), v);
+  assert.doesNotMatch(GAME_ROWS_NOTE, /\d/);
 });
 
 void test("contracts that differ only in no-outcome handling: marked, and no price beside the verdict", async () => {
