@@ -567,14 +567,14 @@ void describe("one operator request", () => {
           return Promise.resolve(steps.shift() ?? say("Not available."));
         },
       });
-      await turn.loop({
+      const answer = await turn.loop({
         message: "How bad can the week get?",
         turns: [],
         historyTurns: 5,
         focus: NONE,
         ctx: { ...ctx, db: counted },
       });
-      return { seen, reads };
+      return { seen, reads, sources: answer.sources };
     };
     try {
       const off = await run(undefined);
@@ -590,6 +590,11 @@ void describe("one operator request", () => {
       ]);
       assert.equal(on.seen.length, 2);
       assert.equal(on.reads, 0, "no portfolio data is read for a model it may not go to");
+      // neither the model nor its answer check, which works from the sources, has a figure
+      assert.equal(on.sources[0]?.tool, "portfolio_joint_risk");
+      assert.match(JSON.stringify(on.sources), /not cleared for use by an AI model/);
+      for (const x of [on.seen[1]?.body ?? "", JSON.stringify(on.sources)])
+        assert.doesNotMatch(x, /\$\s?\d|Usd"/);
     } finally {
       cfg.PORTFOLIO_INTEL = was;
     }
