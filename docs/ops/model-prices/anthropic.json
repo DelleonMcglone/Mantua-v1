@@ -1,0 +1,35 @@
+{
+  "destination": "anthropic",
+  "note": "List prices in USD per million tokens, for the models this repository's code calls. Each version is the whole list: a model it does not name is unpriced while it is in force. A version is in force from effectiveFrom until the next version's effectiveFrom; to change a price, add a version and never edit one already used. The source gives no start date for these prices, so effectiveFrom is the day they were read and an earlier call is unpriced. Not covered: batch and fast-mode prices, the 1.1x US-only inference multiplier, web search fees, taxes and negotiated discounts.",
+  "versions": [
+    {
+      "version": "anthropic-2026-12-24",
+      "effectiveFrom": "2026-12-24T00:00:00Z",
+      "retrievedOn": "2026-12-24",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "models": {
+        "claude-opus-5-5": {
+          "input": "4",
+          "output": "20",
+          "cacheRead": "0.20",
+          "cacheWrite5m": "5",
+          "cacheWrite1h": "8"
+        },
+        "claude-opus-5": {
+          "input": "5",
+          "output": "25",
+          "cacheRead": "0.50",
+          "cacheWrite5m": "6.25",
+          "cacheWrite1h": "10"
+        },
+        "claude-opus-4-8": {
+          "input": "5",
+          "output": "25",
+          "cacheRead": "0.50",
+          "cacheWrite5m": "6.25",
+          "cacheWrite1h": "10"
+        }
+      }
+    }
+  ]
+}

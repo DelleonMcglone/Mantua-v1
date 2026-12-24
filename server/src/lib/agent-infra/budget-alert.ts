@@ -2,9 +2,19 @@
  * A small aid for AGENT-01 (not AGENT-01 itself, which needs account
  * access): given a budget for a period and what has been spent so far,
  * which alert thresholds are crossed and when the budget runs out at the
- * current rate. Pure arithmetic over numbers the caller supplies; it
- * reads no account, no usage API and no clock.
+ * current rate.
+ *
+ *  - `budgetStatus` is pure arithmetic over numbers the caller supplies.
+ *  - `checkModelBudget` takes the spend from the stored model usage records
+ *    and raises one operator alert per threshold crossed. The budget, the
+ *    thresholds and the period are the caller's; there is no default.
+ *
+ * Neither reads an account, a usage API or a clock. Stored spend is at list
+ * price and covers only recorded calls, so it is not the provider's invoice.
  */
+
+import type { DB } from "../../db/client.ts";
+import { alertOnce, type UsageAlert, usageTotal, type UsageTotals } from "./usage-store.ts";
 
 export interface BudgetInput {
   budgetUsd: number;
@@ -91,4 +101,82 @@ export function budgetStatus(input: BudgetInput): BudgetStatus {
     projectedExhaustionMs,
     exhaustsBeforePeriodEnd,
   };
+}
+
+export interface ModelBudget {
+  budgetUsd: number;
+  /** Fractions of the budget that each raise one alert; at least one. */
+  thresholds: readonly number[];
+  periodStartMs: number;
+  periodEndMs: number;
+  nowMs: number;
+}
+export interface ModelBudgetCheck {
+  status: BudgetStatus;
+  /** The stored totals the status was worked out from, with the calls that have no price. */
+  totals: UsageTotals;
+  /** The thresholds this run raised an alert for (one already raised is not in it). */
+  alerted: number[];
+}
+
+const calls = (n: number): string => `${String(n)} model call${n === 1 ? "" : "s"}`;
+
+/**
+ * Compares the period's stored spend with the budget. Each threshold
+ * crossed raises one alert for this budget and period, however often and
+ * however many at once this runs. A call with no price is not counted as
+ * free: every alert says how many the amount leaves out, and if any was
+ * answered (so most likely billed) that raises one alert of its own.
+ * @throws on an unusable budget, period, clock or threshold, before any alert
+ */
+export async function checkModelBudget(db: DB, b: ModelBudget): Promise<ModelBudgetCheck> {
+  if (b.thresholds.length === 0) throw new Error("a budget check needs at least one threshold");
+  const { budgetUsd, periodStartMs, periodEndMs, nowMs } = b;
+  const thresholds = [...new Set(b.thresholds)];
+  const at = { budgetUsd, periodStartMs, periodEndMs, nowMs, thresholds };
+  budgetStatus({ ...at, spentUsd: 0 });
+  const totals = await usageTotal(db, { fromMs: periodStartMs, toMs: periodEndMs });
+  const spentUsd = Number(totals.costUsd ?? "0");
+  const status = budgetStatus({ ...at, spentUsd });
+
+  const day = (ms: number): string => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
+  const period = `${day(periodStartMs)} to ${day(periodEndMs)} UTC`;
+  const leftOut =
+    totals.unpricedCalls > 0
+      ? [`${calls(totals.unpricedCalls)} had no price and are not in this amount`]
+      : [];
+  const key = (what: string): string =>
+    ["budget", budgetUsd, periodStartMs, periodEndMs, what].join("|");
+  const alerted: number[] = [];
+  for (const t of status.crossed) {
+    const urgent = status.level === "critical" || status.level === "exhausted";
+    const alert: UsageAlert = {
+      priority: urgent ? "high" : "medium",
+      title: `${urgent ? "High" : "Medium"} priority: model spend has reached ${String(Math.round(t * 1000) / 10)}% of its budget`,
+      happened: [
+        `$${spentUsd.toFixed(2)} of $${budgetUsd.toFixed(2)} spent at list price, ${period}`,
+        ...leftOut,
+      ],
+      affects: ["the model budget for this period"],
+      mantuaDid: ["raised this alert; no model call is stopped by it"],
+    };
+    if (await alertOnce(db, key(`threshold ${String(t)}`), alert, nowMs)) alerted.push(t);
+  }
+  if (totals.unpricedAnswered > 0)
+    await alertOnce(
+      db,
+      key("unpriced"),
+      {
+        priority: "medium",
+        title: "Medium priority: some model calls have no price",
+        happened: [
+          `${calls(totals.unpricedAnswered)} answered with no known price, ${period}`,
+          "the model is not in the price list, or the provider's token counts were incomplete",
+        ],
+        affects: ["the model budget for this period: spend is higher than the stored total"],
+        mantuaDid: ["kept the records without a cost"],
+      },
+      nowMs,
+    );
+  return { status, totals, alerted };
 }
