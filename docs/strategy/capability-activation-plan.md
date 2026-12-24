@@ -1,5 +1,14 @@
 # Capability integration and activation plan · 2026-12-23 (revision 2)
 
+> **Status 2026-12-24.** This plan is merged (#579). Phase A is complete: A1
+> #586, A2 #583, A3 #587, A4 #589, A5 #591, A6 #593, A7 #597, A8 #592, A9 #594.
+> Migration 0092 is model usage (A9) and 0093 the simulated order log (A7), the
+> reverse of the numbers below. Phase B: B1 #598 and B4 #601 merged, B2 #603
+> open, B3 in progress. S1 (SC-2, #582) and S4 (SC-4, #590) are done. Decisions
+> 1, 5, 8, 9 and 15 are approved (D-199), and 13 for SC-4 only. No switch is set
+> and Phase C is not authorized. The text below is the plan as written on
+> 2026-12-23; current state: `docs/ops/status/2026-12-24.md`.
+
 For founder review. **Nothing in this plan is implemented.** It covers the four
 modules merged in PR #576 (`server/src/lib/market-intel`, `portfolio-intel`,
 `external-exec-sim`, `agent-infra`) and how to make them functional inside
