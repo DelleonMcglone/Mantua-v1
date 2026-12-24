@@ -105,6 +105,40 @@ empty, so every order was skipped without being counted.
 
 The gate re-runs the production replay after this merges.
 
+## Correction (2026-12-24): buy orders waiting to fill use up the limits
+
+Until this correction the exposure limits counted held positions only. Two
+resting 140 dollar buys on one contract could each pass a 200 dollar limit
+and both fill, and orders sent at the same moment did not see each other.
+
+- **What counts.** A buy order that can still fill counts as the position it
+  can become: the contracts left, at the most they can cost (its reserve at
+  placement, taker fee included). It counts in every limit, as opened now,
+  in every paper account. `portfolioStateAt` adds it, so recommended sizes,
+  typed sizes, previews and placement all count it the same way. The
+  venue's own position limit counts it too.
+- **A new order's own cost includes its fee** in the placement check, as in
+  sizing, the preview and the ledger. Before, placement left it out.
+- **One at a time.** Checking and recording an order, and saving an engine
+  run, each hold the mode's turn (`paper-trading/turn.ts`). An order that
+  waited is checked against everything recorded before it.
+- **Release.** Capacity is freed only when the order log says the order was
+  filled, cancelled, expired or rejected. A cancel request frees nothing:
+  the order can fill until the engine applies it. An engine run is saved
+  whole or not at all, so an order is never marked filled without its
+  holding, and of two overlapping runs only one is saved.
+- **A market buy spends at most its reserve.** If the price moves before it
+  reaches the book, it fills what the reserve covers and the rest is
+  cancelled (FOK: all of it is).
+- **Fails closed.** When a working order has no readable reserve, no mapped
+  game, or fills the ledger does not hold, no buy is accepted and no size is
+  recommended until it ends. The reason names the order. Cancelling it, and
+  the engine's next run, ends it.
+- **Past orders** are listed by the read-only `paper-exposure-audit`
+  workflow, each checked as of its own placement. No record is changed.
+
+The exposure and risk reports still show held positions only.
+
 ## What is not built
 
 - **Live execution and its fills:** the paper-vs-live comparison reports

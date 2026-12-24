@@ -17,6 +17,7 @@ import {
 import { micro, ZERO } from "../pnl/dec.ts";
 import { emptyImpact, type Impact } from "./impact.ts";
 import { isWorking } from "./lifecycle.ts";
+import { reserveOf } from "./outstanding.ts";
 import type { Mode, OrderKind, OrderState, TimeInForce, WorkingOrder } from "./types.ts";
 
 type Row = typeof simOrders.$inferSelect;
@@ -73,6 +74,7 @@ function toWorking(
     arrived: rest !== null,
     queueAhead: rest === null ? null : micro(rest.queueAhead),
     previewId: r.previewId,
+    ...(r.kind === "market" && r.side === "buy" ? { budget: reserveOf(r.checks) } : {}),
   };
 }
 

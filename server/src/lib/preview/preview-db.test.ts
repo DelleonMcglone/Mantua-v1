@@ -14,6 +14,9 @@ import { vaultFrom } from "../ledger/vault.ts";
 import { createPaperAccount } from "../paper-trading/accounts.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
 import { WIPE } from "../paper-trading/paper-db-fake.ts";
+import { placeOrder } from "../paper-trading/place.ts";
+import { confirmedPreview } from "../paper-trading/preview-fixture.ts";
+import type { OrderRequest } from "../paper-trading/types.ts";
 import { micro } from "../pnl/dec.ts";
 import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
@@ -222,6 +225,43 @@ void describe(
       assert.equal(
         (await ordersOf(db, "live_paper")).some((o) => o.order.previewId === p.id),
         false,
+      );
+    });
+
+    void it("a resting buy takes the room: the next preview is blocked for the same limit placement would refuse", async () => {
+      const o: OrderRequest = {
+        accountId: "paper-a",
+        contractId: id,
+        side: "buy",
+        kind: "limit",
+        quantity: micro("535"),
+        limitPrice: micro("0.35"),
+        tif: "GTC",
+        expiresAt: null,
+        links: null,
+        previewId: null,
+      };
+      // 535 at 0.35 and the taker fee reserve 193.34 dollars of the 200.02 limit; the order
+      // confirmed above is still resting too, so there is no room for 10 more at 0.42
+      const t = NOW + 70_000;
+      const previewId = await confirmedPreview(db, o, t);
+      const placed = await placeOrder(db, { ...o, previewId }, t, "live_paper");
+      assert.deepEqual([placed.state, placed.reasons], ["accepted", []]);
+      const p = await createPreview(
+        db,
+        {
+          contractId: id,
+          side: "yes",
+          accountId: "paper-a",
+          kind: "limit",
+          limitPrice: null,
+          size: 10,
+        },
+        t + 1000,
+      );
+      assert.ok(
+        p.blocked.some((b) => b.startsWith("check_exposure: maximum per position")),
+        JSON.stringify(p.blocked),
       );
     });
   },

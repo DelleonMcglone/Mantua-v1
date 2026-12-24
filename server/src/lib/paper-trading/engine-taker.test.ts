@@ -195,3 +195,25 @@ describe("limit orders", () => {
     assert.equal(s.transitions[0].at, T0 + 60_000);
   });
 });
+
+describe("a market buy spends at most what it reserved", () => {
+  const moved = [bookAt(T0, [["0.58", "500"]], [["0.60", "1000"]])];
+  it("fills what the reserve covers and cancels the rest", () => {
+    const s = engine();
+    const o = order({ quantity: micro("100"), budget: micro("51.25") });
+    run(s, [o], moved);
+    // 0.612 a contract with the fee: 83.74 contracts cost 51.24888
+    assert.deepEqual(fills(s), [`${o.id} 83.740000@0.600000 book_walk fee 1.004880`]);
+    assert.deepEqual(states(s, o.id), ["partially_filled", "cancelled"]);
+  });
+  it("FOK fills all within its reserve or nothing, and an unknown reserve fills nothing", () => {
+    const s = engine();
+    const all = order({ quantity: micro("100"), tif: "FOK", budget: micro("61.2") });
+    const none = order({ quantity: micro("100"), tif: "FOK", budget: micro("61.19") });
+    const unknown = order({ quantity: micro("100"), budget: null });
+    run(s, [all, none, unknown], moved);
+    assert.equal(s.fills.length, 1);
+    assert.deepEqual(states(s, all.id), ["filled"]);
+    assert.deepEqual([states(s, none.id), states(s, unknown.id)], [["cancelled"], ["cancelled"]]);
+  });
+});

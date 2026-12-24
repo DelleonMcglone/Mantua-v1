@@ -22,6 +22,8 @@ export interface AccountState {
   reserved: Micro;
   held: Micro;
   selling: Micro;
+  /** Contracts of this contract that working buys can still add. */
+  buying: Micro;
 }
 
 /**
@@ -41,21 +43,32 @@ export async function accountState(
 ): Promise<AccountState | null> {
   const p = (await paperAccountsOf(db, mode)).find((x) => x.account.id === accountId);
   if (!p) return null;
+  // orders before the ledger: a fill saved in between is then counted twice, never missed
+  const mine = (await workingOrders(db, mode)).filter((w) => w.order.accountId === accountId);
   const events = await eventsOf(db, accountId);
   const cash = micro(balancesAt(p.account, events, t).cash);
   const held = positionsAt(events, t).find((x) => x.contractId === contractId)?.quantity ?? 0;
-  const mine = (await workingOrders(db, mode)).filter((w) => w.order.accountId === accountId);
   let reserved = ZERO;
   let selling = ZERO;
+  let buying = ZERO;
   for (const { row, order } of mine) {
     if (order.side === "sell") {
       if (order.contractId === contractId) selling += remaining(order);
       continue;
     }
+    if (order.contractId === contractId) buying += remaining(order);
     const reserve = micro((row.checks as { reserve?: string }).reserve ?? "0");
     reserved += share(reserve, remaining(order), order.quantity);
   }
-  return { mode, archived: p.replacedBy !== null, cash, reserved, held: micro(held), selling };
+  return {
+    mode,
+    archived: p.replacedBy !== null,
+    cash,
+    reserved,
+    held: micro(held),
+    selling,
+    buying,
+  };
 }
 
 /**

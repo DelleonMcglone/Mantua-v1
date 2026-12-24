@@ -7,19 +7,38 @@
  *   - Book stale or missing: the order waits for a current book, up to the
  *     settings' wait, then is cancelled. It never fills against stale data.
  *   - Otherwise it walks the book level by level (a limit order only up to
- *     its price), each level less own impact, and capped by paper cash or
- *     the contracts held. FOK fills only if all of it can.
+ *     its price), each level less own impact, and capped by paper cash, by
+ *     what a market buy reserved when its limits were checked, or by the
+ *     contracts held. FOK fills only if all of it can.
  *   - What is left: a market or IOC order cancels it; a GTC or GTD limit
  *     order rests at its price, behind what is already displayed there.
  * Pure.
  */
 
-import { ZERO } from "../pnl/dec.ts";
+import { mul, ZERO, type Micro } from "../pnl/dec.ts";
 import { takenQuantity, walk } from "./book.ts";
 import { cap } from "./caps.ts";
+import { simulatedFee } from "./fees.ts";
 import { move, remaining } from "./lifecycle.ts";
 import { applyFill, staleReasons, type EngineState } from "./state.ts";
 import type { WorkingOrder } from "./types.ts";
+
+/** What taking the levels costs a buy, fees included. */
+function costOf(
+  s: EngineState,
+  o: WorkingOrder,
+  levels: readonly { price: Micro; quantity: Micro }[],
+  t: number,
+): Micro {
+  const rules = s.fees(o.contractId, t);
+  return levels.reduce(
+    (a, l) =>
+      a +
+      mul(l.quantity, l.price) +
+      (rules.ok ? simulatedFee(rules.params, l.quantity, l.price, "taker") : ZERO),
+    ZERO,
+  );
+}
 
 /**
  * @param s the engine state
@@ -55,6 +74,8 @@ export function arrive(
   const levels = walk(book.book, o.side, remaining(o), limit, s.impact, o.contractId, t);
   if (o.tif === "FOK" && takenQuantity(levels) < remaining(o))
     return end("cancelled", "FOK: the book could not fill all of it");
+  if (o.tif === "FOK" && o.budget !== undefined && costOf(s, o, levels, t) > (o.budget ?? ZERO))
+    return end("cancelled", "FOK: it would cost more than the order reserved");
   for (const l of levels) {
     const q = cap(s, o, l.price, l.quantity, "taker", t);
     if (q <= ZERO) break;

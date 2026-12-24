@@ -5,7 +5,9 @@
  * order is recorded as new and then accepted or rejected with every
  * reason. For a buy, Task 016's predicted costs at placement are kept so
  * each fill can be compared with them. The liquidity label (Task 017) is
- * kept for the optimism check. Nothing here can reach a venue: a paper
+ * kept for the optimism check. The checks and the records are one turn
+ * (`turn.ts`): orders sent at the same moment are checked one after the
+ * other, each seeing the ones before it. Nothing here can reach a venue: a paper
  * order is only ever filled by the engine, against stored data.
  */
 
@@ -23,6 +25,7 @@ import { preTradeChecks } from "./checks.ts";
 import { preTradeContext } from "./context-read.ts";
 import { readSimSettings, simSettingsAt } from "./settings.ts";
 import { appendTransitions, insertOrder } from "./store.ts";
+import { latestPaperTime, paperTurn } from "./turn.ts";
 import type { Mode, OrderRequest, Transition } from "./types.ts";
 
 const levels = (rows: [string, string][]): BookLevel[] =>
@@ -45,47 +48,53 @@ export async function placeOrder(
 ) {
   const v = simSettingsAt(readSimSettings().versions, t);
   if (!v) throw new Error("no simulation settings in force: no paper order can be placed");
-  const ctx = await preTradeContext(db, venue, o, t, mode);
-  const checks = preTradeChecks(o, ctx);
   const extra = await placementFacts(db, o, t);
-  const id = await insertOrder(
-    db,
-    {
-      ...o,
-      // a preview backs one order: a second order naming it is recorded without the link
-      previewId: checks.reasons.some((r) => r.startsWith("the trade preview was already used"))
-        ? null
-        : o.previewId,
-      venue,
-      mode,
-      placedAt: t,
+  return paperTurn(db, mode, async (tx) => {
+    const asOf = await latestPaperTime(tx, mode, t);
+    const checks = preTradeChecks(o, await preTradeContext(tx, venue, o, t, mode, asOf));
+    const id = await insertOrder(
+      tx,
+      {
+        ...o,
+        // a preview backs one order: a second order naming it is recorded without the link
+        previewId: checks.reasons.some((r) => r.startsWith("the trade preview was already used"))
+          ? null
+          : o.previewId,
+        venue,
+        mode,
+        placedAt: t,
+        settingsVersion: v.version,
+      },
+      {
+        checks: {
+          reasons: checks.reasons,
+          warnings: checks.warnings,
+          reserve: text(checks.reserve),
+        },
+        ...extra,
+      },
+    );
+    const xs: Transition[] = [
+      { orderId: id, at: t, state: "new", reason: "placed by the owner", filled: 0n },
+      checks.ok
+        ? {
+            orderId: id,
+            at: t,
+            state: "accepted",
+            reason: "every pre-trade check passed",
+            filled: 0n,
+          }
+        : { orderId: id, at: t, state: "rejected", reason: checks.reasons.join("; "), filled: 0n },
+    ];
+    await appendTransitions(tx, xs);
+    return {
+      orderId: id,
+      state: checks.ok ? "accepted" : "rejected",
+      reasons: checks.reasons,
+      warnings: checks.warnings,
       settingsVersion: v.version,
-    },
-    {
-      checks: { reasons: checks.reasons, warnings: checks.warnings, reserve: text(checks.reserve) },
-      ...extra,
-    },
-  );
-  const xs: Transition[] = [
-    { orderId: id, at: t, state: "new", reason: "placed by the owner", filled: 0n },
-    checks.ok
-      ? {
-          orderId: id,
-          at: t,
-          state: "accepted",
-          reason: "every pre-trade check passed",
-          filled: 0n,
-        }
-      : { orderId: id, at: t, state: "rejected", reason: checks.reasons.join("; "), filled: 0n },
-  ];
-  await appendTransitions(db, xs);
-  return {
-    orderId: id,
-    state: checks.ok ? "accepted" : "rejected",
-    reasons: checks.reasons,
-    warnings: checks.warnings,
-    settingsVersion: v.version,
-  };
+    };
+  });
 }
 
 /** Predicted costs, the decision mid and the liquidity label at placement. */

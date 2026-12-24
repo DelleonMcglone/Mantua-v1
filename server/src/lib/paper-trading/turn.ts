@@ -1,0 +1,51 @@
+/**
+ * One writer at a time on the paper order book. Placing an order (check the
+ * limits, then record it) and saving an engine run (order states, fills and
+ * ledger events) each take the mode's turn: a transaction holding an
+ * advisory lock. So no order is checked against a portfolio another order
+ * is about to change, and an order's capacity never leaves the order log
+ * before the holding is in the ledger. The lock ends with the transaction.
+ */
+
+import { desc, eq, sql } from "drizzle-orm";
+import type { DB } from "../../db/client.ts";
+import { simOrders, simRuns } from "../../db/schema/paper-trading.ts";
+import type { Mode } from "./types.ts";
+
+/** How long to wait for the turn; past it the caller fails and nothing is written. */
+const WAIT = "10s";
+
+/**
+ * @param db the Drizzle client, or a transaction (the turn is then held until that one ends)
+ * @param mode live paper and replay never wait for each other
+ * @param f what to do while holding the turn; if it throws, nothing it wrote is kept
+ */
+export const paperTurn = <T>(db: DB, mode: Mode, f: (tx: DB) => Promise<T>): Promise<T> =>
+  db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('lock_timeout', ${WAIT}, true)`);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('paper-orders'), hashtext(${mode}))`,
+    );
+    return f(tx as unknown as DB);
+  });
+
+/**
+ * The time to read the portfolio at when placing an order: `t`, or the latest order or engine run
+ * already recorded when that is later. An order that waited for its turn would otherwise be checked
+ * as of a moment before the orders and fills it waited for.
+ */
+export async function latestPaperTime(db: DB, mode: Mode, t: number): Promise<number> {
+  const o = await db
+    .select({ at: simOrders.placedAt })
+    .from(simOrders)
+    .where(eq(simOrders.mode, mode))
+    .orderBy(desc(simOrders.placedAt))
+    .limit(1);
+  const r = await db
+    .select({ at: simRuns.toAt })
+    .from(simRuns)
+    .where(eq(simRuns.mode, mode))
+    .orderBy(desc(simRuns.toAt))
+    .limit(1);
+  return Math.max(t, o.at(0)?.at.getTime() ?? t, r.at(0)?.at.getTime() ?? t);
+}

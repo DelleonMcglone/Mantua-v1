@@ -62,6 +62,11 @@ export interface WorkingOrder extends Order {
   arrived: boolean;
   /** Contracts displayed at the order's price when it began resting (for the optimism check). */
   queueAhead: Micro | null;
+  /**
+   * What a market buy may still spend: its reserve at placement, which is what the limits counted.
+   * Absent for an order its limit price bounds; null when the reserve is not known (nothing fills).
+   */
+  budget?: Micro | null;
 }
 
 export type FillRule = "book_walk" | "trade_through" | "at_limit_share" | "price_past";
