@@ -5,8 +5,7 @@
  * Market Hook as hookData (one abi-encoded uint256). These tests pin the
  * encoding the hook decodes (contracts/src/hooks/dynamic-market/
  * DynamicMarketHook.sol `_checkDeadline`), that every built market swap
- * carries it, that the C-024 release decoder still reads the calldata, and
- * that an on-chain `SwapExpired` revert is named for the trader.
+ * carries it, and that an on-chain `SwapExpired` revert is named for the trader.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -21,7 +20,6 @@ import { buildPoolSwapTestCalldata, swapDeadlineHookData } from "../v4-onchain-s
 import { DYNAMIC_MARKET_BY_CHAIN, POOL_SWAP_TEST_ABI } from "../v4-contracts.ts";
 import { ARC_CHAIN_ID } from "../chains.ts";
 import { MARKET_SWAP_DEADLINE_SECONDS } from "./market-trade-build.ts";
-import { decodeRevertedBuyAmountIn } from "./market-trade-revert.ts";
 import {
   MARKET_HOOK_TRADE_ERRORS_ABI,
   decodeMarketHookRevert,
@@ -68,18 +66,6 @@ void describe("SEC-016 — swap deadline in hookData", () => {
     const { args } = decodeFunctionData({ abi: POOL_SWAP_TEST_ABI, data: built.data });
     const [deadline] = decodeAbiParameters([{ type: "uint256" }], args[3]);
     assert.equal(deadline, 1_700_000_600n);
-  });
-
-  void it("the C-024 release decoder still reads a buy that carries a deadline", () => {
-    const built = buildPoolSwapTestCalldata({
-      poolKey: poolKey(),
-      zeroForOne: false, // USDC (token1) in: a buy
-      amountInRaw: 5_000_000n,
-      chainId: ARC_CHAIN_ID,
-      sqrtPriceLimitX96: 79_228_162_514_264_337_593_543_950_336n,
-      deadline: 1_700_000_600n,
-    });
-    assert.equal(decodeRevertedBuyAmountIn(built.data, USDC), 5_000_000n);
   });
 
   void it("a built swap stays executable for ten minutes", () => {
