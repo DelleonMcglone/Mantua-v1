@@ -32,6 +32,7 @@ const { assistantModel, converseOnNewLoop, operatorApprovals, toldOf, TURN_TIMEO
   await import("./new-loop.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
 const { ASSISTANT_MODEL } = await import("./prompt.ts");
+const { env } = await import("../../env.ts");
 const { ACTION_TOOL_NAMES, TOOLS } = await import("./tools.ts");
 type AssistantTool = import("./registry.ts").AssistantTool;
 type Focus = import("./runtime.ts").Focus;
@@ -528,6 +529,74 @@ void describe("one operator request", () => {
       assert.ok(least <= 240_000 - 55 && least > 230_000, String(least));
     } finally {
       spy.mock.restore();
+    }
+  });
+
+  void it("offers the portfolio tools only while their own switch is on, and they read nothing uncleared (plan B2)", async () => {
+    const cfg = env as { PORTFOLIO_INTEL?: string | undefined };
+    const was = cfg.PORTFOLIO_INTEL;
+    const run = async (setting: string | undefined) => {
+      cfg.PORTFOLIO_INTEL = setting;
+      const seen: { tools: string[]; body: string }[] = [];
+      let reads = 0;
+      const down = {
+        insert: () => {
+          throw new Error("down");
+        },
+      } as never;
+      // the tools' own database, apart from the usage records'
+      const counted = new Proxy(
+        {},
+        {
+          get: () => {
+            reads += 1;
+            throw new Error("no database here");
+          },
+        },
+      ) as never;
+      const steps = [
+        msg([toolUse("portfolio_joint_risk", {}, "a")], "tool_use"),
+        say("Not available."),
+      ];
+      const turn = operatorTurn(down, {
+        create: (p) => {
+          seen.push({
+            tools: (p.tools ?? []).map((t) => ("name" in t ? t.name : "")),
+            body: JSON.stringify(p.messages),
+          });
+          return Promise.resolve(steps.shift() ?? say("Not available."));
+        },
+      });
+      const answer = await turn.loop({
+        message: "How bad can the week get?",
+        turns: [],
+        historyTurns: 5,
+        focus: NONE,
+        ctx: { ...ctx, db: counted },
+      });
+      return { seen, reads, sources: answer.sources };
+    };
+    try {
+      const off = await run(undefined);
+      assert.deepEqual(
+        off.seen[0]?.tools,
+        TOOLS.map((t) => t.name),
+      );
+      const on = await run("operator");
+      assert.deepEqual(on.seen[0]?.tools, [
+        ...TOOLS.map((t) => t.name),
+        "portfolio_change",
+        "portfolio_joint_risk",
+      ]);
+      assert.equal(on.seen.length, 2);
+      assert.equal(on.reads, 0, "no portfolio data is read for a model it may not go to");
+      // neither the model nor its answer check, which works from the sources, has a figure
+      assert.equal(on.sources[0]?.tool, "portfolio_joint_risk");
+      assert.match(JSON.stringify(on.sources), /not cleared for use by an AI model/);
+      for (const x of [on.seen[1]?.body ?? "", JSON.stringify(on.sources)])
+        assert.doesNotMatch(x, /\$\s?\d|Usd"/);
+    } finally {
+      cfg.PORTFOLIO_INTEL = was;
     }
   });
 

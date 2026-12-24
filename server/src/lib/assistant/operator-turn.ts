@@ -24,7 +24,7 @@ import {
   toldOf,
   TURN_TIMEOUT_MS,
 } from "./new-loop.ts";
-import { TOOLS } from "./tools.ts";
+import { offeredTools } from "./tools.ts";
 
 export const USAGE_NOTICE =
   "The model usage of this request may not have been recorded, so spending totals may read too low.";
@@ -73,7 +73,7 @@ export function operatorTurn(db: DB, client: StoppableClient): OperatorTurn {
           message,
         ),
         focus,
-        TOOLS,
+        offeredTools(),
         ctx,
         {
           model,

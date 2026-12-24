@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ConfirmStep } from "../trade-preview/ConfirmStep.tsx";
 import { previewApi, type ConfirmResult } from "../trade-preview/preview-api.ts";
-import { expiryLine, type Preview } from "../trade-preview/preview-core.ts";
+import { expiryLine, withoutChange, type Preview } from "../trade-preview/preview-core.ts";
 import { PreviewSections } from "../trade-preview/PreviewSections.tsx";
+import { usePortfolioChange } from "../trade-preview/use-portfolio-change.ts";
 
 /**
  * Task 033 — a decision's trade preview opened in place, with Task 028's
@@ -14,11 +15,14 @@ import { PreviewSections } from "../trade-preview/PreviewSections.tsx";
 export function FlowPreview({
   opKey,
   initial,
+  onShown,
   onChanged,
   onClose,
 }: {
   opKey: string;
   initial: Preview;
+  /** Told the preview on screen after an edit, and null once it was decided: its what-if is then history. */
+  onShown: (p: Preview | null) => void;
   onChanged: () => void;
   onClose: () => void;
 }) {
@@ -27,6 +31,10 @@ export function FlowPreview({
   const [result, setResult] = useState<ConfirmResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  usePortfolioChange(opKey, p, (next) => {
+    setP(next);
+    onShown(next);
+  });
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -75,7 +83,9 @@ export function FlowPreview({
           busy={busy}
           onEdit={(edits) => {
             void run(async () => {
-              setP(await previewApi.refresh(opKey, p.id, edits));
+              const next = await previewApi.refresh(opKey, p.id, edits);
+              setP(next);
+              onShown(next);
               onChanged();
             });
           }}
@@ -88,12 +98,15 @@ export function FlowPreview({
           }}
           onConfirm={(acknowledgePass) => {
             void run(async () => {
-              setResult(
-                await previewApi.confirm(opKey, p.id, {
-                  ...p.confirm,
-                  ...(p.needsPassAcknowledgement ? { acknowledgePass } : {}),
-                }),
-              );
+              const r = await previewApi.confirm(opKey, p.id, {
+                ...p.confirm,
+                ...(p.needsPassAcknowledgement ? { acknowledgePass } : {}),
+              });
+              setResult(r);
+              if (r.status !== "refused" && r.status !== "invalid") {
+                setP(withoutChange);
+                onShown(null);
+              }
               onChanged();
             });
           }}

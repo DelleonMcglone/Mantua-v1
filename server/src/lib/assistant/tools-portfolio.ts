@@ -3,15 +3,33 @@
  * 022), P&L (023), exposure (024), attribution (025), risk status (026)
  * and paper orders (027). Every result is labeled paper: there is no live
  * account. Read-only.
+ *
+ * Plan B2 adds two more, offered only with the owner's switch on
+ * (`tools.ts`): `portfolio_change` and `portfolio_joint_risk`. Their
+ * figures derive from outside sources, and a tool's result goes to a model
+ * provider, so each asks the rights registry first: while any source in
+ * its provenance entry is not cleared for that use, nothing is read and
+ * the answer says so. That does not depend on the inference gate's mode.
  */
 
 import { z } from "zod";
+import type { DB } from "../../db/client.ts";
 import { getExposure } from "../exposure/get-exposure.ts";
+import {
+  INFERENCE_DESTINATIONS,
+  type InferenceDestination,
+} from "../data-sources/rights-registry.ts";
+import { deniedSources } from "../inference-gate/gate.ts";
 import { getBalances, getPositions } from "../ledger/read.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
+import {
+  paperChangeReport,
+  type AvailableReport,
+  type ChangeReport,
+} from "../portfolio-intel/change-report.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
 import type { AssistantTool } from "./registry.ts";
-import { PAPER, periodInput, pick, pickList, plain } from "./tools-util.ts";
+import { iso, PAPER, periodInput, pick, pickList, plain } from "./tools-util.ts";
 
 export const portfolioTool: AssistantTool<Record<string, never>> = {
   name: "portfolio",
@@ -107,3 +125,110 @@ export const riskTool: AssistantTool<Record<string, never>> = {
 };
 
 export const PORTFOLIO_TOOLS_LIST = [portfolioTool, pnlTool, exposureTool, riskTool] as const;
+
+/** The most contracts one question may add, and the most it may take off: each is read one at a time. */
+const MAX_CHANGES = 5;
+const id = z.string().min(1).max(128);
+const changeInput = z
+  .object({
+    add: z
+      .array(
+        z
+          .object({
+            contractId: id,
+            side: z.enum(["yes", "no"]).default("yes"),
+            contracts: z.number().int().min(1).max(100_000),
+          })
+          .strict(),
+      )
+      .max(MAX_CHANGES)
+      .default([]),
+    reduce: z
+      .array(
+        z
+          .object({
+            accountId: z.string().min(1).max(64),
+            contractId: id,
+            contracts: z.number().positive().max(100_000),
+          })
+          .strict(),
+      )
+      .max(MAX_CHANGES)
+      .default([]),
+  })
+  .strict()
+  .refine((c) => c.add.length > 0 || c.reduce.length > 0, "nothing to add or take off");
+type ChangeInput = z.infer<typeof changeInput>;
+
+/** An answer without figures, or the report shaped by `f`. */
+const shaped = (r: ChangeReport, f: (a: AvailableReport) => Record<string, unknown>) =>
+  r.status === "unavailable"
+    ? { ...PAPER, error: `unavailable: ${r.reason}` }
+    : {
+        ...PAPER,
+        asOf: iso(r.asOf),
+        accounts: r.accounts,
+        ledger: r.ledger,
+        responses: r.responses,
+        notes: r.notes,
+        ...f(r),
+      };
+
+/** What the tool answers once its sources are cleared: the report, proposed beside current and no action. */
+export const readChange = async (db: DB, c: ChangeInput) =>
+  shaped(
+    await paperChangeReport(db, {
+      add: c.add,
+      reduce: c.reduce.map((x) => ({
+        positionId: `${x.accountId}:${x.contractId}`,
+        contracts: x.contracts,
+      })),
+    }),
+    (a) => ({ change: a.change, figures: a.rows, tradeoffs: a.tradeoffs }),
+  );
+
+/** The same for the portfolio as it is. */
+export const readJointRisk = async (db: DB) =>
+  shaped(await paperChangeReport(db, { add: [], reduce: [] }), (a) => ({
+    figures: a.rows.map(({ key, label, unit, current }) => ({ key, label, unit, value: current })),
+  }));
+
+/**
+ * Runs `read` only when every source of the tool may go to every provider:
+ * one source not cleared, for one of them, is enough to read nothing.
+ */
+export async function ifCleared(
+  tool: string,
+  read: () => Promise<unknown>,
+  deniedFor: (tool: string, d: InferenceDestination) => readonly string[] = deniedSources,
+): Promise<unknown> {
+  const denied = [...new Set(INFERENCE_DESTINATIONS.flatMap((d) => deniedFor(tool, d)))];
+  if (denied.length === 0) return read();
+  return {
+    ...PAPER,
+    error: `unavailable here: these figures come from sources not cleared for use by an AI model (${denied.join(", ")}). The trade preview screen shows them.`,
+    screen: "/ops/preview",
+  };
+}
+
+export const portfolioChangeTool: AssistantTool<ChangeInput> = {
+  name: "portfolio_change",
+  description:
+    "What if: the paper portfolio with some contracts added or taken off, beside the portfolio as it is and beside no action. Worst case, bad-week loss, concentration and drawdown. Analysis only.",
+  kind: "read",
+  external: false,
+  input: changeInput,
+  run: (c, { db }) => ifCleared("portfolio_change", () => readChange(db, c)),
+};
+
+export const jointRiskTool: AssistantTool<Record<string, never>> = {
+  name: "portfolio_joint_risk",
+  description:
+    "The paper portfolio's risk across all its games together: worst case, bad-week loss, average loss in a bad week, concentration, and the ledger parts that sum to its value.",
+  kind: "read",
+  external: false,
+  input: z.object({}).strict(),
+  run: (_i, { db }) => ifCleared("portfolio_joint_risk", () => readJointRisk(db)),
+};
+
+export const PORTFOLIO_INTEL_TOOLS = [portfolioChangeTool, jointRiskTool] as const;

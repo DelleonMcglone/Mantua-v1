@@ -17,7 +17,7 @@ import type { ModelClient } from "../research/agent/runtime.ts";
 import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION } from "./prompt.ts";
 import type { ToolContext } from "./registry.ts";
 import { converse, type Answer, type Focus } from "./runtime.ts";
-import { TOOLS } from "./tools.ts";
+import { offeredTools } from "./tools.ts";
 import { plain } from "./tools-util.ts";
 
 interface Settings {
@@ -104,7 +104,7 @@ export async function chat(
   const ctx = { db, now, accountId, conversationId: id };
   const a = loop
     ? await loop({ message, turns, historyTurns: s.historyTurns, focus, ctx })
-    : await converse(message, history, focus, client, TOOLS, ctx);
+    : await converse(message, history, focus, client, offeredTools(), ctx);
   await db.insert(assistantTurns).values({
     conversationId: id,
     at: new Date(now),

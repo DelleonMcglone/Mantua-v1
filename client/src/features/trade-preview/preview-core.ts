@@ -40,6 +40,34 @@ export interface Confirm {
   totalCostUsd: number | null;
   maxLossUsd: number | null;
 }
+/**
+ * Plan B2 — what the trade would do to the paper portfolio. Only when the
+ * owner's switch is on: the preview then says `pending`, and the change is
+ * asked for by itself, with its own time. It is not part of the recorded
+ * preview.
+ */
+export type PortfolioChange = { status: "pending" } | ReadChange;
+export type ReadChange = { asOf: number; optimizer: string | null } & (
+  | { status: "unavailable"; reason: string }
+  | {
+      status: "available";
+      accounts: number;
+      change: { addedCostUsd: number };
+      rows: ChangeRow[];
+      ledger: { equityUsd: number; parts: { name: string; usd: number }[] };
+      tradeoffs: { topic: string; text: string }[];
+      responses: string[];
+      notes: string[];
+    }
+);
+export interface ChangeRow {
+  key: string;
+  label: string;
+  unit: "usd" | "share" | "count";
+  proposed: number | null;
+  current: number | null;
+  noAction: number | null;
+}
 export interface Preview {
   id: string;
   createdAt: number;
@@ -66,6 +94,70 @@ export interface Preview {
     after: number | string | null;
   }[];
   live: false;
+  /** Absent when the capability is off: nothing about it is shown then. */
+  portfolioChange?: PortfolioChange;
+}
+
+const obj = (x: unknown): Record<string, unknown> | null =>
+  typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
+const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+/** A time a date can be made of. */
+const time = (x: unknown): x is number => finite(x) && Math.abs(x) <= 8.64e15;
+const all = (x: unknown, ok: (y: unknown) => boolean): boolean => Array.isArray(x) && x.every(ok);
+const isText = (x: unknown): boolean => typeof x === "string";
+const figure = (x: unknown): boolean => x === null || finite(x);
+
+function isReadChange(x: unknown): x is ReadChange {
+  const c = obj(x);
+  if (!c || !time(c["asOf"]) || !(c["optimizer"] === null || isText(c["optimizer"]))) return false;
+  if (c["status"] === "unavailable") return isText(c["reason"]);
+  const ledger = obj(c["ledger"]);
+  return (
+    c["status"] === "available" &&
+    finite(c["accounts"]) &&
+    finite(obj(c["change"])?.["addedCostUsd"]) &&
+    all(c["rows"], (r) => {
+      const row = obj(r);
+      return (
+        row !== null &&
+        isText(row["key"]) &&
+        isText(row["label"]) &&
+        ["usd", "share", "count"].includes(String(row["unit"])) &&
+        [row["proposed"], row["current"], row["noAction"]].every(figure)
+      );
+    }) &&
+    ledger !== null &&
+    finite(ledger["equityUsd"]) &&
+    all(ledger["parts"], (y) => isText(obj(y)?.["name"]) && finite(obj(y)?.["usd"])) &&
+    all(c["tradeoffs"], (y) => isText(obj(y)?.["topic"]) && isText(obj(y)?.["text"])) &&
+    all(c["responses"], isText) &&
+    all(c["notes"], isText)
+  );
+}
+
+/** What is shown when the change could not be had: a reason, and no figure. */
+export const changeUnavailable = (reason: string): ReadChange => ({
+  status: "unavailable",
+  asOf: Date.now(),
+  optimizer: null,
+  reason,
+});
+
+/** @returns the change exactly as sent when it is whole, else that it is unavailable: never a part of one */
+export const readChange = (x: unknown): ReadChange =>
+  isReadChange(x) ? x : changeUnavailable("the server's answer could not be read");
+
+/** @returns the preview with a change the screen can show, whatever was sent for it */
+export function withReadableChange(p: Preview): Preview {
+  const c: unknown = p.portfolioChange;
+  if (c === undefined || obj(c)?.["status"] === "pending") return p;
+  return { ...p, portfolioChange: readChange(c) };
+}
+
+/** @returns the preview once it was decided: what the trade would do is then history */
+export function withoutChange(p: Preview): Preview {
+  const { portfolioChange: _c, ...rest } = p;
+  return rest;
 }
 
 const usd = (v: number, places = 2): string => `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(places)}`;
@@ -85,6 +177,19 @@ export function shown(n: Pick<Num, "value" | "unit">): string {
 /** @returns what a screen reader says for the number: its label, value and source */
 export const spoken = (n: Num): string =>
   `${n.label}: ${shown(n)}${n.includes ? `, ${n.includes}` : ""}. Source: ${n.source.task}.`;
+
+/** @returns dollars to the last digit the ledger keeps, so parts shown add up to the total shown */
+export function exactUsd(v: number): string {
+  const [whole, cents = ""] = Math.abs(v).toFixed(6).split(".");
+  return `${v < 0 ? "−" : ""}$${whole}.${cents.replace(/0{1,4}$/, "")}`;
+}
+
+/** @returns a comparison row in one sentence */
+export const rowLine = (r: ChangeRow): string =>
+  `${r.label}: ${shown({ value: r.proposed, unit: r.unit })} with this trade, ${shown({ value: r.current, unit: r.unit })} now, ${shown({ value: r.noAction, unit: r.unit })} with no action`;
+
+/** @returns when a figure was read, as a time */
+export const readAt = (ms: number): string => `${new Date(ms).toISOString().slice(11, 19)} UTC`;
 
 /** @returns the expiry, plainly: the time, not a countdown */
 export function expiryLine(p: Pick<Preview, "expiresAt">, now: number): string {

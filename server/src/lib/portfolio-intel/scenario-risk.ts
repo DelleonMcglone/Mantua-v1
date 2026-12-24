@@ -35,7 +35,7 @@ import { leagueHomeRho } from "../exposure/correlation-model.ts";
 import { cholesky, inverseNormal, normalFrom } from "../scenarios/gaussian.ts";
 import { RISK_SEED, RISK_SIMULATIONS } from "../scenarios/slate-risk.ts";
 import { dependencyModel, pairDependence, storedOnly, type Models } from "./dependency.ts";
-import { cmp, r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
+import { cmp, r2, r4, r6, type IntelEvent, type IntelPosition } from "./types.ts";
 
 /** The fewest paths a run may use: below this the tail of a 5% bad week rests on a handful of paths. */
 export const MIN_SIMULATIONS = 1000;
@@ -148,15 +148,15 @@ function simulate(
   const mean = (xs: readonly number[]) =>
     xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0;
   return {
-    expectedPnlUsd: r2(totals.reduce((a, x) => a + x, 0) / n),
+    expectedPnlUsd: r6(totals.reduce((a, x) => a + x, 0) / n),
     probabilityOfLoss: r4(totals.filter((x) => x < 0).length / n),
-    badWeekUsd: r2(totals[tail.at(-1) ?? 0]),
-    expectedShortfallUsd: r2(mean(tail.map((s) => totals[s]))),
-    worstSimulatedUsd: r2(totals[order.at(0) ?? 0]),
+    badWeekUsd: r6(totals[tail.at(-1) ?? 0]),
+    expectedShortfallUsd: r6(mean(tail.map((s) => totals[s]))),
+    worstSimulatedUsd: r6(totals[order.at(0) ?? 0]),
     contributions: tables
       .map((t, i) => ({
         eventId: t.eventId,
-        inBadWeeksUsd: r2(mean(tail.map((s) => by[s * m + i]))),
+        inBadWeeksUsd: r6(mean(tail.map((s) => by[s * m + i]))),
       }))
       .sort((a, b) => a.inBadWeeksUsd - b.inBadWeeksUsd || cmp(a.eventId, b.eventId)),
     correlationScaled: scaled,
@@ -228,7 +228,7 @@ export function jointRisk(
   const central = simulate(tables, centralMatrix, offset, n, q, seed);
   const conservative = differs ? simulate(tables, conservativeMatrix, offset, n, q, seed) : central;
   const sum = (f: (g: (typeof dep.groups)[number]) => number) =>
-    r2(dep.groups.reduce((a, g) => a + f(g), 0));
+    r6(dep.groups.reduce((a, g) => a + f(g), 0));
   return {
     events: dep.groups.length,
     positions: positions.length,
@@ -248,7 +248,7 @@ export function jointRisk(
     conservative,
     conservativeDiffers: differs,
     fallbackRho: dep.fallbackRho,
-    unpricedWorstLossUsd: r2(-offset),
+    unpricedWorstLossUsd: r6(-offset),
     flags: [
       ...dep.uncertainty.flags,
       ...(conservative.correlationScaled < 1 || central.correlationScaled < 1
@@ -262,7 +262,7 @@ export function jointRisk(
 
 /** The bad-week loss to hold against a budget: the worse of the two runs, as a positive number. */
 export const badWeekLossUsd = (r: JointRisk): number =>
-  r2(Math.max(-Math.min(r.central.badWeekUsd, r.conservative.badWeekUsd), 0));
+  r6(Math.max(-Math.min(r.central.badWeekUsd, r.conservative.badWeekUsd), 0));
 
 export interface RiskSummary {
   positions: number;
@@ -281,11 +281,11 @@ export function summaryOf(positions: readonly IntelPosition[], r: JointRisk): Ri
   return {
     positions: positions.length,
     costUsd: r2(positions.reduce((a, p) => a + p.costUsd, 0)),
-    expectedPnlAtMarketUsd: r.exact.expectedPnlUsd,
-    worstCaseUsd: r.exact.worstCaseUsd,
-    badWeekCentralUsd: r.central.badWeekUsd,
-    badWeekConservativeUsd: r.conservative.badWeekUsd,
-    expectedShortfallConservativeUsd: r.conservative.expectedShortfallUsd,
+    expectedPnlAtMarketUsd: r.exact.expectedPnlUsd === null ? null : r2(r.exact.expectedPnlUsd),
+    worstCaseUsd: r2(r.exact.worstCaseUsd),
+    badWeekCentralUsd: r2(r.central.badWeekUsd),
+    badWeekConservativeUsd: r2(r.conservative.badWeekUsd),
+    expectedShortfallConservativeUsd: r2(r.conservative.expectedShortfallUsd),
     probabilityOfLoss: r.conservative.probabilityOfLoss,
   };
 }

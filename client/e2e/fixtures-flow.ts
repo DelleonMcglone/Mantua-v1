@@ -2,6 +2,7 @@ import type { Page, Route } from "@playwright/test";
 import type { Reply } from "../src/features/assistant/assistant-core.ts";
 import type { DecisionView, Watched } from "../src/features/flow/flow-core.ts";
 import { AT, SLATE, addStep as add, runStep, type FlowServer } from "./fixtures-flow-store.ts";
+import type { Preview } from "../src/features/trade-preview/preview-core.ts";
 import { PREVIEW } from "./fixtures-preview.ts";
 
 /**
@@ -10,7 +11,10 @@ import { PREVIEW } from "./fixtures-preview.ts";
  * does. It records every request's key and what was confirmed, so the
  * journeys can check that nothing was entered twice and state is shared.
  */
-export async function mockFlowApi(page: Page, opts: { call?: string } = {}): Promise<FlowServer> {
+export async function mockFlowApi(
+  page: Page,
+  opts: { call?: string; preview?: Preview } = {},
+): Promise<FlowServer> {
   const s: FlowServer = { auth: [], confirms: 0, views: [] };
   const watch: Watched[] = [];
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, json: body });
@@ -112,7 +116,7 @@ export async function mockFlowApi(page: Page, opts: { call?: string } = {}): Pro
         }
         return json(route, { status: "placed", orderId: "po-e2e-1", reasons: [] }, 201);
       }
-      return json(route, { preview: PREVIEW, decisions: [] });
+      return json(route, { preview: opts.preview ?? PREVIEW, decisions: [] });
     }
     if (path === "/api/ops/assistant") {
       const msg = String(body["message"]);
