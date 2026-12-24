@@ -5,7 +5,9 @@
  * no settlement rules, no book and no expiry, so nothing in it can be
  * matched or ranked: the Polymarket listing is set aside with that reason
  * and its quote is given as a reference price, for the tool's rights check.
- * No best price can come out of it.
+ * No best price can come out of it. The quote was read from the venue when
+ * the comparison was made, so past the limit for a book (`MAX_STALE_MS`) it
+ * is not shown.
  *
  * Left out: Kalshi's row, not read at all (plan, decision 3); Mantua's own
  * row, whose source has no data-source registry id to check; and the cost
@@ -14,6 +16,7 @@
  */
 
 import type { GameComparison } from "../aggregator/types.ts";
+import { MAX_STALE_MS } from "./compare.ts";
 import { VENUE_SOURCE } from "./venue-rights.ts";
 import type { ComparisonLoader, ComparisonToolInput } from "./tool.ts";
 
@@ -49,6 +52,7 @@ export function listingComparisonLoader(
           sourceId: VENUE_SOURCE[VENUE] ?? null,
           price: typeof bps === "number" ? bps / 10_000 : null,
           at,
+          maxAgeMs: MAX_STALE_MS,
         },
       ],
       setAside: [{ venue: VENUE, contractId: row.marketId, reasons: [NO_RULES] }],

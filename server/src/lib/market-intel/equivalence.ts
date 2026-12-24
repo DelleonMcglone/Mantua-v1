@@ -116,10 +116,21 @@ function ruleValues(s: ContractSpec): Record<string, string> {
   };
 }
 
+/** The rule values, or none (so nothing matches) when a stored spec lacks a section or a value. */
+function readable(t: ContractTerms, n: Notes): Record<string, string> {
+  try {
+    return ruleValues(t.spec);
+  } catch {
+    const { venue, contractId } = t.spec.identity;
+    n.payout.unknown.push(`the rules could not be read for ${venue} ${contractId}`);
+    return {};
+  }
+}
+
 function rules(a: ContractTerms, b: ContractTerms, n: Notes): void {
-  const va = ruleValues(a.spec);
-  const vb = ruleValues(b.spec);
-  for (const key of Object.keys(va)) {
+  const va = readable(a, n);
+  const vb = readable(b, n);
+  for (const key of Object.keys({ ...va, ...vb })) {
     const x = va[key] ?? "unknown";
     const y = vb[key] ?? "unknown";
     const d = n[dimensionOf(key)];

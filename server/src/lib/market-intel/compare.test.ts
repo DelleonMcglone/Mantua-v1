@@ -785,3 +785,29 @@ void test("A4: the fee on a purchase is the one estimate_costs gives (Task 016)"
     costs.components.find((c) => c.name === "fees")?.usd,
   );
 });
+
+void test("a reference price past its age limit is missing with the reason", () => {
+  const ref = (age: number, maxAgeMs?: unknown) => {
+    const r = run([
+      quote(),
+      other(),
+      {
+        kind: "reference",
+        source: "synthetic",
+        sourceId: "synthetic",
+        price: 0.5,
+        at: NOW - age,
+        ...(maxAgeMs === undefined ? {} : { maxAgeMs: maxAgeMs as number }),
+      },
+    ]).rows.find((x) => x.label === "reference");
+    if (r?.label !== "reference") throw new Error("no reference");
+    return r;
+  };
+  assert.equal(ref(60_000, 60_000).status, "ok");
+  assert.equal(ref(60_001).status, "ok");
+  const old = ref(60_001, 60_000);
+  assert.deepEqual([old.status, old.price, old.at, old.ageMs], ["missing", null, null, null]);
+  assert.match(old.reasons.join(), /60001 ms before as_of \(limit 60000 ms\)/);
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, "60000", null])
+    assert.equal(ref(1, bad).status, "missing", String(bad));
+});

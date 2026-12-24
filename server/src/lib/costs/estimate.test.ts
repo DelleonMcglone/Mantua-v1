@@ -143,7 +143,11 @@ void describe("maker and exit paths", () => {
       assert.equal(r.available, false, String(takerRate));
       assert.match(r.reason, /takerRate/);
     }
-    for (const over of [{ mean: Number.NaN }, { sd: Number.POSITIVE_INFINITY }])
+    for (const over of [
+      { mean: Number.NaN },
+      { sd: Number.POSITIVE_INFINITY },
+      { pairs: Number.NaN },
+    ])
       assert.equal(
         estimateCosts(
           input({ priceRisk: { sd: 0.01, pairs: 100, mean: 0.002, bucket: "medium", ...over } }),

@@ -8,8 +8,13 @@
  * fee (0.00001) charged as zero. A maker pays the maker rate (0). Rates
  * and rounding always come from the schedule version, never from code.
  * A schedule with a rounding rule this file does not apply (Kalshi's
- * recorded "up") gives no fee: `feeParamsProblem` says so, and the callers
- * report the fee as not computable. Pure.
+ * recorded "up") has no fee here, and `feeParamsProblem` says so. Only
+ * `estimateCosts` and market-intel's `compareVenues` ask it, and report the
+ * fee as not computable. These compute a fee without asking, so a round-up
+ * schedule given to them is rounded to nearest: `hurdle.ts`,
+ * `ledger/mark-read.ts`, `paper-trading/fees.ts`, `venue-data/quote-at.ts`
+ * and `external-exec-sim/units.ts`. `aggregator/venue-fees.ts` does not ask
+ * either; it applies the round-up itself. Pure.
  */
 
 import type { Fill } from "../venue-data/executable.ts";

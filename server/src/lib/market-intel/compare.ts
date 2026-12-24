@@ -119,6 +119,8 @@ export interface ReferenceInput {
   price: number | null;
   /** When the price was true, unix ms. */
   at: number | null;
+  /** Older than this at as_of, the price is not shown, ms; no limit when left out. */
+  maxAgeMs?: number;
   /** Set when the source's data may not be used: no price and no time are shown. */
   restricted?: { reason: string } | null;
 }
@@ -570,6 +572,10 @@ function referenceRowOf(q: ReferenceInput, asOf: number): ReferenceRow {
   if (price === null) reasons.push("no price, or not a probability between 0 and 1");
   const at = isTimeMs(q.at) && q.at <= asOf ? q.at : null;
   if (at === null) reasons.push("no time at or before as_of");
+  else if (q.maxAgeMs !== undefined && !(amount(q.maxAgeMs) && asOf - at <= q.maxAgeMs))
+    reasons.push(
+      `price is from ${String(asOf - at)} ms before as_of (limit ${String(q.maxAgeMs)} ms)`,
+    );
   const ok = reasons.length === 0;
   return {
     label: "reference",

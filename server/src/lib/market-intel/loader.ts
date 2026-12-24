@@ -1,9 +1,12 @@
 /**
  * MKT-03 — the comparison's loader over the stores (Phase A, pull request
  * A4): one stored contract per venue for the asked game and outcome, with
- * its spec, its last book and its fee schedules, all as they were known at
- * `now`. It reads and nothing else: no venue is asked for anything, nothing
- * is recorded, and every figure comes from an existing reader:
+ * its spec, its last book and its fee schedules, as they were known at
+ * `now`, except what the stores keep only as it is today: the start the
+ * venue states (`venue_contracts.starts_at`), the match to the game and
+ * whether a rules change has been reviewed. It reads and nothing else: no
+ * venue is asked for anything, nothing is recorded, and every figure comes
+ * from a stored reader:
  *
  *  - the game, its teams and the sportsbook consensus: `getCrossVenue`;
  *  - the contracts, their mapping and status: `getMarket`;
@@ -18,19 +21,25 @@
  *
  * A contract is set aside, with its reasons and no price, when what it pays
  * on is not settled here: its mapping awaits review, it has no spec, its
- * rules changed and await review, or its spec and its mapping disagree. A
- * book's age is counted from when that book was received, not from the
+ * rules changed and await review (whichever version changed them), or its
+ * spec and its mapping disagree. The stored readers look a contract up by
+ * its id alone, so one whose spec, view or book is another venue's is set
+ * aside too.
+ *
+ * A book's age is counted from when that book was received, not from the
  * feed's last heartbeat, and never past `MAX_STALE_MS`; a feed that did not
  * confirm it, a top of book that has moved since, a market that is not
- * open and a level that cannot be read all make it stale.
+ * open and a level that cannot be read all make it stale. The venue's own
+ * timestamp has no such limit: it is when the book last changed, which in a
+ * quiet market is rightly long before it was received.
  *
  * No route, page, chat or tool list uses this loader yet.
  */
 
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { venueContracts } from "../../db/schema/venue-data-contracts.ts";
-import { getSpec } from "../contract-spec/store.ts";
+import { getSpec, hasUnreviewedChange } from "../contract-spec/store.ts";
 import { versionsOf } from "../costs/store.ts";
 import { makeBook } from "../venue-data/book.ts";
 import type { ContractView } from "../venue-data/market-view.ts";
@@ -63,13 +72,21 @@ export const SETTLEMENT_CURRENCY: Readonly<Record<LoaderVenue, string>> = { poly
 /** Registry id of the stored consensus's source (Task 001). */
 const CONSENSUS_SOURCE = "the-odds-api";
 
-/** When each contract's venue says its game starts. */
-async function statedStarts(db: DB, ids: string[]): Promise<Map<string, number | null>> {
+/**
+ * When each contract's venue says its game starts. Not as of `now`: the
+ * table keeps one row per contract, overwritten when the venue moves the
+ * game, so a comparison made for a past time sees the start as last stated.
+ */
+async function statedStarts(
+  db: DB,
+  venue: VenueId,
+  ids: string[],
+): Promise<Map<string, number | null>> {
   const c = venueContracts;
   const rows = await db
     .select({ id: c.contractId, startsAt: c.startsAt })
     .from(c)
-    .where(inArray(c.contractId, ids));
+    .where(and(eq(c.venue, venue), inArray(c.contractId, ids)));
   return new Map(rows.map((r) => [r.id, r.startsAt?.getTime() ?? null]));
 }
 
@@ -78,6 +95,7 @@ export const STORED_READERS = {
   crossVenue: getCrossVenue,
   market: getMarket,
   spec: getSpec,
+  unreviewedChange: hasUnreviewedChange,
   executable: getExecutablePrice,
   book: latestBook,
   feeVersions: versionsOf,
@@ -174,11 +192,6 @@ export function storedComparisonLoader(
       return venue !== undefined && (winner === null || winner === team) ? [{ c, venue }] : [];
     });
     if (found.length === 0) return { contracts: [], references };
-    const starts = await read.starts(
-      db,
-      found.map(({ c }) => c.contract.contractId),
-    );
-
     const contracts: LoadedContract[] = [];
     const setAside: SetAsideContract[] = [];
     for (const { c, venue } of found) {
@@ -192,10 +205,10 @@ export function storedComparisonLoader(
       if (spec === null) reasons.push("no contract spec in force at as_of");
       else {
         const s = spec.spec.identity;
-        if (spec.reviewStatus === "changed_review")
+        if (await read.unreviewedChange(db, venue, id, now))
           reasons.push("the contract's rules changed and await the owner's review");
+        if (s.venue !== venue) reasons.push("the stored spec is another venue's");
         if (
-          s.venue !== venue ||
           s.contractId !== id ||
           s.canonicalGameId !== input.gameId ||
           s.homeTeamKey !== game.homeTeamKey ||
@@ -209,11 +222,17 @@ export function storedComparisonLoader(
         setAside.push({ venue, contractId: id, reasons });
         continue;
       }
-      const [view, row, feeVersions] = await Promise.all([
+      const [view, row, feeVersions, starts] = await Promise.all([
         read.executable(db, id, input.side, input.sizeContracts, now),
         read.book(db, id, new Date(now)),
         read.feeVersions(db, venue),
+        read.starts(db, venue, [id]),
       ]);
+      if ((view !== null && view.venue !== venue) || (row !== null && row.venue !== venue)) {
+        const reason = "the stored book is another venue's";
+        setAside.push({ venue, contractId: id, reasons: [reason] });
+        continue;
+      }
       const book = row === null ? null : storedBook(row);
       const receivedAt = row?.receivedAt.getTime() ?? null;
       const stale = view === null ? ["the contract is not in the store"] : [...view.staleReasons];

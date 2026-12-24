@@ -472,3 +472,16 @@ void test("MI-7: an expiry tolerance that is not a finite number matches nothing
     assert.equal(compareContracts(A, B, { expiryToleranceMs }).verdict, "ambiguous");
   }
 });
+
+void test("a stored spec without a section, or with an empty payout, is ambiguous and never thrown on", () => {
+  const cut = (section: string) => (s: ContractSpec) =>
+    Object.fromEntries(Object.entries(s).filter(([k]) => k !== section)) as unknown as ContractSpec;
+  const empty = (s: ContractSpec) =>
+    ({ ...s, edge: { ...s.edge, tie: known(null, "rules_text") } }) as unknown as ContractSpec;
+  for (const edit of [cut("event"), cut("edge"), cut("settlement"), empty]) {
+    const x = terms("polymarket", "a", {}, edit);
+    const y = terms("kalshi", "b", {}, edit);
+    for (const r of [compareContracts(x, y), compareContracts(x, B), compareContracts(A, y)])
+      assert.equal(r.verdict, "ambiguous");
+  }
+});

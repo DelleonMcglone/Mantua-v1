@@ -4,7 +4,6 @@ import type { DB } from "../../db/client.ts";
 import type { GameComparison, PlatformMarket } from "../aggregator/types.ts";
 import { known } from "../contract-spec/field.ts";
 import type { ContractSpec } from "../contract-spec/model.ts";
-import type { SpecRow } from "../contract-spec/spec-sync.ts";
 import { executableView } from "../venue-data/executable-view.ts";
 import type { ContractView } from "../venue-data/market-view.ts";
 import { STALE_MS } from "../venue-data/read.ts";
@@ -32,7 +31,9 @@ interface Stored {
   mapping: string;
   outcome: ContractView["mapping"]["outcome"];
   status: ContractView["status"];
-  review: SpecRow["reviewStatus"];
+  unreviewed: boolean;
+  bookVenue: string;
+  viewVenue: "polymarket" | "kalshi";
   noSpec: boolean;
   edit: (s: ContractSpec) => ContractSpec;
   book: { bids: unknown; asks: unknown } | null;
@@ -52,7 +53,9 @@ const stored = (over: Partial<Stored> = {}): Stored => ({
   mapping: "mapped",
   outcome: { kind: "winner", teamKey: "syn:HOM" },
   status: "open",
-  review: "initial",
+  unreviewed: false,
+  bookVenue: "polymarket",
+  viewVenue: "polymarket",
   noSpec: false,
   edit: (s) => s,
   book: { bids: BIDS, asks: ASKS },
@@ -77,7 +80,12 @@ function readers(rows: Record<string, Stored>, over: Partial<StoredReaders> = {}
     const s = get(id);
     return s.book === null
       ? null
-      : { ...s.book, venueTs: new Date(s.venueTs), receivedAt: new Date(s.receivedAt) };
+      : {
+          ...s.book,
+          venue: s.bookVenue,
+          venueTs: new Date(s.venueTs),
+          receivedAt: new Date(s.receivedAt),
+        };
   };
   const views = (venues?: readonly string[]) =>
     Object.entries(rows)
@@ -114,7 +122,7 @@ function readers(rows: Record<string, Stored>, over: Partial<StoredReaders> = {}
         trading: { ...base.trading, lastTradingTime: known("2027-01-10T23:00:00Z", "venue_api") },
       };
       return Promise.resolve(
-        s.noSpec ? null : { spec: s.edit(own), reviewStatus: s.review, complete: true },
+        s.noSpec ? null : { spec: s.edit(own), reviewStatus: "initial", complete: true },
       );
     },
     executable: (_d: DB, id: string, side: "buy" | "sell", size: number, at: number) => {
@@ -124,7 +132,7 @@ function readers(rows: Record<string, Stored>, over: Partial<StoredReaders> = {}
         executableView(
           {
             contractId: id,
-            venue: s.venue,
+            venue: s.viewVenue,
             book: b && {
               venueTs: s.venueTs,
               receivedAt: s.receivedAt,
@@ -148,7 +156,9 @@ function readers(rows: Record<string, Stored>, over: Partial<StoredReaders> = {}
     },
     book: (_d: DB, id: string) => Promise.resolve(bookRow(id)),
     feeVersions: () => Promise.resolve([feeVersion()]),
-    starts: (_d: DB, ids: string[]) =>
+    unreviewedChange: (_d: DB, venue: string, id: string) =>
+      Promise.resolve(venue === get(id).venue && get(id).unreviewed),
+    starts: (_d: DB, _v: string, ids: string[]) =>
       Promise.resolve(new Map(ids.map((id) => [id, get(id).startsAt]))),
     ...over,
   } as unknown as StoredReaders;
@@ -315,6 +325,7 @@ void test("a stale, moved, closed, crossed, future or unreadable book shows no p
         Promise.resolve({
           bids: BIDS,
           asks: ASKS,
+          venue: "polymarket",
           venueTs: new Date(NOW - 1),
           receivedAt: new Date(NOW - 1),
         })) as unknown as StoredReaders["book"],
@@ -325,16 +336,27 @@ void test("a stale, moved, closed, crossed, future or unreadable book shows no p
 });
 
 void test("a contract whose rules or match are not settled is set aside with the reason and no price", async () => {
-  const other = (s: ContractSpec): ContractSpec => ({
-    ...s,
-    identity: { ...s.identity, canonicalGameId: "synthetic-game-2" },
+  const other = (over: Partial<ContractSpec["identity"]>) => ({
+    edit: (s: ContractSpec): ContractSpec => ({ ...s, identity: { ...s.identity, ...over } }),
   });
   const cases: [string, Partial<Stored>, RegExp][] = [
     ["in review", { mapping: "review" }, /awaits the owner's review/],
     ["outcome not read", { outcome: null }, /YES pays on is not known/],
     ["no spec", { noSpec: true }, /no contract spec/],
-    ["rules changed", { review: "changed_review" }, /rules changed/],
-    ["spec for another game", { edit: other }, /disagree/],
+    ["rules changed", { unreviewed: true }, /rules changed/],
+    ["spec for another game", other({ canonicalGameId: "synthetic-game-2" }), /disagree/],
+    ["spec with another home team", other({ homeTeamKey: "syn:XXX" }), /disagree/],
+    ["spec with another away team", other({ awayTeamKey: "syn:XXX" }), /disagree/],
+    [
+      "spec on the other team",
+      other({ outcome: { kind: "winner", teamKey: "syn:AWY" } }),
+      /disagree/,
+    ],
+    ["spec without an outcome", other({ outcome: null }), /disagree/],
+    ["spec of another contract", other({ contractId: "z" }), /disagree/],
+    ["another venue's spec", other({ venue: "kalshi" }), /spec is another venue's/],
+    ["another venue's book", { bookVenue: "kalshi" }, /book is another venue's/],
+    ["another venue's view", { viewVenue: "kalshi" }, /book is another venue's/],
   ];
   for (const [name, over, why] of cases) {
     const o = await compare({ a: stored(over), b: AWAY }).result;
@@ -397,6 +419,45 @@ void test("the loader's terms: equivalent only to a contract on the same terms, 
     });
 });
 
+void test("two outcomes only for a market of exactly two contracts, a league only when both teams carry it", async () => {
+  const outcomes = async (rows: Record<string, Stored>) =>
+    (await load(rows)).contracts[0]?.terms.outcomes;
+  assert.equal(await outcomes({ a: stored(), b: AWAY }), "two_way");
+  // a third contract on the market, whatever it pays on, and a missing side
+  assert.equal(await outcomes({ a: stored(), b: AWAY, c: AWAY }), null);
+  assert.equal(await outcomes({ a: stored(), b: AWAY, c: stored({ outcome: null }) }), null);
+  assert.equal(await outcomes({ a: stored() }), null);
+  const league = async (homeTeamKey: string, awayTeamKey: string) => {
+    const { r } = readers(
+      {
+        a: stored({
+          outcome: { kind: "winner", teamKey: homeTeamKey },
+          edit: (s) => ({ ...s, identity: { ...s.identity, homeTeamKey, awayTeamKey } }),
+        }),
+      },
+      {
+        crossVenue: (() =>
+          Promise.resolve({
+            homeTeamKey,
+            awayTeamKey,
+            consensus: null,
+          })) as unknown as StoredReaders["crossVenue"],
+      },
+    );
+    const l = await storedComparisonLoader(NO_DB, r)(INPUT, ["polymarket"], NOW);
+    assert.equal(l?.contracts.length, 1);
+    return l.contracts[0]?.terms.league;
+  };
+  assert.equal(await league("nfl:HOM", "nfl:AWY"), "nfl");
+  for (const [h, a] of [
+    ["nfl:HOM", "nba:AWY"],
+    ["HOM", "AWY"],
+    [":HOM", ":AWY"],
+    ["nfl:HOM", "AWY"],
+  ] as const)
+    assert.equal(await league(h, a), null, `${h} ${a}`);
+});
+
 void test("a failed read, an unknown game and malformed input give a fixed reason and no price", async () => {
   const secret = "postgres://user:secret@host";
   for (const name of [
@@ -407,6 +468,7 @@ void test("a failed read, an unknown game and malformed input give a fixed reaso
     "book",
     "feeVersions",
     "starts",
+    "unreviewedChange",
   ]) {
     const o = await compare(
       { a: stored(), b: AWAY },
@@ -474,6 +536,22 @@ void test("user stack: a listing gives a reference price only, and Kalshi's row 
   assert.equal(o.comparison.best, null);
   assert.deepEqual(o.comparison.ranked, []);
   assert.doesNotMatch(JSON.stringify(o), /kalshi|5111|5333|0\.51|0\.53/i);
+  // a quote is shown for as long as a book would be
+  for (const [age, status] of [
+    [MAX_STALE_MS, "ok"],
+    [MAX_STALE_MS + 1, "missing"],
+    [NOW - Date.parse("2020-01-10T18:00:00Z"), "missing"],
+  ] as const) {
+    const g = listed();
+    const priceAsOf = new Date(NOW - age).toISOString();
+    const x = (
+      await run({ ...g, platforms: g.platforms.map((p) => ({ ...p, priceAsOf })) })
+    ).rows.find((r) => r.label === "reference");
+    assert.ok(x?.label === "reference");
+    assert.equal(x.status, status, priceAsOf);
+    assert.equal(x.price === null, status === "missing", priceAsOf);
+    if (status === "missing") assert.match(x.reasons.join(), /limit 300000 ms/);
+  }
   // another game or side, a finished game, no game
   assert.match(
     (await run(listed({ side: "away" }))).comparison.reason ?? "",

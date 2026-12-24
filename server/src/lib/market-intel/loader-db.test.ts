@@ -9,15 +9,17 @@ import { canonicalGames } from "../../db/schema/odds-games.ts";
 import { completeness } from "../contract-spec/completeness.ts";
 import { OWNER_SPEC_CONFIRMATIONS } from "../contract-spec/confirmations.ts";
 import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
-import { saveSpecVersion } from "../contract-spec/store.ts";
+import { acknowledgeSpecVersion, getSpec, saveSpecVersion } from "../contract-spec/store.ts";
 import { estimateCostsAt } from "../costs/estimate-read.ts";
 import { CONTRACTS, GAMES, KICK, setup } from "../venue-data/feed-fake.ts";
+import type { VenueId } from "../venue-data/model.ts";
+import { getMarket } from "../venue-data/read.ts";
 import { mapContract } from "../venue-data/mapping.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
 import { pgSink } from "../venue-data/store.ts";
 import { saveMappings } from "../venue-data/store-mappings.ts";
 import { APPROVED_WORDING_TEMPLATES } from "../venue-data/templates.ts";
-import { storedComparisonLoader } from "./loader.ts";
+import { STORED_READERS, storedComparisonLoader } from "./loader.ts";
 import { runComparison, type ComparisonToolInput } from "./tool.ts";
 
 /**
@@ -121,6 +123,28 @@ void describe(
         SELECT 'kalshi', 'KX-SYNTHETIC', status, canonical_game_id, outcome, flags, reasons, template_id, template, updated_at
         FROM venue_contract_mappings WHERE contract_id = ${homeId}`);
     });
+    const homeSpec = async () => {
+      const s = await getSpec(db, homeId, NOW);
+      if (!s) throw new Error("no spec");
+      return s;
+    };
+    /** Append versions 2 and up to the home contract, run, and take them away again. */
+    const withVersions = async (
+      versions: { validFrom: number; reviewStatus: "initial" | "changed_review" }[],
+      then: () => Promise<void>,
+    ) => {
+      const v1 = await homeSpec();
+      assert.equal(v1.version, 1);
+      for (const [k, v] of versions.entries())
+        await saveSpecVersion(db, "polymarket", { ...v1, ...v, version: k + 2 });
+      try {
+        await then();
+      } finally {
+        await db.execute(
+          sql`DELETE FROM contract_spec_versions WHERE contract_id = ${homeId} AND version > 1`,
+        );
+      }
+    };
     after(async () => {
       await db.execute(sql`DELETE FROM venue_contracts WHERE venue = 'kalshi'`);
       await db.execute(sql`DELETE FROM venue_contract_mappings WHERE venue = 'kalshi'`);
@@ -176,6 +200,83 @@ void describe(
     void it("a game that is not on the schedule is not known", async () => {
       const r = row(await run(NOW, { gameId: "no_such_game" }));
       assert.deepEqual(r.reasons, ["game not known"]);
+    });
+    void it("get_market reads only the venues asked for, and every venue when none is named", async () => {
+      const venues = async (only?: readonly VenueId[]) =>
+        new Set((await getMarket(db, GAME, NOW, only)).contracts.map((c) => c.contract.venue));
+      assert.deepEqual(await venues(["polymarket"]), new Set(["polymarket"]));
+      assert.deepEqual(await venues(["kalshi"]), new Set(["kalshi"]));
+      assert.deepEqual(await venues([]), new Set());
+      assert.deepEqual(await venues(), new Set(["polymarket", "kalshi"]));
+    });
+    void it("a rules change nobody reviewed sets the contract aside, also after a later version that changed no text", async () => {
+      await withVersions(
+        [
+          { validFrom: T0 + 100, reviewStatus: "changed_review" },
+          { validFrom: T0 + 200, reviewStatus: "initial" },
+        ],
+        async () => {
+          assert.equal((await homeSpec()).reviewStatus, "initial");
+          for (const at of [T0 + 100, T0 + 200, NOW]) {
+            const r = row(await run(at));
+            assert.deepEqual([r.status, r.quote, r.receivedAt], ["ambiguous", null, null]);
+            assert.match(r.reasons.join(), /rules changed and await/);
+          }
+          // not known yet before it was retrieved
+          assert.equal(row(await run(T0 + 99)).status, "ok");
+          await acknowledgeSpecVersion(db, homeId, 2);
+          assert.equal(row(await run(NOW)).status, "ok");
+        },
+      );
+    });
+    void it("each change needs its own review: acknowledging the later one is not enough", async () => {
+      await withVersions(
+        [
+          { validFrom: T0 + 100, reviewStatus: "changed_review" },
+          { validFrom: T0 + 200, reviewStatus: "changed_review" },
+        ],
+        async () => {
+          await acknowledgeSpecVersion(db, homeId, 3);
+          assert.equal(row(await run(NOW)).status, "ambiguous");
+          await acknowledgeSpecVersion(db, homeId, 2);
+          assert.equal(row(await run(NOW)).status, "ok");
+        },
+      );
+      // another venue's change on the same id is not this contract's
+      await saveSpecVersion(db, "kalshi", {
+        ...(await homeSpec()),
+        version: 9,
+        validFrom: T0 - 1,
+        reviewStatus: "changed_review",
+      });
+      assert.equal(row(await run(NOW)).status, "ok");
+      await db.execute(sql`DELETE FROM contract_spec_versions WHERE venue = 'kalshi'`);
+    });
+    void it("rows another venue stored under the same contract id are not taken for this one's", async () => {
+      // its start is not read
+      await db.execute(sql`INSERT INTO venue_contracts
+        SELECT 'kalshi', contract_id, event_id, market_id, title, market_kind, outcome_label, line, raw_wording, starts_at + interval '1 day',
+               home_name, home_alias, away_name, away_alias, tick_size, min_order_size, first_seen_at, updated_at, terms_effective_date, NULL
+        FROM venue_contracts WHERE venue = 'polymarket' AND contract_id = ${homeId}`);
+      const starts = await STORED_READERS.starts(db, "polymarket", [homeId]);
+      assert.deepEqual([...starts], [[homeId, home?.startsAt ?? null]]);
+      await db.execute(
+        sql`DELETE FROM venue_contracts WHERE venue = 'kalshi' AND contract_id = ${homeId}`,
+      );
+      // its book is not priced
+      await db.execute(
+        sql`UPDATE venue_book_snapshots SET venue = 'kalshi' WHERE contract_id = ${homeId}`,
+      );
+      const r = row(await run(NOW));
+      await db.execute(
+        sql`UPDATE venue_book_snapshots SET venue = 'polymarket' WHERE contract_id = ${homeId}`,
+      );
+      assert.deepEqual(
+        [r.status, r.quote, r.venueTs, r.receivedAt],
+        ["ambiguous", null, null, null],
+      );
+      assert.match(r.reasons.join(), /another venue's/);
+      assert.equal(row(await run(NOW)).status, "ok");
     });
     void it("a mapping back in review sets the contract aside", async () => {
       const m = mapped.filter((x) => x.contractId === homeId);

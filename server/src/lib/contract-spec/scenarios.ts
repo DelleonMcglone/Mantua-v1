@@ -4,6 +4,7 @@
  * that are compared as published. Equivalence compares these. Pure.
  */
 
+import { fieldAt } from "./field.ts";
 import type { ContractSpec, Field, Payout, PayoutField } from "./model.ts";
 
 const show = (p: Payout): string =>
@@ -66,43 +67,58 @@ export function comparedRules(s: ContractSpec): Record<string, string> {
   );
 }
 
-/** A payout that says something: a share of $1 between 0 and 1, a void, or not applicable. */
+/** The fields `scenarioPayouts` reads. */
+const SCENARIO_FIELDS = [
+  "event.overtimeIncluded",
+  "edge.tie",
+  "edge.postponement",
+  "edge.cancellation",
+  "edge.abandonment",
+] as const;
+type ComparedField = (typeof SCENARIO_FIELDS)[number] | (typeof COMPARED_RULES)[number];
+
+const part = (v: unknown, key: string): unknown => (v as Record<string, unknown> | null)?.[key];
+const text = (v: unknown): boolean => typeof v === "string" && v.trim() !== "";
+/**
+ * A payout that says something: a share of $1 between 0 and 1, a void with
+ * its refund (cost or mid; "other" does not say how much), or not applicable.
+ */
 const payoutOk = (p: unknown): boolean => {
-  const x = (p ?? {}) as { kind?: unknown; yes?: unknown };
-  return x.kind === "pays"
-    ? typeof x.yes === "number" && x.yes >= 0 && x.yes <= 1
-    : x.kind === "void" || x.kind === "not_applicable";
+  const yes = part(p, "yes");
+  switch (part(p, "kind")) {
+    case "pays":
+      return typeof yes === "number" && yes >= 0 && yes <= 1;
+    case "void":
+      return part(p, "refund") === "cost" || part(p, "refund") === "mid";
+    default:
+      return part(p, "kind") === "not_applicable";
+  }
+};
+/** What a usable value is, where it is not words. */
+const USABLE: Partial<Record<ComparedField, (v: unknown) => boolean>> = {
+  "event.overtimeIncluded": (v) => typeof v === "boolean",
+  "edge.tie": payoutOk,
+  "edge.postponement": (v) => text(part(v, "deadline")) && payoutOk(part(v, "ifNotPlayed")),
+  "edge.cancellation": payoutOk,
+  "edge.abandonment": (v) =>
+    typeof part(v, "determinedResultStands") === "boolean" && payoutOk(part(v, "otherwise")),
+  "settlement.payoutPerContractUsd": (v) => typeof v === "number" && Number.isFinite(v) && v > 0,
 };
 
 /**
- * Payout rules recorded as known whose value says nothing: a blank
- * no-outcome rule, a payout that is not a share of $1, a contract value
- * that is not a positive number. Two contracts holding the same unusable
- * value do not match on it, so equivalence reads these as unknown.
- * @param s the spec
- * @returns the field paths, in the order of the spec
+ * Compared rules recorded as known whose value says nothing: null or blank
+ * words, a payout that is not a share of $1, a void without its refund, a
+ * contract value that is not a positive number. Two contracts holding the
+ * same unusable value do not match on it, so equivalence reads these as
+ * unknown. Every field the scenarios read and every one of `COMPARED_RULES`
+ * is checked; one without an entry in `USABLE` must hold words, so a rule
+ * added later is refused until it does or says what its values are.
+ * @param s the spec, as stored: a section or field may be absent (completeness lists those)
+ * @returns the field paths
  */
 export function unusableRules(s: ContractSpec): PayoutField[] {
-  const out: PayoutField[] = [];
-  // Specs are read back from the store: a field or a value may be absent (completeness lists those).
-  const check = (path: PayoutField, f: Field<unknown> | undefined, ok: (v: unknown) => boolean) => {
-    if (f?.status === "known" && !ok(f.value)) out.push(path);
-  };
-  const part = (key: string) => (v: unknown) =>
-    payoutOk((v as Record<string, unknown> | null)?.[key]);
-  check("edge.tie", s.edge.tie, payoutOk);
-  check("edge.postponement", s.edge.postponement, part("ifNotPlayed"));
-  check("edge.cancellation", s.edge.cancellation, payoutOk);
-  check("edge.abandonment", s.edge.abandonment, part("otherwise"));
-  check(
-    "settlement.payoutPerContractUsd",
-    s.settlement.payoutPerContractUsd,
-    (v) => typeof v === "number" && Number.isFinite(v) && v > 0,
-  );
-  check(
-    "settlement.noOutcomeHandling",
-    s.settlement.noOutcomeHandling,
-    (v) => typeof v === "string" && v.trim() !== "",
-  );
-  return out;
+  return [...SCENARIO_FIELDS, ...COMPARED_RULES].filter((path) => {
+    const f = fieldAt(s, path);
+    return f?.status === "known" && !(USABLE[path] ?? text)(f.value);
+  });
 }

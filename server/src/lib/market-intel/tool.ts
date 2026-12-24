@@ -426,6 +426,7 @@ async function compared(
       sourceId: checked.source,
       price: checked.usable ? r.price : null,
       at: checked.usable ? r.at : null,
+      ...(r.maxAgeMs === undefined ? {} : { maxAgeMs: r.maxAgeMs }),
       ...(checked.usable ? {} : { restricted: { reason: checked.reasons.join("; ") } }),
     };
   });
