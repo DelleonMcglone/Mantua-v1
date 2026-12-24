@@ -2862,7 +2862,7 @@ through their existing `portfolio` option with no code change.
 - **Read-only keys.** A key whose permissions include trading,
   withdrawal or transfer is refused. So is a key the venue cannot show
   to be read-only.
-- **Access.** Portfolio reads are operator-only (Bearer `CRON_SECRET`).
+- **Access.** Portfolio reads are operator-only (Bearer `MANTUA_OPS_KEY`).
   Every read of live account data is written to `portfolio_audit_log`;
   a run that cannot write the audit log does not read live data.
 

@@ -1,93 +1,70 @@
 /**
  * PORT-03 — the constrained allocation optimizer. Advisory only.
  *
- * This is the one entry point. It reads what it runs under itself and
- * takes none of it from the caller:
+ * This is the one entry point. A caller names an account type and
+ * contracts, and may set the seed and the longest lock-up; a request that
+ * carries anything else is refused (`request.ts`). Everything the answer
+ * rests on is read here, as of the server's clock:
  *   - the risk policy's limits in force (`risk/policy.ts`, from
- *     docs/risk/policy.json), including the bad-week percentile;
- *   - the sizing settings in force (`sizing/settings.ts`), with the
- *     policy's active responses applied (`risk/responses.ts`);
- *   - the Task 011 eligibility list (`ev/signal.ts`, kept only when it
- *     passes `parseEligibility`).
- * All three through `context.ts`. A request carries no limits, no
- * settings, no eligibility list and no percentile; a candidate carries no
- * signal name, version, decision time, segment or probability. If a
- * caller puts any of them on the request they are not read.
+ *     docs/risk/policy.json), including the bad-week percentile, the
+ *     sizing settings (`sizing/settings.ts`) and the Task 011 eligibility
+ *     list (`ev/signal.ts`), through `context.ts`;
+ *   - the account type's risk state (`risk-state-read.ts`): its active
+ *     responses are applied to the settings, and "unknown" is a refusal;
+ *   - the holdings and capital, from the ledger, and each contract's
+ *     game, payout rule, limits, liquidity and costs (`portfolio-read.ts`);
+ *   - the events, with their kickoff and market probabilities, and the
+ *     approved signal's stored forecast (`forecast-read.ts`);
+ *   - the stored correlation model (`models-read.ts`).
  *
  * It never makes an expected return. A candidate is sized only when
  * `eligibleProbability` returns an approved signal's stored forecast for
  * its event: the list must approve exactly one signal for the decision
- * time, and the decision time is derived from as_of and the kickoff on
- * the event. The market consensus is the baseline, not a signal: under
- * D-163 no signal is approved, so the result today is no action, with the
- * reason.
- *
- * What a caller does supply: the portfolio and capital, the events (each
- * with its kickoff), the candidates' contract facts and costs, a loader
- * for the approved signal's stored forecast, the simulation seed, and the
- * policy's active responses for the account (`risk/responses-read.ts`
- * `riskResponsesAt`), which are required and can only tighten.
- *
- * TRUST BOUNDARIES, each to be closed before any signal is approved or
- * this module is wired to anything. For sizing they do not matter while
- * the list approves nothing, because no return exists to size; they would
- * the day one is approved. That holds for sizing only: the correlation
- * models a caller supplies already change the risk figures `analyzeChange`
- * and `jointRisk` report today, approved signal or not:
- *   - the loader, as_of, each event's kickoff and each candidate's costs
- *     are the caller's. The checks on the loader's output confirm it is
- *     labelled as the approved signal's forecast for that decision time;
- *     they cannot confirm it is the stored forecast, that as_of is now,
- *     that the kickoff is the canonical one, or that the costs are the
- *     costs module's for that book. Closing this needs readers of stored
- *     forecasts, events and books here.
- *   - the correlation models are the caller's. A pair a supplied model
- *     calls supported is simulated at that model's estimate in both runs,
- *     so a made-up model with a low estimate skips the conservative
- *     fallback floor. Closing this needs the committed models read here.
- *   - the active responses are the caller's, and an empty list cannot be
- *     told apart from responses that were never read (`context.ts`).
+ * time, which is derived from as_of and the stored kickoff. The market
+ * consensus is the baseline, not a signal: under D-163 no signal is
+ * approved, so the result today is no action, with the reason. No served
+ * forecast is stored with its spread either (`forecast-read.ts`), so an
+ * approval alone would not size anything.
  *
  * The method, the screens and the refusals are described in
  * `optimizer-internal.ts`, which holds the engine. Nothing there is part
  * of this surface: its injectable forms run only on objects the test kit
  * registered (a static control on the import graph, checked by a test;
- * not a runtime barrier against a deliberate deep import). Pure apart
- * from reading the three committed files and calling the loader; no order
- * is placed or prepared.
+ * not a runtime barrier against a deliberate deep import). Read-only; no
+ * order is placed or prepared.
  */
 
-import { committedContext } from "./context.ts";
-import {
-  allocateFrom,
-  refusedAdvice,
-  type AllocationAdvice,
-  type AllocationRequest,
-} from "./optimizer-internal.ts";
+import type { DB } from "../../db/client.ts";
+import { allocateFrom, refusedAdvice, type AllocationAdvice } from "./optimizer-internal.ts";
+import { readRequest, type PortfolioRequest } from "./request.ts";
+import { cmp } from "./types.ts";
 
 export { METHOD, NO_SIGNAL_REASON } from "./optimizer-internal.ts";
 export { summaryOf } from "./scenario-risk.ts";
 export type { RiskSummary } from "./scenario-risk.ts";
-export type {
-  AdviceLine,
-  AllocationAdvice,
-  AllocationRequest,
-  CandidateRequest,
-  SignalLoader,
-} from "./optimizer-internal.ts";
+export type { AdviceLine, AllocationAdvice } from "./optimizer-internal.ts";
+export type { ContractRef } from "./portfolio-read.ts";
+export type { PortfolioRequest } from "./request.ts";
 
 /**
- * @param req the portfolio, the events, the candidates and the active responses
+ * @param db the Drizzle client
+ * @param req the account type and the contracts to consider
  * @returns advisory allocations, no action with the reason, or a refusal with the reason
  */
-export async function optimizeAllocation(req: AllocationRequest): Promise<AllocationAdvice> {
-  let ctx;
-  try {
-    ctx = committedContext(req.asOf, req.responses);
-  } catch (e) {
-    return refusedAdvice({ asOf: req.asOf, accountType: req.accountType }, [
-      `the committed policy, settings and responses could not be read, so nothing is sized: ${e instanceof Error ? e.message : String(e)}`,
-    ]);
-  }
-  return allocateFrom(req, ctx);
+export async function optimizeAllocation(db: DB, req: PortfolioRequest): Promise<AllocationAdvice> {
+  const asOf = Date.now();
+  const r = await readRequest(db, req, asOf);
+  if (!r.ok)
+    return refusedAdvice({ asOf, accountType: req.accountType }, [`nothing is sized: ${r.reason}`]);
+  const { request, context, unavailable } = r.value;
+  const a = await allocateFrom(request, context);
+  if (unavailable.length === 0) return a;
+  return {
+    ...a,
+    reasons:
+      a.status === "no_action" && request.candidates.length === 0
+        ? ["no candidate could be read from stored data: see each one's reason"]
+        : a.reasons,
+    leftOut: [...a.leftOut, ...unavailable].sort((x, y) => cmp(x.candidateId, y.candidateId)),
+  };
 }

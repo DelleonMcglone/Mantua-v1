@@ -70,13 +70,13 @@
  * Limits of the method: greedy is not a global optimum when several
  * limits bind at once; it never proposes a hedge or a sale; the per-game
  * limit counts gross cost, so offsetting positions get no credit; one
- * period only; an approved signal's home probability is used for
- * two-outcome events only, the away side taken as one minus it. Pure and
- * deterministic; no order is placed or prepared.
+ * period only; an approved signal's home probability values a contract
+ * only through its stored payout rule (Task 013), and only on a game of a
+ * home side against an away side. Pure and deterministic; no order is
+ * placed or prepared.
  */
 
 import { seededRandom } from "../calibration/random.ts";
-import type { CostResult } from "../costs/types.ts";
 import type { Probability } from "../ev/evaluate.ts";
 import {
   approvedSignal,
@@ -85,10 +85,9 @@ import {
   type Decision,
   type Eligibility,
 } from "../ev/signal.ts";
-import type { LiquidityLabel } from "../liquidity/label.ts";
 import type { Limits } from "../risk/policy.ts";
-import type { ActiveResponse } from "../risk/responses.ts";
 import { normalFrom } from "../scenarios/gaussian.ts";
+import { consensusPayout } from "../scenarios/position-payout.ts";
 import { kellyStake } from "../sizing/kelly.ts";
 import type { RiskSettings } from "../sizing/settings.ts";
 import { quantile } from "../uncertainty/summarize.ts";
@@ -107,6 +106,9 @@ import {
   unpricedReason,
   type Models,
 } from "./dependency.ts";
+import { valuedBy } from "./payout-rule.ts";
+import { quoteAt, type Quote } from "./quote.ts";
+import type { AllocationRequest, CandidateRequest, SignalLoader } from "./request-types.ts";
 import {
   badWeekLossUsd,
   jointRisk,
@@ -125,6 +127,8 @@ import {
   type IntelPosition,
 } from "./types.ts";
 
+export type { AllocationRequest, CandidateRequest, SignalLoader } from "./request-types.ts";
+
 export const NO_SIGNAL_REASON =
   "no approved signal (D-163): the market consensus is the baseline, not a signal, so there is no expected return to allocate to";
 export const METHOD =
@@ -140,30 +144,6 @@ export interface ApprovedReturn {
   pCentral: number;
   p25: number;
   p10: number;
-}
-
-/** What a caller describes of a candidate. It holds no expected return: that is never the caller's to give. */
-export interface CandidateRequest {
-  id: string;
-  contractId: string;
-  venue: string;
-  eventId: string;
-  outcome: string;
-  side: "yes" | "no";
-  teamKey: string | null;
-  payoutBy?: Readonly<Record<string, number>>;
-  /** The venue's smallest size, in contracts. */
-  minContracts: number;
-  /** The venue's largest single size and position limit (Task 013); null when it publishes none. */
-  venueMaxContracts: number | null;
-  venuePositionLimit: number | null;
-  liquidityLabel: LiquidityLabel;
-  /** Task 017's conservative capacity, contracts. */
-  capacityContracts: number;
-  /** When the contract settles and the stake is released; null when not known. */
-  settlesAt: number | null;
-  /** The costs module's estimate at a size (`costs/estimate.ts`): the only source of costs. */
-  costs: (contracts: number) => CostResult;
 }
 
 /** The engine's candidate: the request plus the return `resolveInput` gave it (tests build it by hand). */
@@ -192,33 +172,6 @@ export interface OptimizerInput {
   maxLockupDays?: number | null;
   /** The seed, and (tests only) fewer paths than the default, never below the floor. The percentile is the policy's. */
   risk?: RiskOptions & { simulations?: number };
-}
-
-/** A loader of a signal's stored forecast (`eligibleProbability`'s). It cannot confer eligibility on its own output. */
-export type SignalLoader = (
-  signal: string,
-  gameId: string,
-  asOf: number,
-) => Promise<Probability | null>;
-
-/** What the public entry points take. No limits, no settings, no eligibility list, no expected return. */
-export interface AllocationRequest {
-  asOf: number;
-  accountType: AccountType;
-  capitalUsd: number;
-  availableUsd: number;
-  existing: readonly IntelPosition[];
-  /** Each with its kickoff: an event without one has no decision time and no signal. */
-  events: readonly IntelEvent[];
-  candidates: readonly CandidateRequest[];
-  /** The risk policy's responses in force for the account (`risk/responses-read.ts` `riskResponsesAt`); empty when none is on. */
-  responses: readonly ActiveResponse[];
-  models?: Models;
-  maxLockupDays?: number | null;
-  /** The simulation seed: the only risk option a caller has. */
-  seed?: number;
-  /** Reads the approved signal's stored forecast; without it no candidate has a return. */
-  loadSignal?: SignalLoader;
 }
 
 export interface AdviceLine {
@@ -283,7 +236,6 @@ export interface AllocationAdvice {
 }
 
 const DAY = 86_400_000;
-const upCent = (x: number): number => Math.ceil(x * 100 - 1e-7) / 100 + 0;
 const COMPARISON_NOTE =
   "No action and current are the same holdings: this is a one-period model, so doing nothing is holding what is held. Risk figures use market probabilities and assume no edge.";
 const EMPTY: RiskSummary = {
@@ -680,39 +632,10 @@ function allocateUnguarded(i: OptimizerInput): AllocationAdvice {
   if (s.policyStop) return nothing([s.policyStop]);
 
   // 2. rank, then size each in turn
-  const quote = (c: Candidate, n: number) => {
-    let k: CostResult;
-    try {
-      k = c.costs(n);
-    } catch {
-      // a costs estimate that throws is a size that cannot be priced
-      return null;
-    }
-    if (!k.available || k.unfilledContracts > 0 || k.filledContracts !== n) return null;
-    const amounts = [k.averagePrice, k.subtractPerContract, k.subtractUsd];
-    if (amounts.some((x) => !(Number.isFinite(x) && x >= 0))) return null;
-    // the cash that leaves: the fill plus everything on top, never less than the per-contract figure says
-    const cash = Math.max(
-      n * (k.averagePrice + k.subtractPerContract),
-      n * k.averagePrice + k.subtractUsd,
-    );
-    const price = cash / n;
-    if (!(price > 0 && price < 1)) return null;
-    const fees = k.components
-      .filter((x) => x.name === "fees" && !x.inFillPrice)
-      .reduce((a, x) => a + x.usd, 0);
-    if (!(Number.isFinite(fees) && fees >= 0)) return null;
-    return {
-      price,
-      stakeUsd: upCent(cash),
-      feesUsd: fees,
-      otherCostsUsd: Math.max(k.subtractUsd - fees, 0),
-    };
-  };
+  const quote = (c: Candidate, n: number) => quoteAt(c.costs, n);
   const evPerDollar = (p: number, price: number) => (p - price) / price;
-  type Quoted = NonNullable<ReturnType<typeof quote>>;
   /** The value and Kelly tests at a size: the first one failed, or null. */
-  const sizeProblem = (p: number, n: number, q: Quoted): string | null => {
+  const sizeProblem = (p: number, n: number, q: Quote): string | null => {
     const ev = evPerDollar(p, q.price);
     if (!(ev > 0) || ev < s.minNetEvPerDollar) return "conservative net expected value after costs";
     const kelly =
@@ -931,17 +854,18 @@ async function expectedReturnOf(
     return null;
   }
   if (p?.source !== "signal") return null;
-  // the signal gives P(home): enough for the two sides of a two-outcome event paying 1 or 0, and nothing else
-  const k = e.outcomes.indexOf(c.outcome);
-  if (e.outcomes.length !== 2 || k < 0 || c.payoutBy) return null;
-  const side: string = c.side;
-  if (side !== "yes" && side !== "no") return null;
-  const of = (home: number): number => {
-    const outcome = k === 0 ? home : 1 - home;
-    return c.side === "yes" ? outcome : 1 - outcome;
-  };
-  const samples = p.samples.map(of).sort((a, b) => a - b);
-  const pCentral = of(p.pHome);
+  // the signal gives P(home): it becomes a payout probability only through the contract's stored rule
+  const by = valuedBy(c, e);
+  if (!by) return null;
+  /** A YES contract's payout as the side held: a NO is worth the rest of the dollar. */
+  const held = (yes: number | null): number =>
+    yes === null ? Number.NaN : c.side === "yes" ? yes : 1 - yes;
+  const pCentral = held(consensusPayout(by.rule, by.teamKey, p.pHome));
+  const samples = p.samples
+    .map((x) => held(consensusPayout(by.rule, by.teamKey, x)))
+    .sort((a, b) => a - b);
+  // a payout function that refuses the contract gives no return
+  if (![pCentral, ...samples].every(Number.isFinite)) return null;
   const p25 = Math.min(quantile(samples, 0.25), pCentral);
   const p10 = Math.min(quantile(samples, 0.1), p25);
   return {

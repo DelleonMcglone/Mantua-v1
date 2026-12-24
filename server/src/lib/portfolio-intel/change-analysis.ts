@@ -13,11 +13,18 @@
  * Risk is measured at market probabilities with no edge assumed, so the
  * change's expected P&L is its costs. A reduction is shown as the risk
  * that remains: what selling would bring in or cost is not modelled here.
- * Advisory only. Pure and seeded.
+ *
+ * `analyzeChange` takes an account type and the change, as contracts and
+ * sizes, and reads the rest itself as of the server's clock: the holdings
+ * and capital, what an addition costs, the events, the stored correlation
+ * model, the policy, and the account's risk state, which must be known. A
+ * request that carries any of these is refused. The analysis itself is
+ * pure and seeded. Advisory only.
  */
 
+import type { DB } from "../../db/client.ts";
 import { limitsAt, type Limits } from "../risk/policy.ts";
-import { isTestKitObject } from "./context.ts";
+import { isTestKitObject, readError, responsesOf } from "./context.ts";
 import {
   duplicateEventId,
   eventGroups,
@@ -25,6 +32,11 @@ import {
   type EventGroup,
   type Models,
 } from "./dependency.ts";
+import { storedEventsAt } from "./forecast-read.ts";
+import { storedModelsAt } from "./models-read.ts";
+import { storedAdditionAt, storedPortfolioAt, type ContractRef } from "./portfolio-read.ts";
+import { accountTypeProblem, fieldsProblem, refProblem } from "./request.ts";
+import { riskStateAt } from "./risk-state-read.ts";
 import {
   badWeekLossUsd,
   jointRisk,
@@ -52,9 +64,21 @@ export interface ProposedChange {
 /** The two things the analysis reads from the risk policy. */
 type PolicyPart = Pick<Limits, "drawdownResponses" | "badWeekPercentile">;
 
-export interface AnalysisInput {
-  /** Unix ms: the risk policy in force then is the one read (`limitsAt`). */
-  asOf: number;
+/** What a caller may ask: a change to one account type's stored portfolio. */
+export interface ChangeRequest {
+  accountType: AccountType;
+  change: {
+    /** Contracts to buy, at what the costs module says they cost now. */
+    add: readonly (ContractRef & { contracts: number })[];
+    /** Contracts to take off a held position, named `<account id>:<contract id>`. */
+    reduce: readonly { positionId: string; contracts: number }[];
+  };
+  /** The simulation seed only: the percentile is the policy's, and the number of paths and the fallback correlation are fixed. */
+  seed?: number;
+}
+
+/** The analysis's inputs, as read from stored data. */
+interface AnalysisInput {
   accountType: AccountType;
   capitalUsd: number;
   /** The equity high-water mark, for the drawdown figures; null: capital is taken as the peak. */
@@ -63,12 +87,11 @@ export interface AnalysisInput {
   change: ProposedChange;
   events: readonly IntelEvent[];
   models?: Models;
-  /** The simulation seed only: the percentile is the policy's, and the number of paths and the fallback correlation are fixed. */
   risk?: RiskOptions;
 }
 
-/** TEST KIT ONLY: the analysis with the policy's part passed in rather than read. */
-export interface InjectedAnalysisInput extends Omit<AnalysisInput, "asOf"> {
+/** TEST KIT ONLY: the analysis with its inputs and the policy's part passed in rather than read. */
+export interface InjectedAnalysisInput extends AnalysisInput {
   limits: PolicyPart;
 }
 
@@ -191,7 +214,7 @@ function stressOf(groups: readonly EventGroup[], capital: number): Stress[] {
 
 function analysisOf(
   positions: readonly IntelPosition[],
-  i: Omit<AnalysisInput, "asOf">,
+  i: AnalysisInput,
   limits: PolicyPart,
 ): PortfolioAnalysis {
   // only the seed is the caller's: nothing on `risk` can replace the policy's percentile
@@ -380,34 +403,84 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
   return out;
 }
 
-/**
- * The policy's bad-week percentile and drawdown responses are read here
- * (`limitsAt(asOf)`), as the optimizer reads them: nothing a caller puts
- * on the input replaces them.
- * @param i the portfolio and the proposed change, as of a time
- */
-export function analyzeChange(i: AnalysisInput) {
-  if (!Number.isSafeInteger(i.asOf))
-    return {
-      kind: "advisory" as const,
-      executable: false as const,
-      accountType: i.accountType,
-      ok: false as const,
-      reason: "as_of is not a time in whole milliseconds, so the risk policy in force is not known",
-    };
-  let limits: PolicyPart;
-  try {
-    limits = limitsAt(i.asOf);
-  } catch (e) {
-    return {
-      kind: "advisory" as const,
-      executable: false as const,
-      accountType: i.accountType,
-      ok: false as const,
-      reason: `the risk policy could not be read: ${e instanceof Error ? e.message : String(e)}`,
-    };
+function changeProblem(req: unknown): string | null {
+  const bad = fieldsProblem(req, ["accountType", "change", "seed"], "the request");
+  if (bad !== null) return bad;
+  const r = req as Record<string, unknown>;
+  const type = accountTypeProblem(r["accountType"]);
+  if (type !== null) return type;
+  const change = fieldsProblem(r["change"], ["add", "reduce"], "the change");
+  if (change !== null) return change;
+  const { add, reduce } = r["change"] as Record<string, unknown>;
+  if (!Array.isArray(add) || !Array.isArray(reduce)) return "the change is not two lists";
+  for (const x of add as unknown[]) {
+    const why = refProblem(x, ["contracts"], "an addition");
+    if (why !== null) return why;
+    const n = (x as Record<string, unknown>)["contracts"];
+    if (!(Number.isSafeInteger(n) && (n as number) > 0))
+      return "an addition's size is not a whole number of contracts above zero";
   }
-  return analyze(i, limits);
+  for (const x of reduce as unknown[]) {
+    const why = fieldsProblem(x, ["positionId", "contracts"], "a reduction");
+    if (why !== null) return why;
+  }
+  return null;
+}
+
+/**
+ * @param db the Drizzle client
+ * @param req the account type and the proposed change
+ * @returns the comparison and the risk state it was made under, or the reason there is none
+ */
+export async function analyzeChange(db: DB, req: ChangeRequest) {
+  const asOf = Date.now();
+  const refuse = (reason: string) => ({
+    kind: "advisory" as const,
+    executable: false as const,
+    accountType: req.accountType,
+    asOf,
+    ok: false as const,
+    reason,
+  });
+  const why = changeProblem(req);
+  if (why !== null) return refuse(why);
+  try {
+    const riskState = await riskStateAt(db, req.accountType, asOf);
+    if (riskState.state === "unknown")
+      return refuse(`the account's risk state is unknown: ${riskState.reason}`);
+    const responses = responsesOf(riskState, asOf);
+    if (riskState.drawdownPct >= 1)
+      return refuse("the stored drawdown is total, so no peak can be read from it");
+    const portfolio = await storedPortfolioAt(db, req.accountType, asOf);
+    if (!portfolio.ok) return refuse(portfolio.reason);
+    const { positions, capitalUsd } = portfolio.value;
+    const add: IntelPosition[] = [];
+    for (const c of req.change.add) {
+      const x = await storedAdditionAt(db, req.accountType, c, asOf);
+      if (!x.ok) return refuse(`${c.contractId}:${c.side} is unavailable: ${x.reason}`);
+      add.push(x.value);
+    }
+    const ids = [...positions, ...add].map((p) => p.eventId);
+    const a = analyze(
+      {
+        accountType: req.accountType,
+        capitalUsd,
+        // the peak the stored drawdown is measured from
+        peakEquityUsd: capitalUsd / (1 - riskState.drawdownPct),
+        current: positions,
+        change: { add, reduce: req.change.reduce },
+        events: await storedEventsAt(db, ids, asOf),
+        models: storedModelsAt(asOf),
+        ...(req.seed === undefined ? {} : { risk: { seed: req.seed } }),
+      },
+      limitsAt(asOf),
+    );
+    return a.ok
+      ? { ...a, asOf, riskState: { state: riskState.state, responses } }
+      : refuse(a.reason);
+  } catch (e) {
+    return refuse(`the stored inputs could not be read: ${readError(e)}`);
+  }
 }
 
 /**
@@ -420,12 +493,12 @@ export function analyzeChange(i: AnalysisInput) {
 export function analyzeChangeInjected(i: InjectedAnalysisInput) {
   if (!isTestKitObject(i))
     throw new Error(
-      "analyzeChangeInjected takes the policy's limits as an argument and runs only on an input the test kit registered: use analyzeChange",
+      "analyzeChangeInjected takes its inputs and the policy's limits as arguments and runs only on an input the test kit registered: use analyzeChange",
     );
   return analyze(i, i.limits);
 }
 
-function analyze(i: Omit<AnalysisInput, "asOf">, limits: PolicyPart) {
+function analyze(i: AnalysisInput, limits: PolicyPart) {
   const head = {
     kind: "advisory" as const,
     executable: false as const,
@@ -493,4 +566,4 @@ function analyze(i: Omit<AnalysisInput, "asOf">, limits: PolicyPart) {
     note: ADVISORY_NOTE,
   };
 }
-export type ChangeAnalysis = ReturnType<typeof analyzeChange>;
+export type ChangeAnalysis = Awaited<ReturnType<typeof analyzeChange>>;

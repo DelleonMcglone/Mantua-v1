@@ -22,13 +22,10 @@
  * side: a draw loses on a home win and on an away win, so no adverse
  * assumption is applied to it, and the model says so in a flag.
  *
- * TRUST BOUNDARY, to be closed before any signal is approved or this
- * module is wired to anything: the models are the caller's. A pair that a
- * supplied model calls supported (same league, an estimate not marked
- * small) is used at that model's estimate in the conservative run too, so
- * a made-up model with a low estimate skips the fallback floor for its
- * league. Only the committed models (`exposure/correlation-model.ts`
- * `readModels`), read here rather than passed in, would close it.
+ * Only the stored models give an estimate (`models-read.ts`): a model
+ * from anywhere else, or used for another league, is treated as no model,
+ * so its pairs are unsupported and carry the fallback. Its figures can
+ * still raise the fallback, never lower it.
  *
  * Pure. One account type at a time: paper and live are never combined.
  */
@@ -39,10 +36,15 @@ import {
   type GameMeta,
 } from "../exposure/correlation-model.ts";
 import { PAIR_KINDS, type PairKind } from "../exposure/pairs.ts";
+import { isStoredModel } from "./models-read.ts";
 import { cmp, r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
 
 export const DEFAULT_FALLBACK_RHO = 0.1;
 export type Models = ReadonlyMap<string, CorrelationModel | null>;
+
+/** The models with every one that is not the stored model of its league taken out. */
+export const storedOnly = (models: Models): Models =>
+  new Map([...models].map(([league, m]) => [league, m && isStoredModel(m, league) ? m : null]));
 
 /** What one contract of a position pays in an outcome of its event. */
 export function payoutIn(p: IntelPosition, outcome: string): number {
@@ -57,7 +59,7 @@ export function unpricedReason(e: IntelEvent | undefined): string | null {
   if (e.outcomes.length < 2 || new Set(e.outcomes).size !== e.outcomes.length)
     return "the event's outcomes are not a list of at least two distinct results";
   const p = e.probabilities;
-  if (p === null) return "no outcome probabilities";
+  if (p === null) return `no outcome probabilities${e.unavailable ? `: ${e.unavailable}` : ""}`;
   if (p.length !== e.outcomes.length) return "one probability per outcome is required";
   if (p.some((x) => !Number.isFinite(x) || x < 0 || x > 1))
     return "an outcome probability is outside 0 to 1";
@@ -240,9 +242,10 @@ export interface PairDependence {
  * The dependence between two different events.
  * @param a one event
  * @param b another event
- * @param models each league's fitted correlation model (null or absent: none)
+ * @param given each league's stored correlation model (null, absent or not the stored one: none)
  */
-export function pairDependence(a: IntelEvent, b: IntelEvent, models: Models): PairDependence {
+export function pairDependence(a: IntelEvent, b: IntelEvent, given: Models): PairDependence {
+  const models = storedOnly(given);
   const rho = leagueHomeRho(models, metaOf(a), metaOf(b));
   const head = { a: a.eventId, b: b.eventId, rho };
   if (a.league !== b.league)
@@ -253,7 +256,7 @@ export function pairDependence(a: IntelEvent, b: IntelEvent, models: Models): Pa
     };
   const m = models.get(a.league) ?? null;
   if (!m)
-    return { ...head, supported: false, basis: `no fitted correlation model for ${a.league}` };
+    return { ...head, supported: false, basis: `no stored correlation model for ${a.league}` };
   const kind = kindOf(a, b);
   if (m.estimates[kind].small)
     return {
@@ -346,13 +349,14 @@ export function dependencyModel(
     );
   // positions that lose at both ends of the outcome line (a draw): no signed correlation is adverse to them
   const undirected = unsupported.length > 0 ? groups.filter((g) => g.priced && !g.directional) : [];
-  const noModel = leagues.filter((l) => !models.get(l));
+  const stored = storedOnly(models);
+  const noModel = leagues.filter((l) => !stored.get(l));
   return {
     groups,
     pairs,
     fallbackRho,
     modelVersions: Object.fromEntries(
-      leagues.map((l) => [l, models.get(l)?.version ?? ("none" as const)]),
+      leagues.map((l) => [l, stored.get(l)?.version ?? ("none" as const)]),
     ),
     uncertainty: {
       unsupportedPairs: unsupported.length,
@@ -381,7 +385,7 @@ export function dependencyModel(
           : []),
         ...(noModel.length > 0
           ? [
-              `No fitted correlation model was supplied for ${noModel.join(", ")}: pairs inside those leagues rely on the conservative assumption.`,
+              `No stored correlation model exists for ${noModel.join(", ")}: pairs inside those leagues rely on the conservative assumption.`,
             ]
           : []),
       ],

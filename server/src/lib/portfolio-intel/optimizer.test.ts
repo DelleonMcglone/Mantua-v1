@@ -4,6 +4,7 @@ import { committedContext } from "./context.ts";
 import {
   APPROVED,
   AS_OF,
+  calm,
   CAPITAL,
   DAY,
   EVENTS,
@@ -76,7 +77,7 @@ void test("a claimed signal counts only when the eligibility list approves that 
 });
 
 void test("under the committed policy, settings and eligibility list, a made-up signal gets nothing", () => {
-  const ctx = committedContext(AS_OF, []);
+  const ctx = committedContext(AS_OF, calm());
   assert.equal(ctx.limits.policyVersion, POLICY_LIMITS.policyVersion);
   const a = allocateInjected(input({ ...ctx }));
   assert.equal(a.status, "no_action");
