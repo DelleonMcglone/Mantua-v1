@@ -390,17 +390,11 @@ else {
   void test("a missing or unreadable event refuses the whole log, and no executor starts from it", async () => {
     const set =
       "UPDATE simulated_order_events SET event = event || $2 WHERE run_id = $1 AND seq = 3";
-    const first = set.replace("seq = 3", "seq = 1");
     for (const [what, sql, args] of [
       ["the first gone", "DELETE FROM simulated_order_events WHERE run_id = $1 AND seq = 1", []],
       ["one gone", "DELETE FROM simulated_order_events WHERE run_id = $1 AND seq = 3", []],
-      // Malformed in ways the table's checks do not see.
-      ["a number for text", set, [{ reason: { $s: "5" } }]],
-      ["text that is not JSON", set, [{ reason: { $s: "{" } }]],
-      ["a value with more in it", set, [{ reason: { $s: '"a"', x: 1 } }]],
-      ["an unknown value", first, [{ positions: { $m: [["c", { $x: "1" }]] } }]],
-      ["a list", first, [{ positions: { $m: [["c", ["1"]]] } }]],
-      ["a number written another way", first, [{ cashMicro: { $n: "007" } }]],
+      // Malformed in a way the table's checks do not see.
+      ["text that is not JSON", set, [{ reason: { $s: '"\\x"' } }]],
     ] as const) {
       const id = run();
       const v = venue(manualClock());
@@ -412,6 +406,148 @@ else {
       await tamper(sql, [id, ...args.map((a) => JSON.stringify(a))]);
       await assert.rejects(databaseLog(id, pool).readAll(), /the log is refused/, what);
       await assert.rejects(executor(manualClock(), [v], databaseLog(id, pool)), /refused/, what);
+    }
+  });
+
+  void test("the store refuses what the table's checks refuse too, should a row get past them", async () => {
+    const id = run();
+    await databaseLog(id, pool).append(EVERY_KIND[0], 0, {});
+    for (const [what, over] of [
+      ["a number for text", { venueId: { $s: "5" } }],
+      ["text that is not JSON", { venueId: { $s: "{" } }],
+      ["a value with more in it", { venueId: { $s: '"a"', x: 1 } }],
+      ["an unknown value", { positions: { $m: [["c", { $x: "1" }]] } }],
+      ["a list", { positions: { $m: [["c", ["1"]]] } }],
+      ["a number written another way", { cashMicro: { $n: "007" } }],
+    ] as const) {
+      const p = Object.create(pool, {
+        connect: {
+          value: async () => {
+            const c = await pool.connect();
+            return {
+              query: async (q: string, args?: unknown[]) => {
+                const out: unknown = await c.query(q, args);
+                // A query of several statements gives a list of results.
+                for (const r of [out].flat() as { rows: { event?: object }[] }[])
+                  for (const row of r.rows) if (row.event) Object.assign(row.event, over);
+                return out;
+              },
+              release: (destroy?: boolean) => {
+                c.release(destroy);
+              },
+            };
+          },
+        },
+      }) as Pool;
+      await assert.rejects(databaseLog(id, p).readAll(), /the log is refused/, what);
+    }
+  });
+
+  void test("whatever row the table takes, the store reads: every value of every kind of event replaced by others", async () => {
+    const id = run();
+    await fill(databaseLog(id, pool), EVERY_KIND);
+    const { rows } = await pool.query<{ event: Json }>(
+      "SELECT event FROM simulated_order_events WHERE run_id = $1 ORDER BY seq",
+      [id],
+    );
+    type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
+    const others: Json[] = [
+      ...[null, true, 5, 0, -1, 1.5, 2 ** 53, 1e300, "", "x", "5", " ", "k".repeat(201)],
+      ...["buy", "maker", "IOC", "open", "\u00a0", "a\nb", "a\u200bb", "a\u2028"],
+      ...["0", "1", "-1", "007", "1.5", "", "1000000", "1000000000", "1000000001"].map(($n) => ({
+        $n,
+      })),
+      ...["5", "{", '""', '"a"', '"a\\u0000"', "null"].map(($s) => ({ $s })),
+      ...[{ $u: true }, { $u: 1 }, { $x: "1" }, { $n: "1", x: 1 }, { $n: 1 }, {}, [], ["x"]],
+      ...[[], {}, [["c", { $n: "1" }]], [["", { $n: "1" }]], [["c"]], [["c", 1]]].map(($m) => ({
+        $m,
+      })),
+      { $m: [["c", { $n: "1" }, 1]] },
+      {
+        $m: [
+          ["c", { $n: "1" }],
+          [5, { $n: "1" }],
+        ],
+      },
+      { $m: [[{ $s: '"a\\u0000"' }, { $n: "01" }]] },
+    ];
+    /** The value with each part of it in turn replaced. */
+    const changed = (x: Json): Json[] => [
+      ...others,
+      ...(typeof x === "object" && x !== null && !Array.isArray(x)
+        ? Object.entries(x).flatMap(([k, v]) => changed(v).map((y) => ({ ...x, [k]: y })))
+        : []),
+    ];
+    let taken = 0;
+    let tried = 0;
+    const seen = new Set<string>();
+    for (const { event } of rows)
+      for (const e of changed(event)) {
+        const text = JSON.stringify(e);
+        if (seen.has(text)) continue;
+        seen.add(text);
+        tried += 1;
+        const one = run();
+        const ok = await insert(one, 1, e).then(
+          () => true,
+          (x: unknown) => {
+            // By a check, not by an error on the way to it.
+            assert.equal((x as { code?: string }).code, "23514", `${text}: ${String(x)}`);
+            return false;
+          },
+        );
+        if (!ok) continue;
+        taken += 1;
+        await assert.doesNotReject(databaseLog(one, pool).readAll(), text);
+      }
+    assert.ok(tried > 4_000 && taken > 200, `${String(tried)} ${String(taken)}`);
+  });
+
+  void test("a number no JavaScript number can hold is refused in every field", async () => {
+    const id = run();
+    await fill(databaseLog(id, pool), EVERY_KIND);
+    // Written into the JSON text of the row: JSON.stringify gives null for it.
+    const put = (path: string, n: string) =>
+      pool.query(
+        `INSERT INTO simulated_order_events (run_id, seq, writer, write_no, event)
+         SELECT $1, 1, gen_random_uuid(), 1, jsonb_set(event, $2::text[], $3::jsonb)
+           FROM simulated_order_events WHERE run_id = $4 AND event #> $2::text[] IS NOT NULL
+          ORDER BY seq LIMIT 1`,
+        [run(), path, n, id],
+      );
+    for (const path of [
+      "{at}",
+      "{intent,validUntil}",
+      "{fill,at}",
+      "{attempt}",
+      "{windowMs}",
+      "{seq}",
+      "{cursor}",
+    ]) {
+      assert.equal((await put(path, "1")).rowCount, 1, path);
+      for (const n of ["1e400", "-1e400"])
+        await assert.rejects(put(path, n), /simulated_order_events_(shape|at)/, `${path} ${n}`);
+    }
+  });
+
+  void test("what is left: rows the table takes and the store refuses are the ones its header names", async () => {
+    const row = {
+      type: "written_off",
+      key: "A",
+      reason: "r",
+      operator: "o",
+      unreadQty: { $n: "0" },
+      at: 1,
+    };
+    for (const [what, event] of [
+      ["wrapped text that is not JSON", { type: "stop", reason: { $s: '"\\x"' }, at: 1 }],
+      ["a key of 200 emoji", { type: "absent", key: "🏈".repeat(200), at: 1 }],
+      ["an operator of 100 emoji", { ...row, operator: "🏈".repeat(100) }],
+      ["an unassigned character", { ...row, reason: "a\u0378" }],
+    ] as const) {
+      const id = run();
+      await insert(id, 1, event);
+      await assert.rejects(databaseLog(id, pool).readAll(), what);
     }
   });
 

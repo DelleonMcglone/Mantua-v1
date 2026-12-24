@@ -78,8 +78,8 @@
  *    (`order-log.ts`); that the events of a log follow from each other is not.
  *  - **Emergency stop.** From the call on no new submission is accepted,
  *    every working order is cancelled, and every order open at the venue that
- *    the executor does not hold as open is cancelled too: at the venues
- *    first, then in the log. Once logged the stop survives a restart and no
+ *    the executor does not hold as open is cancelled too, at the venues and
+ *    in the log at the same time, so neither waits for the other. Once logged the stop survives a restart and no
  *    executor of the log can log a new attempt. A request that is already
  *    under way, in this process or another, can still go out and land; it is
  *    listed in the report, and the next stop or reconcile cancels it (this
@@ -740,8 +740,12 @@ export class Executor {
    *    must have passed by this executor's clock, and also by the log's own
    *    clock, which all its writers share. If the log keeps none, a time
    *    another executor wrote proves nothing, so an attempt that was in the
-   *    log when this executor opened it counts from then. The order is never
-   *    sent again. If it lands after all, reconciling records
+   *    log when this executor opened it counts from then. A logged time that is
+   *    ahead of this executor's clock is wrong: with a clock of the log's own
+   *    to prove the wait, this clock counts from when the log was opened;
+   *    without one, the write-off has to wait for that time. If both clocks
+   *    jump forward the wait can still end early. The order is never sent
+   *    again. If it lands after all, reconciling records
    *    it, counts it against the limits again whatever they are, cancels what
    *    is open of it, and reports `landed_after_write_off` on every pass.
    *  - The venue holds the order, finished, and says it filled more than the
@@ -751,7 +755,8 @@ export class Executor {
    *    the write-off, or of its last attempt if that is later. It then ages
    *    out of the day's and the week's limit like any other buy, instead of
    *    counting as bought today for good. If the record is read later, it
-   *    replaces what was accepted.
+   *    replaces what was accepted. A venue that once said too much was filled
+   *    keeps that number counted until the operator accepts it here.
    *
    * Refused, with nothing written, in every other case: the order is open at
    * the venue, the venue or its feed cannot be asked, it is still being sent,
@@ -808,7 +813,14 @@ export class Executor {
         if (o.writtenOff !== null) return null;
         if (acceptUnreadQty !== 0n) return refuse("unread_fills:0");
         const wait = 2 * Math.max(this.#window, o.windowMs);
-        const from = age === null ? Math.max(o.attemptedAt, opened) : o.attemptedAt;
+        // A time ahead of this clock came from a clock that was wrong. The log's own then proves the
+        // wait, and this one counts from when it first read the log.
+        const from =
+          age === null
+            ? Math.max(o.attemptedAt, opened)
+            : o.attemptedAt > since
+              ? opened
+              : o.attemptedAt;
         return this.#attemptPlace.get(key) === place &&
           since - from > wait &&
           (age === null || age > wait)
@@ -840,13 +852,16 @@ export class Executor {
    * that were not confirmed and a log write that failed. An error on one
    * order or venue is reported as unconfirmed and does not stop the rest.
    *
-   * What is open at the venues is withdrawn first, before the log is waited
-   * for: a slow or dead log delays the report, not the cancels. Then the stop
-   * is logged and what was cancelled is read back and logged. That ends when
+   * What is open at the venues is withdrawn and the stop is logged at the same
+   * time. A slow or dead log does not delay the cancels, and a slow or dead
+   * venue delays neither the stop in the log nor the cancels at the others.
+   * Then what was cancelled is read back and logged. That ends when
    * the log cannot say whether it took an event, or `STOP_WAIT_MS` after the
    * call (plus the write under way then): nothing more is written on this
    * call, the venues are gone through once more, and everything that could
-   * not be logged is reported as unconfirmed. Call again to finish.
+   * not be logged is reported as unconfirmed. Call again to finish. The
+   * report needs an answer or an error from every venue and from the log: one
+   * whose calls never end keeps this call from returning, with the rest done.
    *
    * If another executor has written to the log, the stop is written after
    * what it wrote and carried out from there, also when the log now holds a
@@ -868,14 +883,19 @@ export class Executor {
       apply(this.#s, e);
       this.#unlogged = e;
     }
-    // Every venue at once. What was withdrawn is read back and logged below, or by the next pass.
-    await Promise.all(
+    // Every venue at once, and the log beside them: none of them waits for another, dead or slow.
+    // What was withdrawn is read back and logged below, or by the next pass.
+    const withdrawn = Promise.all(
       [...this.#venues.values()].map((v) => this.#withdrawOpen(v).catch(() => undefined)),
     );
     // Every write tries an owed stop first. This one has nothing else to write.
     await this.#write(() => null).catch(() => undefined);
     let report: StopReport | null = null;
-    if (!this.#lost) report = await this.#close(began);
+    // When another executor has written, the stop is not in the log yet: that comes first, below.
+    if (!this.#lost) {
+      await withdrawn;
+      report = await this.#close(began);
+    }
     // Read again: another executor can have written while the orders were being closed.
     if (this.lost && restarts > 0 && !this.#overdue(began)) {
       try {
@@ -886,6 +906,7 @@ export class Executor {
         // The log cannot be read. What is open at the venues is still cancelled, below.
       }
     }
+    await withdrawn;
     return report ?? this.#close(began);
   }
 

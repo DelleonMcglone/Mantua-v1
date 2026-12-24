@@ -148,6 +148,10 @@ export interface CancelOutcome {
  * other member of the type, and the executor also checks at run time that
  * the object came from `createSimulatedVenue`. The router never sees a venue
  * object: it is given quotes and checks each quote's `mode`.
+ *
+ * Every call must end in a bounded time, with an error if need be, as those of
+ * `ExecLogStore` must: the executor has no timer of its own. A call that never
+ * ends keeps whatever waits for it from returning, an emergency stop included.
  */
 export interface VenueExecutionAdapter {
   readonly mode: "simulation";
@@ -157,7 +161,9 @@ export interface VenueExecutionAdapter {
    * seen (it returns the first). The executor sends a key again after a
    * timeout only when this is exactly true: without it, a request that timed
    * out can still land after a look-up said "absent", and a re-send would
-   * then be a second order.
+   * then be a second order. An id the venue rejected must count as seen too:
+   * after a rejection the executor takes an earlier request under the id as
+   * unable to land.
    */
   readonly uniqueClientOrderIds: boolean;
   /** The fee rules the venue charges by: what the executor counts an unfilled order's fee from. */

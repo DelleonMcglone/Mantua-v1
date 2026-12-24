@@ -369,7 +369,228 @@ void test("a stop is logged in the end although other executors keep writing fir
   assert.equal(fold(await inner.readAll()).stopped?.reason, "halt");
 });
 
+/** How one of two venues, or the log, answers during a stop. */
+const WAYS = ["healthy", "slow", "never", "fails"] as const;
+type Way = (typeof WAYS)[number];
+
+/** Executor x is stopped with an order at each of two venues, sim-b and the log answering as told. */
+async function stopWith(way: { b: Way; log: Way }, raced: boolean) {
+  const clock = manualClock();
+  const a = venue(clock);
+  const b = venue(clock, { venueId: "sim-b" });
+  const inner = memoryLog([], clock);
+  let open = (): void => undefined;
+  const slow = new Promise<void>((done) => {
+    open = done;
+  });
+  let on = false;
+  const answer = async <T>(run: () => Promise<T>): Promise<T> => {
+    if (on && way.log === "fails") throw new Error("no connection");
+    if (on && way.log === "never") return new Promise<never>(() => undefined);
+    if (on && way.log === "slow") await slow;
+    return run();
+  };
+  const log: ExecLogStore = {
+    append: (e, n, t) => answer(() => inner.append(e, n, t)),
+    wrote: (n, t) => answer(() => inner.wrote(n, t)),
+    readAll: () => answer(() => inner.readAll()),
+  };
+  const x = await executor(clock, [a, b], log);
+  await x.submit(intent("A", REST));
+  await x.submit(intent("B", { ...REST, venueId: "sim-b" }));
+  const other = await executor(clock, [a, b], inner);
+  if (raced) await other.submit(intent("no", { userEligible: false }));
+  on = true;
+  const holds: (() => void)[] = [];
+  for (const op of ["listOpenOrders", "cancel", "findOrders", "listEvents"] as const)
+    for (let n = 0; n < 40; n++)
+      if (way.b === "fails") b.inject({ op, kind: "outage" });
+      else if (way.b !== "healthy") holds.push(b.holdNext(op));
+  let report: StopReport | null = null;
+  const call = x.emergencyStop("halt").then((r) => {
+    report = r;
+  });
+  await tick();
+  return {
+    a,
+    b,
+    inner,
+    other,
+    call,
+    clock,
+    report: () => report,
+    stopLogged: async () => fold(await inner.readAll()).stopped !== null,
+    letLogGo: async () => {
+      open();
+      await tick();
+    },
+    letVenueGo: async () => {
+      for (const go of holds) go();
+      await tick();
+    },
+  };
+}
+
+void test("N1: neither a venue nor the log holds the other up in a stop, however each of them answers, and also when another executor has written to the log", async () => {
+  for (const raced of [false, true])
+    for (const b of WAYS)
+      for (const log of WAYS) {
+        const what = `sim-b ${b}, log ${log}, ${raced ? "raced" : "alone"}`;
+        const s = await stopWith({ b, log }, raced);
+        const cancelled = (v: typeof s.a): boolean => v.truth().orders[0]?.status === "cancelled";
+        // At once, whatever the others do.
+        assert.ok(cancelled(s.a), what);
+        assert.equal(cancelled(s.b), b === "healthy", what);
+        assert.equal(await s.stopLogged(), log === "healthy", what);
+        if (log === "slow") {
+          await s.letLogGo();
+          assert.ok(await s.stopLogged(), what);
+        }
+        if (log === "healthy" || log === "slow") {
+          // An executor that was open, and one opened now: neither trades.
+          await assert.rejects(s.other.submit(intent("Y", REST)), LogConflict, what);
+          const next = await executor(s.clock, [s.a, s.b], s.inner);
+          assert.equal(await submitted(next, "Y"), "emergency_stop", what);
+          assert.equal(s.a.truth().orders.length, 1, what);
+        }
+        if (b === "slow") {
+          assert.equal(s.report(), null, what);
+          await s.letVenueGo();
+          assert.ok(cancelled(s.b), what);
+        }
+        if (b === "never" || log === "never") {
+          assert.equal(s.report(), null, what);
+          continue;
+        }
+        await s.call;
+        const r: StopReport | null = s.report();
+        assert.ok(r, what);
+        const missing = [
+          ...(log === "fails" ? ["A", "B", "log:stop_not_recorded"] : b === "fails" ? ["B"] : []),
+          ...(b === "fails" ? ["venue:sim-b"] : []),
+        ];
+        assert.deepEqual([...r.unconfirmed].sort(), missing.sort(), what);
+        assert.deepEqual(r.closed, log === "fails" ? [] : b === "fails" ? ["A"] : ["A", "B"], what);
+      }
+});
+
+void test("a stop whose log is dead or cannot be read again reports every order: open, not yet placed, and still able to land", async () => {
+  for (const lost of [false, true]) {
+    const clock = manualClock();
+    const v = venue(clock);
+    const inner = memoryLog([], clock);
+    let down = false;
+    const fail = (): Promise<never> => Promise.reject(new Error("no connection"));
+    const log: ExecLogStore = {
+      append: (e, n, t) => (down && !lost ? fail() : inner.append(e, n, t)),
+      wrote: (n, t) => (down && !lost ? fail() : inner.wrote(n, t)),
+      readAll: () => (down ? fail() : inner.readAll()),
+    };
+    const e = await executor(clock, [v], log, { maxAttempts: 1 });
+    await e.submit(intent("open", REST));
+    v.inject(OUT);
+    await e.submit(intent("not placed", REST));
+    v.inject(LATE);
+    await e.submit(intent("may land", REST));
+    if (lost)
+      await (await executor(clock, [v], inner)).submit(intent("no", { userEligible: false }));
+    down = true;
+    const r = await e.emergencyStop("halt");
+    assert.deepEqual(r.mayStillLand, ["may land"], String(lost));
+    assert.deepEqual(r.closed, []);
+    assert.deepEqual(r.unconfirmed, ["log:stop_not_recorded", "open", "not placed"], String(lost));
+    assert.equal(v.truth().orders[0]?.status, "cancelled");
+    // Nothing was written past the other executor's event, and the next call finishes.
+    down = false;
+    const again = await e.emergencyStop("halt");
+    assert.deepEqual([again.closed, again.unconfirmed], [["open"], []]);
+    assert.deepEqual(again.mayStillLand, ["may land"]);
+  }
+});
+
+void test("N1: a stop that cannot read the log again still reports only once its first pass at every venue has ended", async () => {
+  const clock = manualClock();
+  const v = venue(clock);
+  const inner = memoryLog([], clock);
+  let down = false;
+  const log: ExecLogStore = {
+    ...inner,
+    readAll: () => (down ? Promise.reject(new Error("no connection")) : inner.readAll()),
+  };
+  const e = await executor(clock, [v], log);
+  await e.submit(intent("A", REST));
+  await (await executor(clock, [v], inner)).submit(intent("no", { userEligible: false }));
+  down = true;
+  const release = v.holdNext("listOpenOrders");
+  let done = false;
+  const call = e.emergencyStop("halt").finally(() => {
+    done = true;
+  });
+  await tick();
+  assert.equal(done, false);
+  release();
+  assert.deepEqual((await call).unconfirmed, ["log:stop_not_recorded", "A"]);
+});
+
 // ── F4 ──
+
+void test("N2: an attempt logged by a clock far ahead can be written off once the log's clock and this one have waited, and not before", async () => {
+  for (const ownClock of [true, false]) {
+    const real = manualClock();
+    const v = venue(real, { uniqueClientOrderIds: false });
+    const log = memoryLog([], ownClock ? real : undefined);
+    const ahead = await executor({ now: () => real.now() + 365 * DAY }, [v], log, ONE);
+    v.inject(LATE);
+    await ahead.submit(intent("A", { ...REST, validUntil: T0 + 999 * DAY }));
+    real.advance(WINDOW);
+    const e = await executor(real, [v], log, ONE);
+    // Two windows after the attempt by the log's clock; one after opening by this one.
+    real.advance(WINDOW + 1);
+    assert.equal(await why(e, "A"), "landing_window");
+    real.advance(WINDOW - 1);
+    assert.equal(await why(e, "A"), "landing_window");
+    real.advance(1);
+    // Without a clock of the log's own nothing proves the wait.
+    assert.equal(await why(e, "A"), ownClock ? "done" : "landing_window");
+  }
+  // Opened long ago itself, it still waits for the log's clock.
+  const real = manualClock();
+  const v = venue(real, { uniqueClientOrderIds: false });
+  let skew = 0;
+  const e = await executor({ now: () => real.now() + skew }, [v], memoryLog([], real), ONE);
+  real.advance(DAY);
+  skew = 365 * DAY;
+  v.inject(LATE);
+  await e.submit(intent("A", { ...REST, validUntil: T0 + 999 * DAY }));
+  skew = 0;
+  real.advance(2 * WINDOW);
+  assert.equal(await why(e, "A"), "landing_window");
+  real.advance(1);
+  assert.equal(await why(e, "A"), "done");
+});
+
+void test("an attempt made while a write-off waits for the venue is not covered by the age of the one before", async () => {
+  const real = manualClock();
+  let skew = 0;
+  const v = venue(real);
+  const e = await executor({ now: () => real.now() + skew }, [v], memoryLog([], real), ONE);
+  const long = { ...REST, validUntil: T0 + 999 * DAY };
+  v.inject(LATE);
+  await e.submit(intent("A", long));
+  real.advance(DAY);
+  const release = v.holdNext("findOrders");
+  const asked = e.writeOff(off("A"));
+  await tick();
+  // The clock is ahead for this attempt only, so its time says nothing.
+  skew = 5 * DAY;
+  v.inject(LATE);
+  await e.submit(intent("A", long));
+  skew = 0;
+  assert.equal(e.order("A")?.attempts, 2);
+  release();
+  const out = await asked;
+  assert.equal(out.done ? "done" : out.reason, "landing_window");
+});
 
 void test("F4: an attempt made with a longer landing window is waited for that long, by an executor with a short one", async () => {
   const clock = manualClock();

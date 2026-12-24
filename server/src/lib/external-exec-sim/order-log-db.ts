@@ -28,9 +28,11 @@
  *    pass `copyEvent`, refuses the log. Events missing at the end cannot be
  *    seen from the rows that are left; the table's guards are what prevents it.
  *    So one row that the table took and this refuses makes its run unusable
- *    for good, as no row can be taken back. The table's checks refuse most of
- *    them; text wrapped as `$s`, holdings and the values inside an intent or a
- *    fill are checked in full only here. Only this store may write there.
+ *    for good, as no row can be taken back. The table's checks refuse all
+ *    but these: text wrapped as `$s` that is not valid JSON inside; a key,
+ *    reason or operator whose characters fit there but are too many in UTF-16
+ *    units; a reason or operator with a rare invisible or unassigned
+ *    character. So only this store may write there: it writes none of them.
  */
 
 import { db } from "../../db/client.ts";
