@@ -505,3 +505,17 @@ Before it is switched on:
 - With `INFERENCE_GATE=enforce` as well, the route's client screens each request a second time, without the exception for Mantua's own refusals: the model then reads "not available" for them. Nothing more reaches it.
 - An aborted model call may still be billed. It is recorded as failed, with no token counts.
 - The operator's line names each action, not its inputs, and says "may still take effect" also for one that waited past its time and never began.
+
+## Simulated routing of a confirmed preview (B3) · 2026-12-24
+
+**Off.** With `EXEC_SIM_ROUTING` unset or `0` its paths answer as any unknown path does. With `EXEC_SIM_ROUTING=operator` a confirmed trade preview can be routed once in simulation (`preview/routing.ts`). It also needs `MARKET_INTEL`. No order reaches a venue, and nothing is written to the ledger or the paper engine. What a run is decided against is in `preview/routing-account.ts`.
+
+Limits:
+
+- **It counts one way only.** A run counts paper orders and earlier simulated runs. The paper engine's own checks do not know of simulated runs, so a later paper order may use the same room.
+- **Capital is that of all paper accounts together**, as in the preview's own check: the limits are shares of their joint equity. A run spends no more than the joint free cash, nor more than its own account's cash.
+- What the preview's own paper order has already filled is counted, so a run asked for after it can be refused. The refusal says so.
+- At most 200 earlier runs are counted. Runs that were never sent and have expired, or whose game has settled, are left out first. Over 200, or with one run whose log cannot be read, no new run is decided, and the reason names the run or the number. A run counts for at most 30 days.
+- **Time.** A decision takes about 135 answers of the database one after the other. From about 150 ms each it does not finish in the 20 seconds a call has, and the caller is told to ask again. The turn is given back then, unless a write is still unanswered: it is kept until that write is answered, or two minutes at most.
+- **Clocks.** The expiry and the turn are read on the server's clock, a late send on the database's. They must agree within a minute.
+- Database tests of this run locally only, since CI has no database.

@@ -293,7 +293,7 @@ export function routingBench(switches: readonly string[]) {
     return { p, orderId: String(c.body["orderId"]) };
   };
   /** What the paper engine writes first when an order fills, before its ledger events. */
-  const fillState = async (orderId: string) => {
+  const fillState = async (orderId: string, to = "filled", contracts?: string) => {
     const o = (await ordersOf(db, "live_paper", [Number(orderId)])).at(0)?.order;
     assert.ok(o);
     await appendTransitions(db, [
@@ -301,9 +301,9 @@ export function routingBench(switches: readonly string[]) {
         orderId,
         at: clock.now,
         from: o.state,
-        to: "filled",
-        state: "filled",
-        filled: o.quantity,
+        to,
+        state: to,
+        filled: contracts === undefined ? o.quantity : micro(contracts),
         reason: "test",
       } as never,
     ]);

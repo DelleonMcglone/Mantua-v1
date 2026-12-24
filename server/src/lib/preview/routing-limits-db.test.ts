@@ -161,6 +161,17 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     assert.equal(heldOf(await account()), 300);
   });
 
+  void it("a run that filled more than its paper order did counts only for the difference", async () => {
+    await seed();
+    on();
+    const a = await placed({ size: 300 });
+    assert.equal((await ran(a.p.id)).filled, 300);
+    await fillState(a.orderId, "expired", "100");
+    const held = await account();
+    assert.equal(heldOf(held), 300);
+    assert.ok(held.freeMicro <= 9_850_000_000n && held.freeMicro > 9_840_000_000n);
+  });
+
   void it("a send recorded after the preview's expiry counts for nobody, also when its run is asked for again", async () => {
     // In the past, unlike the others: the database records these sends after their previews have expired.
     clock.now = Date.parse("2026-11-29T15:00:00Z");
