@@ -33,6 +33,9 @@
  *    A server that has stopped answering is given up on at the first query.
  *    A process that stops in the middle of a write is cut off by the server
  *    after the same time, so it does not keep the others waiting for good.
+ *    That ends a connection in use, so every client of a pool given to
+ *    `databaseLog` needs an `error` listener, as the app's pool has: without
+ *    one the whole process ends.
  *  - **The database's clock.** The table sets the time of each row itself, so
  *    `age` compares two times of one clock, whatever its writers' clocks say.
  *  - **Whole or not at all.** A gap in the places, or an event that does not
