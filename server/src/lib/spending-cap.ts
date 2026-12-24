@@ -9,6 +9,7 @@ import { DEFAULT_DAILY_CAP_USD, HARD_DAILY_CAP_USD } from "./constants.ts";
 import { assertCustodySpend } from "./custody/custody-gate.ts";
 import { SafetyError } from "./errors.ts";
 import { logger } from "./logger.ts";
+import type { SpendProgress } from "./spend-progress.ts";
 
 /**
  * Cap enforcement is ON, unconditionally, on every network. Phase 5b-2
@@ -413,43 +414,62 @@ export async function reverseSpending(address: string, usdAmount: number): Promi
     });
 }
 
-/**
- * SEC-010b — reserve the cap, run one agent spend, and settle the
- * reservation by what is known when `run` returns or throws:
- *
- *   - returns → the reservation stays (the spend happened);
- *   - throws before `markSubmitted()` → nothing was sent: reversed;
- *   - throws after `markSubmitted()` with `finalizerSettles` → a pending
- *     execution carrying `provisionalSpendingUsd` is on the ledger, so the
- *     webhook finalizer keeps or reverses it once Circle reports; reversing
- *     here too would count the refund twice;
- *   - throws a receipt timeout (outcome unknown) → kept, so a trade that
- *     later confirms is never missing from the cap (fails closed);
- *   - any other throw (a revert, a failed build) → reversed.
- */
 export interface ReservedSpendIo {
   reserve: (address: string, usdAmount: number) => Promise<void>;
   reverse: (address: string, usdAmount: number) => Promise<void>;
 }
 
+/**
+ * SEC-010b / SC-10 — reserve the cap, run one agent spend, and settle the
+ * reservation by what is known when `run` returns or throws. It is handed back
+ * only when nothing was spent; anything uncertain keeps it until 00:00 UTC, so
+ * a trade that later confirms is never missing from the cap.
+ *
+ *   - returns → kept (the spend happened);
+ *   - throws before `sending()` → nothing was sent: reversed;
+ *   - throws after `submitted()` with `finalizerSettles` → a pending execution
+ *     carrying `provisionalSpendingUsd` is stored, so the webhook finalizer
+ *     keeps or reverses it; reversing here too would refund it twice;
+ *   - throws after `refused()` → Circle never created it: reversed;
+ *   - throws `CircleTransactionFailedError` → Circle reported a terminal
+ *     failure: reversed;
+ *   - throws anything else → outcome unknown (a lost response, a failed status
+ *     read, a receipt timeout): kept.
+ */
 export async function reservedSpend<T>(
   address: string,
   usdAmount: number,
-  run: (markSubmitted: () => void) => Promise<T>,
+  run: (progress: SpendProgress) => Promise<T>,
   opts: { finalizerSettles: boolean },
   io: ReservedSpendIo = { reserve: reserveSpending, reverse: reverseSpending },
 ): Promise<T> {
   assertUsdAmount("reservedSpend", usdAmount);
   await io.reserve(address, usdAmount);
-  const progress = { submitted: false };
+  const seen = { sending: false, refused: false, submitted: false };
   try {
-    return await run(() => {
-      progress.submitted = true;
+    return await run({
+      sending: () => {
+        seen.sending = true;
+      },
+      refused: () => {
+        seen.refused = true;
+      },
+      submitted: () => {
+        seen.submitted = true;
+      },
     });
   } catch (err) {
-    const outcomeUnknown = err instanceof Error && err.name === "CircleReceiptTimeoutError";
-    const finalizerOwnsIt = progress.submitted && opts.finalizerSettles;
-    if (!outcomeUnknown && !finalizerOwnsIt) await io.reverse(address, usdAmount);
+    if (seen.submitted && opts.finalizerSettles) throw err;
+    const sent = seen.sending || seen.submitted;
+    const failed = err instanceof Error && err.name === "CircleTransactionFailedError";
+    if (!sent || seen.refused || failed) {
+      await io.reverse(address, usdAmount);
+    } else {
+      logger.warn(
+        { err, address, usdAmount },
+        "reservedSpend: outcome unknown, reservation kept until the UTC reset",
+      );
+    }
     throw err;
   }
 }

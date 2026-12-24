@@ -75,7 +75,8 @@ pass; only the local database test would catch that.
 
 The review found two related, pre-existing weaknesses that are not equivalent to
 P-1. They are recorded as SC-10 and SC-11 in
-`spending-cap-review-2026-12-23.md` and are not changed here.
+`spending-cap-review-2026-12-23.md` and are not changed here. SC-10 was fixed
+afterwards: see `agent-spend-outcomes-2026-12-23.md`.
 
 ## Remaining limitations
 
@@ -112,5 +113,5 @@ Final run on `0b96298d`, which contains this change, SC-2 (PR #582, merged as
 - Independent review: approve with notes, again after the SC-2 merge. Its
   corrections are included; SC-10
   and SC-11 are recorded, not fixed.
-- Once this is merged, `guard-spend-atomic-2026-12-23.md`
-  (PR #582) needs its P-1 section marked closed.
+- Merged as `087b05d9` (PR #584). The P-1 section of
+  `guard-spend-atomic-2026-12-23.md` is marked closed.

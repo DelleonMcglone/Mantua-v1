@@ -4269,3 +4269,17 @@ The founder authorized "removing the reverted trade spending release as a separa
 **Accepted cost.** A user whose trade genuinely reverts has that much less headroom until 00:00 UTC. In the app this was already the case.
 
 **Not covered.** The cap governs what the server issues, not what a user signs on-chain with their own wallet. SC-4 stays open for Circle transactions. Evidence and the review of other release paths: `docs/security/revert-release-removal-2026-12-23.md`.
+
+## D-199 — Capability plan: decisions 1, 5, 8, 9 and 15 approved (founder, 2026-12-23)
+
+The founder approved the recommended answers to five decisions of the capability activation plan (PR #579, section 13), and authorized building the remaining Phase A pull requests.
+
+1. **Freeze exception for `server/src/env.ts`** (plan decision 1), limited to four optional settings: `MARKET_INTEL`, `PORTFOLIO_INTEL`, `EXEC_SIM_ROUTING`, `AGENT_INFRA`. Off unless set. It authorizes no other change to a frozen path.
+2. **Operator write-off** of a stuck simulated order (plan decision 5), with the requirements in section 6 of the plan.
+3. **USD and USDC contracts are equivalent for comparison**, with a visible note (plan decision 8).
+4. **A migration for the simulated order log** (plan decision 9). The plan calls it 0092; the number is confirmed when the pull request opens.
+5. **A migration for model usage records, kept indefinitely** (plan decision 15). The records hold no message content.
+
+Not granted: any merge, any production setting or activation, any data right (Kalshi and the other sources stay with the founder and counsel), live execution, seeding, or phase 5 enforcement. Each merge needs its own approval.
+
+**Consequence.** The settings are read through `server/src/lib/capabilities.ts`. Simulated routing and the assistant's new loop have no user value. Comparison and portfolio have separate operator and user values, so opening them to users is a second deliberate step.

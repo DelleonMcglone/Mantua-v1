@@ -3,9 +3,15 @@ import { env } from "../env.ts";
 import { explorerTxUrl } from "./agent-send.ts";
 import { AgentWalletNotFoundError, getAgentWallet } from "./agent-wallet.ts";
 import { logAudit } from "./audit.ts";
-import { executeAgentAbiCall, executeAgentCalldata } from "./circle/execute.ts";
+import {
+  awaitReceipt,
+  createAgentContractExecution,
+  executeAgentAbiCall,
+  executeAgentCalldata,
+} from "./circle/execute.ts";
 import { getRpcClient } from "./rpc-client.ts";
 import { ARC_CHAIN_ID, type SupportedChainId } from "./chains.ts";
+import { createSpend, type SpendProgress } from "./spend-progress.ts";
 import { reservedSpend } from "./spending-cap.ts";
 import { getToken } from "./tokens.ts";
 
@@ -224,6 +230,38 @@ export interface FundJobResult {
   explorerUrl: string;
 }
 
+/**
+ * Approve the escrow and fund it. Only `fund` spends: a failed approve moved
+ * nothing, so `spend` reports from the fund transaction onwards (SC-10).
+ */
+export async function approveAndFund(
+  a: {
+    walletId: string;
+    contract: `0x${string}`;
+    usdc: `0x${string}`;
+    jobId: string;
+    units: bigint;
+  },
+  spend: SpendProgress,
+): Promise<{ approveTxHash: `0x${string}`; fundTxHash: `0x${string}` }> {
+  const { txHash: approveTxHash } = await executeAgentAbiCall({
+    walletId: a.walletId,
+    to: a.usdc,
+    abiFunctionSignature: "approve(address,uint256)",
+    abiParameters: [a.contract, a.units.toString()],
+  });
+  const callData = encodeFunctionData({
+    abi: AGENTIC_COMMERCE_ABI,
+    functionName: "fund",
+    args: [BigInt(a.jobId), a.usdc, a.units, EMPTY_BYTES],
+  });
+  const created = await createSpend(spend, () =>
+    createAgentContractExecution({ walletId: a.walletId, to: a.contract, callData }),
+  );
+  const { txHash: fundTxHash } = await awaitReceipt(created.id);
+  return { approveTxHash, fundTxHash };
+}
+
 export async function fundJobFromAgentWallet(args: {
   privyUserId: string;
   jobId: string;
@@ -258,30 +296,22 @@ export async function fundJobFromAgentWallet(args: {
 
   // Escrow funding is spending. SEC-010b — reserved before anything is
   // sent (check and record under one lock); a revert or a failed approve
-  // hands it back, a receipt timeout keeps it (fails closed).
+  // hands it back, an unknown outcome keeps it (SC-10, fails closed).
   const usdValue = Number(args.amountUsdc);
   const { approveTxHash, fundTxHash } = await reservedSpend(
     wallet.address,
     usdValue,
-    async () => {
-      const { txHash: approveTxHash } = await executeAgentAbiCall({
-        walletId: wallet.circleWalletId,
-        to: usdc.address,
-        abiFunctionSignature: "approve(address,uint256)",
-        abiParameters: [contract, units.toString()],
-      });
-      const callData = encodeFunctionData({
-        abi: AGENTIC_COMMERCE_ABI,
-        functionName: "fund",
-        args: [BigInt(args.jobId), usdc.address, units, EMPTY_BYTES],
-      });
-      const { txHash: fundTxHash } = await executeAgentCalldata({
-        walletId: wallet.circleWalletId,
-        to: contract,
-        callData,
-      });
-      return { approveTxHash, fundTxHash };
-    },
+    (spend) =>
+      approveAndFund(
+        {
+          walletId: wallet.circleWalletId,
+          contract,
+          usdc: usdc.address,
+          jobId: args.jobId,
+          units,
+        },
+        spend,
+      ),
     { finalizerSettles: false },
   );
   await logAudit({
