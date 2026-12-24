@@ -180,6 +180,22 @@ void describe("winning back a drawdown, whatever the size of the account", () =>
     assert.equal(pct([-15_000, 50_000], [-100, 1000], [100, 900]), -0.3);
     assert.equal(pct([-15_000, 50_000], [-100, 1000], [480, 900]), -0.2924);
   });
+  void it("losses of several accounts are each won back at their own rate, in any order", () => {
+    // 500 of 10,000 and 500 of 50,000, won back in either order: nothing is left
+    const lost: [number, number][] = [
+      [-500, 10_000],
+      [-500, 50_000],
+    ];
+    assert.equal(pct(...lost, [500, 9500], [500, 49_500]), 0);
+    assert.equal(pct(...lost, [500, 49_500], [500, 9500]), 0);
+    const rounds = Array.from({ length: 30 }, (): [number, number][] => [
+      [-3000, 10_000],
+      [-3000, 50_000],
+      [3000, 7000],
+      [3000, 47_000],
+    ]).flat();
+    assert.equal(pct(...rounds), 0);
+  });
   void it("a gain past the peak is a new peak, and a loss after it starts there", () => {
     const d = after([-100, 1000], [200, 900], [-110, 1100]);
     assert.deepEqual([d.current.pct, d.episodes.length], [-0.1, 2]);
@@ -208,6 +224,23 @@ void describe("winning back a drawdown, whatever the size of the account", () =>
         [-0.1, -110, null],
       ],
     );
+  });
+  void it("a peak inside a day is dated to its moment, so what was lost after it falls in the drawdown", () => {
+    const noon = T + DAY / 2;
+    const d = drawdowns([
+      {
+        t: T + DAY,
+        startEquity: micro(1000),
+        endEquity: micro(990),
+        pnl: micro(-10),
+        parts: [
+          { pnl: micro(100), base: micro(1000), t: noon },
+          { pnl: micro(-110), base: micro(1100), t: T + DAY },
+        ],
+        stale: false,
+      },
+    ]);
+    assert.deepEqual([d.episodes[0].peakAt, d.episodes[0].troughAt], [noon, T + DAY]);
   });
   void it("everything lost stays lost", () => {
     assert.equal(pct([-1000, 1000], [500, 1000]), -1);
@@ -271,10 +304,10 @@ void describe("the P&L between two moves of money, in parts across paper account
   void it("a loss left in an archived account is on its own money", () => {
     assert.deepEqual(parts([row("old", 700, -70, true), row("new", 50_000, 0)]), [[-70, 700]]);
   });
-  void it("a gain in an archived account is on all the money in use too, and comes after a loss beside it", () => {
+  void it("so is a gain there, which comes after a loss beside it", () => {
     assert.deepEqual(parts([row("old", 1000, 380, true), row("new", 35_000, -3500)]), [
       [-3500, 35_000],
-      [380, 36_000],
+      [380, 1000],
     ]);
   });
   void it("accounts of another strategy stand beside each part", () => {

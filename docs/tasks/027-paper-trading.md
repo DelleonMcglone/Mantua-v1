@@ -183,11 +183,22 @@ a buy of 380 dollars passed a per-position limit that should be 200.
 - **The size of an account never makes a recovery** (owner's decision,
   2026-12-24). A drawdown restriction is lifted only by winning back what
   was lost: not by a reset to any size, a deposit, a withdrawal or another
-  account. A gain wins back a loss no faster, per dollar, than the loss was
-  taken, the latest loss first. So 50,000 that lost 15,000, was reset to
+  account. Winning back a loss takes the dollars lost, or the percentage lost
+  of the money the gain is made on, whichever is more. So 50,000 that lost
+  15,000, was reset to
   1,000, won 380 there and was reset to 50,000 has a drawdown of 29.2%, not
   3.4%. On a larger account a gain counts as its share of that account, as
   after any deposit. With no change of size nothing differs from before.
+- **Nor does it make a loss.** A position held through a reset moves the
+  drawdown as it would have with no reset, whatever the new size, and price
+  swings that cancel out leave nothing behind.
+- **A market that closes is no recovery.** Until it is paid, a position keeps
+  its last value in the drawdown, or the expected payout when that is less.
+  Before, it went back to its cost, so a drawdown could end, and its
+  restrictions with it, while the loss was still to be booked.
+- **An account that loses everything ends at 100% for good.** No percentage
+  wins that back, on an account of any size, a small one a reset opened
+  included.
 - **Money that comes or goes changes no earlier result.** Each day is cut at
   every deposit, withdrawal and reset. Before, money added later on the day of
   a loss made that loss a smaller share: opening a 90,000 account beside one

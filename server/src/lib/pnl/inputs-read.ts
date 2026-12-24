@@ -79,7 +79,8 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
       method,
       marks: await marksAt(
         db,
-        open.filter((p) => p.status === "open"),
+        // one waiting to be paid is carried at cost: its last value is for the drawdown alone
+        open,
         asOf,
       ),
       pending: new Set(waiting.map((p) => p.contractId)),

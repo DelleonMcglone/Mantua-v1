@@ -10,13 +10,12 @@
  * result made before it. In each piece, what an account earns or loses is
  * measured on the money it was made on:
  *
- *   accounts in use          together, on their money
- *   a loss in an archived    on its own money and that of the other
- *   account                  strategies, as if it had never been replaced
- *   a gain in an archived    on its own money and all the money in use: a
- *   account                  small account's win is not a large one's
+ *   accounts in use       together, on their money
+ *   an archived account   on its own money and that of the other
+ *                         strategies, as if it had never been replaced
  *
- * How fast a gain wins back a drawdown is `drawdown.ts`'s rule. Read-only.
+ * A position whose market has closed keeps its last value until it is paid
+ * (`unpaid`, Task 023), so the close is neither a gain nor a loss. How fast a gain wins back a drawdown is `drawdown.ts`'s rule. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -39,11 +38,10 @@ export function partsOf(piece: readonly Piece[], replaced: ReadonlyMap<string, s
     { pnl: inUse.reduce((a, x) => a + x.pnl, 0n), base: money(inUse) },
     ...piece
       .filter((x) => x.archived)
-      .map((x) => {
-        const beside =
-          x.pnl > 0n ? inUse : inUse.filter((o) => first(o.account) !== first(x.account));
-        return { pnl: x.pnl, base: x.money + money(beside) };
-      }),
+      .map((x) => ({
+        pnl: x.pnl,
+        base: x.money + money(inUse.filter((o) => first(o.account) !== first(x.account))),
+      })),
   ].filter((p) => p.pnl !== 0n);
   return [...parts.filter((p) => p.pnl < 0n), ...parts.filter((p) => p.pnl > 0n)];
 }
@@ -73,7 +71,9 @@ export async function equityDays(
         startEquity: prev,
         endEquity: end,
         pnl: rows.reduce((a, r) => a + r.total, 0n),
-        parts: (s.pieces.get(t) ?? []).flatMap((x) => partsOf(x, replaced)),
+        parts: (s.pieces.get(t) ?? []).flatMap((x) =>
+          partsOf(x.accounts, replaced).map((p) => ({ ...p, t: x.to })),
+        ),
         stale: rows.some((r) => !r.final),
       };
       prev = end;

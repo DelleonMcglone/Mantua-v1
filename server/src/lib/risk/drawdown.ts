@@ -5,16 +5,15 @@
  *   %   from a time-weighted index: each part of a day returns its P&L ÷
  *       the money it was made on (`series-read.ts`), and the index is the
  *       running product. Drawdown % = index ÷ its running peak − 1.
- *       A gain wins back a loss no faster, per dollar, than the loss was
- *       taken, the latest loss first. With the same money throughout that
- *       is the running product itself. On less money (after a withdrawal
- *       or a reset to a smaller account) a few dollars are a large
- *       percentage, but they win back only those dollars; on more money
- *       they are a small percentage, and win back that. So the size of
- *       the account never makes a recovery.
+ *       Winning back a loss takes the dollars lost, or the percentage lost
+ *       of the money the gain is made on, whichever is more. With the same
+ *       money throughout the two are equal, and this is the running product
+ *       itself. On less money (after a withdrawal or a reset to a smaller
+ *       account) a few dollars are a large percentage, but win back only
+ *       those dollars. So the size of the account never makes a recovery.
  *   $   from cumulative P&L (equity less every deposit, withdrawal,
  *       transfer and adjustment): drawdown $ = cumulative P&L − its
- *       running peak. Exact micro-units.
+ *       highest value while the index was at its peak. Exact micro-units.
  *
  * An episode starts at a peak, reaches its low point, and ends when the
  * index regains the peak; one still under water is ongoing. A drawdown
@@ -32,10 +31,10 @@ export interface Day {
   pnl: Micro;
   /**
    * The P&L in parts, in the order they were made, each with the money it
-   * was made on. They add up to `pnl`. Without them the day is one part, on
+   * was made on and, in a day cut in pieces, the end of its piece. They add up to `pnl`. Without them the day is one part, on
    * its starting equity and any money added.
    */
-  parts?: readonly { pnl: Micro; base: Micro }[];
+  parts?: readonly { pnl: Micro; base: Micro; t?: number }[];
   /** Whether the day's figure rests on a stale mark or does not tie out. */
   stale: boolean;
 }
@@ -53,54 +52,67 @@ export interface Episode {
 const DAY = 86_400_000;
 const r6 = (x: number): number => Math.round(x * 1e6) / 1e6 + 0;
 
-/** The index, its peak, and each loss not yet won back: how far the index fell and the money lost. */
-interface Curve {
-  index: number;
-  peak: number;
-  lost: { fell: number; money: number }[];
+/** A loss not yet won back: the share of the index it left (0 to 1), and the money still to win. */
+interface Loss {
+  left: number;
+  money: number;
 }
-const newCurve = (): Curve => ({ index: 1, peak: 1, lost: [] });
+/** The index's peak, and the losses since. The index is the peak times what each loss left. */
+interface Curve {
+  peak: number;
+  lost: Loss[];
+}
+const below = (c: Curve): number => c.lost.reduce((a, l) => a * l.left, 1) - 1;
+/** Rounding that is not a difference: a billionth. */
+const EPS = 1e-9;
+
+/** The money that was left when a loss was made: a gain made on as much wins it back dollar for dollar. */
+const moneyLeft = (l: Loss): number => (l.left < 1 ? (l.money * l.left) / (1 - l.left) : Infinity);
 
 /**
- * One result on the index. A loss lowers it by the share of `base` lost. A
- * gain raises it by the share of `base` won, but through each loss not yet
- * won back, latest first, by no more a dollar than that loss lowered it. The
- * index is at its peak when no loss is left.
+ * The loss a gain made on `base` wins back first: of those made on at least
+ * as much money, the one made on the least; with none, the one made on the
+ * most. So each account's gains go to its own losses, in any order.
+ */
+function nextLoss(lost: readonly Loss[], base: number): Loss {
+  const atLeast = lost.filter((l) => moneyLeft(l) >= base * (1 - EPS));
+  const [xs, better] = atLeast.length > 0 ? [atLeast, -1] : [lost, 1];
+  return xs.reduce((a, l) => ((moneyLeft(l) - moneyLeft(a)) * better >= 0 ? l : a));
+}
+
+/**
+ * One result on the index. A loss leaves the share of `base` not lost. A gain
+ * goes to the losses not yet won back, then raises the peak. After a loss of
+ * everything there is no percentage that wins it back, so none does. A result
+ * on no money has no percentage, and is in the dollars only.
  */
 function move(c: Curve, pnl: number, base: number): void {
   if (base <= 0 || pnl === 0) return;
   if (pnl < 0) {
-    const fell = c.index * Math.min(-pnl / base, 1);
-    c.index -= fell;
-    c.lost.push({ fell, money: -pnl });
+    c.lost.push({ left: Math.max(1 + pnl / base, 0), money: -pnl });
     return;
   }
-  const own = c.index / base;
-  let left = pnl;
-  for (let l = c.lost.at(-1); l; l = c.lost.at(-1)) {
-    const rate = Math.min(own, l.fell / l.money);
-    // everything was lost: no percentage of nothing wins it back
-    if (rate <= 0) return;
-    const needed = l.fell / rate;
-    // to a billionth, so that winning back exactly what was lost is not a hair short
-    if (left < needed * (1 - 1e-9)) {
-      c.index += left * rate;
-      l.fell -= left * rate;
-      l.money *= 1 - left / needed;
+  let gain = pnl;
+  let money = base;
+  while (c.lost.length > 0) {
+    const l = nextLoss(c.lost, money);
+    if (l.left <= 0) return;
+    const needed = Math.max(l.money, money * (1 / l.left - 1));
+    if (gain < needed * (1 - EPS)) {
+      l.left += ((1 - l.left) * gain) / needed;
+      l.money *= 1 - gain / needed;
       return;
     }
-    c.index += l.fell;
-    left = Math.max(left - needed, 0);
-    c.lost.pop();
-    if (c.lost.length === 0) c.index = c.peak;
+    c.lost.splice(c.lost.indexOf(l), 1);
+    gain = Math.max(gain - needed, 0);
+    money += needed;
   }
-  c.index += left * own;
-  c.peak = Math.max(c.peak, c.index);
+  c.peak *= 1 + gain / money;
 }
 
 /** @param days the equity curve by day, in time order */
 export function drawdowns(days: readonly Day[]) {
-  const curve = newCurve();
+  const curve: Curve = { peak: 1, lost: [] };
   let cum = 0n;
   let peakCum = 0n;
   // before the first day, the starting equity is the peak: the start of the first day
@@ -110,17 +122,19 @@ export function drawdowns(days: readonly Day[]) {
   let open: Episode | null = null;
   for (const d of days) {
     const flows = d.endEquity - d.startEquity - d.pnl;
-    const parts = d.parts ?? [{ pnl: d.pnl, base: d.startEquity + (flows > 0n ? flows : 0n) }];
-    /** Whether the index was at its peak at some moment of the day after its first result. */
-    let reached = false;
+    const parts: NonNullable<Day["parts"]> = d.parts ?? [
+      { pnl: d.pnl, base: d.startEquity + (flows > 0n ? flows : 0n) },
+    ];
+    /** The last moment of the day the index was at its peak after a result. */
+    let reached: number | null = null;
     for (const p of parts) {
       move(curve, Number(p.pnl), Number(p.base));
       cum += p.pnl;
       if (curve.lost.length > 0) continue;
-      reached = true;
+      reached = p.t ?? d.t;
       if (cum > peakCum) peakCum = cum;
     }
-    if (reached || curve.lost.length === 0) {
+    if (reached !== null || curve.lost.length === 0) {
       if (open) {
         open.recoveredAt = d.t;
         open.lengthDays = Math.round((d.t - open.peakAt) / DAY);
@@ -128,10 +142,10 @@ export function drawdowns(days: readonly Day[]) {
         episodes.push(open);
         open = null;
       }
-      peakAt = d.t;
+      peakAt = curve.lost.length === 0 ? d.t : (reached ?? d.t);
     }
     if (curve.lost.length > 0) {
-      const pct = r6(curve.index / curve.peak - 1);
+      const pct = r6(below(curve));
       const usd = cum - peakCum;
       open ??= {
         peakAt,
@@ -150,7 +164,7 @@ export function drawdowns(days: readonly Day[]) {
     }
     underwater.push({
       t: d.t,
-      pct: r6(Math.min(curve.index / curve.peak - 1, 0)),
+      pct: r6(below(curve)),
       usd: cum - peakCum < 0n ? cum - peakCum : 0n,
       stale: d.stale,
     });

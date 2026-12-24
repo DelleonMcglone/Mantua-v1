@@ -64,6 +64,9 @@ export function positionPnl(i: PositionInput) {
   const pending = held && i.pendingSettlement;
   const live = held && !pending ? i.mark : null;
   const v = live?.current ?? live?.lastGood ?? null;
+  const last = (pending ? (i.mark?.current ?? i.mark?.lastGood)?.exitValue : null) ?? null;
+  const due = pending && i.expectedPayout !== null ? mul(micro(i.expectedPayout), quantity) : null;
+  const kept = last === null ? cost + fees : micro(last);
   const exitFee = micro(v?.exitFee);
   const exit = v?.exitValue === null || !v ? null : micro(v.exitValue);
   const mid = v?.midValue === null || !v ? null : micro(v.midValue);
@@ -97,6 +100,11 @@ export function positionPnl(i: PositionInput) {
         pending && i.expectedPayout !== null
           ? parts(mul(micro(i.expectedPayout), quantity), cost, fees, exec)
           : null,
+      /**
+       * What it is worth above its cost basis, for the drawdown: its last exit
+       * value (its cost with none), or the expected payout when that is less.
+       */
+      unpaid: pending ? (due !== null && due < kept ? due : kept) - cost - fees : ZERO,
     },
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */
     equityValue: !held ? ZERO : exit !== null && !pending ? exit : cost + fees,

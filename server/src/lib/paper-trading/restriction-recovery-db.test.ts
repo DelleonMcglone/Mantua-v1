@@ -16,7 +16,16 @@ import { vaultFrom } from "../ledger/vault.ts";
 import { micro } from "../pnl/dec.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
 import { createPaperAccount, resetPaperAccount } from "./accounts.ts";
-import { WIPE } from "./paper-db-fake.ts";
+import {
+  book,
+  CID,
+  heartbeat,
+  seedContract,
+  settle,
+  status as market,
+  WIPE,
+} from "./paper-db-fake.ts";
+import { runPaperEngine } from "./tick.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 27).toString("base64"));
@@ -111,6 +120,34 @@ void describe(
       await open("paper-a", String(capital), T);
       await lose("paper-a", capital * 0.3, T + MIN);
       assert.deepEqual(await status(T + 2 * MIN), { dd: 0.3, on: ALL });
+    };
+
+    /** The account buys contracts of the seeded market at 0.50, at one moment. */
+    const holds = (accountId: string, quantity: number, venueTime: number) =>
+      appendEvents(db, vault, [
+        {
+          accountId,
+          venue: "polymarket",
+          type: "fill",
+          contractId: CID,
+          side: "buy",
+          quantity,
+          price: 0.5,
+          amount: -quantity / 2,
+          currency: "USD",
+          venueTime,
+          source: "paper",
+          venueRecordId: null,
+          reverses: null,
+          estimated: false,
+          note: "test",
+          links: null,
+        },
+      ]);
+    /** The price it could be sold at from t. */
+    const priced = async (t: number, bid: string) => {
+      await book(db, t, [[bid, "90000"]], [["0.99", "90000"]]);
+      await heartbeat(db, t);
     };
 
     before(async () => {
@@ -223,6 +260,81 @@ void describe(
       await win("paper-a2", 5_572, T + 3 * DAY);
       assert.deepEqual(await status(T + 3 * DAY + MIN), { dd: 0, on: [] });
     });
+
+    /** 10,000 with 5,000 contracts at 0.50; `then` runs just after. The drawdown at each later price. */
+    const swings = async (prices: string[], then: (t: number) => Promise<unknown>) => {
+      await db.execute(WIPE);
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 5000, T + 2 * MIN);
+      await then(T + 3 * MIN);
+      const out: number[] = [];
+      for (const [k, bid] of prices.entries()) {
+        const t = T + (k + 1) * DAY;
+        await priced(t, bid);
+        out.push((await status(t + 1000)).dd);
+      }
+      return out;
+    };
+    void it("a position held through a reset reads the same as with no reset, whatever the new size", async () => {
+      const prices = ["0.40", "0.50", "0.40", "0.50", "0.10", "0.30", "0.50"];
+      const plain = await swings(prices, () => Promise.resolve());
+      assert.ok(plain[4] > 0.2 && plain[6] < 0.02, JSON.stringify(plain));
+      for (const size of ["1000", "10000", "50000"]) {
+        const after = await swings(prices, (t) => reset("paper-a", "paper-a2", size, t));
+        for (const [k, x] of after.entries())
+          near(x, plain[k], `reset to ${size}, day ${String(k + 1)}`);
+      }
+    });
+
+    void it("two accounts' swings that cancel out leave nothing behind, in any order", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 5000, T + 2 * MIN);
+      const start = (await status(T + 3 * MIN)).dd;
+      await reset("paper-a", "paper-a2", "50000", T + 4 * MIN);
+      let t = T + DAY;
+      for (let k = 0; k < 4; k++) {
+        await priced(t, "0.30");
+        await lose("paper-a2", 2_000, t + DAY);
+        await priced(t + 2 * DAY, "0.50");
+        await win("paper-a2", 2_000, t + 3 * DAY);
+        t += 4 * DAY;
+      }
+      near((await status(t)).dd, start, "after four rounds");
+    });
+
+    /** 10,000 holds 6,000 contracts at 0.50; they fall to 0.01 and the market closes, unpaid. */
+    const lostButUnpaid = async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 6000, T + 2 * MIN);
+      await priced(T + 10 * MIN, "0.01");
+      const fallen = await status(T + 11 * MIN);
+      assert.ok(fallen.dd > 0.29, String(fallen.dd));
+      await market(db, T + 12 * MIN, "closed");
+      return fallen;
+    };
+    void it("a market that closes is no recovery: the position keeps its last value until it is paid", async () => {
+      assert.deepEqual(await lostButUnpaid(), await status(T + 13 * MIN));
+      assert.ok((await status(T + 2 * DAY)).dd > 0.29);
+    });
+    for (const [name, at] of [
+      ["the same day", T + 20 * MIN],
+      ["a day later", T + DAY],
+    ] as const)
+      void it(`money added while a lost position waits to be paid does not dilute it (${name})`, async () => {
+        await lostButUnpaid();
+        await open("paper-b", "90000", at);
+        assert.ok((await status(at + MIN)).dd > 0.29);
+        await settle(db, at + 2 * MIN, "0");
+        await runPaperEngine(db, vault, "live_paper", at + 3 * MIN);
+        const paid = await status(at + 4 * MIN);
+        assert.ok(paid.dd > 0.29 && paid.on.length >= 2, JSON.stringify(paid));
+      });
 
     void it("a small account's own loss is on its own money, and winning it back undoes just that", async () => {
       await restricted(10_000);

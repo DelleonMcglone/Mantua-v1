@@ -101,6 +101,8 @@ export function accountPnl(i: AccountInput) {
     },
     pending: {
       parts: each((p) => p.pending.parts),
+      /** What positions waiting to be paid are worth above cost: in no equity or P&L figure. */
+      unpaid: sum(positions.map((p) => p.pnl.pending.unpaid)),
       contracts: held.filter((p) => p.pnl.pending.is).map((p) => p.contractId),
       unknown: held
         .filter((p) => p.pnl.pending.is && p.pnl.pending.parts === null)

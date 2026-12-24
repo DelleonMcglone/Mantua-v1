@@ -97,6 +97,11 @@ that `forward.ts` contains no Kelly or payoff arithmetic of its own.
 
 ## What is not built
 
+- **The recovery rule in the forward simulation.** It starts from today's
+  drawdown and treats every later gain as a percentage of the account. After a
+  reset to a smaller account during a drawdown it shows the drawdown ending
+  sooner than the risk status will.
+
 - **Drawdown response for open positions.** A response gates new sizes
   and calls only; nothing reduces a position already held. That is the
   brief's rule.

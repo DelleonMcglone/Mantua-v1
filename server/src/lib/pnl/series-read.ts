@@ -20,11 +20,17 @@ import { periodsBetween, type PeriodKind } from "./periods.ts";
 import { simpleReturn, timeWeightedReturn } from "./returns.ts";
 import { periodPnl } from "./tie-out.ts";
 
+/** A piece of a period, and each account over it. */
+export interface PeriodPiece {
+  to: number;
+  accounts: Piece[];
+}
 /** One account over a piece of a period: any money moved in or out moved at its start. */
 export interface Piece {
   account: string;
   /** The equity it started with, after that money. */
   money: Micro;
+  /** With what positions waiting to be paid are worth, which equity and P&L carry at cost (`unpaid`). */
   pnl: Micro;
   /** Replaced by a reset at or before the piece's start. */
   archived: boolean;
@@ -58,7 +64,7 @@ export async function pnlSeries(
       rows: [],
       curve: [],
       returns: [],
-      pieces: new Map<number, Piece[][]>(),
+      pieces: new Map<number, PeriodPiece[]>(),
     };
   const periods = periodsBetween(kind, first, asOf);
   const states = new Map<number, AccountPnl[]>();
@@ -128,24 +134,27 @@ export async function pnlSeries(
   const cuts = [
     ...new Set(all.filter((e) => FLOW.includes(e.type)).map((e) => e.venueTime - 1)),
   ].sort((x, y) => x - y);
-  const pieces = new Map<number, Piece[][]>();
+  const pieces = new Map<number, PeriodPiece[]>();
   for (const p of periods) {
     const times = [p.start, ...cuts.filter((t) => t > p.start && t < p.end), p.end];
-    const out: Piece[][] = [];
+    const out: PeriodPiece[] = [];
     for (let k = 1; k < times.length; k++) {
       const before = new Map((await at(times[k - 1])).map((x) => [x.accountId, x]));
       const after = await at(times[k]);
-      out.push(
-        after.map((end) => {
-          const x = periodPnl(before.get(end.accountId) ?? null, end);
+      out.push({
+        to: times[k],
+        accounts: after.map((end) => {
+          const start = before.get(end.accountId) ?? null;
+          const x = periodPnl(start, end);
+          const waiting = start?.pending.unpaid ?? ZERO;
           return {
             account: end.accountId,
-            money: x.endEquity - x.total,
-            pnl: x.total,
+            money: x.endEquity - x.total + waiting,
+            pnl: x.total + end.pending.unpaid - waiting,
             archived: archived.get(times[k])?.has(end.accountId) ?? false,
           };
         }),
-      );
+      });
     }
     pieces.set(p.end, out);
   }
