@@ -801,6 +801,51 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       assert.doesNotMatch(src, /\bcheckSpendingCap\(|\brecordSpending\(/, file);
     }
   });
+
+  void it("SC-2: the user-signed trade routes never write the spending ledger themselves", () => {
+    // They reserve through guardSpend, atomically and before calldata exists.
+    for (const file of ["routes/market-trade.ts", "routes/combos-trade.ts"]) {
+      const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+      assert.match(src, /\bguardSpend\(/, file);
+      assert.doesNotMatch(src, /\brecordSpending\b|\breverseSpending\b/, file);
+    }
+  });
+
+  void it("SC-2: the reservation locks, and reads and writes only on the locked transaction", () => {
+    // CI has no database, so guard-spend-db.test.ts does not run there. This
+    // keeps the properties it proves from being edited away unnoticed.
+    const src = readFileSync(new URL("./lib/spending-cap.ts", import.meta.url), "utf8");
+    const body = src.slice(
+      src.indexOf("const reserve = async (tx: Conn)"),
+      src.indexOf("liveReservations.add(reservation)"),
+    );
+    assert.ok(body.length > 0);
+    const order = [
+      /set_config\('lock_timeout'/,
+      /capAddressGroup\(lower, tx\)/,
+      /for \(const member of \[\.\.\.group\]\.sort\(\)\)/,
+      /tx\.execute\(sql`select pg_advisory_xact_lock\(hashtext\(\$\{capLockName\(member\)\}\)\)`\)/,
+      /const spendDate = utcDate\(\)/,
+      /getDailyCap\(lower, tx\)/,
+      /getDailySpend\(member, spendDate, tx\)/,
+      /assertCapHeadroom\(cap, spends, usdAmount\)/,
+      /writeSpend\(tx, lower, spendDate, usdAmount\)/,
+      /isolationLevel: "read committed"/,
+    ].map((re) => body.search(re));
+    assert.ok(!order.includes(-1), `a step is missing: ${order.join(",")}`);
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) => a - b),
+      "the steps are in order",
+    );
+    // The institution check runs before the transaction opens.
+    const fn = src.slice(src.indexOf("export async function reserveSpendIntent"));
+    const custody = fn.indexOf("await assertCustodySpend(address, usdAmount)");
+    assert.ok(custody > 0 && custody < fn.indexOf("db.transaction"));
+    // `db` may appear only to open the transaction.
+    assert.equal(body.match(/\bdb\b/g)?.length, 1);
+    assert.match(body, /db\.transaction\(reserve/);
+  });
 });
 
 /**

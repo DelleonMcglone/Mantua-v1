@@ -137,13 +137,14 @@ function fakes(policy = DEFAULT_POLICY, exposure = 0, priceBps = 5_000) {
       return Promise.resolve(built);
     },
     spendIo: {
-      check: (_a, usd) => {
+      reserve: (address, usd) => {
         ledger.checks.push(usd);
         if (usd > 500) throw new SafetyError("spending_cap_exceeded", "cap");
-        return Promise.resolve();
-      },
-      record: (_a, usd) => {
         ledger.records.push(usd);
+        return Promise.resolve({ address, usdAmount: usd, spendDate: "2026-12-23" });
+      },
+      release: (reservation) => {
+        ledger.records.splice(ledger.records.indexOf(reservation.usdAmount), 1);
         return Promise.resolve();
       },
     },
