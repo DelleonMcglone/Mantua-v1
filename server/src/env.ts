@@ -61,6 +61,16 @@ const schema = z.object({
    *  the venue-data tables, operator-only. Unset/"0" = off (the default) and
    *  the clean stop: the runner makes no venue request. Never trades. */
   VENUE_DATA_ENABLED: z.union([z.literal("0"), z.literal("1")]).optional(),
+  /** Capability plan, A1 — the owner's four capability switches, read through
+   *  lib/capabilities.ts. Unset/"0" = off (the default): behaviour is exactly
+   *  as without the capability. "operator" = the operator pages only; "users"
+   *  also opens the existing user pages, a second deliberate step. Each is
+   *  independent; none enables trading, a venue, a model or another switch.
+   *  Simulated routing and the assistant's new loop have no user value. */
+  MARKET_INTEL: z.enum(["0", "operator", "users"]).optional(),
+  PORTFOLIO_INTEL: z.enum(["0", "operator", "users"]).optional(),
+  EXEC_SIM_ROUTING: z.enum(["0", "operator"]).optional(),
+  AGENT_INFRA: z.enum(["0", "operator"]).optional(),
   /** Venue-gap recorder (`npm run venue-gap:record`, owner sign-off
    *  2026-12-07). "1": record Polymarket's NFL books, and Kalshi's when its
    *  gate opens, for every game from kickoff − 48 h, operator-only, into the
