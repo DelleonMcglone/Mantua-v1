@@ -198,7 +198,7 @@ export const REFUSED_ANSWER = "I can't help with that request.";
 
 /** Shown when a model response cannot be used as it is (for example its tool-call ids). */
 export const MALFORMED_RESPONSE_ANSWER = USER_MESSAGES.unknown;
-/** The longest answer the faithfulness check is run on (its cost grows with the square of the length). */
+/** The longest answer the faithfulness check is run on (a second bound; the check has its own). */
 export const MAX_CHECKED_ANSWER_CHARS = 12_000;
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
