@@ -181,20 +181,109 @@ void describe("winning back a drawdown, whatever the size of the account", () =>
     assert.equal(pct([-15_000, 50_000], [-100, 1000], [480, 900]), -0.2924);
   });
   void it("losses of several accounts are each won back at their own rate, in any order", () => {
-    // 500 of 10,000 and 500 of 50,000, won back in either order: nothing is left
-    const lost: [number, number][] = [
-      [-500, 10_000],
-      [-500, 50_000],
-    ];
-    assert.equal(pct(...lost, [500, 9500], [500, 49_500]), 0);
-    assert.equal(pct(...lost, [500, 49_500], [500, 9500]), 0);
+    // each round every account loses and wins back the same dollars, in an order drawn at random
+    let seed = 5;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    const reset = new Map([["new", "old"]]);
+    for (let run = 0; run < 100; run++) {
+      const money = new Map([
+        ["old", 10_000],
+        ["new", Math.round(10 ** (3 + random() * 2))],
+        ["side", Math.round(10 ** (3 + random() * 2))],
+      ]);
+      const days: Day[] = [];
+      const result = (id: string, pnl: number) => {
+        const piece = [...money].map(([account, m]) => ({
+          account,
+          money: micro(m),
+          pnl: micro(account === id ? pnl : 0),
+          archived: account === "old",
+        }));
+        money.set(id, (money.get(id) ?? 0) + pnl);
+        days.push({
+          t: T + days.length * DAY,
+          startEquity: 0n,
+          endEquity: 0n,
+          pnl: micro(pnl),
+          parts: partsOf(piece, reset),
+          stale: false,
+        });
+      };
+      for (let round = 0; round < 6; round++) {
+        const falls = [...money].map(([id, m]) => ({ id, by: Math.round(m * random() * 0.6) }));
+        const order = () => falls.map((f) => ({ ...f, k: random() })).sort((a, b) => a.k - b.k);
+        for (const f of order()) result(f.id, -f.by);
+        for (const f of order()) result(f.id, f.by);
+      }
+      const left = drawdowns(days).current.pct;
+      assert.ok(Math.abs(left) < 2e-6, `run ${String(run)}: ${String(left)}`);
+    }
+  });
+  void it("a small loss on much money is not swapped for a large one on little", () => {
     const rounds = Array.from({ length: 30 }, (): [number, number][] => [
-      [-3000, 10_000],
-      [-3000, 50_000],
-      [3000, 7000],
-      [3000, 47_000],
+      [-500, 1_000_000],
+      [500, 1000],
     ]).flat();
-    assert.equal(pct(...rounds), 0);
+    assert.equal(pct([-15_000, 50_000], ...rounds), -0.3);
+  });
+  void it("bets that cancel out between a large archived account and a small one win nothing back", () => {
+    const big = { accounts: ["big"], archived: true };
+    const small = { accounts: ["small"], archived: false };
+    const day = (k: number, ...parts: NonNullable<Day["parts"]>): Day => ({
+      t: T + k * DAY,
+      startEquity: 0n,
+      endEquity: 0n,
+      pnl: parts.reduce((a, p) => a + p.pnl, 0n),
+      parts,
+      stale: false,
+    });
+    const d = drawdowns([
+      day(1, { pnl: micro(-15_000), base: micro(50_000), by: small }),
+      day(
+        2,
+        { pnl: micro(-15_000), base: micro(1_000_000), by: big },
+        { pnl: micro(15_000), base: micro(35_000), by: small },
+      ),
+    ]);
+    assert.deepEqual(
+      d.underwater.map((u) => u.pct),
+      [-0.3, -0.3],
+    );
+  });
+  void it("with no more P&L than before, the drawdown is never smaller than it was then", () => {
+    let seed = 3;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    for (let run = 0; run < 300; run++) {
+      const days = Array.from({ length: 30 }, (_, k): Day => {
+        const base = Math.round(10 ** (2 + random() * 4));
+        const pnl = Math.round((random() - 0.5) * Math.min(base, 2000));
+        const by = {
+          accounts: [["a", "b", "c"][Math.floor(random() * 3)]],
+          archived: random() < 0.5,
+        };
+        const parts = [{ pnl: micro(pnl), base: micro(base), by }];
+        return {
+          t: T + k * DAY,
+          startEquity: 0n,
+          endEquity: 0n,
+          pnl: micro(pnl),
+          parts,
+          stale: false,
+        };
+      });
+      const at = drawdowns(days).underwater;
+      let cum = 0;
+      const seen = at.map((u, k) => ({ pct: u.pct, cum: (cum += num(days[k].pnl)) }));
+      for (const [k, now] of seen.entries()) {
+        // the last time P&L stood at or above this level, on the way down to it
+        const before = seen.slice(0, k).findLast((x) => x.cum >= now.cum);
+        if (
+          before &&
+          seen.slice(seen.indexOf(before), k).every((x) => x === before || x.cum <= now.cum)
+        )
+          assert.ok(now.pct <= before.pct + 2e-6, `run ${String(run)}, day ${String(k)}`);
+      }
+    }
   });
   void it("a gain past the peak is a new peak, and a loss after it starts there", () => {
     const d = after([-100, 1000], [200, 900], [-110, 1100]);

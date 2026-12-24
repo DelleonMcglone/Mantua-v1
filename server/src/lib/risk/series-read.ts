@@ -14,8 +14,9 @@
  *   an archived account   on its own money and that of the other
  *                         strategies, as if it had never been replaced
  *
- * A position whose market has closed keeps its last value until it is paid
- * (`unpaid`, Task 023), so the close is neither a gain nor a loss. How fast a gain wins back a drawdown is `drawdown.ts`'s rule. Read-only.
+ * A position whose market has closed, or that nobody buys any more, keeps its
+ * last value (`uncounted`, Task 023), so that is neither a gain nor a loss.
+ * How fast a gain wins back a drawdown is `drawdown.ts`'s rule. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -35,12 +36,17 @@ export function partsOf(piece: readonly Piece[], replaced: ReadonlyMap<string, s
   const inUse = piece.filter((x) => !x.archived);
   const money = (xs: readonly Piece[]) => xs.reduce((a, x) => a + x.money, 0n);
   const parts = [
-    { pnl: inUse.reduce((a, x) => a + x.pnl, 0n), base: money(inUse) },
+    {
+      pnl: inUse.reduce((a, x) => a + x.pnl, 0n),
+      base: money(inUse),
+      by: { accounts: inUse.map((x) => x.account), archived: false },
+    },
     ...piece
       .filter((x) => x.archived)
       .map((x) => ({
         pnl: x.pnl,
         base: x.money + money(inUse.filter((o) => first(o.account) !== first(x.account))),
+        by: { accounts: [x.account], archived: true },
       })),
   ].filter((p) => p.pnl !== 0n);
   return [...parts.filter((p) => p.pnl < 0n), ...parts.filter((p) => p.pnl > 0n)];

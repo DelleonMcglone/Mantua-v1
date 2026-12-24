@@ -15,7 +15,7 @@
  * Every figure carries its breakdown (`parts.ts`). Exact micro-units.
  */
 
-import type { Mark } from "../ledger/mark.ts";
+import type { LastExit, Mark } from "../ledger/mark.ts";
 import type { LedgerEvent } from "../ledger/types.ts";
 import { micro, mul, sum, ZERO, type Micro } from "./dec.ts";
 import { lotsAt, type Close, type LotMethod } from "./lots.ts";
@@ -32,6 +32,8 @@ export interface PositionInput {
   pendingSettlement: boolean;
   /** What one contract is expected to pay, from the official result and the spec; null when unknown. */
   expectedPayout: number | null;
+  /** When its mark has no exit value: the last one it had, and the most it can be worth (`lastExitAt`). */
+  lastExit?: LastExit | undefined;
   /** The decision-time mid of each linked Task 020 call, by call id. */
   decisionMid: ReadonlyMap<number, number>;
 }
@@ -64,12 +66,18 @@ export function positionPnl(i: PositionInput) {
   const pending = held && i.pendingSettlement;
   const live = held && !pending ? i.mark : null;
   const v = live?.current ?? live?.lastGood ?? null;
-  const last = (pending ? (i.mark?.current ?? i.mark?.lastGood)?.exitValue : null) ?? null;
   const due = pending && i.expectedPayout !== null ? mul(micro(i.expectedPayout), quantity) : null;
-  const kept = last === null ? cost + fees : micro(last);
   const exitFee = micro(v?.exitFee);
   const exit = v?.exitValue === null || !v ? null : micro(v.exitValue);
   const mid = v?.midValue === null || !v ? null : micro(v.midValue);
+  /** Held and carried at cost: waiting to be paid, or with no exit value. */
+  const atCost = held && (pending || exit === null);
+  const marked = (i.mark?.current ?? i.mark?.lastGood)?.exitValue ?? null;
+  const last = marked ?? i.lastExit?.value ?? null;
+  const most = marked === null ? (i.lastExit?.atMost ?? null) : null;
+  const worth = [last === null ? cost + fees : micro(last), most === null ? null : micro(most), due]
+    .filter((x) => x !== null)
+    .reduce((a, x) => (x < a ? x : a));
   return {
     method: i.method,
     asOf: i.asOf,
@@ -100,12 +108,13 @@ export function positionPnl(i: PositionInput) {
         pending && i.expectedPayout !== null
           ? parts(mul(micro(i.expectedPayout), quantity), cost, fees, exec)
           : null,
-      /**
-       * What it is worth above its cost basis, for the drawdown: its last exit
-       * value (its cost with none), or the expected payout when that is less.
-       */
-      unpaid: pending ? (due !== null && due < kept ? due : kept) - cost - fees : ZERO,
     },
+    /**
+     * Carried at cost: what it is worth above that, for the drawdown. Its last
+     * exit value (its cost with none), or what it is offered at or expected to
+     * pay when that is less.
+     */
+    uncounted: atCost ? worth - cost - fees : ZERO,
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */
     equityValue: !held ? ZERO : exit !== null && !pending ? exit : cost + fees,
     /** The unrealized P&L that equity reflects: zero when the holding is carried at cost. */

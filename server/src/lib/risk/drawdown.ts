@@ -10,7 +10,10 @@
  *       money throughout the two are equal, and this is the running product
  *       itself. On less money (after a withdrawal or a reset to a smaller
  *       account) a few dollars are a large percentage, but win back only
- *       those dollars. So the size of the account never makes a recovery.
+ *       those dollars. Each account's gains go to its own losses first,
+ *       the latest one first (`nextLoss`). And with no more P&L than it had
+ *       before, a drawdown is never smaller than it was then. So the size of
+ *       the account never makes a recovery.
  *   $   from cumulative P&L (equity less every deposit, withdrawal,
  *       transfer and adjustment): drawdown $ = cumulative P&L − its
  *       highest value while the index was at its peak. Exact micro-units.
@@ -31,10 +34,12 @@ export interface Day {
   pnl: Micro;
   /**
    * The P&L in parts, in the order they were made, each with the money it
-   * was made on and, in a day cut in pieces, the end of its piece. They add up to `pnl`. Without them the day is one part, on
-   * its starting equity and any money added.
+   * was made on, whose it is and the end of its piece of the day. They add up
+   * to `pnl` and the change in what positions carried at cost are worth
+   * (`uncounted`, Task 023). Without them the day is one part, on its starting
+   * equity and any money added.
    */
-  parts?: readonly { pnl: Micro; base: Micro; t?: number }[];
+  parts?: readonly { pnl: Micro; base: Micro; by?: Source; t?: number }[];
   /** Whether the day's figure rests on a stale mark or does not tie out. */
   stale: boolean;
 }
@@ -52,67 +57,110 @@ export interface Episode {
 const DAY = 86_400_000;
 const r6 = (x: number): number => Math.round(x * 1e6) / 1e6 + 0;
 
+/** Whose result a part is: the accounts in use together, or one account a reset archived. */
+export interface Source {
+  accounts: readonly string[];
+  archived: boolean;
+}
 /** A loss not yet won back: the share of the index it left (0 to 1), and the money still to win. */
-interface Loss {
+interface Loss extends Source {
   left: number;
   money: number;
 }
-/** The index's peak, and the losses since. The index is the peak times what each loss left. */
+/**
+ * The index's peak, and the losses since, oldest first. The index is the peak
+ * times what each loss left. `net` holds the same losses with every gain, of
+ * any account, taken off the latest ones dollar for dollar: what the drawdown
+ * was when P&L last stood where it is now, and the least it can be.
+ */
 interface Curve {
   peak: number;
   lost: Loss[];
+  net: Loss[];
 }
-const below = (c: Curve): number => c.lost.reduce((a, l) => a * l.left, 1) - 1;
+const left = (xs: readonly Loss[]): number => xs.reduce((a, l) => a * l.left, 1);
+const below = (c: Curve): number => Math.min(left(c.lost), left(c.net)) - 1;
+const IN_USE: Source = { accounts: [], archived: false };
 /** Rounding that is not a difference: a billionth. */
 const EPS = 1e-9;
 
-/** The money that was left when a loss was made: a gain made on as much wins it back dollar for dollar. */
-const moneyLeft = (l: Loss): number => (l.left < 1 ? (l.money * l.left) / (1 - l.left) : Infinity);
+const shares = (a: Source, b: Source): boolean => a.accounts.some((x) => b.accounts.includes(x));
+/** Whether both are results of one account while it was archived. */
+const sameArchived = (a: Source, b: Source): boolean => a.archived && b.archived && shares(a, b);
 
 /**
- * The loss a gain made on `base` wins back first: of those made on at least
- * as much money, the one made on the least; with none, the one made on the
- * most. So each account's gains go to its own losses, in any order.
+ * The loss a gain wins back first: the latest of its own source. For the
+ * accounts in use that is any loss made in use, whatever the sizes were; for
+ * an archived account its losses since the reset, then those from when it was
+ * in use. With none of its own, the latest of all.
  */
-function nextLoss(lost: readonly Loss[], base: number): Loss {
-  const atLeast = lost.filter((l) => moneyLeft(l) >= base * (1 - EPS));
-  const [xs, better] = atLeast.length > 0 ? [atLeast, -1] : [lost, 1];
-  return xs.reduce((a, l) => ((moneyLeft(l) - moneyLeft(a)) * better >= 0 ? l : a));
+function nextLoss(lost: readonly Loss[], by: Source): Loss {
+  const own = by.archived
+    ? (lost.findLast((l) => sameArchived(l, by)) ?? lost.findLast((l) => shares(l, by)))
+    : lost.findLast((l) => !l.archived);
+  return own ?? lost[lost.length - 1];
+}
+
+/** Wins back a part of a loss: `gain` of the `needed`. */
+function winBack(l: Loss, gain: number, needed: number): void {
+  l.left += ((1 - l.left) * gain) / needed;
+  l.money *= 1 - gain / needed;
+}
+/** Takes a gain off the latest losses, dollar for dollar. */
+function takeOff(net: Loss[], gain: number): void {
+  const least = gain * EPS;
+  for (let l = net.at(-1); l && gain > least; l = net.at(-1)) {
+    if (gain < l.money * (1 - EPS)) {
+      winBack(l, gain, l.money);
+      return;
+    }
+    gain -= l.money;
+    net.pop();
+  }
 }
 
 /**
  * One result on the index. A loss leaves the share of `base` not lost. A gain
- * goes to the losses not yet won back, then raises the peak. After a loss of
- * everything there is no percentage that wins it back, so none does. A result
- * on no money has no percentage, and is in the dollars only.
+ * goes to the losses not yet won back, then raises the peak. An archived
+ * account takes no money in, so its own losses since the reset need their
+ * dollars and nothing more. After any other loss of everything there is no
+ * percentage that wins it back, so none does. A result on no money has no
+ * percentage, and is in the dollars only.
  */
-function move(c: Curve, pnl: number, base: number): void {
+function move(c: Curve, pnl: number, base: number, by: Source): void {
   if (base <= 0 || pnl === 0) return;
   if (pnl < 0) {
-    c.lost.push({ left: Math.max(1 + pnl / base, 0), money: -pnl });
+    const loss = { ...by, left: Math.max(1 + pnl / base, 0), money: -pnl };
+    // where the drawdown is deeper than `net` says, it stays so until all of `net` is won back
+    const deeper = left(c.lost) / left(c.net);
+    if (deeper < 1 - EPS) c.net.unshift({ ...by, left: deeper, money: 0 });
+    c.lost.push(loss);
+    c.net.push({ ...loss });
     return;
   }
+  takeOff(c.net, pnl);
   let gain = pnl;
   let money = base;
   while (c.lost.length > 0) {
-    const l = nextLoss(c.lost, money);
-    if (l.left <= 0) return;
-    const needed = Math.max(l.money, money * (1 / l.left - 1));
+    const l = nextLoss(c.lost, by);
+    const dollars = sameArchived(l, by);
+    if (l.left <= 0 && !dollars) return;
+    const needed = dollars ? l.money : Math.max(l.money, money * (1 / l.left - 1));
     if (gain < needed * (1 - EPS)) {
-      l.left += ((1 - l.left) * gain) / needed;
-      l.money *= 1 - gain / needed;
+      winBack(l, gain, needed);
       return;
     }
     c.lost.splice(c.lost.indexOf(l), 1);
     gain = Math.max(gain - needed, 0);
     money += needed;
   }
+  c.net = [];
   c.peak *= 1 + gain / money;
 }
 
 /** @param days the equity curve by day, in time order */
 export function drawdowns(days: readonly Day[]) {
-  const curve: Curve = { peak: 1, lost: [] };
+  const curve: Curve = { peak: 1, lost: [], net: [] };
   let cum = 0n;
   let peakCum = 0n;
   // before the first day, the starting equity is the peak: the start of the first day
@@ -128,7 +176,7 @@ export function drawdowns(days: readonly Day[]) {
     /** The last moment of the day the index was at its peak after a result. */
     let reached: number | null = null;
     for (const p of parts) {
-      move(curve, Number(p.pnl), Number(p.base));
+      move(curve, Number(p.pnl), Number(p.base), p.by ?? IN_USE);
       cum += p.pnl;
       if (curve.lost.length > 0) continue;
       reached = p.t ?? d.t;

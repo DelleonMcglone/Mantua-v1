@@ -198,7 +198,7 @@ export function paperNotes(
     );
   if (archived.positions > 0)
     out.push(
-      `${String(archived.positions)} position(s) worth ${dollars(archived.valueUsd)} now are held by accounts a reset archived. The figures count what they can lose, and capital leaves them out. The risk policy measures a loss there on that account's own money, so its drawdown can be deeper than the fall from the peak shown here.`,
+      `${String(archived.positions)} position(s) worth ${dollars(archived.valueUsd)} now are held by accounts a reset archived. The figures count what they can lose, and capital, with the cash and cost it is made of, leaves them out. The risk policy measures a loss there on that account's own money, so no fall from the peak after a bad week is given while they are held.`,
     );
   return out;
 }

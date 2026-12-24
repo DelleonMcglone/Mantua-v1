@@ -3233,8 +3233,8 @@ breach is reported, never acted on.
 - **Recovery:** winning back a loss takes the dollars lost, or the
   percentage lost of the money the gain is made on, whichever is more. So a
   win on a smaller account, after a withdrawal or a paper reset, recovers
-  only its dollars. A position whose market has closed keeps its last value
-  until it is paid.
+  only its dollars. A position whose market has closed, or that nobody buys
+  any more, keeps its last value until it is paid.
 - **$:** cumulative P&L (equity less every flow) − its highest value while
   the index was at its peak, in exact micro-units.
 - **Episodes:** from a peak to the low point to the recovery (or ongoing),

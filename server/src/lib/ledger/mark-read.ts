@@ -16,7 +16,16 @@ import { paramsFor, scheduleAt } from "../costs/schedule.ts";
 import { versionsOf } from "../costs/store.ts";
 import type { ExecutablePrice } from "../venue-data/executable.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
-import { markKey, markPosition, type Mark, type MarkKey, type Quote } from "./mark.ts";
+import { latestBook } from "../venue-data/read-rows.ts";
+import { level } from "../venue-data/units.ts";
+import {
+  markKey,
+  markPosition,
+  type LastExit,
+  type Mark,
+  type MarkKey,
+  type Quote,
+} from "./mark.ts";
 import { statusAt } from "./read.ts";
 import type { LedgerPosition } from "./types.ts";
 
@@ -69,6 +78,26 @@ export async function markAt(db: DB, position: LedgerPosition, asOf: number): Pr
     lastGood: quote(view?.lastKnown ?? null, view?.bookReceivedAt ?? null),
     payout: payout === undefined ? null : Number(payout),
   });
+}
+
+/**
+ * What a position with no exit value now (no bids in the last stored book) was
+ * last worth, and the most it can be worth.
+ * @returns its exit value at the last book with bids, and its quantity at the lowest ask; null where there is none
+ */
+export async function lastExitAt(db: DB, p: LedgerPosition, asOf: number): Promise<LastExit> {
+  const [book, sold] = await Promise.all([
+    latestBook(db, p.contractId, new Date(asOf)),
+    latestBook(db, p.contractId, new Date(asOf), { withBids: true }),
+  ]);
+  const m = sold ? await markAt(db, p, sold.receivedAt.getTime()) : null;
+  const asks = ((book?.asks ?? []) as [string, string][])
+    .map(([price, size]) => level(price, size)?.price.prob)
+    .filter((x) => x !== undefined);
+  return {
+    value: (m?.current ?? m?.lastGood)?.exitValue ?? null,
+    atMost: asks.length > 0 ? p.quantity * Math.min(...asks) : null,
+  };
 }
 
 /** Marks for several positions, by account and contract (`markKey`): each values its own quantity. */

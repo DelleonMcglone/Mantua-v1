@@ -13,7 +13,8 @@ import { tradeCalls } from "../../db/schema/trade-calls.ts";
 import { predictedPayout } from "../contract-spec/settlement-predict.ts";
 import { gameResult } from "../contract-spec/settlement-store.ts";
 import { getSpec } from "../contract-spec/store.ts";
-import { marksAt } from "../ledger/mark-read.ts";
+import { markKey, type LastExit } from "../ledger/mark.ts";
+import { lastExitAt, marksAt } from "../ledger/mark-read.ts";
 import { held, positionsAt } from "../ledger/positions.ts";
 import { contractInfo, ledgerAt } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
@@ -72,17 +73,21 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
       const paid = predictedPayout(spec.spec, await gameResult(db, game)).payout;
       if (typeof paid === "number") expectedPayout.set(p.contractId, paid);
     }
+    // one waiting to be paid is carried at cost: its mark is for the drawdown alone
+    const marks = await marksAt(db, open, asOf);
+    const lastExits = new Map<string, LastExit>();
+    for (const p of open) {
+      const m = marks.get(markKey(p.accountId, p.contractId));
+      if (((m?.current ?? m?.lastGood)?.exitValue ?? null) === null)
+        lastExits.set(p.contractId, await lastExitAt(db, p, asOf));
+    }
     inputs.push({
       account,
       events,
       asOf,
       method,
-      marks: await marksAt(
-        db,
-        // one waiting to be paid is carried at cost: its last value is for the drawdown alone
-        open,
-        asOf,
-      ),
+      marks,
+      lastExits,
       pending: new Set(waiting.map((p) => p.contractId)),
       expectedPayout,
       decisionMid,

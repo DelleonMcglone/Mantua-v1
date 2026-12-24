@@ -38,6 +38,11 @@ export interface MarkInput {
   /** What one contract was paid at settlement (Task 013), when the market has settled. */
   payout: number | null;
 }
+/** For a position with no exit value now: the last one it had, and the most it can be worth. */
+export interface LastExit {
+  value: number | null;
+  atMost: number | null;
+}
 const r6 = (x: number): number => Math.round(x * 1e6) / 1e6 + 0;
 
 function values(q: Quote, quantity: number) {

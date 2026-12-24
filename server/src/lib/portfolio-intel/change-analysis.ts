@@ -88,6 +88,11 @@ export interface ProposedChange {
  * equity once the games are over is that plus the P&L, which is cash plus
  * payouts. An addition moves its cost from cash to a position and leaves
  * the base alone; what is taken off is counted at its current value.
+ *
+ * A position in an account a reset archived is in neither base: its cash and
+ * value are in no capital figure. The risk policy measures what it loses on
+ * that account's own money, so while one is held no fall from the peak after
+ * the games is given.
  */
 
 /** The two things the analysis reads from the risk policy. */
@@ -133,7 +138,7 @@ export interface Stress {
 
 export interface PortfolioAnalysis {
   risk: RiskSummary;
-  /** Cash plus what was paid for the open positions: what every loss below is a share of. */
+  /** Cash plus what was paid for the open positions, in the accounts in use: what every loss below is a share of. */
   settledBaseUsd: number;
   /** Different contracts held: one contract bought twice, or in two accounts, is one. */
   contracts: number;
@@ -149,10 +154,14 @@ export interface PortfolioAnalysis {
   };
   stress: Stress[];
   drawdown: {
-    /** The drawdown from the peak now, after a bad week and after the worst case (shares of the peak, zero or positive). */
+    /**
+     * The drawdown from the peak now, after a bad week and after the worst case
+     * (shares of the peak, zero or positive). The last two are null while an
+     * archived account holds a position.
+     */
     nowPct: number;
-    afterBadWeekPct: number;
-    afterWorstCasePct: number;
+    afterBadWeekPct: number | null;
+    afterWorstCasePct: number | null;
     /** The deepest policy response each would reach, or null. */
     responseAfterBadWeek: string | null;
     responseAfterWorstCase: string | null;
@@ -262,12 +271,18 @@ function analysisOf(
   const badWeek = badWeekLossUsd(risk);
   const worst = Math.max(-risk.exact.worstCaseUsd, 0);
   const base =
-    i.capitalUsd + positions.reduce((a, p) => a + p.costUsd - (p.valueUsd ?? p.costUsd), 0);
+    i.capitalUsd +
+    positions.reduce(
+      (a, p) => (p.archived === true ? a : a + p.costUsd - (p.valueUsd ?? p.costUsd)),
+      0,
+    );
   if (!(base > 0))
     throw new RangeError("cash plus what was paid for the positions is not positive");
   const below = (equity: number): number => r4(Math.max((peak - equity) / peak, 0));
-  const dd = (loss: number): number => below(base - loss);
-  const response = (level: number): string | null => {
+  const archived = positions.some((p) => p.archived === true);
+  const dd = (loss: number): number | null => (archived ? null : below(base - loss));
+  const response = (level: number | null): string | null => {
+    if (level === null) return null;
     const hit = [...limits.drawdownResponses]
       .filter((r) => level >= r.level - 1e-12)
       .sort((a, b) => b.level - a.level)
@@ -444,11 +459,20 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
         ? ` ${String(dup.length)} event(s) hold the same outcome on more than one venue (${dup.map((d) => d.eventId).join(", ")}): that adds to one risk, it does not spread it.`
         : ""),
   });
-  out.push({
-    topic: "drawdown",
-    direction: dir(cur.drawdown.afterBadWeekPct, pro.drawdown.afterBadWeekPct, 0.00005),
-    text: `A bad week would leave the portfolio ${pct(pro.drawdown.afterBadWeekPct)} below its peak (${pct(cur.drawdown.afterBadWeekPct)} as it is now). ${pro.drawdown.responseAfterBadWeek === null ? "That reaches none of the risk policy's drawdown responses." : `That reaches the risk policy's response ${pro.drawdown.responseAfterBadWeek}.`}${pro.drawdown.responseAfterWorstCase !== null && pro.drawdown.responseAfterWorstCase !== pro.drawdown.responseAfterBadWeek ? ` The worst case reaches ${pro.drawdown.responseAfterWorstCase}.` : ""}`,
-  });
+  const [d0, d1] = [cur.drawdown.afterBadWeekPct, pro.drawdown.afterBadWeekPct];
+  out.push(
+    d0 === null || d1 === null
+      ? {
+          topic: "drawdown",
+          direction: "not comparable",
+          text: "How far a bad week would leave the portfolio below its peak is not given: a loss in an account a reset archived is measured on that account's own money.",
+        }
+      : {
+          topic: "drawdown",
+          direction: dir(d0, d1, 0.00005),
+          text: `A bad week would leave the portfolio ${pct(d1)} below its peak (${pct(d0)} as it is now). ${pro.drawdown.responseAfterBadWeek === null ? "That reaches none of the risk policy's drawdown responses." : `That reaches the risk policy's response ${pro.drawdown.responseAfterBadWeek}.`}${pro.drawdown.responseAfterWorstCase !== null && pro.drawdown.responseAfterWorstCase !== pro.drawdown.responseAfterBadWeek ? ` The worst case reaches ${pro.drawdown.responseAfterWorstCase}.` : ""}`,
+        },
+  );
   out.push({
     topic: "uncertainty",
     direction: dir(cur.flags.length, pro.flags.length, 0),

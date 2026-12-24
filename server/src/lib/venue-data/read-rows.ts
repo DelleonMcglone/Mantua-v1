@@ -5,7 +5,7 @@
  * Quarantined rows are never read (D-139 condition 6).
  */
 
-import { and, desc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
   venueBookSnapshots,
@@ -58,13 +58,28 @@ export function latestStats(db: DB, ids: string[], asOf: Date) {
     .orderBy(t.contractId, desc(t.observedAt), desc(t.id));
 }
 
-/** Latest stored book of one contract at or before `asOf`. */
-export async function latestBook(db: DB, contractId: string, asOf: Date) {
+/**
+ * Latest stored book of one contract at or before `asOf`.
+ * @param only `withBids`: the latest that has any
+ */
+export async function latestBook(
+  db: DB,
+  contractId: string,
+  asOf: Date,
+  only: { withBids?: boolean } = {},
+) {
   const t = venueBookSnapshots;
   const rows = await db
     .select()
     .from(t)
-    .where(and(eq(t.contractId, contractId), lte(t.receivedAt, asOf), isNull(t.quarantinedAt)))
+    .where(
+      and(
+        eq(t.contractId, contractId),
+        lte(t.receivedAt, asOf),
+        isNull(t.quarantinedAt),
+        only.withBids ? sql`jsonb_array_length(${t.bids}) > 0` : undefined,
+      ),
+    )
     .orderBy(desc(t.receivedAt), desc(t.id))
     .limit(1);
   return rows.at(0) ?? null;

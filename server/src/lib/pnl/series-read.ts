@@ -30,7 +30,7 @@ export interface Piece {
   account: string;
   /** The equity it started with, after that money. */
   money: Micro;
-  /** With what positions waiting to be paid are worth, which equity and P&L carry at cost (`unpaid`). */
+  /** With what positions carried at cost are worth, which equity and P&L leave out (`uncounted`). */
   pnl: Micro;
   /** Replaced by a reset at or before the piece's start. */
   archived: boolean;
@@ -146,11 +146,11 @@ export async function pnlSeries(
         accounts: after.map((end) => {
           const start = before.get(end.accountId) ?? null;
           const x = periodPnl(start, end);
-          const waiting = start?.pending.unpaid ?? ZERO;
+          const waiting = start?.uncounted ?? ZERO;
           return {
             account: end.accountId,
             money: x.endEquity - x.total + waiting,
-            pnl: x.total + end.pending.unpaid - waiting,
+            pnl: x.total + end.uncounted - waiting,
             archived: archived.get(times[k])?.has(end.accountId) ?? false,
           };
         }),

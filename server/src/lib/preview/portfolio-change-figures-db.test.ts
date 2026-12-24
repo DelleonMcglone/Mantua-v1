@@ -594,11 +594,31 @@ void describe(
           [row("positions"), row("cost"), row("worst_case")],
           [1, round(kept.paid, 2), round(kept.paid, 2)],
         );
-        assert.equal(row("worst_case_share"), round(kept.paid / (4000 + kept.paid - worth), 4));
+        assert.equal(row("worst_case_share"), round(kept.paid / 4000, 4));
+        // that account's losses are measured on its own money: none here says how far they would fall
+        assert.equal(row("drawdown_bad_week"), null);
+        const fall = c.tradeoffs.find((t) => t.topic === "drawdown");
+        assert.equal(fall?.direction, "not comparable");
+        assert.doesNotMatch(fall.text, /%|response/);
         const said = c.notes.filter((x) => /archived\. The figures count/.test(x));
         assert.equal(said.length, 1, JSON.stringify(c.notes));
         assert.ok(said[0].startsWith(`1 position(s) worth $${worth.toFixed(2)} now`), said[0]);
         assert.ok(!c.notes.some((x) => x.startsWith("Capital here includes")));
+      }));
+
+    void it("an archived position worth more than the new account does not take the section away", async () =>
+      undone(async (tx) => {
+        const kept = await hold(tx, CID, 2000, 0.05);
+        await resetPaperAccount(tx, vault, A, {
+          newId: "paper-fig-new",
+          at: T - 1000,
+          note: "test",
+          capital: micro("500"),
+        });
+        const c = await report(tx);
+        const row = (key: string) => c.rows.find((r) => r.key === key)?.current;
+        assert.ok(2000 * (BID - feeAt(BID)) > 500);
+        assert.equal(row("worst_case_share"), round(kept.paid / 500, 4));
       }));
 
     void it("settled and not paid yet: that is the reason, not a missing price", async () =>

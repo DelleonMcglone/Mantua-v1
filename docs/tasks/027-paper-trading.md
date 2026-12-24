@@ -192,13 +192,21 @@ a buy of 380 dollars passed a per-position limit that should be 200.
 - **Nor does it make a loss.** A position held through a reset moves the
   drawdown as it would have with no reset, whatever the new size, and price
   swings that cancel out leave nothing behind.
-- **A market that closes is no recovery.** Until it is paid, a position keeps
-  its last value in the drawdown, or the expected payout when that is less.
-  Before, it went back to its cost, so a drawdown could end, and its
-  restrictions with it, while the loss was still to be booked.
-- **An account that loses everything ends at 100% for good.** No percentage
-  wins that back, on an account of any size, a small one a reset opened
-  included.
+- **A gain goes to its own account's losses first, the latest one first.** So
+  shrinking another account between a fall and the rise after it lifts nothing.
+- **With no more profit than before, the drawdown is never smaller than it was
+  then.** Bets that cancel out between two accounts win nothing back. The price
+  of this rule: when two accounts are down and the first recovers, the drawdown
+  can read higher than the second one's loss alone until that is won back too.
+- **A market that closes, or has no buyers left, is no recovery.** Until it is
+  paid, a position keeps its last value in the drawdown, or what it is offered
+  at or expected to pay when that is less. Before, it went back to its cost, so
+  a drawdown could end, and its restrictions with it, while the loss was still
+  to be booked.
+- **Losing everything is 100% for good:** all the money in use, or a loss
+  booked in an archived account that takes all of its own money with no other
+  strategy beside it. The account can be a small one a reset opened. No rule in
+  the policy ends it.
 - **Money that comes or goes changes no earlier result.** Each day is cut at
   every deposit, withdrawal and reset. Before, money added later on the day of
   a loss made that loss a smaller share: opening a 90,000 account beside one
