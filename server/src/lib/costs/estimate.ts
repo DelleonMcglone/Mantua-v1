@@ -16,7 +16,7 @@
 import { MIN_PRICE_PAIRS } from "../uncertainty/constants.ts";
 import { topOfBook } from "../venue-data/book.ts";
 import { walkBook } from "../venue-data/executable.ts";
-import { orderFee } from "./fees.ts";
+import { feeParamsProblem, orderFee } from "./fees.ts";
 import { exitCosts, makerEstimate } from "./paths.ts";
 import { paramsFor, scheduleAt } from "./schedule.ts";
 import type { CostComponent, CostInput, CostResult } from "./types.ts";
@@ -30,6 +30,10 @@ export function estimateCosts(i: CostInput): CostResult {
   if (!v) return { available: false, reason: "no fee schedule in force at as_of" };
   const fp = paramsFor(v, i.feeType);
   if (!fp.ok) return { available: false, reason: fp.reason };
+  const problem = feeParamsProblem(fp.params);
+  if (problem !== null) return { available: false, reason: problem };
+  if (i.priceRisk && ![i.priceRisk.mean, i.priceRisk.sd, i.priceRisk.pairs].every(Number.isFinite))
+    return { available: false, reason: "the measured price movement is not a number" };
   const top = topOfBook(i.book);
   const maker = i.orderType === "maker";
   if (maker && top.bestBid === null) return { available: false, reason: "no bid to rest beside" };

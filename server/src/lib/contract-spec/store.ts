@@ -5,7 +5,7 @@
  * query never applies rules Mantua had not yet seen.
  */
 
-import { and, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { contractSpecVersions } from "../../db/schema/contract-spec.ts";
 import type { VenueId } from "../venue-data/model.ts";
@@ -88,6 +88,38 @@ export async function specsAwaitingReview(db: DB): Promise<SpecRow[]> {
     .from(contractSpecVersions)
     .where(eq(contractSpecVersions.reviewStatus, "changed_review"));
   return rows.map(toSpecRow);
+}
+
+/**
+ * Whether a rules change known at a time still awaits the owner's review.
+ * Every version counts, not only the one in force: a later version that
+ * changed no rules text is stored as `initial` and does not review the
+ * change before it. The review status is the current one, not as of
+ * `asOf`: only `acknowledgeSpecVersion` ends the wait, version by version.
+ * @param db the Drizzle client
+ * @param venue the contract's venue
+ * @param contractId the contract
+ * @param asOf unix ms
+ */
+export async function hasUnreviewedChange(
+  db: DB,
+  venue: VenueId,
+  contractId: string,
+  asOf: number,
+): Promise<boolean> {
+  const t = contractSpecVersions;
+  const rows = await db
+    .select({ n: count() })
+    .from(t)
+    .where(
+      and(
+        eq(t.venue, venue),
+        eq(t.contractId, contractId),
+        eq(t.reviewStatus, "changed_review"),
+        lte(t.validFrom, new Date(asOf)),
+      ),
+    );
+  return (rows.at(0)?.n ?? 0) > 0;
 }
 
 /**

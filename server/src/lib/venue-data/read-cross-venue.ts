@@ -20,7 +20,7 @@ import { specViews } from "../contract-spec/cross-venue-specs.ts";
 import { getSpec } from "../contract-spec/store.ts";
 import { makeBook } from "./book.ts";
 import { crossVenue, depthWithin } from "./cross-venue.ts";
-import type { BookLevel } from "./model.ts";
+import type { BookLevel, VenueId } from "./model.ts";
 import { getMarket } from "./read.ts";
 import { latestBook } from "./read-rows.ts";
 import { level } from "./units.ts";
@@ -49,6 +49,7 @@ const levels = (rows: unknown): BookLevel[] =>
  * @param gameId Task 001's canonical game id
  * @param asOf unix ms
  * @param loadSynthesis the synthesis loader (scripts only); omitted, the synthesis is null
+ * @param venues only these venues' contracts are read; every venue when omitted
  * @returns the view, or null when the game is not on the schedule
  */
 export async function getCrossVenue(
@@ -56,13 +57,14 @@ export async function getCrossVenue(
   gameId: string,
   asOf: number,
   loadSynthesis?: SynthesisLoader,
+  venues?: readonly VenueId[],
 ) {
   const g = (
     await db.select().from(canonicalGames).where(eq(canonicalGames.gameId, gameId)).limit(1)
   ).at(0);
   if (!g) return null;
   const at = new Date(asOf);
-  const market = await getMarket(db, gameId, asOf);
+  const market = await getMarket(db, gameId, asOf, venues);
   const depth: Record<string, number> = {};
   for (const c of market.contracts) {
     const o = c.mapping.outcome;

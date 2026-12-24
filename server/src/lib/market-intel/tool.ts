@@ -16,7 +16,8 @@
  *     without a registry id, or from a source that is not usable, comes
  *     back `restricted` with no price and no time;
  *  3. sets aside any loaded contract that is not for the game and outcome
- *     asked for (`ambiguous`, no prices);
+ *     asked for, and any the loader found but could not vouch for
+ *     (`ambiguous`, no prices);
  *  4. judges every other contract against one anchor, chosen by venue
  *     order and contract id, never by the order the loader returned (MKT-02);
  *  5. runs the comparison (MKT-03) and shapes it as plain JSON. A best net
@@ -30,8 +31,8 @@
  * `TOOL_SOURCES`: a venue or reference source added here is added there too.
  *
  * Where the contracts, books and fee schedules come from is the caller's:
- * `ComparisonLoader` is injected. No loader over the stores is written
- * here, and nothing in this file fetches or records venue data.
+ * `ComparisonLoader` is injected (`loader.ts` reads the stores), and
+ * nothing in this file fetches or records venue data.
  */
 
 import { z } from "zod";
@@ -91,9 +92,17 @@ export interface LoadedContract {
   feeType: string | null;
 }
 
+/** A contract the loader found for the asked outcome but cannot vouch for, with why. No price is given. */
+export interface SetAsideContract {
+  venue: string;
+  contractId: string;
+  reasons: readonly string[];
+}
+
 export interface LoadedComparison {
   contracts: readonly LoadedContract[];
   references: readonly ReferenceInput[];
+  setAside?: readonly SetAsideContract[];
 }
 
 /**
@@ -159,6 +168,7 @@ export interface ToolExecutableRow {
   venueTs: string | null;
   receivedAt: string | null;
   ageMs: number | null;
+  notes: string[];
   quote: ExecutableQuote | null;
 }
 export interface ToolReferenceRow extends Omit<ReferenceRow, "at"> {
@@ -187,6 +197,7 @@ const withoutData = (venue: string, status: RowStatus, reasons: string[]): ToolE
   venueTs: null,
   receivedAt: null,
   ageMs: null,
+  notes: [],
   quote: null,
 });
 
@@ -280,6 +291,7 @@ export async function runComparison(
         complete: false,
         excluded: rows.map(excludedOf),
         note: COMPARISON_NOTE,
+        notes: [],
       },
     };
   }
@@ -291,6 +303,18 @@ export const COULD_NOT_COMPUTE = "the comparison could not be computed from the 
 function contractReadable(c: unknown): c is LoadedContract {
   const id = (c as LoadedContract | null)?.terms.spec.identity;
   return typeof id?.venue === "string" && typeof id.contractId === "string";
+}
+
+/** Whether a contract set aside can be read: its venue, id and reasons are text. */
+function setAsideReadable(c: unknown): c is SetAsideContract {
+  const x = (c ?? {}) as Partial<Record<keyof SetAsideContract, unknown>>;
+  return (
+    typeof x.venue === "string" &&
+    typeof x.contractId === "string" &&
+    Array.isArray(x.reasons) &&
+    x.reasons.length > 0 &&
+    x.reasons.every((r) => typeof r === "string")
+  );
 }
 
 async function compared(
@@ -309,7 +333,13 @@ async function compared(
   const restricted = rights
     .filter((r) => !r.usable)
     .map((r) => withoutData(r.venue, "restricted", r.reasons));
-  const head = { ...input, asOf: iso(now), labels: LABELS, rights };
+  const head = {
+    ...input,
+    asOf: iso(now),
+    labels: LABELS,
+    // A venue that may not be used shows why, and no source.
+    rights: rights.map((r) => (r.usable ? r : { ...r, source: null })),
+  };
   const nothing = (
     rows: ToolExecutableRow[],
     reason: string,
@@ -327,6 +357,7 @@ async function compared(
       complete: false,
       excluded: rows.map(excludedOf),
       note: COMPARISON_NOTE,
+      notes: [],
     },
   });
   const noData = (reason: string): ToolExecutableRow[] => [
@@ -352,6 +383,9 @@ async function compared(
         if (!items.contracts.every(contractReadable)) throw new Error("unreadable contract");
         if (!items.references.every((r: unknown) => typeof r === "object" && r !== null))
           throw new Error("unreadable reference");
+        const aside: unknown = items.setAside ?? [];
+        if (!Array.isArray(aside) || !aside.every(setAsideReadable))
+          throw new Error("unreadable contract set aside");
       }
       loaded = shaped as LoadedComparison | null;
     } catch {
@@ -364,7 +398,16 @@ async function compared(
   const contracts = (loaded?.contracts ?? []).filter((c) =>
     usable.some((r) => r.venue === c.terms.spec.identity.venue),
   );
-  const seen = new Set<string>(contracts.map((c) => c.terms.spec.identity.venue));
+  const setAside = (loaded?.setAside ?? [])
+    .filter((c) => usable.some((r) => r.venue === c.venue))
+    .map((c) => ({
+      ...withoutData(c.venue, "ambiguous", [...c.reasons]),
+      contractId: c.contractId,
+    }));
+  const seen = new Set<string>([
+    ...contracts.map((c) => c.terms.spec.identity.venue),
+    ...setAside.map((c) => c.venue),
+  ]);
   const absent = usable
     .filter((r) => !seen.has(r.venue))
     .map((r) =>
@@ -372,7 +415,7 @@ async function compared(
         loaded === null ? "game not known" : "no contract for this outcome on the venue",
       ]),
     );
-  const left = [...restricted, ...absent];
+  const left = [...restricted, ...setAside, ...absent];
   // A reference price is checked as a venue is: by its registry source, default deny (review MI-1).
   const references: ReferenceInput[] = (loaded?.references ?? []).map((r) => {
     const id: unknown = r.sourceId;
@@ -383,6 +426,7 @@ async function compared(
       sourceId: checked.source,
       price: checked.usable ? r.price : null,
       at: checked.usable ? r.at : null,
+      ...(r.maxAgeMs === undefined ? {} : { maxAgeMs: r.maxAgeMs }),
       ...(checked.usable ? {} : { restricted: { reason: checked.reasons.join("; ") } }),
     };
   });
@@ -435,7 +479,7 @@ async function compared(
       "no venue with usable data for this game and outcome",
       rows.filter((r) => r.label === "reference"),
     );
-  // A venue asked for and left out (restricted, or no contract) makes the comparison incomplete: nothing is named (review MI-4).
+  // A venue asked for and left out (restricted, set aside, or no contract) makes the comparison incomplete: nothing is named (review MI-4).
   const partial = left.length > 0 && result.comparison.reason === null;
   return {
     ...head,
@@ -449,6 +493,7 @@ async function compared(
             reason:
               "not every venue has usable data for this game and outcome: the comparison is incomplete and no venue is named",
             best: null,
+            ranked: [],
             differenceToNext: null,
           }
         : {}),
@@ -489,18 +534,6 @@ export function comparisonTool(deps: ComparisonToolWiring): AssistantTool<Compar
           equivalence: Object.freeze({
             ...(equivalence.expiryToleranceMs !== undefined
               ? { expiryToleranceMs: equivalence.expiryToleranceMs }
-              : {}),
-            ...(equivalence.sameCurrency
-              ? {
-                  sameCurrency: Object.freeze(
-                    equivalence.sameCurrency.map((p) =>
-                      Object.freeze({
-                        currencies: Object.freeze([p.currencies[0], p.currencies[1]] as const),
-                        decision: p.decision,
-                      }),
-                    ),
-                  ),
-                }
               : {}),
           }),
         }

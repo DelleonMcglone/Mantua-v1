@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { FORBIDDEN, toApi, type ToolContext } from "../assistant/registry.ts";
 import type { ContractSpec } from "../contract-spec/model.ts";
 import type { ReferenceInput } from "./compare.ts";
+import { USD_USDC_NOTE } from "./equivalence.ts";
 import { book, FEE_TYPE, feeVersion, terms } from "./fixtures-fake.ts";
 import {
   comparisonInput,
@@ -136,6 +137,7 @@ void test("under the registries as they stand Kalshi comes back restricted with 
   // nothing of the Kalshi book (0.44 ask) is anywhere in the result
   assert.doesNotMatch(JSON.stringify(o), /0\.44\b/);
   assert.equal(o.rights.find((r) => r.venue === "kalshi")?.label, "restricted");
+  assert.equal(o.rights.find((r) => r.venue === "kalshi")?.source, null);
 });
 
 void test("a loader that returns a restricted venue anyway is not trusted with it", async () => {
@@ -211,17 +213,21 @@ void test("anything ambiguous means no venue is named", async () => {
 });
 
 void test("a contract on other terms is labelled not equivalent, with the dimension", async () => {
-  const usdc = contract("kalshi", "b", {
-    terms: terms("kalshi", "b", { settlementCurrency: "USDC" }),
-  });
-  const o = await runComparison(INPUT, deps([contract("polymarket", "a"), usdc]).d, NOW);
+  const paidIn = (settlementCurrency: string) =>
+    contract("kalshi", "b", { terms: terms("kalshi", "b", { settlementCurrency }) });
+  const o = await runComparison(INPUT, deps([contract("polymarket", "a"), paidIn("EUR")]).d, NOW);
   assert.equal(rowOf(o, "kalshi").status, "not_equivalent");
   assert.match(rowOf(o, "kalshi").reasons[0] ?? "", /currency/);
   assert.equal(o.comparison.best, null);
-  const decided = deps([contract("polymarket", "a"), usdc], {
-    equivalence: { sameCurrency: [{ currencies: ["USD", "USDC"], decision: "D-test" }] },
-  });
-  assert.equal((await runComparison(INPUT, decided.d, NOW)).comparison.best?.venue, "polymarket");
+  // USD against USDC is compared, and the note is in the result (plan, decision 8)
+  const usdc = await runComparison(
+    INPUT,
+    deps([contract("polymarket", "a"), paidIn("USDC")]).d,
+    NOW,
+  );
+  assert.equal(usdc.comparison.best?.venue, "polymarket");
+  assert.deepEqual(rowOf(usdc, "kalshi").notes, [USD_USDC_NOTE]);
+  assert.deepEqual(usdc.comparison.notes, [USD_USDC_NOTE]);
 });
 
 void test("an unknown game, or no usable venue, is not comparable", async () => {
@@ -337,6 +343,10 @@ void test("MI-1: a reference price goes through the same rights check as a venue
   }
   assert.match(refs(real)[0]?.reasons.join("; ") ?? "", /commercial use is prohibited/);
   assert.match(refs(real)[2]?.reasons.join("; ") ?? "", /no data-source registry id/);
+  // a source that may not be shown is not named in the reasons either
+  assert.doesNotMatch(JSON.stringify(real), /the-odds-api/);
+  for (const r of [...refs(real), rowOf(real, "kalshi")])
+    assert.doesNotMatch(r.reasons.join("; "), /kalshi/i);
   assert.doesNotMatch(JSON.stringify(real), /4444/);
   // R1: an id the registry does not know is not repeated anywhere
   assert.doesNotMatch(JSON.stringify(real), /no-such-source|constructor/);
@@ -446,7 +456,7 @@ void test("MI-4: a venue left out (restricted, or with no contract) means no bes
       ["kalshi", "restricted"],
     ],
   );
-  assert.equal(o.comparison.ranked.length, 2);
+  assert.deepEqual(o.comparison.ranked, []);
   assert.equal(o.comparison.best, null);
   assert.equal(o.comparison.status, "not_comparable");
   assert.equal(o.comparison.differenceToNext, null);
@@ -841,4 +851,27 @@ void test("R5: no raw error leaves runComparison, whatever the loader, the reade
   assert.equal(rowOf(oneBad, "kalshi").status, "fees_unavailable");
   assert.equal(rowOf(oneBad, "polymarket").status, "ok");
   assert.equal(oneBad.comparison.best, null);
+});
+
+void test("A4: a contract the loader sets aside is shown with its reasons, no price, and stops the comparison", async () => {
+  const setAside = [
+    { venue: "kalshi", contractId: "k", reasons: ["awaits review"] },
+    { venue: "elsewhere", contractId: "x", reasons: ["not a venue asked for"] },
+  ];
+  const load = (contracts: LoadedContract[], aside: unknown) => () =>
+    Promise.resolve({ contracts, references: [], setAside: aside } as LoadedComparison);
+  const two = [contract("polymarket", "a"), contract("polymarket", "a2")];
+  const o = await runComparison(INPUT, { ...deps([]).d, load: load(two, setAside) }, NOW);
+  const k = rowOf(o, "kalshi");
+  assert.deepEqual(
+    [k.status, k.contractId, k.reasons, k.quote],
+    ["ambiguous", "k", ["awaits review"], null],
+  );
+  assert.equal(books(o).length, 3);
+  assert.equal(o.comparison.best, null);
+  assert.deepEqual(o.comparison.ranked, []);
+  for (const aside of ["x", [null], [{ venue: "kalshi", contractId: "k", reasons: [] }]]) {
+    const bad = await runComparison(INPUT, { ...deps([]).d, load: load(two, aside) }, NOW);
+    assert.equal(bad.comparison.reason, "venue data could not be loaded");
+  }
 });

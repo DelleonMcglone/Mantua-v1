@@ -3,8 +3,13 @@ import { test } from "node:test";
 import { known, unknown } from "../contract-spec/field.ts";
 import type { ContractSpec } from "../contract-spec/model.ts";
 import { LEAGUE_REGISTRY } from "../schedule/registry.ts";
-import { compareContracts, DIMENSIONS, type ContractEquivalence } from "./equivalence.ts";
-import { drawSpec, EXPIRY, terms } from "./fixtures-fake.ts";
+import {
+  compareContracts,
+  DIMENSIONS,
+  USD_USDC_NOTE,
+  type ContractEquivalence,
+} from "./equivalence.ts";
+import { drawSpec, EXPIRY, START, terms } from "./fixtures-fake.ts";
 import { expiryFromSpec, legOf } from "./terms.ts";
 
 const A = terms("polymarket", "a");
@@ -181,7 +186,7 @@ void test("a different settlement source is named under settlement_source", () =
   );
   assert.equal(source.verdict, "not_equivalent");
   assert.deepEqual(differing(source), ["settlement_source"]);
-  // equivalence.ts does not compare this field across venues; it is compared here
+  // finding AU-1
   const noOutcome = compareContracts(
     A,
     terms("kalshi", "b", {}, (s) => ({
@@ -193,24 +198,67 @@ void test("a different settlement source is named under settlement_source", () =
   assert.deepEqual(differing(noOutcome), ["settlement_source"]);
 });
 
-void test("a different currency is not equivalent unless a recorded decision treats the pair as one", () => {
+void test("A4: USD and USDC are equivalent with a note the result carries; every other pair differs", () => {
   const usdc = terms("polymarket", "a", { settlementCurrency: "USDC" });
-  const r = compareContracts(usdc, B);
-  assert.equal(r.verdict, "not_equivalent");
-  assert.deepEqual(differing(r), ["currency"]);
-  const par = { sameCurrency: [{ currencies: ["usd", "usdc"] as const, decision: "D-test" }] };
-  const decided = compareContracts(usdc, B, par);
-  assert.equal(decided.verdict, "equivalent");
-  assert.match(
-    decided.dimensions.find((d) => d.dimension === "currency")?.reasons[0] ?? "",
-    /D-test/,
-  );
-  const blank = { sameCurrency: [{ currencies: ["USD", "USDC"] as const, decision: " " }] };
-  assert.equal(compareContracts(usdc, B, blank).verdict, "not_equivalent");
-  assert.equal(
-    compareContracts(terms("polymarket", "a", { settlementCurrency: " usd " }), B).verdict,
-    "equivalent",
-  );
+  for (const [x, y] of [
+    [usdc, B],
+    [A, terms("kalshi", "b", { settlementCurrency: " usdc " })],
+  ] as const) {
+    const r = compareContracts(x, y);
+    assert.equal(r.verdict, "equivalent");
+    assert.deepEqual(r.notes, [USD_USDC_NOTE]);
+    assert.match(r.summary, /USD and USDC/);
+    assert.match(
+      r.dimensions.find((d) => d.dimension === "currency")?.reasons[0] ?? "",
+      /decision 8/,
+    );
+  }
+  // the same currency needs no note
+  for (const r of [
+    compareContracts(A, B),
+    compareContracts(usdc, terms("kalshi", "b", { settlementCurrency: "USDC" })),
+    compareContracts(terms("polymarket", "a", { settlementCurrency: " usd " }), B),
+  ]) {
+    assert.equal(r.verdict, "equivalent");
+    assert.deepEqual(r.notes, []);
+  }
+  // no caller can add a pair
+  const asked = { sameCurrency: [{ currencies: ["USD", "EUR"], decision: "D-test" }] } as object;
+  for (const currency of ["pUSD", "USDC.e", "USDT", "EUR"]) {
+    const r = compareContracts(
+      terms("polymarket", "a", { settlementCurrency: currency }),
+      B,
+      asked,
+    );
+    assert.equal(r.verdict, "not_equivalent", currency);
+    assert.deepEqual(differing(r), ["currency"], currency);
+    assert.deepEqual(r.notes, [], currency);
+  }
+  const notText = terms("kalshi", "b", { settlementCurrency: 1 as unknown as string });
+  assert.deepEqual(unknownOn(compareContracts(A, notText)), ["currency"]);
+});
+
+void test("A4: two different stated starts, or one not known, are ambiguous", () => {
+  for (const startsAtMs of [START + 86_400_000, START + 1, null, Number.NaN, -1]) {
+    const r = compareContracts(A, terms("kalshi", "b", { startsAtMs }));
+    assert.equal(r.verdict, "ambiguous", String(startsAtMs));
+    assert.deepEqual(unknownOn(r), ["event_time"], String(startsAtMs));
+  }
+});
+
+void test("AU-1: a no-outcome rule recorded as known but blank is not a match, even with itself", () => {
+  const rule = (value: unknown) => (s: ContractSpec) => ({
+    ...s,
+    settlement: { ...s.settlement, noOutcomeHandling: known(value as string, "venue_api") },
+  });
+  for (const value of ["", "  ", null, 0]) {
+    const r = compareContracts(
+      terms("polymarket", "a", {}, rule(value)),
+      terms("kalshi", "b", {}, rule(value)),
+    );
+    assert.equal(r.verdict, "ambiguous", JSON.stringify(value));
+    assert.deepEqual(unknownOn(r), ["settlement_source"], JSON.stringify(value));
+  }
 });
 
 void test("a different expiry is not equivalent; a tolerance must be asked for", () => {
@@ -413,6 +461,7 @@ void test("MI-7: an expiry tolerance that is not a finite number matches nothing
     Number.NaN,
     Number.POSITIVE_INFINITY,
     Number.NEGATIVE_INFINITY,
+    -1,
     "3600000" as unknown as number,
   ]) {
     const r = compareContracts(A, years, { expiryToleranceMs });
@@ -422,7 +471,17 @@ void test("MI-7: an expiry tolerance that is not a finite number matches nothing
     // not even two identical expiries are called a match under such a tolerance
     assert.equal(compareContracts(A, B, { expiryToleranceMs }).verdict, "ambiguous");
   }
-  // a negative tolerance is read as none
-  assert.equal(compareContracts(A, years, { expiryToleranceMs: -1 }).verdict, "not_equivalent");
-  assert.equal(compareContracts(A, B, { expiryToleranceMs: -1 }).verdict, "equivalent");
+});
+
+void test("a stored spec without a section, or with an empty payout, is ambiguous and never thrown on", () => {
+  const cut = (section: string) => (s: ContractSpec) =>
+    Object.fromEntries(Object.entries(s).filter(([k]) => k !== section)) as unknown as ContractSpec;
+  const empty = (s: ContractSpec) =>
+    ({ ...s, edge: { ...s.edge, tie: known(null, "rules_text") } }) as unknown as ContractSpec;
+  for (const edit of [cut("event"), cut("edge"), cut("settlement"), empty]) {
+    const x = terms("polymarket", "a", {}, edit);
+    const y = terms("kalshi", "b", {}, edit);
+    for (const r of [compareContracts(x, y), compareContracts(x, B), compareContracts(A, y)])
+      assert.equal(r.verdict, "ambiguous");
+  }
 });

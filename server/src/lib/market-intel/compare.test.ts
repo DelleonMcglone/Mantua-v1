@@ -13,7 +13,8 @@ import {
   type ExecutableRow,
   type VenueComparison,
 } from "./compare.ts";
-import { compareContracts } from "./equivalence.ts";
+import { compareContracts, USD_USDC_NOTE } from "./equivalence.ts";
+import { estimateCosts } from "../costs/estimate.ts";
 import { book, FEE_TYPE, feeVersion, terms } from "./fixtures-fake.ts";
 
 const NOW = Date.parse("2027-01-10T18:00:00Z");
@@ -74,6 +75,7 @@ void test("buy 5: fills, fees from the schedule, slippage, spread, depth and age
   assert.equal(a.status, "ok");
   assert.equal(a.rankable, true);
   assert.deepEqual(a.reasons, []);
+  assert.deepEqual(a.notes, []);
   assert.equal(a.equivalence, "anchor");
   assert.equal(a.ageMs, 2_000);
   assert.equal(a.venueTs, NOW - 4_000);
@@ -116,6 +118,7 @@ void test("buy 5: fills, fees from the schedule, slippage, spread, depth and age
     complete: true,
     excluded: [],
     note: r.comparison.note,
+    notes: [],
   });
 });
 
@@ -228,7 +231,7 @@ void test("a partial fill is shown as partial and never ranked", () => {
 });
 
 void test("a non-equivalent contract is labelled and left out; with one venue left nothing is named", () => {
-  const not = compareContracts(A_TERMS, terms("kalshi", "b", { settlementCurrency: "USDC" }));
+  const not = compareContracts(A_TERMS, terms("kalshi", "b", { settlementCurrency: "EUR" }));
   const r = run([
     quote(),
     other({ book: book([["0.10", "50"]], [["0.11", "50"]]), equivalence: not }),
@@ -240,7 +243,7 @@ void test("a non-equivalent contract is labelled and left out; with one venue le
   assert.equal(r.comparison.best, null);
   // Changed for review MI-4 (this test used to expect polymarket to be named):
   // a third contract that is not equivalent makes the comparison incomplete,
-  // so no venue is named, though the two usable rows are still listed.
+  // so no venue is named, and the two usable rows are not put in price order either.
   const c = terms("kalshi", "c");
   const three = run([
     quote(),
@@ -255,7 +258,7 @@ void test("a non-equivalent contract is labelled and left out; with one venue le
   assert.equal(three.comparison.status, "not_comparable");
   assert.match(three.comparison.reason ?? "", /incomplete/);
   assert.equal(three.comparison.differenceToNext, null);
-  assert.equal(three.comparison.ranked.length, 2);
+  assert.deepEqual(three.comparison.ranked, []);
   assert.equal(three.comparison.complete, false);
   assert.deepEqual(
     three.comparison.excluded.map((x) => [x.contractId, x.status]),
@@ -385,6 +388,7 @@ void test("equal net prices name no venue; several reasons are all listed, most 
   const tie = run([quote({ book: BOOK_B }), other()]);
   assert.equal(tie.comparison.best, null);
   assert.match(tie.comparison.reason ?? "", /equal/);
+  assert.deepEqual(tie.comparison.ranked, []);
   const many = run(
     [
       quote(),
@@ -513,11 +517,7 @@ void test("MI-3: a fee number that is missing, a string or negative gives no net
     assert.equal(q(a).netUsd, null, name);
     assert.equal(q(a).netPricePerContract, null, name);
     assert.equal(r.comparison.best, null, name);
-    assert.ok(
-      r.comparison.ranked.every((x) => Number.isFinite(x.netPricePerContract)),
-      name,
-    );
-    assert.ok(!r.comparison.ranked.some((x) => x.venue === "polymarket"), name);
+    assert.deepEqual(r.comparison.ranked, [], name);
     assert.doesNotMatch(JSON.stringify(r.comparison), /NaN|null,"netPricePerContract":null/, name);
   }
 });
@@ -542,7 +542,8 @@ void test("MI-4: no venue is named unless every executable row is usable", () =>
     const r = run([quote(), other(), third(over)]);
     assert.equal(r.rows.filter((x) => x.label === "executable").at(2)?.status, status);
     // two rows are still `ok`, and still nothing is named
-    assert.equal(r.comparison.ranked.length, 2, status);
+    assert.equal(r.rows.filter((x) => x.label === "executable" && x.rankable).length, 2, status);
+    assert.deepEqual(r.comparison.ranked, [], status);
     assert.equal(r.comparison.best, null, status);
     assert.equal(r.comparison.status, "not_comparable", status);
     assert.equal(r.comparison.differenceToNext, null, status);
@@ -627,7 +628,7 @@ void test("MI-11: exactly one row may stand as the anchor", () => {
 
 void test("MI-12: the staleness threshold is capped and a timestamp no Date can hold is no timestamp", () => {
   assert.equal(MAX_STALE_MS, 300_000);
-  for (const staleMs of [Number.POSITIVE_INFINITY, 1e12, MAX_STALE_MS + 1]) {
+  for (const staleMs of [1e12, MAX_STALE_MS + 1]) {
     const old = run([quote({ staleMs, receivedAt: NOW - MAX_STALE_MS - 1 }), other()]);
     assert.equal(row(old, "polymarket").status, "stale", String(staleMs));
     assert.equal(row(old, "polymarket").quote, null);
@@ -643,8 +644,8 @@ void test("MI-12: the staleness threshold is capped and a timestamp no Date can 
     other(),
   ]);
   assert.equal(row(ancient, "polymarket").status, "stale");
-  // a threshold that is not a number, or is negative, reads nothing
-  for (const staleMs of [Number.NaN, -1, undefined as unknown as number])
+  // a threshold that is not a finite number, or is negative, reads nothing
+  for (const staleMs of [Number.NaN, Number.POSITIVE_INFINITY, -1, undefined as unknown as number])
     assert.equal(row(run([quote({ staleMs }), other()]), "polymarket").status, "stale");
   // MI-6: nanosecond timestamps do not throw; the book has no usable time
   for (const over of [{ venueTs: 1.7e18 }, { receivedAt: 1.7e18 }, { venueTs: Number.NaN }]) {
@@ -686,7 +687,8 @@ void test("R5: a row whose data cannot be read is marked, and the other rows are
     assert.equal(q(c).netPricePerContract, null, name);
     assert.equal(q(c).averageFillPrice, 0.44, name);
     // the two good rows are still worked out, though nothing is named beside an unusable row
-    assert.equal(r.comparison.ranked.length, 2, name);
+    assert.equal(r.rows.filter((x) => x.label === "executable" && x.rankable).length, 2, name);
+    assert.deepEqual(r.comparison.ranked, [], name);
     assert.equal(r.comparison.best, null, name);
   }
   const rowCases: [string, Partial<BookQuoteInput>][] = [
@@ -701,7 +703,8 @@ void test("R5: a row whose data cannot be read is marked, and the other rows are
     assert.equal(c.rankable, false, name);
     assert.equal(c.quote, null, name);
     assert.ok(["missing", "ambiguous"].includes(c.status), name);
-    assert.equal(r.comparison.ranked.length, 2, name);
+    assert.equal(r.rows.filter((x) => x.label === "executable" && x.rankable).length, 2, name);
+    assert.deepEqual(r.comparison.ranked, [], name);
     assert.equal(r.comparison.best, null, name);
   }
   // an input that is not a row at all is withheld, not thrown on
@@ -725,4 +728,86 @@ void test("MI-12: a book the venue timestamped after as_of is not usable", () =>
   assert.equal(row(r, "polymarket").quote, null);
   assert.equal(r.comparison.best, null);
   assert.equal(row(run([quote({ venueTs: NOW }), other()]), "polymarket").status, "ok");
+});
+
+void test("A4: USD against USDC is ranked with the note on the row and on the comparison; no other pair is", () => {
+  const against = (currency: string) =>
+    compareContracts(A_TERMS, terms("kalshi", "b", { settlementCurrency: currency }));
+  const r = run([quote(), other({ equivalence: against("USDC") })]);
+  assert.equal(r.comparison.best?.venue, "polymarket");
+  assert.deepEqual(row(r, "kalshi").notes, [USD_USDC_NOTE]);
+  assert.deepEqual(row(r, "polymarket").notes, []);
+  assert.deepEqual(r.comparison.notes, [USD_USDC_NOTE]);
+  for (const currency of ["pUSD", "USDT", "USDC.e", "EUR"]) {
+    const x = run([quote(), other({ equivalence: against(currency) })]);
+    assert.equal(row(x, "kalshi").status, "not_equivalent", currency);
+    assert.equal(x.comparison.best, null, currency);
+    assert.deepEqual(x.comparison.ranked, [], currency);
+    assert.deepEqual(x.comparison.notes, [], currency);
+  }
+});
+
+void test("A4: a threshold given as text, a negative time and a side that is not a side are refused", () => {
+  const bad = (x: unknown) => x as never;
+  // "30000" used to be read as the number 30000
+  const text = run([quote({ staleMs: bad("30000") }), other()]);
+  assert.equal(row(text, "polymarket").status, "stale");
+  assert.equal(text.comparison.best, null);
+  for (const over of [{ venueTs: -1 }, { receivedAt: -1 }]) {
+    const x = row(run([quote(over), other()]), "polymarket");
+    assert.equal(x.status, "missing");
+    assert.equal(x.quote, null);
+  }
+  assert.throws(() => run([quote(), other()], { asOf: -1 }), /as_of/);
+  // anything but "buy" used to be worked out as a sale
+  for (const side of ["hold", "", null, undefined, 1])
+    assert.throws(() => run([quote(), other()], { side: bad(side) }), /side must be buy or sell/);
+  assert.throws(() => run([quote()], { sizeContracts: bad("5") }), /positive number/);
+});
+
+void test("A4: the fee on a purchase is the one estimate_costs gives (Task 016)", () => {
+  const costs = estimateCosts({
+    venue: "polymarket",
+    contractId: "a",
+    side: "buy",
+    orderType: "taker",
+    path: "hold_to_settlement",
+    size: 5,
+    asOf: NOW,
+    book: BOOK_A,
+    versions: [feeVersion()],
+    feeType: FEE_TYPE,
+    priceRisk: null,
+  });
+  assert.ok(costs.available);
+  assert.equal(
+    q(row(run([quote(), other()]), "polymarket")).feesUsd,
+    costs.components.find((c) => c.name === "fees")?.usd,
+  );
+});
+
+void test("a reference price past its age limit is missing with the reason", () => {
+  const ref = (age: number, maxAgeMs?: unknown) => {
+    const r = run([
+      quote(),
+      other(),
+      {
+        kind: "reference",
+        source: "synthetic",
+        sourceId: "synthetic",
+        price: 0.5,
+        at: NOW - age,
+        ...(maxAgeMs === undefined ? {} : { maxAgeMs: maxAgeMs as number }),
+      },
+    ]).rows.find((x) => x.label === "reference");
+    if (r?.label !== "reference") throw new Error("no reference");
+    return r;
+  };
+  assert.equal(ref(60_000, 60_000).status, "ok");
+  assert.equal(ref(60_001).status, "ok");
+  const old = ref(60_001, 60_000);
+  assert.deepEqual([old.status, old.price, old.at, old.ageMs], ["missing", null, null, null]);
+  assert.match(old.reasons.join(), /60001 ms before as_of \(limit 60000 ms\)/);
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, "60000", null])
+    assert.equal(ref(1, bad).status, "missing", String(bad));
 });
