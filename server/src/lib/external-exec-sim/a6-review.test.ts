@@ -1099,6 +1099,20 @@ void test("R3: a quote's expiry and age are judged by the router's clock, not by
   assert.equal(at(1_500, { quotedAt: T0 - 500 }), "route");
 });
 
+void test("the policy version, day and week are those of the router's clock, not of an old decision time", () => {
+  // Ten years back no policy version was in force: read at that time, no limit could be found.
+  const TEN_YEARS = 10 * 365 * 86_400_000;
+  const old = T0 - TEN_YEARS;
+  const r = req({
+    now: old,
+    maxQuoteAgeMs: 2 * TEN_YEARS,
+    venues: [quote("sim-a", ASKED, undefined, { quotedAt: old, expiresAt: T0 + 60_000 })],
+  });
+  assert.equal(routeAt(r, { now: () => old }).kind, "no_trade");
+  const d = routeAt(r, { now: () => T0 });
+  assert.equal(d.kind, "route", JSON.stringify(d.reasons));
+});
+
 void test("R5: cash on a venue no order may be sent to raises no limit; what is spent and held there still counts", async () => {
   const clock = manualClock();
   const a = venue(clock, { cash: CASH });

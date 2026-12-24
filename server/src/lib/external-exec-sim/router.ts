@@ -685,7 +685,8 @@ function decide(r: RouteRequest, clockNow: unknown): RouteDecision {
       listings,
     },
     r.exposure,
-    r.now,
+    // The clock, so an old decision time cannot choose an older policy version, day or week.
+    clockNow,
   );
   if (!fit.ok) {
     say("exposure", null, fit.code, fit.detail);

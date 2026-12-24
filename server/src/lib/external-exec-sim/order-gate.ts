@@ -178,7 +178,7 @@ function checkedAccount(x: RouterExposure): void {
  * only reduce exposure, and an account over a limit can still reduce.
  * @param o the order: its side, the contract asked for, its legs, and every contract found equivalent
  * @param given the account
- * @param now the decision time, unix ms
+ * @param now the time on the router's clock, unix ms
  */
 export function exposureAnswer(
   o: {
