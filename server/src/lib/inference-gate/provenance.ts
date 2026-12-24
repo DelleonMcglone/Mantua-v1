@@ -44,7 +44,8 @@ export type Surface = (typeof SURFACES)[number];
 export const SURFACE_FILES: Readonly<Record<Surface, readonly string[]>> = {
   sports_agent: ["lib/agent-chat.ts"],
   home_chat: ["lib/research-chat.ts"],
-  // market-intel declares its comparison tool the assistant's way; it is in no allowlist yet.
+  // market-intel declares its comparison tool the assistant's way; it is in no allowlist.
+  // compare_game uses the same engine.
   assistant: ["lib/assistant", "lib/market-intel"],
   research: ["lib/research/agent/tools.ts"],
   support: ["lib/support/support-tools.ts"],
@@ -117,6 +118,7 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   // ── Analytics assistant (lib/assistant) ───────────────────────────────
   list_games: VENUE_BOOKS,
   game_market: VENUE_BOOKS,
+  // POLY covers its venue rows too (B1), which check their rights themselves.
   compare_game: [ESPN, ODDS, POLY],
   // A reference row can name any registry source; the tool checks each one's rights itself.
   compare_venue_prices: VENUES,
@@ -137,9 +139,11 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   paper_orders: VENUE_BOOKS,
   create_preview: VENUE_BOOKS,
   start_paper_order: VENUE_BOOKS,
-  decisions: VENUE_BOOKS,
-  decision_step: VENUE_BOOKS,
-  open_decision: VENUE_BOOKS,
+  // A step returns another tool's result (findings, comparison, call, …), and the
+  // timeline the other two read back holds its summary, the consensus included.
+  decisions: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  decision_step: [ESPN, SR, NFLVERSE, ODDS, POLY],
+  open_decision: [ESPN, SR, NFLVERSE, ODDS, POLY],
   risk_status: OWN,
 
   // ── Research agents (lib/research/agent/tools.ts) ─────────────────────

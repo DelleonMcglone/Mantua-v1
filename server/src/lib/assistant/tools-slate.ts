@@ -4,10 +4,17 @@
  * the whole slate's calls (Task 020) and a game's model-against-market
  * comparison (Task 009's stored slate, with its date, and the live Task
  * 001 consensus, labelled as a game's P(home)). Read-only.
+ *
+ * With the `MARKET_INTEL` switch on for operators, the comparison also
+ * carries one row per venue (B1, `market-intel/game-rows.ts`). Every caller
+ * is behind the operator key (`tools-slate.test.ts`).
  */
 
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { capabilityOn } from "../capabilities.ts";
+import { gameVenueRows } from "../market-intel/game-rows.ts";
+import { storedComparisonLoader } from "../market-intel/loader.ts";
 import { getConsensus } from "../odds/read.ts";
 import { assessSlate } from "../trade-quality/assess-read.ts";
 import { getMarket } from "../venue-data/read.ts";
@@ -26,6 +33,11 @@ const CALL_FIELDS = ["contractId", "gameId", "call", "summary", "reasons", "toCh
 /** O4-1 (2026-11-24): the consensus is a game's P(home), not a contract's payout probability. */
 const CONSENSUS_NOTE =
   "Sportsbook consensus P(home win) for the game, not a contract's payout probability: compare a contract's price with expected_value's payout probability.";
+/**
+ * Where this tool's result goes. The flow page runs the same tool (Task 033)
+ * and gets the same rows: what it reads, chat can read back.
+ */
+const MODEL_PROVIDER = "anthropic";
 const SLATE_009 = new URL(
   "../../../../docs/benchmarks/slate-009-2026-w11/slate.json",
   import.meta.url,
@@ -137,6 +149,9 @@ export const compareGame: AssistantTool<{ gameId: string }> = {
             note: CONSENSUS_NOTE,
           }
         : null,
+      ...(capabilityOn("MARKET_INTEL", "operator")
+        ? await gameVenueRows(id, MODEL_PROVIDER, storedComparisonLoader(db), now)
+        : {}),
     };
   },
 };

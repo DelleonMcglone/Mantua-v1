@@ -3697,7 +3697,7 @@ and replaced by the results table (`table.ts`) if it fails again.
 | --------------------------------------------- | ----------------------------------------------------------------- |
 | `list_games`, `game_market`                   | schedule (Task 001), contracts and books (012)                    |
 | `slate_opportunities`, `assess_contract`      | calls (020)                                                       |
-| `compare_game`                                | stored Task 009 explanation (with its date), live consensus (001) |
+| `compare_game`                                | Task 009 explanation, consensus (001), withheld venue rows (B1)   |
 | `expected_value`                              | EV and uncertainty (014–015)                                      |
 | `costs`, `liquidity`                          | 016, 017                                                          |
 | `size_position`, `scenarios`, `thesis`        | 018, 019, 021 (paper portfolio)                                   |
