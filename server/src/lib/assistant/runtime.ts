@@ -91,7 +91,8 @@ export async function converse(
         problems = [...problems, `no answer within ${String(MAX_ROUNDS)} model rounds`];
         break turn;
       }
-      const res = await client.create(request(next, messages, tools, sources.length));
+      // the turn's starting focus, not `next`: a changed system invalidates the turn's thinking blocks
+      const res = await client.create(request(focus, messages, tools, sources.length));
       if (res.stop_reason === "refusal")
         return {
           ...base,
