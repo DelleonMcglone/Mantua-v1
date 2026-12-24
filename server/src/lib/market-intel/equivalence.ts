@@ -9,8 +9,12 @@
  *  - settlement source: result source, mechanism, score corrections, what
  *    happens when no outcome applies;
  *  - void policy: postponement, cancellation, abandonment, venue change, forfeit;
+ *  - event time: the game's start as each venue states it. The schedule
+ *    match allows days between them, so two different times leave the match
+ *    not known;
  *  - expiry;
- *  - currency.
+ *  - currency: the same one, or USD and USDC, which are treated as equal
+ *    with a note the result carries (`USD_USDC_NOTE`). No other pair is.
  *
  * `equivalent` needs every dimension to match AND Task 013's
  * `equivalenceClasses` to put both contracts in one class. One dimension
@@ -24,7 +28,7 @@
 import { completeness } from "../contract-spec/completeness.ts";
 import { equivalenceClasses } from "../contract-spec/equivalence.ts";
 import type { ContractSpec, Field } from "../contract-spec/model.ts";
-import { comparedRules, scenarioPayouts } from "../contract-spec/scenarios.ts";
+import { comparedRules, scenarioPayouts, unusableRules } from "../contract-spec/scenarios.ts";
 import { isTimeMs, legOf, registryLeague, type ContractTerms } from "./terms.ts";
 
 export const DIMENSIONS = [
@@ -32,6 +36,7 @@ export const DIMENSIONS = [
   "payout",
   "settlement_source",
   "void_policy",
+  "event_time",
   "expiry",
   "currency",
 ] as const;
@@ -57,20 +62,24 @@ export interface ContractEquivalence {
   b: ContractRef;
   dimensions: DimensionResult[];
   summary: string;
+  /** What a reader must be told beside the verdict; empty when there is nothing. */
+  notes: string[];
 }
+
+/**
+ * The founder's decision on currency (capability activation plan, decision
+ * 8): USD and USDC contracts are equivalent for comparison, with this note.
+ * The pair is fixed here; no caller can add another.
+ */
+export const USD_USDC_NOTE =
+  "One contract settles in USD and the other in USDC. They are compared as if 1 USDC were 1 USD (founder's decision, capability activation plan, decision 8); a difference in value and the cost of converting are not in the prices.";
 
 export interface EquivalenceOptions {
   /**
-   * Expiries this far apart still match. Default 0: the same instant. A
-   * negative value is read as 0; one that is not a finite number leaves
-   * the expiry not known.
+   * Expiries this far apart still match. Default 0: the same instant. One
+   * that is not a finite number ≥ 0 leaves the expiry not known.
    */
   expiryToleranceMs?: number;
-  /**
-   * Currency pairs the owner has decided to treat as the same, each with
-   * the decision's id. None by default: USD and USDC are different.
-   */
-  sameCurrency?: readonly { currencies: readonly [string, string]; decision: string }[];
 }
 
 /** Which dimension each Task 013 scenario, compared rule and payout field belongs to. */
@@ -98,13 +107,12 @@ type Notes = Record<Dimension, { differs: string[]; unknown: string[]; same: str
 const published = <T>(f: Field<T>): string =>
   f.status === "known" ? JSON.stringify(f.value) : "unknown";
 
-/** Task 013's compared values, plus the two payout fields it does not compare across venues. */
+/** Task 013's compared values, plus overtime as published. */
 function ruleValues(s: ContractSpec): Record<string, string> {
   return {
     ...scenarioPayouts(s),
     ...comparedRules(s),
     "event.overtimeIncluded": published(s.event.overtimeIncluded),
-    "settlement.noOutcomeHandling": published(s.settlement.noOutcomeHandling),
   };
 }
 
@@ -126,6 +134,8 @@ function rules(a: ContractTerms, b: ContractTerms, n: Notes): void {
     const c = completeness(t.spec);
     const who = `${t.spec.identity.venue} ${t.spec.identity.contractId}`;
     for (const m of c.missing) n[dimensionOf(m)].unknown.push(`${m} is not known for ${who}`);
+    for (const m of unusableRules(t.spec))
+      n[dimensionOf(m)].unknown.push(`${m} is recorded without a usable value for ${who}`);
     for (const u of c.unrecognized) n.payout.unknown.push(`unread rules sentence for ${who}: ${u}`);
   }
 }
@@ -199,25 +209,35 @@ function structure(a: ContractTerms, b: ContractTerms, n: Notes): void {
   }
 }
 
-function currency(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOptions): void {
+/** @returns the note to show when the two currencies are not the same one but are treated as equal */
+function currency(a: ContractTerms, b: ContractTerms, n: Notes): string[] {
   const d = n.currency;
-  const x = a.settlementCurrency?.trim().toUpperCase() ?? "";
-  const y = b.settlementCurrency?.trim().toUpperCase() ?? "";
-  if (x === "" || y === "") {
-    d.unknown.push("settlement currency not known");
-    return;
-  }
-  if (x === y) {
-    d.same.push(`settlement currency: ${x}`);
-    return;
-  }
-  const par = (o.sameCurrency ?? []).find((p) => {
-    const [p0, p1] = p.currencies.map((c) => c.trim().toUpperCase());
-    return (p0 === x && p1 === y) || (p0 === y && p1 === x);
-  });
-  if (par && par.decision.trim() !== "")
-    d.same.push(`settlement currency: ${x} and ${y}, treated as the same by ${par.decision}`);
-  else d.differs.push(`settlement currency: ${x} against ${y}`);
+  const code = (t: ContractTerms): string => {
+    const x: unknown = t.settlementCurrency;
+    return typeof x === "string" ? x.trim().toUpperCase() : "";
+  };
+  const x = code(a);
+  const y = code(b);
+  if (x === "" || y === "") d.unknown.push("settlement currency not known");
+  else if (x === y) d.same.push(`settlement currency: ${x}`);
+  else if ([x, y].sort().join("|") === "USD|USDC") {
+    d.same.push(`settlement currency: ${x} against ${y}, treated as equal. ${USD_USDC_NOTE}`);
+    return [USD_USDC_NOTE];
+  } else d.differs.push(`settlement currency: ${x} against ${y}`);
+  return [];
+}
+
+const iso = (x: number): string => new Date(x).toISOString();
+
+function eventTime(a: ContractTerms, b: ContractTerms, n: Notes): void {
+  const d = n.event_time;
+  if (!isTimeMs(a.startsAtMs) || !isTimeMs(b.startsAtMs))
+    d.unknown.push("the game's start is not known for a contract");
+  else if (a.startsAtMs !== b.startsAtMs)
+    d.unknown.push(
+      `the venues do not state the same start: ${iso(a.startsAtMs)} against ${iso(b.startsAtMs)}`,
+    );
+  else d.same.push(`start: ${iso(a.startsAtMs)}`);
 }
 
 function expiry(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOptions): void {
@@ -227,13 +247,11 @@ function expiry(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOpti
     return;
   }
   const given: unknown = o.expiryToleranceMs ?? 0;
-  if (typeof given !== "number" || !Number.isFinite(given)) {
-    d.unknown.push("expiry tolerance is not a finite number of ms: expiries were not compared");
+  if (typeof given !== "number" || !Number.isFinite(given) || given < 0) {
+    d.unknown.push("expiry tolerance is not a finite number of ms ≥ 0: expiries were not compared");
     return;
   }
-  const iso = (x: number) => new Date(x).toISOString();
-  const tolerance = Math.max(given, 0);
-  if (Math.abs(a.expiryMs - b.expiryMs) > tolerance)
+  if (Math.abs(a.expiryMs - b.expiryMs) > given)
     d.differs.push(`expiry: ${iso(a.expiryMs)} against ${iso(b.expiryMs)}`);
   else d.same.push(`expiry: ${iso(a.expiryMs)}`);
 }
@@ -242,7 +260,7 @@ function expiry(a: ContractTerms, b: ContractTerms, n: Notes, o: EquivalenceOpti
  * Compare two contracts.
  * @param a one contract's spec and terms
  * @param b the other's
- * @param options expiry tolerance and owner-decided currency pairs (none by default)
+ * @param given the expiry tolerance (none by default)
  * @returns the verdict with every dimension's status and reasons
  */
 export function compareContracts(
@@ -259,8 +277,9 @@ export function compareContracts(
   identity(a, b, n);
   rules(a, b, n);
   structure(a, b, n);
+  eventTime(a, b, n);
   expiry(a, b, n, options);
-  currency(a, b, n, options);
+  const notes = currency(a, b, n);
 
   // Task 013's own answer is the floor: two contracts it does not class together are never equivalent here.
   const base = equivalenceClasses([a.spec, b.spec]);
@@ -290,7 +309,9 @@ export function compareContracts(
         : "equivalent";
   const summary =
     verdict === "equivalent"
-      ? "equivalent: every dimension matches as published"
+      ? notes.length === 0
+        ? "equivalent: every dimension matches as published"
+        : "equivalent: every dimension matches as published, with USD and USDC treated as equal"
       : verdict === "not_equivalent"
         ? `not equivalent: differs on ${differing.join(", ")}`
         : unknown.length > 0
@@ -300,5 +321,5 @@ export function compareContracts(
     venue: s.identity.venue,
     contractId: s.identity.contractId,
   });
-  return { verdict, a: ref(a.spec), b: ref(b.spec), dimensions, summary };
+  return { verdict, a: ref(a.spec), b: ref(b.spec), dimensions, summary, notes };
 }

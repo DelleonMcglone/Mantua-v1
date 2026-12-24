@@ -7,13 +7,39 @@
  * rounded to the schedule's decimals (5), with anything under the smallest
  * fee (0.00001) charged as zero. A maker pays the maker rate (0). Rates
  * and rounding always come from the schedule version, never from code.
- * Pure.
+ * A schedule with a rounding rule this file does not apply (Kalshi's
+ * recorded "up") gives no fee: `feeParamsProblem` says so, and the callers
+ * report the fee as not computable. Pure.
  */
 
 import type { Fill } from "../venue-data/executable.ts";
 import type { FeeParams } from "./schedule.ts";
 
 export type OrderType = "taker" | "maker";
+
+/** A dollar amount or a rate a fee can be computed from: a finite number, not negative. */
+const amount = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+/** Every number of a fee type's parameters (the exponent is `paramsFor`'s to check). */
+const FEE_NUMBERS = ["takerRate", "makerRate", "roundDecimals", "minFeeUsd"] as const;
+const MAX_FEE_DECIMALS = 12;
+
+/**
+ * Why a fee cannot be computed from a schedule's parameters.
+ * @param p the fee parameters in force
+ * @returns the reason, or null when `orderFee` can be used
+ */
+export function feeParamsProblem(p: FeeParams): string | null {
+  const rounding = (p as { rounding?: unknown }).rounding;
+  if (rounding !== undefined)
+    return `the schedule rounds fees ${JSON.stringify(rounding)}, a rule the costs module's order fee does not apply`;
+  const bad: string[] = FEE_NUMBERS.filter((k) => !amount((p as Partial<FeeParams>)[k]));
+  const decimals: unknown = p.roundDecimals;
+  if (amount(decimals) && !(Number.isInteger(decimals) && decimals <= MAX_FEE_DECIMALS))
+    bad.push("roundDecimals");
+  return bad.length > 0
+    ? `fee parameter missing, not a number or negative: ${bad.join(", ")}`
+    : null;
+}
 
 /**
  * @param x a fee in USD

@@ -2,7 +2,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { input } from "./extract-fake.ts";
 import { equivalenceClasses } from "./equivalence.ts";
-import { known } from "./field.ts";
+import { specViews } from "./cross-venue-specs.ts";
+import { OWNER_SPEC_CONFIRMATIONS } from "./confirmations.ts";
+import { known, unknown } from "./field.ts";
 import type { ContractSpec, SpecConfirmation } from "./index-types.ts";
 import { extractPolymarketSpec } from "./polymarket-extract.ts";
 
@@ -90,5 +92,67 @@ void describe("equivalenceClasses (Task 013)", () => {
     );
     const r = equivalenceClasses([twin("a"), dolphins]);
     assert.deepEqual([r.classes.length, r.similar.length], [2, 0]);
+  });
+  const noOutcome = (value: unknown) => (s: ContractSpec) => ({
+    ...s,
+    settlement: { ...s.settlement, noOutcomeHandling: known(value as string, "venue_api") },
+  });
+  void it("AU-1: contracts that differ only in what happens when no outcome applies are not equivalent", () => {
+    const r = equivalenceClasses([twin("a"), twin("b", noOutcome("refund at cost"))]);
+    assert.equal(r.classes.length, 2);
+    assert.deepEqual(r.similar, [
+      { a: "a", b: "b", differences: ["settlement.noOutcomeHandling"] },
+    ]);
+    // the live view (specViews) no longer offers one as directly comparable with the other
+    const rows = [twin("a"), twin("b", noOutcome("refund at cost"))].map((spec) => ({
+      contractId: spec.identity.contractId,
+      version: 1,
+      validFrom: 0,
+      rawHash: "",
+      spec,
+      complete: true,
+      missing: [],
+      diff: null,
+      reviewStatus: "initial" as const,
+    }));
+    const v = specViews(rows, null, "REG");
+    assert.equal(v["a"].equivalence.note, "similar, not equivalent: settlement.noOutcomeHandling");
+    assert.notEqual(v["a"].equivalence.classId, v["b"].equivalence.classId);
+  });
+  void it("AU-1: an unknown or blank no-outcome rule never counts as equal, even with itself", () => {
+    const not = (s: ContractSpec) => ({
+      ...s,
+      settlement: { ...s.settlement, noOutcomeHandling: unknown<string>("not published") },
+    });
+    for (const edit of [not, noOutcome(""), noOutcome("  "), noOutcome(null)]) {
+      const r = equivalenceClasses([twin("a", edit), twin("b", edit)]);
+      assert.deepEqual(r.classes, []);
+      assert.deepEqual(r.unresolved, [
+        { contractId: "a", unknown: ["settlement.noOutcomeHandling"] },
+        { contractId: "b", unknown: ["settlement.noOutcomeHandling"] },
+      ]);
+    }
+  });
+  void it("a payout that is not a usable number is unresolved, not equal to itself", () => {
+    const worth = (v: unknown) => (s: ContractSpec) => ({
+      ...s,
+      settlement: { ...s.settlement, payoutPerContractUsd: known(v as number, "owner_confirmed") },
+    });
+    const tie = (yes: unknown) => (s: ContractSpec) => ({
+      ...s,
+      edge: { ...s.edge, tie: known({ kind: "pays" as const, yes: yes as number }, "rules_text") },
+    });
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, "1", null])
+      for (const edit of [worth(bad), tie(bad)])
+        assert.deepEqual(equivalenceClasses([twin("a", edit), twin("b", edit)]).classes, []);
+  });
+  void it("every spec read from the recorded fixture keeps its verdict: complete ones are classed as before", () => {
+    const specs = ["Bills", "Dolphins"].map((t) =>
+      extractPolymarketSpec(input("moneyline", t, { confirmations: OWNER_SPEC_CONFIRMATIONS })),
+    );
+    const r = equivalenceClasses(specs);
+    assert.deepEqual([r.classes.length, r.similar, r.unresolved], [2, [], []]);
+    for (const s of specs)
+      assert.equal(s.settlement.noOutcomeHandling.value, "equal_split: each outcome pays half");
   });
 });

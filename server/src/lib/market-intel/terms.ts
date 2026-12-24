@@ -2,7 +2,7 @@
  * MKT-02 — what a contract comparison needs beyond the Task 013 spec. The
  * spec (`contract-spec/model.ts`) holds the payout, settlement and void
  * rules; it has no field for the league, the settlement currency, the
- * expiry as a time, the market's structure (two outcomes, or three with
+ * expiry as a time, the start of the game, the market's structure (two outcomes, or three with
  * the Draw) or a Draw leg (`MappedOutcome` has no draw). Those are given
  * here beside the spec, each nullable: a null is "not known" and can never
  * be read as a match.
@@ -32,6 +32,8 @@ export interface ContractTerms {
   settlementCurrency: string | null;
   /** When the contract expires, unix ms; null when not known. */
   expiryMs: number | null;
+  /** When the venue says the game starts, unix ms; null when not known. */
+  startsAtMs: number | null;
 }
 
 /** @returns the registry entry of a league id, or null for one Mantua does not list */
@@ -71,16 +73,17 @@ export function expiryFromSpec(spec: ContractSpec): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** The largest magnitude a JavaScript Date holds, in ms. */
+/** The latest time a JavaScript Date holds, in ms. */
 const MAX_DATE_MS = 8.64e15;
 
 /**
  * Whether a value is a time a Date can hold. A timestamp in other units
  * (nanoseconds, say) is far outside the range and is treated as not known
- * rather than thrown on (review MI-6).
+ * rather than thrown on (review MI-6), and so is a negative one: no game,
+ * book or contract here is older than 1970.
  * @param ms the value
- * @returns true for a finite number of unix ms within the Date range
+ * @returns true for a finite number of unix ms, not negative, within the Date range
  */
 export function isTimeMs(ms: unknown): ms is number {
-  return typeof ms === "number" && Number.isFinite(ms) && Math.abs(ms) <= MAX_DATE_MS;
+  return typeof ms === "number" && Number.isFinite(ms) && ms >= 0 && ms <= MAX_DATE_MS;
 }

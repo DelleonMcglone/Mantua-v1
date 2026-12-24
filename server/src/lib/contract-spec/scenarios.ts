@@ -4,7 +4,7 @@
  * that are compared as published. Equivalence compares these. Pure.
  */
 
-import type { ContractSpec, Field, Payout } from "./model.ts";
+import type { ContractSpec, Field, Payout, PayoutField } from "./model.ts";
 
 const show = (p: Payout): string =>
   p.kind === "pays" ? String(p.yes) : p.kind === "void" ? `void:${p.refund}` : "n/a";
@@ -44,6 +44,7 @@ export const COMPARED_RULES = [
   "edge.scoreCorrection",
   "settlement.mechanism",
   "settlement.payoutPerContractUsd",
+  "settlement.noOutcomeHandling",
 ] as const;
 
 /**
@@ -58,8 +59,50 @@ export function comparedRules(s: ContractSpec): Record<string, string> {
     "edge.scoreCorrection": s.edge.scoreCorrection,
     "settlement.mechanism": s.settlement.mechanism,
     "settlement.payoutPerContractUsd": s.settlement.payoutPerContractUsd,
+    "settlement.noOutcomeHandling": s.settlement.noOutcomeHandling,
   };
   return Object.fromEntries(
     COMPARED_RULES.map((k) => [k, of(fields[k], (v) => JSON.stringify(v))]),
   );
+}
+
+/** A payout that says something: a share of $1 between 0 and 1, a void, or not applicable. */
+const payoutOk = (p: unknown): boolean => {
+  const x = (p ?? {}) as { kind?: unknown; yes?: unknown };
+  return x.kind === "pays"
+    ? typeof x.yes === "number" && x.yes >= 0 && x.yes <= 1
+    : x.kind === "void" || x.kind === "not_applicable";
+};
+
+/**
+ * Payout rules recorded as known whose value says nothing: a blank
+ * no-outcome rule, a payout that is not a share of $1, a contract value
+ * that is not a positive number. Two contracts holding the same unusable
+ * value do not match on it, so equivalence reads these as unknown.
+ * @param s the spec
+ * @returns the field paths, in the order of the spec
+ */
+export function unusableRules(s: ContractSpec): PayoutField[] {
+  const out: PayoutField[] = [];
+  // Specs are read back from the store: a field or a value may be absent (completeness lists those).
+  const check = (path: PayoutField, f: Field<unknown> | undefined, ok: (v: unknown) => boolean) => {
+    if (f?.status === "known" && !ok(f.value)) out.push(path);
+  };
+  const part = (key: string) => (v: unknown) =>
+    payoutOk((v as Record<string, unknown> | null)?.[key]);
+  check("edge.tie", s.edge.tie, payoutOk);
+  check("edge.postponement", s.edge.postponement, part("ifNotPlayed"));
+  check("edge.cancellation", s.edge.cancellation, payoutOk);
+  check("edge.abandonment", s.edge.abandonment, part("otherwise"));
+  check(
+    "settlement.payoutPerContractUsd",
+    s.settlement.payoutPerContractUsd,
+    (v) => typeof v === "number" && Number.isFinite(v) && v > 0,
+  );
+  check(
+    "settlement.noOutcomeHandling",
+    s.settlement.noOutcomeHandling,
+    (v) => typeof v === "string" && v.trim() !== "",
+  );
+  return out;
 }

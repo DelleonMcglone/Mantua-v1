@@ -25,7 +25,7 @@
  * the comparison is complete: exactly one anchor row, at least two rows,
  * and EVERY executable row `ok`. One restricted, stale, missing, partial,
  * non-equivalent, ambiguous or fee-incomplete row means no venue is named
- * (review MI-4). What is named describes the books at as_of for this size
+ * (review MI-4), and then `ranked` is empty too. What is named describes the books at as_of for this size
  * and nothing more.
  *
  * Inputs are not trusted to be well formed (review MI-3, MI-6, MI-8,
@@ -39,14 +39,8 @@
  * Only the comparison's own size and as_of are refused with an error.
  */
 
-import { orderFee } from "../costs/fees.ts";
-import {
-  paramsFor,
-  scheduleAt,
-  type FeeParams,
-  type FeeVersion,
-  type OtherCost,
-} from "../costs/schedule.ts";
+import { feeParamsProblem, orderFee } from "../costs/fees.ts";
+import { paramsFor, scheduleAt, type FeeVersion, type OtherCost } from "../costs/schedule.ts";
 import { topOfBook } from "../venue-data/book.ts";
 import { depthWithin } from "../venue-data/cross-venue.ts";
 import { walkBook, type TakeSide } from "../venue-data/executable.ts";
@@ -180,6 +174,8 @@ export interface ExecutableRow {
   receivedAt: number | null;
   /** as_of − receivedAt, ms. */
   ageMs: number | null;
+  /** What a reader must be told about the match (the USD and USDC note); shown with the row. */
+  notes: string[];
   /** Null for a restricted, missing or stale row: no price is shown from those. */
   quote: ExecutableQuote | null;
 }
@@ -211,7 +207,7 @@ export interface VenueComparison {
     reason: string | null;
     /** Buy: the lowest net price per contract. Sell: the highest. */
     best: { venue: string; contractId: string; netPricePerContract: number } | null;
-    /** The `ok` rows, best first. */
+    /** The rows compared, best first. Empty when no best price is named. */
     ranked: { venue: string; contractId: string; netPricePerContract: number }[];
     /** Net price difference between the best and the next row, per contract. */
     differenceToNext: number | null;
@@ -219,6 +215,8 @@ export interface VenueComparison {
     complete: boolean;
     excluded: { venue: string; contractId: string; status: RowStatus; reasons: string[] }[];
     note: string;
+    /** Every row's notes, once each: to be shown wherever the comparison is. */
+    notes: string[];
   };
 }
 
@@ -264,9 +262,6 @@ function equivalenceOf(
 
 /** A dollar amount or a rate a fee can be computed from: a finite number, not negative. */
 const amount = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
-/** Every number of a fee type's parameters (the exponent is `paramsFor`'s to check). */
-const FEE_NUMBERS = ["takerRate", "makerRate", "roundDecimals", "minFeeUsd"] as const;
-const MAX_FEE_DECIMALS = 12;
 
 /**
  * What makes a book unfit to walk (review MI-8): a level without a price
@@ -337,24 +332,9 @@ function feesOf(
     add(c, "fees_unavailable", fp.reason);
     return { feesUsd: null, otherCostsUsd: null, feeSchedule };
   }
-  const rounding = (fp.params as { rounding?: unknown }).rounding;
-  const badParams = FEE_NUMBERS.filter((k) => !amount((fp.params as Partial<FeeParams>)[k]));
-  const decimals: unknown = fp.params.roundDecimals;
-  if (amount(decimals) && !(Number.isInteger(decimals) && decimals <= MAX_FEE_DECIMALS))
-    badParams.push("roundDecimals");
   let feesUsd: number | null = null;
-  if (rounding !== undefined)
-    add(
-      c,
-      "fees_unavailable",
-      `the schedule rounds fees ${JSON.stringify(rounding)}, a rule the costs module's order fee does not apply`,
-    );
-  else if (badParams.length > 0)
-    add(
-      c,
-      "fees_unavailable",
-      `fee parameter missing, not a number or negative: ${[...new Set(badParams)].join(", ")}`,
-    );
+  const problem = feeParamsProblem(fp.params);
+  if (problem !== null) add(c, "fees_unavailable", problem);
   else {
     const fee = orderFee(fp.params, fills, "taker");
     if (amount(fee)) feesUsd = fee;
@@ -409,6 +389,7 @@ function executableRow(q: BookQuoteInput, i: ComparisonInput, anchorRows: number
       venueTs: null,
       receivedAt: null,
       ageMs: null,
+      notes: [],
       quote: null,
     };
   }
@@ -421,6 +402,7 @@ function executableRowOf(q: BookQuoteInput, i: ComparisonInput, anchorRows: numb
     venue: q.venue,
     contractId: q.contractId,
     rankable: false,
+    notes: [],
   };
   if (q.restricted)
     return {
@@ -453,8 +435,8 @@ function executableRowOf(q: BookQuoteInput, i: ComparisonInput, anchorRows: numb
   const receivedAt = isTimeMs(q.receivedAt) ? q.receivedAt : null;
   const timed = venueTs !== null && receivedAt !== null;
   const ageMs = receivedAt === null ? null : i.asOf - receivedAt;
-  // The caller's threshold, never above the cap; one that is not a number makes the book stale.
-  const staleMs = Math.min(q.staleMs, MAX_STALE_MS);
+  // The caller's threshold, never above the cap; one that is not a number ≥ 0 makes the book stale.
+  const staleMs = amount(q.staleMs) ? Math.min(q.staleMs, MAX_STALE_MS) : Number.NaN;
   const problems = q.book === null ? [] : bookProblems(q.book);
   if (q.book === null) add(c, "missing", "no book at as_of");
   else if (!timed) add(c, "missing", "book without a usable timestamp");
@@ -532,6 +514,7 @@ function executableRowOf(q: BookQuoteInput, i: ComparisonInput, anchorRows: numb
     status,
     reasons: ROW_STATUSES.flatMap((s) => c[s] ?? []),
     rankable: status === "ok",
+    notes: q.equivalence === "anchor" || q.equivalence === null ? [] : [...q.equivalence.notes],
     equivalence,
     venueTs,
     receivedAt,
@@ -625,6 +608,8 @@ export function compareVenues(i: ComparisonInput): VenueComparison {
     throw new Error(
       `compareVenues: size must be at least ${String(MIN_SIZE_CONTRACTS)} contracts, in steps of ${String(SIZE_STEP_CONTRACTS)}`,
     );
+  // A caller without types: any other word would be read as a sale.
+  if (!["buy", "sell"].includes(i.side)) throw new Error("compareVenues: side must be buy or sell");
   if (!isTimeMs(i.asOf)) throw new Error("compareVenues: as_of must be a time");
   // Exactly one row may stand as the anchor (review MI-11).
   const isBook = (q: unknown): q is BookQuoteInput =>
@@ -683,7 +668,8 @@ export function compareVenues(i: ComparisonInput): VenueComparison {
       status: reason === null ? "comparable" : "not_comparable",
       reason,
       best: reason === null ? (first ?? null) : null,
-      ranked,
+      // Rows in price order beside "nothing is named" would name one all the same.
+      ranked: reason === null ? ranked : [],
       differenceToNext:
         reason === null && first !== undefined && second !== undefined
           ? roundP(Math.abs(first.netPricePerContract - second.netPricePerContract))
@@ -691,6 +677,7 @@ export function compareVenues(i: ComparisonInput): VenueComparison {
       complete: unranked === 0,
       excluded,
       note: COMPARISON_NOTE,
+      notes: [...new Set(books.flatMap((r) => r.notes))],
     },
   };
 }

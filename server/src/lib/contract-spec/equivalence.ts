@@ -3,15 +3,18 @@
  * and the same outcome are equivalent only when YES pays the same in every
  * scenario (`scenario-payouts`) and the other payout rules match as
  * published. Contracts that share a game and outcome but differ on any of
- * these are "similar, not equivalent", with the differences named. A
- * contract with an unknown payout rule can never be shown equivalent: it
- * is listed as unresolved with its unknown fields. Pure.
+ * these are "similar, not equivalent", with the differences named. What
+ * happens when no outcome applies (`settlement.noOutcomeHandling`) is one
+ * of the compared rules: contracts that treat a void or abandoned game
+ * differently are not equivalent (finding AU-1). A contract with an
+ * unknown or unusable payout rule can never be shown equivalent: it is
+ * listed as unresolved with those fields. Pure.
  */
 
 import { createHash } from "node:crypto";
 import { completeness } from "./completeness.ts";
 import type { ContractSpec } from "./model.ts";
-import { comparedRules, scenarioPayouts } from "./scenarios.ts";
+import { comparedRules, scenarioPayouts, unusableRules } from "./scenarios.ts";
 
 export interface EquivalenceClass {
   classId: string;
@@ -32,10 +35,11 @@ export function equivalenceClasses(specs: readonly ContractSpec[]) {
   const classes = new Map<string, EquivalenceClass>();
   for (const s of specs) {
     const c = completeness(s);
-    if (!c.complete) {
+    const unusable = unusableRules(s);
+    if (!c.complete || unusable.length > 0) {
       unresolved.push({
         contractId: s.identity.contractId,
-        unknown: [...c.missing, ...c.unrecognized.map((u) => `unread sentence: ${u}`)],
+        unknown: [...c.missing, ...unusable, ...c.unrecognized.map((u) => `unread sentence: ${u}`)],
       });
       continue;
     }
