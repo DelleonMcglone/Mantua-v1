@@ -92,6 +92,8 @@ export interface LedgerPosition {
   lotMethod: "fifo" | "average";
   /** When the current open quantity was first opened. */
   openedAt: number | null;
+  /** What is held by the day it was bought (first bought, first sold), summing to `quantity` and `costBasis`. */
+  bought: { at: number; quantity: number; cost: number }[];
   status: PositionStatus;
   /** Proceeds of sells, settlements and voids less the lots they closed and fees: Task 023's realized P&L. */
   realized: number;

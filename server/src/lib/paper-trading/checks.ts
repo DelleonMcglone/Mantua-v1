@@ -26,6 +26,8 @@ export interface PreTradeContext {
     reserved: Micro;
     held: Micro;
     selling: Micro;
+    /** Contracts of this contract that working buys can still add. */
+    buying: Micro;
   } | null;
   spec: {
     complete: boolean;
@@ -40,7 +42,12 @@ export interface PreTradeContext {
   fees: FeeRules;
   /** Responses on in Task 026's risk status; null when it could not be read. */
   risk: { response: string; because: string }[] | null;
-  exposure: { ok: boolean; reasons: readonly string[] } | null;
+  exposure: {
+    ok: boolean;
+    reasons: readonly string[];
+    /** Dollars that buy orders not yet filled already take of the limits. */
+    outstandingUsd?: number;
+  } | null;
   /** Task 028: whether the order needs a confirmed preview, and why it does not have a valid one. */
   preview: { required: boolean; reasons: readonly string[] };
 }
@@ -98,7 +105,7 @@ export function preTradeChecks(o: OrderRequest, c: PreTradeContext): CheckResult
     );
   } else {
     if (s?.positionLimit != null && a)
-      need(a.held + o.quantity <= s.positionLimit, "above the venue's position limit");
+      need(a.held + a.buying + o.quantity <= s.positionLimit, "above the venue's position limit");
     reserve = buyReserve(o, c);
     if (a) need(reserve <= a.cash - a.reserved, "not enough paper capital");
     if (c.risk === null) r.push("risk status unavailable");
@@ -107,13 +114,21 @@ export function preTradeChecks(o: OrderRequest, c: PreTradeContext): CheckResult
       else w.push(`risk policy ${x.response}: ${x.because}`);
     if (c.exposure === null) r.push("check_exposure unavailable");
     else for (const why of c.exposure.reasons) r.push(`check_exposure: ${why}`);
+    const waiting = c.exposure?.outstandingUsd ?? 0;
+    if (waiting > 0)
+      w.push(
+        `buy orders not yet filled count against the limits: ${waiting.toFixed(2)} dollars across the paper accounts`,
+      );
   }
   if (o.kind === "market" && c.book === null) r.push("no order book to price a market order");
   return { ok: r.length === 0, reasons: r, warnings: w, reserve };
 }
 
 /** What a buy can cost at most: at its limit, or walking the book now, with the taker fee. */
-function buyReserve(o: OrderRequest, c: PreTradeContext): Micro {
+export function buyReserve(
+  o: OrderRequest,
+  c: Pick<PreTradeContext, "fees" | "book" | "t">,
+): Micro {
   const fee = (q: Micro, p: Micro) =>
     c.fees.ok ? simulatedFee(c.fees.params, q, p, "taker") : ZERO;
   if (o.limitPrice !== null) return mul(o.quantity, o.limitPrice) + fee(o.quantity, o.limitPrice);

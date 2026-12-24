@@ -9,6 +9,7 @@ import type { DB } from "../../db/client.ts";
 import { getSpec } from "../contract-spec/store.ts";
 import { portfolioStateAt } from "../ledger/state-read.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
+import { paperPortfolio } from "../sizing/portfolio.ts";
 import { assessDetailed } from "../trade-quality/assess-read.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
 import { latestStatuses } from "../venue-data/read-rows.ts";
@@ -33,7 +34,7 @@ export async function currentOf(
   const pf = await portfolioStateAt(db, "paper", now);
   const risk = await riskStatusAt(db, "paper", now, now).catch(() => null);
   const d = await assessDetailed(db, contractId, "yes", now, {
-    ...(pf.ok ? { portfolio: pf.state } : {}),
+    portfolio: pf.ok ? pf.state : paperPortfolio(0),
     ...(risk ? { responses: risk.responses } : {}),
   }).catch(() => null);
   return {

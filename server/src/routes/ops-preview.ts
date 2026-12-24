@@ -55,7 +55,7 @@ const fail = (res: Response, e: unknown) => {
     ? 404
     : /already|must be/.test(msg)
       ? 409
-      : /settings in force/.test(msg)
+      : /settings in force|order book is busy/.test(msg)
         ? 503
         : 500;
   res.status(status).json({
@@ -158,17 +158,21 @@ opsPreviewRouter.post(
     if (!b) return;
     const { acknowledgePass, ...rest } = b;
     const now = Date.now();
-    const r = await confirmPaperOrder(
-      db,
-      id(req),
-      { ...rest, ...(acknowledgePass === undefined ? {} : { acknowledgePass }) },
-      now,
-    );
-    // Task 033: an order placed from a decision's preview joins its timeline
-    await followConfirm(db, id(req), r, now);
-    const status =
-      r.status === "placed" || r.status === "rejected" ? 201 : r.status === "blocked" ? 422 : 409;
-    res.status(status).json(r);
+    try {
+      const r = await confirmPaperOrder(
+        db,
+        id(req),
+        { ...rest, ...(acknowledgePass === undefined ? {} : { acknowledgePass }) },
+        now,
+      );
+      // Task 033: an order placed from a decision's preview joins its timeline
+      await followConfirm(db, id(req), r, now);
+      const status =
+        r.status === "placed" || r.status === "rejected" ? 201 : r.status === "blocked" ? 422 : 409;
+      res.status(status).json(r);
+    } catch (e) {
+      fail(res, e);
+    }
   },
 );
 
