@@ -30,6 +30,16 @@ pool.on("error", (err) => {
   logger.warn({ err }, "pg pool: idle client error (connection recycled)");
 });
 
+// The pool's own handler covers idle clients only: pg removes it while a
+// client is checked out, so a connection dropped in the middle of a
+// transaction would be an unhandled `error` event and kill the process. The
+// query in flight still rejects, so the caller sees the failure.
+pool.on("connect", (client) => {
+  client.on("error", (err) => {
+    logger.warn({ err }, "pg pool: client connection error");
+  });
+});
+
 export const db = drizzle({ client: pool, schema });
 export type DB = typeof db;
 

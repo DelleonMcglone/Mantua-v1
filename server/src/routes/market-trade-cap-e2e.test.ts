@@ -18,7 +18,7 @@ import express from "express";
  *      `createMarketTradeRouter`; the invariant is ZERO ledger ink — the
  *      user who tries five sizes has spent nothing.
  *   2. CALLDATA — the user commits: `/api/markets/trade/calldata` runs the
- *      real `guardSpend` (C-019: check → issue → record) and inks the
+ *      real `guardSpend` (SC-2: reserve → issue) and inks the
  *      intent exactly once. This is the only ink in the whole journey.
  *   3. SIGN — the wallet submits the calldata; the chain produces a receipt
  *      whose target is our swap router and whose sender is the wallet.
@@ -99,32 +99,42 @@ after(() => {
 /** Running daily ledger: check enforces against what record accumulated. */
 function makeLedger(capUsd: number): {
   io: SpendGuardIo;
+  check: (address: string, usd: number) => Promise<void>;
   calls: string[];
   spent: () => number;
 } {
   const calls: string[] = [];
   let spent = 0;
+  const assertFits = (usd: number) => {
+    if (spent + usd > capUsd) {
+      throw new SafetyError(
+        "spending_cap_exceeded",
+        `Daily cap $${String(capUsd)} would be exceeded ($${String(spent)} already spent today, +$${String(usd)}).`,
+        { cap: capUsd, spent, usdAmount: usd },
+      );
+    }
+  };
+  /** The quote route's read-only check. */
+  const check = async (_address: string, usd: number): Promise<void> => {
+    calls.push(`check:${String(usd)}`);
+    assertFits(usd);
+    return Promise.resolve();
+  };
+  /** Check and ink as one step, as the real reservation does. */
   const io: SpendGuardIo = {
-    check: (_address, usd) => {
-      calls.push(`check:${String(usd)}`);
-      if (spent + usd > capUsd) {
-        return Promise.reject(
-          new SafetyError(
-            "spending_cap_exceeded",
-            `Daily cap $${String(capUsd)} would be exceeded ($${String(spent)} already spent today, +$${String(usd)}).`,
-            { cap: capUsd, spent, usdAmount: usd },
-          ),
-        );
-      }
-      return Promise.resolve();
-    },
-    record: (_address, usd) => {
-      calls.push(`record:${String(usd)}`);
+    reserve: async (address, usd) => {
+      calls.push(`reserve:${String(usd)}`);
+      assertFits(usd);
       spent += usd;
+      return Promise.resolve({ address, usdAmount: usd, spendDate: "2026-12-23" });
+    },
+    release: (reservation) => {
+      calls.push(`giveback:${String(reservation.usdAmount)}`);
+      spent = Math.max(0, spent - reservation.usdAmount);
       return Promise.resolve();
     },
   };
-  return { io, calls, spent: () => spent };
+  return { io, check, calls, spent: () => spent };
 }
 
 /** The builder: 1 YES per 0.5 USDC, calldata targeting our swap router. */
@@ -240,7 +250,7 @@ function serve(capUsd: number) {
     req.walletAddress = WALLET;
     next();
   });
-  app.use(createMarketTradeRouter({ build, checkCap: ledger.io.check, spendIo: ledger.io }));
+  app.use(createMarketTradeRouter({ build, checkCap: ledger.check, spendIo: ledger.io }));
   app.use(
     createMarketFillsRouter({
       rpc: chain.rpc,
@@ -333,8 +343,8 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     assert.equal(calldata.to, SWAP_ROUTER);
     assert.deepEqual(
       ledger.calls.slice(5),
-      ["check:60", "record:60"],
-      "C-019: check → issue → record",
+      ["reserve:60"],
+      "SC-2: one atomic reservation, then the calldata",
     );
     assert.equal(ledger.spent(), 60, "one record, at issuance");
 
@@ -375,7 +385,7 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
       "tick + position mirror, once",
     );
     assert.equal(ledger.spent(), 60, "the verified fill does NOT write the ledger a second time");
-    assert.equal(ledger.calls.length, 7, "no new ledger contact on the fill");
+    assert.equal(ledger.calls.length, 6, "no new ledger contact on the fill");
 
     // Stage 5 — replay the same report (double-submit / retry).
     const replay = await postJson(origin, "/api/markets/fills", fillBody);
@@ -383,12 +393,12 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     assert.equal(fills.rows.length, 1, "tx_hash is unique — no second row");
     assert.equal(fills.artifacts.length, 1, "no second tick / position update");
     assert.equal(ledger.spent(), 60, "no second ledger record either");
-    assert.equal(ledger.calls.length, 7);
+    assert.equal(ledger.calls.length, 6);
 
     // The one record is the trade's USDC input — the same number the fill
     // reported and the same number the intent was checked against.
     assert.equal(Number(fills.rows[0].usdcRaw) / 1e6, ledger.spent());
-    assert.equal(ledger.calls.filter((c) => c.startsWith("record:")).length, 1, "exactly once");
+    assert.equal(ledger.calls.filter((c) => c.startsWith("reserve:")).length, 1, "exactly once");
   });
 
   void it("after the trade, the ticket's next re-quote sees the spent headroom — the intent cannot be quoted or signed around", async () => {
@@ -415,7 +425,7 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     const fits = await postJson(origin, "/api/markets/trade/quote", tradeBody("buy", "10000000"));
     assert.equal(fits.status, 200);
     assert.equal(ledger.spent(), 90, "quotes after a trade still leave the ledger unchanged");
-    assert.deepEqual(ledger.calls, ["check:90", "record:90", "check:20", "check:20", "check:10"]);
+    assert.deepEqual(ledger.calls, ["reserve:90", "check:20", "reserve:20", "check:10"]);
   });
 
   void it("sells (exits) go quote → calldata → fill with zero ledger contact", async () => {
@@ -500,7 +510,7 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     assert.equal(fills.rows.length, 0, "nothing the chain didn't confirm is recorded");
     assert.deepEqual(
       ledger.calls,
-      ["check:30", "record:30"],
+      ["reserve:30"],
       "the issuance intent stands; fills never touch the ledger",
     );
     assert.equal(ledger.spent(), 30);
@@ -603,7 +613,6 @@ void describe("P-1 — who may return daily cap headroom", () => {
       .sort();
 
   void it("only the server's own spends and the frozen Circle finalizer release", () => {
-    // `releaseSpendIntent` arrives with SC-2 (PR #582).
     assert.deepEqual(filesNaming(/\b(reverseSpending|releaseSpendIntent)\b/), [
       "lib/agent-send.ts",
       "lib/circle/finalize.ts",

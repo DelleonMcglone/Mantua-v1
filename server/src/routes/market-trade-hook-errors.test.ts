@@ -51,7 +51,11 @@ function routerThrowing(err: HookError): Router {
   return createMarketTradeRouter({
     build: () => Promise.reject(err),
     checkCap: ok,
-    spendIo: { check: ok, record: ok },
+    spendIo: {
+      reserve: (address, usdAmount) =>
+        Promise.resolve({ address, usdAmount, spendDate: "2026-12-23" }),
+      release: ok,
+    },
   });
 }
 
