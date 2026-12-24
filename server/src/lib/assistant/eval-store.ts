@@ -28,6 +28,8 @@ export interface EvalMeta {
   /** unix ms every question reads as of */
   now: number;
   fill: Record<string, string>;
+  /** Set when the questions are answered on the new loop (B4); absent: the existing loop. */
+  loop?: "agent-infra";
 }
 export type Turn = { role: "user" | "assistant"; text: string };
 /** One question's result: what the report needs and what a follow-up continues from. */

@@ -41,8 +41,16 @@ const textOf = (m: Anthropic.Message) =>
     .join("\n")
     .trim();
 
+/** Shown when the model itself declines a request. */
+export const MODEL_REFUSED =
+  "I can't help with that request. I can answer questions about Mantua's games, prices, calls and your paper portfolio.";
+
+/** What a failing answer is sent back with. */
+export const rewriteMessage = (problems: readonly string[]) =>
+  `[Mantua check] Your answer was not shown: ${problems.join("; ")}. Rewrite it using only values in this turn's tool results, and keep to the answer rules. Answer the user directly; don't mention this check.`;
+
 /** The tools that returned data (an error result holds no opportunities or portfolio figures). */
-const answeredBy = (sources: readonly Sourced[]) =>
+export const answeredBy = (sources: readonly Sourced[]) =>
   sources
     .filter((s) => !(s.data && typeof s.data === "object" && "error" in s.data))
     .map((s) => s.tool);
@@ -97,7 +105,7 @@ export async function converse(
         return {
           ...base,
           mode: "refusal",
-          text: "I can't help with that request. I can answer questions about Mantua's games, prices, calls and your paper portfolio.",
+          text: MODEL_REFUSED,
           sources,
           checks: { faithfulness: null, rules: [] },
           focus: next,
@@ -126,7 +134,7 @@ export async function converse(
         if (attempt === 0) rewriteReasons = problems;
         messages.push({
           role: "user",
-          content: `[Mantua check] Your answer was not shown: ${problems.join("; ")}. Rewrite it using only values in this turn's tool results, and keep to the answer rules. Answer the user directly; don't mention this check.`,
+          content: rewriteMessage(problems),
         });
         break;
       }

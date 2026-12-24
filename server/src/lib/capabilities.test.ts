@@ -114,6 +114,8 @@ void test("A1: an unknown audience is not an operator", () => {
 
 /** Every file that reads a switch, so a new reader is a reviewed change. */
 const READERS: readonly string[] = [
+  join("routes", "assistant.ts"),
+  join("scripts", "assistant-eval.ts"),
   join("lib", "assistant", "tools-slate.ts"), // B1: compare_game's venue rows
 ];
 

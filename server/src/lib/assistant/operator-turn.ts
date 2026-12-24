@@ -1,0 +1,90 @@
+/**
+ * One request to the ops assistant on the new loop (capability plan B4):
+ * the model behind the rights gate, a usage record for each model call,
+ * and this request's own approvals. Loaded by the route only while
+ * the agent switch is on.
+ *
+ * Made once per request, after the operator is authorized. The alert that
+ * usage records are being lost is a row in the same database as the
+ * records, so it cannot be raised while the database is down. `notice` is
+ * the way around it: it goes back in the reply, to the operator who asked.
+ */
+
+import type { DB } from "../../db/client.ts";
+import type { UsageLogLine } from "../agent-infra/usage-recorder.ts";
+import { databaseUsageRecorder } from "../agent-infra/usage-store.ts";
+import { logger } from "../logger.ts";
+import { actionsLine } from "./actions-line.ts";
+import type { ChatLoop } from "./conversation.ts";
+import type { StoppableClient } from "./model-provider.ts";
+import {
+  assistantModel,
+  converseOnNewLoop,
+  operatorApprovals,
+  toldOf,
+  TURN_TIMEOUT_MS,
+} from "./new-loop.ts";
+import { TOOLS } from "./tools.ts";
+
+export const USAGE_NOTICE =
+  "The model usage of this request may not have been recorded, so spending totals may read too low.";
+
+/** The names of the tools a stored turn read; null when its record cannot be read. */
+export function toolsOf(sources: unknown): string[] | null {
+  if (!Array.isArray(sources)) return null;
+  const names = (sources as unknown[]).map((s) =>
+    s !== null && typeof s === "object" ? (s as { tool?: unknown }).tool : undefined,
+  );
+  return names.every((n) => typeof n === "string") ? names : null;
+}
+
+export interface OperatorTurn {
+  loop: ChatLoop;
+  /** What the operator is told beside the answer, or null. Read it once the turn has ended. */
+  notice(): string | null;
+  /** The same, when the request failed: also what an answer that could not be kept had done. */
+  failureNotice(): string | null;
+}
+
+/** @param client the guarded Messages API client the existing loop uses too */
+export function operatorTurn(db: DB, client: StoppableClient): OperatorTurn {
+  const started = performance.now();
+  let lost = false;
+  let done: string | null = null;
+  const usage = databaseUsageRecorder(db, {
+    surface: "ops_assistant",
+    now: Date.now,
+    log: (line: UsageLogLine) => {
+      lost = true;
+      logger.error(line, "assistant: model usage was not recorded");
+    },
+  });
+  const model = assistantModel(client, usage);
+  const authorizeAction = operatorApprovals();
+  const notice = () => (lost ? USAGE_NOTICE : null);
+  return {
+    loop: async ({ message, turns, historyTurns, focus, ctx }) => {
+      const answer = await converseOnNewLoop(
+        message,
+        toldOf(
+          turns.map((t) => ({ ...t, tools: toolsOf(t.sources) })),
+          historyTurns,
+          focus,
+          message,
+        ),
+        focus,
+        TOOLS,
+        ctx,
+        {
+          model,
+          authorizeAction,
+          turnTimeoutMs: TURN_TIMEOUT_MS - (performance.now() - started),
+        },
+      );
+      done = actionsLine(answer.sources);
+      return answer;
+    },
+    notice,
+    failureNotice: () => [done, notice()].filter((n) => n !== null).join(" ") || null,
+  };
+}

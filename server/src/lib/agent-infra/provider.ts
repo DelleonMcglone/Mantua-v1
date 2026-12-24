@@ -31,7 +31,15 @@ export type ToolResultBlock = {
   content: string;
   is_error?: boolean;
 };
-export type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock;
+/**
+ * The model's own reasoning, signed or encrypted by the provider. Mantua
+ * does not read it: it goes back in the same turn as it came, unless the
+ * rights gate leaves it out.
+ */
+export type ThinkingBlock =
+  | { type: "thinking"; thinking: string; signature: string }
+  | { type: "redacted_thinking"; data: string };
+export type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock | ThinkingBlock;
 export type NeutralMessage = { role: "user" | "assistant"; content: string | ContentBlock[] };
 
 /** A tool as offered to a model: its name, description and JSON Schema, nothing vendor-shaped. */
@@ -39,9 +47,15 @@ export type ToolSpec = { name: string; description: string; inputSchema: Record<
 
 export type ModelRequest = {
   system: string;
+  /** System text of this turn alone, kept apart so the part above can be cached. */
+  context?: string;
   messages: NeutralMessage[];
   tools: ToolSpec[];
+  /** "none": the tools are listed but may not be called. Absent: the model decides. */
+  toolChoice?: "none";
   maxOutputTokens: number;
+  /** How long the answer may take, retries included; then the adapter gives up with an `outage`. */
+  timeoutMs?: number;
 };
 
 export type ToolCall = { id: string; name: string; input: Record<string, unknown> };
@@ -65,6 +79,12 @@ export type Usage = {
 export type ModelResponse = {
   text: string;
   toolCalls: ToolCall[];
+  /**
+   * The whole response in order, when it holds more than text and calls
+   * (thinking). It repeats `text` (its text blocks, one per line) and
+   * `toolCalls`, and is what goes back in the next request.
+   */
+  blocks?: ContentBlock[];
   stop: StopReason;
   usage: Usage;
   /** The model id the provider answered with, recorded with the answer. */
@@ -119,17 +139,20 @@ export class ProviderError extends Error {
   /** What the provider had already counted, and for which model, when it failed part-way. */
   readonly usage?: Usage;
   readonly model?: string;
+  /** The shape of the raw failure, read before it was put aside. */
+  readonly diagnostic?: FailureDiagnostic;
   constructor(
     providerId: string,
     kind: ProviderFailureKind,
-    billed: { usage?: Usage; model?: string } = {},
+    known: { usage?: Usage; model?: string; diagnostic?: FailureDiagnostic } = {},
   ) {
     super(USER_MESSAGES[kind]);
     this.name = "ProviderError";
     this.kind = kind;
     this.providerId = providerId;
-    if (billed.usage !== undefined) this.usage = billed.usage;
-    if (billed.model !== undefined) this.model = billed.model;
+    if (known.usage !== undefined) this.usage = known.usage;
+    if (known.model !== undefined) this.model = known.model;
+    if (known.diagnostic !== undefined) this.diagnostic = known.diagnostic;
   }
 }
 
@@ -210,6 +233,8 @@ export interface FailureDiagnostic {
   name: string | null;
   status: number | null;
   code: string | null;
+  /** The provider's id for the request, when it gave one: what its support asks for. */
+  requestId?: string;
 }
 
 /** A short identifier-like token, or null: free text never passes. */
@@ -218,16 +243,23 @@ const token = (v: unknown): string | null =>
 
 /**
  * @returns what kind of error a provider call threw, redacted to its
- *   class name, HTTP status and error code. The provider's own text
+ *   class name, HTTP status, error code (or its type, a fixed word of the
+ *   provider's) and request id. The provider's own text
  *   (message, body, headers) is never copied, so the record can be kept.
  *   Never throws: all null when the error's fields cannot be read.
  */
 export function diagnosticOf(error: unknown): FailureDiagnostic {
   try {
+    if (error instanceof ProviderError && error.diagnostic !== undefined) return error.diagnostic;
+    const code = field(error, "code") ?? field(field(error, "cause"), "code");
+    const requestId = field(error, "requestID");
     return {
       name: token(field(error, "name")),
       status: statusOf(error),
-      code: token(field(error, "code") ?? field(field(error, "cause"), "code")),
+      code: token(code ?? field(error, "type")),
+      ...(typeof requestId === "string" && /^req_[A-Za-z0-9]{1,64}$/.test(requestId)
+        ? { requestId }
+        : {}),
     };
   } catch {
     return { name: null, status: null, code: null };
@@ -240,6 +272,7 @@ export const toProviderError = (providerId: string, raw: unknown): ProviderError
 
 /** @returns the assistant message that records a response in the conversation */
 export function assistantMessage(response: ModelResponse): NeutralMessage {
+  if (response.blocks !== undefined) return { role: "assistant", content: response.blocks };
   const content: ContentBlock[] = [];
   if (response.text.length > 0) content.push({ type: "text", text: response.text });
   for (const c of response.toolCalls)
