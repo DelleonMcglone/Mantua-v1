@@ -204,6 +204,7 @@ void test("only a venue made by createSimulatedVenue is recognised; a look-alike
     mode: "simulation",
     venueId: "fake",
     uniqueClientOrderIds: true,
+    feeParams: v.feeParams,
     getQuote: (id) => v.getQuote(id),
     submitOrder: (r) => v.submitOrder(r),
     withdrawOrder: (k) => v.withdrawOrder(k),

@@ -160,6 +160,8 @@ export interface VenueExecutionAdapter {
    * then be a second order.
    */
   readonly uniqueClientOrderIds: boolean;
+  /** The fee rules the venue charges by: what the executor counts an unfilled order's fee from. */
+  readonly feeParams: FeeParams;
   getQuote(contractId: string): Promise<VenueResult<VenueQuote>>;
   submitOrder(req: OrderRequest): Promise<VenueResult<SubmitAck>>;
   withdrawOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>>;

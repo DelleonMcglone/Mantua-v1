@@ -5,12 +5,20 @@
  * caller's own limits are applied beside these, so they can only be
  * stricter.
  *
- * What the policy holds that this module cannot check:
- *  - a limit per factor, signal, venue or settlement source. None is set
- *    today. If the owner sets one, every order is refused until the check
- *    exists (`UNCHECKED`);
+ * What the policy holds that the simulator does not check:
+ *  - a limit per factor, signal, venue or settlement source, and the weekly
+ *    risk budget (`weeklyRiskBudgetPct`; the executor cannot compute a bad
+ *    week). None is set today. If the owner sets one, every order is refused
+ *    until the check exists (`UNCHECKED`);
+ *  - the two Kelly caps, which sizing applies and an order arrives without.
+ *    `maxKellyStake` bounds one stake and `totalKellyBudget` the new stakes of
+ *    one slate: neither can bind while it is at least the position or the day
+ *    limit, which are applied. If one is set lower, every order is refused;
+ *  - the concentration thresholds (factor, signal, team, venue). They raise
+ *    an alert when passed and stop nothing, here as in `exposure/monitor.ts`;
  *  - the loss limits and drawdown responses. They are answers to an
- *    account's P&L (`risk/status.ts`), which a simulation run does not have.
+ *    account's P&L (`risk/status.ts`), which a simulation run does not have:
+ *    they are not applied.
  * What the simulator needs that the policy does not hold: the open-order
  * count, a position limit in contracts and the number of attempts. Those are
  * simulation settings the caller must give (`ExecLimits`, `maxAttempts`).
@@ -37,6 +45,13 @@ const UNCHECKED = [
   "maxPctPerSignal",
   "maxPctPerVenue",
   "maxPctPerSettlementSource",
+  "weeklyRiskBudgetPct",
+] as const;
+
+/** A limit no check here computes, and the applied limit that keeps it from binding. */
+const COVERED = [
+  ["maxKellyStake", "maxPctPerPosition"],
+  ["totalKellyBudget", "maxPctPerDay"],
 ] as const;
 
 /** The policy as committed. The one way this directory gets a limit. */
@@ -58,6 +73,11 @@ export function policyLimitsAt(p: Policy, now: number): PolicyLimits {
   for (const k of UNCHECKED)
     if ((l[k] as unknown) !== null)
       throw new Error(`the risk policy sets ${k}, which the simulator cannot check`);
+  for (const [k, by] of COVERED) {
+    const v: unknown = l[k];
+    if (v !== null && !(typeof v === "number" && v >= l[by]))
+      throw new Error(`the risk policy sets ${k} below ${by}, which the simulator cannot check`);
+  }
   const floor: unknown = l.capitalFloorUsd;
   if (floor !== null && !(typeof floor === "number" && Number.isFinite(floor)))
     throw new Error("the risk policy's capital floor is not a number");

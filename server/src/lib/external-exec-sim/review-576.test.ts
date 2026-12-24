@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import * as api from "./index.ts";
 import { Executor, type ExecutorDeps } from "./executor.ts";
 import { fold, memoryLog, type ExecEvent, type ExecLogStore } from "./order-log.ts";
-import { route, type RouteRequest, type RouterVenueInput } from "./router.ts";
+import type { RouteRequest, RouterVenueInput } from "./router.ts";
 import { createSimulatedVenue, isSimulatedVenue, type Fault } from "./sim-venue.ts";
 import {
   account,
@@ -23,6 +23,7 @@ import {
   LIMITS,
   lv,
   manualClock,
+  routeNow as route,
   sportsFees,
   T0,
   USD,

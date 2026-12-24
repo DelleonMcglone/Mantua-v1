@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { Executor } from "./executor.ts";
 import { memoryLog } from "./order-log.ts";
 import { gatherVenueInputs, intentsFor } from "./plan.ts";
-import { route } from "./router.ts";
 import {
   account,
   ASKED,
@@ -17,6 +16,7 @@ import {
   manualClock,
   START_CASH,
   T0,
+  routeNow as route,
   USD,
   venue,
 } from "./test-kit.ts";
@@ -40,6 +40,7 @@ void test("simulation only: an adapter not made by createSimulatedVenue is refus
     mode: "simulation",
     venueId: "live-looking",
     uniqueClientOrderIds: true,
+    feeParams: v.feeParams,
     getQuote: (id) => v.getQuote(id),
     submitOrder: (r) => v.submitOrder(r),
     withdrawOrder: (k) => v.withdrawOrder(k),

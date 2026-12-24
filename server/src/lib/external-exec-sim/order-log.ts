@@ -49,6 +49,8 @@ export interface OrderIntent {
 export function snapshotIntent(x: unknown): OrderIntent | null {
   if (typeof x !== "object" || x === null) return null;
   const i = x as Partial<Record<keyof OrderIntent, unknown>>;
+  /** A field counts only when it is the object's own: an inherited one reads as missing. */
+  const own = (k: keyof OrderIntent): unknown => (Object.hasOwn(i, k) ? i[k] : undefined);
   let key: unknown;
   let venueId: unknown;
   let contractId: unknown;
@@ -59,15 +61,15 @@ export function snapshotIntent(x: unknown): OrderIntent | null {
   let validUntil: unknown;
   let flag: unknown;
   try {
-    key = i.key;
-    venueId = i.venueId;
-    contractId = i.contractId;
-    side = i.side;
-    qty = i.qty;
-    limitPriceMicro = i.limitPriceMicro;
-    tif = i.tif;
-    validUntil = i.validUntil;
-    flag = i.userEligible;
+    key = own("key");
+    venueId = own("venueId");
+    contractId = own("contractId");
+    side = own("side");
+    qty = own("qty");
+    limitPriceMicro = own("limitPriceMicro");
+    tif = own("tif");
+    validUntil = own("validUntil");
+    flag = own("userEligible");
   } catch {
     // A property that throws when read is not an order.
     return null;
@@ -169,9 +171,14 @@ const FILL: Rules<VenueFill> = {
   at: time,
 };
 
-/** Contracts held by contract id, copied. */
+/** A fill as the log stores it: checked and copied. @throws when a field is missing or malformed */
+export const copyFill = (x: unknown): VenueFill => checked("a fill", x, FILL);
+
+/** Contracts held by contract id, copied. A map or a date has no holdings of its own to read: refused. */
 const holdings: Rule<Readonly<Record<string, bigint>>> = (x) => {
-  if (typeof x !== "object" || x === null || Array.isArray(x)) return refuse("not holdings");
+  const proto: unknown = typeof x === "object" && x !== null ? Object.getPrototypeOf(x) : undefined;
+  if (typeof x !== "object" || x === null || (proto !== Object.prototype && proto !== null))
+    return refuse("not holdings");
   return Object.freeze(
     Object.fromEntries(
       Reflect.ownKeys(x).map((k) => [id(k), whole((x as Record<string | symbol, unknown>)[k])]),
@@ -200,7 +207,8 @@ const loggedIntent: Rule<OrderIntent> = (x) => {
     i.qty > MAX_QTY ||
     i.limitPriceMicro <= 0n ||
     i.limitPriceMicro >= PRICE_SCALE ||
-    Reflect.ownKeys(x as object).some((k) => !Object.hasOwn(INTENT_FIELDS, k))
+    Reflect.ownKeys(x as object).some((k) => !Object.hasOwn(INTENT_FIELDS, k)) ||
+    Object.keys(INTENT_FIELDS).some((k) => !Object.hasOwn(x as object, k))
   )
     return refuse("an intent event holds an invalid intent");
   return i;
@@ -244,7 +252,7 @@ const EVENTS: {
     type: oneOf("fill"),
     venueId: id,
     key: orNull(id),
-    fill: (x) => checked("a fill", x, FILL),
+    fill: copyFill,
     at: time,
   },
   cursor: { type: oneOf("cursor"), venueId: id, seq: count, at: time },
@@ -349,7 +357,9 @@ export interface ExecLogStore {
  * @throws when an event, seeded or appended, is malformed (`copyEvent`)
  */
 export function memoryLog(seed: readonly ExecEvent[] = []): ExecLogStore {
-  const events: ExecEvent[] = seed.map(copyEvent);
+  if (!Array.isArray(seed)) refuse("the seed is not a list of events");
+  // Not `map`, which skips a hole: a missing event is refused like any other that is not one.
+  const events: ExecEvent[] = Array.from(seed, (e) => copyEvent(e));
   return {
     append: (e) => {
       events.push(copyEvent(e));
@@ -392,14 +402,31 @@ export interface LocalOrder {
   inDoubt: boolean;
 }
 
+/** A venue's starting point. */
+export interface Baseline {
+  readonly cashMicro: Micro;
+  readonly positions: Readonly<Record<string, bigint>>;
+  /**
+   * Recorded before the first intent. Only such cash is capital the policy's
+   * limits are shares of: a venue added later cannot raise them.
+   */
+  readonly isCapital: boolean;
+}
+
+/** A fill, and the time it counts against the day and the week. */
+export interface RecordedFill extends VenueFill {
+  /** The later of the venue's time and the time it was logged: a slow venue clock cannot move it to an earlier day. */
+  readonly countsAt: number;
+}
+
 export interface ExecState {
   orders: Map<string, LocalOrder>;
-  baselines: Map<string, { cashMicro: Micro; positions: Readonly<Record<string, bigint>> }>;
+  baselines: Map<string, Baseline>;
   cursors: Map<string, number>;
   /** Fill ids recorded, by venue: a fill is applied once however often it is delivered. */
   fillIds: Map<string, Set<string>>;
   /** Every recorded fill by venue, matched to an order or not. */
-  fills: Map<string, VenueFill[]>;
+  fills: Map<string, RecordedFill[]>;
   blocked: { key: string; reason: string; at: number }[];
   stopped: { reason: string; at: number } | null;
 }
@@ -445,7 +472,9 @@ export const isSettled = (o: LocalOrder): boolean =>
  * Apply one event to a state, in place.
  * @param s the state so far
  * @param given the next event of the log
- * @throws when the event is malformed, or a second intent under one key (the log is refused, not repaired)
+ * @throws when the event is malformed, or is a second intent under one key or a second baseline
+ *   for one venue (the log is refused, not repaired). The order of events is not otherwise checked:
+ *   a log written by hand can hold a fill before its order
  */
 export function apply(s: ExecState, given: ExecEvent): void {
   // Checked and copied again here, whatever store it came from: the state never holds an
@@ -453,10 +482,16 @@ export function apply(s: ExecState, given: ExecEvent): void {
   const e = copyEvent(given);
   switch (e.type) {
     case "baseline":
-      s.baselines.set(e.venueId, {
-        cashMicro: e.cashMicro,
-        positions: e.positions,
-      });
+      // A second baseline would replace the starting cash and move the feed position.
+      if (s.baselines.has(e.venueId)) return refuse(`a second baseline for ${e.venueId}`);
+      s.baselines.set(
+        e.venueId,
+        Object.freeze({
+          cashMicro: e.cashMicro,
+          positions: e.positions,
+          isCapital: s.orders.size === 0,
+        }),
+      );
       s.cursors.set(e.venueId, e.cursor);
       return;
     case "intent":
@@ -495,7 +530,10 @@ export function apply(s: ExecState, given: ExecEvent): void {
       s.fillIds.set(e.venueId, ids);
       if (ids.has(fill.fillId)) return;
       ids.add(fill.fillId);
-      s.fills.set(e.venueId, [...(s.fills.get(e.venueId) ?? []), fill]);
+      s.fills.set(e.venueId, [
+        ...(s.fills.get(e.venueId) ?? []),
+        Object.freeze({ ...fill, countsAt: Math.max(fill.at, e.at) }),
+      ]);
       const o = e.key === null ? undefined : s.orders.get(e.key);
       if (o) {
         o.fills.push(fill);
@@ -569,7 +607,7 @@ export function cloneState(s: ExecState): ExecState {
     baselines: new Map(
       [...s.baselines].map(([k, b]) => [
         k,
-        { cashMicro: b.cashMicro, positions: Object.freeze({ ...b.positions }) },
+        Object.freeze({ ...b, positions: Object.freeze({ ...b.positions }) }),
       ]),
     ),
     cursors: new Map(s.cursors),

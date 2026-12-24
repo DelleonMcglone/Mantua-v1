@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fillFee } from "../costs/fees.ts";
 import type { FeeParams } from "../costs/schedule.ts";
-import { route, type RouteDecision, type RouteRequest, type RouterVenueInput } from "./router.ts";
+import { terms } from "../market-intel/fixtures-fake.ts";
+import type { ContractTerms } from "../market-intel/terms.ts";
+import type { RouteDecision, RouteRequest, RouterVenueInput } from "./router.ts";
 import {
   account,
   ASKED,
@@ -11,6 +13,7 @@ import {
   feesWithRate,
   held,
   lv,
+  routeNow as route,
   sportsFees,
   T0,
   USD,
@@ -28,11 +31,14 @@ interface Q {
   settlementMs?: number;
   fees?: FeeParams | null;
 }
+/** Each venue lists its own contract: sim-a the one asked for, the others equivalent ones. */
+const termsAt = (venueId: string): ContractTerms =>
+  venueId === "sim-a" ? ASKED : venueId === "sim-b" ? EQUIVALENT : terms("kalshi", venueId);
 const vin = (venueId: string, q: Q = {}): RouterVenueInput => ({
   quote: {
     venueId,
     mode: "simulation",
-    contractId: C,
+    contractId: termsAt(venueId).spec.identity.contractId,
     bids: q.bids ?? lv([400_000, 500]),
     asks: q.asks ?? lv([420_000, 500]),
     quotedAt: q.quotedAt ?? T0 - 100,
@@ -41,7 +47,7 @@ const vin = (venueId: string, q: Q = {}): RouterVenueInput => ({
     feeScheduleRef: "sports_fees_v3",
     settlementMs: q.settlementMs ?? 2_000,
   },
-  terms: venueId === "sim-a" ? ASKED : EQUIVALENT,
+  terms: termsAt(venueId),
   freeCashMicro: q.cash ?? 10_000n * USD,
   freePositionContracts: q.position ?? 0n,
 });

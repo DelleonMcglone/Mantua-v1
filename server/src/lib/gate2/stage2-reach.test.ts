@@ -13,6 +13,9 @@
  * The execution simulator (`external-exec-sim`) is held to the same second
  * check ahead of any route using it: it is not an entry here because no
  * route reaches it yet.
+ *
+ * Imports are read with the TypeScript parser (`parsed-code.ts`). This guards
+ * against an import added by accident, not against code written to hide one.
  */
 
 import { describe, it } from "node:test";
@@ -22,6 +25,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { SHADOW_STORE_IMPORTS } from "../lifecycle/isolation.ts";
 import { reachable } from "./import-graph.ts";
+import { parsedReach } from "./parsed-code.ts";
 
 const SRC = resolve(import.meta.dirname, "..", "..");
 const ENTRIES = [
@@ -36,7 +40,8 @@ const ENTRIES = [
   "routes/ops-portfolio.ts",
   "lib/assistant/tools.ts",
 ].map((f) => resolve(SRC, f));
-const graph = reachable(ENTRIES, (f) => /\/db\/(schema|client)/.test(f));
+const isDb = (f: string): boolean => /\/db\/(schema|client)/.test(f);
+const graph = parsedReach(ENTRIES, isDb);
 const at = (f: string) => relative(SRC, f);
 const path = (f: string) => (graph.get(f) ?? []).map(at).join(" > ");
 
@@ -53,6 +58,11 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
   it("covers every Stage 2 route and the assistant's tools", () => {
     assert.ok(graph.size > 100, `only ${String(graph.size)} modules reached`);
     for (const e of ENTRIES) assert.ok(graph.has(e), at(e));
+  });
+
+  it("reaches at least everything the shared pattern-based graph finds", () => {
+    const missed = [...reachable(ENTRIES, isDb).keys()].filter((f) => !graph.has(f));
+    assert.deepEqual(missed.map(at), []);
   });
 
   it("reaches no shadow store, except the operator's slot-serving status", () => {
@@ -83,7 +93,7 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
   });
 
   it("the execution simulator reaches no such code either, and no Stage 2 path reaches the simulator", () => {
-    const sim = reachable([resolve(SRC, "lib/external-exec-sim/index.ts")]);
+    const sim = parsedReach([resolve(SRC, "lib/external-exec-sim/index.ts")]);
     for (const f of [
       "lib/external-exec-sim/executor.ts",
       "lib/external-exec-sim/sim-venue.ts",
@@ -106,12 +116,22 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
     const dir = mkdtempSync(join(tmpdir(), "stage2-reach-"));
     try {
       const entry = join(dir, "entry.ts");
-      writeFileSync(entry, 'export { a } from "./deep.ts";\n');
       writeFileSync(join(dir, "deep.ts"), "export const a = (v) => v.cancelOrder(1);\n");
-      const hits = [...reachable([entry]).keys()].filter((f) =>
-        WRITES.test(readFileSync(f, "utf8")),
-      );
-      assert.deepEqual(hits, [join(dir, "deep.ts")]);
+      for (const load of [
+        'export { a } from "./deep.ts";',
+        'import{a}from"./deep.ts";',
+        'import /* it\'s */ { a } from "./deep.ts";',
+        'import "./deep.ts";',
+        "await import(`./deep.ts`);",
+        'await import(/* c */ "./deep.ts");',
+        'export type A = number\nimport { a } from "./deep.ts"',
+      ]) {
+        writeFileSync(entry, `${load}\n`);
+        const hits = [...parsedReach([entry]).keys()].filter((f) =>
+          WRITES.test(readFileSync(f, "utf8")),
+        );
+        assert.deepEqual(hits, [join(dir, "deep.ts")], load);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

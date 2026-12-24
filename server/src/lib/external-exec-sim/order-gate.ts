@@ -8,6 +8,13 @@
  *    limits and settings read here from the risk policy, never given. An
  *    answer that cannot be computed is a refusal.
  *
+ * What it takes on trust: the account (its equity, positions and games) and
+ * the contract terms are the caller's own statement. They are checked for
+ * form and against each other, not against a venue or a ledger. An account
+ * that holds an equivalent contract the request does not offer is not
+ * recognised as holding the same bet: its position limit is then counted
+ * apart, and only the game, team and wider limits put the two together.
+ *
  * Pure apart from reading the policy and settings files.
  */
 
@@ -104,8 +111,12 @@ export function contractAnswer(
 export interface OrderLeg {
   readonly listing: { readonly venue: string; readonly contractId: string };
   readonly qty: bigint;
-  /** What the leg costs with fees (a buy). */
-  readonly allInMicro: Micro;
+  /**
+   * The most the leg can cost with fees (a buy): its whole quantity at its
+   * limit, not at the levels the plan expects to take. A book that moves
+   * inside the limit fills the leg at that.
+   */
+  readonly worstMicro: Micro;
 }
 
 export interface ExposureAnswer {
@@ -113,6 +124,13 @@ export interface ExposureAnswer {
   readonly code: "exposure_ok" | "exposure_limit" | "exposure_unknown";
   readonly detail: string;
 }
+
+/** The limits of `limitUsage` that every new position counts against. */
+const PORTFOLIO: ReadonlySet<string> = new Set([
+  "maximum per day",
+  "maximum per week",
+  "maximum NFL exposure",
+]);
 
 const amount = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
 const share = (x: unknown): boolean => amount(x) && x <= 1;
@@ -147,10 +165,14 @@ function checkedAccount(x: RouterExposure): void {
  * Whether an order fits the account under the policy in force.
  *
  * The legs are one bet (their contracts are the one asked for or equivalent
- * to it), so they are checked as one position at their whole cost: any part
- * that fills uses no more of a limit than this. A second check puts the
- * order together with what the account already holds of the same contracts,
- * because the per-position limit is counted per entry.
+ * to it), so they are checked as one position at the most they can cost
+ * together (`OrderLeg.worstMicro`): whatever part fills, at whatever prices
+ * the legs' limits allow, uses no more of a limit than this. A second check
+ * puts the order together with what the account already holds of the same
+ * contracts, because the per-position limit is counted per entry.
+ *
+ * It answers for one order against the account as given. Two orders decided
+ * from one account can each pass and together break a limit.
  *
  * A sell is accepted only when the account holds what is sold: it can then
  * only reduce exposure, and an account over a limit can still reduce.
@@ -181,6 +203,22 @@ export function exposureAnswer(
     const at = `risk policy version ${String(l.policyVersion)}`;
     const heldIn = (x: { venue: string; contractId: string }): ExposurePosition[] =>
       given.positions.filter((p) => p.venue === x.venue && p.contractId === x.contractId);
+    const id = o.asked.spec.identity;
+    const side = legOf(o.asked);
+    const twoWay = side === "home" || side === "away";
+    const known = o.listings.flatMap(heldIn);
+    // The same contract cannot be on another game or team: one of the two statements is wrong.
+    const disagrees = (p: ExposurePosition): boolean =>
+      p.gameId !== id.canonicalGameId ||
+      (twoWay &&
+        (p.teamKey !== (side === "home" ? id.homeTeamKey : id.awayTeamKey) ||
+          p.opponentKey !== (side === "home" ? id.awayTeamKey : id.homeTeamKey) ||
+          p.paysOnHome !== (side === "home")));
+    const odd = known.find(disagrees);
+    if (odd)
+      return unknown(
+        `the account's position in ${odd.contractId} names another game or team than the contract's terms`,
+      );
     if (o.side === "sell") {
       for (const { listing } of o.legs) {
         // Every leg of one listing together: two legs cannot each sell the same holding.
@@ -211,10 +249,8 @@ export function exposureAnswer(
       };
     const sizing = settingsAt(readSettings(undefined, policy).versions, now, policy);
     if (!sizing) return unknown("no sizing settings are in force at the decision time");
-    const id = o.asked.spec.identity;
-    const side = legOf(o.asked);
     // A position pays on one of the game's two teams: a Draw, a spread or a total cannot be stated as one.
-    if (id.marketKind !== "moneyline" || (side !== "home" && side !== "away"))
+    if (id.marketKind !== "moneyline" || !twoWay)
       return unknown("the contract does not pay on one team winning");
     const game = id.canonicalGameId === null ? undefined : given.games.get(id.canonicalGameId);
     if (
@@ -227,7 +263,7 @@ export function exposureAnswer(
       return unknown("the contract's game was not given");
     if (game.home !== id.homeTeamKey || game.away !== id.awayTeamKey)
       return unknown("the game given does not have the contract's teams");
-    const cost = Number(o.legs.reduce((a, x) => a + x.allInMicro, 0n)) / 1e6;
+    const cost = Number(o.legs.reduce((a, x) => a + x.worstMicro, 0n)) / 1e6;
     const contracts = Number(o.legs.reduce((a, x) => a + x.qty, 0n));
     if (!amount(cost) || !amount(contracts) || contracts === 0)
       return unknown("the order has no usable cost or size");
@@ -268,9 +304,7 @@ export function exposureAnswer(
       limits: sizing.settings,
       asOf: now,
     };
-    const held = [
-      ...new Set(o.listings.flatMap(heldIn).filter((p) => p.teamKey === proposed.teamKey)),
-    ];
+    const held = [...new Set(known)];
     const checks = [
       checkExposure(proposed, { capital: given.capital, positions: given.positions }, ctx),
     ];
@@ -294,14 +328,29 @@ export function exposureAnswer(
       ...c.limits.flatMap((x) => [x.limitUsd, x.usedAfter, x.shareAfter]),
     ]);
     if (!numbers.every(Number.isFinite)) return unknown("a figure in the check is not a number");
-    const failed = checks.filter((c) => !c.ok);
-    if (failed.length > 0)
+    const most = `counted at ${cost.toFixed(2)} dollars, the most it can cost`;
+    // The check leaves out a limit whose use, in whole cents, the order does not change. An order
+    // of less than half a cent on a limit already used up is over it all the same.
+    const own = new Set([proposed.contractId, proposed.gameId, proposed.teamKey]);
+    const over = checks.flatMap((c) =>
+      c.limits
+        .filter((x) => x.status === "breached" && (PORTFOLIO.has(x.limit) || own.has(x.scope)))
+        .map(
+          (x) => `${x.limit} (${x.scope}): ${String(x.usedAfter)} of ${String(x.limitUsd)} dollars`,
+        ),
+    );
+    const why = new Set([...checks.flatMap((c) => c.reasons), ...over]);
+    if (why.size > 0 || checks.some((c) => !c.ok))
       return {
         ok: false,
         code: "exposure_limit",
-        detail: `${[...new Set(failed.flatMap((c) => c.reasons))].join("; ")} (${at})`,
+        detail: `${[...why].join("; ")}; the order is ${most} (${at})`,
       };
-    return { ok: true, code: "exposure_ok", detail: `no limit would be breached (${at})` };
+    return {
+      ok: true,
+      code: "exposure_ok",
+      detail: `no limit would be breached; the order is ${most} (${at})`,
+    };
   } catch (e) {
     return unknown(message(e));
   }

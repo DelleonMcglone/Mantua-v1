@@ -10,10 +10,11 @@ import { drawSpec, terms } from "../market-intel/fixtures-fake.ts";
 import type { ContractTerms } from "../market-intel/terms.ts";
 import { limitsAt, readPolicy } from "../risk/policy.ts";
 import type { ExecLimits } from "./executor.ts";
+import { exposureAnswer } from "./order-gate.ts";
 import { copyEvent, fold, memoryLog, type ExecEvent } from "./order-log.ts";
 import { gatherVenueInputs } from "./plan.ts";
 import { capsOf, committedPolicy, policyLimitsAt } from "./policy-limits.ts";
-import { route, type RouteDecision, type RouteRequest, type RouterVenueInput } from "./router.ts";
+import type { RouteDecision, RouteRequest, RouterVenueInput } from "./router.ts";
 import { seededRng } from "./rng.ts";
 import {
   account,
@@ -28,12 +29,14 @@ import {
   LIMITS,
   lv,
   manualClock,
+  routeNow as route,
   sportsFees,
   T0,
   USD,
   venue,
 } from "./test-kit.ts";
 import type { VenueFill } from "./types.ts";
+import { worstBuyMicro } from "./units.ts";
 
 /** A value of the wrong type, passed as a caller without type checking would pass it. */
 const wrong = (x: unknown): never => x as never;
@@ -260,8 +263,12 @@ const LOOSE: ExecLimits = {
 };
 const CASH = 10_000n * USD;
 const caps = capsOf(policyLimitsAt(committedPolicy(), T0), CASH);
-/** Contracts at one price that just fit an amount. */
-const fitting = (amount: bigint, price: bigint): bigint => amount / price;
+/** The most contracts whose worst case, fees included, fits an amount at one price. */
+const fitting = (amount: bigint, price: bigint): bigint => {
+  let n = amount / price;
+  while (worstBuyMicro(sportsFees(), n, price) > amount) n -= 1n;
+  return n;
+};
 const why = (o: Awaited<ReturnType<Awaited<ReturnType<typeof executor>>["submit"]>>): string =>
   o.accepted ? "accepted" : o.reason;
 const rest = { tif: "GTC" as const, limitPriceMicro: 300_000n, validUntil: T0 + 60_000 };
@@ -309,10 +316,7 @@ void test("the executor applies the policy's per-position limit whatever the cal
   assert.equal(v.truth().orders.length, 0);
   assert.equal(why(await e.submit(intent("fits", { ...rest, qty: most }))), "accepted");
   // The resting order holds the whole position: one more contract does not fit.
-  assert.equal(
-    why(await e.submit(intent("more", { ...rest, qty: 1n + (caps.position % 300_000n) }))),
-    "limit:policy_position",
-  );
+  assert.equal(why(await e.submit(intent("more", { ...rest, qty: 1n }))), "limit:policy_position");
 });
 
 void test("a policy given by the caller is ignored, and a caller's own limit can only be stricter", async () => {
@@ -439,9 +443,10 @@ void test("120 seeded schedules with no dollar limit of the caller's: what the v
       const used = new Map<string, bigint>();
       const add = (c: string, x: bigint): unknown => used.set(c, (used.get(c) ?? 0n) + x);
       for (const x of vs) {
-        for (const f of x.truth().fills) add(f.contractId, f.qty * f.priceMicro);
+        for (const f of x.truth().fills) add(f.contractId, f.qty * f.priceMicro + f.feeMicro);
         for (const o of x.truth().orders)
-          if (o.status === "open") add(o.contractId, (o.qty - o.filledQty) * o.limitPriceMicro);
+          if (o.status === "open")
+            add(o.contractId, worstBuyMicro(x.feeParams, o.qty - o.filledQty, o.limitPriceMicro));
       }
       for (const [c, x] of used) assert.ok(x <= caps.position, `seed ${String(seed)}: ${c}`);
       assert.ok([...used.values()].reduce((a, x) => a + x, 0n) <= caps.day);
@@ -695,17 +700,31 @@ void test("a sell is accepted only for what the account holds, counted once over
     ...v,
     quote: { ...v.quote, bids: lv([400_000, 50]) },
   });
-  const both = (contracts: number): RouteDecision =>
+  // Each venue's contract must be held in its own right.
+  const both = (a: number, b: number): RouteDecision =>
     route(
       req({
         side: "sell",
         limitPriceMicro: 300_000n,
-        venues: [thin(quoteOf("sim-a", ASKED)), thin(quoteOf("sim-b", ASKED))],
-        exposure: account(1_000_000, [held({ contracts })]),
+        venues: [thin(quoteOf("sim-a", ASKED)), thin(quoteOf("sim-b", EQUIVALENT))],
+        exposure: account(1_000_000, [
+          held({ contracts: a }),
+          held({ venue: "kalshi", contracts: b }),
+        ]),
       }),
     );
-  assert.equal(codeOf(both(100)), "route");
-  assert.equal(codeOf(both(60)), "exposure_unknown");
+  assert.equal(codeOf(both(50, 50)), "route");
+  assert.equal(codeOf(both(100, 49)), "exposure_unknown");
+  // Two legs of one listing cannot each sell the same holding.
+  const listing = { venue: "polymarket", contractId: C };
+  const leg = { listing, qty: 50n, worstMicro: 0n };
+  const twice = (contracts: number): string =>
+    exposureAnswer(
+      { side: "sell", asked: ASKED, legs: [leg, leg], listings: [listing] },
+      account(1_000_000, [held({ contracts })]),
+      T0,
+    ).code;
+  assert.deepEqual([twice(100), twice(99)], ["exposure_ok", "exposure_unknown"]);
 });
 
 void test("the router reads each value once: accessors and proxies cannot change it between the check and the use", () => {

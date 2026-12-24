@@ -19,8 +19,14 @@
  *  - a venue whose contract is not the one asked for or equivalent to it
  *    (`order-gate.ts`): ambiguous and unknown are refused too. Size goes
  *    only to venues that passed, whatever else was refused;
+ *  - two venues that offer one listing: the same depth would be counted twice;
  *  - an order that does not pass the exposure check, or one the check
- *    cannot be computed for. The whole order is refused, not trimmed;
+ *    cannot be computed for. The whole order is refused, not trimmed. A buy is
+ *    checked at the most its legs can cost at their limits, not at the cost
+ *    the plan expects;
+ *  - a decision time ahead of the router's own clock, or behind it by more
+ *    than a quote may be old: a time given a day ahead would read today's
+ *    spending as yesterday's;
  *  - a quote that has expired, is older than allowed, or has no fee rules;
  *  - a request or a quote whose times are not finite numbers, and a venue
  *    whose free cash or position is negative: an invalid input is a
@@ -34,15 +40,22 @@
  * than the best single venue, and every leg states what is held and what
  * is left unfilled if it is the only leg that fills.
  *
+ * A decision is for the snapshot it was given: two decisions from one
+ * snapshot can each pass the exposure check and together break a limit. The
+ * account and the contract terms are the caller's statement (`order-gate.ts`).
+ *
  * SIMULATION ONLY: a decision is a plan for simulated venues.
  */
 
+import { feeParamsProblem } from "../costs/fees.ts";
 import type { FeeParams } from "../costs/schedule.ts";
 import type { ContractTerms } from "../market-intel/terms.ts";
+import { VENUE_IDS } from "../venue-data/model.ts";
 import { contractAnswer, exposureAnswer, listingOf, type RouterExposure } from "./order-gate.ts";
 import { plainCopy } from "./plain-copy.ts";
-import type { Level, Micro, Side, VenueQuote } from "./types.ts";
-import { feeMicro, MAX_QTY, minBig, notionalMicro, PRICE_SCALE } from "./units.ts";
+import { isLogTime } from "./order-log.ts";
+import type { Clock, Level, Micro, Side, VenueQuote } from "./types.ts";
+import { feeMicro, MAX_QTY, minBig, notionalMicro, PRICE_SCALE, worstBuyMicro } from "./units.ts";
 
 export interface RouterVenueInput {
   readonly quote: VenueQuote;
@@ -68,7 +81,7 @@ export interface RouteRequest {
   readonly qty: bigint;
   /** Never pay more (buy) or accept less (sell) than this on any level. */
   readonly limitPriceMicro: Micro;
-  /** The decision time, from the caller's clock. */
+  /** The decision time. Checked against the router's own clock. */
   readonly now: number;
   readonly venues: readonly RouterVenueInput[];
   /** A quote older than this is refused even before its own expiry. */
@@ -331,12 +344,13 @@ const cheaper = (side: Side, a: Plan, b: Plan, by: Micro): boolean =>
 /**
  * Decide where, how much and at what limit — or not to trade.
  * @param r the order, the user's eligibility flag, the allowlist, the quotes and the capital
+ * @param clock the router's own clock, read once
  * @returns a routed plan with independent legs, or an explicit no-trade, each with its reasons
  */
-export function route(r: RouteRequest): RouteDecision {
+export function route(r: RouteRequest, clock: Clock): RouteDecision {
   // An input this function cannot evaluate is a no-trade, never an exception.
   try {
-    return decide(plainCopy(r));
+    return decide(plainCopy(r), clock.now());
   } catch (e) {
     const detail = `the request could not be evaluated: ${e instanceof Error ? e.message : String(e)}`;
     return {
@@ -352,6 +366,8 @@ export function route(r: RouteRequest): RouteDecision {
 /** Whether fee parameters give a usable fee: a reference lot at this price costs a whole, non-negative amount. */
 function feesUsable(p: FeeParams, levels: readonly Level[]): boolean {
   try {
+    // A schedule the costs module's fee does not apply (a round-up rule) has no usable fee here.
+    if (feeParamsProblem(p) !== null) return false;
     return [...levels.map((l) => l.priceMicro), PRICE_SCALE / 2n].every(
       (price) => feeMicro(p, REF_LOT, price, "taker") >= 0n,
     );
@@ -360,7 +376,7 @@ function feesUsable(p: FeeParams, levels: readonly Level[]): boolean {
   }
 }
 
-function decide(r: RouteRequest): RouteDecision {
+function decide(r: RouteRequest, clockNow: unknown): RouteDecision {
   const inputDigest = digest(canonical(r));
   const reasons: Reason[] = [];
   const say = (stage: Reason["stage"], venueId: string | null, code: string, detail: string) =>
@@ -402,6 +418,11 @@ function decide(r: RouteRequest): RouteDecision {
     (r.maxSettlementMs !== null && !(Number.isFinite(r.maxSettlementMs) && r.maxSettlementMs >= 0))
   )
     return none("invalid_request", "the decision time or a time bound is not a finite number");
+  if (!isLogTime(clockNow) || r.now > clockNow || clockNow - r.now > r.maxQuoteAgeMs)
+    return none("invalid_request", "the decision time is not the time on the router's clock");
+  // Exactly true or false: a text such as "false" would allow a partial plan.
+  if (typeof (r.allowPartial as unknown) !== "boolean")
+    return none("invalid_request", "whether a partial plan is allowed is not true or false");
   say(
     "request",
     null,
@@ -419,6 +440,9 @@ function decide(r: RouteRequest): RouteDecision {
 
   const allow = new Set(r.venueAllowlist);
   const seen = new Set<string>();
+  /** Venues whose contract passed, by listing: one listing offered twice is the same book twice. */
+  const offers = new Map<string, number>();
+  const passed: { v: RouterVenueInput; listing: { venue: string; contractId: string } }[] = [];
   const usable: Usable[] = [];
   const given: unknown = r.venues;
   if (!Array.isArray(given)) return none("invalid_request", "the venues are not a list");
@@ -458,8 +482,28 @@ function decide(r: RouteRequest): RouteDecision {
       refusedContract = true;
       continue;
     }
+    // A quote under a real venue's name must be for that venue's contract. Simulated ids say nothing.
+    if ((VENUE_IDS as readonly string[]).includes(id) && id !== listing.venue) {
+      say("contract", id, "terms_of_another_venue", `the terms are of a ${listing.venue} contract`);
+      refusedContract = true;
+      continue;
+    }
     listings.push(listing);
-    if (q.contractId !== listing.contractId)
+    passed.push({ v, listing });
+    offers.set(canonical(listing), (offers.get(canonical(listing)) ?? 0) + 1);
+  }
+  for (const { v, listing } of passed) {
+    const q = v.quote;
+    const id = q.venueId;
+    if ((offers.get(canonical(listing)) ?? 0) > 1) {
+      say(
+        "contract",
+        id,
+        "duplicate_listing",
+        `another venue id offers the same ${listing.venue} contract; neither is used`,
+      );
+      refusedContract = true;
+    } else if (q.contractId !== listing.contractId)
       say("quote", id, "wrong_contract", `the quote is for ${q.contractId}`);
     else if (
       !Number.isFinite(q.quotedAt) ||
@@ -622,6 +666,11 @@ function decide(r: RouteRequest): RouteDecision {
       `${String(chosen.qty)} of ${String(r.qty)} routed (${why}); ${String(r.qty - chosen.qty)} is left unrouted, not resting anywhere`,
     );
   }
+  const worstOf = (l: RouteLeg): Micro => {
+    const v = usable.find((x) => x.venueId === l.venueId);
+    if (!v) throw new Error("a leg has no venue");
+    return worstBuyMicro(v.params, l.qty, l.limitPriceMicro);
+  };
   const fit = exposureAnswer(
     {
       side: r.side,
@@ -629,7 +678,7 @@ function decide(r: RouteRequest): RouteDecision {
       legs: chosen.legs.map((l) => ({
         listing: usable.find((v) => v.venueId === l.venueId)?.listing ?? asked,
         qty: l.qty,
-        allInMicro: l.ifOnlyThisLegFills.cashMicro,
+        worstMicro: r.side === "buy" ? worstOf(l) : 0n,
       })),
       listings,
     },

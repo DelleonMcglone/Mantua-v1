@@ -12,6 +12,7 @@ import type { ContractTerms } from "../market-intel/terms.ts";
 import { Executor, type ExecLimits, type ExecutorDeps } from "./executor.ts";
 import { fold, memoryLog, type ExecLogStore, type OrderIntent } from "./order-log.ts";
 import type { RouterExposure } from "./order-gate.ts";
+import { route, type RouteDecision, type RouteRequest } from "./router.ts";
 import { createSimulatedVenue, type SimulatedVenue, type SimVenueConfig } from "./sim-venue.ts";
 import type { Clock, Level, Micro } from "./types.ts";
 
@@ -101,6 +102,9 @@ export const account = (
   pHome: new Map([[GAME.gameId, 0.5]]),
   rules: new Map(),
 });
+
+/** The router with its clock at the request's own decision time. */
+export const routeNow = (r: RouteRequest): RouteDecision => route(r, { now: () => r.now });
 
 /** What `venue` starts with: enough that the policy's shares leave room for the tests' own limits. */
 export const START_CASH = 100_000n * USD;

@@ -1,9 +1,17 @@
+/**
+ * What this directory, and everything it loads, may contain. The files are
+ * read with the TypeScript parser. This is a guard against accidents (an
+ * import or a global added without noticing), not against hostile code: code
+ * written to hide what it does can always get past a reading of its source.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseCode, type ParsedCode } from "../gate2/parsed-code.ts";
 import * as api from "./index.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -12,57 +20,63 @@ const files = readdirSync(HERE)
   .sort();
 const sources = files.filter((f) => !f.endsWith(".test.ts"));
 const read = (f: string): string => readFileSync(join(HERE, f), "utf8");
-const specifiers = (text: string): string[] =>
-  [...text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m.at(1) ?? "");
-
 /** Native execution, custody, wallets, configuration, storage and network clients. */
 const FORBIDDEN =
   /swap-route|v4-|markets-contracts|\/sports\/|circle|custody|seeder-capital|execution-gate|wallet|privy|viem|ethers|\/env(\.ts)?$|\/db\/|middleware|agent-chat|research-chat|rpc-config|node:https?|node:net|node:tls|node:dgram|node:crypto|node:child_process|undici|axios|^ws$/i;
 
 void test("this directory imports nothing from the native execution, custody, wallet, configuration or network paths", () => {
   for (const f of files)
-    for (const s of specifiers(read(f))) assert.ok(!FORBIDDEN.test(s), `${f} imports ${s}`);
+    // Type imports too: nothing here needs even a type from those paths.
+    for (const { spec } of parseCode(read(f)).loads)
+      assert.ok(
+        spec !== null && !FORBIDDEN.test(spec),
+        `${f} imports ${spec ?? "a computed name"}`,
+      );
 });
 
 const LIB = resolve(HERE, "..");
 /** Comments describe what is absent; only code is checked. */
-const codeOf = (text: string): string =>
-  text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+const codeOf = (text: string): string => parseCode(text).code;
 
-/**
- * What a file loads at run time: static, re-exported, side-effect and dynamic
- * imports. `import type` and `export type` are erased, so they load nothing.
- */
-const loads = (text: string): { spec: string; names: string }[] =>
-  [
-    ...text.matchAll(
-      /\b(import|export)\s+([^"';]*?)\s*from\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g,
-    ),
-  ]
-    .map((m) => {
-      const g: readonly (string | undefined)[] = m;
-      return { spec: g[3] ?? g[4] ?? "", names: (g[2] ?? "").trim() };
-    })
-    .filter((x) => !/^type\s/.test(x.names));
-
-/** The only packages anything reached may load, and the only names from each. */
-const PACKAGES: Readonly<Record<string, RegExp>> = {
-  // Policy, settings, fee and correlation data files, read only.
-  "node:fs": /^\{\s*readFileSync\s*\}$/,
-  // A content hash in the contract-spec module.
-  "node:crypto": /^\{\s*createHash\s*\}$/,
+/** The modules that read a data file: the policy, settings, fee schedules and the correlation model. */
+const DATA_READERS = [
+  "costs/schedule.ts",
+  "exposure/correlation-model.ts",
+  "exposure/settings.ts",
+  "risk/policy.ts",
+  "sizing/settings.ts",
+];
+/** The only packages anything reached may load, the only names from each, and the only files that may. */
+const PACKAGES: Readonly<Record<string, { names: readonly string[]; by: readonly string[] }>> = {
+  "node:fs": { names: ["readFileSync"], by: DATA_READERS },
+  // A content hash.
+  "node:crypto": { names: ["createHash"], by: ["contract-spec/equivalence.ts"] },
   // The test kit's assertions.
-  "node:assert/strict": /^assert$/,
+  "node:assert/strict": { names: ["default"], by: ["external-exec-sim/test-kit.ts"] },
 };
+/** Globals no file reached may name, called or not: each is a way to the network, the environment, keys or other code. */
+const GLOBALS = [
+  "fetch",
+  "global",
+  "globalThis",
+  "process",
+  "crypto",
+  "eval",
+  "Function",
+  "require",
+  "XMLHttpRequest",
+  "WebSocket",
+  "EventSource",
+];
 
 /** What no file reached may contain, whatever it imports. */
 const REACHED_BANNED: readonly [string, RegExp][] = [
-  ["the network", /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|https?:\/\//],
+  ["the network", /https?:\/\//],
   [
     "signing or a wallet",
     /privateKey|signMessage|signTransaction|signTypedData|sendTransaction|writeContract|createWalletClient|mnemonic|apiKey/i,
   ],
-  ["the environment", /\bprocess\b|import\.meta\.env|globalThis/],
+  ["the environment", /\bprocess\b|import\.meta\.env|(?:^|[/"'`])\.env\b/],
   [
     "a database write",
     /\.insert\s*\(|\bdb\s*\.\s*(?:update|delete|execute|transaction)\b|\bINSERT INTO\b|drizzle/i,
@@ -73,10 +87,7 @@ const REACHED_BANNED: readonly [string, RegExp][] = [
     /\bpostOrder\b|\bcancelOrder\b|\bplaceOrder\b|clob\.|gamma-api|elections\.kalshi/,
   ],
   ["a file write", /\bwriteFile|\bappendFile|createWriteStream|\bunlink|\brmSync\b|\bmkdir/],
-  [
-    "loading by a computed name",
-    /\brequire\s*\(|createRequire|\beval\s*\(|new\s+Function\b|\bimport\s*\(\s*[^"'\s]/,
-  ],
+  ["loading by a computed name", /createRequire|\beval\s*\(|new\s+Function\b/],
 ];
 /** Modules that hold a connection, a write or a client: reaching one is a violation by itself. */
 const REACHED_MODULES =
@@ -93,12 +104,24 @@ function scan(entries: readonly string[]): { reached: string[]; violations: stri
     const text = readFileSync(file, "utf8");
     const at = relative(LIB, file);
     if (REACHED_MODULES.test(file)) violations.push(`${at} is reached`);
+    const parsed: ParsedCode = parseCode(text);
     for (const [what, re] of REACHED_BANNED)
-      if (re.test(codeOf(text))) violations.push(`${at} touches ${what}`);
-    for (const { spec, names } of loads(text)) {
+      if (re.test(parsed.code)) violations.push(`${at} touches ${what}`);
+    for (const g of GLOBALS) if (parsed.names.has(g)) violations.push(`${at} names ${g}`);
+    for (const { spec, names, typeOnly } of parsed.loads) {
+      if (typeOnly) continue;
+      if (spec === null) {
+        violations.push(`${at} loads a computed name`);
+        continue;
+      }
       if (!spec.startsWith(".")) {
         const allowed = Object.hasOwn(PACKAGES, spec) ? PACKAGES[spec] : undefined;
-        if (!allowed?.test(names)) violations.push(`${at} imports ${names} from ${spec}`);
+        if (
+          !allowed?.by.includes(at) ||
+          names.length === 0 ||
+          !names.every((n) => allowed.names.includes(n))
+        )
+          violations.push(`${at} imports ${names.join(", ")} from ${spec}`);
         continue;
       }
       if (FORBIDDEN.test(spec)) violations.push(`${at} imports ${spec}`);
@@ -164,6 +187,29 @@ void test("has teeth: a violation planted two imports away is found, one kind at
       ["other crypto", from("{ createSign }", "node:crypto")],
       ["computed import", "await import(name);"],
       ["missing module", 'import "./gone.ts";'],
+      ["import without spaces", 'import{request}from"undici";'],
+      ["comment in an import", 'import /* it\'s */ { request } from "undici";'],
+      ["comment in a dynamic import", 'await import(/* c */ "undici");'],
+      ["template import", "await import(`undici`);"],
+      [
+        "import after a type with no semicolon",
+        'export type A = number\nimport { x } from "undici"',
+      ],
+      ["fetch under another name", 'const f = fetch; await f("x");'],
+      ["optional fetch", 'await fetch?.("x");'],
+      ["fetch from global", 'const { fetch: g } = global; await g("x");'],
+      ["process by a computed name", 'export const k = global["pro" + "cess"].env;'],
+      ["global crypto", 'await crypto.subtle.sign("x", k, d);'],
+      [
+        "code between comment markers in strings",
+        'const s = "/*"; await fetch("x"); const t = "*/";',
+      ],
+      ["reading a file", from("{ readFileSync }", "node:fs")],
+      ["reading .env", 'read(".env");'],
+      ["reading .env by path", 'read("../../.env.local");'],
+      ["evaluation", 'eval("1");'],
+      ["Function", 'const f = Function; f("return 1")();'],
+      ["require", 'const x = require("undici");'],
     ] as const)
       assert.ok(planted(code).length > 0, `${what} was not found`);
   } finally {
@@ -176,7 +222,12 @@ void test("nothing outside this directory loads the module yet; a file that does
   const users = readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((f) => f.endsWith(".ts") && !f.startsWith(join("lib", "external-exec-sim")))
     .filter((f) =>
-      loads(readFileSync(join(src, f), "utf8")).some((x) => x.spec.includes("external-exec-sim")),
+      // Read as text first: only a file that names the directory can load it.
+      ((text) =>
+        text.includes("external-exec-sim") &&
+        parseCode(text).loads.some((x) => !x.typeOnly && x.spec?.includes("external-exec-sim")))(
+        readFileSync(join(src, f), "utf8"),
+      ),
     );
   assert.deepEqual(users, []);
 });
@@ -217,9 +268,7 @@ void test("no source reads the wall clock, unseeded randomness, the environment 
   ];
   for (const f of sources) {
     // Comments describe what is absent; only code is checked.
-    const code = read(f)
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*\/\/.*$/gm, "");
+    const code = codeOf(read(f));
     for (const [what, re] of banned) assert.ok(!re.test(code), `${f} touches ${what}`);
   }
 });
@@ -258,7 +307,7 @@ void test("the simulator is the only adapter: one implementation, one exported c
 });
 
 void test("a venue is a frozen object of closures: no venue class is exported, and nothing but createSimulatedVenue registers one", () => {
-  const code = read("sim-venue.ts").replace(/\/\*[\s\S]*?\*\//g, "");
+  const code = codeOf(read("sim-venue.ts"));
   assert.ok(
     !/export\s+(default\s+)?(abstract\s+)?class\b/.test(code),
     "sim-venue.ts exports a class",
@@ -278,7 +327,7 @@ void test("a venue is a frozen object of closures: no venue class is exported, a
 
 void test("fees are computed only by the costs module: no fee formula is written in this directory", () => {
   for (const f of sources) {
-    const code = read(f).replace(/\/\*[\s\S]*?\*\//g, "");
+    const code = codeOf(read(f));
     if (f !== "units.ts")
       assert.ok(!/fillFee|orderFee/.test(code), `${f} calls the fee functions directly`);
     assert.ok(!/takerRate\s*\*|makerRate\s*\*|\*\s*\(\s*1n?\s*-/.test(code), `${f} derives a fee`);
