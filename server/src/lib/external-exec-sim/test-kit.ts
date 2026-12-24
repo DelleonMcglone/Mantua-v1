@@ -10,7 +10,13 @@ import type { ExposurePosition } from "../exposure/types.ts";
 import { START, terms } from "../market-intel/fixtures-fake.ts";
 import type { ContractTerms } from "../market-intel/terms.ts";
 import { Executor, type ExecLimits, type ExecutorDeps } from "./executor.ts";
-import { fold, memoryLog, type ExecLogStore, type OrderIntent } from "./order-log.ts";
+import {
+  fold,
+  memoryLog,
+  type ExecEvent,
+  type ExecLogStore,
+  type OrderIntent,
+} from "./order-log.ts";
 import type { RouterExposure } from "./order-gate.ts";
 import { route, type RouteDecision, type RouteRequest } from "./router.ts";
 import { createSimulatedVenue, type SimulatedVenue, type SimVenueConfig } from "./sim-venue.ts";
@@ -153,20 +159,29 @@ export const intent = (key: string, over: Partial<OrderIntent> = {}): OrderInten
   ...over,
 });
 
+/** Let everything already under way go on until it waits for something outside: memory-log writes included. */
+export const tick = async (): Promise<void> => {
+  for (let i = 0; i < 200; i++) await Promise.resolve();
+};
+
+/** The landing window of the tests' executors. */
+export const WINDOW = 1_000;
+
 /** An executor over the venues, with baselines taken. */
 export async function executor(
   clock: Clock,
   venues: readonly SimulatedVenue[],
-  log: ExecLogStore = memoryLog(),
+  log: ExecLogStore = memoryLog([], clock),
   over: Partial<ExecutorDeps> = {},
 ): Promise<Executor> {
-  const e = new Executor({
+  const e = await Executor.open({
     clock,
     log,
     venues,
     venueAllowlist: venues.map((v) => v.venueId),
     limits: LIMITS,
     maxAttempts: 3,
+    landingWindowMs: WINDOW,
     ...over,
   });
   assert.deepEqual(await e.init(), []);
@@ -178,7 +193,10 @@ export async function executor(
  * at most one venue order per key, no overfill, no fill beyond a limit, and
  * local orders, fills, cash and positions equal to the venue's.
  */
-export function assertMatchesVenue(e: Executor, venues: readonly SimulatedVenue[]): void {
+export async function assertMatchesVenue(
+  e: Executor,
+  venues: readonly SimulatedVenue[],
+): Promise<void> {
   for (const v of venues) {
     const t = v.truth();
     const perKey = new Map<string, number>();
@@ -212,5 +230,56 @@ export function assertMatchesVenue(e: Executor, venues: readonly SimulatedVenue[
       positions: t.positions,
     });
   }
-  assert.deepEqual(e.state(), fold(e.log.readAll()));
+  assert.deepEqual(e.state(), fold(await e.log.readAll()));
 }
+
+/**
+ * A log over `inner` that keeps the given clock's time of each event, for a
+ * log with a clock of its own, which a test cannot move.
+ * @param times shared by every handle on the same log
+ */
+export const clockedLog = (
+  inner: ExecLogStore,
+  clock: Clock,
+  times: Map<number, number>,
+): ExecLogStore => ({
+  ...inner,
+  append: async (e, seen, ticket) => {
+    const now = clock.now();
+    await inner.append(e, seen, ticket);
+    times.set(seen + 1, now);
+  },
+  appendStop: async (e, ticket) => {
+    const now = clock.now();
+    const at = await inner.appendStop(e, ticket);
+    if (at.written) times.set(at.place, now);
+    return at;
+  },
+  age: (place) => {
+    const at = times.get(place);
+    return Promise.resolve(at === undefined ? null : clock.now() - at);
+  },
+});
+
+/**
+ * A log whose writes can go wrong: `before` runs ahead of each write and
+ * `after` behind it, and either can throw. An error from `after` is a write
+ * that is in the log and was never confirmed.
+ */
+export const faultyLog = (
+  inner: ExecLogStore,
+  on: { before?: (e: ExecEvent) => void; after?: (e: ExecEvent) => void },
+): ExecLogStore => ({
+  ...inner,
+  append: async (e, seen, ticket) => {
+    on.before?.(e);
+    await inner.append(e, seen, ticket);
+    on.after?.(e);
+  },
+  appendStop: async (e, ticket) => {
+    on.before?.(e);
+    const at = await inner.appendStop(e, ticket);
+    on.after?.(e);
+    return at;
+  },
+});

@@ -129,3 +129,16 @@ void test("an acknowledgement delivered twice is a repeat once, not again on eve
   assert.equal(readFeed(events, a.cursor, a.readTo, new Set()).repeats, 0);
   assert.equal(readFeed([...events, ack(4, "o")], a.cursor, a.readTo, new Set()).repeats, 1);
 });
+
+void test("two records without a place: the position stays before the first of them", () => {
+  const none = { ...fill(9), seq: undefined };
+  const r = readFeed([fill(1), none, fill(3), none], 0, 0, new Set());
+  assert.deepEqual([ids(r), r.unreadable.length, r.cursor, r.readTo], [["f1", "f3"], 2, 1, 3]);
+});
+
+void test("a stated gap: a record without a place that arrives late but looks in order is passed over", () => {
+  // It belonged between 1 and 3. Nothing in the read shows that, so the position moves to 3; the
+  // record is reported on this read and, once it can be read, is not delivered again.
+  const r = readFeed([fill(1), fill(3), { ...fill(2), seq: undefined }], 0, 0, new Set());
+  assert.deepEqual([ids(r), r.unreadable.length, r.cursor], [["f1", "f3"], 1, 3]);
+});

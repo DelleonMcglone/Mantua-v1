@@ -7,11 +7,13 @@
  * the state is rebuilt from the log, and an attempt with no recorded
  * outcome is an order whose fate is unknown until the venue is asked.
  *
- * The store is an interface; the only implementation here is in memory.
- * SIMULATION ONLY: nothing is written to disk or a database.
+ * The store is an interface (`ExecLogStore`). `memoryLog` below keeps the
+ * events in memory; `order-log-db.ts` keeps them in the simulated order log
+ * table. Nothing outside tests makes the second one. SIMULATION ONLY: every
+ * event, wherever it is kept, is about a simulated order.
  */
 
-import type { Micro, Side, Tif, VenueFill, VenueOrderStatus } from "./types.ts";
+import type { Clock, Micro, Side, Tif, VenueFill, VenueOrderStatus } from "./types.ts";
 import { MAX_QTY, PRICE_SCALE } from "./units.ts";
 
 /**
@@ -74,7 +76,7 @@ export function snapshotIntent(x: unknown): OrderIntent | null {
     // A property that throws when read is not an order.
     return null;
   }
-  if (typeof key !== "string" || key === "") return null;
+  if (!isKey(key)) return null;
   if (typeof venueId !== "string" || venueId === "") return null;
   if (typeof contractId !== "string" || contractId === "") return null;
   if (side !== "buy" && side !== "sell") return null;
@@ -91,10 +93,20 @@ export function snapshotIntent(x: unknown): OrderIntent | null {
     qty,
     limitPriceMicro,
     tif,
-    validUntil,
+    validUntil: validUntil + 0,
     userEligible,
   });
 }
+
+/**
+ * The longest idempotency key. A database index holds the key: it refuses an
+ * entry above about 2,700 bytes, and 200 characters are 800 at most.
+ */
+const MAX_KEY = 200;
+/** NUL and half a surrogate pair: text that a database does not take as it is. */
+export const ODD_TEXT = /[\0\ud800-\udfff]/u;
+const isKey = (x: unknown): x is string =>
+  typeof x === "string" && x !== "" && x.length <= MAX_KEY && !ODD_TEXT.test(x);
 
 /** Whether a value is a time the log can hold: a finite number of unix ms, not negative. */
 export const isLogTime = (x: unknown): x is number =>
@@ -114,19 +126,41 @@ const rule =
     ok(x) ? x : refuse(`a field is not ${what}`);
 
 const text = rule((x): x is string => typeof x === "string", "text");
+/** What an operator writes: one to `max` characters, not blank, on one line. */
+const note = (max: number): Rule<string> =>
+  rule(
+    (x): x is string =>
+      typeof x === "string" &&
+      x.length <= max &&
+      x.trim() !== "" &&
+      !/[\p{C}\p{Zl}\p{Zp}]/u.test(x),
+    `one line of text, at most ${String(max)} characters`,
+  );
 const id = rule((x): x is string => typeof x === "string" && x !== "", "an id");
+const keyed = rule(isKey, `a key of 1 to ${String(MAX_KEY)} characters`);
 const flag = rule((x): x is boolean => typeof x === "boolean", "true or false");
-const time = rule(isLogTime, "a time");
-const count = rule(
-  (x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0,
-  "a whole number, zero or more",
+/** A checked number, with -0 stored as 0: a database keeps no such difference, and nor does the log. */
+const plain =
+  (r: Rule<number>): Rule<number> =>
+  (x) =>
+    r(x) + 0;
+const time = plain(rule(isLogTime, "a time"));
+const count = plain(
+  rule(
+    (x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0,
+    "a whole number, zero or more",
+  ),
 );
-const attemptNo = rule(
+const positive = rule(
   (x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1,
   "a whole number, one or more",
 );
 const whole = rule((x): x is bigint => typeof x === "bigint" && x >= 0n, "a bigint, zero or more");
 const qty = rule((x): x is bigint => typeof x === "bigint" && x > 0n && x <= MAX_QTY, "a quantity");
+const upToQty = rule(
+  (x): x is bigint => typeof x === "bigint" && x >= 0n && x <= MAX_QTY,
+  "a quantity, zero or more",
+);
 const price = rule(
   (x): x is Micro => typeof x === "bigint" && x > 0n && x < PRICE_SCALE,
   "a price between zero and one dollar",
@@ -214,6 +248,25 @@ const loggedIntent: Rule<OrderIntent> = (x) => {
   return i;
 };
 
+/** The longest reason and operator name a write-off can carry. */
+const MAX_REASON = 500;
+const MAX_OPERATOR = 100;
+
+/**
+ * The reason and operator of a write-off, checked by the rules its event is
+ * held to; null when either is missing, blank, too long or not one line.
+ */
+export function writeOffWords(
+  reason: unknown,
+  operator: unknown,
+): { reason: string; operator: string } | null {
+  try {
+    return { reason: note(MAX_REASON)(reason), operator: note(MAX_OPERATOR)(operator) };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The rules of every event kind. The type demands an entry for each kind and
  * a rule for each field of it: a new kind or field does not compile without one.
@@ -229,34 +282,48 @@ const EVENTS: {
     cursor: count,
     at: time,
   },
-  intent: { type: oneOf("intent"), key: id, intent: loggedIntent, at: time },
+  intent: { type: oneOf("intent"), key: keyed, intent: loggedIntent, at: time },
   // A refused call may have had no usable key: it is logged under the text it gave, or "".
   blocked: { type: oneOf("blocked"), key: text, reason: text, at: time },
-  attempt: { type: oneOf("attempt"), key: id, attempt: attemptNo, at: time },
-  not_sent: { type: oneOf("not_sent"), key: id, at: time },
-  timed_out: { type: oneOf("timed_out"), key: id, at: time },
-  absent: { type: oneOf("absent"), key: id, at: time },
-  abandoned: { type: oneOf("abandoned"), key: id, reason: text, at: time },
-  acked: { type: oneOf("acked"), key: id, venueOrderId: id, at: time },
+  attempt: {
+    type: oneOf("attempt"),
+    key: keyed,
+    attempt: positive,
+    windowMs: positive,
+    at: time,
+  },
+  not_sent: { type: oneOf("not_sent"), key: keyed, at: time },
+  timed_out: { type: oneOf("timed_out"), key: keyed, at: time },
+  absent: { type: oneOf("absent"), key: keyed, at: time },
+  abandoned: { type: oneOf("abandoned"), key: keyed, reason: text, at: time },
+  acked: { type: oneOf("acked"), key: keyed, venueOrderId: id, at: time },
   venue_state: {
     type: oneOf("venue_state"),
-    key: id,
+    key: keyed,
     status: oneOf("open", "filled", "cancelled", "rejected"),
     venueFilledQty: whole,
     rejectReason: orNull(text),
     confirmed: flag,
     at: time,
   },
-  cancel_requested: { type: oneOf("cancel_requested"), key: id, at: time },
+  cancel_requested: { type: oneOf("cancel_requested"), key: keyed, at: time },
   fill: {
     type: oneOf("fill"),
     venueId: id,
-    key: orNull(id),
+    key: orNull(keyed),
     fill: copyFill,
     at: time,
   },
   cursor: { type: oneOf("cursor"), venueId: id, seq: count, at: time },
   stop: { type: oneOf("stop"), reason: text, at: time },
+  written_off: {
+    type: oneOf("written_off"),
+    key: keyed,
+    reason: note(MAX_REASON),
+    operator: note(MAX_OPERATOR),
+    unreadQty: upToQty,
+    at: time,
+  },
 };
 
 /**
@@ -295,6 +362,8 @@ export type ExecEvent =
       readonly type: "attempt";
       readonly key: string;
       readonly attempt: number;
+      /** The landing window of the executor that sends it (`executor.ts`). */
+      readonly windowMs: number;
       readonly at: number;
     }
   /** The venue was not reached: the attempt placed nothing. */
@@ -340,31 +409,156 @@ export type ExecEvent =
       readonly at: number;
     }
   | { readonly type: "cursor"; readonly venueId: string; readonly seq: number; readonly at: number }
-  | { readonly type: "stop"; readonly reason: string; readonly at: number };
+  | { readonly type: "stop"; readonly reason: string; readonly at: number }
+  /**
+   * An operator gave an order up (EX-L). With `unreadQty` 0: a request that
+   * may still land no longer counts against the limits, and is owed a cancel
+   * if it does land. With more: that many contracts the venue says a finished
+   * buy filled, and whose fill records cannot be read, are accepted as bought
+   * at the worst case at this time.
+   */
+  | {
+      readonly type: "written_off";
+      readonly key: string;
+      readonly reason: string;
+      readonly operator: string;
+      readonly unreadQty: bigint;
+      readonly at: number;
+    };
 
+/**
+ * The event was not written, and never will be, because the log already holds
+ * another writer's event in its place. What this writer knows is out of date:
+ * it must be started again from the log.
+ */
+export class LogConflict extends Error {
+  override readonly name = "LogConflict";
+}
+
+/**
+ * The log did not take an event, or could not be asked whether it holds one:
+ * a fault of the log, never of a venue. The executor's calls throw it.
+ */
+export class LogFailure extends Error {
+  override readonly name = "LogFailure";
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "the order log failed", { cause });
+  }
+}
+
+/** The event of an emergency stop. */
+export type StopEvent = Extract<ExecEvent, { type: "stop" }>;
+
+/**
+ * An append-only log with any number of writers, of which one at a time can
+ * write. A writer says how many events it has seen; an event is added only if
+ * the log holds exactly those. So whatever was decided from the events seen
+ * (that a key is new, that a limit has room) still holds when the event is
+ * written, or the event is not written. A stop is the one exception: it is
+ * right whatever came before it, so it is added at whatever place is next and
+ * never loses that place to a writer that keeps writing.
+ *
+ * Every call must end in a bounded time, with an error if need be: the
+ * executor has no timer of its own and waits for it, a stop included (after
+ * it has withdrawn what is open at the venues).
+ */
 export interface ExecLogStore {
-  /** Append one event. Events are never changed or removed. */
-  append(e: ExecEvent): void;
-  /** Every event, oldest first. */
-  readAll(): readonly ExecEvent[];
+  /**
+   * Add one event after the first `after` events. Resolves only once the event
+   * is durable: a writer acts on nothing before that.
+   * @param after how many events the writer has seen
+   * @param ticket a new object for each event, which names this write to `wrote`
+   * @throws LogConflict when the log holds another event there: this one was not written
+   * @throws anything else when the outcome is not known: ask `wrote` before writing again
+   */
+  append(e: ExecEvent, after: number, ticket: object): Promise<void>;
+  /**
+   * After an append of unknown outcome: whether that very write is in the log.
+   * False means it is not there now. It may still arrive, and then the next
+   * append at the same place is a LogConflict: it cannot go unnoticed.
+   * @throws LogConflict when another writer's event is in its place
+   */
+  wrote(after: number, ticket: object): Promise<boolean>;
+  /**
+   * Add a stop at whatever place is next, unless the log holds one. It waits
+   * its turn behind the writes under way and no longer: writers that come
+   * after it, however many, are served after it. Resolves only once the stop
+   * is durable. Calling it again is harmless.
+   * @param ticket a new object for each call, which names this write to `placeOf`
+   * @returns where the log's first stop is, and whether this call wrote it
+   * @throws when the outcome is not known, or nothing was written: ask `placeOf`
+   */
+  appendStop(e: StopEvent, ticket: object): Promise<{ place: number; written: boolean }>;
+  /**
+   * After an `appendStop` of unknown outcome: where that very write is in the
+   * log, or null when it is not there now (it may still arrive).
+   */
+  placeOf(ticket: object): Promise<number | null>;
+  /**
+   * Every event, oldest first.
+   * @throws when any of them is missing or cannot be read: the log is used whole or not at all
+   */
+  readAll(): Promise<readonly ExecEvent[]>;
+  /**
+   * How long ago, in milliseconds, the event at a place (1 is the first) was
+   * written, by the one clock the log keeps for all its writers; null when it
+   * has no time for it. A log without such a clock leaves this out.
+   */
+  age?(place: number): Promise<number | null>;
 }
 
 /**
  * An in-memory log. It keeps a frozen deep copy of every event, seeded or
  * appended (`copyEvent`), so a caller that keeps a reference to an event, an
  * intent or a fill cannot rewrite the log.
- * @param seed events to start from (each is copied)
+ * @param seed events to start from (each is copied); when they were written is not known
+ * @param clock the clock the log keeps for all its writers; without one it has no times
  * @throws when an event, seeded or appended, is malformed (`copyEvent`)
  */
-export function memoryLog(seed: readonly ExecEvent[] = []): ExecLogStore {
+export function memoryLog(seed: readonly ExecEvent[] = [], clock?: Clock): ExecLogStore {
   if (!Array.isArray(seed)) refuse("the seed is not a list of events");
   // Not `map`, which skips a hole: a missing event is refused like any other that is not one.
   const events: ExecEvent[] = Array.from(seed, (e) => copyEvent(e));
+  const tickets = new Map<number, object>();
+  const times = new Map<number, number>();
+  const taken = (after: number): never => {
+    throw new LogConflict(
+      `order log: ${String(events.length)} events, and the writer has seen ${String(after)}`,
+    );
+  };
   return {
-    append: (e) => {
-      events.push(copyEvent(e));
+    // eslint-disable-next-line @typescript-eslint/require-await -- the interface is asynchronous
+    append: async (e, after, ticket) => {
+      const copy = copyEvent(e);
+      if (after !== events.length) taken(after);
+      tickets.set(after, ticket);
+      events.push(copy);
+      if (clock) times.set(events.length, clock.now());
     },
-    readAll: () => [...events],
+    // eslint-disable-next-line @typescript-eslint/require-await -- as above
+    wrote: async (after, ticket) => {
+      if (events.length <= after) return false;
+      return tickets.get(after) === ticket || taken(after);
+    },
+    // eslint-disable-next-line @typescript-eslint/require-await -- as above
+    appendStop: async (e, ticket) => {
+      const copy = copyEvent(e);
+      const held = events.findIndex((x) => x.type === "stop");
+      if (held >= 0) return { place: held + 1, written: false };
+      tickets.set(events.length, ticket);
+      events.push(copy);
+      if (clock) times.set(events.length, clock.now());
+      return { place: events.length, written: true };
+    },
+    placeOf: (ticket) => {
+      const at = [...tickets].find(([, t]) => t === ticket);
+      return Promise.resolve(at ? at[0] + 1 : null);
+    },
+    readAll: () => Promise.resolve([...events]),
+    age: (place) => {
+      const at = times.get(place);
+      return Promise.resolve(clock && at !== undefined ? clock.now() - at : null);
+    },
   };
 }
 
@@ -382,8 +576,10 @@ export interface LocalOrder {
   status: LocalStatus;
   attempts: number;
   venueOrderId: string | null;
-  /** Filled quantity as the venue's order record last said. */
+  /** The most the venue's order record ever said was filled: a lower figure later releases nothing. */
   venueFilledQty: bigint;
+  /** What it said last. Lower than `venueFilledQty` only if the venue contradicted itself. */
+  venueSaysQty: bigint;
   /** Filled quantity from recorded fills (the ledger of record). */
   filledQty: bigint;
   fills: VenueFill[];
@@ -400,6 +596,20 @@ export interface LocalOrder {
    * still land at the venue, whatever a look-up said in between.
    */
   inDoubt: boolean;
+  /** When the last attempt was logged; a send follows it within one landing window (`executor.ts`). */
+  attemptedAt: number;
+  /** The longest landing window any attempt was made with. */
+  windowMs: number;
+  /** Given up by an operator while it might still land. It is never sent again. */
+  writtenOff: WriteOff | null;
+  /** Unread fills an operator accepted, up to this much filled in all (`filledQty` included). */
+  accepted: (WriteOff & { readonly upTo: bigint }) | null;
+}
+
+export interface WriteOff {
+  readonly reason: string;
+  readonly operator: string;
+  readonly at: number;
 }
 
 /** A venue's starting point. */
@@ -457,15 +667,21 @@ export const isVenueStatus = (s: LocalStatus): boolean => s === "open" || isTerm
 /** An order whose request may still arrive at the venue although the venue did not hold it when asked. */
 export const mayStillLand = (o: LocalOrder): boolean =>
   o.status === "not_placed" && (o.inDoubt || o.attemptOpen);
+/** An order that was written off as not landed, and has: the venue holds it, or filled some of it. */
+export const landedAfterWriteOff = (o: LocalOrder): boolean =>
+  o.writtenOff !== null && (isVenueStatus(o.status) || o.filledQty > 0n);
 /**
  * An order that is, or may yet be, live at the venue: what the open-order
- * limits count. A recorded order that was abandoned before any attempt is not.
+ * limits count. A recorded order that was abandoned before any attempt is
+ * not, nor is one written off, until it lands after all. The answer is read
+ * from the order's state each time and never kept as a running total, so its
+ * share of a limit is given back once, however many ways it ends.
  */
 export const maybeLive = (o: LocalOrder): boolean =>
   o.status === "open" ||
   o.status === "unknown" ||
   (o.status === "pending" && o.abandoned === null) ||
-  mayStillLand(o);
+  (mayStillLand(o) && (o.writtenOff === null || landedAfterWriteOff(o)));
 /**
  * A finished order whose filled quantity the venue's record states exactly:
  * read back by a look-up, or finished in the venue's own answer to the
@@ -510,6 +726,7 @@ export function apply(s: ExecState, given: ExecEvent): void {
         attempts: 0,
         venueOrderId: null,
         venueFilledQty: 0n,
+        venueSaysQty: 0n,
         filledQty: 0n,
         fills: [],
         rejectReason: null,
@@ -518,6 +735,10 @@ export function apply(s: ExecState, given: ExecEvent): void {
         abandoned: null,
         attemptOpen: false,
         inDoubt: false,
+        attemptedAt: 0,
+        windowMs: 0,
+        writtenOff: null,
+        accepted: null,
       });
       return;
     case "blocked":
@@ -557,6 +778,11 @@ export function apply(s: ExecState, given: ExecEvent): void {
   switch (e.type) {
     case "attempt":
       o.attempts = e.attempt;
+      o.attemptedAt = Math.max(o.attemptedAt, e.at);
+      o.windowMs = Math.max(o.windowMs, e.windowMs);
+      // An earlier attempt that never had an outcome may still land. What is learnt from here on is
+      // about this one: "not sent" says nothing of the other.
+      if (o.attemptOpen) o.inDoubt = true;
       o.status = "unknown";
       o.confirmed = false;
       o.attemptOpen = true;
@@ -590,7 +816,8 @@ export function apply(s: ExecState, given: ExecEvent): void {
       return;
     case "venue_state":
       o.status = e.status;
-      o.venueFilledQty = e.venueFilledQty;
+      o.venueSaysQty = e.venueFilledQty;
+      if (e.venueFilledQty > o.venueFilledQty) o.venueFilledQty = e.venueFilledQty;
       o.rejectReason = e.rejectReason;
       o.confirmed = e.confirmed && e.status !== "open";
       o.attemptOpen = false;
@@ -599,6 +826,21 @@ export function apply(s: ExecState, given: ExecEvent): void {
     case "cancel_requested":
       o.cancelRequested = true;
       return;
+    case "written_off": {
+      const by: WriteOff = Object.freeze({ reason: e.reason, operator: e.operator, at: e.at });
+      if (e.unreadQty > 0n) {
+        // Only more than was accepted before is a new acceptance.
+        const upTo = o.filledQty + e.unreadQty;
+        if (o.accepted === null || upTo > o.accepted.upTo)
+          o.accepted = Object.freeze({ ...by, upTo });
+        return;
+      }
+      // The first one stands. The order is never sent again, and is cancelled if it turns up.
+      o.writtenOff ??= by;
+      o.abandoned ??= "written_off";
+      o.cancelRequested = true;
+      return;
+    }
   }
 }
 

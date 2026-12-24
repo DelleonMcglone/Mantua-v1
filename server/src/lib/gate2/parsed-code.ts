@@ -24,14 +24,20 @@ export interface ParsedCode {
   readonly loads: readonly Load[];
   /** Every name used as itself: not a property after a dot, nor a key in an object or a type. */
   readonly names: ReadonlySet<string>;
-  /** Every member name, with the code it stands in: `deps.fetch`, `net["fetch"]`, or the key `fetch` in `{ fetch: f }`. */
+  /**
+   * Every member name, with the code it stands in. For `x.fetch` and
+   * `x["fetch"]` that is the expression around it, so a use that calls it
+   * (`x.fetch("u")`) or passes it on (`f = x.fetch`) reads differently from one
+   * that only compares it. For a key, quoted or not, it is the whole entry:
+   * `fetch: f`, `"fetch": f`.
+   */
   readonly members: readonly { readonly name: string; readonly in: string }[];
   /** The code with its comments removed; strings are kept, whatever they hold. */
   readonly code: string;
 }
 
 /** The name of a member, which refers to nothing by itself. */
-function isMemberName(n: ts.Identifier): boolean {
+function isMemberName(n: ts.Identifier | ts.StringLiteralLike): boolean {
   const p = n.parent;
   if (ts.isPropertyAccessExpression(p)) return p.name === n;
   if (ts.isQualifiedName(p)) return p.right === n;
@@ -44,6 +50,16 @@ function isMemberName(n: ts.Identifier): boolean {
       ts.isGetAccessorDeclaration(p) ||
       ts.isSetAccessorDeclaration(p)) &&
     p.name === n
+  );
+}
+
+/** A key written as text: `{ "fetch": f }`, `{ ["fetch"]: f }`, `const { "fetch": f } = x`. */
+function isQuotedKey(n: ts.StringLiteralLike): boolean {
+  const p = n.parent;
+  return (
+    ts.isComputedPropertyName(p) ||
+    isMemberName(n) ||
+    (ts.isBindingElement(p) && p.propertyName === n)
   );
 }
 
@@ -87,13 +103,20 @@ export function parseCode(text: string): ParsedCode {
     else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword)
       loads.push({ spec: textOf(n.arguments.at(0)), names: ["*"], typeOnly: false });
     if (ts.isIdentifier(n)) {
-      if (isMemberName(n)) members.push({ name: n.text, in: n.parent.getText(file) });
-      else names.add(n.text);
+      if (isMemberName(n)) {
+        const p = n.parent;
+        members.push({
+          name: n.text,
+          in: (ts.isPropertyAccessExpression(p) ? p.parent : p).getText(file),
+        });
+      } else names.add(n.text);
     }
     if (ts.isElementAccessExpression(n)) {
       const name = textOf(n.argumentExpression);
-      if (name !== null) members.push({ name, in: n.getText(file) });
+      if (name !== null) members.push({ name, in: n.parent.getText(file) });
     }
+    if (ts.isStringLiteralLike(n) && isQuotedKey(n))
+      members.push({ name: n.text, in: n.parent.getText(file) });
     const parts = n.getChildren(file).filter((x) => !ts.isJSDoc(x));
     if (parts.length === 0) {
       // A token: whatever stands before it is space or comments.
