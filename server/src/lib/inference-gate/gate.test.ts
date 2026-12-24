@@ -234,6 +234,7 @@ void test("F-1: an id shared by two calls names neither, in both orders", () => 
   for (const names of [
     ["get_game", "get_user_wallet"],
     ["get_user_wallet", "get_game"],
+    ["get_game", "get_game", "get_user_wallet"],
   ]) {
     const out = enforce([
       { role: "assistant", content: names.map((n) => use("same", n)) },
@@ -285,6 +286,27 @@ void test("F-1: a call elsewhere in the request does not vouch for a result", ()
     ],
     "a result in the assistant's turn": [
       { role: "assistant", content: [use("a", "get_user_wallet"), result("a", SECRET)] },
+    ],
+    "a second call written by the user": [
+      wallet,
+      { role: "user", content: [use("a", "get_game"), result("a", SECRET)] },
+    ],
+    "a second call in a system message": [
+      wallet,
+      { role: "system", content: [use("a", "get_game")] },
+      secret,
+    ],
+    "one turn split by an empty message": [
+      { role: "assistant", content: [use("a", "get_game")] },
+      { role: "user", content: [] },
+      wallet,
+      secret,
+    ],
+    "one turn split by a system message": [
+      { role: "assistant", content: [use("a", "get_game")] },
+      { role: "system", content: "x" },
+      wallet,
+      secret,
     ],
     "another turn's id": [wallet, { role: "user", content: [result("b", SECRET)] }],
   };

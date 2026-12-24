@@ -136,17 +136,20 @@ function toolsBehindResults(messages: readonly Message[]): Map<string, string> {
     }
     results = new Map();
   };
-  let last = "";
+  // An empty message, or one that is not the user's, does not end the assistant's turn.
+  let answered = false;
   messages.forEach((m, i) => {
-    if (m.role === "assistant" && last !== "assistant") {
+    if (m.role === "assistant" && answered) {
       settle();
       calls = new Map();
+      answered = false;
     }
-    last = m.role;
+    if (m.role === "user" && m.content.length > 0) answered = true;
     if (typeof m.content === "string") return;
     m.content.forEach((b, j) => {
-      if (m.role === "assistant" && b.type === "tool_use" && b.id)
-        calls.set(b.id, calls.has(b.id) ? null : (b.name ?? null));
+      // A call outside the assistant's turn vouches for nothing, and spoils its id.
+      if (b.type === "tool_use" && b.id)
+        calls.set(b.id, m.role !== "assistant" || calls.has(b.id) ? null : (b.name ?? null));
       if (m.role === "user" && b.type === "tool_result" && b.tool_use_id) {
         const at = results.get(b.tool_use_id) ?? [];
         at.push(`${String(i)}:${String(j)}`);
