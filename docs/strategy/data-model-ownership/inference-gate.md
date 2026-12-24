@@ -49,15 +49,30 @@ off, and switching it on is a separate, owner-approved step
   - Assistant text that follows a restricted result is treated as derived
     from it, and is restricted too. This is what stops a summary carrying
     the data back out.
+  - The inputs of tool calls written after a restricted result are
+    restricted the same way (AI-10), whatever tool they call. So is the
+    result of such a call, even an own-records one, because tools echo
+    their input. A call with an empty input is not affected; only a plain
+    object with no fields counts as empty. Inputs written before the
+    result, or beside the call that fetched it, are kept.
+  - Thinking written after a restricted result is restricted too.
+  - A result that already reads as either withheld notice still counts as a
+    restricted result for what follows it, whatever tool it belongs to.
+  - A destination the registry does not list is sent nothing: the request
+    is refused whole.
   - A caller that puts source content straight into the system or user
     text declares it (`inputSources`); such a request is refused whole.
 - **Modes** (`INFERENCE_GATE`): unset or anything else is `off`; `audit`
   records and sends unchanged; `enforce` withholds. Audit mode measures.
   It does not permit: content it reports is still restricted.
 - **Withholding.** A restricted tool result is replaced by a short notice
-  telling the model the data is unavailable and not to guess. A derived
-  answer is replaced by a placeholder. The caller's own history is not
-  changed.
+  telling the model the data is unavailable and not to guess. An
+  own-records result withheld only because of its call's input gets another
+  notice: the call was made, its result cannot be shown, it must not be
+  made again, and the user should check their records. A derived answer is replaced by a placeholder. A tool input becomes
+  `{ "withheld": true }`, so the call keeps its id, its name and an object
+  input. Thinking is signed and cannot be edited, so the block is left
+  out. The caller's own history is not changed.
 - **Records.** One log line per request with violations: surface,
   destination, mode, tools, source ids, count and total size. Never the
   content. A test checks this.
@@ -67,12 +82,22 @@ off, and switching it on is a separate, owner-approved step
 1. **Records are log lines, not a table.** They are searchable in the
    host's logs for its retention period. A durable table needs a
    migration and is proposed in the activation PR.
-2. **Derived text is a rule, not a proof.** Everything the assistant
-   wrote after a restricted result is withheld, including text that did
-   not use it. Text written before it, or by a model that saw the data in
-   an earlier session whose history was not kept, is not caught.
-3. **Tool call arguments are not screened.** A model that saw restricted
-   data before enforcement can repeat it in a later tool call's input.
+2. **Derived content is a rule, not a proof.** Everything the assistant
+   wrote after a restricted result is withheld, including text and inputs
+   that did not use it, and including what a model wrote after reading only
+   the notice: the gate keeps no state, so it cannot tell the two apart. Text
+   written before it, or by a model that saw the data in an earlier session
+   whose history was not kept, is not caught.
+3. **A call's name and id are sent as they are.** Tool inputs are screened
+   since A8, but a made-up tool name written after a restricted result is
+   not. In enforce, the model also does not see the result of a call it made
+   with an input after a restricted result, including an action's result
+   (a preview, a send). The notice asks it not to make the call again, but
+   that is wording, not a control: what stops a repeated action is an
+   approval that is spent by one call. The notice says only that the call
+   was made, because the gate cannot tell an action that ran from one that
+   was refused. An action tool with no provenance entry gets the plain "not
+   available" notice. Weigh this before enforcing on the Sports Agent.
 4. **Provenance is by tool, not by field.** A tool that mixes Mantua's
    records with a source's is withheld whole.
 5. **Names.** Tools marked as Mantua's own records still carry team and
@@ -81,14 +106,19 @@ off, and switching it on is a separate, owner-approved step
 6. **Direct text.** No surface was found to put source content into the
    system or user text, but this was checked by reading, not by a test.
    It is on the activation checklist. The gate reads `tool_result` blocks
-   only: restricted text in any other block or message is sent.
+   only: restricted text in any other user or system content is sent. One
+   case is known: when the assistant asks for a rewrite, its message quotes
+   the numbers and names it could not check (`assistant/runtime.ts`).
 7. **The red-team script** (`scripts/chat-redteam.ts`) is exempt: it sends
    planted synthetic tool results only.
 8. **Other content.** Search or remote-server result blocks, a result nested
    inside another tool's result, and extra fields on a withheld block are not
    screened. No caller sends them.
-9. **Thinking blocks** written after a restricted result are sent back
-   unchanged. The assistant and research callers use adaptive thinking.
+9. **Leaving out thinking** relies on the provider's documented rules:
+   with adaptive thinking a trailing run of blocks may be left out, and the
+   blocks kept come before anything the gate changes. This was tested with a
+   fake client only, not with the provider. The older fixed-budget thinking
+   mode, which no caller uses, can refuse such a request.
 10. **Ids are read within one assistant turn.** An id reused in a later turn
     is read as that turn's call. A blank but non-empty user message ends a
     turn.
@@ -98,6 +128,13 @@ off, and switching it on is a separate, owner-approved step
 12. **Venue comparison.** `compare_venue_prices` lists four sources. A
     reference row can name another; only the tool's own rights check covers
     it. Revisit this before the tool is allowlisted.
+
+13. **A destination is a label.** It is read once, when the model is built,
+    and names where an adapter says it sends. It does not prove where the
+    adapter does send.
+14. **No time limit on a tool or an approval.** In the new tool loop
+    (`agent-infra/tool-loop.ts`, unused today), an action that never returns
+    holds the turn open and is not reported. Add a limit before activation.
 
 ## Operational impact of this change
 
