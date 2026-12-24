@@ -85,6 +85,7 @@ export const substitute = (q: string, fill: Readonly<Record<string, string>>) =>
  * @param meta the run's time and placeholders
  * @param prior the result a follow-up continues, if any
  * @param trace told each tool call as it starts
+ * @param answer the loop that answers: the existing one unless told otherwise
  */
 export async function runQuestion(
   db: DB,
@@ -93,10 +94,11 @@ export async function runQuestion(
   meta: Pick<EvalMeta, "now" | "fill">,
   prior: Pick<EvalRecord, "history" | "focus"> | null,
   trace?: (line: string) => void,
+  answer: typeof converse = converse,
 ): Promise<EvalRecord> {
   const question = substitute(item.question, meta.fill);
   const history = prior?.history ?? [];
-  const a = await converse(
+  const a = await answer(
     question,
     history,
     prior?.focus ?? { gameIds: [], note: null },

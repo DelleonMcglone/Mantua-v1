@@ -32,7 +32,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     force,
     create,
     decide,
-    confirmed,
+    stored,
     ran,
     refused,
     log,
@@ -53,7 +53,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     const a = await placed({ size: 380 });
     // its own run stands for the same purchase, before and after
     assert.equal((await ran(a.p.id)).status, "filled");
-    const b = await confirmed({ size: 380 });
+    const b = await stored({ size: 380 });
     await fillState(a.orderId);
     assert.equal(heldOf(await account()), 380);
     const r = await ran(b.id);
@@ -84,7 +84,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     await seed();
     await seedSecond();
     on();
-    assert.equal((await ran((await confirmed({ contractId: CID2, size: 380 })).id)).filled, 380);
+    assert.equal((await ran((await stored({ contractId: CID2, size: 380 })).id)).filled, 380);
     // 197 dollars of a limit of 200: less than 2% of what is free by now, 9,805
     const p = await create({ size: 385 });
     assert.deepEqual(p.blocked, []);
@@ -108,7 +108,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
       venue: "polymarket",
       at: clock.now - 5000,
     });
-    const r = await ran((await confirmed({ accountId: "paper-small", size: 100 })).id);
+    const r = await ran((await stored({ accountId: "paper-small", size: 100 })).id);
     assert.equal(r.status, "partly_filled");
     assert.ok(r.totalUsd !== null && r.totalUsd <= 20 && r.totalUsd > 19, String(r.totalUsd));
   });
@@ -116,7 +116,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
   void it("an order logged as sent counts whole until its fate is known; one in a settled contract does not", async () => {
     await seed();
     on();
-    const p = await confirmed({ size: 300 });
+    const p = await stored({ size: 300 });
     let dead = false;
     const gone = () => Promise.reject(new Error("the process is gone"));
     await runRouting(db, p.id, true, {
@@ -138,7 +138,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     const a = await account();
     assert.equal(heldOf(a), 300);
     assert.ok(a.freeMicro <= 9_850_000_000n, String(a.freeMicro));
-    assert.match((await ran((await confirmed({ size: 300 })).id)).reason ?? "", /per position/);
+    assert.match((await ran((await stored({ size: 300 })).id)).reason ?? "", /per position/);
     const paper = await placed({ size: 20 });
     assert.equal(heldOf(await account()), 320);
     await fillState(paper.orderId);
@@ -167,7 +167,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     try {
       await seed();
       on();
-      const a = await confirmed({ size: 300 });
+      const a = await stored({ size: 300 });
       const got: { b?: RoutingRun } = {};
       let dead = false;
       const gone = () => Promise.reject(new Error("the process is gone"));
@@ -182,7 +182,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
               await status(db, clock.now - 1, "open");
               await book(db, clock.now - 1, [["0.49", "2000"]], [["0.50", "2000"]]);
               await heartbeat(db, clock.now - 1);
-              got.b = await ran((await confirmed({ size: 300 })).id);
+              got.b = await ran((await stored({ size: 300 })).id);
               await l.append(e, after, ticket);
               dead = true;
               await gone();
@@ -208,7 +208,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
   void it("runs that no longer matter are not counted against the most that can be read; the reason names what is wrong", async () => {
     await seed();
     on();
-    const first = await confirmed();
+    const first = await stored();
     await ran(first.id);
     const intent = (await log(first.id)).find((e) => e.type === "intent");
     assert.ok(intent?.type === "intent");
@@ -228,10 +228,10 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     );
     for (let i = 0; i < 205; i++)
       await old(`pv-old-${String(i)}`, i % 2 ? { validUntil: 1 } : { contractId: "settled-one" });
-    assert.equal((await ran((await confirmed()).id)).status, "filled");
+    assert.equal((await ran((await stored()).id)).status, "filled");
     for (let i = 0; i < 199; i++) await old(`pv-open-${String(i)}`, { qty: 1n });
     await refused(
-      (await confirmed()).id,
+      (await stored()).id,
       /201 earlier simulated runs are in games that have not settled, and at most 200/,
     );
     await wipeRuns();
@@ -244,18 +244,18 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
       [bad],
     );
     await refused(
-      (await confirmed()).id,
+      (await stored()).id,
       /event 2 of the simulated run routing:pv-bad cannot be read/,
     );
     await wipeRuns();
-    const q = await confirmed();
+    const q = await stored();
     await ran(q.id);
     await force(
       "simulated_order_events",
       `DELETE FROM simulated_order_events WHERE run_id = 'routing:${q.id}' AND event->>'type' = 'baseline'`,
     );
     await refused(
-      (await confirmed()).id,
+      (await stored()).id,
       new RegExp(`event 1 of the simulated run routing:${q.id} is missing`),
     );
   });
@@ -294,20 +294,20 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     on();
     for (const [, why, change] of cases) {
       await seed();
-      const p = await confirmed();
+      const p = await stored();
       await change();
       await refused(p.id, why);
     }
     // an old book: the preview was made from it, and it is too old to route on
     await seed();
     freeze(clock.now + MAX_STALE_MS + 1);
-    await refused((await confirmed()).id, /the book recorded with the preview is too old/);
+    await refused((await stored()).id, /the book recorded with the preview is too old/);
   });
 
   void it("a decision made while a call waited for its turn is not made again; a turn outlasts a preview by a minute", async () => {
     await seed();
     on();
-    const p = await confirmed({ limitPrice: 0.4 });
+    const p = await stored({ limitPrice: 0.4 });
     let first = true;
     const r = await runRouting(db, p.id, true, {
       log: (l) => ({
@@ -330,7 +330,7 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
   void it("a call whose time is up writes nothing more and gives its turn back", async () => {
     await seed();
     on();
-    const p = await confirmed();
+    const p = await stored();
     const slow = await runRouting(db, p.id, true, {
       limitMs: 600,
       log: (l) => ({
@@ -345,10 +345,28 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     const left = await log(p.id);
     assert.ok(left.length < 4, String(left.length));
     // no time has passed: the turn was given back, it did not end
-    assert.equal((await ran((await confirmed()).id)).status, "filled");
+    assert.equal((await ran((await stored()).id)).status, "filled");
     await new Promise((ok) => setTimeout(ok, 1_500));
     assert.deepEqual(await log(p.id), left);
     assert.equal((await ran(p.id)).filled, 10);
+  });
+
+  void it("a call that gives up while it waits for an answer gives its turn back with its own", async () => {
+    await seed();
+    on();
+    const p = await stored();
+    let reads = 0;
+    const hung = await runRouting(db, p.id, true, {
+      limitMs: 50,
+      // the second read is the one in the turn; it is never answered
+      log: (l) => ({
+        ...l,
+        readAll: () => ((reads += 1) === 2 ? new Promise(() => undefined) : l.readAll()),
+      }),
+    });
+    assert.deepEqual([hung.status, reads], ["busy", 2]);
+    assert.equal((await ran((await stored()).id)).status, "filled");
+    assert.equal((await ran(p.id)).status, "filled");
   });
 
   const oldAccount = async (contractId: string, contracts: number, price: number) => {
@@ -373,13 +391,13 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     await seed();
     on();
     await oldAccount(CID, 800, 0.9);
-    await refused((await confirmed()).id, /^the risk policy stops new trades: /);
+    await refused((await stored()).id, /^the risk policy stops new trades: /);
   });
 
   void it("an unknown risk state stops a run", async () => {
     await seed();
     on();
     await oldAccount("777", 1, 0.5);
-    await refused((await confirmed()).id, /^the paper account's risk state is unknown: /);
+    await refused((await stored()).id, /^the paper account's risk state is unknown: /);
   });
 });

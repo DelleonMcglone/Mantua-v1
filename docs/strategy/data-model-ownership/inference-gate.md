@@ -132,9 +132,15 @@ off, and switching it on is a separate, owner-approved step
 13. **A destination is a label.** It is read once, when the model is built,
     and names where an adapter says it sends. It does not prove where the
     adapter does send.
-14. **No time limit on a tool or an approval.** In the new tool loop
-    (`agent-infra/tool-loop.ts`, unused today), an action that never returns
-    holds the turn open and is not reported. Add a limit before activation.
+14. **Time limits are the caller's to set.** The new tool loop has none by
+    default. The ops assistant sets one for tools, one for approvals and one
+    for the whole turn.
+15. **Two things pass on the new loop for a tool that is not cleared.** The
+    loop's own refusal of a call it did not run (`agent-infra/refusals.ts`),
+    recognised by its whole text; the result of a tool that ran always
+    carries a result id and cannot equal one. And for an action that ran or
+    may have run, the receipt above in place of "not available", which holds
+    nothing of the result. Every other caller of the gate is unchanged.
 
 ## Operational impact of this change
 

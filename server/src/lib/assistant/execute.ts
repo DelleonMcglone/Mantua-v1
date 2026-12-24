@@ -24,7 +24,7 @@ import type { Sourced } from "./table.ts";
 export const MAX_TOOL_CALLS = 16;
 /** The largest tool result, as JSON characters, sent to the model and kept as a source. */
 export const MAX_RESULT_CHARS = 60_000;
-const GAME_ID = /\b\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}\b/g;
+export const GAME_ID = /\b\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}\b/g;
 
 let lane: Promise<unknown> = Promise.resolve();
 /** @returns `f` run after every tool call queued before it in this process has finished */
@@ -45,12 +45,12 @@ export function errorText(e: unknown): string {
   return cause && !e.message.includes(cause) ? `${e.message}\ncause: ${cause}` : e.message;
 }
 
-const tooLarge = (chars: number) => ({
+export const tooLarge = (chars: number) => ({
   error: `result too large to show (${String(chars)} characters): ask about fewer games or contracts`,
 });
 
 /** The result with the input it was read with (a size or a window the answer may quote). */
-const withInput = (input: unknown, v: unknown) =>
+export const withInput = (input: unknown, v: unknown) =>
   v && typeof v === "object" && !Array.isArray(v) ? { input, ...v } : { input, result: v };
 
 /**

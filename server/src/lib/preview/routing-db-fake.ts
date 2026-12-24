@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import type { Server } from "node:http";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import express from "express";
 import type pgTypes from "pg";
 import type { ExecEvent } from "../external-exec-sim/index.ts";
@@ -30,6 +30,7 @@ const { env } = await import("../../env.ts");
 const { db } = await import("../../db/client.ts");
 const schema = await import("../../db/schema/index.ts");
 const { consensusProbabilities } = await import("../../db/schema/odds-snapshots.ts");
+const { venueBookSnapshots } = await import("../../db/schema/venue-data-books.ts");
 const { venueContracts } = await import("../../db/schema/venue-data-contracts.ts");
 const { jobLeases } = await import("../../db/schema/job-leases.ts");
 const { opsPreviewRouter } = await import("../../routes/ops-preview.ts");
@@ -46,7 +47,7 @@ const { ordersOf } = await import("../paper-trading/orders-read.ts");
 const { appendTransitions } = await import("../paper-trading/store.ts");
 const { TURN } = await import("./routing.ts");
 const { routingAccount } = await import("./routing-account.ts");
-const { insertDecision } = await import("./store.ts");
+const { getPreview, insertDecision, insertPreview } = await import("./store.ts");
 
 const pg = (await import("pg")).default;
 export const vault = vaultFrom(Buffer.alloc(32, 43).toString("base64"));
@@ -210,6 +211,39 @@ export function routingBench() {
     await decide(p);
     return p;
   };
+  let made: Awaited<ReturnType<typeof getPreview>> = null;
+  let copies = 0;
+  /**
+   * The same without the seconds of computing a preview takes: the first one
+   * made, stored again under its own id with the time, the latest book and
+   * what is given here. Nothing that routing reads is left as it was.
+   */
+  const stored = async (over: Partial<Preview["input"]> = {}): Promise<Preview> => {
+    made ??= await getPreview(db, (await create()).id);
+    assert.ok(made);
+    const contractId = over.contractId ?? CID;
+    const t = venueBookSnapshots;
+    const b = (
+      await db.select().from(t).where(eq(t.contractId, contractId)).orderBy(desc(t.id)).limit(1)
+    ).at(0);
+    const { preview, sources } = made;
+    const ids = {
+      ...sources.ids,
+      bookSnapshotId: b?.id ?? null,
+      bookReceivedAt: b?.receivedAt.getTime() ?? null,
+    };
+    const p: Preview = {
+      ...preview,
+      id: `pv-copy-${String((copies += 1))}`,
+      createdAt: clock.now,
+      expiresAt: clock.now + (preview.expiresAt - preview.createdAt),
+      input: { ...preview.input, contractId, size: 10, limitPrice: 0.5, ...over },
+      sourceIds: ids,
+    };
+    await insertPreview(db, p, { ...sources, asOf: clock.now, ids });
+    await decide(p);
+    return p;
+  };
   const ran = async (id: string): Promise<RoutingRun> => {
     const r = await call(`/${id}/routing`, {});
     assert.equal(r.status, 200, r.text);
@@ -336,6 +370,7 @@ export function routingBench() {
     create,
     decide,
     confirmed,
+    stored,
     ran,
     refused,
     log,

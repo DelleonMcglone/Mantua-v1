@@ -232,7 +232,17 @@ function callsBehindResults(messages: readonly Message[]): Map<string, Call> {
  */
 export function screenRequest<R extends OutboundRequest>(
   request: R,
-  opts: { mode: GateMode; destination: string; inputSources?: readonly string[] },
+  opts: {
+    mode: GateMode;
+    destination: string;
+    inputSources?: readonly string[];
+    /**
+     * Says that a result is the caller's own fixed refusal of a call it did
+     * not run, so there is no source content in it whatever the tool is. It
+     * must recognise the whole content, never a part. Absent: none is.
+     */
+    ownRefusal?: (content: unknown, tool: string) => boolean;
+  },
 ): Screened<R> {
   if (opts.mode === "off") return { request, violations: [], blocked: false };
   const violations: Violation[] = [];
@@ -272,6 +282,7 @@ export function screenRequest<R extends OutboundRequest>(
       if (b.type === "tool_result") {
         const call = callBehind.get(`${String(i)}:${String(j)}`);
         const tool = call?.tool ?? null;
+        if (tool !== null && opts.ownRefusal?.(b.content, tool) === true) return [b];
         const denied = tool === null ? ["unclassified"] : deniedSources(tool, opts.destination);
         const derived = call !== undefined && derivedCalls.has(call.at);
         const withheld = isWithheldNotice(b.content);

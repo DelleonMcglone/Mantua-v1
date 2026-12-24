@@ -84,7 +84,7 @@ interface Extra {
 }
 
 /** The most a buy can cost, in dollars; a price that is not known counts as a dollar a contract. */
-function mostUsd(fees: FeeParams, contracts: number, limitMicro: bigint | null): number {
+export function mostUsd(fees: FeeParams, contracts: number, limitMicro: bigint | null): number {
   if (limitMicro === null || limitMicro <= 0n || limitMicro >= 1_000_000n) return contracts;
   return Number(worstBuyMicro(fees, BigInt(Math.ceil(contracts)), limitMicro)) / 1e6;
 }
@@ -139,47 +139,48 @@ async function postedFills(
   return out;
 }
 
-/** What the ledger does not show: paper orders working or just filled, and other runs' simulated buys. */
-async function notInLedger(
+type PaperOrder = Awaited<ReturnType<typeof ordersOf>>[number]["order"];
+
+/** The worst price and the account of some previews, by id. */
+async function previewsOf(db: DB, ids: readonly string[]) {
+  if (ids.length === 0) return new Map<string, { worst: string | null; accountId: string }>();
+  const t = tradePreviews;
+  const rows = await db
+    .select({ id: t.id, worst: t.worstPrice, accountId: t.accountId })
+    .from(t)
+    .where(inArray(t.id, [...new Set(ids)]));
+  return new Map(rows.map((r) => [r.id, r] as const));
+}
+
+/**
+ * What the paper account's own state leaves out of its orders. This is the
+ * one place that counts it, and only `notInLedger` calls it: once that state
+ * counts unfilled buys itself, and an engine run is saved whole, this goes.
+ * What the preview's own working order may still buy must then be taken off
+ * the state instead, or a run is refused for the purchase it stands for.
+ * @param buys the paper buys of every preview
+ */
+async function paperOrdersLeftOut(
   db: DB,
+  buys: readonly PaperOrder[],
   previewId: string,
   fees: FeeParams,
   now: number,
-): Promise<{ extra: Extra[]; ownFilled: number }> {
-  const buys = (await ordersOf(db, "live_paper"))
-    .map((x) => x.order)
-    .filter((o) => o.side === "buy");
+): Promise<Extra[]> {
   const filled = buys.filter((o) => o.filled > ZERO);
   const posted = await postedFills(db, [...new Set(filled.map((o) => o.accountId))], now);
-  /** Filled by the order's state and not in the ledger, and what it may still buy. */
   const open = buys.flatMap((o) => {
     const seen = posted.get(o.id) ?? ZERO;
+    /** Filled by the order's state and not in the ledger. */
     const missing = o.filled > seen ? o.filled - seen : ZERO;
     const coming = isWorking(o.state) && o.previewId !== previewId ? o.quantity - o.filled : ZERO;
     return missing + coming > ZERO ? [{ o, contracts: num(missing + coming) }] : [];
   });
-  const runs = [
-    ...(await databaseRuns(
-      RUN_PREFIX,
-      COUNT_DAYS,
-      MOST_RUNS,
-      (ids) => settledOf(db, ids),
-      db.$client,
-    )),
-  ].map(([runId, r]) => ({ runId, of: runId.slice(RUN_PREFIX.length), ...r }));
-  const named = [...open.flatMap((x) => x.o.previewId ?? []), ...runs.map((r) => r.of)];
-  const t = tradePreviews;
-  const previews = new Map(
-    named.length === 0
-      ? []
-      : (
-          await db
-            .select({ id: t.id, worst: t.worstPrice, accountId: t.accountId })
-            .from(t)
-            .where(inArray(t.id, [...new Set(named)]))
-        ).map((r) => [r.id, r] as const),
+  const previews = await previewsOf(
+    db,
+    open.flatMap((x) => x.o.previewId ?? []),
   );
-  const extra: Extra[] = open.map(({ o, contracts }) => {
+  return open.map(({ o, contracts }) => {
     const w = o.previewId === null ? null : (previews.get(o.previewId)?.worst ?? null);
     const price = o.limitPrice ?? (w === null ? null : BigInt(Math.round(Number(w) * 1e6)));
     return {
@@ -191,9 +192,28 @@ async function notInLedger(
       openedAt: now,
     };
   });
+}
+
+/** What the simulated runs of other previews bought beyond the paper orders of those previews. */
+async function otherRuns(
+  db: DB,
+  buys: readonly PaperOrder[],
+  previewId: string,
+  fees: FeeParams,
+  now: number,
+): Promise<Extra[]> {
+  const settled = (ids: readonly string[]) => settledOf(db, ids);
+  const runs = [
+    ...(await databaseRuns(RUN_PREFIX, COUNT_DAYS, MOST_RUNS, settled, db.$client)),
+  ].map(([runId, r]) => ({ runId, of: runId.slice(RUN_PREFIX.length), ...r }));
+  const previews = await previewsOf(
+    db,
+    runs.map((r) => r.of),
+  );
+  const out: Extra[] = [];
   for (const { runId, of, events, late } of runs) {
     if (of === previewId) continue;
-    // All of it is counted already: in the ledger, or above.
+    // All of it is counted already: in the ledger, or by `paperOrdersLeftOut`.
     const covered = buys
       .filter((o) => o.previewId === of)
       .reduce((a, o) => a + num(isWorking(o.state) ? o.quantity : o.filled), 0);
@@ -209,7 +229,7 @@ async function notInLedger(
       const b = boughtBy(o, late.has(o.key), fees, now);
       if (b === null || b.contracts <= covered) continue;
       const left = b.contracts - covered;
-      extra.push({
+      out.push({
         ...b,
         what: `the simulated run of trade preview ${of}`,
         accountId: previews.get(of)?.accountId ?? null,
@@ -218,11 +238,28 @@ async function notInLedger(
       });
     }
   }
+  return out;
+}
+
+/** What the ledger does not show, and what the preview's own paper order has filled. */
+async function notInLedger(
+  db: DB,
+  previewId: string,
+  fees: FeeParams,
+  now: number,
+): Promise<{ extra: Extra[]; ownFilled: number }> {
+  const buys = (await ordersOf(db, "live_paper"))
+    .map((x) => x.order)
+    .filter((o) => o.side === "buy");
+  const extra = [
+    ...(await paperOrdersLeftOut(db, buys, previewId, fees, now)),
+    ...(await otherRuns(db, buys, previewId, fees, now)),
+  ];
   const settled = await settledOf(db, [...new Set(extra.map((x) => x.contractId))]);
   return {
     extra: extra.filter((x) => !settled.has(x.contractId)),
     ownFilled: num(
-      filled.filter((o) => o.previewId === previewId).reduce((a, o) => a + o.filled, ZERO),
+      buys.filter((o) => o.previewId === previewId).reduce((a, o) => a + o.filled, ZERO),
     ),
   };
 }

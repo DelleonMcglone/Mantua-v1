@@ -35,13 +35,13 @@
  *    preview's own check takes them of equity. What may be spent is bounded
  *    apart from it: the router is given the free cash.
  *  - Every wait ends: the database's by the pool's limits, the simulated
- *    venue's at once, and the whole call `GRACE_MS` after `LIMIT_MS`, counted
- *    from the request. From `LIMIT_MS` on nothing more is written, so the turn
- *    can be given back safely; that takes the answers still outstanding. When
- *    the database answers slower than the grace, or never, the caller is told
- *    first and the turn ends with its lease, two minutes at most, in which
- *    other runs are told to try again. A run needs some 40 answers one after
- *    the other: from about a third of a second each it cannot finish in time.
+ *    venue's at once, and the whole call at `LIMIT_MS` and at most two
+ *    `GRACE_MS` more, counted from the request. From `LIMIT_MS` on nothing
+ *    more is written, so the turn is given back with the answer. Only a write
+ *    that is still out keeps it, since it may yet land: then other runs are
+ *    told to try again until it is answered, or the lease ends, two minutes
+ *    after the turn began. A decision takes about 135 answers of the database
+ *    one after the other: from about 150 ms each it cannot be made in time.
  *    A call that gave up is finished by the next one.
  *  - Times are of two clocks. Expiry and the lease are read on the server
  *    that runs, a late send on the database's. They must agree within the
@@ -115,6 +115,12 @@ export type RoutingAnswer =
   | { status: "unknown"; reason: string };
 
 type Stored = NonNullable<Awaited<ReturnType<typeof getPreview>>>;
+/** A call's turn at deciding, and how many of its writes have no answer yet. */
+interface Turn {
+  holder: string;
+  held: boolean;
+  writing: number;
+}
 interface Work {
   db: DB;
   p: Preview;
@@ -122,6 +128,7 @@ interface Work {
   runId: string;
   log: ExecLogStore;
   hooks: RoutingHooks;
+  turn: Turn;
   /** When the request came, on the process's own clock. */
   started: number;
   /** Whether the call's time is up: nothing is written from then on. */
@@ -133,11 +140,16 @@ function inTime(w: Pick<Work, "late">): void {
   if (w.late()) throw new LogFailure(new Error("the time of the call is up"));
 }
 /** The log, closed for writing when the call's time is up: a call that gave up leaves nothing behind it. */
-const closing = (l: ExecLogStore, late: () => boolean): ExecLogStore => ({
+const closing = (l: ExecLogStore, late: () => boolean, turn: Turn): ExecLogStore => ({
   ...l,
   append: async (...a) => {
     inTime({ late });
-    await l.append(...a);
+    turn.writing += 1;
+    try {
+      await l.append(...a);
+    } finally {
+      turn.writing -= 1;
+    }
   },
 });
 
@@ -299,6 +311,12 @@ async function termsOf(
   return { terms: c.terms, gameId: id.canonicalGameId };
 }
 
+/** Write one event of the run itself, not the executor's. */
+const add = (w: Work, e: ExecEvent, after: number): Promise<void> =>
+  w.log.append(e, after, {}).catch((x: unknown) => {
+    throw x instanceof LogConflict ? x : new LogFailure(x);
+  });
+
 /**
  * Decide the run: route once, log the answer and send the routed order. Called
  * in the turn only, on a log without a decision.
@@ -368,11 +386,7 @@ async function decide(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
       d.code === "exposure_limit" || d.code === "exposure_unknown" || d.code === "no_usable_venue"
         ? `${said}: ${why?.detail ?? d.code}${more}`
         : said;
-    await w.log
-      .append({ type: "blocked", key: NOT_ROUTED, reason, at: now }, events.length, {})
-      .catch((x: unknown) => {
-        throw x instanceof LogConflict ? x : new LogFailure(x);
-      });
+    await add(w, { type: "blocked", key: NOT_ROUTED, reason, at: now }, events.length);
     return null;
   }
   const e = await executorOf(w, venue);
@@ -383,7 +397,7 @@ async function decide(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
 }
 
 /** Finish the orders a log holds: the venue is made again, then asked. */
-async function finish(w: Work, s: ExecState): Promise<string | null> {
+async function finish(w: Work, events: readonly ExecEvent[], s: ExecState): Promise<string | null> {
   const orders = [...s.orders.values()];
   const base = s.baselines.get(SIM_VENUE);
   const at = Math.max(...orders.map((o) => o.attemptedAt)) || Date.now();
@@ -392,6 +406,12 @@ async function finish(w: Work, s: ExecState): Promise<string | null> {
   const fees = await feesAt(w, at);
   if ("reason" in fees) return fees.reason;
   const late = await databaseLate(w.runId, w.db.$client);
+  const lost = orders.find((o) => o.attemptOpen && late.has(o.key));
+  if (lost) {
+    // Its venue went with the process that wrote it, and it is not given to a new one.
+    await add(w, { type: "not_sent", key: lost.key, at: Date.now() }, events.length);
+    return null;
+  }
   const { venue, clock } = venueOf(w, {
     asks: book.asks,
     fees,
@@ -416,7 +436,7 @@ async function finish(w: Work, s: ExecState): Promise<string | null> {
 
 async function drive(w: Work, s: Stored, marketIntel: boolean): Promise<RoutingAnswer> {
   const lease = drizzleLeaseStore(w.db);
-  const holder = randomUUID();
+  const { turn } = w;
   const took = (): number => performance.now() - w.started;
   let faults = 0;
   let passes = 0;
@@ -431,19 +451,20 @@ async function drive(w: Work, s: Stored, marketIntel: boolean): Promise<RoutingA
     try {
       if (orders) {
         passes += 1;
-        const why = await finish(w, state);
+        const why = await finish(w, events, state);
         if (why !== null)
           return { status: "refused", reason: `the run cannot be finished: ${why}` };
         continue;
       }
       const why = await notStartable(w.db, s, marketIntel);
       if (why !== null) return { status: "refused", reason: why };
-      if (!(await lease.acquire(TURN.name, holder, new Date(), TURN.ttlMs))) {
+      if (!(await lease.acquire(TURN.name, turn.holder, new Date(), TURN.ttlMs))) {
         if (took() > TURN_WAIT_MS)
           return { status: "busy", reason: "another simulated run is being decided: try again" };
         await wait(100);
         continue;
       }
+      turn.held = true;
       try {
         const now = await w.log.readAll();
         const again = fold(now);
@@ -453,7 +474,8 @@ async function drive(w: Work, s: Stored, marketIntel: boolean): Promise<RoutingA
         }
       } finally {
         // If it cannot be given back it ends by itself.
-        await lease.release(TURN.name, holder).catch(() => undefined);
+        turn.held = false;
+        await lease.release(TURN.name, turn.holder).catch(() => undefined);
       }
     } catch (e) {
       if (!(e instanceof LogConflict || e instanceof LogFailure)) throw e;
@@ -480,6 +502,7 @@ export async function runRouting(
   const started = performance.now();
   const limit = hooks.limitMs ?? LIMIT_MS;
   const late = (): boolean => performance.now() - started > limit;
+  const turn: Turn = { holder: randomUUID(), held: false, writing: 0 };
   const work = async (): Promise<RoutingAnswer> => {
     const s = await getPreview(db, previewId);
     if (!s) return { status: "unknown", reason: `unknown trade preview ${previewId}` };
@@ -490,8 +513,9 @@ export async function runRouting(
       p: s.preview,
       src: s.sources,
       runId,
-      log: closing(hooks.log ? hooks.log(log) : log, late),
+      log: closing(hooks.log ? hooks.log(log) : log, late, turn),
       hooks,
+      turn,
       started,
       late,
     };
@@ -500,8 +524,17 @@ export async function runRouting(
   };
   let timer: NodeJS.Timeout | undefined;
   const gaveUp = new Promise<RoutingAnswer>((resolve) => {
-    timer = setTimeout(() => {
+    const answer = (): void => {
       resolve({ status: "busy", reason: "the simulated run took too long: ask again" });
+    };
+    timer = setTimeout(() => {
+      // Nothing more is written from here on, so the turn is given back, unless a write is still
+      // out: it may yet land, and the next run would not have counted it.
+      if (!turn.held || turn.writing > 0) answer();
+      else {
+        timer = setTimeout(answer, GRACE_MS);
+        drizzleLeaseStore(db).release(TURN.name, turn.holder).then(answer, answer);
+      }
     }, limit + GRACE_MS);
   });
   try {

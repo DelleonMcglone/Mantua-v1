@@ -30,6 +30,7 @@ void describe("the simulated routing of a confirmed preview (plan B3)", { skip: 
     create,
     decide,
     confirmed,
+    stored,
     ran,
     refused,
     log,
@@ -209,13 +210,13 @@ void describe("the simulated routing of a confirmed preview (plan B3)", { skip: 
       ["0.50", "2000"],
     ]);
     on();
-    const whole = await ran((await confirmed()).id);
+    const whole = await ran((await stored()).id);
     const strip = (r: RoutingRun) => ({ ...r, previewId: "", at: 0, book: null });
     let crashes = 0;
     let survived = false;
     for (let n = 0; !survived; n++)
       for (const kept of [false, true]) {
-        const p = await confirmed();
+        const p = await stored();
         let writes = 0;
         const proc = { dead: false };
         const dying = (l: ExecLogStore): ExecLogStore => {
@@ -300,7 +301,7 @@ void describe("the simulated routing of a confirmed preview (plan B3)", { skip: 
     ];
     for (const [what, faults, filled] of cases) {
       await seed();
-      const p = await confirmed();
+      const p = await stored();
       let made = 0;
       const r = await runRouting(db, p.id, true, {
         venue: (v) => {

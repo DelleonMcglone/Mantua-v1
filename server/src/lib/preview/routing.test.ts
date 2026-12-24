@@ -12,6 +12,12 @@ import { FORBIDDEN, toApi } from "../assistant/registry.ts";
 import { ruleProblems } from "../assistant/rules.ts";
 import { routingTool } from "../assistant/tools-paper.ts";
 import { offeredTools, TOOLS } from "../assistant/tools.ts";
+import { assistantModel, converseOnNewLoop } from "../assistant/new-loop.ts";
+import { operatorTurn } from "../assistant/operator-turn.ts";
+import { memoryRecorder } from "../agent-infra/usage-fake.ts";
+import { env } from "../../env.ts";
+import { msg, scripted, text, toolUse } from "../research/agent-fake.ts";
+import { mostUsd } from "./routing-account.ts";
 import { fold, type ExecEvent, type OrderIntent } from "../external-exec-sim/index.ts";
 import { deniedSources } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
@@ -101,6 +107,89 @@ void test("rights: while a source is not cleared the tool reads nothing and give
     sourcesOfTool("routing_rehearsal"),
   );
   assert.equal(reads, 0);
+});
+
+const NONE = { gameIds: [], note: null };
+const said = (t: string) => msg([text(t)], "end_turn");
+
+void test("the assistant's new loop is offered the stored run with the switch on, and only then", async () => {
+  const names = async () => {
+    const c = scripted([said("Which preview?")]);
+    await operatorTurn(NO_DB, c).loop({
+      message: "Show my simulated routing",
+      turns: [],
+      historyTurns: 5,
+      focus: NONE,
+      ctx: { db: NO_DB, now: 0, accountId: "a" },
+    });
+    return (c.calls[0]?.tools ?? []).map((t) => ("name" in t ? t.name : ""));
+  };
+  const switches = env as { EXEC_SIM_ROUTING?: string | undefined };
+  const was = switches.EXEC_SIM_ROUTING;
+  try {
+    switches.EXEC_SIM_ROUTING = undefined;
+    assert.deepEqual(
+      await names(),
+      TOOLS.map((t) => t.name),
+    );
+    switches.EXEC_SIM_ROUTING = "operator";
+    assert.deepEqual(await names(), [...TOOLS.map((t) => t.name), "routing_rehearsal"]);
+  } finally {
+    switches.EXEC_SIM_ROUTING = was;
+  }
+});
+
+void test("on the new loop no figure of a stored run reaches the model or supports its answer", async () => {
+  // what the tool would give if its own check let it: the loop withholds it all the same
+  const run = { label: "Simulation", run: { filled: 7319, averagePrice: 0.4127 } };
+  for (const tool of [routingTool, { ...routingTool, run: () => Promise.resolve(run) }]) {
+    reads = 0;
+    const guess = said("In the simulation 7319 contracts filled at 0.4127.");
+    const c = scripted([
+      msg([toolUse("routing_rehearsal", { previewId: p.id })], "tool_use"),
+      guess,
+      guess,
+    ]);
+    const a = await converseOnNewLoop(
+      "How did my simulated routing go?",
+      { history: [], focus: NONE },
+      NONE,
+      [tool],
+      { db: NO_DB, now: 0, accountId: "a" },
+      { model: assistantModel(c, memoryRecorder({ surface: "ops_assistant" }).recorder) },
+    );
+    assert.equal(a.mode, "table", "the figures are not taken as supported");
+    assert.equal(c.calls.length, 3);
+    // the model's own guess comes back to it; nothing that was read does, and no reason quotes it
+    const given = c.calls.flatMap((r) => r.messages.filter((m) => m.role === "user"));
+    assert.doesNotMatch(JSON.stringify(given), /7319|4127/);
+    assert.equal(reads, 0);
+  }
+});
+
+void test("a price that is not known counts as a dollar a contract", () => {
+  const fees = {
+    formula: "shares_x_rate_x_p_x_1_minus_p",
+    takerRate: 0.05,
+    exponent: 1,
+    takerOnly: true,
+    makerRate: 0,
+    roundDecimals: 5,
+    minFeeUsd: 0.00001,
+  };
+  for (const price of [null, 0n, 1_000_000n]) assert.equal(mostUsd(fees, 40, price), 40);
+  const known = mostUsd(fees, 40, 500_000n);
+  assert.ok(known > 20 && known < 21, String(known));
+});
+
+void test("a reason names the team where it held the contract's id", () => {
+  const r = view({
+    type: "blocked",
+    key: NOT_ROUTED,
+    reason: `maximum per position (${p.input.contractId}): 253 of 200 dollars`,
+    at: 5,
+  });
+  assert.equal(r?.reason, "maximum per position (Dolphins): 253 of 200 dollars");
 });
 
 void test("an answer from a stored run must say that it is a simulation", () => {

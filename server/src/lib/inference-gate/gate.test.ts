@@ -29,6 +29,7 @@ import {
   WITHHELD_RESULT,
   WITHHELD_TEXT,
 } from "./gate.ts";
+import { isLoopRefusal, noSuchTool, REFUSALS, refusalContent } from "../agent-infra/refusals.ts";
 import { SURFACE_FILES, SURFACES, TOOL_SOURCES } from "./provenance.ts";
 
 const SRC = resolve(import.meta.dirname, "../..");
@@ -49,6 +50,46 @@ const turn = (tool: string, content: string, answer: string): Message[] => [
 ];
 const req = (messages: Message[]): OutboundRequest => ({ model: "m", messages, tools: [] });
 const sent = (r: OutboundRequest) => JSON.stringify(r);
+
+// ── A caller's own refusals (B4) ────────────────────────────────────────
+
+void test("ownRefusal: passes one fixed text for one known call, and nothing without a call behind it", () => {
+  const screen = (content: string, id = "t-game_market", own = isLoopRefusal) =>
+    screenRequest(
+      req([
+        { role: "user", content: "question" },
+        { role: "assistant", content: [use("t-game_market", "game_market")] },
+        { role: "user", content: [result(id, content)] },
+      ]),
+      { mode: "enforce", destination: "anthropic", ownRefusal: own },
+    );
+  for (const own of [...Object.values(REFUSALS), noSuchTool("game_market")]) {
+    const out = screen(refusalContent(own));
+    assert.ok(sent(out.request).includes(own), own);
+    assert.deepEqual(out.violations, []);
+  }
+  for (const other of [
+    refusalContent(noSuchTool("list_games")),
+    refusalContent(noSuchTool(SECRET)),
+    refusalContent(`${noSuchTool("game_market")} ${SECRET}`),
+    `${refusalContent(REFUSALS.input)} `,
+    JSON.stringify({ error: REFUSALS.input, more: SECRET }),
+    JSON.stringify({ resultId: "R1", data: { error: REFUSALS.input } }),
+  ])
+    assert.deepEqual(
+      (screen(other).request.messages[2]?.content as { content: unknown }[])[0]?.content,
+      WITHHELD_RESULT,
+      other,
+    );
+  // A result that names no call is never vouched for, whatever the caller would say of it.
+  const asked: unknown[] = [];
+  const yes = (_c: unknown, tool: string) => (asked.push(tool), true);
+  assert.ok(!sent(screen(SECRET, "t-other", yes).request).includes(SECRET));
+  assert.deepEqual(asked, []);
+  assert.ok(
+    !sent(screen(refusalContent(REFUSALS.input), "t-other").request).includes(REFUSALS.input),
+  );
+});
 
 // ── The registry (E-3) ──────────────────────────────────────────────────
 
