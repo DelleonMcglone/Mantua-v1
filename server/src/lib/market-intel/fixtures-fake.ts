@@ -71,6 +71,7 @@ export function spec(venue: VenueId, contractId: string): ContractSpec {
 }
 
 export const EXPIRY = Date.parse("2027-01-10T23:00:00Z");
+export const START = Date.parse("2027-01-10T20:00:00Z");
 export const FEE_TYPE = "synthetic_fee";
 
 /** Complete synthetic terms: a two-outcome NFL home-win contract paying USD. */
@@ -87,6 +88,7 @@ export function terms(
     leg: null,
     settlementCurrency: "USD",
     expiryMs: EXPIRY,
+    startsAtMs: START,
     ...over,
   };
 }

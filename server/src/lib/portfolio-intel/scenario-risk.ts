@@ -26,16 +26,15 @@
  * (0, 0.5] is refused. The number of paths has a floor and a ceiling and
  * the fallback correlation a floor, so no option can make a run less
  * conservative; a correlation that is not a number in −1 to 1 is refused,
- * never simulated. The floor on the fallback covers unsupported pairs
- * only: a pair a caller-supplied model calls supported is taken at that
- * model's estimate (the trust boundary stated in `dependency.ts`).
+ * never simulated. Only the stored correlation models give an estimate; a
+ * pair under any other model carries the fallback (`dependency.ts`).
  */
 
 import { seededRandom } from "../calibration/random.ts";
 import { leagueHomeRho } from "../exposure/correlation-model.ts";
 import { cholesky, inverseNormal, normalFrom } from "../scenarios/gaussian.ts";
 import { RISK_SEED, RISK_SIMULATIONS } from "../scenarios/slate-risk.ts";
-import { dependencyModel, pairDependence, type Models } from "./dependency.ts";
+import { dependencyModel, pairDependence, storedOnly, type Models } from "./dependency.ts";
 import { cmp, r2, r4, type IntelEvent, type IntelPosition } from "./types.ts";
 
 /** The fewest paths a run may use: below this the tail of a 5% bad week rests on a handful of paths. */
@@ -167,7 +166,7 @@ function simulate(
 /**
  * @param positions the positions of one account type
  * @param events the events they are on
- * @param models each league's fitted correlation model
+ * @param models each league's stored correlation model (`models-read.ts`)
  * @param o the policy's bad-week percentile (required), the seed, and floors for the number of paths and the fallback correlation
  * @throws when the percentile is outside (0, 0.5], the seed or the number of paths is not a whole number, or a correlation is not a number in −1 to 1
  */
@@ -214,8 +213,9 @@ export function jointRisk(
     week: e.week,
     league: e.league,
   });
+  const stored = storedOnly(models);
   const centralMatrix = used.map((a, i) =>
-    used.map((b, j) => (i === j ? 1 : leagueHomeRho(models, meta(a.e), meta(b.e)))),
+    used.map((b, j) => (i === j ? 1 : leagueHomeRho(stored, meta(a.e), meta(b.e)))),
   );
   const conservativeMatrix = used.map((a, i) =>
     used.map((b, j) => {

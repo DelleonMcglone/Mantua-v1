@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { payoutRouteViolations } from "./payout-route-check.ts";
 
 /** The modules that value positions against venue prices (Stage 2 gate check 4; fixes F4-1..F4-3), and their feeders. */
@@ -23,6 +23,24 @@ export const PRICE_COMPARISON_MODULES = [
   "lib/attribution/links-read.ts",
   "lib/attribution/trades-read.ts",
   "lib/attribution/clv.ts",
+  "lib/portfolio-intel/change-analysis.ts",
+  "lib/portfolio-intel/constraints.ts",
+  "lib/portfolio-intel/context.ts",
+  "lib/portfolio-intel/dependency.ts",
+  "lib/portfolio-intel/forecast-read.ts",
+  "lib/portfolio-intel/models-read.ts",
+  "lib/portfolio-intel/optimizer-internal.ts",
+  "lib/portfolio-intel/optimizer.ts",
+  "lib/portfolio-intel/payout-rule.ts",
+  "lib/portfolio-intel/portfolio-read.ts",
+  "lib/portfolio-intel/portfolio-view.ts",
+  "lib/portfolio-intel/quote.ts",
+  "lib/portfolio-intel/request-types.ts",
+  "lib/portfolio-intel/request.ts",
+  "lib/portfolio-intel/risk-state-read.ts",
+  "lib/portfolio-intel/scenario-risk.ts",
+  "lib/portfolio-intel/sensitivity.ts",
+  "lib/portfolio-intel/types.ts",
 ];
 const SRC = new URL("../../", import.meta.url);
 const check = (src: string) => payoutRouteViolations(src).map((v) => v.why);
@@ -33,6 +51,16 @@ void describe("Stage 2 gate check 4, extended: no raw P(home) reaches a price co
       const v = payoutRouteViolations(readFileSync(new URL(f, SRC), "utf8"), f);
       assert.deepEqual(v, [], `${f}: ${JSON.stringify(v)}`);
     }
+  });
+  void it("every portfolio-intel file is on the list, so a new one cannot be left out", () => {
+    const dir = "lib/portfolio-intel/";
+    assert.deepEqual(
+      PRICE_COMPARISON_MODULES.filter((f) => f.startsWith(dir)),
+      readdirSync(new URL(dir, SRC))
+        .filter((f) => f.endsWith(".ts") && !/(\.test|-fake)\.ts$/.test(f))
+        .map((f) => `${dir}${f}`)
+        .sort(),
+    );
   });
   void it("it finds the three findings as they were before the fix", () => {
     // F4-1 (scenarios/slate-pnl.ts, slate-risk.ts): settled with the raw P(home)

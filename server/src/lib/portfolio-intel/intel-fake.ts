@@ -21,7 +21,10 @@ import { makeBook } from "../venue-data/book.ts";
 import type { BookLevel } from "../venue-data/model.ts";
 import { level } from "../venue-data/units.ts";
 import type { InjectedAnalysisInput } from "./change-analysis.ts";
-import { registerForTestKit, type Context } from "./context.ts";
+import { extractPolymarketSpec } from "../contract-spec/polymarket-extract.ts";
+import { input as specInput } from "../contract-spec/extract-fake.ts";
+import type { PayoutRule } from "../scenarios/position-payout.ts";
+import { registerForTestKit, type Context, type RiskState } from "./context.ts";
 import type {
   AllocationRequest,
   ApprovedReturn,
@@ -94,11 +97,42 @@ const est = (rho: number, small = false) => ({
   ci: { lo: rho - 0.02, hi: rho + 0.02 },
   small,
 });
-export const model = (sameWeek: number, small = false): CorrelationModel => ({
+/** A made-up model as a caller would send one: not the stored model, and not registered. */
+export const strangeModel = (sameWeek: number, small = false): CorrelationModel => ({
   version: 9,
   fittedAt: 0,
   data: { source: "synthetic", seasons: [2025], games: 272, from: "a", to: "b" },
   estimates: { same_team: est(0.3), same_week: est(sameWeek, small), other: est(0) },
+});
+/** The same, registered as the test kit's, so it stands in for a stored model. */
+export const model = (sameWeek: number, small = false): CorrelationModel =>
+  registerForTestKit(strangeModel(sameWeek, small));
+
+/** A risk state with no response on, as `riskStateAt` gives it. */
+export const calm = (asOf = AS_OF, drawdownPct = 0): RiskState => ({
+  state: "none active",
+  asOf,
+  drawdownPct,
+});
+
+const SPEC = extractPolymarketSpec(specInput("moneyline", "Bills"));
+/** A stored payout rule for one side of an event: a moneyline that counts overtime and pays half on a tie. */
+export const ruleFor = (
+  eventId: string,
+  outcome: string,
+  seasonType: "REG" | "POST" = "POST",
+): PayoutRule => ({
+  seasonType,
+  spec: {
+    ...SPEC,
+    identity: {
+      ...SPEC.identity,
+      canonicalGameId: eventId,
+      homeTeamKey: `${eventId}:home`,
+      awayTeamKey: `${eventId}:away`,
+      outcome: { kind: "winner", teamKey: `${eventId}:${outcome}` },
+    },
+  },
 });
 
 export const FEES: FeeVersion = {
@@ -192,6 +226,7 @@ export const candidate = (over: Partial<Candidate> = {}): Candidate => {
     capacityContracts: 5000,
     settlesAt: AS_OF + 2 * DAY,
     costs: costsAt(0.6),
+    rule: ruleFor(eventId, outcome),
     expectedReturn: edge(0.7),
     ...over,
   };
@@ -283,7 +318,7 @@ export const loader =
     });
   };
 
-/** A candidate as a caller describes it: the contract's facts and costs, no expected return. */
+/** A candidate as the readers give it: the contract's facts, rule and costs, no expected return. */
 export const candidateRequest = (over: Partial<Candidate> = {}): CandidateRequest => {
   const { expectedReturn: _dropped, ...rest } = candidate(over);
   return rest;
@@ -297,7 +332,6 @@ export const request = (over: Partial<AllocationRequest> = {}): AllocationReques
   existing: [],
   events: EVENTS,
   candidates: [candidateRequest()],
-  responses: [],
   loadSignal: loader(),
   ...over,
 });

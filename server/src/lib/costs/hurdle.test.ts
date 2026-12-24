@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { compareVenues } from "./compare.ts";
+import { compareVenueCosts } from "./compare.ts";
 import { estimateCosts } from "./estimate.ts";
 import { input } from "./estimate-fake.ts";
 import { makerFillProbability } from "./fill-prob.ts";
@@ -56,7 +56,7 @@ void describe("cross-venue comparison and maker fill probability", () => {
         })),
       }),
     );
-    const c = compareVenues([
+    const c = compareVenueCosts([
       { venue: "polymarket", contractId: "c1", costs: a },
       { venue: "other", contractId: "c2", costs: b },
       {
@@ -74,7 +74,7 @@ void describe("cross-venue comparison and maker fill probability", () => {
     ]);
   });
   void it("one priced venue is not a comparison", () => {
-    const c = compareVenues([
+    const c = compareVenueCosts([
       { venue: "polymarket", contractId: "c1", costs: estimateCosts(input()) },
     ]);
     assert.deepEqual(
