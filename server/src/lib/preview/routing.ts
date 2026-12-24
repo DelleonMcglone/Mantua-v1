@@ -15,7 +15,10 @@
  *    (`routing-account.ts`), and the order is logged before the turn ends, so
  *    two runs never use one room under a limit. The lease outlasts any
  *    preview, and no order is sent after its preview's expiry: a process that
- *    was held up cannot send on a turn it has lost.
+ *    was held up cannot send on a turn it has lost. If it died just after it
+ *    logged a send, and the database recorded that after the expiry, the send
+ *    counts for nobody (`databaseLate`): not for other runs, not when the run
+ *    is finished.
  *  - Only a routed plan reaches the executor: a new order comes from
  *    `intentsFor` alone, a resumed one from the log that it was written to.
  *  - A simulated venue lives in memory, so a process that dies takes it with
@@ -27,9 +30,22 @@
  *  - Instances that work on one run at once write to one log: the one that
  *    comes second at a place starts again from the log (`LogConflict`), as
  *    does one whose write failed (`LogFailure`), a bounded number of times.
+ *  - The simulated venue starts with the paper equity, because the simulator
+ *    takes the risk policy's limits as shares of the starting cash and the
+ *    preview's own check takes them of equity. What may be spent is bounded
+ *    apart from it: the router is given the free cash.
  *  - Every wait ends: the database's by the pool's limits, the simulated
- *    venue's at once, and the whole call at `LIMIT_MS`. A call that gave up
- *    is finished by the next one.
+ *    venue's at once, and the whole call `GRACE_MS` after `LIMIT_MS`, counted
+ *    from the request. From `LIMIT_MS` on nothing more is written, so the turn
+ *    can be given back safely; that takes the answers still outstanding. When
+ *    the database answers slower than the grace, or never, the caller is told
+ *    first and the turn ends with its lease, two minutes at most, in which
+ *    other runs are told to try again. A run needs some 40 answers one after
+ *    the other: from about a third of a second each it cannot finish in time.
+ *    A call that gave up is finished by the next one.
+ *  - Times are of two clocks. Expiry and the lease are read on the server
+ *    that runs, a late send on the database's. They must agree within the
+ *    minute that the lease outlasts a preview by.
  */
 
 import { randomUUID } from "node:crypto";
@@ -55,7 +71,7 @@ import {
   type ExecState,
   type SimulatedVenue,
 } from "../external-exec-sim/index.ts";
-import { databaseLog } from "../external-exec-sim/order-log-db.ts";
+import { databaseLate, databaseLog } from "../external-exec-sim/order-log-db.ts";
 import { drizzleLeaseStore } from "../job-lease.ts";
 import { MAX_STALE_MS } from "../market-intel/compare.ts";
 import { storedComparisonLoader } from "../market-intel/loader.ts";
@@ -63,7 +79,7 @@ import { legOf, type ContractTerms } from "../market-intel/terms.ts";
 import { makeBook } from "../venue-data/book.ts";
 import { level } from "../venue-data/units.ts";
 import { routingAccount, RUN_PREFIX } from "./routing-account.ts";
-import { finished, NOT_ROUTED, runView, type RoutingRun } from "./routing-view.ts";
+import { finished, inPlainWords, NOT_ROUTED, runView, type RoutingRun } from "./routing-view.ts";
 import type { SourceSnapshot } from "./sources.ts";
 import { decisionsOf, getPreview } from "./store.ts";
 import type { Preview } from "./types.ts";
@@ -75,9 +91,10 @@ export const SIM_VENUE = "sim-polymarket";
 const MAX_LEVELS = 100;
 /** Longer than a preview is valid (60 s), so a turn cannot pass on while its order may still be sent. */
 export const TURN = { name: "sim-routing", ttlMs: 120_000 } as const;
-/** How long a call waits for its turn, and how long it may take in all. */
+/** How long a call waits for its turn, how long it may work, and how long after that it is answered. */
 const TURN_WAIT_MS = 5_000;
 export const LIMIT_MS = 20_000;
+const GRACE_MS = 1_000;
 /** How often one call goes on after another writer, or a failed write, and after a pass that did not finish. */
 const MAX_FAULTS = 20;
 const MAX_PASSES = 5;
@@ -105,7 +122,24 @@ interface Work {
   runId: string;
   log: ExecLogStore;
   hooks: RoutingHooks;
+  /** When the request came, on the process's own clock. */
+  started: number;
+  /** Whether the call's time is up: nothing is written from then on. */
+  late: () => boolean;
 }
+
+/** Between two steps of a decision. The caller of `decide` reads the clock again and answers "busy". */
+function inTime(w: Pick<Work, "late">): void {
+  if (w.late()) throw new LogFailure(new Error("the time of the call is up"));
+}
+/** The log, closed for writing when the call's time is up: a call that gave up leaves nothing behind it. */
+const closing = (l: ExecLogStore, late: () => boolean): ExecLogStore => ({
+  ...l,
+  append: async (...a) => {
+    inTime({ late });
+    await l.append(...a);
+  },
+});
 
 const wait = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -284,10 +318,19 @@ async function decide(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
   if ("reason" in fees) return fees.reason;
   const contract = await termsOf(w, at);
   if ("reason" in contract) return contract.reason;
-  const account = await routingAccount(w.db, w.p.id, contract.gameId, fees.params, at);
+  inTime(w);
+  const account = await routingAccount(
+    w.db,
+    w.p.id,
+    w.p.input.accountId,
+    contract.gameId,
+    fees.params,
+    at,
+  );
   if (!account.ok) return account.reason;
+  inTime(w);
   // A run that stopped after its starting cash was logged goes on with that cash.
-  const cashMicro = s.baselines.get(SIM_VENUE)?.cashMicro ?? account.cashMicro;
+  const cashMicro = s.baselines.get(SIM_VENUE)?.cashMicro ?? account.equityMicro;
   const { venue } = venueOf(w, { asks: book.asks, fees, cashMicro });
   const terms = new Map([[SIM_VENUE, contract.terms]]);
   const { inputs } = await gatherVenueInputs([venue], contractId, terms);
@@ -304,7 +347,7 @@ async function decide(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
       qty: BigInt(size),
       limitPriceMicro: toMicro(limit),
       now,
-      venues: inputs,
+      venues: inputs.map((v) => ({ ...v, freeCashMicro: account.freeMicro })),
       maxQuoteAgeMs: 5_000,
       maxSlippageMicro: null,
       maxSettlementMs: null,
@@ -317,9 +360,13 @@ async function decide(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
   if (d.kind === "no_trade") {
     const why = d.reasons.filter((r) => r.stage !== "decision").at(-1);
     const said = d.reasons.at(-1)?.detail ?? d.code;
+    const more =
+      account.ownFilled > 0
+        ? `; the paper order of this preview has already filled ${String(account.ownFilled)} contracts, and they are counted`
+        : "";
     const reason =
       d.code === "exposure_limit" || d.code === "exposure_unknown" || d.code === "no_usable_venue"
-        ? `${said}: ${why?.detail ?? d.code}`
+        ? `${said}: ${why?.detail ?? d.code}${more}`
         : said;
     await w.log
       .append({ type: "blocked", key: NOT_ROUTED, reason, at: now }, events.length, {})
@@ -344,13 +391,17 @@ async function finish(w: Work, s: ExecState): Promise<string | null> {
   if ("reason" in book) return book.reason;
   const fees = await feesAt(w, at);
   if ("reason" in fees) return fees.reason;
+  const late = await databaseLate(w.runId, w.db.$client);
   const { venue, clock } = venueOf(w, {
     asks: book.asks,
     fees,
     cashMicro: base?.cashMicro ?? 0n,
   });
   for (const o of orders) {
-    const sent = o.attempts > 0 && (o.status !== "not_placed" || o.inDoubt || o.attemptOpen);
+    const sent =
+      !late.has(o.key) &&
+      o.attempts > 0 &&
+      (o.status !== "not_placed" || o.inDoubt || o.attemptOpen);
     if (!sent) continue;
     const { key, contractId, side, qty, limitPriceMicro, tif } = o.intent;
     clock.at = o.attemptedAt;
@@ -366,8 +417,7 @@ async function finish(w: Work, s: ExecState): Promise<string | null> {
 async function drive(w: Work, s: Stored, marketIntel: boolean): Promise<RoutingAnswer> {
   const lease = drizzleLeaseStore(w.db);
   const holder = randomUUID();
-  const started = performance.now();
-  const took = (): number => performance.now() - started;
+  const took = (): number => performance.now() - w.started;
   let faults = 0;
   let passes = 0;
   for (;;) {
@@ -376,7 +426,7 @@ async function drive(w: Work, s: Stored, marketIntel: boolean): Promise<RoutingA
     const orders = state.orders.size > 0;
     const run = runView(w.p, w.src, events);
     if (run && (finished(state) || passes >= MAX_PASSES)) return { status: "ran", run };
-    if (took() > (w.hooks.limitMs ?? LIMIT_MS))
+    if (w.late())
       return { status: "busy", reason: "the simulated run took too long: ask again to finish it" };
     try {
       if (orders) {
@@ -427,29 +477,35 @@ export async function runRouting(
   marketIntel: boolean,
   hooks: RoutingHooks = {},
 ): Promise<RoutingAnswer> {
-  const s = await getPreview(db, previewId);
-  if (!s) return { status: "unknown", reason: `unknown trade preview ${previewId}` };
-  const runId = runIdOf(s.preview.id);
-  const log = databaseLog(runId, db.$client);
-  const w: Work = {
-    db,
-    p: s.preview,
-    src: s.sources,
-    runId,
-    log: hooks.log ? hooks.log(log) : log,
-    hooks,
+  const started = performance.now();
+  const limit = hooks.limitMs ?? LIMIT_MS;
+  const late = (): boolean => performance.now() - started > limit;
+  const work = async (): Promise<RoutingAnswer> => {
+    const s = await getPreview(db, previewId);
+    if (!s) return { status: "unknown", reason: `unknown trade preview ${previewId}` };
+    const runId = runIdOf(s.preview.id);
+    const log = databaseLog(runId, db.$client);
+    const w: Work = {
+      db,
+      p: s.preview,
+      src: s.sources,
+      runId,
+      log: closing(hooks.log ? hooks.log(log) : log, late),
+      hooks,
+      started,
+      late,
+    };
+    const a = await drive(w, s, marketIntel);
+    return a.status === "refused" ? { ...a, reason: inPlainWords(w.p, w.src, a.reason) } : a;
   };
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<RoutingAnswer>((resolve) => {
-    timer = setTimeout(
-      () => {
-        resolve({ status: "busy", reason: "the simulated run took too long: ask again" });
-      },
-      (hooks.limitMs ?? LIMIT_MS) + 1_000,
-    );
+  const gaveUp = new Promise<RoutingAnswer>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ status: "busy", reason: "the simulated run took too long: ask again" });
+    }, limit + GRACE_MS);
   });
   try {
-    return await Promise.race([drive(w, s, marketIntel), late]);
+    return await Promise.race([work(), gaveUp]);
   } finally {
     clearTimeout(timer);
   }

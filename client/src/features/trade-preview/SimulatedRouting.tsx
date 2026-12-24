@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { previewApi } from "./preview-api.ts";
 import { exactUsd, readAt, type RoutingRun } from "./preview-core.ts";
 
@@ -14,12 +14,15 @@ const STATUS: Record<RoutingRun["status"], string> = {
  * Plan B3 — the simulated routing of a confirmed preview, shown only when the
  * server says it can be asked for. It opens with the stored run, if there is
  * one; the button asks for the one run a preview has. Every figure carries
- * the word "Simulation"; the screen computes none.
+ * the word "Simulation"; the screen computes none. What happened is said in a
+ * status region, which takes the focus when the button that was pressed goes.
  */
 export function SimulatedRouting({ opKey, previewId }: { opKey: string; previewId: string }) {
   const [run, setRun] = useState<RoutingRun | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
+  const [asking, setAsking] = useState(false);
+  const said = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let gone = false;
     previewApi
@@ -38,14 +41,19 @@ export function SimulatedRouting({ opKey, previewId }: { opKey: string; previewI
     };
   }, [opKey, previewId]);
   const start = async () => {
+    // The button keeps the focus while it waits, so it is not disabled: a second press does nothing.
+    if (busy) return;
     setBusy(true);
+    setAsking(true);
     setError(null);
     try {
       setRun((await previewApi.runRouting(opKey, previewId)).run);
+      said.current?.focus();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
+      setAsking(false);
     }
   };
   return (
@@ -62,16 +70,25 @@ export function SimulatedRouting({ opKey, previewId }: { opKey: string; previewI
         with the preview. No order is sent and your paper portfolio does not change.
       </p>
       {error && (
-        <p role="alert" className="mt-2 text-sm">
+        <p role="alert" className="mt-2 text-sm wrap-anywhere">
           <strong>Unavailable:</strong> {error}
         </p>
       )}
+      <div ref={said} role="status" tabIndex={-1} className="text-sm wrap-anywhere">
+        {asking && <p className="mt-2">Running the simulation.</p>}
+        {!asking && run && (
+          <p className="mt-2">
+            <strong>Simulation: {STATUS[run.status]}.</strong>
+            {run.reason ? ` Reason: ${run.reason}.` : ""}
+          </p>
+        )}
+      </div>
       {run && <Run run={run} />}
       {(!run || run.status === "unfinished") && (
         <button
           type="button"
-          className="mt-3 min-h-11 rounded-md border border-border-soft bg-bg-elev px-3 py-2 text-sm hover:border-accent disabled:opacity-50"
-          disabled={busy}
+          className="mt-3 min-h-11 rounded-md border border-border-soft bg-bg-elev px-3 py-2 text-sm hover:border-accent aria-disabled:opacity-50"
+          aria-disabled={busy}
           onClick={() => {
             void start();
           }}
@@ -100,10 +117,6 @@ function Run({ run }: { run: RoutingRun }) {
   ];
   return (
     <>
-      <p className="mt-2 text-sm">
-        <strong>Simulation: {STATUS[run.status]}.</strong>
-        {run.reason ? ` Reason: ${run.reason}.` : ""}
-      </p>
       <dl aria-label="Simulated routing figures" className="mt-1 text-sm">
         {rows.map(([name, value]) => (
           <div key={name} data-sim-row className="flex justify-between gap-3 py-0.5">
@@ -112,7 +125,7 @@ function Run({ run }: { run: RoutingRun }) {
           </div>
         ))}
       </dl>
-      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim">
+      <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim wrap-anywhere">
         <li>
           Simulation run at {readAt(run.at)}, on the {run.venue} book
           {run.book.receivedAt === null ? "" : ` received at ${readAt(run.book.receivedAt)}`}.

@@ -66,6 +66,10 @@ const inWords = (reason: string): string =>
       ? "the preview expired before the simulated order was sent"
       : reason;
 
+/** A reason with the previewed team's name where the modules that gave it have the contract's id. */
+export const inPlainWords = (p: Preview, src: SourceSnapshot, reason: string): string =>
+  reason.replaceAll(p.input.contractId, src.contract.outcomeLabel);
+
 const NOTES = [
   "Simulation only: no order reached a venue, no money moved, and nothing was added to the paper portfolio or its results. The paper order is separate.",
   "Only one venue's prices are recorded, so there was one venue to route to. This is not a comparison between venues.",
@@ -122,7 +126,7 @@ export function runView(
     label: "Simulation",
     previewId: p.id,
     status,
-    reason: why[status],
+    reason: why[status] === null ? null : inPlainWords(p, src, why[status]),
     at: first?.at ?? 0,
     book: { snapshotId: src.ids.bookSnapshotId, receivedAt: src.ids.bookReceivedAt },
     venue: src.contract.venue,

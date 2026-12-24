@@ -158,7 +158,8 @@ const routingPanel = (page: Page) => page.getByRole("region", { name: "Simulated
 const confirmIt = async (page: Page) => {
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Confirm paper order" }).click();
-  await expect(page.getByRole("status")).toContainText("Paper order placed");
+  // the simulated routing below it has a status of its own
+  await expect(page.getByRole("status").first()).toContainText("Paper order placed");
 };
 
 test("without an offer from the server, nothing about simulated routing is shown or asked for", async ({
@@ -184,6 +185,10 @@ test("simulated routing: only after confirming, on request, and every figure say
   await expect(routingPanel(page)).toContainText(
     "Simulation: partly filled. Reason: the recorded book did not hold the whole size within the limit.",
   );
+  // what happened is announced, and the focus is on it: the button is gone
+  const said = routingPanel(page).getByRole("status");
+  await expect(said).toContainText("Simulation: partly filled");
+  await expect(said).toBeFocused();
   const rows = await routingPanel(page).locator("[data-sim-row]").allInnerTexts();
   expect(rows).toHaveLength(9);
   for (const r of rows) expect(r).toMatch(/^Simulation: /);
@@ -214,4 +219,51 @@ test("a stored simulated run is shown without running one, and a refusal gives i
     "Unavailable: the market intelligence switch is off",
   );
   await expect(routingPanel(page).locator("[data-sim-row]")).toHaveCount(0);
+  await expect(
+    routingPanel(page).getByRole("button", { name: "Run simulated routing" }),
+  ).toBeFocused();
+});
+
+test("an answer that is not a run gives a plain error and leaves the page as it was", async ({
+  page,
+}) => {
+  const failures: string[] = [];
+  page.on("pageerror", (e) => failures.push(e.message));
+  const answers: unknown[] = [
+    {},
+    { run: "x" },
+    { run: {} },
+    { run: { ...ROUTING_RUN, fills: undefined } },
+    { run: { ...ROUTING_RUN, notes: undefined } },
+    { run: { ...ROUTING_RUN, book: undefined } },
+    { run: { ...ROUTING_RUN, at: "x" } },
+    { run: { ...ROUTING_RUN, status: "zzz" } },
+  ];
+  await open(page, PREVIEW, {});
+  let body: unknown = {};
+  await page.route("**/api/ops/preview/*/routing", (r) =>
+    r.fulfill({ json: r.request().method() === "GET" ? { run: null } : body }),
+  );
+  await confirmIt(page);
+  const button = routingPanel(page).getByRole("button", { name: "Run simulated routing" });
+  for (body of answers) {
+    await button.click();
+    await expect(routingPanel(page).getByRole("alert")).toHaveText(
+      "Unavailable: the server's answer about the simulated run could not be read",
+    );
+    await expect(button).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirm paper order" })).toBeVisible();
+  }
+  expect(failures).toEqual([]);
+});
+
+test("a long reason without a space wraps on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await open(page, PREVIEW, {
+    stored: { ...ROUTING_RUN, status: "not_routed", reason: `limit (${"7".repeat(77)})` },
+  });
+  await confirmIt(page);
+  await expect(routingPanel(page)).toContainText("7777");
+  expect(await routingPanel(page).evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

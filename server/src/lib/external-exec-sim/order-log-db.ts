@@ -251,41 +251,142 @@ export function databaseLog(runId: string, pool: Pool = db.$client): ExecLogStor
   };
 }
 
+/** Why the runs could not be counted, in words that name the run: fit to be shown to the operator. */
+export class RunsRefused extends Error {
+  override readonly name = "RunsRefused";
+}
+
+interface Row {
+  run_id: string;
+  seq: number;
+  event: unknown;
+}
+interface Head extends Row {
+  /** When the database recorded it, and its clock at the read: unix ms. */
+  ms: number;
+  now_ms: number;
+}
+const HEADS = `SELECT run_id, seq, event, date_part('epoch', recorded_at) * 1000 AS ms,
+    date_part('epoch', clock_timestamp()) * 1000 AS now_ms
+  FROM simulated_order_events WHERE event->>'type' IN ('intent', 'attempt', 'acked')`;
+
+const read = ({ run_id, seq, event }: Row): ExecEvent => {
+  try {
+    return copyEvent(decode(event) as ExecEvent);
+  } catch (e) {
+    throw new RunsRefused(
+      `event ${String(seq)} of the simulated run ${run_id} cannot be read, and no new run is decided while it counts: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+};
+
 /**
- * The logs of the runs of one kind that hold an order and wrote an event
- * lately, by run id, for a caller that must count what other runs bought.
- * Read-only, in one statement. By the database's clock.
+ * What the heads of one run say of each order: whether it was recorded as
+ * sent in time. An attempt that the database recorded after the order's
+ * expiry was written by a process that was held up and had lost its turn: it
+ * counts only if the venue is known to have taken it.
+ */
+function sentOf(heads: readonly Head[]) {
+  const events = heads.map((h) => ({ e: read(h), ms: h.ms, now: h.now_ms }));
+  return events.flatMap(({ e, now }) => {
+    if (e.type !== "intent") return [];
+    const { validUntil, contractId } = e.intent;
+    const mine = events.filter((x) => x.e.type !== "intent" && "key" in x.e && x.e.key === e.key);
+    const acked = mine.some((x) => x.e.type === "acked");
+    const tried = mine.filter((x) => x.e.type === "attempt");
+    const inTime = acked || tried.some((x) => x.ms <= validUntil);
+    return [
+      {
+        key: e.key,
+        contractId,
+        late: tried.length > 0 && !inTime,
+        /** It was not sent and can no longer be. */
+        never: !inTime && validUntil <= now,
+      },
+    ];
+  });
+}
+
+/** The keys of a run's orders whose every attempt was recorded after the order's expiry (`sentOf`). */
+export async function databaseLate(
+  runId: string,
+  pool: Pool = db.$client,
+): Promise<ReadonlySet<string>> {
+  const { rows } = await transaction(pool, (c) =>
+    c.query<Head>(`${HEADS} AND run_id = $1 ORDER BY seq`, [runId]),
+  );
+  return new Set(sentOf(rows).flatMap((o) => (o.late ? [o.key] : [])));
+}
+
+export interface StoredRun {
+  readonly events: readonly ExecEvent[];
+  /** `databaseLate` of the run. */
+  readonly late: ReadonlySet<string>;
+}
+
+/**
+ * The logs of the runs of one kind that hold an order lately and still
+ * matter, by run id, for a caller that must count what other runs bought. A
+ * run whose orders are all over (never sent and expired, or in a contract
+ * that has settled) is left out before the limit is applied. Read-only. By
+ * the database's clock.
  * @param prefix what the run ids start with
  * @param days how far back
  * @param most the most runs to read
- * @throws when there are more than `most`, or a log cannot be read whole
+ * @param settledOf which of some contracts have settled
+ * @throws RunsRefused when there are more than `most`, or a log cannot be read whole
  */
 export async function databaseRuns(
   prefix: string,
   days: number,
   most: number,
+  settledOf: (contractIds: readonly string[]) => Promise<ReadonlySet<string>>,
   pool: Pool = db.$client,
-): Promise<Map<string, ExecEvent[]>> {
-  const { rows } = await transaction(pool, (c) =>
-    c.query<{ run_id: string; seq: number; event: unknown }>(
-      `SELECT run_id, seq, event FROM simulated_order_events
-       WHERE run_id IN (
+): Promise<Map<string, StoredRun>> {
+  const heads = await transaction(pool, (c) =>
+    c.query<Head>(
+      `${HEADS} AND run_id IN (
          SELECT run_id FROM simulated_order_events
          WHERE starts_with(run_id, $1) AND event->>'type' = 'intent'
-           AND recorded_at > clock_timestamp() - make_interval(days => $2::integer)
-         ORDER BY run_id LIMIT $3)
+           AND recorded_at > clock_timestamp() - make_interval(days => $2::integer))
        ORDER BY run_id, seq`,
-      [prefix, days, most + 1],
+      [prefix, days],
     ),
   );
-  const out = new Map<string, ExecEvent[]>();
-  for (const { run_id, seq, event } of rows) {
-    const events = out.get(run_id) ?? [];
-    if (seq !== events.length + 1) refuse(`event ${String(events.length + 1)} is missing`);
-    events.push(copyEvent(decode(event) as ExecEvent));
-    out.set(run_id, events);
+  const byRun = new Map<string, Head[]>();
+  for (const h of heads.rows) byRun.set(h.run_id, [...(byRun.get(h.run_id) ?? []), h]);
+  const orders = [...byRun].map(([runId, hs]) => ({ runId, of: sentOf(hs) }));
+  const settled = await settledOf([
+    ...new Set(orders.flatMap((r) => r.of.map((o) => o.contractId))),
+  ]);
+  const open = orders.filter((r) => r.of.some((o) => !o.never && !settled.has(o.contractId)));
+  if (open.length > most)
+    throw new RunsRefused(
+      `${String(open.length)} earlier simulated runs are in games that have not settled, and at most ${String(most)} can be counted: no new run is decided until some settle`,
+    );
+  const { rows } = await transaction(pool, (c) =>
+    c.query<Row>(
+      `SELECT run_id, seq, event FROM simulated_order_events
+       WHERE run_id = ANY($1::varchar[]) ORDER BY run_id, seq`,
+      [open.map((r) => r.runId)],
+    ),
+  );
+  const logs = new Map<string, ExecEvent[]>(open.map((r) => [r.runId, []]));
+  for (const row of rows) {
+    const events = logs.get(row.run_id);
+    if (row.seq !== (events?.length ?? 0) + 1)
+      throw new RunsRefused(
+        `event ${String((events?.length ?? 0) + 1)} of the simulated run ${row.run_id} is missing, and no new run is decided while it counts`,
+      );
+    events?.push(read(row));
   }
-  if (out.size > most)
-    throw new Error(`simulated order log: more than ${String(most)} runs to count`);
-  return out;
+  return new Map(
+    open.map(({ runId, of }) => [
+      runId,
+      {
+        events: logs.get(runId) ?? [],
+        late: new Set(of.flatMap((o) => (o.late ? [o.key] : []))),
+      },
+    ]),
+  );
 }

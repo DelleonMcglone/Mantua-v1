@@ -413,8 +413,8 @@ void test("nothing but the routing surface and its own tests load the database o
     });
   assert.deepEqual(users.sort(), [
     join("lib", "external-exec-sim", "order-log-db.test.ts"),
-    ...["routing-account.ts", "routing-db.test.ts", "routing.ts"].map((f) =>
-      join("lib", "preview", f),
+    ...["routing-account.ts", "routing-db-fake.ts", "routing-limits-db.test.ts", "routing.ts"].map(
+      (f) => join("lib", "preview", f),
     ),
   ]);
   assert.ok(!Object.keys(api).some((k) => /databaseLog/i.test(k)));

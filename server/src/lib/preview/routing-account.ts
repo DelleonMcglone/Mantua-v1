@@ -4,15 +4,26 @@
  * what the ledger does not hold yet:
  *
  *   - paper orders still working, at the most they can cost;
+ *   - what paper orders have filled and the ledger does not show: the paper
+ *     engine records an order's state before its ledger events, not in one
+ *     transaction (`paper-trading/persist.ts`);
  *   - what the simulated runs of other previews bought, as far as the paper
  *     order of the same preview does not already cover it. So two runs
  *     decided one after the other cannot both use the same room, although
  *     simulated fills are never posted to the ledger.
  *
- * The preview's own paper order is not counted while it works: the run stands
- * for the same purchase. If it has already filled it is in the ledger and is
- * counted, which can only refuse more. The orders are read before the ledger:
- * one that fills in between is counted twice, never missed.
+ * What the preview's own paper order may still buy is not counted: the run
+ * stands for the same purchase. What it has filled is, wherever it is by
+ * then, which can only refuse more; the refusal says so. The orders are read
+ * before the ledger: one that fills in between is counted twice, never missed.
+ *
+ * Capital is read as the preview's own check reads it (`exposure/fit-read.ts`):
+ * the limits are shares of the equity of all paper accounts together. What
+ * may be spent is the free cash of all of them together, and no more than the
+ * cash of the preview's own account (`paper-trading/checks.ts`).
+ *
+ * It counts one way only: the paper engine's own checks do not know of
+ * simulated runs, so a paper order placed later may use the same room.
  *
  * The loss limits and drawdown responses, which the simulator does not apply
  * itself, are applied here: an unknown risk state, a stop on new actionable
@@ -30,27 +41,42 @@ import { exposureInputs } from "../exposure/positions-read.ts";
 import { payoutRulesAt } from "../exposure/rules-read.ts";
 import type { ExposurePosition } from "../exposure/types.ts";
 import { fold, type LocalOrder, type RouterExposure } from "../external-exec-sim/index.ts";
-import { databaseRuns } from "../external-exec-sim/order-log-db.ts";
+import { databaseRuns, RunsRefused } from "../external-exec-sim/order-log-db.ts";
 import { worstBuyMicro } from "../external-exec-sim/units.ts";
-import { contractInfo } from "../ledger/read.ts";
+import { asOf } from "../ledger/events.ts";
+import { contractInfo, getBalances } from "../ledger/read.ts";
+import { eventsOf } from "../ledger/store.ts";
 import { logger } from "../logger.ts";
 import { getConsensus } from "../odds/read.ts";
 import { isWorking } from "../paper-trading/lifecycle.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
-import { num } from "../pnl/dec.ts";
+import { micro, num, ZERO, type Micro } from "../pnl/dec.ts";
 import { riskStateAt } from "../portfolio-intel/risk-state-read.ts";
 
 export const RUN_PREFIX = "routing:";
 /** A run counts until its contract settles, and at most this long: a moneyline settles within days. */
 const COUNT_DAYS = 30;
-/** With more runs than this to count, nothing is routed. */
+/** With more runs than this that still matter (sent, and not settled), nothing is routed. */
 const MOST_RUNS = 200;
 
 export type RoutingAccount =
-  | { ok: true; exposure: RouterExposure; cashMicro: bigint }
+  | {
+      ok: true;
+      exposure: RouterExposure;
+      /** What the risk policy's limits are shares of. */
+      equityMicro: bigint;
+      /** What the order may spend. */
+      freeMicro: bigint;
+      /** Contracts the preview's own paper order has filled, which are counted. */
+      ownFilled: number;
+    }
   | { ok: false; reason: string };
 
 interface Extra {
+  /** What it is, for a message. */
+  what: string;
+  /** The paper account it spends from, when known. */
+  accountId: string | null;
   contractId: string;
   contracts: number;
   cost: number;
@@ -64,9 +90,14 @@ function mostUsd(fees: FeeParams, contracts: number, limitMicro: bigint | null):
 }
 
 /** What one run's order bought, or may still buy. */
-function boughtBy(o: LocalOrder, fees: FeeParams, now: number): Extra | null {
+function boughtBy(
+  o: LocalOrder,
+  late: boolean,
+  fees: FeeParams,
+  now: number,
+): Omit<Extra, "what" | "accountId"> | null {
   const { contractId, qty, limitPriceMicro, validUntil } = o.intent;
-  const neverSent = o.attempts === 0 && (o.abandoned !== null || validUntil <= now);
+  const neverSent = late || (o.attempts === 0 && (o.abandoned !== null || validUntil <= now));
   const over =
     neverSent ||
     (["filled", "cancelled", "rejected"].includes(o.status) && o.filledQty === o.venueFilledQty);
@@ -81,73 +112,125 @@ function boughtBy(o: LocalOrder, fees: FeeParams, now: number): Extra | null {
   };
 }
 
-/** Paper orders still working and other runs' simulated buys, which the ledger does not hold. */
+/** Which of some contracts have settled: what was bought in them is over. */
+async function settledOf(db: DB, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const t = contractSettlements;
+  const rows = await db
+    .select({ id: t.contractId })
+    .from(t)
+    .where(and(eq(t.venue, "polymarket"), inArray(t.contractId, ids)));
+  return new Set(rows.map((r) => r.id));
+}
+
+/** The contracts of each paper order that the ledger shows as filled at a time, by order id. */
+async function postedFills(
+  db: DB,
+  accountIds: readonly string[],
+  now: number,
+): Promise<Map<string, Micro>> {
+  const out = new Map<string, Micro>();
+  for (const id of accountIds)
+    for (const e of asOf(await eventsOf(db, id), now)) {
+      // A correction copies the links of the event it takes back.
+      const order = e.type === "fill" && e.reverses === null ? e.links?.paper?.orderId : undefined;
+      if (order !== undefined) out.set(order, (out.get(order) ?? ZERO) + micro(e.quantity ?? 0));
+    }
+  return out;
+}
+
+/** What the ledger does not show: paper orders working or just filled, and other runs' simulated buys. */
 async function notInLedger(
   db: DB,
   previewId: string,
   fees: FeeParams,
   now: number,
-): Promise<Extra[]> {
-  const paper = (await ordersOf(db, "live_paper")).map((x) => x.order);
-  const working = paper.filter(
-    (o) => o.side === "buy" && isWorking(o.state) && o.previewId !== previewId,
-  );
-  const named = working.flatMap((o) => o.previewId ?? []);
-  const worst = new Map(
+): Promise<{ extra: Extra[]; ownFilled: number }> {
+  const buys = (await ordersOf(db, "live_paper"))
+    .map((x) => x.order)
+    .filter((o) => o.side === "buy");
+  const filled = buys.filter((o) => o.filled > ZERO);
+  const posted = await postedFills(db, [...new Set(filled.map((o) => o.accountId))], now);
+  /** Filled by the order's state and not in the ledger, and what it may still buy. */
+  const open = buys.flatMap((o) => {
+    const seen = posted.get(o.id) ?? ZERO;
+    const missing = o.filled > seen ? o.filled - seen : ZERO;
+    const coming = isWorking(o.state) && o.previewId !== previewId ? o.quantity - o.filled : ZERO;
+    return missing + coming > ZERO ? [{ o, contracts: num(missing + coming) }] : [];
+  });
+  const runs = [
+    ...(await databaseRuns(
+      RUN_PREFIX,
+      COUNT_DAYS,
+      MOST_RUNS,
+      (ids) => settledOf(db, ids),
+      db.$client,
+    )),
+  ].map(([runId, r]) => ({ runId, of: runId.slice(RUN_PREFIX.length), ...r }));
+  const named = [...open.flatMap((x) => x.o.previewId ?? []), ...runs.map((r) => r.of)];
+  const t = tradePreviews;
+  const previews = new Map(
     named.length === 0
       ? []
       : (
           await db
-            .select({ id: tradePreviews.id, worst: tradePreviews.worstPrice })
-            .from(tradePreviews)
-            .where(inArray(tradePreviews.id, named))
-        ).map((r) => [r.id, r.worst] as const),
+            .select({ id: t.id, worst: t.worstPrice, accountId: t.accountId })
+            .from(t)
+            .where(inArray(t.id, [...new Set(named)]))
+        ).map((r) => [r.id, r] as const),
   );
-  const out: Extra[] = working.map((o) => {
-    const contracts = num(o.quantity - o.filled);
-    const w = o.previewId === null ? null : (worst.get(o.previewId) ?? null);
+  const extra: Extra[] = open.map(({ o, contracts }) => {
+    const w = o.previewId === null ? null : (previews.get(o.previewId)?.worst ?? null);
     const price = o.limitPrice ?? (w === null ? null : BigInt(Math.round(Number(w) * 1e6)));
     return {
+      what: `paper order ${o.id}`,
+      accountId: o.accountId,
       contractId: o.contractId,
       contracts,
       cost: mostUsd(fees, contracts, price),
       openedAt: now,
     };
   });
-  for (const [runId, events] of await databaseRuns(RUN_PREFIX, COUNT_DAYS, MOST_RUNS, db.$client)) {
-    const of = runId.slice(RUN_PREFIX.length);
+  for (const { runId, of, events, late } of runs) {
     if (of === previewId) continue;
-    const covered = paper
+    // All of it is counted already: in the ledger, or above.
+    const covered = buys
       .filter((o) => o.previewId === of)
       .reduce((a, o) => a + num(isWorking(o.state) ? o.quantity : o.filled), 0);
-    for (const o of fold(events).orders.values()) {
-      const b = boughtBy(o, fees, now);
+    let orders: LocalOrder[];
+    try {
+      orders = [...fold(events).orders.values()];
+    } catch (e) {
+      throw new RunsRefused(
+        `the simulated run ${runId} cannot be read, and no new run is decided while it counts: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+    for (const o of orders) {
+      const b = boughtBy(o, late.has(o.key), fees, now);
       if (b === null || b.contracts <= covered) continue;
       const left = b.contracts - covered;
-      out.push({ ...b, contracts: left, cost: (b.cost * left) / b.contracts });
+      extra.push({
+        ...b,
+        what: `the simulated run of trade preview ${of}`,
+        accountId: previews.get(of)?.accountId ?? null,
+        contracts: left,
+        cost: (b.cost * left) / b.contracts,
+      });
     }
   }
-  if (out.length === 0) return out;
-  const ids = [...new Set(out.map((x) => x.contractId))];
-  const settled = new Set(
-    (
-      await db
-        .select({ id: contractSettlements.contractId })
-        .from(contractSettlements)
-        .where(
-          and(
-            eq(contractSettlements.venue, "polymarket"),
-            inArray(contractSettlements.contractId, ids),
-          ),
-        )
-    ).map((r) => r.id),
-  );
-  return out.filter((x) => !settled.has(x.contractId));
+  const settled = await settledOf(db, [...new Set(extra.map((x) => x.contractId))]);
+  return {
+    extra: extra.filter((x) => !settled.has(x.contractId)),
+    ownFilled: num(
+      filled.filter((o) => o.previewId === previewId).reduce((a, o) => a + o.filled, ZERO),
+    ),
+  };
 }
 
 /**
  * @param db the Drizzle client
  * @param previewId the preview being routed
+ * @param accountId its paper account
  * @param gameId the game of its contract
  * @param fees the venue's fee rules in force
  * @param now unix ms
@@ -155,21 +238,28 @@ async function notInLedger(
 export async function routingAccount(
   db: DB,
   previewId: string,
+  accountId: string,
   gameId: string,
   fees: FeeParams,
   now: number,
 ): Promise<RoutingAccount> {
   const no = (reason: string): RoutingAccount => ({ ok: false, reason });
   let extra: Extra[];
+  let ownFilled: number;
   try {
-    extra = await notInLedger(db, previewId, fees, now);
+    ({ extra, ownFilled } = await notInLedger(db, previewId, fees, now));
   } catch (e) {
     logger.error({ err: e }, "simulated routing: open orders could not be counted");
+    if (e instanceof RunsRefused) return no(e.message);
     return no("the open paper orders and earlier simulated runs could not be counted");
   }
   const x = await exposureInputs(db, "paper", now);
   if (x.accounts === 0) return no("no paper account exists");
   if (x.unconverted.length > 0) return no(`no dollar rate for ${x.unconverted.join(", ")}`);
+  const mine = (await getBalances(db, "paper", now)).accounts.find(
+    (b) => b.accountId === accountId,
+  );
+  if (!mine) return no("the preview's paper account was not found");
   const risk = await riskStateAt(db, "paper", now);
   if (risk.state === "unknown")
     return no(`the paper account's risk state is unknown: ${risk.reason}`);
@@ -201,7 +291,7 @@ export async function routingAccount(
     const at = info.get(e.contractId);
     const g = at === undefined ? undefined : games.get(at.gameId);
     if (!at || !g || (at.teamKey !== g.home && at.teamKey !== g.away))
-      return no(`an open order or simulated run is in ${e.contractId}, whose game is not known`);
+      return no(`the game of ${e.what} is not known, so it cannot be counted`);
     const home = at.teamKey === g.home;
     positions.push({
       accountId: "not in the ledger",
@@ -229,12 +319,19 @@ export async function routingAccount(
       openedAt: e.openedAt,
     });
   }
-  const spoken = extra.reduce((a, e) => a + e.cost, 0);
-  const available = Math.max(0, Math.min(x.capital.available, x.capital.equity) - spoken);
+  const spoken = (es: readonly Extra[]): number => es.reduce((a, e) => a + e.cost, 0);
+  const available = Math.max(0, Math.min(x.capital.available, x.capital.equity) - spoken(extra));
+  // An order whose account is not known may be of this one.
+  const ownCash =
+    mine.cash * (mine.usdRate?.usd ?? 1) -
+    spoken(extra.filter((e) => e.accountId === accountId || e.accountId === null));
+  // Rounded down: never more than there is.
+  const down = (usd: number): bigint => BigInt(Math.floor(Math.max(0, usd) * 1e6));
   return {
     ok: true,
-    // Rounded down: the simulated venue never starts with more than is free.
-    cashMicro: BigInt(Math.floor(available * 1e6)),
+    equityMicro: down(x.capital.equity),
+    freeMicro: down(Math.min(available, ownCash)),
+    ownFilled,
     exposure: {
       capital: { ...x.capital, available },
       positions,

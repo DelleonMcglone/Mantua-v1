@@ -1,0 +1,385 @@
+/**
+ * Plan B3 on stored data: what a simulated run is decided against. What
+ * counts and what does not, the limits and the cash, and what is refused,
+ * by name (`routing-db-fake.ts`).
+ */
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import type { RoutingRun } from "./routing-view.ts";
+
+const F = await import("./routing-db-fake.ts");
+const { db } = await import("../../db/client.ts");
+const { databaseLog } = await import("../external-exec-sim/order-log-db.ts");
+const { buy } = await import("../ledger/ledger-fake.ts");
+const { appendEvents } = await import("../ledger/store.ts");
+const { MAX_STALE_MS } = await import("../market-intel/compare.ts");
+const { createPaperAccount } = await import("../paper-trading/accounts.ts");
+const { book, CID, heartbeat, settle, status } = await import("../paper-trading/paper-db-fake.ts");
+const { micro } = await import("../pnl/dec.ts");
+const { runRouting, TURN } = await import("./routing.ts");
+const { CID2, HOUR, T, vault } = F;
+
+void describe("what a simulated run is decided against (plan B3)", { skip: F.SKIP }, () => {
+  const bench = F.routingBench();
+  const {
+    pool,
+    on,
+    freeze,
+    wipeRuns,
+    seed,
+    seedSecond,
+    force,
+    create,
+    decide,
+    confirmed,
+    ran,
+    refused,
+    log,
+    of,
+    clock,
+    account,
+    placed,
+    fillState,
+    post,
+    heldOf,
+  } = bench;
+  before(bench.start);
+  after(bench.stop);
+
+  void it("a paper order that has filled counts before the ledger shows it, and once when it does", async () => {
+    await seed();
+    on();
+    const a = await placed({ size: 380 });
+    // its own run stands for the same purchase, before and after
+    assert.equal((await ran(a.p.id)).status, "filled");
+    const b = await confirmed({ size: 380 });
+    await fillState(a.orderId);
+    assert.equal(heldOf(await account()), 380);
+    const r = await ran(b.id);
+    assert.equal(r.status, "not_routed");
+    assert.match(r.reason ?? "", /maximum per position/);
+    await post(a.orderId);
+    assert.equal(heldOf(await account()), 380);
+  });
+
+  void it("a refusal says when the preview's own paper order has filled and is counted", async () => {
+    await seed();
+    on();
+    const a = await placed({ size: 250 });
+    await fillState(a.orderId);
+    await post(a.orderId);
+    const r = await ran(a.p.id);
+    assert.equal(r.status, "not_routed");
+    assert.match(
+      r.reason ?? "",
+      /maximum per position .*the paper order of this preview has already filled 250 contracts, and they are counted/,
+    );
+    // the team, not the contract's 77 digits
+    assert.doesNotMatch(r.reason ?? "", /\d{20}/);
+    assert.match(r.reason ?? "", /\((?:Bills|Dolphins)\)/);
+  });
+
+  void it("the policy's limits are shares of equity as in the preview, and free cash bounds the spend apart", async () => {
+    await seed();
+    await seedSecond();
+    on();
+    assert.equal((await ran((await confirmed({ contractId: CID2, size: 380 })).id)).filled, 380);
+    // 197 dollars of a limit of 200: less than 2% of what is free by now, 9,805
+    const p = await create({ size: 385 });
+    assert.deepEqual(p.blocked, []);
+    await decide(p);
+    const r = await ran(p.id);
+    assert.deepEqual([r.status, r.reason, r.filled], ["filled", null, 385]);
+    const a = await account();
+    assert.equal(a.equityMicro, 10_000_000_000n);
+    const spent = 10_000 - Number(a.freeMicro) / 1e6;
+    assert.ok(spent > 382 && spent < 400, String(spent));
+  });
+
+  void it("no run spends more than its own paper account holds", async () => {
+    await seed();
+    on();
+    await createPaperAccount(db, vault, {
+      id: "paper-small",
+      mode: "live_paper",
+      strategy: "A",
+      capital: micro("20"),
+      venue: "polymarket",
+      at: clock.now - 5000,
+    });
+    const r = await ran((await confirmed({ accountId: "paper-small", size: 100 })).id);
+    assert.equal(r.status, "partly_filled");
+    assert.ok(r.totalUsd !== null && r.totalUsd <= 20 && r.totalUsd > 19, String(r.totalUsd));
+  });
+
+  void it("an order logged as sent counts whole until its fate is known; one in a settled contract does not", async () => {
+    await seed();
+    on();
+    const p = await confirmed({ size: 300 });
+    let dead = false;
+    const gone = () => Promise.reject(new Error("the process is gone"));
+    await runRouting(db, p.id, true, {
+      log: (l) => ({
+        ...l,
+        append: async (e, after, ticket) => {
+          if (dead) await gone();
+          await l.append(e, after, ticket);
+          if (e.type === "attempt") {
+            dead = true;
+            await gone();
+          }
+        },
+        wrote: (after, ticket) => (dead ? gone() : l.wrote(after, ticket)),
+        readAll: () => (dead ? gone() : l.readAll()),
+      }),
+    }).catch(() => null);
+    assert.deepEqual([of(await log(p.id), "attempt"), of(await log(p.id), "fill")], [1, 0]);
+    const a = await account();
+    assert.equal(heldOf(a), 300);
+    assert.ok(a.freeMicro <= 9_850_000_000n, String(a.freeMicro));
+    assert.match((await ran((await confirmed({ size: 300 })).id)).reason ?? "", /per position/);
+    const paper = await placed({ size: 20 });
+    assert.equal(heldOf(await account()), 320);
+    await fillState(paper.orderId);
+    assert.equal(heldOf(await account()), 320);
+    await settle(db, clock.now, "1");
+    const after = await account();
+    assert.deepEqual([heldOf(after), after.freeMicro], [0, 10_000_000_000n]);
+  });
+
+  void it("a run that filled less than its paper order may still buy takes nothing off what the order counts for", async () => {
+    await seed();
+    on();
+    const a = await placed({ size: 300 });
+    const r = await runRouting(db, a.p.id, true, {
+      venue: (v) => {
+        v.inject({ op: "submit", kind: "partial_fill", maxQty: 10n });
+      },
+    });
+    assert.ok(r.status === "ran" && r.run.filled === 10);
+    assert.equal(heldOf(await account()), 300);
+  });
+
+  void it("a send recorded after the preview's expiry counts for nobody, also when its run is asked for again", async () => {
+    // In the past, unlike the others: the database records these sends after their previews have expired.
+    clock.now = Date.parse("2026-11-29T15:00:00Z");
+    try {
+      await seed();
+      on();
+      const a = await confirmed({ size: 300 });
+      const got: { b?: RoutingRun } = {};
+      let dead = false;
+      const gone = () => Promise.reject(new Error("the process is gone"));
+      await runRouting(db, a.id, true, {
+        log: (l) => ({
+          ...l,
+          append: async (e, after, ticket) => {
+            if (dead) await gone();
+            if (e.type === "attempt") {
+              // held up here past its turn, while another run is decided
+              freeze(clock.now + TURN.ttlMs + 1);
+              await status(db, clock.now - 1, "open");
+              await book(db, clock.now - 1, [["0.49", "2000"]], [["0.50", "2000"]]);
+              await heartbeat(db, clock.now - 1);
+              got.b = await ran((await confirmed({ size: 300 })).id);
+              await l.append(e, after, ticket);
+              dead = true;
+              await gone();
+            }
+            await l.append(e, after, ticket);
+          },
+          wrote: (after, ticket) => (dead ? gone() : l.wrote(after, ticket)),
+          readAll: () => (dead ? gone() : l.readAll()),
+        }),
+      }).catch(() => null);
+      assert.equal(got.b?.filled, 300);
+      assert.equal(of(await log(a.id), "attempt"), 1);
+      assert.equal(heldOf(await account()), 300, "only the second run bought");
+      const r = await ran(a.id);
+      assert.deepEqual([r.status, r.filled], ["not_filled", 0]);
+      assert.match(r.reason ?? "", /expired before the simulated order was sent/);
+      assert.equal(heldOf(await account()), 300);
+    } finally {
+      clock.now = T + 1000 * HOUR;
+    }
+  });
+
+  void it("runs that no longer matter are not counted against the most that can be read; the reason names what is wrong", async () => {
+    await seed();
+    on();
+    const first = await confirmed();
+    await ran(first.id);
+    const intent = (await log(first.id)).find((e) => e.type === "intent");
+    assert.ok(intent?.type === "intent");
+    const old = (id: string, over: Partial<typeof intent.intent>) => {
+      const key = `routing:${id}:sim-polymarket`;
+      return databaseLog(`routing:${id}`).append(
+        { ...intent, key, intent: { ...intent.intent, key, ...over } },
+        0,
+        {},
+      );
+    };
+    // never sent and expired by the database's clock, or in a settled contract
+    await settle(db, clock.now, "1");
+    await force(
+      "contract_settlements",
+      "UPDATE contract_settlements SET contract_id = 'settled-one'",
+    );
+    for (let i = 0; i < 205; i++)
+      await old(`pv-old-${String(i)}`, i % 2 ? { validUntil: 1 } : { contractId: "settled-one" });
+    assert.equal((await ran((await confirmed()).id)).status, "filled");
+    for (let i = 0; i < 199; i++) await old(`pv-open-${String(i)}`, { qty: 1n });
+    await refused(
+      (await confirmed()).id,
+      /201 earlier simulated runs are in games that have not settled, and at most 200/,
+    );
+    await wipeRuns();
+    // one row that cannot be read stops new runs, by name
+    const bad = `{"type":"blocked","at":1,"key":"k","reason":{"$s":"\\"\\\\q\\""}}`;
+    await old("pv-bad", {});
+    await pool.query(
+      `INSERT INTO simulated_order_events (run_id, seq, writer, write_no, event)
+         VALUES ('routing:pv-bad', 2, gen_random_uuid(), 1, $1)`,
+      [bad],
+    );
+    await refused(
+      (await confirmed()).id,
+      /event 2 of the simulated run routing:pv-bad cannot be read/,
+    );
+    await wipeRuns();
+    const q = await confirmed();
+    await ran(q.id);
+    await force(
+      "simulated_order_events",
+      `DELETE FROM simulated_order_events WHERE run_id = 'routing:${q.id}' AND event->>'type' = 'baseline'`,
+    );
+    await refused(
+      (await confirmed()).id,
+      new RegExp(`event 1 of the simulated run routing:${q.id} is missing`),
+    );
+  });
+
+  void it("refuses a contract, a book or a level that changed or cannot be read since the preview", async () => {
+    const cases: [string, RegExp, () => Promise<unknown>][] = [
+      [
+        "new rules",
+        /rules changed since the preview/,
+        () => {
+          const cols =
+            "venue, contract_id, valid_from, raw_hash, spec, complete, missing, review_status";
+          return pool.query(
+            `INSERT INTO contract_spec_versions (version, ${cols})
+               SELECT 2, venue, contract_id, valid_from + interval '23 hours', 'h2', spec, complete, missing, review_status
+               FROM contract_spec_versions`,
+          );
+        },
+      ],
+      [
+        "quarantined book",
+        /the book recorded with the preview is not usable/,
+        () =>
+          force("venue_book_snapshots", "UPDATE venue_book_snapshots SET quarantined_at = now()"),
+      ],
+      [
+        "unreadable level",
+        /a level of the recorded book could not be read/,
+        () =>
+          force(
+            "venue_book_snapshots",
+            `UPDATE venue_book_snapshots SET asks = '[["0.50","2000"],["x","1"]]'`,
+          ),
+      ],
+    ];
+    on();
+    for (const [, why, change] of cases) {
+      await seed();
+      const p = await confirmed();
+      await change();
+      await refused(p.id, why);
+    }
+    // an old book: the preview was made from it, and it is too old to route on
+    await seed();
+    freeze(clock.now + MAX_STALE_MS + 1);
+    await refused((await confirmed()).id, /the book recorded with the preview is too old/);
+  });
+
+  void it("a decision made while a call waited for its turn is not made again; a turn outlasts a preview by a minute", async () => {
+    await seed();
+    on();
+    const p = await confirmed({ limitPrice: 0.4 });
+    let first = true;
+    const r = await runRouting(db, p.id, true, {
+      log: (l) => ({
+        ...l,
+        readAll: async () => {
+          const was = await l.readAll();
+          if (first) {
+            first = false;
+            await ran(p.id);
+          }
+          return was;
+        },
+      }),
+    });
+    assert.ok(r.status === "ran" && r.run.status === "not_routed");
+    assert.equal((await log(p.id)).length, 1);
+    assert.ok(TURN.ttlMs >= p.expiresAt - p.createdAt + 60_000);
+  });
+
+  void it("a call whose time is up writes nothing more and gives its turn back", async () => {
+    await seed();
+    on();
+    const p = await confirmed();
+    const slow = await runRouting(db, p.id, true, {
+      limitMs: 600,
+      log: (l) => ({
+        ...l,
+        append: async (e, after, ticket) => {
+          await new Promise((ok) => setTimeout(ok, 500));
+          await l.append(e, after, ticket);
+        },
+      }),
+    });
+    assert.equal(slow.status, "busy");
+    const left = await log(p.id);
+    assert.ok(left.length < 4, String(left.length));
+    // no time has passed: the turn was given back, it did not end
+    assert.equal((await ran((await confirmed()).id)).status, "filled");
+    await new Promise((ok) => setTimeout(ok, 1_500));
+    assert.deepEqual(await log(p.id), left);
+    assert.equal((await ran(p.id)).filled, 10);
+  });
+
+  const oldAccount = async (contractId: string, contracts: number, price: number) => {
+    await createPaperAccount(db, vault, {
+      id: "paper-old",
+      mode: "live_paper",
+      strategy: "A",
+      capital: micro("1000"),
+      venue: "polymarket",
+      at: clock.now - 72 * HOUR,
+    });
+    await appendEvents(db, vault, [
+      buy(contractId, contracts, price, {
+        accountId: "paper-old",
+        venueTime: clock.now - 3000,
+        venueRecordId: "b3-old",
+      }),
+    ]);
+  };
+
+  void it("the daily loss limit stops a run", async () => {
+    await seed();
+    on();
+    await oldAccount(CID, 800, 0.9);
+    await refused((await confirmed()).id, /^the risk policy stops new trades: /);
+  });
+
+  void it("an unknown risk state stops a run", async () => {
+    await seed();
+    on();
+    await oldAccount("777", 1, 0.5);
+    await refused((await confirmed()).id, /^the paper account's risk state is unknown: /);
+  });
+});

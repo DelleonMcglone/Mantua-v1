@@ -1,5 +1,5 @@
 import { API_BASE } from "@/lib/api.ts";
-import type { Confirm, Preview, RoutingRun } from "./preview-core.ts";
+import { routingRunOf, type Confirm, type Preview, type RoutingRun } from "./preview-core.ts";
 
 /**
  * Task 028 — the trade preview API from the screen. These are operator
@@ -54,9 +54,20 @@ export const previewApi = {
   abandon: (key: string, id: string) =>
     call<{ abandoned: string }>(key, `/api/ops/preview/${encodeURIComponent(id)}/abandon`, {}),
   /** The stored simulated routing of a confirmed preview, or null */
-  routing: (key: string, id: string) =>
-    call<{ run: RoutingRun | null }>(key, `/api/ops/preview/${encodeURIComponent(id)}/routing`),
+  routing: async (key: string, id: string): Promise<{ run: RoutingRun | null }> => {
+    const r = await call<{ run?: unknown } | null>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}/routing`,
+    );
+    return { run: r?.run === null ? null : routingRunOf(r?.run) };
+  },
   /** Run it once, or get the run there is */
-  runRouting: (key: string, id: string) =>
-    call<{ run: RoutingRun }>(key, `/api/ops/preview/${encodeURIComponent(id)}/routing`, {}),
+  runRouting: async (key: string, id: string): Promise<{ run: RoutingRun }> => {
+    const r = await call<{ run?: unknown } | null>(
+      key,
+      `/api/ops/preview/${encodeURIComponent(id)}/routing`,
+      {},
+    );
+    return { run: routingRunOf(r?.run) };
+  },
 };
