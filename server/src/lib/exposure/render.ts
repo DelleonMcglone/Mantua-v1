@@ -45,7 +45,7 @@ export function renderType(r: TypeReport): string[] {
       : ["No exposure alert.", ""]),
     `### ${label} capital`,
     "",
-    `Equity ${n(c.equity)}; cash ${n(c.cash)}; in open positions ${n(c.inPositionsAtCost)} at cost and ${n(c.inPositionsAtExit)} at exit value; pending settlement ${n(c.pendingSettlement)}; available ${n(c.available)}.${c.inArchivedAccounts > 0 ? ` Of the positions, ${n(c.inArchivedAccounts)} at cost are held by archived accounts: they count against the limits and are not in equity.` : ""}`,
+    `Equity ${n(c.equity)}; cash ${n(c.cash)}; in open positions ${n(c.inPositionsAtCost)} at cost and ${n(c.inPositionsAtExit)} at exit value; pending settlement ${n(c.pendingSettlement)}; available ${n(c.available)}.${c.inArchivedAccounts > 0 ? ` Archived accounts hold ${n(c.inArchivedAccounts)} of the open and pending positions at cost: they count against the limits and are not in equity.` : ""}`,
     ...(c.stale.length ? [`Marks that are not current: ${c.stale.join(", ")}.`] : []),
     ...(e.unconverted.length
       ? [`Counted in their own currency (no dollar rate): ${e.unconverted.join(", ")}.`]

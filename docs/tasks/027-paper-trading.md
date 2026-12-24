@@ -179,7 +179,10 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   archived.
 - **Losses are kept.** The loss limits and the drawdown still count what an
   archived account lost. The drawdown measures each account's result on that
-  account's own money, so a reset to any size leaves it as it was. Before, a
+  account's own money, so a reset to any size leaves it as it was. A gain
+  in an archived account is measured on its replacement's money too, so a
+  small win cannot wipe out a large drawdown. A reset cannot clear a
+  drawdown: after an account loses everything it stays at 100%. Before, a
   reset on the day of a 10% loss halved the drawdown to 5%.
 - Accounts opened side by side, without a reset, still add up.
 - Nothing recorded was changed. Orders accepted before this correction stay,

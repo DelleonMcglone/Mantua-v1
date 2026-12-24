@@ -91,7 +91,7 @@ void describe(
           venueRecordId: null,
           reverses: null,
           estimated: false,
-          note: "a loss",
+          note: "test",
           links: null,
         },
       ]);
@@ -279,7 +279,28 @@ void describe(
       await settle(db, T + 2 * DAY, "1");
       await run(T + 2 * DAY + 5000);
       // 400 contracts at 0.35 paid 400: the account ends at 10,000 - 1,200 + 260
-      near(Math.round((await drawdown(T + 3 * DAY)) * 1000) / 1000, 0.094, "940 of 10,000");
+      near(
+        Math.round((await drawdown(T + 3 * DAY)) * 1000) / 1000,
+        0.096,
+        "940 of 10,000, the gain counted on both accounts' money",
+      );
+    });
+
+    void it("a gain in a small archived account does not wipe out a large new account's drawdown", async () => {
+      await hold();
+      await reset("paper-a", "paper-a2", T + 6000, "50000");
+      await lose("paper-a2", 15_000, T + DAY);
+      await heartbeat(db, T + 2 * DAY - 1000);
+      const before = await drawdown(T + 2 * DAY - 500);
+      assert.ok(before > 0.29 && before < 0.31, String(before));
+      await settle(db, T + 2 * DAY, "1");
+      await run(T + 2 * DAY + 5000);
+      // about 200 won on the 45,000 of both accounts is 0.3 of a point; on 10,000 alone it was 1.5
+      const after = await drawdown(T + 3 * DAY);
+      assert.ok(
+        before - after > 0 && before - after < 0.005,
+        `${String(before)} to ${String(after)}`,
+      );
     });
 
     void it("beside another account, a reset leaves the drawdown what it was without one", async () => {

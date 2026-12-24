@@ -4,7 +4,7 @@
  * its drawdowns. The accounts of the type are added day by day; a day
  * that does not tie out or rests on a stale mark is flagged.
  *
- * A reset neither ends, shrinks nor deepens a drawdown, whatever the new
+ * The reset itself neither ends, shrinks nor deepens a drawdown, whatever the new
  * account's size. The equity curve holds the capital (`ledger/archived.ts`),
  * so the archived account's money leaves it. What each account earns or
  * loses is measured on the money it was made on:
@@ -14,7 +14,9 @@
  *   one archived before that day         on its own equity
  *
  * the last two with the accounts of the other strategies beside them, as if
- * the account had never been replaced. Read-only.
+ * the account had never been replaced. An archived account's gain is
+ * measured on the money of its replacement too: a small account's win must
+ * not wipe out a large one's drawdown. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -57,7 +59,11 @@ function partsOf(rows: readonly PeriodRow[], replaced: ReadonlyMap<string, strin
       .map((r) => {
         const x = own(r);
         const beside = inUse
-          .filter((o) => first(o.account) !== first(r.account))
+          // a gain in an archived account is shared by all the money now in use, so it cannot
+          // win back more of a drawdown than it is worth; a loss is measured without its replacement
+          .filter(
+            (o) => (r.archivedAtStart && r.total > 0n) || first(o.account) !== first(r.account),
+          )
           .reduce((a, o) => a + o.startEquity, 0n);
         return { pnl: x.pnl, base: base(x.start, x.flow) + beside };
       }),
