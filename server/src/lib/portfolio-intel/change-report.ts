@@ -11,6 +11,7 @@
  * It answers "unavailable" with the reason, and gives no figure, when
  *   - the analysis refuses (an unknown risk state, a contract that cannot
  *     be read or filled, a malformed size);
+ *   - a contract is closed or settled and the ledger has not been paid;
  *   - the ledger's parts do not sum exactly to its equity, the view does
  *     not reconcile, or a holding has no current mark;
  *   - the ledger's equity or cost is not the one the analysis used.
@@ -25,7 +26,8 @@ import type { DB } from "../../db/client.ts";
 import { analyzeChange, type ChangeRequest, type PortfolioAnalysis } from "./change-analysis.ts";
 import { readError } from "./context.ts";
 import { ADVISORY_NOTE } from "./types.ts";
-import { storedViewAt } from "./view-read.ts";
+import type { ViewResult } from "./portfolio-view.ts";
+import { storedPaperViewAt, type PaperView } from "./view-read.ts";
 
 export interface ChangeRow {
   key: string;
@@ -75,6 +77,9 @@ const CENT = 0.01;
 
 const SCOPE_NOTE =
   "All paper accounts count as one portfolio here, archived and replay accounts included.";
+const BASIS_NOTE =
+  "Losses and gains are measured from what was paid, to the end of the games, and shares of capital are of cash plus what was paid. The fall from the peak compares the cash and payouts there would be then with the highest value so far.";
+const REDUCTION_NOTE = "What is taken off is counted at its current exit value in those shares.";
 const FILL_NOTE =
   "An addition is priced at the stored order book and assumed to fill in full; a limit price is not used.";
 /** True of the stored model, version 1: a test reads the file and fails when it stops being true. */
@@ -92,7 +97,7 @@ type Figure = readonly [
   read: (a: PortfolioAnalysis) => number | null,
 ];
 const FIGURES: readonly Figure[] = [
-  ["positions", "Open positions", "count", false, (a) => a.risk.positions],
+  ["positions", "Different contracts held", "count", false, (a) => a.contracts],
   ["cost", "Paid for open positions", "usd", false, (a) => a.risk.costUsd],
   ["worst_case", "Loss if every game goes wrong", "usd", false, (a) => a.tail.worstCaseLossUsd],
   [
@@ -141,6 +146,58 @@ const simulated = (a: PortfolioAnalysis): boolean => a.risk.expectedPnlAtMarketU
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= CENT;
 
 /**
+ * Why the ledger's view and the analysis cannot be shown together, or null.
+ * @param v the view of the same accounts at the same time
+ * @param used the equity and the cost the analysis worked from
+ */
+export function viewProblem(
+  v: Extract<ViewResult, { ok: true }>,
+  used: { capitalUsd: number; costUsd: number },
+): string | null {
+  if (!v.partsSumExactly || !v.reconciled)
+    return `the paper ledger does not reconcile: ${v.warnings.join("; ")}`;
+  // closed or settled at the venue, and no payment in the ledger yet: carried at cost, which is not a value
+  if (v.pendingSettlement.positions > 0)
+    return `${String(v.pendingSettlement.positions)} position(s) are on a market that has closed or settled and have not been paid into the paper ledger yet`;
+  if (v.staleMarks.length > 0)
+    return `${String(v.staleMarks.length)} position(s) have no current price`;
+  if (
+    !near(v.equityUsd, used.capitalUsd) ||
+    !near(v.open.costUsd + v.pendingSettlement.costUsd, used.costUsd)
+  )
+    return "the ledger's figures are not the ones the analysis used";
+  return null;
+}
+
+const dollars = (x: number): string => `$${x.toFixed(2)}`;
+
+/** What the figures leave out or lean on in this portfolio, said only when it applies. */
+export function paperNotes(
+  p: Pick<PaperView, "working" | "apart"> & { view: Extract<ViewResult, { ok: true }> },
+): string[] {
+  const { view, working, apart } = p;
+  const partly = view.positions.filter((x) => x.liquidity === "partly exitable").length;
+  const out: string[] = [];
+  if (working.buys > 0)
+    out.push(
+      `${String(working.buys)} paper buy order(s) are still working and are not in the figures above: they hold back ${dollars(working.reservedUsd)}, and if they fill, up to that much more can be lost.`,
+    );
+  if (working.sells > 0)
+    out.push(
+      `${String(working.sells)} paper sell order(s) are still working: the contracts they offer are counted as held, and a loss they offset would grow if they fill.`,
+    );
+  if (partly > 0)
+    out.push(
+      `${String(partly)} position(s) are only partly exitable now: the part the stored bids would not take counts as zero in what the portfolio is worth.`,
+    );
+  if (apart.replay + apart.archived > 0)
+    out.push(
+      `Capital here includes ${String(apart.replay)} replay and ${String(apart.archived)} archived account(s) worth ${dollars(apart.equityUsd)} of the ${dollars(view.equityUsd)}: every share of capital and the fall from the peak look smaller for it.`,
+    );
+  return out;
+}
+
+/**
  * @param db the Drizzle client
  * @param change contracts to add and to take off, and nothing else (`ChangeRequest`)
  */
@@ -151,22 +208,16 @@ export async function paperChangeReport(
   const a = await analyzeChange(db, { accountType: "paper", change });
   if (!a.ok) return unavailable(a.asOf, a.reason);
   const no = (reason: string) => unavailable(a.asOf, reason);
-  let v: Awaited<ReturnType<typeof storedViewAt>>;
+  let paper: PaperView;
   try {
-    v = await storedViewAt(db, "paper", a.asOf);
+    paper = await storedPaperViewAt(db, a.asOf);
   } catch (e) {
     return no(`the ledger could not be read: ${readError(e)}`);
   }
+  const v = paper.view;
   if (!v.ok) return no(v.reason);
-  if (!v.partsSumExactly || !v.reconciled)
-    return no(`the paper ledger does not reconcile: ${v.warnings.join("; ")}`);
-  if (v.staleMarks.length > 0)
-    return no(`${String(v.staleMarks.length)} position(s) have no current price`);
-  if (
-    !near(v.equityUsd, a.capitalUsd) ||
-    !near(v.open.costUsd + v.pendingSettlement.costUsd, a.current.risk.costUsd)
-  )
-    return no("the ledger's figures are not the ones the analysis used");
+  const problem = viewProblem(v, { capitalUsd: a.capitalUsd, costUsd: a.current.risk.costUsd });
+  if (problem !== null) return no(problem);
   const cell = (x: PortfolioAnalysis, f: Figure) => (f[3] && !simulated(x) ? null : f[4](x));
   const all = [a.proposed, a.current, a.noAction].every(simulated);
   return {
@@ -194,6 +245,9 @@ export async function paperChangeReport(
     responses: a.riskState.responses.map((r) => `${r.response}: ${r.because}`),
     notes: [
       SCOPE_NOTE,
+      ...paperNotes({ ...paper, view: v }),
+      BASIS_NOTE,
+      ...(a.change.reduced > 0 ? [REDUCTION_NOTE] : []),
       ...(a.change.added > 0 ? [FILL_NOTE] : []),
       ...(all ? [] : [NOT_SIMULATED_NOTE]),
       ZERO_CORRELATION_NOTE,

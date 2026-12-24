@@ -18,10 +18,14 @@ export function PortfolioChangeSection({ c }: { c: PortfolioChange }) {
         Portfolio change
       </h2>
       <p className="mt-1 text-xs text-text-dim">
-        Paper portfolio, read at {readAt(c.asOf)}. For information: it is not part of the order you
-        confirm.
+        Paper portfolio{c.status === "pending" ? "" : `, read at ${readAt(c.asOf)}`}. For
+        information: it is not part of the order you confirm.
       </p>
-      {c.status === "unavailable" ? (
+      {c.status === "pending" ? (
+        <p role="status" className="mt-2 text-sm">
+          Reading the paper portfolio. You can confirm without waiting for it.
+        </p>
+      ) : c.status === "unavailable" ? (
         <p className="mt-2 text-sm">
           <strong>Unavailable:</strong> {c.reason}
         </p>

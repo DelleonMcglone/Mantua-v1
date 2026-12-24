@@ -39,7 +39,9 @@ const { NOT_SIMULATED_NOTE, paperChangeReport } =
 const { NO_SIGNAL_REASON } = await import("../portfolio-intel/optimizer.ts");
 const { abandonPreview } = await import("./create.ts");
 const { getPreview } = await import("./store.ts");
-type SentPreview = import("./portfolio-change.ts").SentPreview;
+type PortfolioChange = import("./portfolio-change.ts").PortfolioChange;
+/** A preview as the API sent it, with the change the screen then asked for. */
+type SentPreview = import("./types.ts").Preview & { portfolioChange?: PortfolioChange };
 type AvailableReport = import("../portfolio-intel/change-report.ts").AvailableReport;
 
 const pg = (await import("pg")).default;
@@ -96,8 +98,21 @@ void describe(
         ...over,
       });
       assert.equal(r.status, 201, JSON.stringify(r.body));
-      return r.body as unknown as SentPreview;
+      return withChange(r.body);
     };
+    /** What the screen does with a preview: asks for its change when the server says there is one. */
+    const withChange = async (sent: unknown): Promise<SentPreview> => {
+      const { portfolioChange, ...p } = sent as SentPreview;
+      if (portfolioChange === undefined) return p;
+      assert.deepEqual(portfolioChange, { status: "pending" });
+      let c = await call(`/${p.id}/portfolio-change`);
+      // the limit is real time: a busy machine may need another try, and nothing else is tried again
+      for (let k = 0; k < 5 && c.body["reason"] === "the analysis took too long"; k += 1)
+        c = await call(`/${p.id}/portfolio-change`);
+      assert.equal(c.status, 200, JSON.stringify(c.body));
+      return { ...p, portfolioChange: c.body as unknown as PortfolioChange };
+    };
+    const reopened = async (id: string) => withChange((await call(`/${id}`)).body["preview"]);
     const shown = (p: SentPreview) => {
       const c = p.portfolioChange;
       assert.ok(c?.status === "available", JSON.stringify(c));
@@ -186,6 +201,15 @@ void describe(
       const r = await call(`/${p.id}/refresh`, { size: 8 });
       assert.equal(r.status, 201);
       assert.equal("portfolioChange" in r.body, false);
+      // with the key, exactly what an unknown path answers; without it, 401 like every operator path
+      const change = await fetch(`${base}/api/ops/preview/${p.id}/portfolio-change`, {
+        headers: { authorization: `Bearer ${KEY}` },
+      });
+      const other = await fetch(`${base}/api/ops/preview/${p.id}/nothing-here`);
+      const [a, b] = [await change.text(), await other.text()];
+      assert.deepEqual([change.status, other.status], [404, 404]);
+      assert.equal(a.replace("portfolio-change", "nothing-here"), b);
+      assert.equal((await fetch(`${base}/api/ops/preview/${p.id}/portfolio-change`)).status, 401);
     });
 
     void it("on: proposed, current and no action, with the ledger's parts; the record is what it is when off", async () => {
@@ -203,7 +227,7 @@ void describe(
       const strip = ({ id: _i, recordedAt: _r, preview: _p, ...x }: Record<string, unknown>) => x;
       assert.deepEqual(strip(b), strip(a));
       assert.equal(on.expiresAt, T + 60_000);
-      // 10 contracts at 0.50 and the fee, rounded up to the cent: all that can be lost
+      // 10 contracts at 0.50 and the fee: all that can be lost
       const cost = c.change.addedCostUsd;
       assert.ok(cost > 5 && cost < 5.3, String(cost));
       assert.deepEqual(row(c, "cost"), [cost, 0, 0]);
@@ -217,15 +241,15 @@ void describe(
     void it("on: a stored preview read back carries it too, and a decided one has none", async () => {
       setSwitch("operator");
       const p = await create();
-      const open = (await call(`/${p.id}`)).body["preview"] as SentPreview;
+      const open = await reopened(p.id);
       assert.equal(shown(open).status, "available");
       const { portfolioChange: _c, ...rest } = open;
       assert.deepEqual(rest, (await getPreview(db, p.id))?.preview);
-      const next = (await call(`/${p.id}/refresh`, { size: 20 })).body as unknown as SentPreview;
+      const next = await withChange((await call(`/${p.id}/refresh`, { size: 20 })).body);
       assert.ok(shown(next).change.addedCostUsd > 10);
-      assert.match(why((await call(`/${p.id}`)).body["preview"] as SentPreview), /already decided/);
+      assert.match(why(await reopened(p.id)), /already decided/);
       await abandonPreview(db, next.id, now);
-      assert.match(why((await call(`/${next.id}`)).body["preview"] as SentPreview), /decided/);
+      assert.match(why(await reopened(next.id)), /decided/);
     });
 
     void it("on: the confirmation is the recorded one and the paper order is placed as before", async () => {
@@ -239,6 +263,98 @@ void describe(
       setSwitch("operator");
       assert.match(why(await create({ size: 10.5 })), /not a whole number of contracts/);
       assert.match(why(await create({ size: 5000 })), /cannot fill that size/);
+    });
+
+    void it("given up: nothing more is read, and however many are asked for only one slot is taken", async () => {
+      setSwitch(undefined);
+      const { dbPoolSnapshot } = await import("../../db/client.ts");
+      const { portfolioChangeOf } = await import("./portfolio-change.ts");
+      const p = await create();
+      const proto = pg.Client.prototype as unknown as { query: (...a: unknown[]) => unknown };
+      const real = proto.query;
+      let sentNow = 0;
+      proto.query = function (this: unknown, ...a: unknown[]) {
+        sentNow += 1;
+        return real.apply(this, a);
+      };
+      try {
+        const busy = () => dbPoolSnapshot().total - dbPoolSnapshot().idle;
+        let most = 0;
+        const watch = setInterval(() => {
+          most = Math.max(most, busy() + dbPoolSnapshot().waiting);
+        }, 1);
+        const many = await Promise.all(
+          Array.from({ length: 6 }, () => portfolioChangeOf(db, p, { limitMs: 60 })),
+        );
+        clearInterval(watch);
+        assert.ok(
+          many.some((x) => x.status === "unavailable" && x.reason === "the analysis took too long"),
+          JSON.stringify(many),
+        );
+        assert.ok(most <= 1, `${String(most)} slots`);
+        const atLimit = sentNow;
+        await new Promise((r) => setTimeout(r, 300));
+        assert.ok(
+          sentNow - atLimit <= 1,
+          `${String(sentNow - atLimit)} statements after the limit`,
+        );
+        assert.equal(busy(), 0);
+      } finally {
+        proto.query = real;
+      }
+      const r = await call(`/${p.id}/confirm`, { ...p.confirm, acknowledgePass: true });
+      assert.equal(r.status, 201, JSON.stringify(r.body));
+    });
+
+    void it("a table that is locked costs the limit and no more, and the database ends the statement", async () => {
+      setSwitch(undefined);
+      const { portfolioChangeOf } = await import("./portfolio-change.ts");
+      const p = await create();
+      const holder = await pool.connect();
+      try {
+        await holder.query("begin");
+        await holder.query("lock table canonical_games in access exclusive mode");
+        const t0 = performance.now();
+        const c = await portfolioChangeOf(db, p, { limitMs: 400 });
+        assert.ok(c.status === "unavailable", JSON.stringify(c));
+        assert.ok(performance.now() - t0 < 5000);
+        // the wait in the database is ended by the statement timeout, while the lock is still held
+        const waiting = async () =>
+          (
+            await holder.query(
+              "select count(*)::int as n from pg_locks where not granted and relation = 'canonical_games'::regclass",
+            )
+          ).rows[0] as { n: number };
+        for (let k = 0; k < 100 && (await waiting()).n > 0; k += 1)
+          await new Promise((r) => setTimeout(r, 50));
+        assert.equal((await waiting()).n, 0);
+      } finally {
+        await holder.query("rollback");
+        holder.release();
+      }
+    });
+
+    void it("one snapshot: a decision and a fill recorded while it reads are in neither", async () => {
+      const { inOneSlot } = await import("./one-slot.ts");
+      const { decisionsOf } = await import("./store.ts");
+      setSwitch(undefined);
+      const p = await create();
+      const seen = await inOneSlot(db, new AbortController().signal, 5000, async (one) => {
+        const first = (await eventsOf(one, ACCOUNT)).length;
+        await abandonPreview(db, p.id, now);
+        assert.equal((await decisionsOf(db, p.id)).length, 1);
+        return [
+          first,
+          (await eventsOf(one, ACCOUNT)).length,
+          (await decisionsOf(one, p.id)).length,
+        ];
+      });
+      assert.equal(seen[0], seen[1]);
+      assert.equal(seen[2], 0);
+      // and it cannot write
+      await assert.rejects(
+        inOneSlot(db, new AbortController().signal, 5000, (one) => abandonPreview(one, p.id, now)),
+      );
     });
 
     void it("paper only: a live account changes nothing here, and a preview naming one has no figures", async () => {
@@ -315,7 +431,14 @@ void describe(
             .where(eq(consensusProbabilities.canonicalGameId, GAME));
           const c = await paperChangeReport(tx, { add: [], reduce: [] });
           assert.ok(c.status === "available", JSON.stringify(c));
-          for (const k of ["bad_week", "shortfall", "loss_chance", "expected"])
+          for (const k of [
+            "bad_week",
+            "bad_week_share",
+            "shortfall",
+            "loss_chance",
+            "expected",
+            "drawdown_bad_week",
+          ])
             assert.deepEqual(row(c, k), [null, null, null], k);
           assert.deepEqual(row(c, "worst_case"), [102.5, 102.5, 102.5]);
           assert.ok(c.notes.includes(NOT_SIMULATED_NOTE));
@@ -324,13 +447,18 @@ void describe(
             c.tradeoffs.some((x) => /bad.week/i.test(x.text)),
             false,
           );
+          // its flags are in the notes, so the sentence that lists them is not shown twice
+          assert.equal(
+            c.tradeoffs.some((x) => x.topic === "uncertainty"),
+            false,
+          );
           throw undo;
         }),
         undo,
       );
     });
 
-    void it("two paper accounts holding one contract: each is valued on its own quantity, or nothing is shown", async () => {
+    void it("two paper accounts holding one contract: each is valued on its own quantity, and both views agree", async () => {
       const undo = new Error("rolled back");
       await assert.rejects(
         db.transaction(async (t) => {
@@ -351,8 +479,7 @@ void describe(
             }),
           ]);
           const c = await paperChangeReport(tx, { add: [], reduce: [] });
-          assert.ok(c.status === "unavailable", JSON.stringify(c));
-          assert.match(c.reason, /not the ones the analysis used/);
+          assert.ok(c.status === "available", JSON.stringify(c));
           throw undo;
         }),
         undo,
@@ -373,7 +500,7 @@ void describe(
       const p = (
         await db.execute(sql`SELECT id, preview FROM trade_previews ORDER BY created_at LIMIT 1`)
       ).rows[0] as { id: string; preview: unknown };
-      const got = (await call(`/${p.id}`)).body["preview"] as SentPreview;
+      const got = await reopened(p.id);
       const { portfolioChange, ...rest } = got;
       assert.deepEqual(rest, p.preview);
       assert.equal(portfolioChange?.status, "unavailable");

@@ -19,7 +19,7 @@ const { runRouting, TURN } = await import("./routing.ts");
 const { HOUR } = F;
 
 void describe("the simulated routing of a confirmed preview (plan B3)", { skip: F.SKIP }, () => {
-  const bench = F.routingBench();
+  const bench = F.routingBench(["EXEC_SIM_ROUTING", "MARKET_INTEL"]);
   const {
     set,
     on,

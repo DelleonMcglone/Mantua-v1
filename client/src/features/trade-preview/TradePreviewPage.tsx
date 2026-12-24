@@ -3,9 +3,10 @@ import { ConfirmStep } from "./ConfirmStep.tsx";
 import { previewApi, type ConfirmResult } from "./preview-api.ts";
 import { OpenPreview } from "./OpenPreview.tsx";
 import { PreviewForm } from "./PreviewForm.tsx";
-import { expiryLine, type Preview } from "./preview-core.ts";
+import { expiryLine, withoutChange, type Preview } from "./preview-core.ts";
 import { PreviewSections } from "./PreviewSections.tsx";
 import { SimulatedRouting } from "./SimulatedRouting.tsx";
+import { usePortfolioChange } from "./use-portfolio-change.ts";
 
 /**
  * Task 028 — `/ops/preview`: the operator's trade preview before a paper
@@ -24,6 +25,7 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  usePortfolioChange(key, p, setP);
   // Task 032: a link from the assistant names a stored preview to open and confirm
   const linked = new URLSearchParams(window.location.search).get("id");
   useEffect(() => {
@@ -134,6 +136,9 @@ export function TradePreviewPage({ onBack }: { onBack: () => void }) {
                 setResult(r);
                 // A second press is refused; the preview it was offered for stays confirmed.
                 if (r.simulatedRouting) setRoutable(p.id);
+                // decided: what the trade would do to the portfolio is then history
+                if (r.status !== "refused" && r.status !== "invalid")
+                  setP((x) => (x?.id === p.id ? withoutChange(x) : x));
               });
             }}
           >

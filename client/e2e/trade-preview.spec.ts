@@ -15,9 +15,14 @@ import {
  * confirmation, the Pass acknowledgement, the confirmation restating the
  * order, an edit refreshing the preview, and no urgency or live option.
  */
-async function open(page: Page, preview = PREVIEW, routing?: Parameters<typeof mockPreviewApi>[2]) {
+async function open(
+  page: Page,
+  preview = PREVIEW,
+  change: unknown = null,
+  routing?: Parameters<typeof mockPreviewApi>[3],
+) {
   await mockApi(page);
-  const api = await mockPreviewApi(page, preview, routing);
+  const api = await mockPreviewApi(page, preview, change, routing);
   await page.goto("/ops/preview");
   await page.getByLabel("Operator key").fill("ops-key-e2e");
   await page.getByLabel("Contract (token id)").fill("tok-mia");
@@ -142,7 +147,65 @@ test("with one: proposed, current and no action in a table, the ledger's parts, 
     ...PREVIEW.confirm,
     acknowledgePass: true,
   });
+  // once ordered, what the trade would do is history: the section and its line are gone
+  await expect(page.locator("[data-portfolio-change]")).toHaveCount(0);
+  await expect(page.getByText(/portfolio optimizer/i)).toHaveCount(0);
 });
+
+test("the preview is shown first and its portfolio change is asked for by itself", async ({
+  page,
+}) => {
+  const api = await open(
+    page,
+    { ...PREVIEW, portfolioChange: { status: "pending" } },
+    PREVIEW_WITH_CHANGE.portfolioChange,
+  );
+  await expect(page.locator("[data-portfolio-change='available']")).toBeVisible();
+  const asked = api.sent.filter((x) => x.path.endsWith("/portfolio-change"));
+  expect(asked.at(-1)).toEqual({
+    path: `/api/ops/preview/${PREVIEW.id}/portfolio-change`,
+    body: null,
+    auth: "Bearer ops-key-e2e",
+  });
+  await expect(page.locator("section[data-section='size']")).toContainText(
+    "Portfolio optimizer: no action.",
+  );
+});
+
+const whole = PREVIEW_WITH_CHANGE.portfolioChange as unknown as Record<string, unknown>;
+const without = (k: string) => Object.fromEntries(Object.entries(whole).filter(([x]) => x !== k));
+for (const [name, odd] of [
+  ["an unknown status", { ...whole, status: "other" }],
+  ["no responses", without("responses")],
+  ["no time", without("asOf")],
+  ["a time no date has", { ...whole, asOf: 1e300 }],
+  [
+    "a figure that is text",
+    { ...whole, rows: [{ key: "k", label: "l", unit: "usd", proposed: "1" }] },
+  ],
+  ["nothing at all", null],
+  ["a list", []],
+] as const)
+  for (const how of ["with the preview", "asked for by itself"] as const)
+    test(`a portfolio change with ${name}, sent ${how}, never takes the preview away`, async ({
+      page,
+    }) => {
+      await open(
+        page,
+        {
+          ...PREVIEW,
+          portfolioChange: (how === "with the preview" ? odd : { status: "pending" }) as never,
+        },
+        odd,
+      );
+      const region = page.getByRole("region", { name: "Portfolio change", exact: true });
+      await expect(region).toContainText("Unavailable:");
+      expect(await region.innerText()).not.toMatch(/\$\d/);
+      await expect(page.locator("section[data-section]")).toHaveCount(PREVIEW.sections.length);
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Confirm paper order" }).click();
+      await expect(page.getByRole("status")).toContainText("Paper order placed");
+    });
 
 test("an unavailable portfolio change gives the reason and no figure", async ({ page }) => {
   await open(page, PREVIEW_CHANGE_UNAVAILABLE);
@@ -174,7 +237,7 @@ test("without an offer from the server, nothing about simulated routing is shown
 test("simulated routing: only after confirming, on request, and every figure says Simulation", async ({
   page,
 }) => {
-  const api = await open(page, PREVIEW, {});
+  const api = await open(page, PREVIEW, null, {});
   await expect(routingPanel(page)).toHaveCount(0);
   await confirmIt(page);
   await expect(routingPanel(page)).toContainText("your paper portfolio does not change");
@@ -207,12 +270,12 @@ test("simulated routing: only after confirming, on request, and every figure say
 test("a stored simulated run is shown without running one, and a refusal gives its reason and no figure", async ({
   page,
 }) => {
-  const api = await open(page, PREVIEW, { stored: ROUTING_RUN });
+  const api = await open(page, PREVIEW, null, { stored: ROUTING_RUN });
   await confirmIt(page);
   await expect(routingPanel(page)).toContainText("Simulation: Contracts filled");
   expect(api.sent.some((x) => x.path.endsWith("/routing") && x.body !== null)).toBe(false);
   await page.unrouteAll();
-  await open(page, PREVIEW, { refuses: "the market intelligence switch is off" });
+  await open(page, PREVIEW, null, { refuses: "the market intelligence switch is off" });
   await confirmIt(page);
   await routingPanel(page).getByRole("button", { name: "Run simulated routing" }).click();
   await expect(routingPanel(page).getByRole("alert")).toHaveText(
@@ -239,7 +302,7 @@ test("an answer that is not a run gives a plain error and leaves the page as it 
     { run: { ...ROUTING_RUN, at: "x" } },
     { run: { ...ROUTING_RUN, status: "zzz" } },
   ];
-  await open(page, PREVIEW, {});
+  await open(page, PREVIEW, null, {});
   let body: unknown = {};
   await page.route("**/api/ops/preview/*/routing", (r) =>
     r.fulfill({ json: r.request().method() === "GET" ? { run: null } : body }),
@@ -259,7 +322,7 @@ test("an answer that is not a run gives a plain error and leaves the page as it 
 
 test("a long reason without a space wraps on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await open(page, PREVIEW, {
+  await open(page, PREVIEW, null, {
     stored: { ...ROUTING_RUN, status: "not_routed", reason: `limit (${"7".repeat(77)})` },
   });
   await confirmIt(page);

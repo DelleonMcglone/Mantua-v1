@@ -79,6 +79,17 @@ export interface ProposedChange {
   reduce: readonly { positionId: string; contracts: number }[];
 }
 
+/*
+ * Two bases meet here and are never mixed. A P&L is measured from what was
+ * paid, to the end of the games. Capital, and the peak it is compared
+ * with, hold each position at what it could be sold for now. So a loss is
+ * never taken from capital itself: `settledBaseUsd` is the capital with
+ * every position put back at what was paid (cash plus cost), and the
+ * equity once the games are over is that plus the P&L, which is cash plus
+ * payouts. An addition moves its cost from cash to a position and leaves
+ * the base alone; what is taken off is counted at its current value.
+ */
+
 /** The two things the analysis reads from the risk policy. */
 type PolicyPart = Pick<Limits, "drawdownResponses" | "badWeekPercentile">;
 
@@ -122,8 +133,14 @@ export interface Stress {
 
 export interface PortfolioAnalysis {
   risk: RiskSummary;
+  /** Cash plus what was paid for the open positions: what every loss below is a share of. */
+  settledBaseUsd: number;
+  /** Different contracts held: one contract bought twice, or in two accounts, is one. */
+  contracts: number;
   tail: {
     percentile: number;
+    /** Whether a pair of games was given a cautious correlation the stored model has no estimate for. */
+    conservativeDiffers: boolean;
     badWeekLossUsd: number;
     badWeekLossPct: number;
     expectedShortfallUsd: number;
@@ -243,8 +260,13 @@ function analysisOf(
   const groups = eventGroups(positions, i.events);
   const peak = Math.max(i.peakEquityUsd ?? i.capitalUsd, i.capitalUsd);
   const badWeek = badWeekLossUsd(risk);
-  const worst = r2(Math.max(-risk.exact.worstCaseUsd, 0));
-  const dd = (loss: number): number => r4(Math.max((peak - (i.capitalUsd - loss)) / peak, 0));
+  const worst = Math.max(-risk.exact.worstCaseUsd, 0);
+  const base =
+    i.capitalUsd + positions.reduce((a, p) => a + p.costUsd - (p.valueUsd ?? p.costUsd), 0);
+  if (!(base > 0))
+    throw new RangeError("cash plus what was paid for the positions is not positive");
+  const below = (equity: number): number => r4(Math.max((peak - equity) / peak, 0));
+  const dd = (loss: number): number => below(base - loss);
   const response = (level: number): string | null => {
     const hit = [...limits.drawdownResponses]
       .filter((r) => level >= r.level - 1e-12)
@@ -272,22 +294,25 @@ function analysisOf(
   const leagueOf = new Map(groups.map((g) => [g.eventId, g.league]));
   return {
     risk: summaryOf(positions, risk),
+    settledBaseUsd: r2(base),
+    contracts: new Set(positions.map((p) => JSON.stringify([p.venue, p.contractId, p.side]))).size,
     tail: {
       percentile: risk.percentile,
-      badWeekLossUsd: badWeek,
-      badWeekLossPct: r4(badWeek / i.capitalUsd),
+      conservativeDiffers: risk.conservativeDiffers,
+      badWeekLossUsd: r2(badWeek),
+      badWeekLossPct: r4(badWeek / base),
       expectedShortfallUsd: r2(
         Math.max(
           -Math.min(risk.central.expectedShortfallUsd, risk.conservative.expectedShortfallUsd),
           0,
         ),
       ),
-      worstCaseLossUsd: worst,
-      worstCaseLossPct: r4(worst / i.capitalUsd),
+      worstCaseLossUsd: r2(worst),
+      worstCaseLossPct: r4(worst / base),
     },
-    stress: stressOf(groups, i.capitalUsd),
+    stress: stressOf(groups, base),
     drawdown: {
-      nowPct: dd(0),
+      nowPct: below(i.capitalUsd),
       afterBadWeekPct: dd(badWeek),
       afterWorstCasePct: dd(worst),
       responseAfterBadWeek: response(dd(badWeek)),
@@ -306,10 +331,10 @@ function analysisOf(
       .filter((g) => g.hedgedShare > 0 || g.duplicatedAcrossVenues.length > 0)
       .map((g) => ({
         eventId: g.eventId,
-        costUsd: g.costUsd,
-        worstLossUsd: g.worstLossUsd,
+        costUsd: r2(g.costUsd),
+        worstLossUsd: r2(g.worstLossUsd),
         hedgedShare: g.hedgedShare,
-        lockedPnlUsd: g.lockedPnlUsd,
+        lockedPnlUsd: r2(g.lockedPnlUsd),
         sameRiskOnVenues: [...new Set(g.duplicatedAcrossVenues.flatMap((d) => d.venues))].sort(),
       }))
       .sort((a, b) => cmp(a.eventId, b.eventId)),
@@ -317,7 +342,7 @@ function analysisOf(
   };
 }
 
-/** The positions after a change: reductions taken off (cost in proportion), additions put on. */
+/** The positions after a change: reductions taken off (cost and value in proportion, not rounded), additions put on. */
 export function applyChange(
   current: readonly IntelPosition[],
   change: ProposedChange,
@@ -355,7 +380,14 @@ export function applyChange(
   const kept = current.flatMap((p) => {
     const left = p.contracts - (off.get(p.id) ?? 0);
     return left > 1e-9
-      ? [{ ...p, contracts: left, costUsd: r2((p.costUsd * left) / p.contracts) }]
+      ? [
+          {
+            ...p,
+            contracts: left,
+            costUsd: (p.costUsd * left) / p.contracts,
+            ...(p.valueUsd === undefined ? {} : { valueUsd: (p.valueUsd * left) / p.contracts }),
+          },
+        ]
       : [];
   });
   return { positions: [...kept, ...change.add], problems };
@@ -378,13 +410,13 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
       : {
           topic: "expected value",
           direction: dir(-e0, -e1, 0.005),
-          text: `At market prices the portfolio's expected P&L ${move(e0, e1, (x) => `${x < 0 ? "−" : ""}${usd(x)}`)}. No edge is assumed: there is no approved signal, so a change is not expected to earn more than it costs.${reduces ? " What a reduction would sell for is not included." : ""}`,
+          text: `At market prices the portfolio's expected P&L, against what was paid, ${move(e0, e1, (x) => `${x < 0 ? "−" : ""}${usd(x)}`)}. No edge is assumed: there is no approved signal, so a change is not expected to earn more than it costs.${reduces ? " What a reduction would sell for is not included." : ""}`,
         },
   );
   out.push({
     topic: "tail loss",
     direction: dir(cur.tail.badWeekLossUsd, pro.tail.badWeekLossUsd, 0.005),
-    text: `The bad-week loss (the worst ${pct(pro.tail.percentile)} of weeks, conservative correlation) ${move(cur.tail.badWeekLossUsd, pro.tail.badWeekLossUsd, usd)}, ${pct(pro.tail.badWeekLossPct)} of capital; the average loss in those weeks ${move(cur.tail.expectedShortfallUsd, pro.tail.expectedShortfallUsd, usd)}.`,
+    text: `The bad-week loss (the worst ${pct(pro.tail.percentile)} of weeks${pro.tail.conservativeDiffers || cur.tail.conservativeDiffers ? ", conservative correlation" : ""}) ${move(cur.tail.badWeekLossUsd, pro.tail.badWeekLossUsd, usd)}, ${pct(pro.tail.badWeekLossPct)} of capital; the average loss in those weeks ${move(cur.tail.expectedShortfallUsd, pro.tail.expectedShortfallUsd, usd)}.`,
   });
   out.push({
     topic: "worst case",

@@ -21,7 +21,7 @@ const { runRouting, TURN } = await import("./routing.ts");
 const { CID2, HOUR, T, vault } = F;
 
 void describe("what a simulated run is decided against (plan B3)", { skip: F.SKIP }, () => {
-  const bench = F.routingBench();
+  const bench = F.routingBench(["EXEC_SIM_ROUTING", "MARKET_INTEL"]);
   const {
     pool,
     on,

@@ -203,6 +203,8 @@ const json = (route: Route, body: unknown, status = 200) =>
 export async function mockPreviewApi(
   page: Page,
   preview: Preview = PREVIEW,
+  /** What the server answers when the screen asks for the portfolio change. */
+  change: unknown = null,
   /** Plan B3: what the server answers about simulated routing; without it the server offers none */
   routing?: { stored?: RoutingRun; refuses?: string },
 ): Promise<{ sent: { path: string; body: unknown; auth: string | null }[] }> {
@@ -215,6 +217,8 @@ export async function mockPreviewApi(
       body: req.postDataJSON() as unknown,
       auth: req.headers()["authorization"] ?? null,
     });
+    if (path.endsWith("/portfolio-change"))
+      return change === null ? json(route, { error: "not found" }, 404) : json(route, change);
     if (path.endsWith("/confirm"))
       return json(
         route,

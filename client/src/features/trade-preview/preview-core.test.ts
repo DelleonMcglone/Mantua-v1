@@ -4,12 +4,16 @@ import {
   exactUsd,
   expiryLine,
   isTradePreviewPath,
+  readChange,
   restatement,
   routingRunOf,
   rowLine,
   shown,
   spoken,
+  withoutChange,
+  withReadableChange,
   type Num,
+  type Preview,
 } from "./preview-core.ts";
 
 const n = (over: Partial<Num>): Num => ({
@@ -109,6 +113,36 @@ void describe("trade preview screen, pure half (Task 028)", () => {
     odd.push({ ...run, book: { snapshotId: 7, receivedAt: "x" } });
     for (const x of odd)
       assert.throws(() => routingRunOf(x), /could not be read/, JSON.stringify(x));
+  });
+  void it("shows a portfolio change only when it is whole, else that it is unavailable (plan B2)", () => {
+    const whole = {
+      status: "available",
+      asOf: 1,
+      accountType: "paper",
+      optimizer: null,
+      accounts: 1,
+      change: { added: 1, reduced: 0, addedCostUsd: 5 },
+      rows: [{ key: "k", label: "l", unit: "usd", proposed: 1, current: null, noAction: null }],
+      ledger: { equityUsd: 1, parts: [{ name: "available", usd: 1 }] },
+      tradeoffs: [{ topic: "t", direction: "worse", text: "x" }],
+      responses: [],
+      notes: ["n"],
+    };
+    assert.equal(readChange(whole), whole);
+    for (const k of Object.keys(whole).filter((x) => x !== "accountType")) {
+      const { [k]: _gone, ...rest } = whole as Record<string, unknown>;
+      const c = readChange(rest);
+      assert.ok(c.status === "unavailable" && /could not be read/.test(c.reason), k);
+    }
+    for (const x of [null, undefined, [], "x", { ...whole, asOf: NaN }, { ...whole, notes: [1] }])
+      assert.equal(readChange(x).status, "unavailable");
+    const p = { id: "p" } as Preview;
+    assert.equal(withReadableChange(p), p);
+    const pending: Preview = { ...p, portfolioChange: { status: "pending" } };
+    assert.equal(withReadableChange(pending), pending);
+    const odd = { ...p, portfolioChange: { status: "?" } } as unknown as Preview;
+    assert.equal(withReadableChange(odd).portfolioChange?.status, "unavailable");
+    assert.deepEqual(withoutChange(pending), p);
   });
   void it("lives at /ops/preview", () => {
     assert.ok(isTradePreviewPath("/ops/preview/") && !isTradePreviewPath("/ops"));

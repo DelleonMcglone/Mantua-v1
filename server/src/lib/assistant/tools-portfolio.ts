@@ -15,7 +15,10 @@
 import { z } from "zod";
 import type { DB } from "../../db/client.ts";
 import { getExposure } from "../exposure/get-exposure.ts";
-import { INFERENCE_DESTINATIONS } from "../data-sources/rights-registry.ts";
+import {
+  INFERENCE_DESTINATIONS,
+  type InferenceDestination,
+} from "../data-sources/rights-registry.ts";
 import { deniedSources } from "../inference-gate/gate.ts";
 import { getBalances, getPositions } from "../ledger/read.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
@@ -184,11 +187,16 @@ export const readJointRisk = async (db: DB) =>
     figures: a.rows.map(({ key, label, unit, current }) => ({ key, label, unit, value: current })),
   }));
 
-/** Runs `read` only when every source of the tool may go to the provider. */
-export async function ifCleared(tool: string, read: () => Promise<unknown>): Promise<unknown> {
-  const denied = [
-    ...new Set(INFERENCE_DESTINATIONS.flatMap((destination) => deniedSources(tool, destination))),
-  ];
+/**
+ * Runs `read` only when every source of the tool may go to every provider:
+ * one source not cleared, for one of them, is enough to read nothing.
+ */
+export async function ifCleared(
+  tool: string,
+  read: () => Promise<unknown>,
+  deniedFor: (tool: string, d: InferenceDestination) => readonly string[] = deniedSources,
+): Promise<unknown> {
+  const denied = [...new Set(INFERENCE_DESTINATIONS.flatMap((d) => deniedFor(tool, d)))];
   if (denied.length === 0) return read();
   return {
     ...PAPER,

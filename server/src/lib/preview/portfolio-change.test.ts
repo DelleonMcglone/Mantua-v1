@@ -11,7 +11,13 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { DB } from "../../db/client.ts";
 import { FORBIDDEN, toApi, type ToolContext } from "../assistant/registry.ts";
-import { jointRiskTool, portfolioChangeTool } from "../assistant/tools-portfolio.ts";
+import { PORTFOLIO_TOOLS } from "../assistant/rules.ts";
+import {
+  ifCleared,
+  jointRiskTool,
+  PORTFOLIO_INTEL_TOOLS,
+  portfolioChangeTool,
+} from "../assistant/tools-portfolio.ts";
 import { offeredTools, TOOLS } from "../assistant/tools.ts";
 import { MODEL_URL } from "../exposure/correlation-model.ts";
 import { deniedSources } from "../inference-gate/gate.ts";
@@ -36,9 +42,21 @@ const NO_DB = new Proxy(
 ) as unknown as DB;
 /** A database that never answers. */
 const forever = new Promise(() => undefined);
-const HUNG = {
-  select: () => ({ from: () => ({ where: () => forever }) }),
-} as unknown as DB;
+const asked: string[] = [];
+const released: unknown[] = [];
+/** A pool whose connection answers `answers` statements and then no more. */
+const poolThat = (answers: number): DB => {
+  let left = answers;
+  const client = {
+    query: (q: string | { text: string }) => {
+      asked.push(typeof q === "string" ? q : q.text);
+      left -= 1;
+      return left >= 0 ? Promise.resolve({ rows: [] }) : forever;
+    },
+    release: (destroy: boolean) => released.push(destroy),
+  };
+  return { $client: { connect: () => Promise.resolve(client) } } as unknown as DB;
+};
 const preview = (expiresAt = Date.now() + 60_000): Preview => ({
   ...assemble(snapshot(), frame({ expiresAt })),
   changes: [],
@@ -46,23 +64,41 @@ const preview = (expiresAt = Date.now() + 60_000): Preview => ({
 const ctx = { db: NO_DB, now: Date.now(), accountId: "paper-a" } satisfies ToolContext;
 
 void test("a failed read is unavailable with a fixed reason, never a throw or the error's own text", async () => {
-  const c = await portfolioChangeOf(NO_DB, preview(), false);
+  const c = await portfolioChangeOf(NO_DB, preview());
   assert.ok(c.status === "unavailable");
   assert.deepEqual([c.reason, c.optimizer], ["the stored data could not be read", null]);
 });
 
 void test("a read that does not answer is given up at the limit", async () => {
   const t0 = performance.now();
-  const c = await portfolioChangeOf(HUNG, preview(), false, 30);
+  const c = await portfolioChangeOf(poolThat(2), preview(), { limitMs: 30 });
   assert.ok(c.status === "unavailable" && c.reason === "the analysis took too long");
   assert.ok(performance.now() - t0 < 2000);
+  // the statement in flight is not waited for, its connection is closed and nothing more is asked
+  assert.deepEqual(released, [true]);
+  const n = asked.length;
+  assert.equal(n, 3);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(asked.length, n);
+  // the next one has its turn
+  const next = await portfolioChangeOf(NO_DB, preview());
+  assert.ok(next.status === "unavailable" && /could not be read/.test(next.reason));
 });
 
-void test("a decided or an expired preview has no change to show, and nothing is read", async () => {
+void test("a caller that has gone stops the analysis", async () => {
+  const gone = new AbortController();
+  const db = poolThat(2);
+  const c = portfolioChangeOf(db, preview(), { signal: gone.signal });
+  setTimeout(() => {
+    gone.abort();
+  }, 20);
+  assert.equal((await c).status, "unavailable");
+  assert.equal(released.at(-1), true);
+});
+
+void test("an expired preview has no change to show, and nothing is read", async () => {
   reads = 0;
-  const decided = await portfolioChangeOf(NO_DB, preview(), true);
-  assert.ok(decided.status === "unavailable" && /already decided/.test(decided.reason));
-  const old = await portfolioChangeOf(NO_DB, preview(Date.now() - 1), false);
+  const old = await portfolioChangeOf(NO_DB, preview(Date.now() - 1));
   assert.ok(old.status === "unavailable" && /expired/.test(old.reason));
   assert.equal(reads, 0);
 });
@@ -131,6 +167,26 @@ void test("rights: while a source is not cleared the tools read nothing and give
     assert.deepEqual(deniedSources(name, "anthropic"), sourcesOfTool(name));
   }
   assert.equal(reads, 0);
+});
+
+void test("rights: one source not cleared is enough to read nothing", async () => {
+  let read = 0;
+  const f = () => {
+    read += 1;
+    return Promise.resolve({ figure: 1 });
+  };
+  for (const tool of ["portfolio_change", "portfolio_joint_risk"])
+    for (const one of sourcesOfTool(tool) ?? []) {
+      const x = (await ifCleared(tool, f, () => [one])) as Record<string, unknown>;
+      assert.match(String(x["error"]), new RegExp(`not cleared.*\\(${one}\\)`));
+    }
+  assert.equal(read, 0);
+  assert.deepEqual(await ifCleared("portfolio_change", f, () => []), { figure: 1 });
+  assert.equal(read, 1);
+});
+
+void test("an answer from either tool must say it is paper", () => {
+  for (const t of PORTFOLIO_INTEL_TOOLS) assert.ok(PORTFOLIO_TOOLS.has(t.name), t.name);
 });
 
 void test("the what-if takes contracts and sizes only: a forecast, model, cost, risk state or account type is refused", () => {

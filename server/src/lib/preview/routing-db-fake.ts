@@ -60,21 +60,22 @@ const GAME = "2026_12_MIA_BUF";
 export const CID2 = `999${CID.slice(3)}`;
 const GAME2 = "2026_12_NYJ_NE";
 export const ACCOUNT = "paper-b3";
-type Switch = "EXEC_SIM_ROUTING" | "MARKET_INTEL";
 
-/** The helpers, and the hooks that set up and clear the database around the tests of one file. */
-export function routingBench() {
+/**
+ * The helpers, and the hooks that set up and clear the database around the tests of one file.
+ * @param switches the switches that `on` turns on: only a test names one
+ */
+export function routingBench(switches: readonly string[]) {
   const pool = new pg.Pool({ connectionString: url });
   let lock: pgTypes.PoolClient | null = null;
   let server: Server | null = null;
   let base = "";
   const clock = { now: T };
-  const set = (k: Switch, v: "operator" | undefined) => {
-    (env as Partial<Record<Switch, string | undefined>>)[k] = v;
+  const set = (k: string, v: "operator" | undefined) => {
+    (env as Record<string, unknown>)[k] = v;
   };
   const on = () => {
-    set("EXEC_SIM_ROUTING", "operator");
-    set("MARKET_INTEL", "operator");
+    for (const k of switches) set(k, "operator");
   };
   const freeze = (at: number) => {
     clock.now = at;
@@ -345,8 +346,7 @@ export function routingBench() {
     await seed();
   };
   const stop = async () => {
-    set("EXEC_SIM_ROUTING", undefined);
-    set("MARKET_INTEL", undefined);
+    for (const k of switches) set(k, undefined);
     mock.timers.reset();
     server?.close();
     await clean();

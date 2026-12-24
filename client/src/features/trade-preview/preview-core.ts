@@ -100,11 +100,13 @@ export interface Confirm {
   maxLossUsd: number | null;
 }
 /**
- * Plan B2 — what the trade would do to the paper portfolio. The server sends
- * it only when the owner's switch is on; it is read for the response, with
- * its own time, and is not part of the recorded preview.
+ * Plan B2 — what the trade would do to the paper portfolio. Only when the
+ * owner's switch is on: the preview then says `pending`, and the change is
+ * asked for by itself, with its own time. It is not part of the recorded
+ * preview.
  */
-export type PortfolioChange = { asOf: number; optimizer: string | null } & (
+export type PortfolioChange = { status: "pending" } | ReadChange;
+export type ReadChange = { asOf: number; optimizer: string | null } & (
   | { status: "unavailable"; reason: string }
   | {
       status: "available";
@@ -153,6 +155,68 @@ export interface Preview {
   live: false;
   /** Absent when the capability is off: nothing about it is shown then. */
   portfolioChange?: PortfolioChange;
+}
+
+const obj = (x: unknown): Record<string, unknown> | null =>
+  typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : null;
+const finite = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+/** A time a date can be made of. */
+const time = (x: unknown): x is number => finite(x) && Math.abs(x) <= 8.64e15;
+const all = (x: unknown, ok: (y: unknown) => boolean): boolean => Array.isArray(x) && x.every(ok);
+const isText = (x: unknown): boolean => typeof x === "string";
+const figure = (x: unknown): boolean => x === null || finite(x);
+
+function isReadChange(x: unknown): x is ReadChange {
+  const c = obj(x);
+  if (!c || !time(c["asOf"]) || !(c["optimizer"] === null || isText(c["optimizer"]))) return false;
+  if (c["status"] === "unavailable") return isText(c["reason"]);
+  const ledger = obj(c["ledger"]);
+  return (
+    c["status"] === "available" &&
+    finite(c["accounts"]) &&
+    finite(obj(c["change"])?.["addedCostUsd"]) &&
+    all(c["rows"], (r) => {
+      const row = obj(r);
+      return (
+        row !== null &&
+        isText(row["key"]) &&
+        isText(row["label"]) &&
+        ["usd", "share", "count"].includes(String(row["unit"])) &&
+        [row["proposed"], row["current"], row["noAction"]].every(figure)
+      );
+    }) &&
+    ledger !== null &&
+    finite(ledger["equityUsd"]) &&
+    all(ledger["parts"], (y) => isText(obj(y)?.["name"]) && finite(obj(y)?.["usd"])) &&
+    all(c["tradeoffs"], (y) => isText(obj(y)?.["topic"]) && isText(obj(y)?.["text"])) &&
+    all(c["responses"], isText) &&
+    all(c["notes"], isText)
+  );
+}
+
+/** What is shown when the change could not be had: a reason, and no figure. */
+export const changeUnavailable = (reason: string): ReadChange => ({
+  status: "unavailable",
+  asOf: Date.now(),
+  optimizer: null,
+  reason,
+});
+
+/** @returns the change exactly as sent when it is whole, else that it is unavailable: never a part of one */
+export const readChange = (x: unknown): ReadChange =>
+  isReadChange(x) ? x : changeUnavailable("the server's answer could not be read");
+
+/** @returns the preview with a change the screen can show, whatever was sent for it */
+export function withReadableChange(p: Preview): Preview {
+  const c: unknown = p.portfolioChange;
+  if (c === undefined || obj(c)?.["status"] === "pending") return p;
+  return { ...p, portfolioChange: readChange(c) };
+}
+
+/** @returns the preview once it was decided: what the trade would do is then history */
+export function withoutChange(p: Preview): Preview {
+  const { portfolioChange: _c, ...rest } = p;
+  return rest;
 }
 
 const usd = (v: number, places = 2): string => `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(places)}`;

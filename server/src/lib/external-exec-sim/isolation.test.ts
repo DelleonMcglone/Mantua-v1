@@ -422,11 +422,14 @@ void test("nothing but the routing surface and its own tests load the database o
 
 void test("only the routing surface loads the module, and all of it is in the scan above; a file that does must be added to the scan", () => {
   const src = resolve(LIB, "..");
+  const KIT = join("lib", "preview", "routing-db-fake.ts");
   const users = readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter(
       (f) =>
         f.endsWith(".ts") &&
         !f.endsWith(".test.ts") &&
+        // Set-up of the database tests, which only they load (below).
+        f !== KIT &&
         !f.startsWith(join("lib", "external-exec-sim")),
     )
     .filter((f) =>
@@ -441,6 +444,10 @@ void test("only the routing surface loads the module, and all of it is in the sc
     users.sort(),
     ROUTING.map((f) => join("lib", f)),
   );
+  const named = readdirSync(src, { recursive: true, encoding: "utf8" }).filter(
+    (f) => /\.tsx?$/.test(f) && readFileSync(join(src, f), "utf8").includes("routing-db-fake"),
+  );
+  assert.ok(named.length > 0 && named.every((f) => f.endsWith(".test.ts")), named.join(", "));
 });
 
 void test("no limit is written here and no policy is taken from a caller: the one reader is policy-limits.ts", () => {
