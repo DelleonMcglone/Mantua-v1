@@ -16,7 +16,9 @@
  * the last two with the accounts of the other strategies beside them, as if
  * the account had never been replaced. An archived account's gain is
  * measured on the money of its replacement too: a small account's win must
- * not wipe out a large one's drawdown. Read-only.
+ * not wipe out a large one's drawdown. Percentages stay time-weighted: what
+ * an account in use wins is measured on its own size, however small a reset
+ * made it. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -27,45 +29,43 @@ import { pnlSeries } from "../pnl/series-read.ts";
 import { drawdowns, type Day } from "./drawdown.ts";
 
 /** One day's P&L in parts, each with the money it was made on. */
-function partsOf(rows: readonly PeriodRow[], replaced: ReadonlyMap<string, string>) {
+export function partsOf(rows: readonly PeriodRow[], replaced: ReadonlyMap<string, string>) {
   const archivedAtStart = new Set(rows.filter((r) => r.archivedAtStart).map((r) => r.account));
   /** The first account of a line of resets. */
   const first = (id: string): string => {
     const before = replaced.get(id);
     return before === undefined ? id : first(before);
   };
-  /** The day's P&L and its base: the starting equity and any money added. */
+  /** The money an account started the day with, and what was added or taken out. */
   const own = (r: PeriodRow) => {
     const flow = r.endEquity - r.startEquity - r.total;
-    return { pnl: r.total, start: r.startEquity, flow };
+    return { start: r.startEquity, flow };
   };
   const openedByReset = (r: PeriodRow) => {
     const before = replaced.get(r.account);
     return before !== undefined && !archivedAtStart.has(before);
   };
+  const base = (rs: readonly PeriodRow[]) => {
+    const [start, flow] = rs.map(own).reduce(([a, f], x) => [a + x.start, f + x.flow], [0n, 0n]);
+    return start + (flow > 0n ? flow : 0n);
+  };
   const inUse = rows.filter((r) => !r.archivedAtStart && !openedByReset(r));
-  const base = (start: bigint, flow: bigint) => start + (flow > 0n ? flow : 0n);
-  const all = inUse
-    .map(own)
-    .reduce((a, x) => ({ pnl: a.pnl + x.pnl, start: a.start + x.start, flow: a.flow + x.flow }), {
-      pnl: 0n,
-      start: 0n,
-      flow: 0n,
-    });
+  // a gain in an account archived by the day's end is shared by all the money in use that day, the
+  // replacement's too, so it cannot win back more of a drawdown than it is worth
+  const lateGain = (r: PeriodRow) => r.archived && r.total > 0n;
+  const together = inUse.filter((r) => !lateGain(r));
   return [
-    { pnl: all.pnl, base: base(all.start, all.flow) },
+    { pnl: together.reduce((a, r) => a + r.total, 0n), base: base(inUse) },
     ...rows
-      .filter((r) => !inUse.includes(r) && r.total !== 0n)
+      .filter((r) => !together.includes(r) && r.total !== 0n)
       .map((r) => {
-        const x = own(r);
-        const beside = inUse
-          // a gain in an archived account is shared by all the money now in use, so it cannot
-          // win back more of a drawdown than it is worth; a loss is measured without its replacement
-          .filter(
-            (o) => (r.archivedAtStart && r.total > 0n) || first(o.account) !== first(r.account),
-          )
-          .reduce((a, o) => a + o.startEquity, 0n);
-        return { pnl: x.pnl, base: base(x.start, x.flow) + beside };
+        const others = rows.filter((o) => o !== r && !o.archivedAtStart);
+        const beside = lateGain(r)
+          ? others.reduce((a, o) => a + base([o]), 0n)
+          : others
+              .filter((o) => inUse.includes(o) && first(o.account) !== first(r.account))
+              .reduce((a, o) => a + o.startEquity, 0n);
+        return { pnl: r.total, base: base([r]) + beside };
       }),
   ];
 }

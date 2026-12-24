@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { A1, trade } from "../attribution/attribution-fake.ts";
 import { micro, num } from "../pnl/dec.ts";
 import { drivers } from "./drawdown-attr.ts";
+import type { PeriodRow } from "../pnl/csv.ts";
 import { drawdowns, type Day } from "./drawdown.ts";
+import { partsOf } from "./series-read.ts";
 
 const DAY = 86_400_000;
 const T = Date.parse("2026-11-01T00:00:00Z");
@@ -144,5 +146,85 @@ void describe("historical drawdowns, by hand (Task 026)", () => {
     assert.deepEqual(r.by.groups, [
       { group: "Actionable", trades: 1, usd: -51.2, shareOfLoss: 0.512 },
     ]);
+  });
+});
+
+void describe("a day's P&L in parts across paper account resets", () => {
+  /** One account's day: its starting equity, the money added and its P&L. */
+  const row = (
+    account: string,
+    [start, added, pnl]: [number, number, number],
+    archived: "no" | "today" | "before" = "no",
+  ): PeriodRow => ({
+    accountType: "paper",
+    account,
+    currency: "USD",
+    period: "a day",
+    from: T,
+    to: T + DAY,
+    lotMethod: "fifo",
+    markMethod: "exit",
+    realized: micro(pnl),
+    unrealizedChange: 0n,
+    total: micro(pnl),
+    cumulative: micro(pnl),
+    startEquity: micro(start),
+    endEquity: micro(start + added + pnl),
+    archivedAtStart: archived === "before",
+    archived: archived !== "no",
+    tiesOut: true,
+    final: true,
+  });
+  const reset = new Map([["new", "old"]]);
+  const parts = (rows: PeriodRow[], replaced: ReadonlyMap<string, string> = reset) => {
+    const out = partsOf(rows, replaced);
+    // whatever the split, it is the whole day's P&L
+    assert.equal(
+      out.reduce((a, p) => a + p.pnl, 0n),
+      rows.reduce((a, r) => a + r.total, 0n),
+    );
+    return out.filter((p) => p.pnl !== 0n).map((p) => [num(p.pnl), num(p.base)]);
+  };
+  void it("without a reset the day is one part, on the starting equity and any money added", () => {
+    assert.deepEqual(parts([row("a", [1000, 0, 50]), row("b", [500, 200, -10])], new Map()), [
+      [40, 1700],
+    ]);
+  });
+  void it("a loss is measured on its own account's money, before, on and after the day of the reset", () => {
+    assert.deepEqual(
+      parts([row("old", [1000, 0, -300], "today"), row("new", [0, 50_000, -5000])]),
+      [
+        [-300, 1000],
+        [-5000, 50_000],
+      ],
+    );
+    assert.deepEqual(parts([row("old", [700, 0, -70], "before"), row("new", [50_000, 0, 0])]), [
+      [-70, 700],
+    ]);
+  });
+  void it("a gain in an archived account is measured on all the money in use, on the day of the reset too", () => {
+    assert.deepEqual(
+      parts([row("old", [1000, 0, 380], "today"), row("new", [0, 50_000, -15_000])]),
+      [
+        [380, 51_000],
+        [-15_000, 50_000],
+      ],
+    );
+    assert.deepEqual(parts([row("old", [1000, 0, 380], "before"), row("new", [35_000, 0, 0])]), [
+      [380, 36_000],
+    ]);
+  });
+  void it("accounts of another strategy stand beside each part", () => {
+    assert.deepEqual(
+      parts([
+        row("old", [1000, 0, -100], "before"),
+        row("new", [2000, 0, -20]),
+        row("side", [3000, 0, 0]),
+      ]),
+      [
+        [-20, 5000],
+        [-100, 4000],
+      ],
+    );
   });
 });

@@ -181,9 +181,14 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   archived account lost. The drawdown measures each account's result on that
   account's own money, so a reset to any size leaves it as it was. A gain
   in an archived account is measured on its replacement's money too, so a
-  small win cannot wipe out a large drawdown. A reset cannot clear a
-  drawdown: after an account loses everything it stays at 100%. Before, a
-  reset on the day of a 10% loss halved the drawdown to 5%.
+  small win cannot wipe out a large drawdown. After an account loses
+  everything the drawdown stays at 100%. Before, a reset on the day of a 10%
+  loss halved the drawdown to 5%.
+- **What a smaller reset still allows.** The drawdown is a percentage of the
+  account in use, as it is after a withdrawal. After a reset to a much
+  smaller account, a few dollars won there are a large percentage and can end
+  a drawdown that was large in dollars. Whether to allow that is the owner's
+  decision.
 - Accounts opened side by side, without a reset, still add up.
 - Nothing recorded was changed. Orders accepted before this correction stay,
   and the read-only `paper-exposure-audit` now checks them against the
