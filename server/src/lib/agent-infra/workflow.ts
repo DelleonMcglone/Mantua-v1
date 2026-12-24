@@ -29,7 +29,7 @@
  * step did not happen: the error is toward refusing. `ran`, read from
  * the trace, is the record of what happened; the explanation is not.
  * The number matcher itself is `assistant/faithful.ts`, outside this
- * directory and unchanged.
+ * directory; it also refuses a wrong sign, so both checks may report one.
  */
 
 import { isDeepStrictEqual } from "node:util";
@@ -282,7 +282,7 @@ export async function validateWorkflow(input: {
     if (!entry.error) ran.push(tool.step);
   }
 
-  // The text checks cost time that grows with the square of the length: bound it first.
+  // Bound the text before any of the checks below reads it.
   const tooLong = input.explanation.length > MAX_CHECKED_ANSWER_CHARS;
   if (tooLong)
     problems.push({
