@@ -13,9 +13,17 @@
  * failed ("error"), did not finish in the time left ("timeout"), or was
  * started when no time was left ("not_waited"). The last two may still land.
  * The line holds the shape of the error, never its text (a database error
- * quotes the values). Each recorder also raises one alert; the store keeps
- * it to one an hour across all of them. That alert is a row in the same
- * database: while the database is down there is no alert, only the log line.
+ * quotes the values).
+ *
+ * Each recorder also raises one alert, and the store keeps it to one an hour
+ * across all of them. A write that failed asks for it, whenever it fails. So
+ * does one still unfinished after at least half of the allowance. One that
+ * had less than that, or was not waited for, does not: a store that is only
+ * slow uses up the allowance too, and its records land.
+ *
+ * Two losses leave log lines and no alert. The alert is a row in the same
+ * database, so there is none while the database is down. It is also dated by
+ * the same clock, so there is none while the clock throws or gives no time.
  *
  * One recorder serves one request. It makes that request's id itself, at
  * random, and takes none: a stored row cannot be removed, so nothing that
@@ -97,15 +105,8 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
       // Nothing is left to tell.
     }
   };
-  /** Never rejects. Reports a record once, by the first reason found. */
-  const lost = async (
-    record: { reported: boolean },
-    reason: UsageLogLine["reason"],
-    error: unknown = null,
-  ): Promise<void> => {
-    if (record.reported) return;
-    record.reported = true;
-    log("model_usage_write_failed", reason, error);
+  /** Never rejects. */
+  const alertOnce = async (): Promise<void> => {
     if (alerted) return;
     alerted = true;
     try {
@@ -117,7 +118,13 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
 
   /** Writes the row, and waits for it no longer than the request has left. Never rejects. */
   const store = async (row: () => UsageRow): Promise<void> => {
-    const record = { reported: false };
+    let reported = false;
+    /** Logs the record once, by the first reason found. */
+    const report = (reason: UsageLogLine["reason"], error: unknown = null): void => {
+      if (reported) return;
+      reported = true;
+      log("model_usage_write_failed", reason, error);
+    };
     const write = async (): Promise<void> => {
       try {
         const made = row();
@@ -127,16 +134,16 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
           await opts.write(made);
         }
       } catch (e) {
-        await lost(record, "error", e);
+        report("error", e);
+        await alertOnce();
       }
     };
     const work = write();
     const started = performance.now();
     if (waiting === 0) since = started;
     const left = maxWaitMs - usedMs - (started - since);
-    // The alert below is not waited for: it goes to the store that is not answering.
     if (left <= 0) {
-      void lost(record, "not_waited");
+      report("not_waited");
       return;
     }
     waiting += 1;
@@ -153,7 +160,9 @@ export function createUsageRecorder(opts: UsageRecorderOptions): UsageRecorder {
     if (first === "late") {
       // A timer may fire a moment early; the time is used up all the same.
       usedMs = maxWaitMs;
-      void lost(record, "timeout");
+      report("timeout");
+      // Not waited for: the alert goes to the store that is not answering.
+      if (left >= maxWaitMs / 2) void alertOnce();
     }
   };
 

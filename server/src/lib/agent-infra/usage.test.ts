@@ -493,6 +493,60 @@ void test("nothing the recorder is given can cause an unhandled rejection", asyn
   assert.deepEqual(seen, []);
 });
 
+void test("a slow store that keeps every record logs what was not waited for and raises no alert", async () => {
+  let stored = 0;
+  const slow = memoryRecorder({
+    maxWaitMs: 200,
+    write: async () => {
+      await sleep(30);
+      stored += 1;
+    },
+  });
+  for (let i = 0; i < 20; i += 1) await held(slow.recorder);
+  await sleep(60);
+  assert.equal(stored, 20);
+  assert.ok(slow.logs.some((l) => l.reason === "not_waited"));
+  assert.equal(slow.alerts(), 0);
+});
+
+void test("a write that was not waited for and then fails asks for the alert, with no second line", async () => {
+  const seen: unknown[] = [];
+  const note = (e: unknown) => seen.push(e);
+  process.on("unhandledRejection", note);
+  try {
+    let fails = false;
+    const m = memoryRecorder({
+      maxWaitMs: 0,
+      write: () =>
+        sleep(10).then(() => {
+          if (fails) throw new Error("down");
+        }),
+    });
+    await held(m.recorder);
+    await sleep(40);
+    assert.equal(m.alerts(), 0);
+    fails = true;
+    await held(m.recorder);
+    assert.equal(m.alerts(), 0);
+    await sleep(80);
+    assert.equal(m.alerts(), 1);
+    assert.deepEqual(
+      m.logs.map((l) => [l.event, l.reason]),
+      Array.from({ length: 2 }, () => ["model_usage_write_failed", "not_waited"]),
+    );
+  } finally {
+    process.off("unhandledRejection", note);
+  }
+  assert.deepEqual(seen, []);
+});
+
+void test("a store that does not answer within the allowance raises the alert", async () => {
+  const m = memoryRecorder({ maxWaitMs: 20, write: never });
+  await held(m.recorder);
+  await held(m.recorder);
+  assert.equal(m.alerts(), 1);
+});
+
 void test("an alert that another run holds is asked for again at the next lost record", async () => {
   const answers = [false, true, true];
   let asked = 0;

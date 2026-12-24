@@ -131,9 +131,25 @@ export interface ModelBudgetCheck {
 
 const DAY_MS = 86_400_000;
 
-/** Two decimals, or more for an amount under a dollar, so a small one does not read as $0.00. */
-const dollars = (n: number): string =>
-  `$${n.toFixed(n > 0 && n < 1 ? Math.min(12, 1 - Math.floor(Math.log10(n))) : 2)}`;
+/**
+ * "$4.99 of $10.00". Two decimals, or more where two would mislead: a small
+ * amount never reads as $0.00, nor two different amounts as the same.
+ */
+function spentOf(spentUsd: number, budgetUsd: number): string {
+  const text = (n: number, extra: number): string =>
+    n.toFixed(Math.min(12, extra + (n > 0 && n < 1 ? 1 - Math.floor(Math.log10(n)) : 2)));
+  let extra = 0;
+  while (
+    extra < 10 &&
+    spentUsd !== budgetUsd &&
+    Number(text(spentUsd, extra)) === Number(text(budgetUsd, extra))
+  )
+    extra += 1;
+  return `$${text(spentUsd, extra)} of $${text(budgetUsd, extra)}`;
+}
+
+/** 0.8 as "80", 0.0001 as "0.01". */
+const percent = (fraction: number): string => (fraction * 100).toFixed(10).replace(/\.?0+$/, "");
 
 const calls = (n: number): string => `${String(n)} model call${n === 1 ? "" : "s"}`;
 
@@ -171,11 +187,8 @@ export async function checkModelBudget(db: DB, b: ModelBudget): Promise<ModelBud
     const urgent = status.level === "critical" || status.level === "exhausted";
     const alert: UsageAlert = {
       priority: urgent ? "high" : "medium",
-      title: `${urgent ? "High" : "Medium"} priority: model spend has reached ${String(Math.round(t * 1000) / 10)}% of its budget`,
-      happened: [
-        `${dollars(spentUsd)} of ${dollars(budgetUsd)} spent at list price, ${period}`,
-        ...leftOut,
-      ],
+      title: `${urgent ? "High" : "Medium"} priority: model spend has reached ${percent(t)}% of its budget`,
+      happened: [`${spentOf(spentUsd, budgetUsd)} spent at list price, ${period}`, ...leftOut],
       affects: ["the model budget for this period"],
       mantuaDid: ["raised this alert; no model call is stopped by it"],
     };

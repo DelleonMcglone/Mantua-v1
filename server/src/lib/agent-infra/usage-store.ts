@@ -5,6 +5,11 @@
  *
  * An alert is therefore a row in the same database as the records: while the
  * database is down none can be raised, and the server log is the only sign.
+ *
+ * The pool behind the database handed in must give each client an `error`
+ * handler, as `db/client.ts` does. An alert holds a client for a transaction,
+ * and a connection dropped in that time emits `error` on it: with no handler
+ * that ends the process. A script with its own pool must add one.
  */
 
 import { createHash } from "node:crypto";
@@ -81,7 +86,8 @@ async function isolated<T>(db: DB, work: (tx: DB) => Promise<T>): Promise<T> {
 
 /**
  * "raised": by this call. "known": it was raised before. "busy": another run
- * is raising it now; it is not known to be raised, so a later run must ask again.
+ * is raising it now; it is not known to be raised, so a later run must ask
+ * again. If that other run fails and nothing asks again, the alert is lost.
  */
 export type AlertOutcome = "raised" | "known" | "busy";
 

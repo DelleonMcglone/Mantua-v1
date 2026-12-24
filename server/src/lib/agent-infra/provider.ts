@@ -9,6 +9,10 @@
  * with `tool_use_id` and `content`), so the gate screens exactly the
  * request a provider is given, with no translation step in between that
  * could hide a tool result from it.
+ *
+ * Classifying an error never throws, even if some of its fields cannot be
+ * read. One that still shows a 429, a 5xx or a billing failure is classified
+ * by that, so it can fail over like any other, to an approved provider only.
  */
 
 import { analystFailure } from "../analyst-failure.ts";

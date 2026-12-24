@@ -502,10 +502,43 @@ void describe(
       assert.ok(!text.includes("$0.00 "));
     });
 
+    it("never rounds spend up to the budget, or a small threshold to 0%", async () => {
+      await saveUsage(db, row({ costUsd: "0.9999" }));
+      await checkModelBudget(db, budget({ budgetUsd: 1, thresholds: [0.0001, 0.29, 0.955] }));
+      const raised = await alerts();
+      assert.deepEqual(
+        raised.map((a) => /reached (.*) of its/.exec(a.title)?.[1]),
+        ["0.01%", "29%", "95.5%"],
+      );
+      assert.match(JSON.stringify(raised), /\$0\.9999 of \$1\.0000 spent/);
+    });
+
     it("an alert dated in the future does not silence later ones", async () => {
       assert.equal(await alertRecordsLost(db, NOON + 30 * DAY), "raised");
       assert.equal(await alertRecordsLost(db, NOON), "raised");
       assert.equal(await alertRecordsLost(db, NOON + 1), "known");
+    });
+
+    it("an alert from a server whose clock is up to a minute ahead still counts", async () => {
+      assert.equal(await alertRecordsLost(db, NOON + 60_000), "raised");
+      assert.equal(await alertRecordsLost(db, NOON), "known");
+      assert.equal(await alertRecordsLost(db, NOON - 1), "raised");
+    });
+
+    it("a recorder asks once when the operator has already been told", async () => {
+      assert.equal(await alertRecordsLost(db, NOON), "raised");
+      let asked = 0;
+      // Only an alert takes a connection of its own from the pool.
+      const watched = new Proxy(db, {
+        get: (target, key) => {
+          if (key === "$client") asked += 1;
+          return Reflect.get(target, key) as unknown;
+        },
+      });
+      const logs: UsageLogLine[] = [];
+      const own = recorder(logs, { surface: "refused" as "eval" }, watched);
+      for (let i = 0; i < 3; i += 1) await own.begin("p", "anthropic").answered(reply());
+      assert.deepEqual([logs.length, asked, (await alerts()).length], [3, 1, 1]);
     });
 
     /** As the server's pool, but the client gives up on a statement after 300 ms. */
@@ -569,6 +602,39 @@ void describe(
         await assertClean(ownDb);
         assert.equal(await alertRecordsLost(ownDb, NOON), "raised");
         assert.deepEqual((await checkModelBudget(ownDb, b)).alerted, [0.5]);
+      });
+    });
+
+    it("an alert's limits hold inside its transaction only", async () => {
+      await onShortPool(async (own, ownDb) => {
+        const settings = async () =>
+          (
+            await own.query<{ s: string }>(
+              "select concat_ws('|', pg_backend_pid(), current_setting('statement_timeout'), current_setting('idle_in_transaction_session_timeout')) as s",
+            )
+          ).rows[0]?.s;
+        const before = await settings();
+        assert.equal(await alertRecordsLost(ownDb, NOON), "raised");
+        // The same connection, with the limits it had: later queries on it are not cut short.
+        assert.equal(own.totalCount, 1);
+        assert.equal(await settings(), before);
+
+        // What the transaction itself runs under, told by a trigger that refuses the alert.
+        await pool.query(
+          "create function a9_tell() returns trigger language plpgsql as $$ begin raise exception 'A9 % % %', current_setting('statement_timeout'), current_setting('idle_in_transaction_session_timeout'), current_setting('transaction_isolation'); end $$",
+        );
+        try {
+          await pool.query(
+            "create trigger a9_tell before insert on monitor_alerts for each row execute function a9_tell()",
+          );
+          await assert.rejects(
+            alertRecordsLost(ownDb, NOON + 2 * 3_600_000),
+            (e: Error & { cause?: Error }) =>
+              e.cause?.message === "A9 150ms 10s read committed" || assert.fail(e.cause?.message),
+          );
+        } finally {
+          await pool.query("drop function a9_tell() cascade");
+        }
       });
     });
 
