@@ -57,11 +57,12 @@ and its tests are removed.
 
 ## Other places that return headroom
 
-Every caller of `reverseSpending`, and every other write to
-`daily_wallet_spend`, was checked.
+Every caller of the two release functions, `reverseSpending` and
+`releaseSpendIntent`, and every other write to `daily_wallet_spend`, was checked.
 
 | Path                                             | Who decides that the spend failed                                      | User-reportable? |
 | ------------------------------------------------ | ---------------------------------------------------------------------- | ---------------- |
+| `guardSpend` (market and combo calldata)         | The server: building the calldata failed, so nothing was handed out    | No               |
 | `lib/agent-send.ts`                              | The server: the Circle create call failed, for any reason (see SC-10)  | No               |
 | `reservedSpend` (agent trades, combos, commerce) | The server: the spend threw anything but a receipt timeout (see SC-10) | No               |
 | `lib/circle/finalize.ts` (frozen)                | Circle, through its signed webhook                                     | No               |
@@ -91,23 +92,25 @@ P-1. They are recorded as SC-10 and SC-11 in
 
 ## Evidence
 
-All on commit `03203bf6`; later commits change only this section.
+Final run on `0b96298d`, which contains this change, SC-2 (PR #582, merged as
+`31956fc4`) and PR #583. The only later commit corrects this document.
 
-| Check                               | This change alone                  | Combined with PR #582              |
-| ----------------------------------- | ---------------------------------- | ---------------------------------- |
-| Full server suite                   | 4,930 tests, 0 failures, 4 skipped | 4,935 tests, 0 failures, 4 skipped |
-| Database test files, fresh Postgres | 108 of 108                         | 126 of 126                         |
-| Root lint and typecheck             | Pass                               | Pass                               |
-| Database recovery drill             | Not run (no schema change)         | Pass                               |
+| Check                               | Result on `0b96298d`               | Earlier: this change without SC-2 (`03203bf6`) |
+| ----------------------------------- | ---------------------------------- | ---------------------------------------------- |
+| Full server suite                   | 4,969 tests, 0 failures, 4 skipped | 4,930 tests, 0 failures, 4 skipped             |
+| Database test files, fresh Postgres | 126 of 126                         | 108 of 108                                     |
+| Root lint and typecheck             | Pass                               | Pass                                           |
+| Database recovery drill             | Pass                               | Not run                                        |
 
 - With the original route restored, all five tests in
   `market-fills-revert-db.test.ts` fail, and so does the CI revert test.
 - On the original route, the exploit test issues $2,000 on a $500 cap. It now
   issues $400.
-- The combination has one merge conflict, in the fake ledger of
-  `market-trade-cap-e2e.test.ts`. The resolution keeps #582's `check` and drops
-  `release`. No product code conflicts.
-- Independent review: approve with notes. Its corrections are included; SC-10
+- Merging SC-2 conflicted only in the fake ledger of
+  `market-trade-cap-e2e.test.ts`. The resolution keeps SC-2's `check` and drops
+  `release`. No product code conflicted.
+- Independent review: approve with notes, again after the SC-2 merge. Its
+  corrections are included; SC-10
   and SC-11 are recorded, not fixed.
-- Once both pull requests are merged, `guard-spend-atomic-2026-12-23.md`
+- Once this is merged, `guard-spend-atomic-2026-12-23.md`
   (PR #582) needs its P-1 section marked closed.
