@@ -1,0 +1,526 @@
+/**
+ * The simulated order log in a real Postgres. Needs a migrated throwaway
+ * database (VENUE_TEST_DATABASE_URL); CI has none, so this file is local
+ * evidence and is skipped there. Every run has its own id: nothing is wiped.
+ */
+
+import { readFileSync } from "node:fs";
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { getTableConfig } from "drizzle-orm/pg-core";
+import pg from "pg";
+import { simulatedOrderEvents } from "../../db/schema/simulated-order-events.ts";
+import { LogConflict, type ExecEvent, type ExecLogStore } from "./order-log.ts";
+import { executor, intent, manualClock, T0, venue } from "./test-kit.ts";
+import { EVERY_KIND, fill, logSuite } from "./test-log-suite.ts";
+import { noTally, scenario, type Tally } from "./test-scenario.ts";
+
+const url = process.env.VENUE_TEST_DATABASE_URL;
+if (url) {
+  process.env.NODE_ENV = "test";
+  process.env.DATABASE_URL = url;
+  process.env.PRIVY_APP_ID ??= "test-stub";
+  process.env.PRIVY_APP_SECRET ??= "test-stub";
+}
+
+if (!url) void test("the order log in a database", { skip: "VENUE_TEST_DATABASE_URL not set" });
+else {
+  const { databaseLog } = await import("./order-log-db.ts");
+  const { db } = await import("../../db/client.ts");
+  type Pool = NonNullable<Parameters<typeof databaseLog>[1]>;
+  const pools: pg.Pool[] = [];
+  /** A pool as the app's: bounded, with handlers for connections that break. */
+  const newPool = (over: pg.PoolConfig = {}): Pool => {
+    const p = new pg.Pool({
+      connectionString: url,
+      max: 5,
+      connectionTimeoutMillis: 5_000,
+      query_timeout: 15_000,
+      ...over,
+    });
+    p.on("error", () => undefined);
+    p.on("connect", (c) => {
+      c.on("error", () => undefined);
+    });
+    pools.push(p);
+    return p;
+  };
+  const pool = newPool();
+  /** A name no other test run has: not a secret, so no need of `node:crypto`. */
+  let names = 0;
+  const unique = (): string =>
+    `${String(process.pid)}-${Date.now().toString(36)}-${String((names += 1))}`;
+  const run = (): string => `test:${unique()}`;
+  after(async () => {
+    for (const p of [...pools, db.$client]) await p.end();
+  });
+
+  const stop = (reason: string): ExecEvent => ({ type: "stop", reason, at: T0 });
+  const count = async (id: string): Promise<number> =>
+    (await pool.query("SELECT 1 FROM simulated_order_events WHERE run_id = $1", [id])).rowCount ??
+    0;
+  /** Connections of this database that hold a transaction open and do nothing in it. */
+  const idleInTransaction = async (app: string): Promise<number> =>
+    (
+      await pool.query(
+        "SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND state LIKE 'idle in transaction%'",
+        [app],
+      )
+    ).rowCount ?? 0;
+
+  logSuite("database log", () => {
+    const id = run();
+    return () => databaseLog(id, pool);
+  });
+
+  const SEEDS = 40;
+  void test(`${String(SEEDS)} seeded failure schedules against the database log, opened again at each restart: every property of the 600 on the memory log`, async () => {
+    const total = noTally();
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const id = run();
+      const r = await scenario(seed, () => databaseLog(id, pool));
+      for (const k of Object.keys(total) as (keyof Tally)[]) total[k] += r[k];
+    }
+    for (const [k, n] of Object.entries(total))
+      if (k !== "landedAfterWriteOff") assert.ok(n > 0, k);
+    assert.ok(total.orders > 100 && total.fills > 50, JSON.stringify(total));
+  });
+
+  void test("by default the store uses the app's own pool", async () => {
+    const id = run();
+    await databaseLog(id).append(stop("app"), 0, {});
+    assert.deepEqual(await databaseLog(id, pool).readAll(), [stop("app")]);
+  });
+
+  void test("runs are apart: the same place, key and venue in two of them", async () => {
+    const [a, b] = [databaseLog(run(), pool), databaseLog(run(), pool)];
+    await fill(a, EVERY_KIND);
+    await fill(b, EVERY_KIND.slice(0, 2));
+    assert.equal((await b.readAll()).length, 2);
+    for (const bad of ["", " a", "a b", "x".repeat(101), "a\n", "é", "-a"])
+      assert.throws(() => databaseLog(bad, pool), /a run id is/);
+    assert.ok(databaseLog("x".repeat(100), pool));
+  });
+
+  // ── the table ──────────────────────────────────────────────────────────
+
+  const insert = (id: string, seq: number, event: unknown, extra = "") =>
+    pool.query(
+      `INSERT INTO simulated_order_events AS t (run_id, seq, writer, write_no, event)
+       VALUES ($1, $2, gen_random_uuid(), 1, $3) ${extra}`,
+      [id, seq, JSON.stringify(event)],
+    );
+
+  void test("a written event cannot be changed or removed: UPDATE, DELETE, TRUNCATE, ON CONFLICT DO UPDATE and MERGE are refused", async () => {
+    const id = run();
+    await fill(databaseLog(id, pool), EVERY_KIND);
+    const e = { type: "stop", reason: "x", at: 1 };
+    const refused = /simulated_order_events is append-only/;
+    const on = "WHERE run_id = $1";
+    await assert.rejects(
+      pool.query(`UPDATE simulated_order_events SET seq = seq ${on}`, [id]),
+      refused,
+    );
+    await assert.rejects(
+      pool.query(`UPDATE simulated_order_events SET recorded_at = now() ${on}`, [id]),
+      refused,
+    );
+    await assert.rejects(pool.query(`DELETE FROM simulated_order_events ${on}`, [id]), refused);
+    await assert.rejects(pool.query("TRUNCATE simulated_order_events"), refused);
+    await assert.rejects(pool.query("TRUNCATE simulated_order_events CASCADE"), refused);
+    await assert.rejects(
+      insert(id, 1, e, "ON CONFLICT (run_id, seq) DO UPDATE SET event = excluded.event"),
+      refused,
+    );
+    for (const then of ["UPDATE SET event = t.event", "DELETE"])
+      await assert.rejects(
+        pool.query(
+          `MERGE INTO simulated_order_events t USING (SELECT $1::text AS id) s ON t.run_id = s.id
+           WHEN MATCHED THEN ${then}`,
+          [id],
+        ),
+        refused,
+      );
+    assert.deepEqual(
+      await databaseLog(id, pool).readAll(),
+      EVERY_KIND.map((x) => ({ ...x })),
+    );
+  });
+
+  void test("the table refuses a place with no predecessor, a second intent under one key, a second baseline of one venue, and a place taken", async () => {
+    const id = run();
+    const code = (c: string) => (x: unknown) => (x as { code?: string }).code === c;
+    await assert.rejects(insert(id, 2, { type: "stop", reason: "", at: 1 }), /has no predecessor/);
+    await assert.rejects(insert(id, 0, { type: "stop", reason: "", at: 1 }), code("23514"));
+    const log = databaseLog(id, pool);
+    await fill(log, EVERY_KIND.slice(0, 2));
+    // The rules the fold holds are held by the table too, whoever writes.
+    const [baseline, first] = EVERY_KIND;
+    await assert.rejects(log.append(first, 2, {}), code("23505"));
+    await assert.rejects(log.append(baseline, 2, {}), code("23505"));
+    await assert.rejects(insert(id, 2, { type: "stop", reason: "", at: 1 }), code("23505"));
+    await assert.rejects(insert(id, 4, { type: "stop", reason: "", at: 1 }), /has no predecessor/);
+    assert.equal(await count(id), 2);
+    // A refused write leaves the log usable, and another key and venue are taken.
+    await log.append({ ...first, key: "B", intent: intent("B") } as ExecEvent, 2, {});
+    await log.append({ ...baseline, venueId: "sim-b" } as ExecEvent, 3, {});
+    // A key too long for the index is refused, not cut.
+    const long = Array.from({ length: 400 }, () => Math.random().toString(36)).join("");
+    await assert.rejects(
+      log.append({ type: "intent", key: long, intent: intent(long), at: 1 }, 4, {}),
+    );
+    assert.equal(await count(id), 4);
+  });
+
+  void test("the table refuses a malformed row: every kind with a field missing or added, an unknown kind, a bad amount, time or name", async () => {
+    const id = run();
+    await fill(databaseLog(id, pool), EVERY_KIND);
+    const { rows } = await pool.query<{ event: Record<string, unknown> }>(
+      "SELECT event FROM simulated_order_events WHERE run_id = $1 ORDER BY seq",
+      [id],
+    );
+    const check = (x: unknown): boolean => (x as { code?: string }).code === "23514";
+    const kinds = new Set(rows.map((r) => r.event.type));
+    assert.equal(kinds.size, 15);
+    const other = run();
+    const bad = async (event: unknown, what: string): Promise<void> => {
+      await assert.rejects(insert(other, 1, event), check, what);
+    };
+    for (const { event } of rows) {
+      const type = String(event.type);
+      for (const k of Object.keys(event)) {
+        const less = { ...event };
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        delete less[k];
+        await bad(less, `${type} without ${k}`);
+      }
+      await bad({ ...event, extra: 1 }, `${type} with a field more`);
+      for (const at of [-1, "1", null]) await bad({ ...event, at }, `${type} at ${String(at)}`);
+      if ("key" in event && type !== "blocked") await bad({ ...event, key: "" }, `${type}: no key`);
+      if ("key" in event && type !== "fill" && type !== "blocked")
+        await bad({ ...event, key: null }, `${type}: null key`);
+      for (const [k, v] of Object.entries(event))
+        if (typeof v === "object" && v !== null && "$n" in v)
+          for (const amount of [{ $n: "-1" }, { $n: "1.5" }, 5, "5", null])
+            await bad({ ...event, [k]: amount }, `${type}.${k} = ${JSON.stringify(amount)}`);
+    }
+    for (const event of [
+      null,
+      1,
+      "stop",
+      [],
+      {},
+      [{ type: "stop" }],
+      { type: "Stop", reason: "", at: 1 },
+    ])
+      await bad(event, JSON.stringify(event));
+    const of = (type: string) => rows.find((r) => r.event.type === type)?.event ?? {};
+    await bad({ ...of("intent"), key: "other" }, "an intent under another key");
+    await bad({ ...of("attempt"), attempt: 0 }, "attempt zero");
+    await bad({ ...of("venue_state"), status: "pending" }, "a status no venue gives");
+    await bad({ ...of("venue_state"), confirmed: "true" }, "a flag that is text");
+    await bad({ ...of("written_off"), reason: "x".repeat(501) }, "a reason too long");
+    await bad({ ...of("written_off"), operator: "" }, "no operator");
+    assert.equal(await count(other), 0);
+    for (const badRun of ["", "a b"]) await assert.rejects(insert(badRun, 1, of("stop")), check);
+  });
+
+  void test("the table says it is simulated, and its schema file has its columns", async () => {
+    const { rows } = await pool.query<{ note: string }>(
+      "SELECT obj_description('simulated_order_events'::regclass) AS note",
+    );
+    assert.match(rows[0]?.note ?? "", /^SIMULATION ONLY/);
+    const cols = await pool.query<{ column_name: string }>(
+      "SELECT column_name FROM information_schema.columns WHERE table_name = 'simulated_order_events' ORDER BY ordinal_position",
+    );
+    const t = getTableConfig(simulatedOrderEvents);
+    assert.equal(t.name, "simulated_order_events");
+    assert.deepEqual(
+      t.columns.map((c) => c.name),
+      cols.rows.map((c) => c.column_name),
+    );
+  });
+
+  void test("the migration can be run again over a table in use", async () => {
+    const id = run();
+    await fill(databaseLog(id, pool), EVERY_KIND);
+    const dir = new URL("../../../drizzle/migrations/", import.meta.url);
+    const journal = JSON.parse(readFileSync(new URL("meta/_journal.json", dir), "utf8")) as {
+      entries: { tag: string }[];
+    };
+    const tag = journal.entries.find((e) => e.tag.endsWith("_simulated_order_events"))?.tag;
+    const sql = readFileSync(new URL(`${tag ?? ""}.sql`, dir), "utf8");
+    for (const s of sql.split("--> statement-breakpoint")) await pool.query(s);
+    assert.equal((await databaseLog(id, pool).readAll()).length, EVERY_KIND.length);
+    await assert.rejects(pool.query("TRUNCATE simulated_order_events"), /append-only/);
+  });
+
+  // ── a log that was tampered with ───────────────────────────────────────
+
+  /** Change rows behind the guards, as only the table's owner can. */
+  const tamper = async (sql: string, args: unknown[]): Promise<void> => {
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      await c.query("SET session_replication_role = replica");
+      await c.query(sql, args);
+    } finally {
+      await c.end();
+    }
+  };
+
+  void test("a missing or unreadable event refuses the whole log, and no executor starts from it", async () => {
+    const set =
+      "UPDATE simulated_order_events SET event = event || $2 WHERE run_id = $1 AND seq = 3";
+    for (const [what, sql, args] of [
+      ["the first gone", "DELETE FROM simulated_order_events WHERE run_id = $1 AND seq = 1", []],
+      ["one gone", "DELETE FROM simulated_order_events WHERE run_id = $1 AND seq = 3", []],
+      ["a number for text", set, [{ reason: 5 }]],
+      ["an unknown value", set, [{ reason: { $x: "1" } }]],
+      ["a list", set, [{ reason: ["a"] }]],
+      ["a number for a text", set, [{ reason: { $n: "7" } }]],
+      [
+        "a number written another way",
+        set.replace("seq = 3", "seq = 1"),
+        [{ cashMicro: { $n: "007" } }],
+      ],
+    ] as const) {
+      const id = run();
+      const v = venue(manualClock());
+      const e = await executor(manualClock(), [v], databaseLog(id, pool));
+      await e.submit(intent("no", { userEligible: false }));
+      await e.submit(intent("no", { userEligible: false }));
+      await e.submit(intent("A"));
+      assert.equal((await databaseLog(id, pool).readAll())[2]?.type, "blocked");
+      await tamper(sql, [id, ...args.map((a) => JSON.stringify(a))]);
+      await assert.rejects(databaseLog(id, pool).readAll(), /the log is refused/, what);
+      await assert.rejects(executor(manualClock(), [v], databaseLog(id, pool)), /refused/, what);
+    }
+  });
+
+  // ── waits and unknown outcomes ─────────────────────────────────────────
+
+  void test("a lock held longer than query_timeout: the write fails in time, no connection stays in a transaction, and later writes are seen by other sessions", async () => {
+    const app = `lock-${unique()}`;
+    // One connection: if it came back broken, everything after would go through it.
+    const small = newPool({ max: 1, query_timeout: 600, application_name: app });
+    const id = run();
+    const log = databaseLog(id, small);
+    await log.append(stop("one"), 0, {});
+    const holder = new pg.Client({ connectionString: url });
+    await holder.connect();
+    try {
+      // The place itself is held by a transaction that has not ended, then the whole table is.
+      for (const lock of [
+        `INSERT INTO simulated_order_events VALUES ('${id}', 2, gen_random_uuid(), 1, '{"type":"stop","reason":"held","at":1}')`,
+        "LOCK TABLE simulated_order_events IN ACCESS EXCLUSIVE MODE",
+      ]) {
+        await holder.query("BEGIN");
+        await holder.query(lock);
+        const began = Date.now();
+        await assert.rejects(log.append(stop("two"), 1, {}), /lock timeout|statement timeout/);
+        assert.ok(Date.now() - began < 600, "the client gave up before the server did");
+        if (lock.startsWith("LOCK")) {
+          await assert.rejects(log.readAll(), /lock timeout|statement timeout/);
+          await assert.rejects(log.wrote(1, {}), /lock timeout|statement timeout/);
+        }
+        assert.equal(await idleInTransaction(app), 0);
+        await holder.query("ROLLBACK");
+      }
+    } finally {
+      await holder.end();
+    }
+    await log.append(stop("two"), 1, {});
+    // Seen from another session, so committed: not a write lost in a transaction left open.
+    assert.equal(await count(id), 2);
+    await small.query("CREATE TEMP TABLE after_the_lock (x int)");
+    assert.equal(await idleInTransaction(app), 0);
+  });
+
+  void test("an executor whose log is locked sends nothing, and goes on once it is free", async () => {
+    const small = newPool({ max: 2, query_timeout: 400 });
+    const id = run();
+    const clock = manualClock();
+    const v = venue(clock);
+    const e = await executor(clock, [v], databaseLog(id, small));
+    const holder = new pg.Client({ connectionString: url });
+    await holder.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("LOCK TABLE simulated_order_events IN ACCESS EXCLUSIVE MODE");
+      await assert.rejects(e.submit(intent("A")));
+      await assert.rejects(e.submit(intent("A")));
+      assert.equal(v.truth().orders.length, 0);
+      await holder.query("ROLLBACK");
+    } finally {
+      await holder.end();
+    }
+    const out = await e.submit(intent("A"));
+    assert.ok(out.accepted && out.order.filledQty === 10n);
+    assert.equal(v.truth().orders.length, 1);
+    const again = await executor(clock, [v], databaseLog(id, pool));
+    assert.deepEqual(again.state(), e.state());
+  });
+
+  void test("a pool without its own time limits is refused: a wait would have no end", async () => {
+    for (const over of [{ query_timeout: 0 }, { connectionTimeoutMillis: 0 }]) {
+      const log = databaseLog(run(), newPool(over));
+      await assert.rejects(log.append(stop("x"), 0, {}), /must bound/);
+      await assert.rejects(log.readAll(), /must bound/);
+    }
+  });
+
+  type Commit = (send: () => Promise<unknown>, c: pg.PoolClient) => Promise<unknown>;
+  /** The pool with the nth COMMIT put in a test's hands. */
+  const withCommit = (
+    nth: number | "all",
+    commit: Commit,
+    onDestroy?: (end: () => void) => void,
+    over: Pool = pool,
+  ): Pool => {
+    let n = 0;
+    return Object.create(over, {
+      connect: {
+        value: async () => {
+          const c = await over.connect();
+          return {
+            query: (text: string, args?: unknown[]) => {
+              if (text !== "COMMIT" || (nth !== "all" && ++n !== nth)) return c.query(text, args);
+              return commit(() => c.query("COMMIT"), c);
+            },
+            release: (destroy?: boolean) => {
+              const end = (): void => {
+                c.release(destroy);
+              };
+              if (destroy && onDestroy) onDestroy(end);
+              else end();
+            },
+          };
+        },
+      },
+    }) as Pool;
+  };
+
+  void test("COMMIT without an answer: whether it was carried out or not, the executor finds out and the order is placed once", async () => {
+    // The first COMMIT is the log's first read, the second the baseline.
+    for (const done of [true, false])
+      for (let nth = 2; nth <= 8; nth++) {
+        const id = run();
+        const clock = manualClock();
+        const v = venue(clock, { uniqueClientOrderIds: false });
+        const cut = withCommit(nth, async (send) => {
+          if (done) await send();
+          throw new Error("Connection terminated unexpectedly");
+        });
+        const start = () => executor(clock, [v], databaseLog(id, cut));
+        const e = await start().catch(start);
+        let out = await e.submit(intent("A")).catch(() => null);
+        out ??= await e.submit(intent("A"));
+        assert.ok(out.accepted, `${String(done)} ${String(nth)}`);
+        await e.reconcile();
+        assert.equal(v.truth().orders.length, 1, `${String(done)} ${String(nth)}`);
+        const again = await executor(clock, [v], databaseLog(id, pool));
+        assert.deepEqual(again.state(), e.state());
+        assert.equal(again.order("A")?.filledQty, 10n);
+      }
+  });
+
+  void test("a COMMIT that is carried out after it was looked for and not found: the next write meets it and is refused, and nothing is sent", async () => {
+    const id = run();
+    const clock = manualClock();
+    const v = venue(clock);
+    await executor(clock, [v], databaseLog(id, pool));
+    let land: () => Promise<unknown> = () => Promise.resolve();
+    let end: (() => void) | undefined;
+    // The client has given the connection up; the server has not heard, and still gets the COMMIT.
+    const slow = withCommit(
+      2,
+      (send) => {
+        land = send;
+        return Promise.reject(new Error("no answer"));
+      },
+      (e) => {
+        if (end) e();
+        else end = e;
+      },
+    );
+    const e = await executor(clock, [v], databaseLog(id, slow));
+    await assert.rejects(e.submit(intent("A")), /no answer/);
+    assert.equal(e.order("A"), null);
+    await land();
+    end?.();
+    assert.equal(await count(id), 2);
+    await assert.rejects(e.submit(intent("A")), (x) => x instanceof LogConflict);
+    assert.ok(e.lost);
+    assert.equal(v.truth().orders.length, 0);
+    const next = await executor(clock, [v], databaseLog(id, pool));
+    assert.ok((await next.submit(intent("A"))).accepted);
+    assert.equal(v.truth().orders.length, 1);
+  });
+
+  void test("every wait in a write or a read is bounded by the server: half the client's limit, five seconds at most", async () => {
+    for (const [limit, bound] of [
+      [15_000, "5s"],
+      [600, "300ms"],
+    ] as const) {
+      const p = newPool({ query_timeout: limit });
+      const seen: unknown[] = [];
+      const log = databaseLog(
+        run(),
+        withCommit(
+          "all",
+          async (send, c) => {
+            for (const name of ["lock_timeout", "statement_timeout"])
+              seen.push(((await c.query(`SHOW ${name}`)).rows[0] as Record<string, unknown>)[name]);
+            return send();
+          },
+          undefined,
+          p,
+        ),
+      );
+      const ticket = {};
+      await log.append(stop("x"), 0, ticket);
+      await log.wrote(0, ticket);
+      await log.readAll();
+      assert.deepEqual(seen, Array(6).fill(bound));
+      // Set for the transaction only: the connection goes back as it was.
+      assert.equal(
+        (await p.query<{ lock_timeout: string }>("SHOW lock_timeout")).rows[0]?.lock_timeout,
+        "0",
+      );
+    }
+  });
+
+  void test("COMMIT answered with ROLLBACK is not taken as written", async () => {
+    const id = run();
+    const log: ExecLogStore = databaseLog(
+      id,
+      withCommit(1, () => Promise.resolve({ command: "ROLLBACK" })),
+    );
+    await assert.rejects(log.append(stop("x"), 0, {}), /rolled back/);
+    assert.equal(await count(id), 0);
+  });
+
+  void test("the server's connection is cut in the middle of the work: the order is placed once", async () => {
+    const app = `cut-${unique()}`;
+    const cut = newPool({ max: 2, application_name: app });
+    const id = run();
+    const clock = manualClock();
+    const v = venue(clock);
+    const e = await executor(clock, [v], databaseLog(id, cut));
+    for (let n = 0; n < 5; n++) {
+      const sent = e.submit(intent(`k${String(n)}`)).catch(() => null);
+      await pool.query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = $1",
+        [app],
+      );
+      await sent;
+      const out = await e.submit(intent(`k${String(n)}`)).catch(() => null);
+      if (out === null) await e.submit(intent(`k${String(n)}`));
+    }
+    await e.reconcile();
+    assert.equal(v.truth().orders.length, 5);
+    const again = await executor(clock, [v], databaseLog(id, pool));
+    assert.deepEqual(again.state(), e.state());
+  });
+}

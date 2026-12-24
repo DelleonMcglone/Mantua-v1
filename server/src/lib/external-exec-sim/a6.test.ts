@@ -85,6 +85,14 @@ const VALID: { readonly [K in ExecEvent["type"]]: Extract<ExecEvent, { readonly 
   cancel_requested: { type: "cancel_requested", key: "A", at: T0 },
   fill: { type: "fill", venueId: "sim-a", key: "A", fill: FILL, at: T0 },
   cursor: { type: "cursor", venueId: "sim-a", seq: 4, at: T0 },
+  written_off: {
+    type: "written_off",
+    key: "A",
+    reason: "lost",
+    operator: "ops",
+    unreadQty: 3n,
+    at: T0,
+  },
   stop: { type: "stop", reason: "test", at: T0 },
 };
 const KINDS = Object.values(VALID);
@@ -101,12 +109,10 @@ const NEVER_VALID: readonly unknown[] = [
   -1n,
 ];
 /** Every place the log refuses an event: the store, seeded and appended, and the fold. */
-const refusedEverywhere = (e: unknown, what: string): void => {
+const refusedEverywhere = async (e: unknown, what: string): Promise<void> => {
   assert.throws(() => memoryLog([wrong(e)]), /the log is refused/, `seeded: ${what}`);
-  assert.throws(
-    () => {
-      memoryLog().append(wrong(e));
-    },
+  await assert.rejects(
+    memoryLog().append(wrong(e), 0, {}),
     /the log is refused/,
     `appended: ${what}`,
   );
@@ -126,26 +132,26 @@ void test("EX-R: every kind of event is accepted as written, frozen, and shares 
   }
 });
 
-void test("EX-R: every field of every kind is refused when malformed or missing, and so is an extra field or an unknown kind", () => {
+void test("EX-R: every field of every kind is refused when malformed or missing, and so is an extra field or an unknown kind", async () => {
   for (const e of KINDS) {
     for (const field of Object.keys(e)) {
       for (const [n, bad] of NEVER_VALID.entries())
-        refusedEverywhere({ ...e, [field]: bad }, `${e.type}.${field} value ${String(n)}`);
+        await refusedEverywhere({ ...e, [field]: bad }, `${e.type}.${field} value ${String(n)}`);
       const { [field]: _gone, ...rest } = e as unknown as Record<string, unknown>;
-      refusedEverywhere(rest, `${e.type} without ${field}`);
+      await refusedEverywhere(rest, `${e.type} without ${field}`);
     }
-    refusedEverywhere({ ...e, extra: 1 }, `${e.type} with an extra field`);
-    refusedEverywhere({ ...e, [Symbol("s")]: 1 }, `${e.type} with a symbol field`);
+    await refusedEverywhere({ ...e, extra: 1 }, `${e.type} with an extra field`);
+    await refusedEverywhere({ ...e, [Symbol("s")]: 1 }, `${e.type} with a symbol field`);
   }
   for (const type of ["resume", "constructor", "__proto__", "", 1, null])
-    refusedEverywhere({ type, key: "A", at: T0 }, String(type));
+    await refusedEverywhere({ type, key: "A", at: T0 }, String(type));
   for (const e of [null, undefined, 1, "stop", []]) refusedEverywhere(e, String(e));
 });
 
-void test("EX-R: a fill and an intent inside an event are held to the same rules, and so are ranges", () => {
+void test("EX-R: a fill and an intent inside an event are held to the same rules, and so are ranges", async () => {
   for (const field of Object.keys(FILL)) {
     for (const [n, bad] of NEVER_VALID.entries())
-      refusedEverywhere(
+      await refusedEverywhere(
         { ...VALID.fill, fill: { ...FILL, [field]: bad } },
         `fill.${field} value ${String(n)}`,
       );
@@ -160,8 +166,11 @@ void test("EX-R: a fill and an intent inside an event are held to the same rules
     { fillId: "" },
   ];
   for (const f of fills)
-    refusedEverywhere({ ...VALID.fill, fill: { ...FILL, ...f } }, Object.keys(f).join());
-  refusedEverywhere({ ...VALID.fill, fill: { ...FILL, extra: 1 } }, "a fill with an extra field");
+    await refusedEverywhere({ ...VALID.fill, fill: { ...FILL, ...f } }, Object.keys(f).join());
+  await refusedEverywhere(
+    { ...VALID.fill, fill: { ...FILL, extra: 1 } },
+    "a fill with an extra field",
+  );
   const intents: Record<string, unknown>[] = [
     { qty: 0n },
     { qty: -5n },
@@ -175,18 +184,21 @@ void test("EX-R: a fill and an intent inside an event are held to the same rules
     { extra: 1 },
   ];
   for (const i of intents)
-    refusedEverywhere(
+    await refusedEverywhere(
       { ...VALID.intent, intent: { ...intent("A"), ...i } },
       `intent ${Object.keys(i).join()}`,
     );
-  refusedEverywhere({ ...VALID.attempt, attempt: 0 }, "attempt 0");
-  refusedEverywhere({ ...VALID.attempt, attempt: 1.5 }, "attempt 1.5");
-  refusedEverywhere({ ...VALID.cursor, seq: 1.5 }, "seq 1.5");
-  refusedEverywhere({ ...VALID.venue_state, status: "pending" }, "a status no venue gives");
-  refusedEverywhere({ ...VALID.baseline, positions: { [C]: 3 } }, "a position that is a number");
+  await refusedEverywhere({ ...VALID.attempt, attempt: 0 }, "attempt 0");
+  await refusedEverywhere({ ...VALID.attempt, attempt: 1.5 }, "attempt 1.5");
+  await refusedEverywhere({ ...VALID.cursor, seq: 1.5 }, "seq 1.5");
+  await refusedEverywhere({ ...VALID.venue_state, status: "pending" }, "a status no venue gives");
+  await refusedEverywhere(
+    { ...VALID.baseline, positions: { [C]: 3 } },
+    "a position that is a number",
+  );
 });
 
-void test("EX-R: a seed log's writer cannot change a stop reason, a fill or a holding through what it kept", () => {
+void test("EX-R: a seed log's writer cannot change a stop reason, a fill or a holding through what it kept", async () => {
   const reason = { toString: (): string => "edited" };
   assert.throws(() => memoryLog([{ type: "stop", reason: wrong(reason), at: T0 }]), /refused/);
   const fill = { ...FILL };
@@ -200,7 +212,7 @@ void test("EX-R: a seed log's writer cannot change a stop reason, a fill or a ho
   const s = fold(seed);
   Object.assign(fill, { qty: 900n });
   positions[C] = 900n;
-  for (const st of [s, fold(log.readAll())]) {
+  for (const st of [s, fold(await log.readAll())]) {
     assert.equal(st.orders.get("A")?.filledQty, 5n);
     assert.equal(st.fills.get("sim-a")?.[0]?.qty, 5n);
     assert.equal(st.baselines.get("sim-a")?.positions[C], 3n);
@@ -248,8 +260,8 @@ void test("EX-R: with a clock that gives no usable time, refusals and the stop a
   const stop = await e.emergencyStop("test");
   assert.deepEqual(stop.unconfirmed, []);
   assert.ok(e.stopped);
-  assert.ok(e.log.readAll().every((x) => x.at === T0));
-  assert.deepEqual(e.state(), fold(e.log.readAll()));
+  assert.ok((await e.log.readAll()).every((x) => x.at === T0));
+  assert.deepEqual(e.state(), fold(await e.log.readAll()));
 });
 
 // ── Limits from the risk policy ──────────────────────────────────────────
@@ -372,7 +384,7 @@ void test("the policy's daily and total limits hold across contracts and days, a
   clock.advance(86_400_000);
   const last = await fillUp("d4-");
   assert.equal(last.reason, "limit:policy_total");
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 
   const w = venue(manualClock(), {
     cash: CASH,
@@ -437,7 +449,7 @@ void test("120 seeded schedules with no dollar limit of the caller's: what the v
       if (!out.accepted && out.reason.startsWith("limit:policy_")) refusals += 1;
       if (rng.chance(0.1)) await e.reconcile();
       if (rng.chance(0.1))
-        e = await executor(clock, vs, memoryLog(e.log.readAll()), { limits: LOOSE });
+        e = await executor(clock, vs, memoryLog(await e.log.readAll()), { limits: LOOSE });
       // Read from the venues, not from the executor's own count: what was paid, and what every
       // order open there can still take at its limit.
       const used = new Map<string, bigint>();
@@ -458,7 +470,7 @@ void test("120 seeded schedules with no dollar limit of the caller's: what the v
     }
     await e.reconcile();
     await e.reconcile();
-    assertMatchesVenue(e, vs);
+    await assertMatchesVenue(e, vs);
   }
   assert.ok(refusals > 500, `only ${String(refusals)} policy refusals`);
   assert.ok(fills > 500, `only ${String(fills)} fills`);

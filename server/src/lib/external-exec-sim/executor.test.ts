@@ -16,15 +16,14 @@ import {
   manualClock,
   START_CASH,
   T0,
+  tick,
   routeNow as route,
   USD,
   venue,
+  WINDOW,
 } from "./test-kit.ts";
 import type { VenueExecutionAdapter } from "./types.ts";
 
-const tick = async (n = 5): Promise<void> => {
-  for (let i = 0; i < n; i++) await Promise.resolve();
-};
 const clean = async (e: Executor): Promise<void> => {
   for (const r of await e.reconcile()) {
     assert.equal(r.complete, true, JSON.stringify(r.discrepancies));
@@ -33,7 +32,7 @@ const clean = async (e: Executor): Promise<void> => {
   }
 };
 
-void test("simulation only: an adapter not made by createSimulatedVenue is refused at construction", () => {
+void test("simulation only: an adapter not made by createSimulatedVenue is refused at construction", async () => {
   const clock = manualClock();
   const v = venue(clock);
   const lookalike: VenueExecutionAdapter = {
@@ -49,8 +48,18 @@ void test("simulation only: an adapter not made by createSimulatedVenue is refus
     listEvents: (n) => v.listEvents(n),
     getBalances: () => v.getBalances(),
   };
-  const deps = { clock, log: memoryLog(), venueAllowlist: [], limits: LIMITS, maxAttempts: 3 };
-  assert.throws(() => new Executor({ ...deps, venues: [lookalike] }), /not a simulated venue/);
+  const deps = {
+    clock,
+    log: memoryLog(),
+    venueAllowlist: [],
+    limits: LIMITS,
+    maxAttempts: 3,
+    landingWindowMs: WINDOW,
+  };
+  await assert.rejects(
+    () => Executor.open({ ...deps, venues: [lookalike] }),
+    /not a simulated venue/,
+  );
 });
 
 void test("a filled order: fills come from the venue's feed and cash and position tie out exactly", async () => {
@@ -65,7 +74,7 @@ void test("a filled order: fills come from the venue's feed and cash and positio
     positions: { [C]: 10n },
   });
   await clean(e);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("submit → timeout (order was accepted) → retry with the same key → exactly one order", async () => {
@@ -80,7 +89,7 @@ void test("submit → timeout (order was accepted) → retry with the same key �
   assert.equal(v.truth().orders.length, 1);
   assert.equal(again.order.attempts, 1);
   await clean(e);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 // Changed for EX-14: this test used a venue without unique client order ids. A re-send after
@@ -94,7 +103,7 @@ void test("submit → timeout (order was lost) → the venue is asked, holds not
   assert.deepEqual([out.order.status, out.order.attempts], ["filled", 2]);
   assert.equal(v.truth().orders.length, 1);
   assert.deepEqual(
-    e.log.readAll().flatMap((x) => ("key" in x && x.key === "k1" ? [x.type] : [])),
+    (await e.log.readAll()).flatMap((x) => ("key" in x && x.key === "k1" ? [x.type] : [])),
     ["intent", "attempt", "timed_out", "absent", "attempt", "acked", "venue_state", "fill"],
   );
   await clean(e);
@@ -117,7 +126,7 @@ void test("timeout and the venue cannot be asked: the order stays unknown and no
   assert.deepEqual([again.order.status, again.order.attempts], ["filled", 1]);
   assert.equal(v.truth().orders.length, 1);
   await clean(e);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("outages: the same key is retried up to the attempt bound, then left not placed; a later call places it once", async () => {
@@ -153,14 +162,14 @@ void test("submit → timeout → process restart from the log → reconcile fin
   await e1.submit(intent("k1"));
   assert.equal(e1.order("k1")?.status, "unknown");
   // The process dies. A new one has only the log.
-  const e2 = await executor(clock, [v], memoryLog(log.readAll()));
+  const e2 = await executor(clock, [v], memoryLog(await log.readAll()));
   assert.deepEqual([e2.order("k1")?.status, e2.order("k1")?.filledQty], ["unknown", 0n]);
   const [r] = await e2.reconcile();
   assert.ok(r);
   assert.deepEqual([r.corrected, r.newFills, r.balanced, r.discrepancies], [["k1"], 1, true, []]);
   assert.deepEqual([e2.order("k1")?.status, e2.order("k1")?.filledQty], ["filled", 10n]);
   assert.equal(v.truth().orders.length, 1);
-  assertMatchesVenue(e2, [v]);
+  await assertMatchesVenue(e2, [v]);
 });
 
 void test("a crash between sending and hearing back: an attempt with no recorded outcome is unknown, and reconcile resolves it", async () => {
@@ -169,7 +178,7 @@ void test("a crash between sending and hearing back: an attempt with no recorded
   const log = memoryLog();
   const e1 = await executor(clock, [v], log);
   await e1.submit(intent("k1", { tif: "GTC", limitPriceMicro: 410_000n }));
-  const events = log.readAll();
+  const events = await log.readAll();
   const cut = events.findIndex((x) => x.type === "attempt");
   const e2 = await executor(clock, [v], memoryLog(events.slice(0, cut + 1)));
   assert.equal(e2.order("k1")?.status, "unknown");
@@ -179,7 +188,7 @@ void test("a crash between sending and hearing back: an attempt with no recorded
   assert.equal(again.order.status, "open");
   assert.equal(v.truth().orders.length, 1);
   await clean(e2);
-  assertMatchesVenue(e2, [v]);
+  await assertMatchesVenue(e2, [v]);
 });
 
 void test("a key cannot be reused for a different order, and two concurrent calls with one key place one order", async () => {
@@ -208,7 +217,7 @@ void test("partial fill is explicit: an IOC order filled in part ends cancelled 
     ["cancelled", 4n, 10n],
   );
   await clean(e);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("a rejected order is terminal: it is not retried and holds nothing", async () => {
@@ -245,7 +254,7 @@ void test("cancellation, and a late fill after the cancel request: reconcile cor
     ["cancelled", 20n, 20n],
   );
   assert.equal(e.expectedBalances("sim-a")?.positions[C], 20n);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("a cancel that times out is owed: reconcile sends it again until the venue confirms", async () => {
@@ -268,10 +277,10 @@ void test("duplicate acknowledgements and repeated fill reports are applied once
   const out = await e.submit(intent("k1"));
   assert.ok(out.accepted);
   assert.equal(out.order.filledQty, 10n);
-  assert.equal(e.log.readAll().filter((x) => x.type === "fill").length, 1);
-  assert.equal(e.log.readAll().filter((x) => x.type === "acked").length, 1);
+  assert.equal((await e.log.readAll()).filter((x) => x.type === "fill").length, 1);
+  assert.equal((await e.log.readAll()).filter((x) => x.type === "acked").length, 1);
   await clean(e);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("limit violations never reach a venue: order size, open orders, open notional, position", async () => {
@@ -327,13 +336,14 @@ void test("refused before sending: expired, eligibility unknown or false, venue 
   assert.equal(await reason({ userEligible: false }), "user_not_eligible");
   assert.equal(await reason({ venueId: "sim-b" }), "venue_not_on_allowlist");
   assert.equal(await reason({ limitPriceMicro: 0n }), "invalid_order");
-  const fresh = new Executor({
+  const fresh = await Executor.open({
     clock,
     log: memoryLog(),
     venues: [a],
     venueAllowlist: ["sim-a"],
     limits: LIMITS,
     maxAttempts: 3,
+    landingWindowMs: WINDOW,
   });
   const out = await fresh.submit(intent("k"));
   assert.deepEqual(out.accepted ? null : out.reason, "no_baseline");
@@ -377,13 +387,13 @@ void test("emergency stop: open orders are cancelled, new submissions are refuse
   ]);
   const out = await e.submit(intent("k4"));
   assert.deepEqual(out.accepted ? null : out.reason, "emergency_stop");
-  const restarted = await executor(clock, [a, b], memoryLog(log.readAll()));
+  const restarted = await executor(clock, [a, b], memoryLog(await log.readAll()));
   assert.equal(restarted.stopped, true);
   const still = await restarted.submit(intent("k5"));
   assert.deepEqual(still.accepted ? null : still.reason, "emergency_stop");
   assert.equal(a.truth().orders.length, 2);
   await clean(restarted);
-  assertMatchesVenue(restarted, [a, b]);
+  await assertMatchesVenue(restarted, [a, b]);
 });
 
 void test("emergency stop mid-flight: an order still on its way to the venue ends cancelled, not resting", async () => {
@@ -405,7 +415,7 @@ void test("emergency stop mid-flight: an order still on its way to the venue end
     ["cancelled"],
   );
   await clean(e);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("emergency stop during an outage: unconfirmed cancels are reported and finished by calling again; no retry is sent while stopped", async () => {
@@ -523,7 +533,7 @@ void test("route, then execute: two independent legs; when one is rejected the e
     legA.ifOnlyThisLegFills.cashMicro,
   );
   await clean(e);
-  assertMatchesVenue(e, [a, b]);
+  await assertMatchesVenue(e, [a, b]);
 });
 
 void test("a venue that cannot be quoted is left out of the router's inputs, not guessed", async () => {

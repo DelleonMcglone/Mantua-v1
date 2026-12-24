@@ -19,6 +19,7 @@ import {
   EQUIVALENT,
   held,
   executor,
+  faultyLog,
   intent,
   LIMITS,
   lv,
@@ -26,14 +27,16 @@ import {
   routeNow as route,
   sportsFees,
   T0,
+  tick,
   USD,
   venue,
+  WINDOW,
 } from "./test-kit.ts";
 import type { VenueExecutionAdapter } from "./types.ts";
 
 const REST = { tif: "GTC" as const, limitPriceMicro: 300_000n, validUntil: T0 + 60_000 };
-const attempts = (e: Executor, key: string): number =>
-  e.log.readAll().filter((x) => x.type === "attempt" && x.key === key).length;
+const attempts = async (e: Executor, key: string): Promise<number> =>
+  (await e.log.readAll()).filter((x) => x.type === "attempt" && x.key === key).length;
 const openAt = (v: { truth(): { orders: readonly { status: string }[] } }): number =>
   v.truth().orders.filter((o) => o.status === "open").length;
 const reason = (out: Awaited<ReturnType<Executor["submit"]>>): string =>
@@ -59,7 +62,7 @@ void test("EX-1: a resumed order passes every limit again before it is sent", as
   assert.equal(openAt(v), 1);
   const resumed = await e.submit(intent("A", REST));
   assert.equal(reason(resumed), "limit:max_open_orders");
-  assert.equal(attempts(e, "A"), 1);
+  assert.equal(await attempts(e, "A"), 1);
   assert.equal(openAt(v), 1);
   assert.deepEqual(e.blocked().at(-1), { key: "A", reason: "limit:max_open_orders", at: T0 });
   // When the slot is free again, the same key is placed once.
@@ -72,7 +75,7 @@ void test("EX-1: a resumed order passes every limit again before it is sent", as
       ["A", "open"],
     ],
   );
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("EX-1: a resumed order is not sent for a user who is no longer eligible, or past the position and notional limits", async () => {
@@ -92,7 +95,7 @@ void test("EX-1: a resumed order is not sent for a user who is no longer eligibl
       flag === null || flag === undefined ? "eligibility_unknown" : "user_not_eligible",
     );
   }
-  assert.equal(attempts(e, "A"), 1);
+  assert.equal(await attempts(e, "A"), 1);
   assert.equal(v.truth().orders.length, 0);
   // Another order fills the position limit; A (10 more) must now be refused on resume.
   assert.equal(reason(await e.submit(intent("B"))), "accepted");
@@ -100,7 +103,7 @@ void test("EX-1: a resumed order is not sent for a user who is no longer eligibl
     reason(await e.submit(intent("A", { validUntil: T0 + 60_000 }))),
     "limit:max_position",
   );
-  assert.equal(attempts(e, "A"), 1);
+  assert.equal(await attempts(e, "A"), 1);
   assert.deepEqual(v.truth().positions, { [C]: 10n });
 });
 
@@ -117,7 +120,7 @@ void test("EX-1: the intent is copied and frozen: changing the caller's object a
   const again = await e.submit(mine);
   assert.equal(reason(again), "key_reused_for_a_different_order");
   assert.equal(v.truth().orders.length, 0);
-  const logged = e.log.readAll().find((x) => x.type === "intent");
+  const logged = (await e.log.readAll()).find((x) => x.type === "intent");
   assert.ok(logged?.type === "intent");
   assert.equal(logged.intent.qty, 10n);
   assert.equal(e.order("A")?.intent.qty, 10n);
@@ -194,7 +197,7 @@ void test("EX-2: a cancel answer that hides a late fill, an open order and an or
   assert.equal(reason(await e.submit(intent("E", { qty: 10n }))), "accepted");
   assert.deepEqual(v.truth().positions, { [C]: 30n });
   for (const r of await e.reconcile()) assert.deepEqual(r.discrepancies, []);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 // ── EX-3 ─────────────────────────────────────────────────────────────────
@@ -209,6 +212,7 @@ void test("EX-3: a simulated venue cannot be patched, subclassed, re-prototyped,
     venueAllowlist: ["sim-a"],
     limits: LIMITS,
     maxAttempts: 1,
+    landingWindowMs: WINDOW,
   });
   let hijacked = 0;
   const fake = (): Promise<never> => {
@@ -233,7 +237,8 @@ void test("EX-3: a simulated venue cannot be patched, subclassed, re-prototyped,
     assert.ok(
       typeof x !== "function" ||
         !/^class\b/.test(Function.prototype.toString.call(x)) ||
-        name === "Executor",
+        name === "Executor" ||
+        x === api.LogConflict,
       `${name} is an exported class`,
     );
   class Evil extends (Object.getPrototypeOf(v) as { constructor: ObjectConstructor }).constructor {
@@ -251,10 +256,13 @@ void test("EX-3: a simulated venue cannot be patched, subclassed, re-prototyped,
   ];
   for (const x of lookalikes) {
     assert.equal(isSimulatedVenue(x), false);
-    assert.throws(() => new Executor(deps([x as VenueExecutionAdapter])), /not a simulated venue/);
+    await assert.rejects(
+      () => Executor.open(deps([x as VenueExecutionAdapter])),
+      /not a simulated venue/,
+    );
   }
   // The genuine venue still works, and nothing foreign was ever called.
-  const e = new Executor(deps([v]));
+  const e = await Executor.open(deps([v]));
   assert.deepEqual(await e.init(), []);
   assert.equal(reason(await e.submit(intent("A"))), "accepted");
   assert.equal(v.truth().orders.length, 1);
@@ -277,16 +285,18 @@ void test("EX-4: a cancel on an order of unknown fate is logged before any venue
   assert.equal(a.order.status, "unknown");
   const c = await e.cancel("A");
   assert.deepEqual([c?.status, c?.cancelRequested], ["unknown", true]);
-  assert.ok(e.log.readAll().some((x) => x.type === "cancel_requested" && x.key === "A"));
+  assert.ok((await e.log.readAll()).some((x) => x.type === "cancel_requested" && x.key === "A"));
   // The order is resting at the venue; the cancel is owed and survives a restart.
   assert.equal(openAt(v), 1);
-  const restarted = await executor(clock, [v], memoryLog(e.log.readAll()), { maxAttempts: 1 });
+  const restarted = await executor(clock, [v], memoryLog(await e.log.readAll()), {
+    maxAttempts: 1,
+  });
   assert.equal(restarted.order("A")?.cancelRequested, true);
   await restarted.reconcile();
   assert.equal(restarted.order("A")?.status, "cancelled");
   assert.equal(openAt(v), 0);
   for (const r of await restarted.reconcile()) assert.deepEqual(r.discrepancies, []);
-  assertMatchesVenue(restarted, [v]);
+  await assertMatchesVenue(restarted, [v]);
 });
 
 void test("EX-4: a cancel that arrives while the submit is in flight closes the order when the venue's answer arrives", async () => {
@@ -297,6 +307,7 @@ void test("EX-4: a cancel that arrives while the submit is in flight closes the 
   // The venue cannot be asked while the submit is in flight.
   v.inject({ op: "findOrders", kind: "outage" });
   const pending = e.submit(intent("A", REST));
+  await tick();
   const c = await e.cancel("A");
   assert.deepEqual([c?.status, c?.cancelRequested], ["unknown", true]);
   release();
@@ -366,7 +377,7 @@ void test("EX-6: state() is a copy: nothing done to it clears the stop or change
   await e.submit(intent("A", REST));
   await e.emergencyStop("halt");
   const s = e.state();
-  assert.deepEqual(s, fold(e.log.readAll()));
+  assert.deepEqual(s, fold(await e.log.readAll()));
   s.stopped = null;
   s.orders.clear();
   s.baselines.clear();
@@ -383,7 +394,7 @@ void test("EX-6: state() is a copy: nothing done to it clears the stop or change
   assert.equal(e.order("A")?.status, "cancelled");
   assert.equal(reason(await e.submit(intent("B"))), "emergency_stop");
   assert.equal(v.truth().orders.length, 1);
-  assert.deepEqual(e.state(), fold(e.log.readAll()));
+  assert.deepEqual(e.state(), fold(await e.log.readAll()));
 });
 
 // ── EX-7 ─────────────────────────────────────────────────────────────────
@@ -460,6 +471,7 @@ void test("EX-8: a submit answer that arrives late never replaces a finished or 
   // Cancelled while the submit answer is held back.
   const release = v.holdNext("submit");
   const p = e.submit(intent("A", REST));
+  await tick();
   const c = await e.cancel("A");
   assert.deepEqual([c?.status, c?.confirmed], ["cancelled", true]);
   release();
@@ -469,7 +481,7 @@ void test("EX-8: a submit answer that arrives late never replaces a finished or 
   // Filled, and read back by a reconcile, while the answer is held back.
   const release2 = v.holdNext("submit");
   const p2 = e.submit(intent("B", { ...REST, qty: 5n }));
-  await Promise.resolve();
+  await tick();
   v.setBook(C, lv([290_000, 10]), lv([295_000, 100]));
   await e.reconcile();
   assert.deepEqual([e.order("B")?.status, e.order("B")?.confirmed], ["filled", true]);
@@ -479,7 +491,7 @@ void test("EX-8: a submit answer that arrives late never replaces a finished or 
     [e.order("B")?.status, e.order("B")?.confirmed, e.order("B")?.venueFilledQty],
     ["filled", true, 5n],
   );
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 // ── EX-9 ─────────────────────────────────────────────────────────────────
@@ -531,7 +543,7 @@ void test("EX-10: cancelling an order that was not placed abandons it; a later r
   const again = await e.submit(intent("A", { validUntil: T0 + 60_000 }));
   assert.equal(reason(again), "abandoned:cancel_requested");
   assert.equal(v.truth().orders.length, 0);
-  assert.equal(attempts(e, "A"), 1);
+  assert.equal(await attempts(e, "A"), 1);
 });
 
 // ── EX-11 ────────────────────────────────────────────────────────────────
@@ -634,7 +646,7 @@ void test("EX-14: timed out, absent on look-up, lands afterwards — on a venue 
   await e.reconcile();
   assert.equal(v.truth().orders.length, 1);
   for (const r of await e.reconcile()) assert.deepEqual(r.discrepancies, []);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("EX-14: on a venue without unique client ids the key is never sent again after a timeout, the order counts against the limits, and it is adopted when it lands", async () => {
@@ -656,7 +668,7 @@ void test("EX-14: on a venue without unique client ids the key is never sent aga
     reason(await e.submit(intent("A", REST))),
     "abandoned:unknown_fate_without_unique_client_ids",
   );
-  assert.equal(attempts(e, "A"), 1);
+  assert.equal(await attempts(e, "A"), 1);
   // It may still land, so it still holds the only open-order slot.
   assert.equal(reason(await e.submit(intent("B", REST))), "limit:max_open_orders");
   // …and it does land (the calls above were answered first).
@@ -667,7 +679,7 @@ void test("EX-14: on a venue without unique client ids the key is never sent aga
   const [r] = await e.reconcile();
   assert.deepEqual([r.corrected, r.discrepancies], [["A"], []]);
   assert.deepEqual([e.order("A")?.status, e.order("A")?.mayStillLand], ["open", false]);
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 void test("EX-14: a late-landing order whose cancel was asked, or that lands after the stop, is cancelled by reconcile", async () => {
@@ -693,7 +705,7 @@ void test("EX-14: a late-landing order whose cancel was asked, or that lands aft
       ["B", "cancelled"],
     ],
   );
-  assertMatchesVenue(e, [v]);
+  await assertMatchesVenue(e, [v]);
 });
 
 // ── EX-15 ────────────────────────────────────────────────────────────────
@@ -780,18 +792,15 @@ void test("EX-16: with a maker fee the simulated venue reserves the fee and neve
 
 /** A log that fails once on the first event a test picks. */
 function failingLog(fails: (e: ExecEvent) => boolean): ExecLogStore {
-  const inner = memoryLog();
   let failed = false;
-  return {
-    append: (e) => {
+  return faultyLog(memoryLog(), {
+    before: (e) => {
       if (!failed && fails(e)) {
         failed = true;
         throw new Error("the log could not be written");
       }
-      inner.append(e);
     },
-    readAll: () => inner.readAll(),
-  };
+  });
 }
 
 void test("EX-17: an error on one order does not stop the emergency stop from cancelling the others", async () => {
@@ -851,7 +860,7 @@ void test("EX-19: after a restart with a stop in the log, an order that was neve
   const v = venue(clock);
   const e1 = await executor(clock, [v]);
   const log: ExecEvent[] = [
-    ...e1.log.readAll(),
+    ...(await e1.log.readAll()),
     { type: "intent", key: "A", intent: intent("A"), at: T0 },
     { type: "intent", key: "B", intent: intent("B"), at: T0 },
     { type: "stop", reason: "halt", at: T0 },
@@ -881,7 +890,7 @@ void test("EX-19: after a restart with a stop in the log, an order that was neve
 
 // ── EX-20 ────────────────────────────────────────────────────────────────
 
-void test("EX-20: settings are checked on construction: no zero attempts, no limit that is not a number", () => {
+void test("EX-20: settings are checked on construction: no zero attempts, no limit that is not a number", async () => {
   const clock = manualClock();
   const v = venue(clock);
   const base: ExecutorDeps = {
@@ -891,17 +900,18 @@ void test("EX-20: settings are checked on construction: no zero attempts, no lim
     venueAllowlist: ["sim-a"],
     limits: LIMITS,
     maxAttempts: 3,
+    landingWindowMs: WINDOW,
   };
-  const refused = (over: Partial<ExecutorDeps>): void => {
-    assert.throws(() => new Executor({ ...base, ...over }), /executor settings/);
+  const refused = async (over: Partial<ExecutorDeps>): Promise<void> => {
+    await assert.rejects(Executor.open({ ...base, ...over }), /executor settings/);
   };
   for (const n of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) refused({ maxAttempts: n });
   for (const n of [Number.NaN, -1, 2.5, Number.POSITIVE_INFINITY])
-    refused({ limits: { ...LIMITS, maxOpenOrders: n } });
-  refused({ limits: { ...LIMITS, maxPositionContracts: -1n } });
-  refused({ limits: { ...LIMITS, maxOrderNotionalMicro: wrong(500) } });
-  refused({ limits: { ...LIMITS, maxOpenNotionalMicro: wrong(undefined) } });
-  assert.ok(new Executor(base));
+    await refused({ limits: { ...LIMITS, maxOpenOrders: n } });
+  await refused({ limits: { ...LIMITS, maxPositionContracts: -1n } });
+  await refused({ limits: { ...LIMITS, maxOrderNotionalMicro: wrong(500) } });
+  await refused({ limits: { ...LIMITS, maxOpenNotionalMicro: wrong(undefined) } });
+  assert.ok(await Executor.open(base));
 });
 
 void test("EX-20: the limits in force are the ones given at construction; changing the caller's object later changes nothing", async () => {
@@ -929,17 +939,17 @@ void test("EX-21: the feed position never moves backwards, in the log's fold or 
   for (const k of ["k1", "k2", "k3"]) await e.submit(intent(k, { qty: 2n }));
   const release = v.holdNext("listEvents");
   const pulls = [e.reconcile(), e.cancel("k1"), e.submit(intent("k4", { qty: 2n })), e.reconcile()];
-  await Promise.resolve();
+  await tick();
   release();
   await Promise.all(pulls);
-  const seqs = e.log.readAll().flatMap((x) => (x.type === "cursor" ? [x.seq] : []));
+  const seqs = (await e.log.readAll()).flatMap((x) => (x.type === "cursor" ? [x.seq] : []));
   assert.deepEqual(
     seqs,
     [...seqs].sort((a, b) => a - b),
   );
   assert.equal(new Set(seqs).size, seqs.length);
-  assert.equal(e.log.readAll().filter((x) => x.type === "fill").length, 4);
-  assertMatchesVenue(e, [v]);
+  assert.equal((await e.log.readAll()).filter((x) => x.type === "fill").length, 4);
+  await assertMatchesVenue(e, [v]);
 });
 
 // ── EX-22 ────────────────────────────────────────────────────────────────
@@ -1046,7 +1056,7 @@ void test("EX-1 residual: an intent that answers differently on a second read, o
   });
   assert.equal(reason(await e.submit(throwing)), "invalid_order");
   // Only checked primitives were stored and sent: 3 contracts held against a limit of 10.
-  for (const x of e.log.readAll())
+  for (const x of await e.log.readAll())
     if (x.type === "intent")
       assert.deepEqual(
         [typeof x.intent.qty, typeof x.intent.limitPriceMicro, typeof x.intent.validUntil],
@@ -1072,13 +1082,13 @@ void test("EX-1 residual: a seed event changed after the log is built changes ne
   const first = await executor(clock, [v]);
   const mutable = { ...intent("A", { validUntil: T0 + 60_000 }) };
   const seedEvent = { type: "intent" as const, key: "A", intent: mutable, at: T0 };
-  const seed: ExecEvent[] = [...first.log.readAll(), seedEvent];
+  const seed: ExecEvent[] = [...(await first.log.readAll()), seedEvent];
   const log = memoryLog(seed);
   const e = await executor(clock, [v], log);
   // The writer of the seed keeps its references and rewrites them: 5,000 contracts, far above every limit.
   Object.assign(mutable, { qty: 5_000n, limitPriceMicro: 990_000n });
   Object.assign(seedEvent, { key: "B" });
-  const logged = log.readAll().find((x) => x.type === "intent");
+  const logged = (await log.readAll()).find((x) => x.type === "intent");
   assert.ok(logged?.type === "intent");
   assert.deepEqual(
     [logged.key, logged.intent.qty, logged.intent.limitPriceMicro],
@@ -1094,14 +1104,16 @@ void test("EX-1 residual: a seed event changed after the log is built changes ne
   // A store that hands out events it can still change: the state holds its own checked copy.
   const live = { ...intent("L", { validUntil: T0 + 60_000 }) };
   const events: ExecEvent[] = [
-    ...first.log.readAll(),
+    ...(await first.log.readAll()),
     { type: "intent", key: "L", intent: live, at: T0 },
   ];
   const leaky: ExecLogStore = {
     append: (x) => {
       events.push(x);
+      return Promise.resolve();
     },
-    readAll: () => events,
+    wrote: () => Promise.resolve(false),
+    readAll: () => Promise.resolve(events),
   };
   const e2 = await executor(clock, [v], leaky);
   Object.assign(live, { qty: 5_000n });
@@ -1117,18 +1129,17 @@ void test("EX-1 residual: a seed event changed after the log is built changes ne
   for (const x of bad) {
     assert.throws(() => memoryLog([x]), /invalid intent/);
     assert.throws(() => fold([x]), /invalid intent/);
-    assert.throws(() => {
-      memoryLog().append(x);
-    }, /invalid intent/);
+    await assert.rejects(memoryLog().append(x, 0, {}), /invalid intent/);
     const deps: ExecutorDeps = {
       clock,
-      log: { append: () => undefined, readAll: () => [x] },
+      log: { ...memoryLog(), readAll: () => Promise.resolve([x]) },
       venues: [v],
       venueAllowlist: ["sim-a"],
       limits: LIMITS,
       maxAttempts: 1,
+      landingWindowMs: WINDOW,
     };
-    assert.throws(() => new Executor(deps), /invalid intent/);
+    await assert.rejects(() => Executor.open(deps), /invalid intent/);
   }
 });
 
@@ -1141,10 +1152,10 @@ void test("EX-6 residual: the stop reason is stored as text; an object passed as
   given.toString = (): string => "resumed";
   assert.equal(report.reason, "halt");
   assert.deepEqual(e.state().stopped, { reason: "halt", at: T0 });
-  const logged = e.log.readAll().find((x) => x.type === "stop");
+  const logged = (await e.log.readAll()).find((x) => x.type === "stop");
   assert.ok(logged?.type === "stop");
   assert.equal(logged.reason, "halt");
-  assert.deepEqual(e.state(), fold(e.log.readAll()));
+  assert.deepEqual(e.state(), fold(await e.log.readAll()));
 });
 
 void test("EX-15 residual: a missing quote, a book that is not a list, a level that is null and fee rules that give no number are no-trades or unused venues, never exceptions", () => {

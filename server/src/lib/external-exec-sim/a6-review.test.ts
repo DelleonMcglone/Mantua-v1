@@ -38,6 +38,7 @@ import {
   C,
   EQUIVALENT,
   executor,
+  faultyLog,
   GAME,
   held,
   intent,
@@ -48,6 +49,7 @@ import {
   T0,
   USD,
   venue,
+  WINDOW,
 } from "./test-kit.ts";
 import type { Level } from "./types.ts";
 import { feeMicro, worstBuyMicro } from "./units.ts";
@@ -275,24 +277,25 @@ const twoVenues = async () => {
   const e = await executor(clock, [a, b], memoryLog(), loose);
   const first = intent("a", { qty: 640n, limitPriceMicro: 300_000n });
   assert.equal(why(await e.submit(first)), "accepted");
-  return { clock, a, b, log: e.log.readAll() };
+  return { clock, a, b, log: await e.log.readAll() };
 };
 
 void test("B2: a restart that leaves out a venue the log knows is refused: by its baseline, an order or a fill", async () => {
   const { clock, a, b, log } = await twoVenues();
-  const start = (venues: SimulatedVenue[], events: readonly ExecEvent[]): Executor =>
-    new Executor({
+  const start = (venues: SimulatedVenue[], events: readonly ExecEvent[]): Promise<Executor> =>
+    Executor.open({
       clock,
       log: memoryLog(events),
       venues,
       venueAllowlist: ["sim-a", "sim-b"],
       limits: LOOSE,
       maxAttempts: 1,
+      landingWindowMs: WINDOW,
     });
-  assert.throws(() => start([b], log), /the log holds venue sim-a/);
-  assert.throws(() => start([a], log), /the log holds venue sim-b/);
+  await assert.rejects(() => start([b], log), /the log holds venue sim-a/);
+  await assert.rejects(() => start([a], log), /the log holds venue sim-b/);
   for (const type of ["baseline", "intent", "fill"])
-    assert.throws(
+    await assert.rejects(
       () =>
         start(
           [b],
@@ -302,7 +305,7 @@ void test("B2: a restart that leaves out a venue the log knows is refused: by it
       type,
     );
   // With both, the first venue's spending still counts on the second.
-  const e = start([b, a], log);
+  const e = await start([b, a], log);
   const second = intent("b", { venueId: "sim-b", qty: 330n, limitPriceMicro: 300_000n });
   assert.equal(why(await e.submit(second)), "limit:policy_position");
   assert.ok(paid(a, b) <= 200n * USD);
@@ -319,7 +322,7 @@ void test("B2: a venue added after the first order raises no limit, and what is 
   );
   const b = venue(clock, { venueId: "sim-b", cash: 1_000_000n * USD });
   b.setBook(C, [], deep(300_000));
-  const f = await executor(clock, [a, b], memoryLog(e.log.readAll()), loose);
+  const f = await executor(clock, [a, b], memoryLog(await e.log.readAll()), loose);
   const on = (key: string, venueId: string, qty: bigint) =>
     f.submit(intent(key, { venueId, qty, limitPriceMicro: 300_000n }));
   assert.equal(why(await on("b", "sim-b", 400n)), "limit:policy_position");
@@ -329,7 +332,7 @@ void test("B2: a venue added after the first order raises no limit, and what is 
     [...f.state().baselines.values()].map((x) => x.isCapital),
     [true, false],
   );
-  assertMatchesVenue(f, [a, b]);
+  await assertMatchesVenue(f, [a, b]);
 });
 
 void test("B2: the caller's own contract limit counts what is held on every venue of the log, a starting position included", async () => {
@@ -343,15 +346,16 @@ void test("B2: the caller's own contract limit counts what is held on every venu
     "limit:max_position",
   );
   assert.equal(why(await e.submit(intent("b", { venueId: "sim-b", qty: 3n }))), "accepted");
-  assert.throws(
-    () =>
-      new Executor({
+  await assert.rejects(
+    async () =>
+      Executor.open({
         clock,
-        log: memoryLog(e.log.readAll()),
+        log: memoryLog(await e.log.readAll()),
         venues: [b],
         venueAllowlist: ["sim-b"],
         limits,
         maxAttempts: 1,
+        landingWindowMs: WINDOW,
       }),
     /the log holds venue sim-a/,
   );
@@ -370,7 +374,7 @@ void test("N2: a stop is recorded whatever its reason is and whatever the clock 
     const report = await e.emergencyStop(wrong(reason));
     assert.ok(e.stopped);
     assert.deepEqual(report.unconfirmed, []);
-    const logged = e.log.readAll().at(-1);
+    const logged = (await e.log.readAll()).at(-1);
     assert.ok(logged?.type === "stop" && typeof logged.reason === "string");
     assert.equal(report.reason, logged.reason);
   }
@@ -388,7 +392,7 @@ void test("N2: a stop is recorded whatever its reason is and whatever the clock 
   assert.equal(why(await e.submit(intent("late"))), "clock_invalid");
   const report = await e.emergencyStop("test");
   assert.deepEqual([e.stopped, report.closed, report.unconfirmed], [true, ["open"], []]);
-  assert.equal(e.log.readAll().find((x) => x.type === "stop")?.at, T0);
+  assert.equal((await e.log.readAll()).find((x) => x.type === "stop")?.at, T0);
   // A key that throws when read is a refused order, not an exception.
   const out = await e.submit(
     wrong({
@@ -431,9 +435,9 @@ void test("N3: a fill the venue reports with no usable time is its own discrepan
   await passes();
   // Ten unread, five read: eleven more would pass 25, ten do not.
   assert.equal(why(await e.submit(intent("over", { qty: 11n }))), "limit:max_position");
-  assert.deepEqual(e.state(), fold(e.log.readAll()));
+  assert.deepEqual(e.state(), fold(await e.log.readAll()));
   // Still so after a restart from the log.
-  e = await executor(clock, [v], memoryLog(e.log.readAll()), { limits });
+  e = await executor(clock, [v], memoryLog(await e.log.readAll()), { limits });
   await passes();
   assert.equal(why(await e.submit(intent("over2", { qty: 11n }))), "limit:max_position");
   assert.equal(why(await e.submit(intent("fits", { qty: 10n }))), "accepted");
@@ -522,16 +526,17 @@ void test("N6: holdings must be a plain object, a seed list has no holes, and a 
   assert.equal(fold([first, { ...first, venueId: "w" }]).baselines.size, 2);
   // Two calls to init at once record one baseline each, so the log can still be read.
   const v = venue(manualClock());
-  const e = new Executor({
+  const e = await Executor.open({
     clock: manualClock(),
     log: memoryLog(),
     venues: [v],
     venueAllowlist: ["sim-a"],
     limits: LOOSE,
     maxAttempts: 1,
+    landingWindowMs: WINDOW,
   });
   assert.deepEqual(await Promise.all([e.init(), e.init()]), [[], []]);
-  assert.deepEqual(e.state(), fold(e.log.readAll()));
+  assert.deepEqual(e.state(), fold(await e.log.readAll()));
 });
 
 void test("N6: an intent's fields must be its own, at submit and in an event", async () => {
@@ -569,7 +574,7 @@ void test("N7: a contract id such as __proto__ is a holding and a reservation li
     assert.deepEqual(Object.entries(b.value.reservedPositions), [[id, 2n]]);
     const [r] = await e.reconcile();
     assert.deepEqual([r.balanced, r.discrepancies], [true, []], id);
-    assertMatchesVenue(e, [v]);
+    await assertMatchesVenue(e, [v]);
   }
 });
 
@@ -941,7 +946,7 @@ void test("fees already paid count: in the day, and in what a position cost, up 
   // Mostly sold: what is left counts at a dollar each, and the fees paid still count.
   const h = await history([{ at: 0, contractId: "p", cost: 190n * USD, fee: 150n * USD }]);
   const sold = intent("s", { contractId: "p", side: "sell", qty: 330n, limitPriceMicro: 1n });
-  const s = h.e.log.readAll();
+  const s = await h.e.log.readAll();
   const fill = s.find((x) => x.type === "fill");
   assert.ok(fill?.type === "fill" && why(await h.e.submit(sold)) === "accepted");
   const log = memoryLog([
@@ -958,17 +963,16 @@ void test("fees already paid count: in the day, and in what a position cost, up 
 void test("a policy the executor cannot use refuses every buy, and lets a sell through", async () => {
   // The policy is read once, when the executor is made.
   const v = venue(manualClock(), { cash: CASH, startingPositions: { [C]: 5n } });
-  const e = underPolicy(
-    { maxPctPerVenue: 0.5 },
-    () =>
-      new Executor({
-        clock: manualClock(),
-        log: memoryLog(),
-        venues: [v],
-        venueAllowlist: ["sim-a"],
-        limits: LOOSE,
-        maxAttempts: 1,
-      }),
+  const e = await underPolicy({ maxPctPerVenue: 0.5 }, () =>
+    Executor.open({
+      clock: manualClock(),
+      log: memoryLog(),
+      venues: [v],
+      venueAllowlist: ["sim-a"],
+      limits: LOOSE,
+      maxAttempts: 1,
+      landingWindowMs: WINDOW,
+    }),
   );
   await e.init();
   assert.equal(why(await e.submit(intent("a"))), "limit:policy_unusable");
@@ -980,7 +984,7 @@ void test("a policy the executor cannot use refuses every buy, and lets a sell t
 void test("after a restart the last usable time comes from the log, so a stop under a broken clock is not logged at zero", async () => {
   const v = venue(manualClock());
   const first = await executor(manualClock(), [v]);
-  const e = await executor({ now: () => Number.NaN }, [v], memoryLog(first.log.readAll()));
+  const e = await executor({ now: () => Number.NaN }, [v], memoryLog(await first.log.readAll()));
   await e.emergencyStop("test");
   assert.equal(e.state().stopped?.at, T0);
 });
@@ -995,15 +999,16 @@ void test("the executor keeps its own clock and log: replacing the caller's chan
     venueAllowlist: ["sim-a"],
     limits: LOOSE,
     maxAttempts: 1,
+    landingWindowMs: WINDOW,
   };
-  const e = new Executor(deps);
+  const e = await Executor.open(deps);
   await e.init();
   deps.log = memoryLog();
   deps.clock = manualClock(T0 + DAY);
   assert.equal(why(await e.submit(intent("a"))), "accepted");
   assert.equal(e.log, log);
-  assert.ok(log.readAll().some((x) => x.type === "fill"));
-  assert.deepEqual(deps.log.readAll(), []);
+  assert.ok((await log.readAll()).some((x) => x.type === "fill"));
+  assert.deepEqual(await deps.log.readAll(), []);
 });
 
 void test("the log refuses a fill quantity above the most there can be, and a fill for an order with an empty key", () => {
@@ -1029,22 +1034,19 @@ void test("the log refuses a fill quantity above the most there can be, and a fi
 // ── The second review ────────────────────────────────────────────────────
 
 /** A log whose writes fail while `down` is set. */
-const faultyLog = () => {
-  const inner = memoryLog();
+const fullDisk = () => {
   const state = { down: false };
-  const log: ExecLogStore = {
-    append: (e) => {
+  const log = faultyLog(memoryLog(), {
+    before: () => {
       if (state.down) throw new Error("the disk is full");
-      inner.append(e);
     },
-    readAll: () => inner.readAll(),
-  };
+  });
   return { log, state };
 };
-const kinds = (l: ExecLogStore): string[] => l.readAll().map((x) => x.type);
+const kinds = async (l: ExecLogStore): Promise<string[]> => (await l.readAll()).map((x) => x.type);
 
 void test("R1: a stop the log refused is written by a later stop call, and reported until then", async () => {
-  const { log, state } = faultyLog();
+  const { log, state } = fullDisk();
   const v = venue(manualClock());
   const e = await executor(manualClock(), [v], log);
   state.down = true;
@@ -1055,22 +1057,22 @@ void test("R1: a stop the log refused is written by a later stop call, and repor
       [["log:stop_not_recorded"], "halt", true],
     );
   }
-  assert.ok(!kinds(log).includes("stop"));
+  assert.ok(!(await kinds(log)).includes("stop"));
   state.down = false;
   assert.deepEqual((await e.emergencyStop("another reason")).unconfirmed, []);
   await e.emergencyStop("halt");
   assert.deepEqual(
-    log.readAll().filter((x) => x.type === "stop"),
+    (await log.readAll()).filter((x) => x.type === "stop"),
     [{ type: "stop", reason: "halt", at: T0 }],
   );
-  assert.deepEqual(e.state(), fold(log.readAll()));
-  const next = await executor(manualClock(), [v], memoryLog(log.readAll()));
+  assert.deepEqual(e.state(), fold(await log.readAll()));
+  const next = await executor(manualClock(), [v], memoryLog(await log.readAll()));
   assert.equal(why(await next.submit(intent("z"))), "emergency_stop");
   assert.equal(v.truth().orders.length, 0);
 });
 
 void test("R1: a stop the log refused is written before the next event of any other kind", async () => {
-  const { log, state } = faultyLog();
+  const { log, state } = fullDisk();
   const v = venue(manualClock());
   const e = await executor(manualClock(), [v], log);
   state.down = true;
@@ -1079,9 +1081,9 @@ void test("R1: a stop the log refused is written before the next event of any ot
   assert.ok(e.stopped);
   state.down = false;
   assert.equal(why(await e.submit(intent("b"))), "emergency_stop");
-  assert.deepEqual(kinds(log), ["baseline", "stop", "blocked"]);
+  assert.deepEqual(await kinds(log), ["baseline", "stop", "blocked"]);
   assert.deepEqual((await e.emergencyStop("halt")).unconfirmed, []);
-  assert.deepEqual(kinds(log), ["baseline", "stop", "blocked"]);
+  assert.deepEqual(await kinds(log), ["baseline", "stop", "blocked"]);
 });
 
 void test("R3: a quote's expiry and age are judged by the router's clock, not by the decision time given", () => {
@@ -1130,7 +1132,7 @@ void test("R5: cash on a venue no order may be sent to raises no limit; what is 
   // Bought on the other venue while it was allowed: it still counts once only the first one is.
   const f = await on(["sim-a", "rich"]);
   assert.equal(why(await f.submit(intent("r", buy("rich", 600n)))), "accepted");
-  const g = await on(["sim-a"], memoryLog(f.log.readAll()));
+  const g = await on(["sim-a"], memoryLog(await f.log.readAll()));
   assert.equal(why(await g.submit(intent("s", buy("sim-a", 60n)))), "limit:policy_position");
 });
 
@@ -1140,7 +1142,7 @@ void test("R5: a refused order does not fix the capital: a venue recorded after 
   const e = await executor(clock, [a], memoryLog(), loose);
   assert.equal(why(await e.submit(intent("no", { qty: 10_000n }))), "limit:policy_position");
   const b = venue(clock, { venueId: "sim-b", cash: CASH });
-  const f = await executor(clock, [a, b], memoryLog(e.log.readAll()), loose);
+  const f = await executor(clock, [a, b], memoryLog(await e.log.readAll()), loose);
   assert.deepEqual(
     [...f.state().baselines.values()].map((x) => x.isCapital),
     [true, true],

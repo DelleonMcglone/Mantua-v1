@@ -20,7 +20,7 @@ export type {
   RouterVenueInput,
 } from "./router.ts";
 export type { RouterExposure } from "./order-gate.ts";
-export { fold, memoryLog } from "./order-log.ts";
+export { fold, LogConflict, memoryLog } from "./order-log.ts";
 export type {
   ExecEvent,
   ExecLogStore,
@@ -28,6 +28,7 @@ export type {
   LocalOrder,
   LocalStatus,
   OrderIntent,
+  WriteOff,
 } from "./order-log.ts";
 export { Executor } from "./executor.ts";
 export type {
@@ -38,6 +39,8 @@ export type {
   ReconcileReport,
   StopReport,
   SubmitOutcome,
+  WriteOffOutcome,
+  WriteOffRequest,
 } from "./executor.ts";
 export { gatherVenueInputs, intentsFor } from "./plan.ts";
 export { seededRng } from "./rng.ts";

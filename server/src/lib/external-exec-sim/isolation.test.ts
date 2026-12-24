@@ -18,7 +18,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(HERE)
   .filter((f) => f.endsWith(".ts"))
   .sort();
-const sources = files.filter((f) => !f.endsWith(".test.ts"));
+/**
+ * The one file that may load the app's database layer: the order log kept in
+ * the database. It is no part of the simulator's core: nothing here but its
+ * own test loads it (tested below), and `index.ts` does not export it.
+ */
+const DB_STORE = "order-log-db.ts";
+const DB_LAYER = "../../db/client.ts";
+/** Every import of a path below that is allowed, by file: the store's, and its own test's. */
+const DB_IMPORTS: Partial<Record<string, readonly string[]>> = {
+  [DB_STORE]: [DB_LAYER],
+  "order-log-db.test.ts": [DB_LAYER, "../../db/schema/simulated-order-events.ts"],
+};
+const sources = files.filter((f) => !f.endsWith(".test.ts") && f !== DB_STORE);
 const read = (f: string): string => readFileSync(join(HERE, f), "utf8");
 /** Native execution, custody, wallets, configuration, storage and network clients. */
 const FORBIDDEN =
@@ -29,7 +41,7 @@ void test("this directory imports nothing from the native execution, custody, wa
     // Type imports too: nothing here needs even a type from those paths.
     for (const { spec } of parseCode(read(f)).loads)
       assert.ok(
-        spec !== null && !FORBIDDEN.test(spec),
+        spec !== null && (!FORBIDDEN.test(spec) || DB_IMPORTS[f]?.includes(spec)),
         `${f} imports ${spec ?? "a computed name"}`,
       );
 });
@@ -51,8 +63,16 @@ const PACKAGES: Readonly<Record<string, { names: readonly string[]; by: readonly
   "node:fs": { names: ["readFileSync"], by: DATA_READERS },
   // A content hash.
   "node:crypto": { names: ["createHash"], by: ["contract-spec/equivalence.ts"] },
-  // The test kit's assertions.
-  "node:assert/strict": { names: ["default"], by: ["external-exec-sim/test-kit.ts"] },
+  // The assertions of the tests' own helpers, and the suite they register.
+  "node:assert/strict": {
+    names: ["default"],
+    by: [
+      "external-exec-sim/test-kit.ts",
+      "external-exec-sim/test-log-suite.ts",
+      "external-exec-sim/test-scenario.ts",
+    ],
+  },
+  "node:test": { names: ["test"], by: ["external-exec-sim/test-log-suite.ts"] },
 };
 /**
  * Globals no file reached may name, called or not, by themselves or as a
@@ -279,6 +299,41 @@ void test("the exception for the schedule registry covers its data, never a use 
     'export const l = { ["fetch"]: 1 };',
   ])
     assert.equal(refused(code).length, 1, code);
+});
+
+void test("the database order log loads the app's database layer and the order log, and does nothing else the core may not", () => {
+  const parsed = parseCode(read(DB_STORE));
+  assert.deepEqual(
+    parsed.loads.map((l) => [l.spec, [...l.names].sort()]),
+    [
+      [DB_LAYER, ["db"]],
+      ["./order-log.ts", ["LogConflict", "copyEvent"]],
+    ],
+  );
+  for (const [what, re] of REACHED_BANNED)
+    if (what !== "a database write") assert.ok(!re.test(parsed.code), `it touches ${what}`);
+  for (const g of GLOBALS)
+    assert.ok(!parsed.names.has(g) && !parsed.members.some((m) => m.name === g), g);
+  assert.ok(!/Date\.now|new Date|Math\.random|setTimeout|setInterval/.test(parsed.code));
+  // One table, added to and read: no other statement.
+  const tables = [...parsed.code.matchAll(/\b(?:FROM|INTO|UPDATE|TABLE|JOIN)\s+(\w+)/g)];
+  assert.deepEqual([...new Set(tables.map((m) => m[1]))], ["simulated_order_events"]);
+  assert.ok(!/\b(?:UPDATE|DELETE|TRUNCATE|DROP|ALTER|MERGE)\b/.test(parsed.code));
+});
+
+void test("nothing but its own test loads the database order log: no route, script, tool or simulator file can make one", () => {
+  const src = resolve(LIB, "..");
+  const users = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.[cm]?[jt]sx?$/.test(f))
+    .filter((f) => {
+      const text = readFileSync(join(src, f), "utf8");
+      return (
+        text.includes("order-log-db") &&
+        parseCode(text).loads.some((x) => x.spec === null || x.spec.includes("order-log-db"))
+      );
+    });
+  assert.deepEqual(users, [join("lib", "external-exec-sim", "order-log-db.test.ts")]);
+  assert.ok(!Object.keys(api).some((k) => /databaseLog/i.test(k)));
 });
 
 void test("nothing outside this directory loads the module yet; a file that does must be added to the scan", () => {
