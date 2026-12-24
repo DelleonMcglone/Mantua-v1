@@ -7,7 +7,8 @@
  * contract settled are paid. Live paper runs on live data as it is
  * stored; a replay runs the same function on recorded data in its own
  * accounts. A gap between runs is filled from the stored data, so
- * nothing is skipped.
+ * nothing is skipped. A run is saved whole or not at all, in one turn
+ * (`turn.ts`): an order is never marked filled without its holding.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -26,6 +27,7 @@ import { persistRun, settleHeld } from "./persist.ts";
 import { readSimSettings, simSettingsAt } from "./settings.ts";
 import type { EngineState } from "./state.ts";
 import { lastRunEnd, recordRun } from "./runs-store.ts";
+import { paperTurn } from "./turn.ts";
 import type { Mode } from "./types.ts";
 
 /**
@@ -85,15 +87,20 @@ export async function runPaperEngine(db: DB, vault: Vault, mode: Mode, to: numbe
       from,
       to,
     });
-  const saved = await persistRun(db, vault, mode, s, working, accounts);
-  const settlements = await settleHeld(db, vault, accounts, to);
-  const summary = {
-    settingsVersion: current.version,
-    orders: working.length,
-    changes: s.transitions.length,
-    ...saved,
-    settlements,
-  };
-  await recordRun(db, mode, from, Math.max(from, to), summary);
-  return { mode, from, to, ...summary };
+  return paperTurn(db, mode, async (tx) => {
+    // another run saved while this one worked: its orders and window were this run's too
+    if ((await lastRunEnd(tx, mode)) !== last)
+      throw new Error("another paper engine run was saved meanwhile: this one was not, run again");
+    const saved = await persistRun(tx, vault, mode, s, working, accounts);
+    const settlements = await settleHeld(tx, vault, accounts, to);
+    const summary = {
+      settingsVersion: current.version,
+      orders: working.length,
+      changes: s.transitions.length,
+      ...saved,
+      settlements,
+    };
+    await recordRun(tx, mode, from, Math.max(from, to), summary);
+    return { mode, from, to, ...summary };
+  });
 }

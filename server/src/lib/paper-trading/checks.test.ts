@@ -16,6 +16,7 @@ const ctx = (over: Partial<PreTradeContext> = {}): PreTradeContext => ({
     reserved: 0n,
     held: 0n,
     selling: 0n,
+    buying: 0n,
   },
   spec: {
     complete: true,
@@ -137,6 +138,7 @@ describe("pre-trade checks", () => {
         reserved: 0n,
         held: micro("100"),
         selling: 0n,
+        buying: 0n,
       },
     });
     assert.ok(preTradeChecks(req({ side: "sell" }), holding).ok);
@@ -149,10 +151,30 @@ describe("pre-trade checks", () => {
       reserved: micro("60"),
       held: 0n,
       selling: 0n,
+      buying: 0n,
     };
     assert.deepEqual(preTradeChecks(req(), ctx({ account: a })).reasons, [
       "not enough paper capital",
     ]);
+  });
+  it("counts working buys against the venue's position limit, and says what outstanding orders take", () => {
+    const c = ctx({ exposure: { ok: true, reasons: [], outstandingUsd: 144.55 } });
+    const spec = { ...c.spec, positionLimit: micro("300") } as typeof c.spec;
+    const account = { ...c.account, held: micro("100"), buying: micro("101") } as typeof c.account;
+    assert.deepEqual(preTradeChecks(req(), { ...c, spec, account }).reasons, [
+      "above the venue's position limit",
+    ]);
+    const fits = { ...account, buying: micro("100") } as typeof c.account;
+    const r = preTradeChecks(req(), { ...c, spec, account: fits });
+    assert.deepEqual(
+      [r.reasons, r.warnings],
+      [
+        [],
+        [
+          "buy orders not yet filled count against the limits: 144.55 dollars across the paper accounts",
+        ],
+      ],
+    );
   });
   it("keeps live paper and replay apart, and refuses an archived account", () => {
     const a = {
@@ -162,6 +184,7 @@ describe("pre-trade checks", () => {
       reserved: 0n,
       held: 0n,
       selling: 0n,
+      buying: 0n,
     };
     assert.deepEqual(preTradeChecks(req(), ctx({ account: a })).reasons, [
       "the paper account is archived (reset): orders go to its replacement",

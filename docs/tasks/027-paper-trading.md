@@ -105,6 +105,60 @@ empty, so every order was skipped without being counted.
 
 The gate re-runs the production replay after this merges.
 
+## Correction (2026-12-24): buy orders waiting to fill use up the limits
+
+Until this correction the exposure limits counted held positions only. Two
+resting 140 dollar buys on one contract could each pass a 200 dollar limit
+and both fill, and orders sent at the same moment did not see each other.
+
+- **What counts.** A buy order that can still fill counts as the position it
+  can become: the contracts left, at the most they can cost (its reserve at
+  placement, taker fee included). It counts in every limit, as opened now,
+  in every paper account. `portfolioStateAt` adds it, so the size and
+  scenario tools, typed sizes, previews and placement all count it the same
+  way. The venue's own position limit counts it too.
+- **A new order's own cost includes its fee** in the placement check, as in
+  sizing, the preview and the ledger. Before, placement left it out, so an
+  order that costs exactly a limit before its fee is now refused.
+- **One at a time.** Checking and recording an order, and saving an engine
+  run, each hold the mode's turn (`paper-trading/turn.ts`). An order that
+  waited is checked against everything recorded before it. After ten
+  seconds of waiting it fails, nothing is written, and the preview can be
+  confirmed again.
+- **Release.** Capacity is freed only when the order log says the order was
+  filled, cancelled, expired or rejected. A cancel request frees nothing:
+  the order can fill until the engine applies it. An engine run is saved
+  whole or not at all, so an order is never marked filled without its
+  holding, and of two overlapping runs only one is saved.
+- **Day and week limits** count money on the day it was bought. Before,
+  adding to an older position counted on the day that position was opened.
+- **A buy spends at most its reserve.** If the price or the fee schedule
+  moves before it fills, it fills what the reserve covers. The rest of a
+  market or IOC order is cancelled (FOK: all of it is).
+  The rest of a resting order stays open but cannot spend more, until it is
+  cancelled or the market closes.
+- **Fails closed.** When a working order has no readable reserve, no mapped
+  game and team, or fills the ledger does not hold, no paper buy is
+  accepted in any account and no size is given. The reason names the order.
+  To clear it, cancel it (`npm run paper:admin -w @mantua/server --
+action=cancel order=<id>`); the engine's next run ends it.
+  An order that has already ended with both a missing fill and no readable
+  reserve or mapped game cannot be cancelled: it blocks until its contract
+  settles. The audit below lists it.
+- **A fill the ledger never got.** Runs were not saved whole before, so an
+  order may say it filled more than the ledger holds. Once it has ended,
+  the missing part counts against the limits, at its share of the reserve,
+  until the contract settles. The ledger is not changed.
+- **Past orders** are listed by the read-only `paper-exposure-audit`
+  workflow, each checked as of its own placement, with fills missing from
+  the ledger and placements that never finished. No record is changed.
+
+Not changed: slate and contract assessments (trade calls, the slate and
+contract assistant tools) size against an empty paper portfolio, as before;
+an order made from them still passes the checks above. The exposure and
+risk reports still show held positions only, dated by when each position was
+first opened, so their day and week use can read lower than the checks'.
+
 ## What is not built
 
 - **Live execution and its fills:** the paper-vs-live comparison reports

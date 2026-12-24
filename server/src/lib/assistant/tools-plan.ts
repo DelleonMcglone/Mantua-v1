@@ -8,8 +8,6 @@ import { z } from "zod";
 import type { DB } from "../../db/client.ts";
 import { portfolioStateAt } from "../ledger/state-read.ts";
 import { scenarioTableAt } from "../scenarios/read.ts";
-import { paperPortfolio } from "../sizing/portfolio.ts";
-import { readSettings } from "../sizing/settings.ts";
 import { sizePosition } from "../sizing/size-read.ts";
 import { latestThesis } from "../thesis/record.ts";
 import type { AssistantTool } from "./registry.ts";
@@ -17,7 +15,9 @@ import { contractInput, pick, pickList, unknownContract } from "./tools-util.ts"
 
 const paperState = async (db: DB, now: number) => {
   const s = await portfolioStateAt(db, "paper", now);
-  return s.ok ? s.state : paperPortfolio(readSettings().paperCapitalUsd);
+  // an error result, not a size against an empty portfolio
+  if (!s.ok) throw new Error(s.reason);
+  return s.state;
 };
 
 export const sizeTool: AssistantTool<{ contractId: string; side: "yes" | "no" }> = {

@@ -102,6 +102,7 @@ export function applyFill(s: EngineState, o: WorkingOrder, f: FillSpec): boolean
     take(s.impact, { contractId: o.contractId, ...f.took, quantity: f.quantity, at: f.at });
   if (f.tradeId !== null) claim(s.impact, f.tradeId, f.quantity);
   o.filled += f.quantity;
+  if (o.budget != null) o.budget -= cash + fee;
   s.fills.push({
     orderId: o.id,
     accountId: o.accountId,

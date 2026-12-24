@@ -1,0 +1,47 @@
+# Which past paper buys did not fit the exposure limits once the orders then
+# outstanding are counted (docs/tasks/027-paper-trading.md, correction of
+# 2026-12-24). On demand only. The session is forced read-only, and the
+# script refuses a writable one: no record is changed. Requires the repo
+# secret DATABASE_URL (owner).
+name: paper-exposure-audit
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PRIVY_APP_ID: not-used-by-paper-exposure-audit
+      PRIVY_APP_SECRET: not-used-by-paper-exposure-audit
+      DATABASE_QUERY_TIMEOUT_MS: "180000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Read-only connection
+        env:
+          RAW_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$RAW_URL" ]; then echo "::error::Repo secret DATABASE_URL is not set."; exit 1; fi
+          ro=$(node -e 'const u=new URL(process.env.RAW_URL);u.searchParams.set("options","-c default_transaction_read_only=on");console.log(u.toString())')
+          echo "::add-mask::$ro"
+          echo "DATABASE_URL=$ro" >> "$GITHUB_ENV"
+      - name: Audit (read-only)
+        working-directory: server
+        run: npx tsx src/scripts/paper-exposure-audit.ts out=../paper-exposure-audit
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-exposure-audit-${{ github.run_id }}
+          path: paper-exposure-audit
+          retention-days: 90

@@ -3,10 +3,9 @@
  * the ledger's capital and positions now (Tasks 022 and 024), and beside them
  * what the ledger does not hold yet:
  *
- *   - paper orders still working, at the most they can cost;
- *   - what paper orders have filled and the ledger does not show: the paper
- *     engine records an order's state before its ledger events, not in one
- *     transaction (`paper-trading/persist.ts`);
+ *   - paper buys that can still fill, and fills the ledger does not show, as
+ *     every other check counts them (`paper-trading/outstanding.ts`). One
+ *     that cannot be determined refuses the run;
  *   - what the simulated runs of other previews bought, as far as the paper
  *     order of the same preview does not already cover it. So two runs
  *     decided one after the other cannot both use the same room, although
@@ -14,8 +13,9 @@
  *
  * What the preview's own paper order may still buy is not counted: the run
  * stands for the same purchase. What it has filled is, wherever it is by
- * then, which can only refuse more; the refusal says so. The orders are read
- * before the ledger: one that fills in between is counted twice, never missed.
+ * then, which can only refuse more; the refusal says so. The orders, the
+ * ledger and the balances are read from one snapshot, so a fill being saved
+ * meanwhile is seen as an order or as a holding, never as both or neither.
  *
  * Capital is read as the preview's own check reads it (`exposure/fit-read.ts`):
  * the limits are shares of the equity of all paper accounts together. What
@@ -43,14 +43,14 @@ import type { ExposurePosition } from "../exposure/types.ts";
 import { fold, type LocalOrder, type RouterExposure } from "../external-exec-sim/index.ts";
 import { databaseRuns, RunsRefused } from "../external-exec-sim/order-log-db.ts";
 import { worstBuyMicro } from "../external-exec-sim/units.ts";
-import { asOf } from "../ledger/events.ts";
 import { contractInfo, getBalances } from "../ledger/read.ts";
-import { eventsOf } from "../ledger/store.ts";
 import { logger } from "../logger.ts";
 import { getConsensus } from "../odds/read.ts";
 import { isWorking } from "../paper-trading/lifecycle.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
-import { micro, num, ZERO, type Micro } from "../pnl/dec.ts";
+import { outstandingBuys } from "../paper-trading/outstanding.ts";
+import { latestPaperTime } from "../paper-trading/turn.ts";
+import { num, ZERO } from "../pnl/dec.ts";
 import { riskStateAt } from "../portfolio-intel/risk-state-read.ts";
 
 export const RUN_PREFIX = "routing:";
@@ -123,97 +123,44 @@ async function settledOf(db: DB, ids: readonly string[]): Promise<ReadonlySet<st
   return new Set(rows.map((r) => r.id));
 }
 
-/** The contracts of each paper order that the ledger shows as filled at a time, by order id. */
-async function postedFills(
-  db: DB,
-  accountIds: readonly string[],
-  now: number,
-): Promise<Map<string, Micro>> {
-  const out = new Map<string, Micro>();
-  for (const id of accountIds)
-    for (const e of asOf(await eventsOf(db, id), now)) {
-      // A correction copies the links of the event it takes back.
-      const order = e.type === "fill" && e.reverses === null ? e.links?.paper?.orderId : undefined;
-      if (order !== undefined) out.set(order, (out.get(order) ?? ZERO) + micro(e.quantity ?? 0));
-    }
-  return out;
-}
-
 type PaperOrder = Awaited<ReturnType<typeof ordersOf>>[number]["order"];
 
-/** The worst price and the account of some previews, by id. */
-async function previewsOf(db: DB, ids: readonly string[]) {
-  if (ids.length === 0) return new Map<string, { worst: string | null; accountId: string }>();
+/** The paper account of some previews, by id. */
+async function accountsOfPreviews(db: DB, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
   const t = tradePreviews;
   const rows = await db
-    .select({ id: t.id, worst: t.worstPrice, accountId: t.accountId })
+    .select({ id: t.id, accountId: t.accountId })
     .from(t)
     .where(inArray(t.id, [...new Set(ids)]));
-  return new Map(rows.map((r) => [r.id, r] as const));
+  return new Map(rows.map((r) => [r.id, r.accountId] as const));
 }
 
-/**
- * What the paper account's own state leaves out of its orders. This is the
- * one place that counts it, and only `notInLedger` calls it: once that state
- * counts unfilled buys itself, and an engine run is saved whole, this goes.
- * What the preview's own working order may still buy must then be taken off
- * the state instead, or a run is refused for the purchase it stands for.
- * @param buys the paper buys of every preview
- */
-async function paperOrdersLeftOut(
-  db: DB,
-  buys: readonly PaperOrder[],
-  previewId: string,
-  fees: FeeParams,
-  now: number,
-): Promise<Extra[]> {
-  const filled = buys.filter((o) => o.filled > ZERO);
-  const posted = await postedFills(db, [...new Set(filled.map((o) => o.accountId))], now);
-  const open = buys.flatMap((o) => {
-    const seen = posted.get(o.id) ?? ZERO;
-    /** Filled by the order's state and not in the ledger. */
-    const missing = o.filled > seen ? o.filled - seen : ZERO;
-    const coming = isWorking(o.state) && o.previewId !== previewId ? o.quantity - o.filled : ZERO;
-    return missing + coming > ZERO ? [{ o, contracts: num(missing + coming) }] : [];
-  });
-  const previews = await previewsOf(
-    db,
-    open.flatMap((x) => x.o.previewId ?? []),
-  );
-  return open.map(({ o, contracts }) => {
-    const w = o.previewId === null ? null : (previews.get(o.previewId)?.worst ?? null);
-    const price = o.limitPrice ?? (w === null ? null : BigInt(Math.round(Number(w) * 1e6)));
-    return {
-      what: `paper order ${o.id}`,
-      accountId: o.accountId,
-      contractId: o.contractId,
-      contracts,
-      cost: mostUsd(fees, contracts, price),
-      openedAt: now,
-    };
-  });
-}
-
-/** What the simulated runs of other previews bought beyond the paper orders of those previews. */
-async function otherRuns(
-  db: DB,
-  buys: readonly PaperOrder[],
-  previewId: string,
-  fees: FeeParams,
-  now: number,
-): Promise<Extra[]> {
+/** The simulated runs that still matter, each with the preview it is of and that one's account. */
+async function earlierRuns(db: DB) {
   const settled = (ids: readonly string[]) => settledOf(db, ids);
   const runs = [
     ...(await databaseRuns(RUN_PREFIX, COUNT_DAYS, MOST_RUNS, settled, db.$client)),
   ].map(([runId, r]) => ({ runId, of: runId.slice(RUN_PREFIX.length), ...r }));
-  const previews = await previewsOf(
+  const accounts = await accountsOfPreviews(
     db,
     runs.map((r) => r.of),
   );
+  return runs.map((r) => ({ ...r, accountId: accounts.get(r.of) ?? null }));
+}
+
+/** What the simulated runs of other previews bought beyond the paper orders of those previews. */
+function otherRuns(
+  runs: Awaited<ReturnType<typeof earlierRuns>>,
+  buys: readonly PaperOrder[],
+  previewId: string,
+  fees: FeeParams,
+  now: number,
+): Extra[] {
   const out: Extra[] = [];
-  for (const { runId, of, events, late } of runs) {
+  for (const { runId, of, accountId, events, late } of runs) {
     if (of === previewId) continue;
-    // All of it is counted already: in the ledger, or by `paperOrdersLeftOut`.
+    // All of it is counted already: in the ledger, or as an outstanding order.
     const covered = buys
       .filter((o) => o.previewId === of)
       .reduce((a, o) => a + num(isWorking(o.state) ? o.quantity : o.filled), 0);
@@ -232,7 +179,7 @@ async function otherRuns(
       out.push({
         ...b,
         what: `the simulated run of trade preview ${of}`,
-        accountId: previews.get(of)?.accountId ?? null,
+        accountId,
         contracts: left,
         cost: (b.cost * left) / b.contracts,
       });
@@ -241,28 +188,51 @@ async function otherRuns(
   return out;
 }
 
-/** What the ledger does not show, and what the preview's own paper order has filled. */
-async function notInLedger(
-  db: DB,
-  previewId: string,
-  fees: FeeParams,
-  now: number,
-): Promise<{ extra: Extra[]; ownFilled: number }> {
-  const buys = (await ordersOf(db, "live_paper"))
-    .map((x) => x.order)
-    .filter((o) => o.side === "buy");
-  const extra = [
-    ...(await paperOrdersLeftOut(db, buys, previewId, fees, now)),
-    ...(await otherRuns(db, buys, previewId, fees, now)),
-  ];
-  const settled = await settledOf(db, [...new Set(extra.map((x) => x.contractId))]);
-  return {
-    extra: extra.filter((x) => !settled.has(x.contractId)),
-    ownFilled: num(
-      buys.filter((o) => o.previewId === previewId).reduce((a, o) => a + o.filled, ZERO),
-    ),
-  };
-}
+/**
+ * The paper account from one snapshot: the ledger's inputs, the balances, and
+ * every buy the ledger does not show yet.
+ */
+const paperSide = (db: DB, previewId: string, at: number) =>
+  db.transaction(
+    async (snapshot) => {
+      const tx = snapshot as unknown as DB;
+      // as of the latest order or engine run, as a placement is checked
+      const t = await latestPaperTime(tx, "live_paper", at);
+      const buys = (await ordersOf(tx, "live_paper"))
+        .map((x) => x.order)
+        .filter((o) => o.side === "buy");
+      /** Still working for this preview: the run stands for what they may buy. */
+      const own = new Set(
+        buys.filter((o) => o.previewId === previewId && isWorking(o.state)).map((o) => o.id),
+      );
+      const waiting = await outstandingBuys(tx, t);
+      const balances = (await getBalances(tx, "paper", t)).accounts;
+      const usd = new Map(balances.map((b) => [b.accountId, b.usdRate?.usd ?? 1]));
+      return {
+        buys,
+        balances,
+        inputs: await exposureInputs(tx, "paper", t),
+        waiting: waiting.ok
+          ? {
+              ok: true as const,
+              extra: waiting.orders
+                .filter((o) => !own.has(o.orderId))
+                .map(
+                  (o): Extra => ({
+                    what: `paper order ${o.orderId}`,
+                    accountId: o.accountId,
+                    contractId: o.contractId,
+                    contracts: o.contracts,
+                    cost: o.cost * (usd.get(o.accountId) ?? 1),
+                    openedAt: at,
+                  }),
+                ),
+            }
+          : waiting,
+      };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
 
 /**
  * @param db the Drizzle client
@@ -281,21 +251,25 @@ export async function routingAccount(
   now: number,
 ): Promise<RoutingAccount> {
   const no = (reason: string): RoutingAccount => ({ ok: false, reason });
+  let paper: Awaited<ReturnType<typeof paperSide>>;
   let extra: Extra[];
-  let ownFilled: number;
   try {
-    ({ extra, ownFilled } = await notInLedger(db, previewId, fees, now));
+    const runs = await earlierRuns(db);
+    paper = await paperSide(db, previewId, now);
+    if (!paper.waiting.ok) return no(paper.waiting.reason);
+    extra = [...paper.waiting.extra, ...otherRuns(runs, paper.buys, previewId, fees, now)];
   } catch (e) {
     logger.error({ err: e }, "simulated routing: open orders could not be counted");
     if (e instanceof RunsRefused) return no(e.message);
     return no("the open paper orders and earlier simulated runs could not be counted");
   }
-  const x = await exposureInputs(db, "paper", now);
+  const ownFilled = num(
+    paper.buys.filter((o) => o.previewId === previewId).reduce((a, o) => a + o.filled, ZERO),
+  );
+  const x = paper.inputs;
   if (x.accounts === 0) return no("no paper account exists");
   if (x.unconverted.length > 0) return no(`no dollar rate for ${x.unconverted.join(", ")}`);
-  const mine = (await getBalances(db, "paper", now)).accounts.find(
-    (b) => b.accountId === accountId,
-  );
+  const mine = paper.balances.find((b) => b.accountId === accountId);
   if (!mine) return no("the preview's paper account was not found");
   const risk = await riskStateAt(db, "paper", now);
   if (risk.state === "unknown")

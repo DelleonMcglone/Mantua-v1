@@ -3,8 +3,10 @@
  * time: the contract spec in force (Task 013), the market status and the
  * book (Task 012), the fee rules (Task 016), the account, and for a buy
  * Task 026's `risk_status` and Task 024's `check_exposure` for the
- * paper accounts of the mode. A risk read that fails gives null, which
- * the checks treat as a rejection. Read-only.
+ * paper accounts of the mode, with their outstanding buys counted. A risk
+ * read that fails gives null, which the checks treat as a rejection. Each
+ * runs in its own (nested) transaction, so a failed read does not end the
+ * placement's. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -19,11 +21,11 @@ import { riskStatusAt } from "../risk/status-read.ts";
 import type { Opportunity, Quote } from "../sizing/types.ts";
 import { latestBook, latestStatuses } from "../venue-data/read-rows.ts";
 import type { ContractStatus } from "../venue-data/model.ts";
-import { micro, num, type Micro } from "../pnl/dec.ts";
+import { micro, num, ZERO, type Micro } from "../pnl/dec.ts";
 import { accountState } from "./account-read.ts";
 import { previewCheck } from "./preview-check.ts";
 import { bestAsk, walk } from "./book.ts";
-import type { PreTradeContext } from "./checks.ts";
+import { buyReserve, type PreTradeContext } from "./checks.ts";
 import { feeRulesAt } from "./fees.ts";
 import { emptyImpact } from "./impact.ts";
 import { storedBook } from "./market-read.ts";
@@ -38,6 +40,7 @@ const known = (f: Field<number> | undefined): Micro | null =>
  * @param o the order
  * @param t the placement time
  * @param mode live paper or replay
+ * @param asOf when to read the accounts and orders at: `t`, or later when newer ones are recorded
  */
 export async function preTradeContext(
   db: DB,
@@ -45,6 +48,7 @@ export async function preTradeContext(
   o: OrderRequest,
   t: number,
   mode: Mode,
+  asOf: number = t,
 ): Promise<PreTradeContext> {
   const spec = await getSpec(db, o.contractId, t);
   const status = (await latestStatuses(db, [o.contractId], new Date(t))).at(0)?.status ?? null;
@@ -62,7 +66,7 @@ export async function preTradeContext(
   return {
     t,
     mode,
-    account: await accountState(db, mode, o.accountId, o.contractId, t),
+    account: await accountState(db, mode, o.accountId, o.contractId, asOf),
     spec:
       spec && c && tr
         ? {
@@ -79,7 +83,7 @@ export async function preTradeContext(
     fees,
     risk: buy ? await riskOf(db, t) : [],
     exposure: buy
-      ? await exposureOf(db, venue, o, t, book ? priceOf(o, book) : null)
+      ? await exposureOf(db, venue, o, t, asOf, book ? priceOf(o, book, fees, t) : null)
       : { ok: true, reasons: [] },
     preview: await previewCheck(db, o, t, mode),
   };
@@ -87,53 +91,84 @@ export async function preTradeContext(
 
 async function riskOf(db: DB, t: number): Promise<PreTradeContext["risk"]> {
   try {
-    const s = await riskStatusAt(db, "paper", t, t);
+    const s = await db.transaction((tx) => riskStatusAt(tx as unknown as DB, "paper", t, t));
     return s.responses.map((r) => ({ response: r.response, because: r.because }));
   } catch {
     return null;
   }
 }
 
-const priceOf = (o: OrderRequest, book: NonNullable<PreTradeContext["book"]>): number | null => {
-  if (o.limitPrice !== null) return num(o.limitPrice);
-  const ts = walk(book, "buy", o.quantity, null, emptyImpact(0), o.contractId, 0);
-  const worst = ts.at(-1)?.price ?? bestAsk(book);
-  return worst === null ? null : num(worst);
+/** The most one contract of the order can cost, fees included: what its reserve holds, or the worst price now. */
+const priceOf = (
+  o: OrderRequest,
+  book: NonNullable<PreTradeContext["book"]>,
+  fees: PreTradeContext["fees"],
+  t: number,
+): number | null => {
+  const worst =
+    o.limitPrice ??
+    walk(book, "buy", o.quantity, null, emptyImpact(0), o.contractId, 0).at(-1)?.price ??
+    bestAsk(book);
+  if (worst === null) return null;
+  if (o.quantity <= ZERO) return num(worst);
+  return Math.max(num(worst), num(buyReserve(o, { fees, book, t })) / num(o.quantity));
 };
 
-async function exposureOf(
+/**
+ * Task 024's check for a buy, on the paper portfolio with its outstanding orders.
+ * @param o the contract and quantity
+ * @param t when the limits, odds and rules are read
+ * @param asOf when the portfolio is read
+ * @param price the most one contract can cost, fees included
+ * @param before count only orders recorded before this order id (the historical audit)
+ * @returns null when a read failed
+ */
+export async function exposureOf(
   db: DB,
   venue: string,
-  o: OrderRequest,
+  o: Pick<OrderRequest, "contractId" | "quantity">,
   t: number,
+  asOf: number,
   price: number | null,
+  before: number | null = null,
 ): Promise<PreTradeContext["exposure"]> {
   try {
-    const info = (await contractInfo(db, [o.contractId])).get(o.contractId);
-    if (!info || info.gameId === "unmapped")
-      return { ok: false, reasons: ["the contract is not mapped to a game"] };
-    if (price === null) return { ok: false, reasons: ["no price to value the position"] };
-    const tools = await exposureToolsAt(db, [info.gameId], t);
-    const pf = await portfolioStateAt(db, "paper", t);
-    if (!tools || !pf.ok) return null;
-    const q = num(o.quantity);
-    const opportunity = {
-      contractId: o.contractId,
-      side: "yes",
-      venue,
-      gameId: info.gameId,
-      teamKey: info.teamKey,
-      asOf: t,
-      minOrder: 0,
-      maxOrder: null,
-      positionLimit: null,
-      liquidityLabel: "adequate",
-      conservativeCapacity: q,
-      at: () => ({ price }) as Quote,
-      sources: {},
-    } satisfies Opportunity;
-    const check = tools.checkAt(opportunity, pf.state, q);
-    return { ok: check.ok, reasons: check.reasons };
+    return await db.transaction(
+      async (nested) => {
+        const tx = nested as unknown as DB;
+        const info = (await contractInfo(tx, [o.contractId])).get(o.contractId);
+        if (!info || info.gameId === "unmapped")
+          return { ok: false, reasons: ["the contract is not mapped to a game"] };
+        if (info.teamKey === "unknown")
+          return { ok: false, reasons: ["the contract is not mapped to a team"] };
+        if (price === null) return { ok: false, reasons: ["no price to value the position"] };
+        const pf = await portfolioStateAt(tx, "paper", asOf, before);
+        if (!pf.ok) return { ok: false, reasons: [pf.reason] };
+        const held = pf.state.positions().map((p) => p.gameId);
+        const tools = await exposureToolsAt(tx, [info.gameId, ...held], t);
+        if (!tools) return null;
+        const q = num(o.quantity);
+        const opportunity = {
+          contractId: o.contractId,
+          side: "yes",
+          venue,
+          gameId: info.gameId,
+          teamKey: info.teamKey,
+          asOf: t,
+          minOrder: 0,
+          maxOrder: null,
+          positionLimit: null,
+          liquidityLabel: "adequate",
+          conservativeCapacity: q,
+          at: () => ({ price }) as Quote,
+          sources: {},
+        } satisfies Opportunity;
+        const check = tools.checkAt(opportunity, pf.state, q);
+        return { ok: check.ok, reasons: check.reasons, outstandingUsd: pf.outstandingUsd };
+        // one snapshot for the ledger and the orders; placing an order holds the turn instead
+      },
+      { isolationLevel: "repeatable read" },
+    );
   } catch {
     return null;
   }

@@ -258,15 +258,22 @@ void test("the operator's routing surface reaches no network client, signer, wal
       "costs/store.ts",
       "job-lease.ts",
       "ledger/store.ts",
+      // Its reader of the latest paper time is used; the writer's turn is not (tested below).
+      "paper-trading/turn.ts",
+      // One snapshot to read the paper account in, which the database keeps read only.
+      "preview/routing-account.ts",
       "preview/store.ts",
     ],
   );
+  const account = codeOf(readFileSync(join(LIB, "preview", "routing-account.ts"), "utf8"));
+  assert.equal([...account.matchAll(/\.transaction\(/g)].length, 1);
+  assert.match(account, /accessMode: "read only"/);
 });
 
 void test("the routing surface names no writer, and its one venue is a simulated one", () => {
   const code = ROUTING.map((f) => codeOf(readFileSync(join(LIB, f), "utf8"))).join("\n");
   assert.ok(
-    !/\bappendEvents\b|\bplaceOrder\b|\binsertDecision\b|\binsertPreview\b|\bcreatePaperAccount\b|\.insert\(|\.update\(|\.delete\(|\.execute\(|\bsql`/.test(
+    !/\bappendEvents\b|\bpaperTurn\b|\bplaceOrder\b|\binsertDecision\b|\binsertPreview\b|\bcreatePaperAccount\b|\.insert\(|\.update\(|\.delete\(|\.execute\(|\bsql`/.test(
       code,
     ),
   );

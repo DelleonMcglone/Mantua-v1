@@ -512,7 +512,7 @@ Before it is switched on:
 
 Limits:
 
-- **It counts one way only.** A run counts paper orders and earlier simulated runs. The paper engine's own checks do not know of simulated runs, so a later paper order may use the same room.
+- **It counts one way only.** A run counts unfilled paper buys as every other check does (`paper-trading/outstanding.ts`), and earlier simulated runs. A paper order whose outstanding part cannot be determined refuses every run, and the reason names it. The paper engine's own checks do not know of simulated runs, so a later paper order may use the same room.
 - **Capital is that of all paper accounts together**, as in the preview's own check: the limits are shares of their joint equity. A run spends no more than the joint free cash, nor more than its own account's cash.
 - What the preview's own paper order has already filled is counted, so a run asked for after it can be refused. The refusal says so.
 - At most 200 earlier runs are counted. Runs that were never sent and have expired, or whose game has settled, are left out first. Over 200, or with one run whose log cannot be read, no new run is decided, and the reason names the run or the number. A run counts for at most 30 days.

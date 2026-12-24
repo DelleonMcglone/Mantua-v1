@@ -14,6 +14,9 @@ import { vaultFrom } from "../ledger/vault.ts";
 import { createPaperAccount } from "../paper-trading/accounts.ts";
 import { ordersOf } from "../paper-trading/orders-read.ts";
 import { WIPE } from "../paper-trading/paper-db-fake.ts";
+import { placeOrder } from "../paper-trading/place.ts";
+import { confirmedPreview } from "../paper-trading/preview-fixture.ts";
+import type { OrderRequest } from "../paper-trading/types.ts";
 import { micro } from "../pnl/dec.ts";
 import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
@@ -187,6 +190,59 @@ void describe(
       );
     });
 
+    void it("a placement that fails leaves the preview undecided: confirming again works", async () => {
+      const p = await make("paper-a", 5);
+      const c = restate(p, { acknowledgePass: true });
+      await db.execute(
+        sql`ALTER TABLE paper_sim_order_events RENAME TO paper_sim_order_events_away`,
+      );
+      try {
+        await assert.rejects(confirmPaperOrder(db, p.id, c, NOW + 1000));
+      } finally {
+        await db.execute(
+          sql`ALTER TABLE paper_sim_order_events_away RENAME TO paper_sim_order_events`,
+        );
+      }
+      assert.deepEqual(await decisionsOf(db, p.id), []);
+      const r = await confirmPaperOrder(db, p.id, c, NOW + 1500);
+      assert.ok(r.status === "placed" || r.status === "rejected", JSON.stringify(r));
+      assert.equal((await decisionsOf(db, p.id)).length, 1);
+    });
+
+    void it("a cost estimate that cannot be read does not stop the confirmation", async () => {
+      const p = await make("paper-a", 5);
+      let broken = 0;
+      // the first fee read after the decision is the estimate's: make the database refuse it
+      const breakEstimate = (client: pg.PoolClient) => {
+        const real = client.query.bind(client) as (...a: unknown[]) => unknown;
+        let decided = false;
+        client.query = ((...a: unknown[]) => {
+          const text = typeof a[0] === "string" ? a[0] : (a[0] as { text: string }).text;
+          if (text.includes('insert into "trade_preview_decisions"')) decided = true;
+          if (decided && broken === 0 && text.includes('"fee_schedule_versions"')) {
+            broken += 1;
+            return real("select 1/0");
+          }
+          return real(...a);
+        }) as typeof client.query;
+      };
+      const own = new pg.Pool({ connectionString: url });
+      own.on("connect", breakEstimate);
+      try {
+        const r = await confirmPaperOrder(
+          drizzle({ client: own, schema }),
+          p.id,
+          restate(p, { acknowledgePass: true }),
+          NOW + 1500,
+        );
+        assert.ok(r.status === "placed" || r.status === "rejected", JSON.stringify(r));
+      } finally {
+        await own.end();
+      }
+      assert.equal(broken, 1);
+      assert.equal((await decisionsOf(db, p.id)).length, 1);
+    });
+
     void it("an expired preview cannot be confirmed; refreshing it and editing the size are recorded with what changed", async () => {
       const p = await make();
       const late = await confirmPaperOrder(
@@ -222,6 +278,43 @@ void describe(
       assert.equal(
         (await ordersOf(db, "live_paper")).some((o) => o.order.previewId === p.id),
         false,
+      );
+    });
+
+    void it("a resting buy takes the room: the next preview is blocked for the same limit placement would refuse", async () => {
+      const o: OrderRequest = {
+        accountId: "paper-a",
+        contractId: id,
+        side: "buy",
+        kind: "limit",
+        quantity: micro("525"),
+        limitPrice: micro("0.35"),
+        tif: "GTC",
+        expiresAt: null,
+        links: null,
+        previewId: null,
+      };
+      // 525 at 0.35 and the taker fee reserve 189.72 dollars of the 200.02 limit; the orders
+      // confirmed above are still resting too, so there is no room for 10 more at 0.42
+      const t = NOW + 70_000;
+      const previewId = await confirmedPreview(db, o, t);
+      const placed = await placeOrder(db, { ...o, previewId }, t, "live_paper");
+      assert.deepEqual([placed.state, placed.reasons], ["accepted", []]);
+      const p = await createPreview(
+        db,
+        {
+          contractId: id,
+          side: "yes",
+          accountId: "paper-a",
+          kind: "limit",
+          limitPrice: null,
+          size: 10,
+        },
+        t + 1000,
+      );
+      assert.ok(
+        p.blocked.some((b) => b.startsWith("check_exposure: maximum per position")),
+        JSON.stringify(p.blocked),
       );
     });
   },

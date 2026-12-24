@@ -161,6 +161,18 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
     assert.equal(heldOf(await account()), 300);
   });
 
+  void it("a paper order whose outstanding part cannot be determined refuses the run and is named; its own working order does not count", async () => {
+    await seed();
+    on();
+    const a = await placed({ size: 380 });
+    // its own order still works: the run stands for that purchase
+    assert.equal((await ran(a.p.id)).status, "filled");
+    await fillState(a.orderId, "partially_filled", "10");
+    const r = await runRouting(db, (await stored({ size: 1 })).id, true);
+    assert.ok(r.status !== "ran", r.status);
+    assert.match(r.reason, new RegExp(`paper order ${a.orderId} cannot be determined`));
+  });
+
   void it("a run that filled more than its paper order did counts only for the difference", async () => {
     await seed();
     on();

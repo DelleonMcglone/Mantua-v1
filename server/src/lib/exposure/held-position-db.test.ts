@@ -74,13 +74,13 @@ void describe(
       await heartbeat(db, T + 1500);
       assert.equal((await runPaperEngine(db, vault, "live_paper", T + 5000)).fills, 1);
 
-      // held: 300 at 0.50 and the fee of 3.75; under the game limit of 3 percent with the order
+      // held: 300 at 0.50 and the fee of 3.75; ordered: 280 at 0.50 and up to 3.50 of fees
       const over = await buy("280", T + 10_000);
       assert.equal(over.state, "rejected");
       assert.equal(over.reasons.length, 1);
       assert.match(
         over.reasons[0],
-        /^check_exposure: maximum per position \(.+\): 293\.75 of 199\.\d+ dollars$/,
+        /^check_exposure: maximum per position \(.+\): 297\.25 of 199\.\d+ dollars$/,
       );
       const fits = await buy("80", T + 11_000);
       assert.deepEqual([fits.state, fits.reasons], ["accepted", []]);

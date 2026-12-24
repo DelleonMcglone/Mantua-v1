@@ -7,6 +7,8 @@
  *               closed and not yet paid. Not held: settled, voided, or
  *               "closed" (sold out before settlement), by its last close
  *   openedAt    when the current open quantity was first opened
+ *   bought      the open quantity by day bought, for limits on what a day or a
+ *               week commits: adding to an old position is new money
  *
  * Cost basis, average cost and realized P&L are not computed here. They
  * are Task 023's lots (`pnl/cost-basis.ts`) under the owner's lot method:
@@ -18,8 +20,8 @@
  */
 
 import { positionCost } from "../pnl/cost-basis.ts";
-import { micro, num, ZERO } from "../pnl/dec.ts";
-import { effective, type LotMethod } from "../pnl/lots.ts";
+import { micro, num, share, ZERO, type Micro } from "../pnl/dec.ts";
+import { effective, lotsAt, type LotMethod } from "../pnl/lots.ts";
 import type { LedgerEvent, LedgerPosition } from "./types.ts";
 
 const STATUS = { close: "closed", settlement: "settled", void: "voided" } as const;
@@ -44,6 +46,32 @@ function quantityOf(events: readonly LedgerEvent[]) {
       quantity -= q;
   }
   return { quantity, openedAt, links };
+}
+
+const DAY = 86_400_000;
+
+/**
+ * The open quantity by the UTC day it was bought, first in first out, dated by the day's last buy.
+ * Under FIFO each part has its own lots' cost; otherwise its share of the basis.
+ */
+function boughtOf(events: readonly LedgerEvent[], t: number, method: LotMethod, basis: Micro) {
+  const days = new Map<number, { at: number; quantity: Micro; cost: Micro }>();
+  let all = ZERO;
+  for (const l of lotsAt(events, t, "fifo").lots) {
+    const day = Math.floor(l.openedAt / DAY);
+    const d = days.get(day) ?? { at: 0, quantity: ZERO, cost: ZERO };
+    days.set(day, {
+      at: Math.max(d.at, l.openedAt),
+      quantity: d.quantity + l.quantity,
+      cost: d.cost + l.cost + l.fees,
+    });
+    all += l.quantity;
+  }
+  return [...days.values()].map((d) => ({
+    at: d.at,
+    quantity: num(d.quantity),
+    cost: num(method === "fifo" ? d.cost : share(basis, d.quantity, all)),
+  }));
 }
 
 /**
@@ -78,6 +106,7 @@ export function positionsAt(
       costBasis: held ? num(cost.basis) : 0,
       lotMethod: method,
       openedAt: held ? q.openedAt : null,
+      bought: held ? boughtOf(mine, t, method, cost.basis) : [],
       status: held
         ? closed.has(id)
           ? "pending settlement"

@@ -52,7 +52,7 @@ export function capsFor(
       note:
         o.positionLimit === null
           ? "not published by the venue"
-          : "Task 013, less the position held",
+          : "Task 013, less the position held and buy orders not yet filled",
     },
     {
       name: "maximum per position",
@@ -96,7 +96,7 @@ export function capsFor(
     {
       name: "available capital",
       contracts: Math.max(Math.floor(pf.availableUsd() / price + 1e-9), 0),
-      note: "capital not committed to open positions",
+      note: "capital not committed to open positions or buy orders not yet filled",
     },
   ];
 }
