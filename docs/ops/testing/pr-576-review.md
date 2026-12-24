@@ -574,7 +574,10 @@ migration, flag or production setting was changed.
 | ---------- | ------------------ | -------------------------------------------- | ------------------------- | ----------------------- | ------------------ |
 | `0d1b31bc` | 92 applied cleanly | 28 files, serial: 103 of 103 pass, 0 skipped | 14 of 14 before and after | Exit 0, both PASS lines | Deleted; port free |
 
-Run by the implementer. An independent repeat is open. The full server suite
+Run by the implementer, twice. The first run used a worktree in which another
+session later began editing files, so it was repeated in a separate clean
+checkout of the same commit; the results were identical, and the table records
+the repeat. A repeat by an independent reviewer is open. The full server suite
 was not re-run locally; CI ran it on #580 and #581.
 
 ### Corrections and additions to section 8
