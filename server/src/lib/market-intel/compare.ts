@@ -552,8 +552,7 @@ function referenceRowOf(q: ReferenceInput, asOf: number): ReferenceRow {
     : sourceId === null
       ? ["the reference has no data-source registry id, so its rights cannot be checked"]
       : [];
-  // Nothing of the reference is repeated for a restricted source, its id included:
-  // the caller's reason says which source it is, when the caller knows the source.
+  // Nothing of the reference is repeated for a restricted source, its id included.
   if (denied.length > 0)
     return {
       label: "reference",

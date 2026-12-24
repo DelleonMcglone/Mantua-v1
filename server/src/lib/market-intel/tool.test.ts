@@ -343,6 +343,10 @@ void test("MI-1: a reference price goes through the same rights check as a venue
   }
   assert.match(refs(real)[0]?.reasons.join("; ") ?? "", /commercial use is prohibited/);
   assert.match(refs(real)[2]?.reasons.join("; ") ?? "", /no data-source registry id/);
+  // a source that may not be shown is not named in the reasons either
+  assert.doesNotMatch(JSON.stringify(real), /the-odds-api/);
+  for (const r of [...refs(real), rowOf(real, "kalshi")])
+    assert.doesNotMatch(r.reasons.join("; "), /kalshi/i);
   assert.doesNotMatch(JSON.stringify(real), /4444/);
   // R1: an id the registry does not know is not repeated anywhere
   assert.doesNotMatch(JSON.stringify(real), /no-such-source|constructor/);

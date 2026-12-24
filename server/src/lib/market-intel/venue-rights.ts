@@ -21,7 +21,8 @@
  * commercial use only `approved` or `restricted`, lets a source through.
  * A reader that answers anything else, answers nothing, or throws is a
  * denial with a fixed reason. An id the registry does not know is never
- * repeated in the result.
+ * repeated in the result, and no denial names its source: the reasons are
+ * shown where the source may not be.
  *
  * `permitted_with_conditions` is usable and says so. Anything else is
  * `restricted`: the caller shows the venue with that label and no prices.
@@ -126,7 +127,7 @@ export function sourceRights(source: string | null, options: RightsOptions): Sou
   const conditions: string[] = [];
   try {
     const display: unknown = reader.display(source);
-    if (display !== "authorized") denied.push(`display is ${word(display)} for ${source}`);
+    if (display !== "authorized") denied.push(`display is ${word(display)}`);
     const commercial: unknown = reader.commercial(source);
     const record =
       typeof commercial === "object" && commercial !== null
@@ -134,18 +135,18 @@ export function sourceRights(source: string | null, options: RightsOptions): Sou
         : null;
     const basis = typeof record?.basis === "string" ? ` (${record.basis})` : "";
     // Allow-list: only `approved`, or `restricted` with its conditions, lets the source through.
-    if (record === null) denied.push(`no rights record for ${source}`);
+    if (record === null) denied.push("no rights record for the source");
     else if (record.decision === "restricted")
       conditions.push(`commercial use has conditions for ${source}${basis}`);
     else if (record.decision !== "approved")
-      denied.push(`commercial use is ${word(record.decision)} for ${source}${basis}`);
+      denied.push(`commercial use is ${word(record.decision)}`);
     if (destination === undefined)
       denied.push("where the result is sent (a model provider, or none) was not declared");
     else if (destination !== null && (typeof destination !== "string" || destination.trim() === ""))
       denied.push("the model provider the result is sent to is not named");
     else if (destination !== null) {
       const p: unknown = reader.inference(source, destination);
-      if (p !== "authorized") denied.push(`sending to ${destination} is ${word(p)} for ${source}`);
+      if (p !== "authorized") denied.push(`sending to ${destination} is ${word(p)}`);
     }
   } catch {
     // The error's own text is not repeated.
