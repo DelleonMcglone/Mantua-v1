@@ -50,6 +50,23 @@ async function afterSettlement(db: DB, contractId: string, now: number) {
 }
 
 /**
+ * The position a decision is monitored on. Several paper accounts may hold its
+ * contract: the one its latest order was placed in is the decision's, not
+ * whichever account is read first.
+ * @param v the positions on the decision's contract and the orders made from its previews, oldest first
+ */
+export function positionOf<P extends Record<string, unknown>>(v: {
+  positions: readonly P[];
+  orders: readonly Record<string, unknown>[];
+}): P | null {
+  const ordered = [...v.orders]
+    .reverse()
+    .map((o) => v.positions.find((p) => p["accountId"] === o["accountId"]))
+    .find((p) => p !== undefined);
+  return ordered ?? v.positions.at(0) ?? null;
+}
+
+/**
  * @param db the Drizzle client
  * @param id the decision
  * @param now unix ms
@@ -61,7 +78,7 @@ export async function monitorView(db: DB, id: string, now: number) {
     if (!v) return null;
     const { decision, contractId } = v;
     const side = decision.side ?? "yes";
-    const position = v.positions.at(0) ?? null;
+    const position = positionOf(v);
     const account = position ? position["accountId"] : null;
     const pnl =
       typeof account === "string" && contractId

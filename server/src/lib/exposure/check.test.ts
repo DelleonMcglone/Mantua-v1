@@ -167,6 +167,44 @@ void describe("check_exposure (Task 024)", () => {
       "breached",
     );
   });
+  void it("two accounts holding one contract: a trade that touches neither is not blamed for the larger one's breach", () => {
+    // 250 dollars on one contract in one account is over the 200 limit; 5 in the other is not
+    const big = position({ contractId: "shared", contracts: 500, cost: 250 });
+    const small = position({ ...big, accountId: "paper-2", contracts: 10, cost: 5 });
+    const other = position({
+      contractId: "sf",
+      gameId: "g4",
+      teamKey: "nfl:SF",
+      opponentKey: "nfl:LAR",
+      week: "2026 week 13",
+      contracts: 20,
+      cost: 10,
+    });
+    for (const positions of [
+      [small, big],
+      [big, small],
+    ]) {
+      const c = checkExposure(other, { capital: CAPITAL, positions }, ctx());
+      assert.deepEqual([c.ok, c.reasons, c.warnings], [true, [], []]);
+      assert.deepEqual(
+        c.limits
+          .filter((l) => l.limit === "maximum per position")
+          .map((l) => [l.scope, l.usedBefore, l.usedAfter]),
+        [...positions.map((p) => ["shared", p.cost, p.cost]), ["sf", 0, 10]],
+      );
+    }
+    // held in one account, a second order on the same contract reads as it did before
+    const again = checkExposure(small, { capital: CAPITAL, positions: [big] }, ctx());
+    assert.deepEqual(
+      again.limits
+        .filter((l) => l.limit === "maximum per position")
+        .map((l) => [l.usedBefore, l.usedAfter]),
+      [
+        [250, 250],
+        [250, 5],
+      ],
+    );
+  });
   void it("the correlated risk budget: a trade that takes the bad week past it does not pass", () => {
     const budget = { ...base, weeklyRiskBudgetPct: 0.045 };
     const loose = { ...LIMITS, maxPctPerGame: 1, maxPctPerPosition: 1, maxPctPerTeam: 1 };

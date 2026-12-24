@@ -20,7 +20,7 @@ import { venueContracts } from "../../db/schema/venue-data-contracts.ts";
 import { predictedPayout } from "../contract-spec/settlement-predict.ts";
 import { getSpec } from "../contract-spec/store.ts";
 import { marksAt } from "../ledger/mark-read.ts";
-import { riskValue } from "../ledger/mark.ts";
+import { markKey, riskValue } from "../ledger/mark.ts";
 import { getBalances, getPositions } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { getConsensus } from "../odds/read.ts";
@@ -87,7 +87,7 @@ export async function exposureInputs(db: DB, type: AccountType, asOf: number) {
     const call = p.links?.callId === undefined ? undefined : calls.get(p.links.callId);
     const usd = rate.get(p.accountId) ?? 1;
     const value = riskValue(
-      marks.get(p.contractId) ?? {
+      marks.get(markKey(p.accountId, p.contractId)) ?? {
         contractId: p.contractId,
         quantity: p.quantity,
         asOf,

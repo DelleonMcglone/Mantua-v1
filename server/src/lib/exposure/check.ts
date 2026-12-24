@@ -44,8 +44,15 @@ export function checkExposure(
   const use = (ps: readonly ExposurePosition[]) =>
     limitUsage(c.capitalUsd, ps, c.limits, c.asOf, c.settings.warnLevel);
   const was = use(before);
+  const seen = new Map<string, number>();
   const limits = use(after).map((a) => {
-    const b = was.find((x) => x.limit === a.limit && x.scope === a.scope);
+    // two accounts holding one contract give two "per position" rows of one scope, in the
+    // portfolio's order both times: the n-th after is the n-th before, not the first one found
+    const same = was.filter((x) => x.limit === a.limit && x.scope === a.scope);
+    const key = JSON.stringify([a.limit, a.scope]);
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    const b = same.at(n) ?? same.at(0);
     return {
       limit: a.limit,
       scope: a.scope,

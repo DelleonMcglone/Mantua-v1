@@ -18,7 +18,7 @@
 
 import type { PortfolioState, Position } from "../sizing/portfolio.ts";
 import type { Balances } from "./balances.ts";
-import { riskValue, type Mark } from "./mark.ts";
+import { markKey, riskValue, type Mark, type MarkKey } from "./mark.ts";
 import type { AccountType, LedgerPosition } from "./types.ts";
 
 export interface ContractInfo {
@@ -32,7 +32,7 @@ export interface ContractInfo {
  * @param balances the balances of accounts of that type
  * @param positions their held positions
  * @param info each contract's game and team (Task 013)
- * @param marks the positions' marks, by contract
+ * @param marks the positions' marks, by account and contract (`markKey`)
  * @returns the state, or the reason it cannot be built
  */
 export function ledgerPortfolio(
@@ -40,7 +40,7 @@ export function ledgerPortfolio(
   balances: readonly Balances[],
   positions: readonly LedgerPosition[],
   info: ReadonlyMap<string, ContractInfo>,
-  marks: ReadonlyMap<string, Mark> = new Map(),
+  marks: ReadonlyMap<MarkKey, Mark> = new Map(),
 ): { ok: true; state: PortfolioState; staleMarks: string[] } | { ok: false; reason: string } {
   const mixed = balances.find((b) => b.accountType !== type);
   if (mixed) return { ok: false, reason: `${mixed.accountId} is not a ${type} account` };
@@ -62,7 +62,7 @@ export function ledgerPortfolio(
   }));
   const staleMarks: string[] = [];
   const value = held.reduce((a, p) => {
-    const m = marks.get(p.contractId);
+    const m = marks.get(markKey(p.accountId, p.contractId));
     const v = m ? riskValue(m) : null;
     if (!v || v.stale) staleMarks.push(p.contractId);
     return a + (v?.value ?? p.costBasis) * (rate.get(p.accountId) ?? 1);

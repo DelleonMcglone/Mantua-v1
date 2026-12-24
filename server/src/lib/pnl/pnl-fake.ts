@@ -12,7 +12,7 @@
  */
 
 import { buy, ev, fee, HOUR, PAPER, sell, T0 } from "../ledger/ledger-fake.ts";
-import type { Mark } from "../ledger/mark.ts";
+import { markKey, type Mark } from "../ledger/mark.ts";
 import type { LedgerEvent } from "../ledger/types.ts";
 import type { AccountInput } from "./account-pnl.ts";
 
@@ -48,8 +48,8 @@ export function mark(
   };
 }
 export const MARKS = new Map([
-  ["c1", mark("c1", 60, 43.2, 41.4, 0.6)],
-  ["c2", mark("c2", 50, 22.5, 21.5, 0.25)],
+  [markKey(PAPER.id, "c1"), mark("c1", 60, 43.2, 41.4, 0.6)],
+  [markKey(PAPER.id, "c2"), mark("c2", 50, 22.5, 21.5, 0.25)],
 ]);
 
 /** The account's input at a time, with the marks and settings given. */
