@@ -208,8 +208,8 @@ void describe(
       for (const c of CONTRACTS) {
         const id = c.contractId;
         const [oneTops, oneTrades] = [
-          await sizedTops(db, "polymarket", from, to, id),
-          await tradesOf(db, "polymarket", from, to, id),
+          await sizedTops(db, "polymarket", from, to, [id]),
+          await tradesOf(db, "polymarket", from, to, [id]),
         ];
         assert.deepEqual([...oneTops], tops.has(id) ? [[id, tops.get(id)]] : []);
         assert.deepEqual([...oneTrades], trades.has(id) ? [[id, trades.get(id)]] : []);

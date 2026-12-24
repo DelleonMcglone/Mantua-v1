@@ -30,13 +30,13 @@ const group = <T>(rows: readonly { c: string; v: T }[]): Map<string, T[]> => {
   return by;
 };
 
-/** Sized top-of-book changes per contract (with the bid, for spreads), ascending; of one contract when named. */
+/** Sized top-of-book changes per contract (with the bid, for spreads), ascending; of the named contracts only, when given. */
 export async function sizedTops(
   db: DB,
   venue: string,
   from: number,
   to: number,
-  contractId?: string,
+  contractIds?: readonly string[],
 ) {
   const t = venueTopOfBook;
   const rows = await db
@@ -51,7 +51,7 @@ export async function sizedTops(
     .where(
       and(
         eq(t.venue, venue),
-        contractId === undefined ? undefined : eq(t.contractId, contractId),
+        contractIds ? inArray(t.contractId, [...contractIds]) : undefined,
         gte(t.receivedAt, new Date(from)),
         lte(t.receivedAt, new Date(to)),
         isNull(t.quarantinedAt),
@@ -71,13 +71,13 @@ export async function sizedTops(
   );
 }
 
-/** Trades per contract, ascending; of one contract when named. */
+/** Trades per contract, ascending; of the named contracts only, when given. */
 export async function tradesOf(
   db: DB,
   venue: string,
   from: number,
   to: number,
-  contractId?: string,
+  contractIds?: readonly string[],
 ): Promise<Map<string, Trade[]>> {
   const t = venueTrades;
   const rows = await db
@@ -86,7 +86,7 @@ export async function tradesOf(
     .where(
       and(
         eq(t.venue, venue),
-        contractId === undefined ? undefined : eq(t.contractId, contractId),
+        contractIds ? inArray(t.contractId, [...contractIds]) : undefined,
         gte(t.receivedAt, new Date(from)),
         lte(t.receivedAt, new Date(to)),
         isNull(t.quarantinedAt),

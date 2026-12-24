@@ -7,12 +7,12 @@
  * Read-only.
  */
 
-import { and, asc, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { readOnce } from "../venue-data/read-once.ts";
 import { noVigProbabilities } from "../../db/schema/odds-snapshots.ts";
 import { venueTopOfBook } from "../../db/schema/venue-data-books.ts";
-import { priceRisk, type PriceRisk, type TopRow } from "./price.ts";
+import { addPriceSteps, noSteps, priceRiskOf, type PriceRisk, type TopRow } from "./price.ts";
 
 /** How far back the price history is read. */
 export const PRICE_LOOKBACK_MS = 7 * 86_400_000;
@@ -45,6 +45,33 @@ export async function bookProbsAt(
 
 /** In-flight and settled reads: parallel tool calls at one as_of share one query. */
 const cache = new Map<string, Promise<TopRow[][]>>();
+const riskCache = new Map<string, Promise<PriceRisk | null>>();
+
+/** Contracts whose top-of-book changes are held in memory at once. */
+export const TOPS_BATCH = 25;
+
+const inWindow = (venue: string, from: number, to: number) =>
+  and(
+    eq(venueTopOfBook.venue, venue),
+    gte(venueTopOfBook.receivedAt, new Date(from)),
+    lte(venueTopOfBook.receivedAt, new Date(to)),
+    isNull(venueTopOfBook.quarantinedAt),
+  );
+
+/** The contracts with a top-of-book change in the window, in contract-id order. */
+export async function contractsWithTops(
+  db: DB,
+  venue: string,
+  from: number,
+  to: number,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ c: venueTopOfBook.contractId })
+    .from(venueTopOfBook)
+    .where(inWindow(venue, from, to))
+    .orderBy(asc(venueTopOfBook.contractId));
+  return rows.map((r) => r.c);
+}
 
 /**
  * Every contract's stored top-of-book changes on the venue over the
@@ -66,9 +93,15 @@ export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow
  */
 export function forgetTopSeries(): void {
   cache.clear();
+  riskCache.clear();
 }
 
-async function readTopSeries(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
+async function readTopSeries(
+  db: DB,
+  venue: string,
+  asOf: number,
+  contractIds?: readonly string[],
+): Promise<TopRow[][]> {
   const rows = await db
     .select({
       c: venueTopOfBook.contractId,
@@ -79,10 +112,8 @@ async function readTopSeries(db: DB, venue: string, asOf: number): Promise<TopRo
     .from(venueTopOfBook)
     .where(
       and(
-        eq(venueTopOfBook.venue, venue),
-        gte(venueTopOfBook.receivedAt, new Date(asOf - PRICE_LOOKBACK_MS)),
-        lte(venueTopOfBook.receivedAt, new Date(asOf)),
-        isNull(venueTopOfBook.quarantinedAt),
+        inWindow(venue, asOf - PRICE_LOOKBACK_MS, asOf),
+        contractIds ? inArray(venueTopOfBook.contractId, [...contractIds]) : undefined,
       ),
     )
     .orderBy(asc(venueTopOfBook.contractId), asc(venueTopOfBook.receivedAt));
@@ -100,12 +131,21 @@ async function readTopSeries(db: DB, venue: string, asOf: number): Promise<TopRo
 }
 
 /**
+ * Bounded (2026-12-24): a busy week of the venue's changes held at once ran
+ * the trade-calls replay out of memory. Measured a batch of contracts at a
+ * time, in the order one read gives them; only the steps are kept.
  * @param db the Drizzle client
  * @param venue the venue
  * @param asOf unix ms
  * @returns the measured price risk by bucket, or null without stored history
  */
-export async function priceRiskAt(db: DB, venue: string, asOf: number): Promise<PriceRisk | null> {
-  const series = await topSeriesAt(db, venue, asOf);
-  return series.length ? priceRisk(series) : null;
+export function priceRiskAt(db: DB, venue: string, asOf: number): Promise<PriceRisk | null> {
+  const key = `${venue}:${String(Math.floor(asOf / 60_000))}`;
+  return readOnce(riskCache, key, async () => {
+    const ids = await contractsWithTops(db, venue, asOf - PRICE_LOOKBACK_MS, asOf);
+    const steps = noSteps();
+    for (let i = 0; i < ids.length; i += TOPS_BATCH)
+      addPriceSteps(steps, await readTopSeries(db, venue, asOf, ids.slice(i, i + TOPS_BATCH)));
+    return ids.length ? priceRiskOf(steps) : null;
+  });
 }
