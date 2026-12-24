@@ -190,6 +190,25 @@ void describe(
       );
     });
 
+    void it("a placement that fails leaves the preview undecided: confirming again works", async () => {
+      const p = await make("paper-a", 5);
+      const c = restate(p, { acknowledgePass: true });
+      await db.execute(
+        sql`ALTER TABLE paper_sim_order_events RENAME TO paper_sim_order_events_away`,
+      );
+      try {
+        await assert.rejects(confirmPaperOrder(db, p.id, c, NOW + 1000));
+      } finally {
+        await db.execute(
+          sql`ALTER TABLE paper_sim_order_events_away RENAME TO paper_sim_order_events`,
+        );
+      }
+      assert.deepEqual(await decisionsOf(db, p.id), []);
+      const r = await confirmPaperOrder(db, p.id, c, NOW + 1500);
+      assert.ok(r.status === "placed" || r.status === "rejected", JSON.stringify(r));
+      assert.equal((await decisionsOf(db, p.id)).length, 1);
+    });
+
     void it("an expired preview cannot be confirmed; refreshing it and editing the size are recorded with what changed", async () => {
       const p = await make();
       const late = await confirmPaperOrder(

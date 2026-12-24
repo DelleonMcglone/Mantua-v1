@@ -7,7 +7,8 @@
  *              the mark is current; the last good exit value where it is
  *              stale; the cost where there is no mark at all)
  *   available  cash − the reserves of outstanding buy orders
- *   positions  each held position with its game, team and cost, and each
+ *   positions  each held position with its game, team and cost, by the day
+ *              it was bought, and each
  *              outstanding buy order as the position it can still become,
  *              at the most it can cost, opened now: it uses today's limits
  *              when it fills
@@ -76,14 +77,17 @@ export function ledgerPortfolio(
     costUsd: o.cost * (rate.get(o.accountId) ?? 1),
     openedAt: outstanding.asOf,
   }));
-  const holdings: Position[] = held.map((p) => ({
-    contractId: p.contractId,
-    gameId: info.get(p.contractId)?.gameId ?? "unmapped",
-    teamKey: info.get(p.contractId)?.teamKey ?? "unknown",
-    contracts: p.quantity,
-    costUsd: p.costBasis * (rate.get(p.accountId) ?? 1),
-    openedAt: p.openedAt ?? 0,
-  }));
+  // one per day it was bought on: money added to an older position counts as committed that day
+  const holdings: Position[] = held.flatMap((p) =>
+    p.bought.map((b) => ({
+      contractId: p.contractId,
+      gameId: info.get(p.contractId)?.gameId ?? "unmapped",
+      teamKey: info.get(p.contractId)?.teamKey ?? "unknown",
+      contracts: b.quantity,
+      costUsd: b.cost * (rate.get(p.accountId) ?? 1),
+      openedAt: b.at,
+    })),
+  );
   const list = [...holdings, ...waiting];
   const staleMarks: string[] = [];
   const value = held.reduce((a, p) => {

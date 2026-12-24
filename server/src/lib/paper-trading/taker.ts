@@ -8,7 +8,7 @@
  *     settings' wait, then is cancelled. It never fills against stale data.
  *   - Otherwise it walks the book level by level (a limit order only up to
  *     its price), each level less own impact, and capped by paper cash, by
- *     what a market buy reserved when its limits were checked, or by the
+ *     what a buy reserved when its limits were checked, or by the
  *     contracts held. FOK fills only if all of it can.
  *   - What is left: a market or IOC order cancels it; a GTC or GTD limit
  *     order rests at its price, behind what is already displayed there.

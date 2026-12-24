@@ -1,7 +1,7 @@
 /**
  * Task 027 — how much of an order the account can carry at a price: a
- * buy is capped by the paper cash left after the fill's fee, a market buy
- * also by what it reserved when the limits were checked, a sell by the
+ * buy is capped by the paper cash left after the fill's fee, and
+ * by what it reserved when the limits were checked, a sell by the
  * contracts held (no short sales). Capped quantities are whole
  * hundredths of a contract, the venue's size step. Pure.
  */

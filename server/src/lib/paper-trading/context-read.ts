@@ -133,36 +133,42 @@ export async function exposureOf(
   before: number | null = null,
 ): Promise<PreTradeContext["exposure"]> {
   try {
-    return await db.transaction(async (nested) => {
-      const tx = nested as unknown as DB;
-      const info = (await contractInfo(tx, [o.contractId])).get(o.contractId);
-      if (!info || info.gameId === "unmapped")
-        return { ok: false, reasons: ["the contract is not mapped to a game"] };
-      if (price === null) return { ok: false, reasons: ["no price to value the position"] };
-      const pf = await portfolioStateAt(tx, "paper", asOf, before);
-      if (!pf.ok) return { ok: false, reasons: [pf.reason] };
-      const held = pf.state.positions().map((p) => p.gameId);
-      const tools = await exposureToolsAt(tx, [info.gameId, ...held], t);
-      if (!tools) return null;
-      const q = num(o.quantity);
-      const opportunity = {
-        contractId: o.contractId,
-        side: "yes",
-        venue,
-        gameId: info.gameId,
-        teamKey: info.teamKey,
-        asOf: t,
-        minOrder: 0,
-        maxOrder: null,
-        positionLimit: null,
-        liquidityLabel: "adequate",
-        conservativeCapacity: q,
-        at: () => ({ price }) as Quote,
-        sources: {},
-      } satisfies Opportunity;
-      const check = tools.checkAt(opportunity, pf.state, q);
-      return { ok: check.ok, reasons: check.reasons, outstandingUsd: pf.outstandingUsd };
-    });
+    return await db.transaction(
+      async (nested) => {
+        const tx = nested as unknown as DB;
+        const info = (await contractInfo(tx, [o.contractId])).get(o.contractId);
+        if (!info || info.gameId === "unmapped")
+          return { ok: false, reasons: ["the contract is not mapped to a game"] };
+        if (info.teamKey === "unknown")
+          return { ok: false, reasons: ["the contract is not mapped to a team"] };
+        if (price === null) return { ok: false, reasons: ["no price to value the position"] };
+        const pf = await portfolioStateAt(tx, "paper", asOf, before);
+        if (!pf.ok) return { ok: false, reasons: [pf.reason] };
+        const held = pf.state.positions().map((p) => p.gameId);
+        const tools = await exposureToolsAt(tx, [info.gameId, ...held], t);
+        if (!tools) return null;
+        const q = num(o.quantity);
+        const opportunity = {
+          contractId: o.contractId,
+          side: "yes",
+          venue,
+          gameId: info.gameId,
+          teamKey: info.teamKey,
+          asOf: t,
+          minOrder: 0,
+          maxOrder: null,
+          positionLimit: null,
+          liquidityLabel: "adequate",
+          conservativeCapacity: q,
+          at: () => ({ price }) as Quote,
+          sources: {},
+        } satisfies Opportunity;
+        const check = tools.checkAt(opportunity, pf.state, q);
+        return { ok: check.ok, reasons: check.reasons, outstandingUsd: pf.outstandingUsd };
+        // one snapshot for the ledger and the orders; placing an order holds the turn instead
+      },
+      { isolationLevel: "repeatable read" },
+    );
   } catch {
     return null;
   }

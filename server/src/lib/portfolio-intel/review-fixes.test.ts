@@ -686,6 +686,7 @@ void test("PI-5: a mark is used only for the position it was built for", () => {
     costBasis: quantity * 0.5,
     lotMethod: "fifo",
     openedAt: T - DAY,
+    bought: [{ at: T - DAY, quantity, cost: quantity * 0.5 }],
     status: "open",
     realized: 0,
     inconsistent: false,

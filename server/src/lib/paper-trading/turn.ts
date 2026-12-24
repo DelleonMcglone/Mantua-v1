@@ -12,6 +12,10 @@ import type { DB } from "../../db/client.ts";
 import { simOrders, simRuns } from "../../db/schema/paper-trading.ts";
 import type { Mode } from "./types.ts";
 
+/** The Postgres error code, which the client library may wrap in causes. */
+const causeCode = (e: unknown): unknown =>
+  e instanceof Error ? ((e as { code?: unknown }).code ?? causeCode(e.cause)) : undefined;
+
 /** How long to wait for the turn; past it the caller fails and nothing is written. */
 const WAIT = "10s";
 
@@ -22,10 +26,18 @@ const WAIT = "10s";
  */
 export const paperTurn = <T>(db: DB, mode: Mode, f: (tx: DB) => Promise<T>): Promise<T> =>
   db.transaction(async (tx) => {
+    // a process that stalls while holding the turn loses it; a replay is one long transaction
+    if (mode === "live_paper")
+      await tx.execute(sql`select set_config('idle_in_transaction_session_timeout', '60s', true)`);
     await tx.execute(sql`select set_config('lock_timeout', ${WAIT}, true)`);
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext('paper-orders'), hashtext(${mode}))`,
-    );
+    try {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('paper-orders'), hashtext(${mode}))`,
+      );
+    } catch (e) {
+      if (causeCode(e) !== "55P03") throw e;
+      throw new Error("the paper order book is busy: nothing was written, try again", { cause: e });
+    }
     return f(tx as unknown as DB);
   });
 

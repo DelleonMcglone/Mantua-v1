@@ -63,8 +63,9 @@ export interface WorkingOrder extends Order {
   /** Contracts displayed at the order's price when it began resting (for the optimism check). */
   queueAhead: Micro | null;
   /**
-   * What a market buy may still spend: its reserve at placement, which is what the limits counted.
-   * Absent for an order its limit price bounds; null when the reserve is not known (nothing fills).
+   * What a buy may still spend: the reserve at placement, which is what the limits counted, for the
+   * part not yet filled. A price or a fee schedule can move after placement. Absent for a sell; null
+   * when the reserve is not known (nothing fills).
    */
   budget?: Micro | null;
 }

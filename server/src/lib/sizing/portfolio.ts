@@ -22,7 +22,7 @@ export interface Position {
 export interface PortfolioState {
   /** Total capital the percentage limits are measured against. */
   capitalUsd(): number;
-  /** Capital not committed to open positions (never negative). */
+  /** Capital not committed to open positions or outstanding buy orders (never negative). */
   availableUsd(): number;
   positions(): readonly Position[];
   /** Dollars at risk in open positions matching the filter. */

@@ -14,7 +14,7 @@ import {
   simOrderRests,
   simOrders,
 } from "../../db/schema/paper-trading.ts";
-import { micro, ZERO } from "../pnl/dec.ts";
+import { micro, share, ZERO, type Micro } from "../pnl/dec.ts";
 import { emptyImpact, type Impact } from "./impact.ts";
 import { isWorking } from "./lifecycle.ts";
 import { reserveOf } from "./outstanding.ts";
@@ -48,6 +48,16 @@ export async function ordersOf(db: DB, mode: Mode, ids: readonly number[] | null
   });
 }
 
+/** A ten-thousandth of a dollar: the parts of an order round on their own. */
+const ROUNDING = 100n;
+/** What is left of a buy's reserve for the part not yet filled. */
+function budgetOf(r: { checks: unknown; quantity: string }, filled: string): Micro | null {
+  const reserve = reserveOf(r.checks);
+  const quantity = micro(r.quantity);
+  if (reserve === null || quantity <= ZERO) return null;
+  return share(reserve, quantity - micro(filled), quantity) + ROUNDING;
+}
+
 function toWorking(
   r: Row,
   state: OrderState,
@@ -74,7 +84,7 @@ function toWorking(
     arrived: rest !== null,
     queueAhead: rest === null ? null : micro(rest.queueAhead),
     previewId: r.previewId,
-    ...(r.kind === "market" && r.side === "buy" ? { budget: reserveOf(r.checks) } : {}),
+    ...(r.side === "buy" ? { budget: budgetOf(r, filled) } : {}),
   };
 }
 

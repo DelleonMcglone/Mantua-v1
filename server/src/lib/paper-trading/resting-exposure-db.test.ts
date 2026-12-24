@@ -14,6 +14,7 @@ import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
 import { sizeTool } from "../assistant/tools-plan.ts";
+import { fileVersions, type FeeVersion } from "../costs/schedule.ts";
 import { portfolioStateAt } from "../ledger/state-read.ts";
 import { eventsOf } from "../ledger/store.ts";
 import { vaultFrom } from "../ledger/vault.ts";
@@ -26,7 +27,7 @@ import { placeOrder } from "./place.ts";
 import { confirmedPreview } from "./preview-fixture.ts";
 import { appendTransitions, insertOrder, requestCancel } from "./store.ts";
 import { runPaperEngine } from "./tick.ts";
-import type { OrderRequest } from "./types.ts";
+import type { OrderRequest, OrderState } from "./types.ts";
 
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 27).toString("base64"));
@@ -292,6 +293,143 @@ void describe(
         (await buy("20", T + 7000)).reasons.join(),
         new RegExp(`order ${lost} cannot be determined: it has 100.000000 filled but the ledger`),
       );
+    });
+
+    /** An order as the engine could leave it before runs were saved whole. */
+    const old = async (
+      states: [string, string][],
+      t = T,
+      checks: unknown = { reserve: "144.550000" },
+    ) => {
+      const id = await insertOrder(
+        db,
+        {
+          ...order("400"),
+          venue: "polymarket",
+          mode: "live_paper",
+          placedAt: t,
+          settingsVersion: 1,
+        },
+        { checks, predictedCosts: null, decisionMid: null, label: null },
+      );
+      for (const [state, filled] of states)
+        await appendTransitions(db, [
+          { orderId: id, at: t, state: state as OrderState, reason: "test", filled: micro(filled) },
+        ]);
+      return id;
+    };
+
+    void it("a fill the ledger never got: cancelling clears the block, and the fill still counts until settlement", async () => {
+      const id = await old([
+        ["accepted", "0"],
+        ["partially_filled", "300"],
+      ]);
+      assert.match(
+        (await buy("20", T + 1000)).reasons.join(),
+        new RegExp(`order ${id} cannot be determined: it has 300.000000 filled but the ledger`),
+      );
+      await requestCancel(db, id, T + 1200, "cancelled by the owner");
+      await heartbeat(db, T + 1800);
+      await run(T + 5000);
+      assert.equal(await stateOf(id), "cancelled");
+      assert.ok(near(await used(T + 5000), 144.55 * 0.75)); // not zero: 300 were bought
+      assert.equal((await buy("400", T + 6000)).state, "rejected");
+      assert.equal((await buy("20", T + 6100)).state, "accepted");
+      const a = await auditExposure(db);
+      assert.deepEqual(a.mismatched, [
+        { orderId: id, state: "cancelled", filled: "300.000000", inLedger: "0.000000" },
+      ]);
+      await settle(db, T + 7000, "1");
+      await run(T + 9000);
+      assert.equal(await used(T + 9000), 0);
+    });
+
+    void it("a placement that stopped before any state blocks nothing, and the audit lists it", async () => {
+      const id = await old([]);
+      assert.equal((await buy("400", T + 1000)).state, "accepted");
+      assert.deepEqual((await auditExposure(db)).undecided, [id]);
+    });
+
+    void it("the audit sees a pair recorded in the other order than its request times", async () => {
+      await old([["accepted", "0"]], T + 10);
+      const second = await old([["accepted", "0"]], T);
+      assert.deepEqual(
+        (await auditExposure(db)).over.map((x) => x.orderId),
+        [second],
+      );
+    });
+
+    void it("a higher fee schedule after placement cannot push a fill past what was counted", async () => {
+      const a = await buy("550", T);
+      assert.equal(a.state, "accepted"); // 192.50 and a fee of 6.26: 198.76 of 200
+      const v = fileVersions("polymarket").at(-1);
+      assert.ok(v);
+      const dearer = JSON.parse(
+        JSON.stringify(v).replaceAll('"takerRate":0.05', '"takerRate":0.1'),
+      ) as FeeVersion;
+      await db.insert(schema.feeScheduleVersions).values({
+        venue: "polymarket",
+        version: v.version + 1000,
+        validFrom: new Date(T + 500),
+        retrievedAt: new Date(T + 500),
+        schedule: { ...dearer, version: v.version + 1000, validFrom: T + 500, review: "detected" },
+        diff: [],
+        reviewStatus: "detected",
+      });
+      try {
+        await heartbeat(db, T + 1000);
+        await book(db, T + 1000, [["0.34", "5000"]], [["0.35", "5000"]]);
+        await run(T + 5000);
+        const spent = await used(T + 5000);
+        assert.ok(spent > 190 && spent < 198.77, String(spent));
+      } finally {
+        await db.delete(schema.feeScheduleVersions);
+      }
+    });
+
+    void it("adding to an older position counts against the day it is bought, resting or filled", async () => {
+      const day = 86_400_000;
+      await buy("100", T);
+      await heartbeat(db, T + 1800);
+      await trade(db, T + 3000, "0.34", "1000");
+      await run(T + 5000);
+      const t = T + day;
+      const state = async (at: number) => {
+        const s = await portfolioStateAt(db, "paper", at);
+        assert.ok(s.ok);
+        return s.state;
+      };
+      const start = Math.floor(t / day) * day;
+      assert.equal((await state(t)).committedSince(start), 0);
+      await heartbeat(db, t - 1000);
+      await book(db, t - 1000, [["0.49", "5000"]], [["0.50", "5000"]]);
+      assert.equal((await buy("300", t)).state, "accepted");
+      assert.ok(near((await state(t)).committedSince(start), 108.4125));
+      await heartbeat(db, t + 1800);
+      await trade(db, t + 3000, "0.34", "1000");
+      await run(t + 5000);
+      assert.ok(near((await state(t + 5000)).committedSince(start), 105));
+      assert.ok(near((await state(t + 5000)).exposureUsd(), 140));
+    });
+
+    void it("a busy order book fails the confirmation without using up the preview", async () => {
+      const holder = await pool.connect();
+      await holder.query("begin");
+      await holder.query(
+        "select pg_advisory_xact_lock(hashtext('paper-orders'), hashtext('live_paper'))",
+      );
+      const o = order("100");
+      const previewId = await confirmedPreview(db, o, T);
+      try {
+        await assert.rejects(
+          placeOrder(db, { ...o, previewId }, T, "live_paper"),
+          /order book is busy: nothing was written/,
+        );
+      } finally {
+        await holder.query("rollback");
+        holder.release();
+      }
+      assert.equal((await placeOrder(db, { ...o, previewId }, T, "live_paper")).state, "accepted");
     });
 
     void it("the audit names the past order that did not fit, as of its own placement, and changes nothing", async () => {
