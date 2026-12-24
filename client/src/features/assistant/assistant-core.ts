@@ -19,6 +19,8 @@ export interface Reply {
   sources: SourceRef[];
   links: { label: string; href: string }[];
   focus: { gameIds: string[]; note: string | null };
+  /** Something the operator must know beside the answer; absent when there is nothing. */
+  notice?: string;
 }
 export interface Entry {
   message: string;

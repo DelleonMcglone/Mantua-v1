@@ -23,6 +23,11 @@ export function Transcript({ entries }: { entries: Entry[] }) {
               <strong>Mantua:</strong> {e.reply.text}
             </div>
             {note && <p className="text-xs text-text-dim">{note}</p>}
+            {e.reply.notice && (
+              <p role="status" className="text-xs text-text-dim">
+                {e.reply.notice}
+              </p>
+            )}
             {e.reply.links.map((l) => (
               <a
                 key={l.href}

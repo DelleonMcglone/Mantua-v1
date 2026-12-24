@@ -15,6 +15,7 @@ import { assistantConversations, assistantTurns } from "../../db/schema/assistan
 import { paperAccountsOf } from "../paper-trading/accounts.ts";
 import type { ModelClient } from "../research/agent/runtime.ts";
 import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION } from "./prompt.ts";
+import type { ToolContext } from "./registry.ts";
 import { converse, type Answer, type Focus } from "./runtime.ts";
 import { TOOLS } from "./tools.ts";
 import { plain } from "./tools-util.ts";
@@ -47,12 +48,24 @@ export interface ChatResult extends Answer {
   conversationId: string;
 }
 
+/** A loop that answers in place of the existing one (the agent switch, `operator-turn.ts`). */
+export type ChatLoop = (turn: {
+  message: string;
+  /** Every earlier turn of the conversation, oldest first. */
+  turns: readonly { message: string; answer: string; sources: unknown }[];
+  /** How many of the latest turns the model is told. */
+  historyTurns: number;
+  focus: Focus;
+  ctx: ToolContext;
+}) => Promise<Answer>;
+
 /**
  * @param db the Drizzle client
  * @param client the model client
  * @param conversationId an existing conversation to continue, or null for a new one
  * @param message the user's message
  * @param now unix ms
+ * @param loop absent: the existing loop answers
  */
 export async function chat(
   db: DB,
@@ -60,6 +73,7 @@ export async function chat(
   conversationId: string | null,
   message: string,
   now: number,
+  loop?: ChatLoop,
 ): Promise<ChatResult> {
   const s = assistantSettingsAt(now);
   let id = conversationId;
@@ -87,12 +101,10 @@ export async function chat(
   ]);
   const focus = (recent.at(-1)?.focus as Focus | undefined) ?? { gameIds: [], note: null };
   const accountId = await defaultAccount(db, s).catch(() => "none");
-  const a = await converse(message, history, focus, client, TOOLS, {
-    db,
-    now,
-    accountId,
-    conversationId: id,
-  });
+  const ctx = { db, now, accountId, conversationId: id };
+  const a = loop
+    ? await loop({ message, turns, historyTurns: s.historyTurns, focus, ctx })
+    : await converse(message, history, focus, client, TOOLS, ctx);
   await db.insert(assistantTurns).values({
     conversationId: id,
     at: new Date(now),

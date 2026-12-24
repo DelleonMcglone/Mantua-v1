@@ -31,7 +31,15 @@ export type ToolResultBlock = {
   content: string;
   is_error?: boolean;
 };
-export type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock;
+/**
+ * The model's own reasoning, signed or encrypted by the provider. Mantua
+ * does not read it: it goes back in the same turn as it came, unless the
+ * rights gate leaves it out.
+ */
+export type ThinkingBlock =
+  | { type: "thinking"; thinking: string; signature: string }
+  | { type: "redacted_thinking"; data: string };
+export type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock | ThinkingBlock;
 export type NeutralMessage = { role: "user" | "assistant"; content: string | ContentBlock[] };
 
 /** A tool as offered to a model: its name, description and JSON Schema, nothing vendor-shaped. */
@@ -39,8 +47,12 @@ export type ToolSpec = { name: string; description: string; inputSchema: Record<
 
 export type ModelRequest = {
   system: string;
+  /** System text of this turn alone, kept apart so the part above can be cached. */
+  context?: string;
   messages: NeutralMessage[];
   tools: ToolSpec[];
+  /** "none": the tools are listed but may not be called. Absent: the model decides. */
+  toolChoice?: "none";
   maxOutputTokens: number;
 };
 
@@ -65,6 +77,12 @@ export type Usage = {
 export type ModelResponse = {
   text: string;
   toolCalls: ToolCall[];
+  /**
+   * The whole response in order, when it holds more than text and calls
+   * (thinking). It repeats `text` (its text blocks, one per line) and
+   * `toolCalls`, and is what goes back in the next request.
+   */
+  blocks?: ContentBlock[];
   stop: StopReason;
   usage: Usage;
   /** The model id the provider answered with, recorded with the answer. */
@@ -240,6 +258,7 @@ export const toProviderError = (providerId: string, raw: unknown): ProviderError
 
 /** @returns the assistant message that records a response in the conversation */
 export function assistantMessage(response: ModelResponse): NeutralMessage {
+  if (response.blocks !== undefined) return { role: "assistant", content: response.blocks };
   const content: ContentBlock[] = [];
   if (response.text.length > 0) content.push({ type: "text", text: response.text });
   for (const c of response.toolCalls)

@@ -7,6 +7,8 @@ import { db } from "../db/client.ts";
 import { assistantTurns } from "../db/schema/assistant.ts";
 import { env } from "../env.ts";
 import { chat } from "../lib/assistant/conversation.ts";
+import type { OperatorTurn } from "../lib/assistant/operator-turn.ts";
+import { capabilityOn } from "../lib/capabilities.ts";
 import { errorText } from "../lib/error-text.ts";
 import type { ModelClient } from "../lib/research/agent/runtime.ts";
 import { requireOpsAuth } from "../middleware/ops-auth.ts";
@@ -21,6 +23,9 @@ import { requireOpsAuth } from "../middleware/ops-auth.ts";
  * The assistant reads Mantua's analytics and can create a trade preview or
  * hand one to its confirmation screen. It cannot trade live, change
  * settings, limits, the risk policy or permissions, or see credentials.
+ *
+ * With `AGENT_INFRA` on, the turn runs on the shared agent infrastructure
+ * (capability plan B4). Off, none of that code is loaded.
  */
 export const assistantRouter = Router();
 
@@ -67,13 +72,17 @@ assistantRouter.post("/api/ops/assistant", requireOpsAuth, async (req: Request, 
     });
     return;
   }
+  let turn: OperatorTurn | undefined;
   try {
+    if (capabilityOn("AGENT_INFRA", "operator"))
+      turn = (await import("../lib/assistant/operator-turn.ts")).operatorTurn(db, modelClient());
     const r = await chat(
       db,
       modelClient(),
       parsed.data.conversationId,
       parsed.data.message,
       Date.now(),
+      turn?.loop,
     );
     res.json({
       conversationId: r.conversationId,
@@ -85,9 +94,14 @@ assistantRouter.post("/api/ops/assistant", requireOpsAuth, async (req: Request, 
       links: linksOf(r.sources),
       model: r.model,
       promptVersion: r.promptVersion,
+      // Absent on the existing loop, and when there is nothing to tell.
+      notice: turn?.notice() ?? undefined,
     });
   } catch (e) {
-    res.status(503).json({ error: errorText(e), code: "UNAVAILABLE" });
+    const notice = turn?.notice();
+    res
+      .status(503)
+      .json({ error: errorText(e) + (notice ? ` ${notice}` : ""), code: "UNAVAILABLE" });
   }
 });
 
