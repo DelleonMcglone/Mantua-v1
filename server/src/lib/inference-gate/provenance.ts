@@ -3,7 +3,7 @@
  * sources each tool's result is read or derived from.
  *
  * Every tool of every surface that talks to a model provider is listed.
- * `provenance.test.ts` reads the surfaces' source files and fails when a
+ * `gate.test.ts` reads the surfaces' source files and fails when a
  * tool is missing here, so a new tool cannot ship unclassified. A tool the
  * gate does not know is treated as unverified and withheld.
  *
@@ -44,7 +44,8 @@ export type Surface = (typeof SURFACES)[number];
 export const SURFACE_FILES: Readonly<Record<Surface, readonly string[]>> = {
   sports_agent: ["lib/agent-chat.ts"],
   home_chat: ["lib/research-chat.ts"],
-  assistant: ["lib/assistant"],
+  // market-intel declares its comparison tool the assistant's way; it is in no allowlist yet.
+  assistant: ["lib/assistant", "lib/market-intel"],
   research: ["lib/research/agent/tools.ts"],
   support: ["lib/support/support-tools.ts"],
 };
@@ -117,6 +118,8 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   list_games: VENUE_BOOKS,
   game_market: VENUE_BOOKS,
   compare_game: [ESPN, ODDS, POLY],
+  // A reference row can name any registry source; the tool checks each one's rights itself.
+  compare_venue_prices: VENUES,
   assess_contract: [ESPN, SR, NFLVERSE, ODDS, POLY],
   expected_value: [ESPN, ODDS, POLY],
   slate_opportunities: [ESPN, SR, NFLVERSE, ODDS, POLY],
