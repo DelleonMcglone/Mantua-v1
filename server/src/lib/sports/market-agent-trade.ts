@@ -114,6 +114,7 @@ export async function agentMarketTrade(
         usdcOutRaw: built.quote.amountOut,
         marketId: built.marketId,
         expectedOutRaw: built.quote.amountOut,
+        ...(args.spend ? { provisionalSpendDate: args.spend.spendDate } : {}),
       },
     });
     args.spend?.submitted();

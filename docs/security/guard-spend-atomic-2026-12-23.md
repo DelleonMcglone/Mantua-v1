@@ -82,8 +82,8 @@ until 00:00 UTC. D-198 supersedes C-024. See
   it can still starve the pool, which makes user-signed requests fail closed.
   While a lower-sorting sibling wallet is being created, an agent reservation
   can still miss a user-signed one.
-- **SC-4 remains for Circle transactions:** a failure settled after UTC midnight
-  credits the new day. User-signed trades can no longer reach it.
+- **SC-4 remained for Circle transactions** when this was written. Fixed
+  afterwards: see `refund-original-day-2026-12-23.md`.
 - **Error text:** a database failure is shown as `QUOTE_FAILED`, as before.
 - A valid request can be refused while a concurrent one, which later fails to
   build, holds the headroom.

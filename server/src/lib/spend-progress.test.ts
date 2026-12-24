@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { after, afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it, mock } from "node:test";
 import { readFileSync } from "node:fs";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL ??= "postgres://stub:stub@localhost:5432/stub";
@@ -12,7 +14,8 @@ process.env.PRIVY_APP_SECRET ??= "test-stub";
  * spent. These drive the real trade, combo and escrow code with a fake Circle
  * client, so the hooks are proven where the money moves.
  */
-const { reservedSpend } = await import("./spending-cap.ts");
+const { reservedSpend, reverseSpending } = await import("./spending-cap.ts");
+const { db } = await import("../db/client.ts");
 const { isCreateRefusal } = await import("./spend-progress.ts");
 const { agentMarketTrade } = await import("./sports/market-agent-trade.ts");
 const { agentComboTrade } = await import("./combos/combo-agent-trade.ts");
@@ -101,8 +104,15 @@ async function outcome(run: (spend: SpendProgress) => Promise<unknown>, finalize
     run,
     { finalizerSettles },
     {
-      reserve: () => Promise.resolve(void log.push("reserve")),
-      reverse: () => Promise.resolve(void log.push("reverse")),
+      reserve: () => {
+        log.push("reserve");
+        return Promise.resolve("2026-12-23");
+      },
+      reverse: (_a, _usd, spendDate) => {
+        assert.equal(spendDate, "2026-12-23", "refunds the row it reserved on");
+        log.push("reverse");
+        return Promise.resolve();
+      },
     },
   ).then(
     () => "returned",
@@ -194,6 +204,19 @@ void describe("SC-10 — real spending paths, fake Circle", { concurrency: false
       const created = circle({});
       assert.deepEqual((await outcome(run, true)).log, ["reserve"]);
       assert.ok(created.includes("spend"), "Circle had accepted it");
+
+      // SC-4 — the stored row names the ledger date the finalizer refunds.
+      const rows: { payload?: { provisionalSpendDate?: string } }[] = [];
+      const insert = mock.method(db, "insert", (() => ({
+        values: (row: (typeof rows)[number]) => {
+          rows.push(row);
+          return { onConflictDoNothing: () => Promise.resolve() };
+        },
+      })) as never);
+      circle({ poll: "FAILED" });
+      assert.deepEqual((await outcome(run, true)).log, ["reserve"]);
+      insert.mock.restore();
+      assert.equal(rows[0]?.payload?.provisionalSpendDate, "2026-12-23");
     }
   });
 
@@ -214,6 +237,53 @@ void describe("SC-10 — real spending paths, fake Circle", { concurrency: false
     );
     assert.deepEqual(r.log, ["reserve", "reverse"]);
     assert.deepEqual(created, []);
+  });
+});
+
+void describe("SC-4 — a refund names the ledger row it lowers", () => {
+  const lowered = async (refund: () => Promise<void>) => {
+    const wheres: SQL[] = [];
+    const update = mock.method(db, "update", (() => ({
+      set: () => ({
+        where: (cond: SQL) => {
+          wheres.push(cond);
+          return Promise.resolve();
+        },
+      }),
+    })) as never);
+    try {
+      await refund();
+    } finally {
+      update.mock.restore();
+    }
+    assert.equal(wheres.length, 1);
+    const q = new PgDialect().sqlToQuery(wheres[0]);
+    assert.match(q.sql, /"wallet_address" = \$1 and .*"spend_date" = \$2/);
+    assert.deepEqual(q.params, [WALLET, "2020-02-29"]);
+  };
+
+  void it("updates that wallet and date only, never today", async () => {
+    await lowered(() =>
+      reverseSpending(WALLET.toUpperCase().replace("0X", "0x"), 40, "2020-02-29"),
+    );
+  });
+
+  void it("the Circle finalizer passes the stored date on", async () => {
+    const { applyFinalization } = await import("./circle/finalize.ts");
+    await lowered(() =>
+      applyFinalization({
+        outcome: "failed",
+        source: "webhook",
+        effects: [
+          {
+            type: "reverse_spend",
+            walletAddress: WALLET,
+            usdValue: 40,
+            spendDate: "2020-02-29",
+          },
+        ],
+      }),
+    );
   });
 });
 

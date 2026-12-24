@@ -59,8 +59,8 @@ returns the reservation: the spending transaction was never sent.
   withdrawal is marked `failed`, and the duplicate-trade check has no pending row
   to find. The cap now counts both payments but does not prevent the second.
   `lib/custody` is frozen, so this needs its own authorization.
-- **SC-4 stays open:** a reservation returned after UTC midnight still credits
-  the new day.
+- **SC-4 was open here:** a reservation returned after UTC midnight credited the
+  new day. Fixed afterwards: see `refund-original-day-2026-12-23.md`.
 - **CI has no database**, so `reserved-spend-db.test.ts` is skipped there.
 
 ## Evidence
