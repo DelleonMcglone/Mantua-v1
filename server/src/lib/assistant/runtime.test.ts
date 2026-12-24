@@ -139,3 +139,30 @@ test("an opportunity tool that errored needs no call in the answer; the rewrite 
   await converse("call?", [], FOCUS, c2, [assess], ctx);
   assert.match(JSON.stringify(c2.calls[2]?.messages), /don't mention this check/);
 });
+
+test("a tool call with a new game leaves the turn's system unchanged through the rewrite; the next turn gets the new focus", async () => {
+  const before = { gameIds: ["2026_12_BUF_NE"], note: null };
+  const thinking = { type: "thinking" as const, thinking: "", signature: "sig-1" };
+  const c = scripted([
+    msg([thinking, toolUse("assess_contract", { gameId: "2026_12_NYJ_MIA" }, "t1")], "tool_use"),
+    msg([text("The Dolphins win 70% of the time.")], "end_turn"),
+    msg([text("Mantua's call is Wait: net EV $0.42, interval −$0.10 to $0.95.")], "end_turn"),
+  ]);
+  const a = await converse("And Jets at Dolphins?", [], before, c, [assess], ctx);
+  assert.equal(a.mode, "regenerated");
+  assert.equal(c.calls.length, 3);
+  assert.match(JSON.stringify(c.calls[0]?.system), /about 2026_12_BUF_NE\./);
+  for (const r of c.calls) {
+    assert.deepEqual(r.system, c.calls[0]?.system);
+    assert.deepEqual(r.tools, c.calls[0]?.tools);
+  }
+  assert.deepEqual(c.calls[2]?.messages[1]?.content, [
+    thinking,
+    toolUse("assess_contract", { gameId: "2026_12_NYJ_MIA" }, "t1"),
+  ]);
+  assert.deepEqual(a.focus.gameIds, ["2026_12_NYJ_MIA"]);
+  assert.deepEqual(before.gameIds, ["2026_12_BUF_NE"]);
+  const c2 = scripted([msg([], "refusal")]);
+  await converse("and the price?", [], a.focus, c2, [assess], ctx);
+  assert.match(JSON.stringify(c2.calls[0]?.system), /about 2026_12_NYJ_MIA\./);
+});

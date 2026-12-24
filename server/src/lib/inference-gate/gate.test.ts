@@ -148,6 +148,26 @@ void test("F-4: the venue comparison is found by the scan and carries every venu
   );
 });
 
+void test("provenance: the decision tools carry the sources of every tool a step can run", async () => {
+  const { RUNNABLE } = await import("../decisions/steps.ts");
+  const { parseCode } = await import("../gate2/parsed-code.ts");
+  // Read from steps.ts itself: every assistant tool it imports.
+  const steps = join(SRC, "lib/decisions/steps.ts");
+  const ran: string[] = [];
+  for (const { spec, names, typeOnly } of parseCode(readFileSync(steps, "utf8")).loads) {
+    if (typeOnly || !spec?.includes("/assistant/tools-")) continue;
+    const module = (await import(resolve(steps, "..", spec))) as Partial<
+      Record<string, { name: string }>
+    >;
+    for (const n of names) ran.push(module[n]?.name ?? `unreadable: ${n}`);
+  }
+  assert.equal(new Set(ran).size, RUNNABLE.length, "one tool per step");
+  for (const tool of ran)
+    for (const source of TOOL_SOURCES[tool] ?? [`${tool} is not classified`])
+      for (const d of ["decisions", "decision_step", "open_decision"])
+        assert.ok((TOOL_SOURCES[d] ?? []).includes(source), `${d}: ${source}, from ${tool}`);
+});
+
 void test("provenance: every listed source is a registry source", () => {
   for (const [tool, sources] of Object.entries(TOOL_SOURCES))
     for (const s of sources) assert.ok(getDataSource(s), `${tool}: ${s} is not in registry.ts`);
