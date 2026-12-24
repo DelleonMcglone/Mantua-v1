@@ -10,6 +10,7 @@ import {
   executeAgentAbiCall,
 } from "../circle/execute.ts";
 import { claimExecutionFinalization, recordPendingExecution } from "../circle/finalize.ts";
+import { createSpend, type SpendProgress } from "../spend-progress.ts";
 import type { LegRef } from "./combo-read.ts";
 import { buildComboTrade, type ComboTradeArgs } from "./combo-trade.ts";
 
@@ -49,19 +50,25 @@ export interface AgentComboTradeResult {
   quote: { amountIn: string; amountOut: string; effectivePriceBps: number | null };
 }
 
-export async function agentComboTrade(args: {
-  walletId: string;
-  walletAddress: string;
-  userId: string;
-  comboId: string | null;
-  legs?: readonly LegRef[];
-  trade: ComboTradeArgs;
-  /** SEC-010b — the cap was reserved for this buy before it was built. */
-  provisionalSpendingUsd?: number;
-  /** SEC-010b — called once the pending execution is on the ledger. */
-  onSubmitted?: () => void;
-}): Promise<AgentComboTradeResult> {
-  const built = await buildComboTrade(args.trade);
+export async function agentComboTrade(
+  args: {
+    walletId: string;
+    walletAddress: string;
+    userId: string;
+    comboId: string | null;
+    legs?: readonly LegRef[];
+    trade: ComboTradeArgs;
+    /** SEC-010b — the cap was reserved for this buy before it was built. */
+    provisionalSpendingUsd?: number;
+    /**
+     * SEC-010b / SC-10 — a reserved buy reports how far its spending transaction
+     * got, so the reservation is handed back only when nothing was spent.
+     */
+    spend?: SpendProgress;
+  },
+  build: typeof buildComboTrade = buildComboTrade,
+): Promise<AgentComboTradeResult> {
+  const built = await build(args.trade);
   registerDynamicTargets([built.inputToken, built.yesToken, built.marketAddress]);
   if (built.approvalTarget) {
     await executeAgentAbiCall({
@@ -71,11 +78,13 @@ export async function agentComboTrade(args: {
       abiParameters: [built.approvalTarget, built.quote.amountIn],
     });
   }
-  const created = await createAgentContractExecution({
-    walletId: args.walletId,
-    to: built.to,
-    callData: built.data,
-  });
+  const created = await createSpend(args.spend, () =>
+    createAgentContractExecution({
+      walletId: args.walletId,
+      to: built.to,
+      callData: built.data,
+    }),
+  );
   const payload: ComboExecutionPayload = {
     comboId: args.comboId,
     userId: args.userId,
@@ -97,7 +106,7 @@ export async function agentComboTrade(args: {
     walletAddress: args.walletAddress,
     payload,
   });
-  args.onSubmitted?.();
+  args.spend?.submitted();
   const receipt = await awaitReceipt(created.id);
   const claim = await claimExecutionFinalization(created.id, "poll", receipt.state);
   return {
