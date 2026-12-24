@@ -457,7 +457,7 @@ void describe(
       );
     });
 
-    void it("two paper accounts holding one contract: each is valued on its own quantity, or nothing is shown", async () => {
+    void it("two paper accounts holding one contract: each is valued on its own quantity, and both views agree", async () => {
       const undo = new Error("rolled back");
       await assert.rejects(
         db.transaction(async (t) => {
@@ -478,8 +478,7 @@ void describe(
             }),
           ]);
           const c = await paperChangeReport(tx, { add: [], reduce: [] });
-          assert.ok(c.status === "unavailable", JSON.stringify(c));
-          assert.match(c.reason, /not the ones the analysis used/);
+          assert.ok(c.status === "available", JSON.stringify(c));
           throw undo;
         }),
         undo,

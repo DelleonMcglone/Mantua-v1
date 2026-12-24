@@ -16,23 +16,21 @@
 
 import type { DB } from "../../db/client.ts";
 import { marksAt } from "../ledger/mark-read.ts";
-import type { Mark } from "../ledger/mark.ts";
 import { getBalances, getPositions } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { workingByAccount } from "../paper-trading/account-read.ts";
 import { paperAccountsOf } from "../paper-trading/accounts.ts";
 import { num } from "../pnl/dec.ts";
-import { buildPortfolioView, markKey, type ViewResult } from "./portfolio-view.ts";
+import { buildPortfolioView, type ViewResult } from "./portfolio-view.ts";
 
 async function read(db: DB, type: AccountType, asOf: number, locked: ReadonlyMap<string, number>) {
   const { accounts } = await getBalances(db, type, asOf, locked);
   const { positions } = await getPositions(db, type, asOf);
-  const marks = new Map<string, Mark>();
-  for (const { accountId } of accounts) {
-    const open = positions.filter((p) => p.accountId === accountId && p.status === "open");
-    for (const [contractId, mark] of await marksAt(db, open, asOf))
-      marks.set(markKey(accountId, contractId), mark);
-  }
+  const marks = await marksAt(
+    db,
+    positions.filter((p) => p.status === "open"),
+    asOf,
+  );
   const view = buildPortfolioView({
     accountType: type,
     asOf,

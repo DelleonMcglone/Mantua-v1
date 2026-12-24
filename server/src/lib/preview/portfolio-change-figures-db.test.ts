@@ -410,6 +410,77 @@ void describe(
         for (const r of c.rows) assert.equal(r.proposed, r.current, r.key);
       }));
 
+    void it("one contract in two accounts, in different amounts: each by its own mark, one reserve, and the drawdown once lost", async () =>
+      undone(async (tx) => {
+        await account(tx, "paper-fig-b", 5000);
+        // the bids take 2,000: the first is partly exitable by itself, the second is not touched by that
+        const held = [
+          await hold(tx, CID, 2500, 0.6),
+          await hold(tx, CID, 300, 0.31, "paper-fig-b"),
+          await hold(tx, "fig-g3-home", 20, 0.4, "paper-fig-b"),
+        ];
+        const [o] = await tx
+          .insert(simOrders)
+          .values({
+            accountId: "paper-fig-b",
+            mode: "live_paper",
+            venue: "polymarket",
+            contractId: CID,
+            side: "buy",
+            kind: "limit",
+            quantity: "100",
+            limitPrice: "0.45",
+            tif: "GTC",
+            placedAt: new Date(T - 3000),
+            settingsVersion: 1,
+            checks: { reserve: "46.2375" },
+          })
+          .returning({ id: simOrders.id });
+        await tx
+          .insert(simOrderEvents)
+          .values({
+            orderId: o.id,
+            at: new Date(T - 2500),
+            state: "accepted",
+            reason: "test",
+            filled: "0",
+          });
+        const add = [{ contract: CID, contracts: 40 }];
+        const c = await report(tx, add);
+        compare(c, held, add, {
+          cash: cashAfter(held, START + 5000),
+          locked: 46.2375,
+          peak: START + 5000,
+          note: "shared contract",
+        });
+        const row = (k: string) => c.rows.find((r) => r.key === k);
+        assert.deepEqual([row("positions")?.proposed, row("positions")?.current], [2, 2]);
+        assert.ok(c.notes.some((x) => x.startsWith("1 position(s) are only partly exitable")));
+        // both accounts lose the game, the other holding is lost too
+        const paidAt = T + 24 * HOUR;
+        await post(
+          tx,
+          held.map((h, k) =>
+            ev({
+              type: "settlement",
+              contractId: h.contract,
+              quantity: h.quantity,
+              price: 0,
+              amount: 0,
+              accountId: h.account,
+              venueTime: paidAt,
+              venueRecordId: `lost-${String(k)}`,
+            }),
+          ),
+        );
+        freeze(paidAt + 1000);
+        const s = await riskStatusAt(tx, "paper", paidAt + 1000, paidAt + 1000);
+        const worst = held.reduce((a, h) => a + h.paid, 0);
+        assert.equal(row("worst_case")?.current, round(worst, 2));
+        assert.equal(row("bad_week")?.current, round(worst, 2));
+        assert.equal(row("drawdown_bad_week")?.current, round(s.drawdown.currentPct, 4));
+      }));
+
     void it("part of a buy filled and the rest is working: only the rest is held back, once", async () =>
       undone(async (tx) => {
         const held = [await hold(tx, CID, 40, 0.45)];
