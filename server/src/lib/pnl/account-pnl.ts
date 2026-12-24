@@ -15,7 +15,7 @@
  * has two independent sides. Exact micro-units; one account, one type.
  */
 
-import type { Mark } from "../ledger/mark.ts";
+import { markKey, type Mark, type MarkKey } from "../ledger/mark.ts";
 import type { Account, LedgerEvent } from "../ledger/types.ts";
 import { micro, sum, ZERO, type Micro } from "./dec.ts";
 import { effective, type LotMethod } from "./lots.ts";
@@ -27,7 +27,8 @@ export interface AccountInput {
   events: readonly LedgerEvent[];
   asOf: number;
   method: LotMethod;
-  marks: ReadonlyMap<string, Mark>;
+  /** Each open position's mark, by account and contract (`markKey`). */
+  marks: ReadonlyMap<MarkKey, Mark>;
   /** Contracts whose market has closed and not yet paid at as_of. */
   pending: ReadonlySet<string>;
   /** What one contract is expected to pay, by contract. */
@@ -62,7 +63,7 @@ export function accountPnl(i: AccountInput) {
       events: mine.filter((e) => e.contractId === id),
       asOf: i.asOf,
       method: i.method,
-      mark: i.marks.get(id) ?? null,
+      mark: i.marks.get(markKey(i.account.id, id)) ?? null,
       pendingSettlement: i.pending.has(id),
       expectedPayout: i.expectedPayout.get(id) ?? null,
       decisionMid: i.decisionMid,
