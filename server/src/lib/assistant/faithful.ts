@@ -115,8 +115,8 @@ const LOSS_VERB =
   "lost|loses?|losing|down|fell|fallen|dropped|declined|decreased|slipped|shrank|in the red|underwater";
 const NEGATIVE = "negative (?:[a-z&]+ ){0,2}(?:p&l|pnl|ev|results?|returns?|edge|value|balance)";
 /** "EV is negative: 4.2¢ per contract", but not "negative: 54.3% payout probability". */
-const NEGATIVE_BEFORE = /\bnegative(?:: | \()$/i;
-const ENDS_AMOUNT = /^(?: (?:per|a|each) |[.,;)\n]|$)/;
+const NEGATIVE_BEFORE = /\bnegative(?:: | \(| by )(?:about )?$/i;
+const ENDS_AMOUNT = /^(?: (?:per|a|each|in total|overall)\b|[.,;)\n]|$)/;
 const LOSS_BEFORE = words(
   `\\b(?:(?:${LOSS_NOUN}|${LOSS_VERB}|${NEGATIVE})${FILL}|(?:${LOSS_NOUN})${ABOUT}${IS}${FILL}) $`,
 );
@@ -151,6 +151,7 @@ const LAST_DIRECTION =
 const SIZE_BEFORE = words(
   `\\b(?:fees?|costs?|drawdown|gap|difference|slippage|execution)${ABOUT}(?:${IS})?${FILL} $`,
 );
+const COST_BEFORE = /\bcosts? $/i;
 /** Earlier in the clause, these make the amount what is left and not the cost: "EV after costs is 4.2¢". */
 const NET_OF =
   /\b(?:p&l|pnl|ev|equity|edge|total|results?|returns?|profits?|after|before|net of|at|including|excluding|less|with|plus|minus)\b/i;
@@ -229,10 +230,11 @@ function says(body: string, n: Written, previous: { end: number; say: Says } | n
   const clause = before.split(/[.;:!?] |, /).at(-1) ?? "";
   if (SIGNED_SUBJECT.test(clause) && (ABOVE_AFTER.test(next) || ABOVE_BEFORE.test(clause)))
     return "positive";
-  if (SIZE_AFTER.test(next) || CHANGE_BEFORE.test(before)) return "either";
-  const size = SIZE_BEFORE.exec(before);
-  if (size && !NET_OF.test(before.slice(before.length - clause.length, size.index)))
-    return "either";
+  if (SIZE_AFTER.test(next)) return "either";
+  // Back to the last number or sentence: a label ("EV after costs: ") and a list of costs stay whole.
+  const since = before.split(/[.;!?] |\d/).at(-1) ?? "";
+  const size = SIZE_BEFORE.exec(since) ?? COST_BEFORE.exec(since);
+  if (size ? !NET_OF.test(since.slice(0, size.index)) : CHANGE_BEFORE.test(before)) return "either";
   return "positive";
 }
 

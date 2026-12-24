@@ -662,3 +662,36 @@ test("F-3 a formatting mark between a word and a number does not hide the number
     assert.equal(fails(`The payout probability ${t}.`, [{ x: 1 }]).length, 1, t);
   passes("The payout probability is**73%**.", [{ p: 0.73 }]);
 });
+
+test("F-3 labels and table rows for what is left after costs keep their sign", () => {
+  const minus = [{ ev: -0.042, usd: -0.42, pnl: -42.5 }];
+  const plus = [{ ev: 0.042, usd: 0.42, pnl: 42.5 }];
+  for (const t of [
+    "Net EV after costs: 4.2¢ per contract",
+    "**Net EV after costs:** 4.2¢ per contract",
+    "- Net EV after costs: 4.2¢",
+    "| Net EV after costs | 4.2¢ |",
+    "Net EV per contract after costs: 4.2¢",
+    "Your edge after costs: 4.2%",
+    "P&L after fees: $42.50",
+    "Net of fees: $42.50",
+    "EV net of costs: 4.2¢",
+    "Net EV including costs: 4.2¢",
+    "EV minus costs: 4.2¢",
+    "Net EV after trading costs: $0.42",
+    "Net EV after fees, spread and slippage is 4.2¢",
+    "Total after costs: $0.42",
+  ]) {
+    passes(t, plus);
+    assert.equal(fails(t, minus).length, 1, `${t} against a negative`);
+  }
+  passes("| Costs | 4.2¢ |\nCosts: 4.2¢\nLuck cost $0.42.", minus);
+  for (const t of [
+    "EV is negative by 4.2¢.",
+    "Net EV is negative: about 4.2¢ per contract.",
+    "Net EV is negative: $0.42 in total.",
+  ]) {
+    passes(t, minus);
+    assert.equal(fails(t, plus).length, 1, `${t} against a positive`);
+  }
+});
