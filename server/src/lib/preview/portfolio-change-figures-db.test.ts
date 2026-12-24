@@ -436,15 +436,13 @@ void describe(
             checks: { reserve: "46.2375" },
           })
           .returning({ id: simOrders.id });
-        await tx
-          .insert(simOrderEvents)
-          .values({
-            orderId: o.id,
-            at: new Date(T - 2500),
-            state: "accepted",
-            reason: "test",
-            filled: "0",
-          });
+        await tx.insert(simOrderEvents).values({
+          orderId: o.id,
+          at: new Date(T - 2500),
+          state: "accepted",
+          reason: "test",
+          filled: "0",
+        });
         const add = [{ contract: CID, contracts: 40 }];
         const c = await report(tx, add);
         compare(c, held, add, {

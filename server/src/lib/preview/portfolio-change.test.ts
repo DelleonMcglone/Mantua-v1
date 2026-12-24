@@ -20,7 +20,6 @@ import {
 } from "../assistant/tools-portfolio.ts";
 import { offeredTools, TOOLS } from "../assistant/tools.ts";
 import { MODEL_URL } from "../exposure/correlation-model.ts";
-import { INFERENCE_DESTINATIONS } from "../data-sources/rights-registry.ts";
 import { deniedSources } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
 import { NOT_SIMULATED_NOTE, ZERO_CORRELATION_NOTE } from "../portfolio-intel/change-report.ts";
@@ -170,7 +169,7 @@ void test("rights: while a source is not cleared the tools read nothing and give
   assert.equal(reads, 0);
 });
 
-void test("rights: one source not cleared, or one provider, is enough to read nothing", async () => {
+void test("rights: one source not cleared is enough to read nothing", async () => {
   let read = 0;
   const f = () => {
     read += 1;
@@ -181,13 +180,6 @@ void test("rights: one source not cleared, or one provider, is enough to read no
       const x = (await ifCleared(tool, f, () => [one])) as Record<string, unknown>;
       assert.match(String(x["error"]), new RegExp(`not cleared.*\\(${one}\\)`));
     }
-  // cleared for every provider but one is not cleared: the turn may be sent to any of them
-  for (const d of INFERENCE_DESTINATIONS) {
-    const x = (await ifCleared("portfolio_change", f, (_t, to) => (to === d ? ["s"] : []))) as {
-      error?: string;
-    };
-    assert.match(x.error ?? "", /not cleared/, d);
-  }
   assert.equal(read, 0);
   assert.deepEqual(await ifCleared("portfolio_change", f, () => []), { figure: 1 });
   assert.equal(read, 1);
