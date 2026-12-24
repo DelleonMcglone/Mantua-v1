@@ -630,7 +630,8 @@ void describe(
         ];
         const c = await report(tx);
         const text = c.tradeoffs.find((t) => t.topic === "drawdown")?.text ?? "";
-        const paidAt = T + 24 * HOUR;
+        // lost before the day ends: no daily record holds the high
+        const paidAt = T + 2 * HOUR;
         await post(
           tx,
           held.map((h, k) =>
