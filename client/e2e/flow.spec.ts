@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockApi } from "./harness.ts";
 import { mockFlowApi } from "./fixtures-flow.ts";
+import { PREVIEW_WITH_CHANGE } from "./fixtures-preview.ts";
 
 /**
  * Task 033 — the connected flow, end to end: the Sunday slate from an
@@ -47,6 +48,8 @@ test("Sunday slate: from an opportunity to a paper order and monitoring, typing 
     await stepTo(page, /Scenarios/, "6 scenarios run"),
     await stepTo(page, /Trade preview/, "maximum loss $4.20"),
   ];
+  // nothing about a portfolio change when the server sends none
+  await expect(page.getByText(/portfolio change/i)).toHaveCount(0);
   // the preview opens in place with the page's key: nothing typed again
   const preview = page.getByRole("region", { name: "Trade preview" });
   await expect(preview).toBeVisible();
@@ -117,4 +120,26 @@ test("a step that needs a contract says so; there is no live option", async ({ p
   await stepTo(page, /Thesis/, "thesis version 1");
   await expect(page.getByRole("button", { name: /live/i })).toHaveCount(0);
   await expect(page.getByText("Paper trading only.")).toBeVisible();
+});
+
+test("the open preview's portfolio change is repeated beside the decision, until it is ordered", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await mockFlowApi(page, { preview: PREVIEW_WITH_CHANGE });
+  await page.goto("/ops/flow?game=2026_13_NYJ_MIA&contract=tok-mia&origin=slate");
+  await page.getByLabel("Operator key").fill("ops-key-e2e");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await stepTo(page, /Trade preview/, "maximum loss $4.20");
+  const beside = page.getByRole("region", { name: "Portfolio change for this decision" });
+  await expect(beside).toContainText(
+    "Loss if every game goes wrong: $106.77 with this trade, $102.50 now, $102.50 with no action",
+  );
+  await expect(beside).toContainText("Bad-week loss: not available with this trade");
+  const preview = page.getByRole("region", { name: "Trade preview" });
+  await expect(preview.getByRole("table")).toBeVisible();
+  await preview.getByRole("checkbox").check();
+  await preview.getByRole("button", { name: "Confirm paper order" }).click();
+  await expect(preview.getByRole("status")).toContainText("Paper order placed");
+  await expect(beside).toHaveCount(0);
 });

@@ -1,14 +1,17 @@
 import { Router, type Request, type Response } from "express";
 import type { ZodType } from "zod";
 import { db } from "../db/client.ts";
+import { capabilityOn } from "../lib/capabilities.ts";
 import { followConfirm, followRefresh } from "../lib/decisions/follow.ts";
 import { errorText } from "../lib/error-text.ts";
 import { confirmPaperOrder } from "../lib/preview/confirm.ts";
 import { abandonPreview, createPreview, refreshPreview } from "../lib/preview/create.ts";
 import { currentOf } from "../lib/preview/current-read.ts";
 import { validity } from "../lib/preview/freeze.ts";
+import { portfolioChangeOf, type SentPreview } from "../lib/preview/portfolio-change.ts";
 import { previewSettingsAt, readPreviewSettings } from "../lib/preview/settings.ts";
 import { decisionsOf, getPreview } from "../lib/preview/store.ts";
+import type { Preview } from "../lib/preview/types.ts";
 import { requireOpsAuth } from "../middleware/ops-auth.ts";
 import { confirmSchema, createSchema, refreshSchema } from "./ops-preview-schema.ts";
 
@@ -22,6 +25,10 @@ import { confirmSchema, createSchema, refreshSchema } from "./ops-preview-schema
  *   POST /api/ops/preview/:id/refresh     refresh_preview {size?, limitPrice?, kind?} → the new Preview, with what changed
  *   POST /api/ops/preview/:id/confirm     confirm_paper_order {side, size, limitPrice, totalCostUsd, maxLossUsd, acknowledgePass?}
  *   POST /api/ops/preview/:id/abandon     record that the preview was left
+ *
+ * Plan B2, with PORTFOLIO_INTEL=operator: a preview is sent with one more
+ * field, `portfolioChange`, read for the response and never recorded
+ * (`lib/preview/portfolio-change.ts`). Off, the field does not exist.
  */
 export const opsPreviewRouter = Router();
 
@@ -34,6 +41,11 @@ function body<T>(schema: ZodType<T>, req: Request, res: Response): T | null {
   });
   return null;
 }
+/** The preview as it is sent: itself, or with the portfolio change when the owner's switch is on. */
+const sent = async (p: Preview, decided = false): Promise<SentPreview> =>
+  capabilityOn("PORTFOLIO_INTEL", "operator")
+    ? { ...p, portfolioChange: await portfolioChangeOf(db, p, decided) }
+    : p;
 const id = (req: Request): string => String(req.params["id"]);
 const fail = (res: Response, e: unknown) => {
   const msg = errorText(e);
@@ -55,7 +67,7 @@ opsPreviewRouter.post("/api/ops/preview", requireOpsAuth, async (req: Request, r
   if (!b) return;
   try {
     res.setHeader("Cache-Control", "no-store");
-    res.status(201).json(await createPreview(db, { ...b, side: "yes" }, Date.now()));
+    res.status(201).json(await sent(await createPreview(db, { ...b, side: "yes" }, Date.now())));
   } catch (e) {
     fail(res, e);
   }
@@ -80,10 +92,11 @@ opsPreviewRouter.get(
       now,
       id(req),
     );
+    const decisions = await decisionsOf(db, id(req));
     res.setHeader("Cache-Control", "no-store");
     res.json({
-      preview: s.preview,
-      decisions: await decisionsOf(db, id(req)),
+      preview: await sent(s.preview, decisions.length > 0),
+      decisions,
       validity: validity(s.frozen, current, tolerance),
     });
   },
@@ -101,7 +114,7 @@ opsPreviewRouter.post(
       const p = await refreshPreview(db, id(req), edits, now);
       // Task 033: the decision that made the old preview follows the new one
       await followRefresh(db, id(req), { id: p.id, size: p.input.size, call: p.call }, now);
-      res.status(201).json(p);
+      res.status(201).json(await sent(p));
     } catch (e) {
       fail(res, e);
     }

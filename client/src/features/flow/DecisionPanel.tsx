@@ -1,5 +1,36 @@
 import { useState } from "react";
+import { readAt, rowLine, type Preview } from "../trade-preview/preview-core.ts";
 import { RUNNABLE, STEP_LABEL, actorLabel, type DecisionView, type Runnable } from "./flow-core.ts";
+
+/** Plan B2: the main figures of the open preview's portfolio change, repeated beside the decision. */
+const MAIN_FIGURES: readonly string[] = ["worst_case", "bad_week", "largest_game"];
+
+function ChangeSummary({ p }: { p: Preview }) {
+  const c = p.portfolioChange;
+  if (!c) return null;
+  return (
+    <section
+      aria-label="Portfolio change for this decision"
+      className="rounded-md border border-border-soft p-2 text-sm"
+    >
+      <h3 className="font-semibold">Portfolio change</h3>
+      <p className="text-xs text-text-dim">
+        Preview {p.id} · paper portfolio · read at {readAt(c.asOf)}
+      </p>
+      {c.status === "unavailable" ? (
+        <p>Unavailable: {c.reason}</p>
+      ) : (
+        <ul className="list-disc pl-5">
+          {c.rows
+            .filter((r) => MAIN_FIGURES.includes(r.key))
+            .map((r) => (
+              <li key={r.key}>{rowLine(r)}</li>
+            ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /**
  * Task 033 — one decision: the next step to take (and every other step,
@@ -10,12 +41,15 @@ import { RUNNABLE, STEP_LABEL, actorLabel, type DecisionView, type Runnable } fr
  */
 export function DecisionPanel({
   v,
+  preview,
   busy,
   onStep,
   onOpenPreview,
   onMonitor,
 }: {
   v: DecisionView;
+  /** The preview open on the page, when there is one. */
+  preview: Preview | null;
   busy: boolean;
   onStep: (kind: Runnable, contractId: string | null) => void;
   onOpenPreview: (id: string) => void;
@@ -108,6 +142,7 @@ export function DecisionPanel({
           ))}
         </ul>
       )}
+      {preview && v.previews.some((x) => x.id === preview.id) && <ChangeSummary p={preview} />}
       {v.orders.length > 0 && (
         <p className="text-sm">
           Paper orders:{" "}

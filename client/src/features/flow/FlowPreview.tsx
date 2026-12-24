@@ -14,11 +14,14 @@ import { PreviewSections } from "../trade-preview/PreviewSections.tsx";
 export function FlowPreview({
   opKey,
   initial,
+  onShown,
   onChanged,
   onClose,
 }: {
   opKey: string;
   initial: Preview;
+  /** Told the preview on screen after an edit, and null once it was decided: its what-if is then history. */
+  onShown: (p: Preview | null) => void;
   onChanged: () => void;
   onClose: () => void;
 }) {
@@ -75,7 +78,9 @@ export function FlowPreview({
           busy={busy}
           onEdit={(edits) => {
             void run(async () => {
-              setP(await previewApi.refresh(opKey, p.id, edits));
+              const next = await previewApi.refresh(opKey, p.id, edits);
+              setP(next);
+              onShown(next);
               onChanged();
             });
           }}
@@ -88,12 +93,12 @@ export function FlowPreview({
           }}
           onConfirm={(acknowledgePass) => {
             void run(async () => {
-              setResult(
-                await previewApi.confirm(opKey, p.id, {
-                  ...p.confirm,
-                  ...(p.needsPassAcknowledgement ? { acknowledgePass } : {}),
-                }),
-              );
+              const r = await previewApi.confirm(opKey, p.id, {
+                ...p.confirm,
+                ...(p.needsPassAcknowledgement ? { acknowledgePass } : {}),
+              });
+              setResult(r);
+              if (r.status !== "refused" && r.status !== "invalid") onShown(null);
               onChanged();
             });
           }}

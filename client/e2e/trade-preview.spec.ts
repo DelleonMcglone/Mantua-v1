@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockApi } from "./harness.ts";
-import { mockPreviewApi, PREVIEW } from "./fixtures-preview.ts";
+import {
+  mockPreviewApi,
+  PREVIEW,
+  PREVIEW_CHANGE_UNAVAILABLE,
+  PREVIEW_WITH_CHANGE,
+} from "./fixtures-preview.ts";
 
 /**
  * Task 028 — the trade preview screen: the sections in order with the
@@ -9,9 +14,9 @@ import { mockPreviewApi, PREVIEW } from "./fixtures-preview.ts";
  * confirmation, the Pass acknowledgement, the confirmation restating the
  * order, an edit refreshing the preview, and no urgency or live option.
  */
-async function open(page: Page) {
+async function open(page: Page, preview = PREVIEW) {
   await mockApi(page);
-  const api = await mockPreviewApi(page);
+  const api = await mockPreviewApi(page, preview);
   await page.goto("/ops/preview");
   await page.getByLabel("Operator key").fill("ops-key-e2e");
   await page.getByLabel("Contract (token id)").fill("tok-mia");
@@ -87,4 +92,63 @@ test("no urgency, no countdown, no live option", async ({ page }) => {
   expect(text).not.toMatch(/hurry|act now|seconds left|limited time|live trading|trade live/i);
   expect(text).toMatch(/valid until \d\d:\d\d:\d\d UTC/);
   await expect(page.getByRole("option", { name: /live/i })).toHaveCount(0);
+});
+
+test("without a portfolio change from the server nothing about it is on the screen", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(page.locator("[data-portfolio-change]")).toHaveCount(0);
+  await expect(page.getByText(/portfolio change|portfolio optimizer/i)).toHaveCount(0);
+});
+
+test("with one: proposed, current and no action in a table, the ledger's parts, and the optimizer's line under the size", async ({
+  page,
+}) => {
+  const api = await open(page, PREVIEW_WITH_CHANGE);
+  const region = page.getByRole("region", { name: "Portfolio change", exact: true });
+  await expect(region).toBeVisible();
+  await expect(region.getByRole("columnheader")).toHaveText([
+    "Figure",
+    "Proposed",
+    "Current",
+    "No action",
+  ]);
+  await expect(
+    region.getByRole("row", { name: /Loss if every game goes wrong/ }).getByRole("cell"),
+  ).toHaveText(["$106.77", "$102.50", "$102.50"]);
+  // a figure the server could not read is said, not shown as a number
+  await expect(region.getByRole("row", { name: /Bad-week loss/ }).getByRole("cell")).toHaveText([
+    "not available",
+    "not available",
+    "not available",
+  ]);
+  await expect(region).toContainText("Paper portfolio now: $9995.002501 in 2 accounts");
+  await expect(region).toContainText("$9897.50");
+  await expect(region).toContainText("$97.502501");
+  await expect(region).toContainText("not part of the order you confirm");
+  await expect(page.locator("section[data-section='size']")).toContainText(
+    "Portfolio optimizer: no action.",
+  );
+  // the recorded sections and what is confirmed are the same as without it
+  await expect(page.locator("section[data-section] h2")).toHaveText(
+    PREVIEW.sections.map((s, k) => `${String(k + 1)}. ${s.title}`),
+  );
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Confirm paper order" }).click();
+  await expect(page.getByRole("status")).toContainText("Paper order placed");
+  expect(api.sent.find((x) => x.path.endsWith("/confirm"))?.body).toEqual({
+    ...PREVIEW.confirm,
+    acknowledgePass: true,
+  });
+});
+
+test("an unavailable portfolio change gives the reason and no figure", async ({ page }) => {
+  await open(page, PREVIEW_CHANGE_UNAVAILABLE);
+  const region = page.getByRole("region", { name: "Portfolio change", exact: true });
+  await expect(region).toContainText(
+    "Unavailable: the account's risk state is unknown: a mark is stale or missing",
+  );
+  await expect(region.getByRole("table")).toHaveCount(0);
+  expect(await region.innerText()).not.toMatch(/\$\d/);
 });

@@ -122,12 +122,65 @@ export const PREVIEW: Preview = {
   live: false,
 };
 
+const change = (
+  key: string,
+  label: string,
+  unit: "usd" | "share",
+  proposed: number | null,
+  current: number | null,
+) => ({ key, label, unit, proposed, current, noAction: current });
+
+/** Plan B2 — the preview as the server sends it with the owner's switch on. */
+export const PREVIEW_WITH_CHANGE: Preview = {
+  ...PREVIEW,
+  portfolioChange: {
+    status: "available",
+    asOf: Date.parse("2026-11-29T17:00:01Z"),
+    accounts: 2,
+    change: { addedCostUsd: 4.27 },
+    rows: [
+      change("worst_case", "Loss if every game goes wrong", "usd", 106.77, 102.5),
+      change("bad_week", "Bad-week loss", "usd", null, null),
+      change("largest_game", "Largest game's share of what can be lost", "share", 0.96, 1),
+    ],
+    ledger: {
+      equityUsd: 9995.002501,
+      parts: [
+        { name: "available", usd: 9897.5 },
+        { name: "open positions (at value)", usd: 97.502501 },
+      ],
+    },
+    tradeoffs: [
+      {
+        topic: "worst case",
+        text: "If every event goes against the portfolio, the loss goes from $102.5 to $106.77.",
+      },
+    ],
+    responses: [],
+    notes: [
+      "At least one game has no usable probabilities, so figures that need them are not available.",
+    ],
+    optimizer: "Portfolio optimizer: no action. Reason: no approved signal (D-163)",
+  },
+};
+/** The same preview when the paper account's risk state cannot be read. */
+export const PREVIEW_CHANGE_UNAVAILABLE: Preview = {
+  ...PREVIEW,
+  portfolioChange: {
+    status: "unavailable",
+    asOf: Date.parse("2026-11-29T17:00:01Z"),
+    reason: "the account's risk state is unknown: a mark is stale or missing",
+    optimizer: null,
+  },
+};
+
 const json = (route: Route, body: unknown, status = 200) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 /** Script the preview API; returns the bodies the screen sent. */
 export async function mockPreviewApi(
   page: Page,
+  preview: Preview = PREVIEW,
 ): Promise<{ sent: { path: string; body: unknown; auth: string | null }[] }> {
   const sent: { path: string; body: unknown; auth: string | null }[] = [];
   await page.route("**/api/ops/preview**", async (route) => {
@@ -144,7 +197,7 @@ export async function mockPreviewApi(
       return json(
         route,
         {
-          ...PREVIEW,
+          ...preview,
           id: "pv-e2e-2",
           refreshedFrom: PREVIEW.id,
           input: { ...PREVIEW.input, size: 8 },
@@ -154,7 +207,7 @@ export async function mockPreviewApi(
         201,
       );
     if (path.endsWith("/abandon")) return json(route, { abandoned: PREVIEW.id });
-    return json(route, PREVIEW, 201);
+    return json(route, preview, 201);
   });
   return { sent };
 }

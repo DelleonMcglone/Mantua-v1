@@ -16,7 +16,7 @@ import { paperAccountsOf } from "../paper-trading/accounts.ts";
 import type { ModelClient } from "../research/agent/runtime.ts";
 import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION } from "./prompt.ts";
 import { converse, type Answer, type Focus } from "./runtime.ts";
-import { TOOLS } from "./tools.ts";
+import { offeredTools } from "./tools.ts";
 import { plain } from "./tools-util.ts";
 
 interface Settings {
@@ -87,7 +87,7 @@ export async function chat(
   ]);
   const focus = (recent.at(-1)?.focus as Focus | undefined) ?? { gameIds: [], note: null };
   const accountId = await defaultAccount(db, s).catch(() => "none");
-  const a = await converse(message, history, focus, client, TOOLS, {
+  const a = await converse(message, history, focus, client, offeredTools(), {
     db,
     now,
     accountId,

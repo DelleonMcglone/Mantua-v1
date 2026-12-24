@@ -516,7 +516,7 @@ export async function analyzeChange(db: DB, given: ChangeRequest) {
       limitsAt(asOf),
     );
     return a.ok
-      ? { ...a, asOf, riskState: { state: riskState.state, responses } }
+      ? { ...a, asOf, capitalUsd, riskState: { state: riskState.state, responses } }
       : refuse(a.reason);
   } catch (e) {
     return refuse(`the stored inputs could not be read: ${readError(e)}`);

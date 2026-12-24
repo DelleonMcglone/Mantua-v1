@@ -1,9 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  exactUsd,
   expiryLine,
   isTradePreviewPath,
   restatement,
+  rowLine,
   shown,
   spoken,
   type Num,
@@ -56,6 +58,28 @@ void describe("trade preview screen, pure half (Task 028)", () => {
         "Total cost: $4.20",
         "Maximum loss: $4.20",
       ],
+    );
+  });
+  void it("shows ledger parts to the last digit kept, so they add up to the total (plan B2)", () => {
+    assert.deepEqual([9897.5, 97.502501, 0, -1.25, 0.1 + 0.2].map(exactUsd), [
+      "$9897.50",
+      "$97.502501",
+      "$0.00",
+      "−$1.25",
+      "$0.30",
+    ]);
+  });
+  void it("says a comparison row in one sentence, an absent figure included (plan B2)", () => {
+    assert.equal(
+      rowLine({
+        key: "k",
+        label: "Bad-week loss",
+        unit: "usd",
+        proposed: 5,
+        current: null,
+        noAction: null,
+      }),
+      "Bad-week loss: $5.00 with this trade, not available now, not available with no action",
     );
   });
   void it("lives at /ops/preview", () => {

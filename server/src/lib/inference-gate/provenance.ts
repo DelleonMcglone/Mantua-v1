@@ -35,6 +35,8 @@ const VENUES = [ESPN, ODDS, POLY, KALSHI] as const;
 const MARKET = [ESPN, ODDS] as const;
 /** Operator portfolio views valued from stored Polymarket books. */
 const VENUE_BOOKS = [ESPN, POLY] as const;
+/** Portfolio risk: the above, with the consensus the outcome probabilities come from. */
+const PORTFOLIO_RISK = [ESPN, SR, NFLVERSE, ODDS, POLY] as const;
 const OWN = [] as const;
 
 export const SURFACES = ["sports_agent", "home_chat", "assistant", "research", "support"] as const;
@@ -141,6 +143,9 @@ export const TOOL_SOURCES: Readonly<Record<string, readonly string[]>> = {
   decision_step: VENUE_BOOKS,
   open_decision: VENUE_BOOKS,
   risk_status: OWN,
+  // Plan B2: the schedule, the market consensus and the venue's books behind the paper holdings.
+  portfolio_change: PORTFOLIO_RISK,
+  portfolio_joint_risk: PORTFOLIO_RISK,
 
   // ── Research agents (lib/research/agent/tools.ts) ─────────────────────
   list_source_records: SPORTS,

@@ -1,3 +1,4 @@
+import { PortfolioChangeSection } from "./PortfolioChangeSection.tsx";
 import { shown, spoken, type Preview, type Section } from "./preview-core.ts";
 
 /**
@@ -5,7 +6,9 @@ import { shown, spoken, type Preview, type Section } from "./preview-core.ts";
  * a labelled region; each number is a term and value pair whose value
  * carries a screen-reader label with its source; each warning starts with
  * the word "Warning", so colour is never the only signal. Money at risk
- * and maximum loss are shown at the same weight as expected value.
+ * and maximum loss are shown at the same weight as expected value. When the
+ * server sends a portfolio change it follows the recorded sections, apart
+ * from them.
  */
 export function PreviewSections({ p }: { p: Preview }) {
   return (
@@ -37,13 +40,21 @@ export function PreviewSections({ p }: { p: Preview }) {
         </section>
       )}
       {p.sections.map((s, k) => (
-        <SectionView key={s.id} s={s} n={k + 1} />
+        <SectionView
+          key={s.id}
+          s={s}
+          n={k + 1}
+          extra={s.id === "size" ? (p.portfolioChange?.optimizer ?? null) : null}
+        />
       ))}
+      {p.portfolioChange && <PortfolioChangeSection c={p.portfolioChange} />}
     </div>
   );
 }
 
-function SectionView({ s, n }: { s: Section; n: number }) {
+function SectionView({ s, n, extra }: { s: Section; n: number; extra: string | null }) {
+  // plan B2: the optimizer's one line, where the size already is
+  const notes = extra === null ? s.notes : [...s.notes, extra];
   const head = `pv-${s.id}`;
   return (
     <section
@@ -79,9 +90,9 @@ function SectionView({ s, n }: { s: Section; n: number }) {
           ))}
         </dl>
       )}
-      {s.notes.length > 0 && (
+      {notes.length > 0 && (
         <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-text-dim">
-          {s.notes.map((t) => (
+          {notes.map((t) => (
             <li key={t}>{t}</li>
           ))}
         </ul>

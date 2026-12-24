@@ -40,6 +40,32 @@ export interface Confirm {
   totalCostUsd: number | null;
   maxLossUsd: number | null;
 }
+/**
+ * Plan B2 — what the trade would do to the paper portfolio. The server sends
+ * it only when the owner's switch is on; it is read for the response, with
+ * its own time, and is not part of the recorded preview.
+ */
+export type PortfolioChange = { asOf: number; optimizer: string | null } & (
+  | { status: "unavailable"; reason: string }
+  | {
+      status: "available";
+      accounts: number;
+      change: { addedCostUsd: number };
+      rows: ChangeRow[];
+      ledger: { equityUsd: number; parts: { name: string; usd: number }[] };
+      tradeoffs: { topic: string; text: string }[];
+      responses: string[];
+      notes: string[];
+    }
+);
+export interface ChangeRow {
+  key: string;
+  label: string;
+  unit: "usd" | "share" | "count";
+  proposed: number | null;
+  current: number | null;
+  noAction: number | null;
+}
 export interface Preview {
   id: string;
   createdAt: number;
@@ -66,6 +92,8 @@ export interface Preview {
     after: number | string | null;
   }[];
   live: false;
+  /** Absent when the capability is off: nothing about it is shown then. */
+  portfolioChange?: PortfolioChange;
 }
 
 const usd = (v: number, places = 2): string => `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(places)}`;
@@ -85,6 +113,19 @@ export function shown(n: Pick<Num, "value" | "unit">): string {
 /** @returns what a screen reader says for the number: its label, value and source */
 export const spoken = (n: Num): string =>
   `${n.label}: ${shown(n)}${n.includes ? `, ${n.includes}` : ""}. Source: ${n.source.task}.`;
+
+/** @returns dollars to the last digit the ledger keeps, so parts shown add up to the total shown */
+export function exactUsd(v: number): string {
+  const [whole, cents = ""] = Math.abs(v).toFixed(6).split(".");
+  return `${v < 0 ? "−" : ""}$${whole}.${cents.replace(/0{1,4}$/, "")}`;
+}
+
+/** @returns a comparison row in one sentence */
+export const rowLine = (r: ChangeRow): string =>
+  `${r.label}: ${shown({ value: r.proposed, unit: r.unit })} with this trade, ${shown({ value: r.current, unit: r.unit })} now, ${shown({ value: r.noAction, unit: r.unit })} with no action`;
+
+/** @returns when a figure was read, as a time */
+export const readAt = (ms: number): string => `${new Date(ms).toISOString().slice(11, 19)} UTC`;
 
 /** @returns the expiry, plainly: the time, not a countdown */
 export function expiryLine(p: Pick<Preview, "expiresAt">, now: number): string {

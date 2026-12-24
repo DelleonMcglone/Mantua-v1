@@ -91,6 +91,7 @@ export function FlowPage({ onBack }: { onBack: () => void }) {
                 <DecisionPanel
                   key={v.decision.id}
                   v={v}
+                  preview={f.current}
                   busy={f.busy}
                   onStep={(k, c) => void f.step(k, c)}
                   onOpenPreview={(id) => void f.openPreview(id)}
@@ -111,6 +112,7 @@ export function FlowPage({ onBack }: { onBack: () => void }) {
                 key={f.preview.id}
                 opKey={f.key}
                 initial={f.preview}
+                onShown={f.previewShown}
                 onChanged={() => void f.reload()}
                 onClose={f.closePreview}
               />

@@ -24,6 +24,8 @@ export function useFlow() {
   const [watchlist, setWatchlist] = useState<Watched[]>([]);
   const [v, setV] = useState<DecisionView | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  // the preview shown now: the one opened, or the one its refresh made
+  const [current, setCurrent] = useState<Preview | null>(null);
   const [monitor, setMonitor] = useState<Record<string, unknown> | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function useFlow() {
   };
   const show = (view: DecisionView, resumed = false) => {
     setPreview(null);
+    setCurrent(null);
     setMonitor(null);
     setV(view);
     setNote(resumed ? "Resumed the open decision on this game." : null);
@@ -60,7 +63,9 @@ export function useFlow() {
     await lists();
   };
   const openPreview = async (id: string) => {
-    setPreview((await previewApi.get(key, id)).preview);
+    const p = (await previewApi.get(key, id)).preview;
+    setPreview(p);
+    setCurrent(p);
   };
   return {
     key,
@@ -70,6 +75,8 @@ export function useFlow() {
     watchlist,
     v,
     preview,
+    current,
+    previewShown: setCurrent,
     monitor,
     note,
     error,
@@ -105,6 +112,7 @@ export function useFlow() {
     openPreview: (id: string) => run(() => openPreview(id)),
     closePreview: () => {
       setPreview(null);
+      setCurrent(null);
     },
     monitorNow: () =>
       run(async () => {

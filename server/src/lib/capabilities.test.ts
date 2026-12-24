@@ -113,9 +113,13 @@ void test("A1: an unknown audience is not an operator", () => {
 });
 
 /** Every file that reads a switch, so a new reader is a reviewed change. */
-const READERS: readonly string[] = [];
+const READERS: readonly string[] = [
+  // Plan B2: the portfolio change in the operator's preview, and its two assistant tools
+  join("lib", "assistant", "tools.ts"),
+  join("routes", "ops-preview.ts"),
+];
 
-void test("A1: nothing reads a switch yet, and none is read around capabilities.ts", () => {
+void test("A1: only the listed files read a switch, and none is read around capabilities.ts", () => {
   const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter(
     (f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts"),
   );
