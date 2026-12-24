@@ -212,7 +212,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
           {
             reserve: () => {
               calls.push("reserve");
-              return Promise.resolve();
+              return Promise.resolve("2026-12-23");
             },
             reverse: () => {
               calls.push("reverse");
@@ -244,7 +244,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
         },
         record: () => {
           calls.push("record");
-          return Promise.resolve();
+          return Promise.resolve("2026-12-23");
         },
       });
       await assert.rejects(reserve(WALLET, junk(bad)), REFUSED);
@@ -258,7 +258,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
     for (const bad of INVALID) {
       await assert.rejects(checkSpendingCap(WALLET, junk(bad)), REFUSED);
       await assert.rejects(recordSpending(WALLET, junk(bad)), REFUSED);
-      await assert.rejects(reverseSpending(WALLET, junk(bad)), REFUSED);
+      await assert.rejects(reverseSpending(WALLET, junk(bad), "2026-12-23"), REFUSED);
       await assert.rejects(reserveSpendIntent(WALLET, junk(bad)), REFUSED);
     }
   });
@@ -286,7 +286,7 @@ describe("spending cap: amounts that are not valid numbers", () => {
         },
         record: () => {
           order.push("record");
-          return Promise.resolve();
+          return Promise.resolve("2026-12-23");
         },
       });
       await reserve(WALLET, usd);

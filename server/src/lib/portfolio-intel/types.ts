@@ -38,6 +38,8 @@ export interface IntelEvent {
    * it is carried at its largest loss.
    */
   probabilities: readonly number[] | null;
+  /** Why there are no probabilities (none stored, too old, the game has started), when the reader says. */
+  unavailable?: string | null;
   /**
    * The canonical kickoff, unix ms. The optimizer derives the decision time
    * of an approved signal from this and as_of, never from a caller's label:

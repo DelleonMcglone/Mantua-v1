@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
-import { after, afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it, mock } from "node:test";
 import pg from "pg";
 
 /**
@@ -225,28 +225,16 @@ void describe("unknown agent spend outcomes against Postgres (SC-10)", { skip },
     );
   };
 
-  /** Spend $100 for good, fail a $300 ledgered trade, then finalize it. */
-  const refundedOnce = async (
-    trade: (w: { address: string; userId: string }) => Promise<unknown>,
-  ) => {
+  /** What the webhook finalizer does when Circle reports the last trade failed. */
+  const finalizeLastAsFailed = async () => {
     const { applyFinalization, buildFinalizationPlan } = await import("./circle/finalize.ts");
-    const w = await agentWallet();
-    await circle({});
-    await buy(w, 100);
-    await circle({ poll: "FAILED" });
-    await assert.rejects(trade(w));
-    assert.equal(await spent(w.address), 400, "left to the finalizer");
     const id = circleIds.at(-1);
-    const row = (
-      await admin.query(
-        "select kind, status, payload from circle_executions where circle_tx_id = $1",
-        [id],
-      )
-    ).rows[0] as { kind: string; status: string; payload: unknown };
+    const { rows } = await admin.query<{ kind: string; status: string; payload: unknown }>(
+      "select kind, status, payload from circle_executions where circle_tx_id = $1",
+      [id],
+    );
     const plan = buildFinalizationPlan({
-      kind: row.kind,
-      status: row.status,
-      payload: row.payload,
+      ...rows[0],
       circleTxId: id ?? "",
       state: "FAILED",
       txHash: null,
@@ -254,7 +242,20 @@ void describe("unknown agent spend outcomes against Postgres (SC-10)", { skip },
       source: "webhook",
     } as never);
     assert.ok(plan);
+    assert.equal(plan.outcome, "failed");
     await applyFinalization(plan);
+  };
+  type Trade = (w: { address: string; userId: string; privyUserId: string }) => Promise<unknown>;
+
+  /** Spend $100 for good, fail a $300 ledgered trade, then finalize it. */
+  const refundedOnce = async (trade: Trade) => {
+    const w = await agentWallet();
+    await circle({});
+    await buy(w, 100);
+    await circle({ poll: "FAILED" });
+    await assert.rejects(trade(w));
+    assert.equal(await spent(w.address), 400, "left to the finalizer");
+    await finalizeLastAsFailed();
     assert.equal(await spent(w.address), 100, "refunded exactly once");
   };
 
@@ -264,5 +265,95 @@ void describe("unknown agent spend outcomes against Postgres (SC-10)", { skip },
 
   void it("a failed combo is refunded once, by the finalizer", async () => {
     await refundedOnce((w) => buyCombo(w, 300));
+  });
+
+  // SC-4 — a failure reported after 00:00 UTC.
+  const day = (date: string, at: string) => {
+    mock.timers.reset();
+    mock.timers.enable({ apis: ["Date"], now: Date.parse(`${date}T${at}Z`) });
+  };
+  const ledger = async (address: string) => {
+    const { rows } = await admin.query<{ day: string; usd: number; n: number }>(
+      "select spend_date::text as day, spent_usd::float8 as usd, tx_count as n from daily_wallet_spend where wallet_address = $1 order by 1",
+      [address],
+    );
+    return rows.map((r) => [r.day, r.usd, r.n]);
+  };
+  const send = async (w: { privyUserId: string }, usd: number) => {
+    const { sendFromAgentWallet } = await import("./agent-send.ts");
+    return sendFromAgentWallet(
+      { privyUserId: w.privyUserId, to: TARGET, symbol: "USDC", amount: String(usd) },
+      { priceUsd: () => Promise.resolve(usd) },
+    );
+  };
+  for (const [name, trade] of [
+    ["trade", (w) => buy(w, 400, true)],
+    ["combo", (w) => buyCombo(w, 400)],
+    ["transfer", (w) => send(w, 400)],
+  ] as [string, Trade][]) {
+    void it(`a ${name} failing after midnight does not pay for the new day's spending`, async () => {
+      try {
+        const w = await agentWallet();
+        day("2026-12-23", "23:59:00");
+        await circle({ poll: "FAILED" });
+        await assert.rejects(trade(w));
+        day("2026-12-24", "00:01:00");
+        await circle({});
+        const failedId = circleIds.at(-1);
+        await buy(w, 450);
+        circleIds.push(failedId ?? "");
+        await finalizeLastAsFailed();
+        assert.deepEqual(await ledger(w.address), [
+          ["2026-12-23", 0, 0],
+          ["2026-12-24", 450, 1],
+        ]);
+        await assert.rejects(
+          buy(w, 450),
+          (e: { code?: string }) => e.code === "spending_cap_exceeded",
+        );
+      } finally {
+        mock.timers.reset();
+      }
+    });
+  }
+
+  void it("a refund made here after midnight also lands on the day it reserved", async () => {
+    const { reservedSpend } = await import("./spending-cap.ts");
+    try {
+      const w = await agentWallet();
+      day("2026-12-23", "23:59:59");
+      await assert.rejects(
+        reservedSpend(
+          w.address,
+          400,
+          async () => {
+            day("2026-12-24", "00:00:01");
+            await circle({});
+            await buy(w, 450);
+            throw new Error("quote failed");
+          },
+          { finalizerSettles: false },
+        ),
+        /quote failed/,
+      );
+      assert.deepEqual(await ledger(w.address), [
+        ["2026-12-23", 0, 0],
+        ["2026-12-24", 450, 1],
+      ]);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  void it("a trade stored before this fix is finalized without a refund", async () => {
+    const w = await agentWallet();
+    await circle({ poll: "FAILED" });
+    await assert.rejects(buy(w, 300, true));
+    await admin.query(
+      "update circle_executions set payload = payload - 'provisionalSpendDate' where circle_tx_id = $1",
+      [circleIds.at(-1)],
+    );
+    await finalizeLastAsFailed();
+    assert.equal(await spent(w.address), 300, "the row is unknown, so the cap keeps it");
   });
 });

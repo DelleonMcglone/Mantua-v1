@@ -8,11 +8,11 @@ import type { AccountType } from "../lib/ledger/types.ts";
 import { getPnl } from "../lib/pnl/get-pnl.ts";
 import { GROUP_KEYS } from "../lib/pnl/group.ts";
 import type { PeriodKind } from "../lib/pnl/periods.ts";
-import { requireCronSecret } from "../middleware/cron-auth.ts";
+import { requireOpsAuth } from "../middleware/ops-auth.ts";
 
 /**
- * Task 022 — the operator's portfolio reads. Authenticated like the other
- * operator endpoints (Bearer CRON_SECRET); never public. The account type
+ * Task 022 — the operator's portfolio reads. Behind the operator key
+ * (Bearer MANTUA_OPS_KEY), as the other operator pages' endpoints; never public. The account type
  * is required, so paper and live are never returned together, and every
  * read of live account data is written to the audit log before it is
  * answered. Read-only: nothing here places an order or moves money.
@@ -41,7 +41,7 @@ function query(req: Request, res: Response): { type: AccountType; asOf: number }
 
 opsPortfolioRouter.get(
   "/api/ops/portfolio/balances",
-  requireCronSecret,
+  requireOpsAuth,
   async (req: Request, res: Response) => {
     const q = query(req, res);
     if (!q) return;
@@ -53,7 +53,7 @@ opsPortfolioRouter.get(
 
 opsPortfolioRouter.get(
   "/api/ops/portfolio/positions",
-  requireCronSecret,
+  requireOpsAuth,
   async (req: Request, res: Response) => {
     const q = query(req, res);
     if (!q) return;
@@ -69,7 +69,7 @@ const PERIODS: readonly string[] = ["day", "nfl_week", "season", "all"];
 /** Task 023 — `get_pnl`. Every result names the account type, the lot method and the mark method. */
 opsPortfolioRouter.get(
   "/api/ops/portfolio/pnl",
-  requireCronSecret,
+  requireOpsAuth,
   async (req: Request, res: Response) => {
     const q = query(req, res);
     if (!q) return;
@@ -100,7 +100,7 @@ opsPortfolioRouter.get(
 /** Task 024 — `get_exposure`. States paper or live, the as_of time and the correlation model version. */
 opsPortfolioRouter.get(
   "/api/ops/portfolio/exposure",
-  requireCronSecret,
+  requireOpsAuth,
   async (req: Request, res: Response) => {
     const q = query(req, res);
     if (!q) return;
@@ -114,7 +114,7 @@ opsPortfolioRouter.get(
 /** Task 024 — `get_portfolio_risk`, with the correlation model or, for comparison, without. */
 opsPortfolioRouter.get(
   "/api/ops/portfolio/risk",
-  requireCronSecret,
+  requireOpsAuth,
   async (req: Request, res: Response) => {
     const q = query(req, res);
     if (!q) return;

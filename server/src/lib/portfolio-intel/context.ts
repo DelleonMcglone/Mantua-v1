@@ -9,18 +9,15 @@
  * it passes `parseEligibility`).
  *
  * The responses are the one input that is not a committed file: they are
- * the account's drawdown and loss-limit state (`risk/status.ts`), read
- * for the account type at as_of by `risk/responses-read.ts`
- * `riskResponsesAt`. They are required. A response can only reduce the
- * Kelly fraction or stop new stakes, never loosen anything.
- *
- * TRUST BOUNDARY, to be closed before any signal is approved or this
- * module is wired to anything: the responses are the caller's word. An
- * empty list cannot be told apart from "the caller did not read them", so
- * a caller that passes `[]` for an account in drawdown runs with no
- * drawdown response and no loss-limit stop. Closing it needs a stored-data
- * reader here (the account's risk status at as_of), which this module
- * does not have.
+ * the account type's drawdown and loss-limit state, read from stored data
+ * by `risk-state-read.ts` `riskStateAt`. The state says which of three it
+ * is: "none active", "active" with the responses, or "unknown" with the
+ * reason. "Unknown" gives no context, so nothing is sized, and a bare list
+ * is not a state: an empty one could mean either of the first or the last.
+ * A response can only reduce the Kelly fraction or stop new stakes, never
+ * loosen anything. `request.ts` is the only caller outside the tests, and
+ * passes only what it read (checked by a static import scan of server/src,
+ * which sees nothing outside that folder and is no runtime barrier).
  *
  * Read-only: nothing here writes or loosens any of them, and nothing
  * reads the environment. The context is frozen and marked as the
@@ -39,6 +36,12 @@ export interface Context {
   settings: RiskSettings;
   eligibility: Eligibility;
 }
+
+/** The account type's risk state at a time. `drawdownPct` is how far below the peak it is, a share (0 at the peak). */
+export type RiskState =
+  | { state: "none active"; asOf: number; drawdownPct: number }
+  | { state: "active"; asOf: number; drawdownPct: number; responses: readonly ActiveResponse[] }
+  | { state: "unknown"; asOf: number; reason: string };
 
 const COMMITTED = new WeakSet<object>();
 /** Whether a context is one `committedContext` built (and froze), not one put together by hand. */
@@ -67,11 +70,17 @@ export function registerForTestKit<T extends object>(o: T): T {
 /** Whether the test kit registered this object. */
 export const isTestKitObject = (o: object): boolean => TEST_KIT.has(o);
 
+/** What went wrong in a read, without the query text Drizzle puts around it. */
+export function readError(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  return e.cause === undefined ? e.message : readError(e.cause);
+}
+
 const RESPONSES: readonly string[] = ["reduce_kelly", "require_investigate", "stop_actionable"];
 
 /**
  * Why a list of active responses cannot be used, or null.
- * @param rs what the caller passed as the responses in force
+ * @param rs the responses in force
  */
 export function responsesProblem(rs: unknown): string | null {
   if (!Array.isArray(rs))
@@ -93,15 +102,44 @@ export function responsesProblem(rs: unknown): string | null {
 }
 
 /**
+ * The responses a risk state holds.
+ * @param risk the state read for as_of
  * @param asOf unix ms
- * @param responses the risk policy's responses in force for the account (`riskResponsesAt`); an empty list when none is on
- * @returns the limits, the settings with the responses applied, and the eligibility list in force
- * @throws when as_of is not a time, the responses are missing or malformed, or no sizing settings version is in force at as_of
+ * @throws when the state is unknown, is not a state, or was read for another time
  */
-export function committedContext(asOf: number, responses: readonly ActiveResponse[]): Context {
-  if (!Number.isSafeInteger(asOf)) throw new Error("as_of is not a time in whole milliseconds");
-  const why = responsesProblem(responses);
+export function responsesOf(risk: RiskState, asOf: number): readonly ActiveResponse[] {
+  const r = risk as
+    | Partial<Record<"state" | "asOf" | "reason" | "responses", unknown>>
+    | null
+    | undefined;
+  if (r?.state === "unknown")
+    throw new Error(`the account's risk state is unknown: ${String(r.reason)}`);
+  if (r?.state !== "none active" && r?.state !== "active")
+    throw new Error(
+      "the account's risk state was not given, so its active responses are not known",
+    );
+  if (r.asOf !== asOf) throw new Error("the account's risk state was read for another time");
+  if (r.state === "none active") {
+    if (r.responses !== undefined)
+      throw new Error("a risk state with no active response carries responses");
+    return [];
+  }
+  const why = responsesProblem(r.responses);
   if (why !== null) throw new Error(why);
+  const rs = r.responses as readonly ActiveResponse[];
+  if (rs.length === 0) throw new Error("the risk state says responses are active and names none");
+  return rs;
+}
+
+/**
+ * @param asOf unix ms
+ * @param risk the account type's risk state at as_of (`riskStateAt`)
+ * @returns the limits, the settings with the active responses applied, and the eligibility list in force
+ * @throws when as_of is not a time, the risk state is unknown or malformed, or no sizing settings version is in force at as_of
+ */
+export function committedContext(asOf: number, risk: RiskState): Context {
+  if (!Number.isSafeInteger(asOf)) throw new Error("as_of is not a time in whole milliseconds");
+  const responses = responsesOf(risk, asOf);
   const v = settingsAt(readSettings().versions, asOf);
   if (!v) throw new Error("no sizing settings version is in force at as_of");
   const limits = limitsAt(asOf);
