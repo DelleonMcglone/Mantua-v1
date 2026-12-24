@@ -16,7 +16,7 @@ import { paramsFor, scheduleAt } from "../costs/schedule.ts";
 import { versionsOf } from "../costs/store.ts";
 import type { ExecutablePrice } from "../venue-data/executable.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
-import { latestBook } from "../venue-data/read-rows.ts";
+import { asksBetween, latestBook } from "../venue-data/read-rows.ts";
 import { level } from "../venue-data/units.ts";
 import {
   markKey,
@@ -83,19 +83,37 @@ export async function markAt(db: DB, position: LedgerPosition, asOf: number): Pr
 /**
  * What a position with no exit value now (no bids in the last stored book) was
  * last worth, and the most it can be worth.
- * @returns its exit value at the last book with bids, and its quantity at the lowest ask; null where there is none
+ *
+ *   value    its exit value at the last book with bids; no more than its cost
+ *            when that book is older than its last buy
+ *   at most  its quantity at the lowest ask since that book, or since it was
+ *            opened if later, and in the newest book: a price it was once
+ *            offered at holds until somebody bids again
+ *
+ * Null where there is none.
  */
 export async function lastExitAt(db: DB, p: LedgerPosition, asOf: number): Promise<LastExit> {
-  const [book, sold] = await Promise.all([
-    latestBook(db, p.contractId, new Date(asOf)),
-    latestBook(db, p.contractId, new Date(asOf), { withBids: true }),
+  const now = new Date(asOf);
+  const [newest, sold] = await Promise.all([
+    latestBook(db, p.contractId, now),
+    latestBook(db, p.contractId, now, { withBids: true }),
   ]);
-  const m = sold ? await markAt(db, p, sold.receivedAt.getTime()) : null;
-  const asks = ((book?.asks ?? []) as [string, string][])
+  const soldAt = sold?.receivedAt.getTime() ?? 0;
+  const m = sold ? await markAt(db, p, soldAt) : null;
+  const value = (m?.current ?? m?.lastGood)?.exitValue ?? null;
+  const older = p.bought.some((b) => b.at > soldAt);
+  const since = await asksBetween(
+    db,
+    p.contractId,
+    new Date(Math.max(soldAt, p.openedAt ?? 0)),
+    now,
+  );
+  const asks = [...since, (newest?.asks ?? []) as [string, string][]]
+    .flat()
     .map(([price, size]) => level(price, size)?.price.prob)
     .filter((x) => x !== undefined);
   return {
-    value: (m?.current ?? m?.lastGood)?.exitValue ?? null,
+    value: value !== null && older ? Math.min(value, p.costBasis) : value,
     atMost: asks.length > 0 ? p.quantity * Math.min(...asks) : null,
   };
 }

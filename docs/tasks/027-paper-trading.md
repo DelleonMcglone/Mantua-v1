@@ -195,12 +195,15 @@ a buy of 380 dollars passed a per-position limit that should be 200.
 - **A gain goes to its own account's losses first, the latest one first.** So
   shrinking another account between a fall and the rise after it lifts nothing.
 - **With no more profit than before, the drawdown is never smaller than it was
-  then.** Bets that cancel out between two accounts win nothing back. The price
-  of this rule: when two accounts are down and the first recovers, the drawdown
+  then.** Opposite bets in an archived account and a new one do not end it. The
+  price of this rule: when both are down and the first recovers, the drawdown
   can read higher than the second one's loss alone until that is won back too.
+- **A loss after a real recovery is measured on the money it is made on.**
+  Dollars won back on a small account end a drawdown. Losing as many afterwards
+  on a much larger one is a small percentage, and so a small drawdown.
 - **A market that closes, or has no buyers left, is no recovery.** Until it is
-  paid, a position keeps its last value in the drawdown, or what it is offered
-  at or expected to pay when that is less. Before, it went back to its cost, so
+  paid, a position keeps its last value in the drawdown, or what it was since offered
+  at or is expected to pay when that is less. Before, it went back to its cost, so
   a drawdown could end, and its restrictions with it, while the loss was still
   to be booked.
 - **Losing everything is 100% for good:** all the money in use, or a loss

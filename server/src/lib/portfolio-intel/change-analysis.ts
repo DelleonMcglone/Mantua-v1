@@ -367,6 +367,10 @@ export function applyChange(
   for (const r of change.reduce) {
     const p = current.find((x) => x.id === r.positionId);
     if (!p) problems.push(`${r.positionId} is not a held position`);
+    else if (p.archived === true)
+      problems.push(
+        `${r.positionId} is held by an account a reset archived, which takes no orders`,
+      );
     else if (!(Number.isFinite(r.contracts) && r.contracts > 0) || r.contracts > p.contracts + 1e-9)
       problems.push(
         `${r.positionId}: cannot take ${String(r.contracts)} contracts off ${String(p.contracts)}`,

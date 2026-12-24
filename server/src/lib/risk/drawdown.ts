@@ -12,7 +12,7 @@
  *       account) a few dollars are a large percentage, but win back only
  *       those dollars. Each account's gains go to its own losses first,
  *       the latest one first (`nextLoss`). And with no more P&L than it had
- *       before, a drawdown is never smaller than it was then. So the size of
+ *       before, a drawdown is never smaller than it was then (`path`). So the size of
  *       the account never makes a recovery.
  *   $   from cumulative P&L (equity less every deposit, withdrawal,
  *       transfer and adjustment): drawdown $ = cumulative P&L − its
@@ -67,19 +67,39 @@ interface Loss extends Source {
   left: number;
   money: number;
 }
+/** What the index stood at, against its peak, before and after a loss, and how much of the loss is still to win. */
+interface Step {
+  before: number;
+  after: number;
+  all: number;
+  money: number;
+}
 /**
  * The index's peak, and the losses since, oldest first. The index is the peak
- * times what each loss left. `net` holds the same losses with every gain, of
- * any account, taken off the latest ones dollar for dollar: what the drawdown
- * was when P&L last stood where it is now, and the least it can be.
+ * times what each loss left.
+ *
+ * `path` is the way down as it was shown, by P&L alone: a gain of any account
+ * climbs back up it dollar for dollar. Once an archived account has a result
+ * beside the accounts in use (`apart`), the index stands no higher than the
+ * path does. Before that every result is of the same money, and the losses
+ * themselves say as much.
  */
 interface Curve {
   peak: number;
   lost: Loss[];
-  net: Loss[];
+  path: Step[];
+  apart: boolean;
 }
+const newCurve = (): Curve => ({ peak: 1, lost: [], path: [], apart: false });
 const left = (xs: readonly Loss[]): number => xs.reduce((a, l) => a * l.left, 1);
-const below = (c: Curve): number => Math.min(left(c.lost), left(c.net)) - 1;
+function onPath(path: readonly Step[]): number {
+  const s = path.at(-1);
+  if (!s) return 1;
+  return s.all === 0 ? s.after : s.after + (s.before - s.after) * (1 - s.money / s.all);
+}
+/** What the index stands at, as a share of its peak. */
+const level = (c: Curve): number =>
+  c.apart ? Math.min(left(c.lost), onPath(c.path)) : left(c.lost);
 const IN_USE: Source = { accounts: [], archived: false };
 /** Rounding that is not a difference: a billionth. */
 const EPS = 1e-9;
@@ -101,21 +121,23 @@ function nextLoss(lost: readonly Loss[], by: Source): Loss {
   return own ?? lost[lost.length - 1];
 }
 
-/** Wins back a part of a loss: `gain` of the `needed`. */
-function winBack(l: Loss, gain: number, needed: number): void {
-  l.left += ((1 - l.left) * gain) / needed;
-  l.money *= 1 - gain / needed;
+/** A loss is one more step down the path, from where the index stood to where it stands. */
+function stepDown(c: Curve, before: number, loss: number): void {
+  const last = c.path.at(-1);
+  if (last) Object.assign(last, { after: before, all: last.money });
+  else c.path.push({ before, after: before, all: 0, money: 0 });
+  c.path.push({ before, after: Math.min(before, left(c.lost)), all: loss, money: loss });
 }
-/** Takes a gain off the latest losses, dollar for dollar. */
-function takeOff(net: Loss[], gain: number): void {
+/** A gain climbs back up it. */
+function climb(path: Step[], gain: number): void {
   const least = gain * EPS;
-  for (let l = net.at(-1); l && gain > least; l = net.at(-1)) {
-    if (gain < l.money * (1 - EPS)) {
-      winBack(l, gain, l.money);
+  for (let s = path.at(-1); s && gain > least; s = path.at(-1)) {
+    if (gain < s.money * (1 - EPS)) {
+      s.money -= gain;
       return;
     }
-    gain -= l.money;
-    net.pop();
+    gain -= s.money;
+    path.pop();
   }
 }
 
@@ -129,16 +151,14 @@ function takeOff(net: Loss[], gain: number): void {
  */
 function move(c: Curve, pnl: number, base: number, by: Source): void {
   if (base <= 0 || pnl === 0) return;
+  c.apart ||= by.archived;
   if (pnl < 0) {
-    const loss = { ...by, left: Math.max(1 + pnl / base, 0), money: -pnl };
-    // where the drawdown is deeper than `net` says, it stays so until all of `net` is won back
-    const deeper = left(c.lost) / left(c.net);
-    if (deeper < 1 - EPS) c.net.unshift({ ...by, left: deeper, money: 0 });
-    c.lost.push(loss);
-    c.net.push({ ...loss });
+    const before = level(c);
+    c.lost.push({ ...by, left: Math.max(1 + pnl / base, 0), money: -pnl });
+    stepDown(c, before, -pnl);
     return;
   }
-  takeOff(c.net, pnl);
+  climb(c.path, pnl);
   let gain = pnl;
   let money = base;
   while (c.lost.length > 0) {
@@ -147,20 +167,22 @@ function move(c: Curve, pnl: number, base: number, by: Source): void {
     if (l.left <= 0 && !dollars) return;
     const needed = dollars ? l.money : Math.max(l.money, money * (1 / l.left - 1));
     if (gain < needed * (1 - EPS)) {
-      winBack(l, gain, needed);
+      l.left += ((1 - l.left) * gain) / needed;
+      l.money *= 1 - gain / needed;
       return;
     }
     c.lost.splice(c.lost.indexOf(l), 1);
     gain = Math.max(gain - needed, 0);
     money += needed;
   }
-  c.net = [];
+  c.path = [];
+  c.apart = false;
   c.peak *= 1 + gain / money;
 }
 
 /** @param days the equity curve by day, in time order */
 export function drawdowns(days: readonly Day[]) {
-  const curve: Curve = { peak: 1, lost: [], net: [] };
+  const curve = newCurve();
   let cum = 0n;
   let peakCum = 0n;
   // before the first day, the starting equity is the peak: the start of the first day
@@ -193,7 +215,7 @@ export function drawdowns(days: readonly Day[]) {
       peakAt = curve.lost.length === 0 ? d.t : (reached ?? d.t);
     }
     if (curve.lost.length > 0) {
-      const pct = r6(below(curve));
+      const pct = r6(level(curve) - 1);
       const usd = cum - peakCum;
       open ??= {
         peakAt,
@@ -212,7 +234,7 @@ export function drawdowns(days: readonly Day[]) {
     }
     underwater.push({
       t: d.t,
-      pct: r6(below(curve)),
+      pct: r6(level(curve) - 1),
       usd: cum - peakCum < 0n ? cum - peakCum : 0n,
       stale: d.stale,
     });

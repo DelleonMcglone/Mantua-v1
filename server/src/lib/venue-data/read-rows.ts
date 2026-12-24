@@ -5,7 +5,7 @@
  * Quarantined rows are never read (D-139 condition 6).
  */
 
-import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
   venueBookSnapshots,
@@ -83,6 +83,23 @@ export async function latestBook(
     .orderBy(desc(t.receivedAt), desc(t.id))
     .limit(1);
   return rows.at(0) ?? null;
+}
+
+/** The asks of every stored book of one contract received after `after` and at or before `asOf`. */
+export async function asksBetween(db: DB, contractId: string, after: Date, asOf: Date) {
+  const t = venueBookSnapshots;
+  const rows = await db
+    .select({ asks: t.asks })
+    .from(t)
+    .where(
+      and(
+        eq(t.contractId, contractId),
+        gt(t.receivedAt, after),
+        lte(t.receivedAt, asOf),
+        isNull(t.quarantinedAt),
+      ),
+    );
+  return rows.map((r) => r.asks as [string, string][]);
 }
 
 /** The feed's last heartbeat at or before `asOf`. */

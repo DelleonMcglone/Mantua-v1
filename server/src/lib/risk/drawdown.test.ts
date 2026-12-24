@@ -285,6 +285,49 @@ void describe("winning back a drawdown, whatever the size of the account", () =>
       }
     }
   });
+  void it("in one account, a loss won back at once changes nothing after it, whatever money moved before", () => {
+    const start: [number, number][] = [
+      [-7030, 49_200],
+      [-2380, 5800],
+      [3300, 6900],
+    ];
+    const straight = pct(...start, [2850, 10_200]);
+    const swung = pct(...start, [-1120, 10_200], [1120, 9080], [2850, 10_200]);
+    assert.ok(Math.abs(swung - straight) < 2e-6, `${String(swung)}, not ${String(straight)}`);
+  });
+  void it("swings that cancel out while already down leave it where it was", () => {
+    let seed = 13;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    for (let run = 0; run < 300; run++) {
+      const from = [
+        { accounts: ["old"], archived: true },
+        { accounts: ["new", "side"], archived: false },
+      ].map((by) => ({ by, base: Math.round(10 ** (3 + random() * 2)) }));
+      const parts: NonNullable<Day["parts"]>[number][] = [
+        { pnl: micro(-3000), base: micro(10_000), by: from[1].by },
+        // won on more money: these dollars win back less than their share
+        { pnl: micro(1000), base: micro(40_000), by: from[1].by },
+      ];
+      const start = 0.7 * 1.025 - 1;
+      // each goes down and up at random, never above where it started, and ends there
+      const down = [0, 0];
+      const go = (k: number, to: number) => {
+        const pnl = micro(down[k] - to);
+        if (pnl !== 0n) parts.push({ pnl, base: micro(from[k].base - down[k]), by: from[k].by });
+        down[k] = to;
+      };
+      for (let step = 0; step < 20; step++) {
+        const k = random() < 0.5 ? 0 : 1;
+        go(k, Math.round(from[k].base * random() * 0.5));
+      }
+      go(0, 0);
+      go(1, 0);
+      const got = drawdowns([
+        { t: T, startEquity: 0n, endEquity: 0n, pnl: micro(-2000), parts, stale: false },
+      ]).current.pct;
+      assert.ok(Math.abs(got - start) < 2e-6, `run ${String(run)}: ${String(got)}`);
+    }
+  });
   void it("a gain past the peak is a new peak, and a loss after it starts there", () => {
     const d = after([-100, 1000], [200, 900], [-110, 1100]);
     assert.deepEqual([d.current.pct, d.episodes.length], [-0.1, 2]);

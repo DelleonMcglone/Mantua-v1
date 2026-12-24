@@ -123,7 +123,7 @@ void describe(
     };
 
     /** The account buys contracts of the seeded market at 0.50, at one moment. */
-    const holds = (accountId: string, quantity: number, venueTime: number) =>
+    const holds = (accountId: string, quantity: number, venueTime: number, price = 0.5) =>
       appendEvents(db, vault, [
         {
           accountId,
@@ -132,8 +132,8 @@ void describe(
           contractId: CID,
           side: "buy",
           quantity,
-          price: 0.5,
-          amount: -quantity / 2,
+          price,
+          amount: -quantity * price,
           currency: "USD",
           venueTime,
           source: "paper",
@@ -150,8 +150,8 @@ void describe(
       await heartbeat(db, t);
     };
     /** Nobody buys any more; it is still offered at `ask`. */
-    const unsold = async (t: number, ask: string) => {
-      await book(db, t, [], [[ask, "90000"]]);
+    const unsold = async (t: number, ask: string | null) => {
+      await book(db, t, [], ask === null ? [] : [[ask, "90000"]]);
       await heartbeat(db, t);
     };
 
@@ -400,6 +400,58 @@ void describe(
       assert.deepEqual(await status(T + 5 * MIN), start);
       await unsold(T + 6 * MIN, "0.02");
       near((await status(T + 7 * MIN)).dd, 0.288, "6,000 at 0.02 of the 3,000 paid");
+    });
+
+    /** The market closes, money comes in and the position is paid nothing. */
+    const paidNothing = async (t: number) => {
+      await market(db, t, "closed");
+      const closed = await status(t + MIN / 2);
+      await open("paper-b", "90000", t + MIN);
+      await settle(db, t + 2 * MIN, "0");
+      await runPaperEngine(db, vault, "live_paper", t + 3 * MIN);
+      return { closed, paid: await status(t + 4 * MIN) };
+    };
+    void it("a book that empties does not bring back a price from before the position was bought", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.60");
+      await lose("paper-a", 3_000, T + 2 * MIN);
+      await unsold(T + 3 * MIN, "0.10");
+      await holds("paper-a", 5000, T + 4 * MIN, 0.1);
+      assert.deepEqual(await status(T + 5 * MIN), { dd: 0.3, on: ALL });
+      await unsold(T + 6 * MIN, null);
+      assert.deepEqual(await status(T + 7 * MIN), { dd: 0.3, on: ALL });
+      const { closed, paid } = await paidNothing(T + 8 * MIN);
+      assert.deepEqual(closed, { dd: 0.3, on: ALL });
+      assert.ok(paid.dd >= 0.3, JSON.stringify(paid));
+    });
+    void it("nor one from before it was last offered for less", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 6000, T + 2 * MIN);
+      await priced(T + 3 * MIN, "0.45");
+      await unsold(T + 4 * MIN, "0.02");
+      const fallen = await status(T + 5 * MIN);
+      near(fallen.dd, 0.288);
+      await unsold(T + 6 * MIN, null);
+      assert.deepEqual(await status(T + 7 * MIN), fallen);
+      // one more contract, bought dear, does not either
+      await holds("paper-a", 1, T + 8 * MIN);
+      near((await status(T + 9 * MIN)).dd, 0.288);
+      const { closed, paid } = await paidNothing(T + 10 * MIN);
+      near(closed.dd, 0.288);
+      assert.ok(paid.dd > 0.288, JSON.stringify(paid));
+    });
+    void it("bought where the last bid was low, it is not worth its cost once the book empties", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.01");
+      await holds("paper-a", 6000, T + 2 * MIN);
+      const fallen = await status(T + 3 * MIN);
+      assert.ok(fallen.dd > 0.29);
+      await unsold(T + 4 * MIN, null);
+      assert.deepEqual(await status(T + 5 * MIN), fallen);
     });
 
     /** 10,000 holds 6,000 contracts at 0.50; they fall to 0.01 and the market closes, unpaid. */

@@ -600,6 +600,13 @@ void describe(
         const fall = c.tradeoffs.find((t) => t.topic === "drawdown");
         assert.equal(fall?.direction, "not comparable");
         assert.doesNotMatch(fall.text, /%|response/);
+        // it takes no orders, so a change that sells there is no change that can be made
+        const sale = await paperChangeReport(tx, {
+          add: [],
+          reduce: [{ positionId: `${A}:${CID}`, contracts: 100 }],
+        });
+        assert.ok(sale.status === "unavailable");
+        assert.match(sale.reason, /archived, which takes no orders/);
         const said = c.notes.filter((x) => /archived\. The figures count/.test(x));
         assert.equal(said.length, 1, JSON.stringify(c.notes));
         assert.ok(said[0].startsWith(`1 position(s) worth $${worth.toFixed(2)} now`), said[0]);
