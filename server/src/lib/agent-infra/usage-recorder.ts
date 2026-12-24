@@ -1,6 +1,6 @@
 /**
  * Records model calls for one request. Handed to `createGatedModel`; with
- * none, nothing is recorded. No live surface uses it yet.
+ * none, nothing is recorded. Used by the ops assistant's new loop only.
  *
  * Recording never changes the request it records. Nothing here throws into
  * it or leaves a rejected promise unhandled, and a write is tried twice under

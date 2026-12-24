@@ -117,6 +117,8 @@ const READERS: readonly string[] = [
   // Plan B2: the portfolio change in the operator's preview, and its two assistant tools
   join("lib", "assistant", "tools.ts"),
   join("routes", "ops-preview.ts"),
+  join("routes", "assistant.ts"),
+  join("scripts", "assistant-eval.ts"),
   join("lib", "assistant", "tools-slate.ts"), // B1: compare_game's venue rows
 ];
 

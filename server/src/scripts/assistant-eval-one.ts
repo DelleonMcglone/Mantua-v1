@@ -10,7 +10,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { guardInference } from "../lib/inference-gate/gate.ts";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { db } from "../db/client.ts";
 import type { EvalItem } from "../lib/assistant/eval.ts";
 import { runQuestion } from "../lib/assistant/eval-run.ts";
@@ -36,11 +37,18 @@ async function main(): Promise<void> {
     destination: "anthropic",
     surface: "assistant",
   });
+  const log = (line: string) => {
+    console.error(`[${id}] ${line.slice(0, 300)}`);
+  };
+  const answer =
+    meta.loop === "agent-infra"
+      ? (await import("../lib/assistant/eval-new-loop.ts")).evalAnswer((row) => {
+          appendFileSync(join(out, "usage.jsonl"), `${JSON.stringify(row)}\n`);
+        }, log)
+      : undefined;
   writeRecord(
     out,
-    await runQuestion(db, { create: (p) => a.messages.create(p) }, item, meta, prior, (line) => {
-      console.error(`[${id}] ${line.slice(0, 300)}`);
-    }),
+    await runQuestion(db, { create: (p) => a.messages.create(p) }, item, meta, prior, log, answer),
   );
 }
 

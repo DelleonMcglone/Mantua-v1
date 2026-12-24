@@ -15,6 +15,10 @@
  *
  * In production it runs through `.github/workflows/assistant-eval.yml` on a
  * read-only connection. Needs ANTHROPIC_API_KEY.
+ *
+ * With AGENT_INFRA=operator the questions are answered on the new loop, and
+ * each model call's usage is kept in `out/usage.jsonl`. One directory holds
+ * one loop's results.
  */
 
 import { readFileSync } from "node:fs";
@@ -27,6 +31,7 @@ import { runPending, selectItems } from "../lib/assistant/eval-loop.ts";
 import { slateFill, substitute } from "../lib/assistant/eval-run.ts";
 import { readMeta, writeMeta, writeReport, type EvalMeta } from "../lib/assistant/eval-store.ts";
 import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION } from "../lib/assistant/prompt.ts";
+import { capabilityOn } from "../lib/capabilities.ts";
 import { errorText } from "../lib/error-text.ts";
 
 const arg = (k: string, d: string) =>
@@ -39,7 +44,10 @@ const numEnv = (k: string, d: number) => {
 /** The stored run's meta, or a new one. A directory made with another model or prompt is not continued. */
 async function metaFor(out: string): Promise<EvalMeta> {
   const stored = readMeta(out);
+  const newLoop = capabilityOn("AGENT_INFRA", "operator");
   if (stored) {
+    if ((stored.loop === "agent-infra") !== newLoop)
+      throw new Error(`${out} holds results from the other loop; use a new out directory`);
     if (stored.model !== ASSISTANT_MODEL || stored.promptVersion !== ASSISTANT_PROMPT_VERSION)
       throw new Error(
         `${out} holds results for ${stored.model} / ${stored.promptVersion}, not ${ASSISTANT_MODEL} / ${ASSISTANT_PROMPT_VERSION}; use a new out directory`,
@@ -53,6 +61,7 @@ async function metaFor(out: string): Promise<EvalMeta> {
     at: new Date(now).toISOString(),
     now,
     fill: await slateFill(db, now),
+    ...(newLoop ? { loop: "agent-infra" as const } : {}),
   };
   writeMeta(out, meta);
   return meta;
