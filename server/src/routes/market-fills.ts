@@ -28,9 +28,6 @@ import {
 } from "../lib/markets-contracts.ts";
 import { swapAmountsFromLogs } from "../lib/combos/combo-receipt.ts";
 import { DYNAMIC_MARKET_BY_CHAIN } from "../lib/v4-contracts.ts";
-import { decodeRevertedBuyAmountIn } from "../lib/sports/market-trade-revert.ts";
-import { marketTradeSpendUsd } from "../lib/sports/market-trade-build.ts";
-import { reverseSpending } from "../lib/spending-cap.ts";
 import { fillImpliedProbability } from "../lib/sports/market-metrics.ts";
 import {
   NO_FEE_TELEMETRY,
@@ -45,7 +42,7 @@ export interface FillReceiptReader {
   }): Promise<{ status: "success" | "reverted"; logs: readonly Log[] }>;
   getTransaction(args: {
     hash: `0x${string}`;
-  }): Promise<{ to: `0x${string}` | null; from: `0x${string}`; input: `0x${string}` }>;
+  }): Promise<{ to: `0x${string}` | null; from: `0x${string}` }>;
 }
 
 type NewMarketFill = typeof marketFills.$inferInsert;
@@ -73,11 +70,9 @@ export interface MarketFillsDeps {
   /** Drop the wallet's cached positions and balances after a verified
    *  fill (R-007; balances since R-001 streams them). */
   invalidatePositions: (address: string) => Promise<void>;
-  /** C-024 — the collateral (USDC) on this chain, for proving a reverted
-   *  swap was a BUY from its calldata. Null when markets aren't deployed. */
+  /** The collateral (USDC) on this chain, whose Transfer logs price the
+   *  fill. Null when markets aren't deployed. */
   collateralFor: (chainId: SupportedChainId) => `0x${string}` | null;
-  /** C-024 — give a reverted buy's intent back to the daily ledger. */
-  releaseIntent: typeof reverseSpending;
   /** SEC-001 — the market's YES token on this chain (read from the factory),
    *  null when the market does not exist. The fill's amounts are taken from
    *  this token's and the collateral's Transfer logs, never from the client. */
@@ -177,7 +172,6 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
     recordActivity: overrides.recordActivity ?? recordActivity,
     collateralFor:
       overrides.collateralFor ?? ((chainId) => MARKETS_BY_CHAIN[chainId]?.collateral ?? null),
-    releaseIntent: overrides.releaseIntent ?? reverseSpending,
     yesTokenFor: overrides.yesTokenFor ?? readYesToken,
   };
   const router = Router();
@@ -237,7 +231,9 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
    * The buy's spend intent was inked when its calldata was issued
    * (`/api/markets/trade/calldata` → guardSpend); a second write on the
    * fill would double-count one trade, and a replayed fill report would
-   * count it again. The fill confirms, it never re-records.
+   * count it again. The fill confirms, it never re-records. Nor does it
+   * ever give headroom back: a reverted trade keeps its intent until the
+   * UTC reset (D-198).
    */
   router.post(
     "/api/markets/fills",
@@ -270,17 +266,15 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
           client.getTransactionReceipt({ hash: txHash as `0x${string}` }),
           client.getTransaction({ hash: txHash as `0x${string}` }),
         ]);
-        // C-024 — the target check runs BEFORE anything acts on the receipt.
-        // A release is only safe once the transaction is proven to be one of
-        // ours; checking the status first would let any reverted transaction
-        // to any contract reach the release path.
+        // The target check runs BEFORE anything acts on the receipt: only a
+        // transaction to our own router is a market trade at all.
         if (tx.to?.toLowerCase() !== swapRouter.toLowerCase()) {
           counters.inc("fill.wrong_target");
           res.status(422).json({ error: "Not a market trade", code: "WRONG_TARGET" });
           return;
         }
         // SEC-001 — another user's transaction cannot be reported (and so
-        // attributed, priced or released) by this caller.
+        // attributed or priced) by this caller.
         if (tx.from.toLowerCase() !== wallet) {
           counters.inc("fill.wallet_mismatch");
           res.status(403).json({
@@ -291,18 +285,13 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
         }
         if (receipt.status !== "success") {
           counters.inc("fill.tx_failed");
-          // C-024 — the chain reverted it, so no money moved: give the
-          // intent back instead of holding the headroom to the UTC reset.
-          const intentReleased = await releaseRevertedIntent(deps, {
-            chainId,
-            txHash,
-            marketId,
-            tx,
-            userId: await activityUserId(db, resolveUserId, req.privyUserId),
-          });
-          res
-            .status(422)
-            .json({ error: "Transaction did not succeed", code: "TX_FAILED", intentReleased });
+          // D-198 (supersedes C-024) — a reported revert never returns daily
+          // cap headroom. The report comes from the user, and no check on the
+          // transaction makes a release safe: they can revert a swap they
+          // built themselves, or revert ours on purpose and submit the same
+          // calldata again before its deadline. The reservation stands until
+          // the UTC reset, as it does for calldata that is never signed.
+          res.status(422).json({ error: "Transaction did not succeed", code: "TX_FAILED" });
           return;
         }
 
@@ -409,67 +398,6 @@ export function createMarketFillsRouter(overrides: Partial<MarketFillsDeps> = {}
 }
 
 export const marketFillsRouter = createMarketFillsRouter();
-
-/**
- * C-024 — hand back the daily-cap intent behind a market buy the chain
- * reverted. Returns whether headroom was actually released.
- *
- * Two properties make this safe to expose to a caller-driven endpoint:
- *
- *  - **the amount is the user's own signed bytes.** `decodeRevertedBuyAmountIn`
- *    reads it out of the transaction input and refuses anything that is not
- *    a collateral-funded exact-input swap, so the reported `usdcRaw` — which
- *    a caller controls — never reaches the ledger.
- *  - **exactly once per transaction.** The activity spine carries a unique
- *    index on (tx_hash, kind), so `recordActivity` returns a row the first
- *    time this failure is reported and null on every replay. Claiming the
- *    entry BEFORE releasing means a crash between the two leaves the intent
- *    held rather than released twice: over-counting spend is safe, and
- *    under-counting is the bug the cap exists to prevent.
- */
-async function releaseRevertedIntent(
-  deps: MarketFillsDeps,
-  args: {
-    chainId: SupportedChainId;
-    txHash: string;
-    marketId: string;
-    tx: { from: `0x${string}`; input: `0x${string}` };
-    userId: string | null;
-  },
-): Promise<boolean> {
-  const collateral = deps.collateralFor(args.chainId);
-  if (!collateral) return false;
-  const amountIn = decodeRevertedBuyAmountIn(args.tx.input, collateral);
-  if (amountIn === null) return false;
-  const usd = marketTradeSpendUsd("buy", amountIn);
-  if (usd === null || usd <= 0) return false;
-
-  const address = args.tx.from.toLowerCase();
-  const entry = await deps.recordActivity(db, {
-    kind: "market_buy",
-    actor: "user",
-    status: "failed",
-    userId: args.userId,
-    walletAddress: address,
-    txHash: args.txHash.toLowerCase(),
-    chainId: args.chainId,
-    marketId: args.marketId,
-    asset: "YES",
-    amountRaw: amountIn.toString(),
-    valueUsd: usd,
-    data: { direction: "buy", reverted: true, releasedUsd: usd },
-  });
-  if (!entry) return false;
-
-  try {
-    await deps.releaseIntent(address, usd);
-  } catch (err) {
-    logger.warn({ err, txHash: args.txHash }, "market-fills: cap release failed");
-    return false;
-  }
-  counters.inc("fill.intent_released");
-  return true;
-}
 
 /** users.id for the authenticated caller, inserting the row on first sight
  *  (the fiat-store ensureUser pattern). */
