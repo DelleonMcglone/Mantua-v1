@@ -514,7 +514,11 @@ void describe(
         },
       });
       assert.ok(c.ok, c.ok ? "" : c.reason);
-      assert.deepEqual(c.riskState, { state: "none active", responses: [] });
+      // opened today with 100 dollars, the account has paid 2.50 in fees and holds at a loss
+      assert.deepEqual(c.riskState, {
+        state: "active",
+        responses: [{ response: "stop_actionable", because: "the daily loss limit is breached" }],
+      });
       const k = await estimateCostsAt(db, CID, "yes", 50, T + 5000);
       assert.ok(k.available);
       const cash = 50 * k.averagePrice + k.subtractUsd;

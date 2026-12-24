@@ -2,60 +2,44 @@
  * Task 026 — the money a period's loss limits are a share of: the equity
  * at the period's start. When there was none (every account was opened
  * during the period), it is the money put in before the first trade or
- * other P&L of the period, in accounts not archived by then. Money added
- * later does not count: a new account, a deposit or a reset after a loss
- * never makes that loss a smaller share. Read-only.
+ * other P&L made on it, an account reset by then counted once, at its new
+ * size. Money added later does not count: a new account, a deposit or a
+ * reset after a loss never makes that loss a smaller share. Read-only.
  */
 
 import type { DB } from "../../db/client.ts";
-import { archivedAt } from "../ledger/archived.ts";
+import { replacementsOf } from "../ledger/archived.ts";
 import { ledgerAt } from "../ledger/read.ts";
 import type { AccountType, LedgerEvent } from "../ledger/types.ts";
-import { micro, num, sum } from "../pnl/dec.ts";
 import { FLOWS } from "../pnl/account-pnl.ts";
+import { micro, num, type Micro } from "../pnl/dec.ts";
 import { effective } from "../pnl/lots.ts";
 
-const isFlow = (e: LedgerEvent): boolean => FLOWS.some((f) => f === e.type);
-
 /**
- * @param events each account's events, by account id
+ * @param events the events of every account of the type
  * @param start the period's start (exclusive)
  * @param end the period's end or as_of (inclusive)
- * @returns the time the first P&L of the period happened, or its end when there is none yet
- */
-export function firstPnlAt(
-  events: ReadonlyMap<string, readonly LedgerEvent[]>,
-  start: number,
-  end: number,
-): number {
-  const times = [...events.values()].flatMap((xs) =>
-    effective(xs, end)
-      .filter((e) => e.venueTime > start && !isFlow(e))
-      .map((e) => e.venueTime),
-  );
-  return times.reduce((a, t) => Math.min(a, t), end);
-}
-
-/**
- * @param events each account's events, by account id
- * @param start the period's start (exclusive)
- * @param end the period's end or as_of (inclusive)
- * @param until the last time money counts (`firstPnlAt`)
- * @param archived the accounts a reset had replaced by then
- * @returns the net money put in during (start, until]
+ * @param replaced the account each replacement took over from, by the replacement's id
+ * @returns the money the period opened with: 0 when none was put in
  */
 export function openingMoney(
-  events: ReadonlyMap<string, readonly LedgerEvent[]>,
+  events: readonly LedgerEvent[],
   start: number,
   end: number,
-  until: number,
-  archived: ReadonlySet<string>,
+  replaced: ReadonlyMap<string, string>,
 ): number {
-  const flows = [...events]
-    .filter(([id]) => !archived.has(id))
-    .flatMap(([, xs]) => effective(xs, end))
-    .filter((e) => isFlow(e) && e.venueTime > start && e.venueTime <= until);
-  return Math.max(num(sum(flows.map((e) => micro(e.amount)))), 0);
+  const by = new Map<string, Micro>();
+  const total = () => [...by.values()].reduce((a, x) => a + x, 0n);
+  // in time order; within one moment, in the order they were recorded
+  for (const e of effective(events, end)) {
+    if (e.venueTime <= start) continue;
+    if (FLOWS.some((f) => f === e.type)) {
+      by.set(e.accountId, (by.get(e.accountId) ?? 0n) + micro(e.amount));
+      const old = replaced.get(e.accountId);
+      if (old !== undefined) by.set(old, 0n);
+    } else if (total() > 0n) break;
+  }
+  return Math.max(num(total()), 0);
 }
 
 /**
@@ -72,7 +56,6 @@ export async function lossBase(
 ): Promise<number> {
   if (startCapital > 0) return startCapital;
   const { events } = await ledgerAt(db, type, period.end);
-  const until = firstPnlAt(events, period.start, period.end);
-  const archived = await archivedAt(db, type, until);
-  return openingMoney(events, period.start, period.end, until, archived);
+  const replaced = await replacementsOf(db, type);
+  return openingMoney([...events.values()].flat(), period.start, period.end, replaced);
 }

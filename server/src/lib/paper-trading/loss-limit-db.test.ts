@@ -162,6 +162,14 @@ void describe(
       assert.deepEqual((await limits(T + 6000))[0], [300, "breached"]);
     });
 
+    void it("nor does money added in the same millisecond as the loss", async () => {
+      await account("paper-a", T - 5000);
+      await lose("paper-a", 400, T);
+      await reset("paper-a", "paper-a2", T, "50000");
+      await account("paper-b", T, "50000");
+      assert.deepEqual((await limits(T + 1000))[0], [300, "breached"]);
+    });
+
     void it("an account reset before any trade counts once, at its new size", async () => {
       await account("paper-a", T - 5000);
       await reset("paper-a", "paper-a2", T - 3000, "5000");

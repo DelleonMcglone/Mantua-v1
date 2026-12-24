@@ -47,14 +47,14 @@ and their readers refuse to load one that does. Version 2 (effective
 2026-11-23) adds the Task 026 limits and only tightens, so it took effect
 at once. Task 018's and Task 024's existing tests pass unchanged.
 
-| Added in version 2                                 | Value                                                                       |
-| -------------------------------------------------- | --------------------------------------------------------------------------- |
-| Loss limits                                        | 3% a day, 6% an NFL week, 15% a season, of the equity at the period's start |
-| Drawdown at 10%                                    | Kelly fraction × 0.5                                                        |
-| Drawdown at 20%                                    | Every new Actionable or Wait call becomes Investigate                       |
-| Drawdown at 30%                                    | No new Actionable calls, no new positions sized                             |
-| Capital floor                                      | Not set: the owner's to choose                                              |
-| Factor, signal, venue and settlement-source limits | Not set                                                                     |
+| Added in version 2                                 | Value                                                                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Loss limits                                        | 3% a day, 6% an NFL week, 15% a season, of the equity at the period's start (see the 2026-12-24 correction) |
+| Drawdown at 10%                                    | Kelly fraction × 0.5                                                                                        |
+| Drawdown at 20%                                    | Every new Actionable or Wait call becomes Investigate                                                       |
+| Drawdown at 30%                                    | No new Actionable calls, no new positions sized                                                             |
+| Capital floor                                      | Not set: the owner's to choose                                                                              |
+| Factor, signal, venue and settlement-source limits | Not set                                                                                                     |
 
 ## Edge cases
 
@@ -107,13 +107,16 @@ after 1 March no season limit until the next season.
   size.
 - **Money added after that does not count** until the next period: a new
   account, a deposit or a reset after a loss never makes the loss a smaller
-  share. This can be strict: an account opened later in the season is held to
-  the limits of the money that was there first.
+  share. This can be strict: after a 100 dollar account has made one trade, a
+  10,000 account opened beside it shares a season limit of 15 dollars until
+  1 March. Open the accounts for a season before trading in any of them.
 - **With money at the period's start** nothing changed: the limits are a
   share of it, and money added during the period does not count.
 - **A loss measured on no money at all** reads as breached, not ok.
 - **What to expect.** A limit that was silently off can now read as breached,
-  which stops new Actionable calls and new paper buys until the period ends.
+  which stops new Actionable calls and new paper buys until the period ends
+  or the loss is won back. A replay opens its account at the replay's start, so
+  its buys are now held to the loss limits too.
   The policy file is unchanged, and nothing recorded was changed: status
   snapshots already stored keep what they said.
 
