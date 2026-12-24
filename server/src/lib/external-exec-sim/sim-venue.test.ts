@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fillFee } from "../costs/fees.ts";
 import { isSimulatedVenue } from "./sim-venue.ts";
-import { C, lv, manualClock, sportsFees, USD, venue } from "./test-kit.ts";
+import { C, lv, manualClock, sportsFees, START_CASH, USD, venue } from "./test-kit.ts";
 import type { OrderRequest, VenueExecutionAdapter } from "./types.ts";
 import { fromMicro } from "./units.ts";
 
@@ -31,7 +31,7 @@ void test("a buy walks the asks up to its limit; cash and position move by exact
     ],
   );
   // 100 × 0.42 + 50 × 0.45 = 64.5; fees 100 × 0.05 × 0.42 × 0.58 = 1.218, 50 × 0.05 × 0.45 × 0.55 = 0.61875
-  assert.equal(t.cashMicro, 1_000n * USD - 64_500_000n - 1_218_000n - 618_750n);
+  assert.equal(t.cashMicro, START_CASH - 64_500_000n - 1_218_000n - 618_750n);
   assert.deepEqual(t.positions, { [C]: 150n });
 });
 
@@ -112,7 +112,7 @@ void test("late fill after a cancel request: the cancel answer does not show the
   const v = venue(manualClock());
   await v.submitOrder(buy("k1", 50, 410_000, "GTC"));
   v.inject({ op: "cancel", kind: "late_fill", qty: 20n });
-  const r = await v.cancelOrder("k1");
+  const r = await v.withdrawOrder("k1");
   assert.ok(r.ok);
   assert.deepEqual([r.value.status, r.value.order?.filledQty], ["cancelled", 0n]);
   const o = v.truth().orders.at(0);
@@ -206,7 +206,7 @@ void test("only a venue made by createSimulatedVenue is recognised; a look-alike
     uniqueClientOrderIds: true,
     getQuote: (id) => v.getQuote(id),
     submitOrder: (r) => v.submitOrder(r),
-    cancelOrder: (k) => v.cancelOrder(k),
+    withdrawOrder: (k) => v.withdrawOrder(k),
     findOrders: (k) => v.findOrders(k),
     listOpenOrders: () => v.listOpenOrders(),
     listEvents: (n) => v.listEvents(n),

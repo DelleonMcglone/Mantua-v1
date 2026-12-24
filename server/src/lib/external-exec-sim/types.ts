@@ -162,7 +162,7 @@ export interface VenueExecutionAdapter {
   readonly uniqueClientOrderIds: boolean;
   getQuote(contractId: string): Promise<VenueResult<VenueQuote>>;
   submitOrder(req: OrderRequest): Promise<VenueResult<SubmitAck>>;
-  cancelOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>>;
+  withdrawOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>>;
   /** Every order the venue holds under a client order id (more than one is a duplicate). */
   findOrders(clientOrderId: string): Promise<VenueResult<readonly VenueOrder[]>>;
   listOpenOrders(): Promise<VenueResult<readonly VenueOrder[]>>;

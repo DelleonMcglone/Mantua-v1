@@ -19,6 +19,7 @@ export type {
   RouteRequest,
   RouterVenueInput,
 } from "./router.ts";
+export type { RouterExposure } from "./order-gate.ts";
 export { fold, memoryLog } from "./order-log.ts";
 export type {
   ExecEvent,

@@ -1,7 +1,8 @@
 /**
- * EXEC-04 — the size-aware order router. Pure: the same inputs give the
- * same decision, and every decision carries the trail of reasons that led
- * to it.
+ * EXEC-04 — the size-aware order router. The same inputs under the same
+ * committed risk policy give the same decision, and every decision carries
+ * the trail of reasons that led to it. The policy and settings files are the
+ * only thing read.
  *
  * What it compares, per venue, for the size asked:
  *  - executable price: the book levels the order would actually take;
@@ -15,10 +16,18 @@
  *  - a user whose eligibility is not explicitly true (unknown is a refusal;
  *    the router does not decide eligibility, it only reads the flag);
  *  - a venue that is not on the allowlist passed in, or not a simulation;
+ *  - a venue whose contract is not the one asked for or equivalent to it
+ *    (`order-gate.ts`): ambiguous and unknown are refused too. Size goes
+ *    only to venues that passed, whatever else was refused;
+ *  - an order that does not pass the exposure check, or one the check
+ *    cannot be computed for. The whole order is refused, not trimmed;
  *  - a quote that has expired, is older than allowed, or has no fee rules;
  *  - a request or a quote whose times are not finite numbers, and a venue
  *    whose free cash or position is negative: an invalid input is a
  *    no-trade or an unused venue with its reason, never an exception.
+ *
+ * The request is copied once, before anything is checked, and only the copy
+ * is used (`plain-copy.ts`).
  *
  * No atomicity across venues: each leg is an independent order. A plan
  * with more than one leg is taken only when it fills more or costs less
@@ -29,11 +38,16 @@
  */
 
 import type { FeeParams } from "../costs/schedule.ts";
+import type { ContractTerms } from "../market-intel/terms.ts";
+import { contractAnswer, exposureAnswer, listingOf, type RouterExposure } from "./order-gate.ts";
+import { plainCopy } from "./plain-copy.ts";
 import type { Level, Micro, Side, VenueQuote } from "./types.ts";
 import { feeMicro, MAX_QTY, minBig, notionalMicro, PRICE_SCALE } from "./units.ts";
 
 export interface RouterVenueInput {
   readonly quote: VenueQuote;
+  /** The terms of the contract the venue quotes; null (not known) is refused. */
+  readonly terms: ContractTerms | null;
   /** Cash free at the venue (not reserved by open orders). */
   readonly freeCashMicro: Micro;
   /** Contracts of this contract free to sell at the venue. */
@@ -46,6 +60,10 @@ export interface RouteRequest {
   /** The venues this decision may use. A venue not listed is refused. */
   readonly venueAllowlist: readonly string[];
   readonly contractId: string;
+  /** The terms of the contract asked for. Every venue's contract is compared with them. */
+  readonly asked: ContractTerms;
+  /** The account the order would join; null (not known) is refused. */
+  readonly exposure: RouterExposure | null;
   readonly side: Side;
   readonly qty: bigint;
   /** Never pay more (buy) or accept less (sell) than this on any level. */
@@ -68,7 +86,16 @@ export interface RouteRequest {
 }
 
 export interface Reason {
-  readonly stage: "request" | "eligibility" | "venue" | "quote" | "levels" | "compare" | "decision";
+  readonly stage:
+    | "request"
+    | "eligibility"
+    | "venue"
+    | "contract"
+    | "quote"
+    | "levels"
+    | "compare"
+    | "exposure"
+    | "decision";
   readonly venueId: string | null;
   readonly code: string;
   readonly detail: string;
@@ -76,6 +103,7 @@ export interface Reason {
 
 export interface RouteLeg {
   readonly venueId: string;
+  /** The venue's own contract: the one asked for, or one equivalent to it. */
   readonly contractId: string;
   readonly side: Side;
   readonly qty: bigint;
@@ -104,7 +132,9 @@ export type NoTradeCode =
   | "no_usable_venue"
   | "no_liquidity_within_limits"
   | "insufficient_capital"
-  | "below_minimum_fill";
+  | "below_minimum_fill"
+  | "exposure_limit"
+  | "exposure_unknown";
 
 export type RouteDecision =
   | {
@@ -135,6 +165,7 @@ export type RouteDecision =
 
 interface Usable {
   readonly venueId: string;
+  readonly listing: { readonly venue: string; readonly contractId: string };
   readonly params: FeeParams;
   readonly levels: readonly Level[];
   readonly validUntil: number;
@@ -167,6 +198,8 @@ export function canonical(x: unknown): string {
   if (x === undefined) return "undefined";
   if (x === null || typeof x !== "object") return JSON.stringify(x);
   if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
+  if (x instanceof Map)
+    return `map${canonical([...(x as Map<unknown, unknown>)].map((e) => canonical(e)).sort())}`;
   const o = x as Record<string, unknown>;
   return `{${Object.keys(o)
     .sort()
@@ -262,7 +295,7 @@ function plan(r: RouteRequest, venues: readonly Usable[]): Plan {
       );
       return {
         venueId: v.venueId,
-        contractId: r.contractId,
+        contractId: v.listing.contractId,
         side: r.side,
         qty,
         limitPriceMicro: worst,
@@ -303,7 +336,7 @@ const cheaper = (side: Side, a: Plan, b: Plan, by: Micro): boolean =>
 export function route(r: RouteRequest): RouteDecision {
   // An input this function cannot evaluate is a no-trade, never an exception.
   try {
-    return decide(r);
+    return decide(plainCopy(r));
   } catch (e) {
     const detail = `the request could not be evaluated: ${e instanceof Error ? e.message : String(e)}`;
     return {
@@ -376,6 +409,14 @@ function decide(r: RouteRequest): RouteDecision {
     `${r.side} ${String(r.qty)} of ${r.contractId}, limit ${String(r.limitPriceMicro)} micro`,
   );
 
+  const asked = listingOf(r.asked);
+  if (asked?.contractId !== r.contractId)
+    return none("invalid_request", "the terms given are not those of the contract asked for");
+  const askedText = canonical(r.asked);
+  /** Every contract found to be the one asked for or equivalent to it, routed to or not. */
+  const listings = [asked];
+  let refusedContract = false;
+
   const allow = new Set(r.venueAllowlist);
   const seen = new Set<string>();
   const usable: Usable[] = [];
@@ -408,7 +449,17 @@ function decide(r: RouteRequest): RouteDecision {
     if (!allow.has(id)) say("venue", id, "not_on_allowlist", "the venue is not on the allowlist");
     else if (mode !== "simulation")
       say("venue", id, "not_simulation", "only simulated venues can be routed to");
-    else if (q.contractId !== r.contractId)
+    if (!allow.has(id) || mode !== "simulation") continue;
+    // The contract first: nothing about a venue's price matters if it is another bet.
+    const answer = contractAnswer(r.asked, v.terms, canonical(v.terms) === askedText);
+    say("contract", id, answer.code, answer.detail);
+    const listing = listingOf(v.terms);
+    if (!answer.ok || listing === null) {
+      refusedContract = true;
+      continue;
+    }
+    listings.push(listing);
+    if (q.contractId !== listing.contractId)
       say("quote", id, "wrong_contract", `the quote is for ${q.contractId}`);
     else if (
       !Number.isFinite(q.quotedAt) ||
@@ -460,6 +511,7 @@ function decide(r: RouteRequest): RouteDecision {
       }
       usable.push({
         venueId: id,
+        listing,
         params: q.feeParams,
         levels,
         validUntil: q.expiresAt,
@@ -470,6 +522,13 @@ function decide(r: RouteRequest): RouteDecision {
       say("venue", id, "usable", "allowlisted, quote current, fee rules on record");
     }
   }
+  if (refusedContract && usable.length > 0)
+    say(
+      "contract",
+      null,
+      "refused_venues_not_replaced",
+      "size is planned only on venues whose contract passed; none is moved to a refused one",
+    );
   if (usable.length === 0)
     return none("no_usable_venue", "no venue passed the venue and quote checks");
 
@@ -563,6 +622,28 @@ function decide(r: RouteRequest): RouteDecision {
       `${String(chosen.qty)} of ${String(r.qty)} routed (${why}); ${String(r.qty - chosen.qty)} is left unrouted, not resting anywhere`,
     );
   }
+  const fit = exposureAnswer(
+    {
+      side: r.side,
+      asked: r.asked,
+      legs: chosen.legs.map((l) => ({
+        listing: usable.find((v) => v.venueId === l.venueId)?.listing ?? asked,
+        qty: l.qty,
+        allInMicro: l.ifOnlyThisLegFills.cashMicro,
+      })),
+      listings,
+    },
+    r.exposure,
+    r.now,
+  );
+  if (!fit.ok) {
+    say("exposure", null, fit.code, fit.detail);
+    return none(
+      fit.code === "exposure_limit" ? "exposure_limit" : "exposure_unknown",
+      "the order was refused by the exposure check; nothing is routed",
+    );
+  }
+  say("exposure", null, fit.code, fit.detail);
   for (const l of chosen.legs)
     say(
       "decision",

@@ -359,7 +359,7 @@ class SimCore implements VenueExecutionAdapter {
     return ok(ack);
   }
 
-  async cancelOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>> {
+  async withdrawOrder(clientOrderId: string): Promise<VenueResult<CancelOutcome>> {
     const f = this.#next("cancel");
     if (f?.kind === "outage") return outage("cancel");
     if (f?.kind === "timeout" && !f.applied) return timeout("cancel");
@@ -682,7 +682,7 @@ export function createSimulatedVenue(cfg: SimVenueConfig): SimulatedVenue {
     uniqueClientOrderIds: core.uniqueClientOrderIds,
     getQuote: (contractId: string) => core.getQuote(contractId),
     submitOrder: (req: OrderRequest) => core.submitOrder(req),
-    cancelOrder: (clientOrderId: string) => core.cancelOrder(clientOrderId),
+    withdrawOrder: (clientOrderId: string) => core.withdrawOrder(clientOrderId),
     findOrders: (clientOrderId: string) => core.findOrders(clientOrderId),
     listOpenOrders: () => core.listOpenOrders(),
     listEvents: (afterSeq: number) => core.listEvents(afterSeq),

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as api from "./index.ts";
 
@@ -23,31 +24,181 @@ void test("this directory imports nothing from the native execution, custody, wa
     for (const s of specifiers(read(f))) assert.ok(!FORBIDDEN.test(s), `${f} imports ${s}`);
 });
 
-void test("the same holds for everything it imports, transitively", () => {
+const LIB = resolve(HERE, "..");
+/** Comments describe what is absent; only code is checked. */
+const codeOf = (text: string): string =>
+  text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+/**
+ * What a file loads at run time: static, re-exported, side-effect and dynamic
+ * imports. `import type` and `export type` are erased, so they load nothing.
+ */
+const loads = (text: string): { spec: string; names: string }[] =>
+  [
+    ...text.matchAll(
+      /\b(import|export)\s+([^"';]*?)\s*from\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g,
+    ),
+  ]
+    .map((m) => {
+      const g: readonly (string | undefined)[] = m;
+      return { spec: g[3] ?? g[4] ?? "", names: (g[2] ?? "").trim() };
+    })
+    .filter((x) => !/^type\s/.test(x.names));
+
+/** The only packages anything reached may load, and the only names from each. */
+const PACKAGES: Readonly<Record<string, RegExp>> = {
+  // Policy, settings, fee and correlation data files, read only.
+  "node:fs": /^\{\s*readFileSync\s*\}$/,
+  // A content hash in the contract-spec module.
+  "node:crypto": /^\{\s*createHash\s*\}$/,
+  // The test kit's assertions.
+  "node:assert/strict": /^assert$/,
+};
+
+/** What no file reached may contain, whatever it imports. */
+const REACHED_BANNED: readonly [string, RegExp][] = [
+  ["the network", /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|https?:\/\//],
+  [
+    "signing or a wallet",
+    /privateKey|signMessage|signTransaction|signTypedData|sendTransaction|writeContract|createWalletClient|mnemonic|apiKey/i,
+  ],
+  ["the environment", /\bprocess\b|import\.meta\.env|globalThis/],
+  [
+    "a database write",
+    /\.insert\s*\(|\bdb\s*\.\s*(?:update|delete|execute|transaction)\b|\bINSERT INTO\b|drizzle/i,
+  ],
+  ["a ledger write", /\bappendEvents\b|\bcreateAccount\b/],
+  [
+    "a venue client",
+    /\bpostOrder\b|\bcancelOrder\b|\bplaceOrder\b|clob\.|gamma-api|elections\.kalshi/,
+  ],
+  ["a file write", /\bwriteFile|\bappendFile|createWriteStream|\bunlink|\brmSync\b|\bmkdir/],
+  [
+    "loading by a computed name",
+    /\brequire\s*\(|createRequire|\beval\s*\(|new\s+Function\b|\bimport\s*\(\s*[^"'\s]/,
+  ],
+];
+/** Modules that hold a connection, a write or a client: reaching one is a violation by itself. */
+const REACHED_MODULES =
+  /\/db\/|\/env\.ts$|\/ledger\/(?:store|vault|import)|\/venue-data\/(?:.*(?:adapter|recorder|client|ws|store|write))|\/(?:circle|custody|sports|seeder-capital|capabilities)(?:\/|\.ts$)|\/routes\/|\/middleware\//;
+
+/** Everything the entries load, directly or not, and each thing on the way that is not allowed. */
+function scan(entries: readonly string[]): { reached: string[]; violations: string[] } {
   const seen = new Set<string>();
-  const queue = sources.map((f) => join(HERE, f));
-  const outside: string[] = [];
+  const violations: string[] = [];
+  const queue = [...entries];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     if (seen.has(file)) continue;
     seen.add(file);
-    for (const s of specifiers(readFileSync(file, "utf8"))) {
-      assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}`);
-      if (!s.startsWith(".")) {
-        outside.push(s);
+    const text = readFileSync(file, "utf8");
+    const at = relative(LIB, file);
+    if (REACHED_MODULES.test(file)) violations.push(`${at} is reached`);
+    for (const [what, re] of REACHED_BANNED)
+      if (re.test(codeOf(text))) violations.push(`${at} touches ${what}`);
+    for (const { spec, names } of loads(text)) {
+      if (!spec.startsWith(".")) {
+        const allowed = Object.hasOwn(PACKAGES, spec) ? PACKAGES[spec] : undefined;
+        if (!allowed?.test(names)) violations.push(`${at} imports ${names} from ${spec}`);
         continue;
       }
-      const next = resolve(dirname(file), s);
-      assert.ok(existsSync(next), `${file} imports ${s}, which was not found`);
-      queue.push(next);
+      if (FORBIDDEN.test(spec)) violations.push(`${at} imports ${spec}`);
+      const next = resolve(dirname(file), spec);
+      if (existsSync(next)) queue.push(next);
+      else violations.push(`${at} imports ${spec}, which was not found`);
     }
   }
-  // The only packages reached: the test kit's assertions, and the fee schedule file reader in the costs module.
-  assert.deepEqual([...new Set(outside)].sort(), ["node:assert/strict", "node:fs"]);
-  const reached = [...seen].map((f) => f.slice(resolve(HERE, "..").length + 1)).sort();
-  assert.ok(
-    reached.every((f) => /^(external-exec-sim|costs|venue-data)\//.test(f)),
-    reached.join(", "),
+  return { reached: [...seen].map((f) => relative(LIB, f)).sort(), violations };
+}
+
+void test("the same holds for everything it loads, transitively: no network, signing, wallet, ledger or database write, venue client or environment read", () => {
+  const { reached, violations } = scan(sources.map((f) => join(HERE, f)));
+  assert.deepEqual(violations, []);
+  // The walk really follows the two checks the router runs, and the policy.
+  for (const f of ["market-intel/equivalence.ts", "exposure/check.ts", "risk/policy.ts"])
+    assert.ok(reached.includes(f), `${f} was not reached`);
+  // And it reaches these modules only: a new one is a decision, not an accident.
+  assert.deepEqual(
+    reached.filter(
+      (f) =>
+        !/^(external-exec-sim|costs|venue-data|contract-spec|market-intel|exposure|risk|scenarios|sizing)\//.test(
+          f,
+        ) && !["schedule/registry.ts", "calibration/random.ts"].includes(f),
+    ),
+    [],
   );
+});
+
+void test("has teeth: a violation planted two imports away is found, one kind at a time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "exec-sim-isolation-"));
+  try {
+    const entry = join(dir, "entry.ts");
+    writeFileSync(entry, 'import { a } from "./middle.ts";\nexport const b = a;\n');
+    writeFileSync(join(dir, "middle.ts"), 'export { a } from "./deep.ts";\n');
+    const planted = (code: string): string[] => {
+      writeFileSync(join(dir, "deep.ts"), `${code}\nexport const a = 1;\n`);
+      return scan([entry]).violations;
+    };
+    assert.deepEqual(planted("// fetch( in a comment is not code"), []);
+    // Written with the name apart, so that this file itself imports nothing of the kind.
+    const from = (names: string, spec: string): string =>
+      `import ${names} from ${JSON.stringify(spec)};`;
+    const env = join(LIB, "..", "env.ts");
+    const store = join(LIB, "ledger", "store.ts");
+    const db = join(LIB, "..", "db", "client.ts");
+    for (const f of [env, store, db]) assert.ok(existsSync(f), f);
+    for (const [what, code] of [
+      ["network", 'await fetch("x");'],
+      ["network module", from("https", "node:https")],
+      ["socket", 'new WebSocket("x");'],
+      ["signing", "account.signTypedData(x);"],
+      ["wallet package", from("{ createClient }", "viem")],
+      ["side-effect import", `import ${JSON.stringify("viem")};`],
+      ["environment", "export const k = process.env.KEY;"],
+      ["environment module", from("{ env }", relative(dir, env))],
+      ["ledger write", "await appendEvents(db, xs);"],
+      ["ledger store", from("{ x }", relative(dir, store))],
+      ["database write", "await db.insert(t).values(v);"],
+      ["database client", from("{ db }", relative(dir, db))],
+      ["venue client", "client.cancelOrder(id);"],
+      ["file write", from("{ writeFileSync }", "node:fs")],
+      ["other crypto", from("{ createSign }", "node:crypto")],
+      ["computed import", "await import(name);"],
+      ["missing module", 'import "./gone.ts";'],
+    ] as const)
+      assert.ok(planted(code).length > 0, `${what} was not found`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+void test("nothing outside this directory loads the module yet; a file that does must be added to the scan", () => {
+  const src = resolve(LIB, "..");
+  const users = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((f) => f.endsWith(".ts") && !f.startsWith(join("lib", "external-exec-sim")))
+    .filter((f) =>
+      loads(readFileSync(join(src, f), "utf8")).some((x) => x.spec.includes("external-exec-sim")),
+    );
+  assert.deepEqual(users, []);
+});
+
+void test("no limit is written here and no policy is taken from a caller: the one reader is policy-limits.ts", () => {
+  for (const f of sources) {
+    const code = codeOf(read(f));
+    if (f !== "policy-limits.ts")
+      assert.ok(!/readPolicy|risk\/policy|policy\.json/.test(code), `${f} reads the policy itself`);
+    if (f !== "test-kit.ts")
+      assert.ok(!/maxPct\w+\s*:\s*[\d.]/.test(code), `${f} writes a policy limit`);
+  }
+  assert.match(
+    codeOf(read("policy-limits.ts")),
+    /committedPolicy = \(\): Policy => readPolicy\(\)/,
+  );
+  assert.ok(
+    !/policy/i.test(
+      /export interface ExecutorDeps \{[^}]*\}/.exec(read("executor.ts"))?.[0] ?? "policy",
+    ),
+  );
+  assert.ok(!Object.keys(api).some((k) => /policy|caps/i.test(k)));
 });
 
 void test("no source reads the wall clock, unseeded randomness, the environment or the network", () => {

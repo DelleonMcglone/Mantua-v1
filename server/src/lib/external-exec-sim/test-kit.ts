@@ -6,8 +6,12 @@
 
 import assert from "node:assert/strict";
 import { fileVersions, paramsFor, scheduleAt, type FeeParams } from "../costs/schedule.ts";
+import type { ExposurePosition } from "../exposure/types.ts";
+import { START, terms } from "../market-intel/fixtures-fake.ts";
+import type { ContractTerms } from "../market-intel/terms.ts";
 import { Executor, type ExecLimits, type ExecutorDeps } from "./executor.ts";
 import { fold, memoryLog, type ExecLogStore, type OrderIntent } from "./order-log.ts";
+import type { RouterExposure } from "./order-gate.ts";
 import { createSimulatedVenue, type SimulatedVenue, type SimVenueConfig } from "./sim-venue.ts";
 import type { Clock, Level, Micro } from "./types.ts";
 
@@ -46,7 +50,62 @@ export const lv = (...xs: readonly (readonly [number, number])[]): Level[] =>
 
 export const C = "contract-home";
 
-/** A simulated venue with $1,000 and a two-sided book on contract C. */
+/** The synthetic terms of contract C as asked for (a home win), and an equivalent contract's. */
+export const ASKED: ContractTerms = terms("polymarket", C);
+export const EQUIVALENT: ContractTerms = terms("kalshi", C);
+
+/** The game of contract C, as exposure reads it. */
+export const GAME = {
+  gameId: "synthetic-game-1",
+  home: "syn:HOM",
+  away: "syn:AWY",
+  week: "2026 week 18",
+};
+
+/** An open position on contract C's home team, 10 contracts for $5. */
+export const held = (over: Partial<ExposurePosition> = {}): ExposurePosition => ({
+  accountId: "test",
+  venue: "polymarket",
+  contractId: C,
+  gameId: GAME.gameId,
+  teamKey: GAME.home,
+  opponentKey: GAME.away,
+  paysOnHome: true,
+  week: GAME.week,
+  kickoffMs: START,
+  contractType: "moneyline",
+  callType: "none",
+  signal: "none",
+  thesis: "none",
+  settlementSource: "unknown",
+  factors: null,
+  contracts: 10,
+  cost: 5,
+  exitValue: 5,
+  stale: false,
+  pending: false,
+  tiePayout: 0,
+  voidRefund: 0.5,
+  openedAt: T0 - 30 * 86_400_000,
+  ...over,
+});
+
+/** An account for the router: this much equity, these positions, contract C's game. */
+export const account = (
+  equity = 1_000_000,
+  positions: readonly ExposurePosition[] = [],
+): RouterExposure => ({
+  capital: { equity, cash: equity, available: equity },
+  positions,
+  games: new Map([[GAME.gameId, GAME]]),
+  pHome: new Map([[GAME.gameId, 0.5]]),
+  rules: new Map(),
+});
+
+/** What `venue` starts with: enough that the policy's shares leave room for the tests' own limits. */
+export const START_CASH = 100_000n * USD;
+
+/** A simulated venue with $100,000 and a two-sided book on contract C. */
 export function venue(
   clock: Clock,
   over: Partial<SimVenueConfig> & { cash?: Micro } = {},
@@ -59,14 +118,17 @@ export function venue(
     feeScheduleRef: "sports_fees_v3",
     settlementMs: 2_000,
     quoteTtlMs: 5_000,
-    startingCashMicro: cash ?? 1_000n * USD,
+    startingCashMicro: cash ?? START_CASH,
     ...rest,
   });
   v.setBook(C, lv([400_000, 100], [390_000, 200]), lv([420_000, 100], [450_000, 200]));
   return v;
 }
 
-export const LIMITS: ExecLimits = {
+export const LIMITS: ExecLimits & {
+  readonly maxOrderNotionalMicro: Micro;
+  readonly maxOpenNotionalMicro: Micro;
+} = {
   maxOrderNotionalMicro: 500n * USD,
   maxOpenOrders: 10,
   maxOpenNotionalMicro: 2_000n * USD,

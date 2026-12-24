@@ -33,6 +33,12 @@
  *    Reconciliation reports each one as `may_still_land` on every pass and
  *    the stop report lists it. Releasing that share needs an authorized
  *    write-off procedure; none exists, and this module has no way to do it.
+ *  - **The policy's limits, always.** Every buy is also held to the risk
+ *    policy in force (`policy-limits.ts`): per position, per day, per week
+ *    and in total, as shares of the cash the venue accounts started with.
+ *    `limits` are the caller's own and apply beside them, so a caller can
+ *    only be stricter. The per-game and per-team limits need the games, which
+ *    an order does not carry: the router's exposure check applies them.
  *  - **Emergency stop.** Logged first (so it survives a restart), then no
  *    new submission is accepted, every working order is cancelled, and every
  *    order open at the venue that the executor does not hold as open is
@@ -46,8 +52,10 @@
 import {
   apply,
   cloneState,
+  copyEvent,
   fold,
   isSettled,
+  isLogTime,
   isTerminal,
   isVenueStatus,
   maybeLive,
@@ -60,18 +68,26 @@ import {
   type LocalStatus,
   type OrderIntent,
 } from "./order-log.ts";
+import { capsOf, committedPolicy, policyLimitsAt } from "./policy-limits.ts";
 import { isSimulatedVenue } from "./sim-venue.ts";
 import type { Clock, Micro, VenueExecutionAdapter, VenueFill, VenueOrder } from "./types.ts";
-import { MAX_QTY, notionalMicro, PRICE_SCALE } from "./units.ts";
+import { MAX_QTY, minBig, notionalMicro, PRICE_SCALE } from "./units.ts";
 
+/**
+ * The caller's own limits, applied beside the risk policy's: they can stop
+ * an order the policy allows, never the reverse. The two dollar limits may
+ * be null (none of the caller's own). The other two are SIMULATION SETTINGS:
+ * the policy holds no such limit, so the caller must give one and none is
+ * assumed.
+ */
 export interface ExecLimits {
   /** Most dollars (limit price × quantity) in one order. */
-  readonly maxOrderNotionalMicro: Micro;
-  /** Most orders working (or of unknown fate) at once. */
+  readonly maxOrderNotionalMicro: Micro | null;
+  /** Simulation setting. Most orders working (or of unknown fate) at once. */
   readonly maxOpenOrders: number;
   /** Most dollars in the unfilled part of working orders, this one included. */
-  readonly maxOpenNotionalMicro: Micro;
-  /** Most contracts of one contract held plus working to buy, across venues. */
+  readonly maxOpenNotionalMicro: Micro | null;
+  /** Simulation setting. Most contracts of one contract held plus working to buy, across venues. */
   readonly maxPositionContracts: bigint;
 }
 
@@ -82,7 +98,7 @@ export interface ExecutorDeps {
   /** The venues orders may be sent to. */
   readonly venueAllowlist: readonly string[];
   readonly limits: ExecLimits;
-  /** Most submit attempts for one key in one call. A whole number, one or more. */
+  /** Simulation setting. Most submit attempts for one key in one call. A whole number, one or more. */
   readonly maxAttempts: number;
 }
 
@@ -216,44 +232,63 @@ const unrecordedBuy = (o: LocalOrder): bigint => {
   return 0n;
 };
 
+const DAY = 86_400_000;
+
 const atVenueOrUnknown = (o: LocalOrder): boolean => o.status === "unknown" || o.status === "open";
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-function checkedSettings(d: ExecutorDeps): { limits: ExecLimits; maxAttempts: number } {
+function checkedSettings(d: ExecutorDeps): {
+  limits: ExecLimits;
+  maxAttempts: number;
+  allow: ReadonlySet<string>;
+} {
   const bad = (what: string): never => {
     throw new Error(`executor settings: ${what}`);
   };
   if (typeof d.clock.now !== "function") bad("a clock is required");
-  if (!Number.isInteger(d.maxAttempts) || d.maxAttempts < 1 || d.maxAttempts > 100)
-    bad("maxAttempts must be a whole number from 1 to 100");
-  const l = d.limits;
-  if (!Number.isInteger(l.maxOpenOrders) || l.maxOpenOrders < 0)
-    bad("maxOpenOrders must be a whole number, zero or more");
-  for (const k of [
-    "maxOrderNotionalMicro",
-    "maxOpenNotionalMicro",
-    "maxPositionContracts",
-  ] as const)
-    if (typeof l[k] !== "bigint" || l[k] < 0n) bad(`${k} must be a bigint, zero or more`);
-  if (d.venueAllowlist.some((x) => typeof x !== "string")) bad("the allowlist must hold venue ids");
+  // Each setting is read once; only the values read here are checked and used.
+  const maxAttempts: unknown = d.maxAttempts;
+  if (
+    typeof maxAttempts !== "number" ||
+    !Number.isInteger(maxAttempts) ||
+    maxAttempts < 1 ||
+    maxAttempts > 100
+  )
+    return bad("maxAttempts must be a whole number from 1 to 100");
+  const { maxOrderNotionalMicro, maxOpenOrders, maxOpenNotionalMicro, maxPositionContracts } =
+    d.limits as Record<keyof ExecLimits, unknown>;
+  if (typeof maxOpenOrders !== "number" || !Number.isInteger(maxOpenOrders) || maxOpenOrders < 0)
+    return bad("maxOpenOrders must be a whole number, zero or more");
+  const amount = (x: unknown, name: string): bigint =>
+    typeof x === "bigint" && x >= 0n ? x : bad(`${name} must be a bigint, zero or more`);
+  const allow = Array.from(d.venueAllowlist, (x: unknown) =>
+    typeof x === "string" ? x : bad("the allowlist must hold venue ids"),
+  );
   return {
     limits: Object.freeze({
-      maxOrderNotionalMicro: l.maxOrderNotionalMicro,
-      maxOpenOrders: l.maxOpenOrders,
-      maxOpenNotionalMicro: l.maxOpenNotionalMicro,
-      maxPositionContracts: l.maxPositionContracts,
+      maxOrderNotionalMicro:
+        maxOrderNotionalMicro === null
+          ? null
+          : amount(maxOrderNotionalMicro, "maxOrderNotionalMicro"),
+      maxOpenOrders,
+      maxOpenNotionalMicro:
+        maxOpenNotionalMicro === null ? null : amount(maxOpenNotionalMicro, "maxOpenNotionalMicro"),
+      maxPositionContracts: amount(maxPositionContracts, "maxPositionContracts"),
     }),
-    maxAttempts: d.maxAttempts,
+    maxAttempts,
+    allow: new Set(allow),
   };
 }
 
 export class Executor {
-  readonly #d: ExecutorDeps;
+  readonly #d: Pick<ExecutorDeps, "clock" | "log">;
   readonly #limits: ExecLimits;
   readonly #maxAttempts: number;
   readonly #venues = new Map<string, VenueExecutionAdapter>();
   readonly #allow: ReadonlySet<string>;
+  /** The risk policy as committed, read here: a caller cannot give another one. */
+  readonly #policy = committedPolicy();
   readonly #inflight = new Map<string, { intent: OrderIntent; promise: Promise<SubmitOutcome> }>();
   readonly #pulls = new Map<string, Promise<unknown>>();
   #s: ExecState;
@@ -264,10 +299,11 @@ export class Executor {
    */
   constructor(d: ExecutorDeps) {
     const settings = checkedSettings(d);
-    this.#d = d;
+    // Not the caller's object: replacing its clock or log afterwards changes nothing.
+    this.#d = Object.freeze({ clock: d.clock, log: d.log });
     this.#limits = settings.limits;
     this.#maxAttempts = settings.maxAttempts;
-    this.#allow = new Set(d.venueAllowlist);
+    this.#allow = settings.allow;
     for (const v of d.venues) {
       const mode: string = v.mode;
       if (mode !== "simulation" || !isSimulatedVenue(v))
@@ -277,7 +313,9 @@ export class Executor {
       if (this.#venues.has(v.venueId)) throw new Error(`venue ${v.venueId} given twice`);
       this.#venues.set(v.venueId, v);
     }
-    this.#s = fold(d.log.readAll());
+    const events = this.#d.log.readAll();
+    this.#s = fold(events);
+    for (const { at } of events) if (isLogTime(at) && at > this.#lastAt) this.#lastAt = at;
   }
 
   // ── reads ──────────────────────────────────────────────────────────────
@@ -320,6 +358,16 @@ export class Executor {
   expectedBalances(
     venueId: string,
   ): { cashMicro: Micro; positions: Record<string, bigint> } | null {
+    const b = this.#holdings(venueId);
+    if (!b) return null;
+    // Own properties only: a contract id such as "__proto__" stays data.
+    const positions = Object.fromEntries(
+      [...b.held].filter(([, v]) => v !== 0n).sort(([x], [y]) => (x < y ? -1 : 1)),
+    );
+    return { cashMicro: b.cashMicro, positions };
+  }
+
+  #holdings(venueId: string): { cashMicro: Micro; held: ReadonlyMap<string, bigint> } | null {
     const base = this.#s.baselines.get(venueId);
     if (!base) return null;
     let cash = base.cashMicro;
@@ -335,12 +383,7 @@ export class Executor {
         held.set(f.contractId, had - f.qty);
       }
     }
-    const positions: Record<string, bigint> = {};
-    for (const k of [...held.keys()].sort()) {
-      const v = held.get(k) ?? 0n;
-      if (v !== 0n) positions[k] = v;
-    }
-    return { cashMicro: cash, positions };
+    return { cashMicro: cash, held };
   }
 
   // ── writes ─────────────────────────────────────────────────────────────
@@ -514,7 +557,7 @@ export class Executor {
             !errored.has(local.key)
           )
             continue;
-          const res = await v.cancelOrder(vo.clientOrderId);
+          const res = await v.withdrawOrder(vo.clientOrderId);
           if (!res.ok) unconfirmed.push(`venue:${id}:${vo.clientOrderId}`);
         }
         await this.#pullFills(id);
@@ -532,11 +575,23 @@ export class Executor {
 
   // ── internals ──────────────────────────────────────────────────────────
 
+  /** The latest time the clock gave that the log can hold. */
+  #lastAt = 0;
+
+  /**
+   * The time an event is logged at. A clock that gives no usable time must
+   * not keep a stop or a refusal out of the log: the last usable time is
+   * written instead. Whether an order is still valid is never judged by it.
+   */
   #now(): number {
-    return this.#d.clock.now();
+    const t: unknown = this.#d.clock.now();
+    if (isLogTime(t)) this.#lastAt = t;
+    return this.#lastAt;
   }
 
-  #record(e: ExecEvent): void {
+  #record(given: ExecEvent): void {
+    // Checked before it is written: a malformed event reaches neither the log nor the state.
+    const e = copyEvent(given);
     this.#d.log.append(e);
     apply(this.#s, e);
   }
@@ -562,13 +617,14 @@ export class Executor {
       !Number.isFinite(i.validUntil)
     )
       return "invalid_order";
-    const now = this.#now();
+    const now: unknown = this.#d.clock.now();
     // A clock that gives no time cannot show that the order is still valid.
-    if (!Number.isFinite(now)) return "clock_invalid";
+    if (!isLogTime(now)) return "clock_invalid";
     if (!(i.validUntil > now)) return "expired";
     const l = this.#limits;
     const notional = notionalMicro(i.limitPriceMicro, i.qty);
-    if (notional > l.maxOrderNotionalMicro) return "limit:max_order_notional";
+    if (l.maxOrderNotionalMicro !== null && notional > l.maxOrderNotionalMicro)
+      return "limit:max_order_notional";
     const others = [...this.#s.orders.values()].filter((o) => o.key !== self);
     const working = others.filter(maybeLive);
     if (working.length + 1 > l.maxOpenOrders) return "limit:max_open_orders";
@@ -576,18 +632,78 @@ export class Executor {
       (a, o) => a + notionalMicro(o.intent.limitPriceMicro, pos(o.intent.qty - o.filledQty)),
       0n,
     );
-    if (openNotional + notional > l.maxOpenNotionalMicro) return "limit:max_open_notional";
+    if (l.maxOpenNotionalMicro !== null && openNotional + notional > l.maxOpenNotionalMicro)
+      return "limit:max_open_notional";
     if (i.side === "buy") {
       let held = 0n;
       for (const id of this.#venues.keys())
-        held += this.expectedBalances(id)?.positions[i.contractId] ?? 0n;
+        held += this.#holdings(id)?.held.get(i.contractId) ?? 0n;
       // Recorded fills, plus everything other buys may still add that the feed has not delivered.
       const unrecorded = others
         .filter((o) => o.intent.side === "buy" && o.intent.contractId === i.contractId)
         .reduce((a, o) => a + unrecordedBuy(o), 0n);
       if (held + unrecorded + i.qty > l.maxPositionContracts) return "limit:max_position";
+      return this.#policyRefusal(i, others, now);
     }
     return null;
+  }
+
+  /**
+   * The risk policy's limits on a buy, in dollars paid with fees, counting
+   * the worst case: everything other buys may still add counts at its limit
+   * price, and as bought today. The fee on the part not filled yet is not
+   * known here and is counted once the fill is recorded.
+   * @returns the reason it may not be sent, or null
+   */
+  #policyRefusal(i: OrderIntent, others: readonly LocalOrder[], now: number): string | null {
+    const ids = [...this.#venues.keys()];
+    // Cash only: what a starting position is worth is not known, so it adds no room.
+    const capital = ids.reduce((a, id) => a + (this.#s.baselines.get(id)?.cashMicro ?? 0n), 0n);
+    let caps: ReturnType<typeof capsOf>;
+    try {
+      caps = capsOf(policyLimitsAt(this.#policy, now), capital);
+    } catch {
+      return "limit:policy_unusable";
+    }
+    const buys = ids.flatMap((id) => (this.#s.fills.get(id) ?? []).filter((f) => f.side === "buy"));
+    const paid = (fs: readonly VenueFill[]): Micro =>
+      fs.reduce((a, f) => a + notionalMicro(f.priceMicro, f.qty) + f.feeMicro, 0n);
+    const coming = (os: readonly LocalOrder[]): Micro =>
+      os
+        .filter((o) => o.intent.side === "buy")
+        .reduce((a, o) => a + notionalMicro(o.intent.limitPriceMicro, unrecordedBuy(o)), 0n);
+    /**
+     * The most the contracts held can have cost: what was paid for them, with
+     * a starting position (no recorded cost) at a dollar each, and never more
+     * than a dollar each plus the fees, so a position sold stops counting.
+     */
+    const costHeld = (contractId: string): Micro => {
+      const mine = buys.filter((f) => f.contractId === contractId);
+      let start = 0n;
+      let held = 0n;
+      for (const id of ids) {
+        const base = this.#s.baselines.get(id)?.positions;
+        if (base && Object.hasOwn(base, contractId)) start += base[contractId] ?? 0n;
+        held += this.#holdings(id)?.held.get(contractId) ?? 0n;
+      }
+      if (held <= 0n) return 0n;
+      return minBig(
+        start * PRICE_SCALE + paid(mine),
+        held * PRICE_SCALE + mine.reduce((a, f) => a + f.feeMicro, 0n),
+      );
+    };
+    const order = notionalMicro(i.limitPriceMicro, i.qty);
+    const same = others.filter((o) => o.intent.contractId === i.contractId);
+    if (costHeld(i.contractId) + coming(same) + order > caps.position)
+      return "limit:policy_position";
+    const next = coming(others) + order;
+    const dayStart = Math.floor(now / DAY) * DAY;
+    if (paid(buys.filter((f) => f.at >= dayStart)) + next > caps.day) return "limit:policy_day";
+    if (paid(buys.filter((f) => f.at >= now - 7 * DAY)) + next > caps.week)
+      return "limit:policy_week";
+    const contracts = new Set(ids.flatMap((id) => [...(this.#holdings(id)?.held.keys() ?? [])]));
+    const total = [...contracts].reduce((a, c) => a + costHeld(c), 0n);
+    return total + next > caps.total ? "limit:policy_total" : null;
   }
 
   async #submit(i: OrderIntent): Promise<SubmitOutcome> {
@@ -788,7 +904,7 @@ export class Executor {
       return;
     }
     if (o.status !== "open") return;
-    const res = await venue.cancelOrder(o.key);
+    const res = await venue.withdrawOrder(o.key);
     if (!res.ok) return;
     // The cancel answer is not final (a fill made just before does not show in it): read the order back.
     const back = await this.#resolve(o, venue);
@@ -951,7 +1067,7 @@ export class Executor {
             `venue order ${vo.venueOrderId} is open; the local order is ${held.status} (${held.venueOrderId ?? "no venue order"})`,
           );
         if (this.#s.stopped || held?.cancelRequested === true) {
-          const res = await venue.cancelOrder(vo.clientOrderId);
+          const res = await venue.withdrawOrder(vo.clientOrderId);
           if (!res.ok) complete = false;
         }
       }

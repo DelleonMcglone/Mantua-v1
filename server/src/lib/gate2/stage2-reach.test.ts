@@ -9,12 +9,17 @@
  *  - read-only live: no path reaches code that signs, sends or places
  *    anything (wallets, Circle, contract writes, venue order
  *    endpoints).
+ *
+ * The execution simulator (`external-exec-sim`) is held to the same second
+ * check ahead of any route using it: it is not an entry here because no
+ * route reaches it yet.
  */
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
 import { SHADOW_STORE_IMPORTS } from "../lifecycle/isolation.ts";
 import { reachable } from "./import-graph.ts";
 
@@ -75,5 +80,40 @@ void describe("Stage 2 user-facing paths (Task 029, checks 2 and 10)", () => {
       writes.map((f) => path(f)),
       [],
     );
+  });
+
+  it("the execution simulator reaches no such code either, and no Stage 2 path reaches the simulator", () => {
+    const sim = reachable([resolve(SRC, "lib/external-exec-sim/index.ts")]);
+    for (const f of [
+      "lib/external-exec-sim/executor.ts",
+      "lib/external-exec-sim/sim-venue.ts",
+      "lib/exposure/check.ts",
+      "lib/market-intel/equivalence.ts",
+      "lib/risk/policy.ts",
+    ])
+      assert.ok(sim.has(resolve(SRC, f)), `${f} is not reached`);
+    assert.deepEqual(
+      [...sim.keys()].filter((f) => WRITES.test(readFileSync(f, "utf8"))).map(at),
+      [],
+    );
+    assert.deepEqual(
+      [...graph.keys()].map(at).filter((f) => f.startsWith("lib/external-exec-sim/")),
+      [],
+    );
+  });
+
+  it("has teeth: an order function planted behind the simulator's own imports is found", () => {
+    const dir = mkdtempSync(join(tmpdir(), "stage2-reach-"));
+    try {
+      const entry = join(dir, "entry.ts");
+      writeFileSync(entry, 'export { a } from "./deep.ts";\n');
+      writeFileSync(join(dir, "deep.ts"), "export const a = (v) => v.cancelOrder(1);\n");
+      const hits = [...reachable([entry]).keys()].filter((f) =>
+        WRITES.test(readFileSync(f, "utf8")),
+      );
+      assert.deepEqual(hits, [join(dir, "deep.ts")]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

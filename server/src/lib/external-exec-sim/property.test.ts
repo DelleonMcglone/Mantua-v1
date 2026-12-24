@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ExecLimits, Executor } from "./executor.ts";
+import type { Executor } from "./executor.ts";
 import { memoryLog } from "./order-log.ts";
 import { seededRng, type Rng } from "./rng.ts";
 import type { Fault, SimOp, SimulatedVenue } from "./sim-venue.ts";
@@ -57,7 +57,7 @@ function randomBook(rng: Rng, v: SimulatedVenue): void {
  * Limits tight enough to bind in almost every schedule (each venue starts
  * with 300 contracts, so 650 leaves room for 50 more), and the loose ones.
  */
-const TIGHT: ExecLimits = {
+const TIGHT: typeof LIMITS = {
   maxOrderNotionalMicro: 30n * USD,
   maxOpenOrders: 3,
   maxOpenNotionalMicro: 45n * USD,
