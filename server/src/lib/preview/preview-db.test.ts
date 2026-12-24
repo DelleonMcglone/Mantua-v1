@@ -209,6 +209,40 @@ void describe(
       assert.equal((await decisionsOf(db, p.id)).length, 1);
     });
 
+    void it("a cost estimate that cannot be read does not stop the confirmation", async () => {
+      const p = await make("paper-a", 5);
+      let broken = 0;
+      // the first fee read after the decision is the estimate's: make the database refuse it
+      const breakEstimate = (client: pg.PoolClient) => {
+        const real = client.query.bind(client) as (...a: unknown[]) => unknown;
+        let decided = false;
+        client.query = ((...a: unknown[]) => {
+          const text = typeof a[0] === "string" ? a[0] : (a[0] as { text: string }).text;
+          if (text.includes('insert into "trade_preview_decisions"')) decided = true;
+          if (decided && broken === 0 && text.includes('"fee_schedule_versions"')) {
+            broken += 1;
+            return real("select 1/0");
+          }
+          return real(...a);
+        }) as typeof client.query;
+      };
+      const own = new pg.Pool({ connectionString: url });
+      own.on("connect", breakEstimate);
+      try {
+        const r = await confirmPaperOrder(
+          drizzle({ client: own, schema }),
+          p.id,
+          restate(p, { acknowledgePass: true }),
+          NOW + 1500,
+        );
+        assert.ok(r.status === "placed" || r.status === "rejected", JSON.stringify(r));
+      } finally {
+        await own.end();
+      }
+      assert.equal(broken, 1);
+      assert.equal((await decisionsOf(db, p.id)).length, 1);
+    });
+
     void it("an expired preview cannot be confirmed; refreshing it and editing the size are recorded with what changed", async () => {
       const p = await make();
       const late = await confirmPaperOrder(
@@ -253,15 +287,15 @@ void describe(
         contractId: id,
         side: "buy",
         kind: "limit",
-        quantity: micro("535"),
+        quantity: micro("525"),
         limitPrice: micro("0.35"),
         tif: "GTC",
         expiresAt: null,
         links: null,
         previewId: null,
       };
-      // 535 at 0.35 and the taker fee reserve 193.34 dollars of the 200.02 limit; the order
-      // confirmed above is still resting too, so there is no room for 10 more at 0.42
+      // 525 at 0.35 and the taker fee reserve 189.72 dollars of the 200.02 limit; the orders
+      // confirmed above are still resting too, so there is no room for 10 more at 0.42
       const t = NOW + 70_000;
       const previewId = await confirmedPreview(db, o, t);
       const placed = await placeOrder(db, { ...o, previewId }, t, "live_paper");

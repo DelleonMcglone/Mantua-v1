@@ -100,7 +100,13 @@ export function outstandingOf(rows: readonly BuyRow[]): Outstanding {
     if (!ended && !isWorking(state)) return no(r, `its state is ${state}`);
     const missing = r.filled - r.inLedger;
     if (ended && (missing <= ZERO || r.settled)) continue;
-    if (r.reserve === null || r.reserve <= ZERO) return no(r, "it has no recorded reserve");
+    if (r.reserve === null || r.reserve <= ZERO)
+      return no(
+        r,
+        ended
+          ? "it ended with fills the ledger does not hold and no recorded reserve, until its contract settles"
+          : "it has no recorded reserve",
+      );
     if (ended) {
       add(r, missing, share(r.reserve, missing, r.quantity));
       continue;

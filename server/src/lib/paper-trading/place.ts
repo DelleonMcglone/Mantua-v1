@@ -118,14 +118,19 @@ async function placementFacts(db: DB, o: OrderRequest, t: number) {
     o.kind === "market" || (o.limitPrice !== null && ask !== null && num(o.limitPrice) >= ask);
   const predicted =
     o.side === "buy"
-      ? await estimateCostsAt(
-          db,
-          o.contractId,
-          "yes",
-          num(o.quantity),
-          t,
-          taker ? "taker" : "maker",
-        ).catch(() => null)
+      ? // nested, so an estimate that fails leaves the caller's transaction usable
+        await db
+          .transaction((tx) =>
+            estimateCostsAt(
+              tx as unknown as DB,
+              o.contractId,
+              "yes",
+              num(o.quantity),
+              t,
+              taker ? "taker" : "maker",
+            ),
+          )
+          .catch(() => null)
       : { available: false, reason: "Task 016 estimates buys only" };
   const mid: Micro | null = profile?.mid == null ? null : micro(profile.mid);
   return { predictedCosts: predicted, decisionMid: mid, label };
