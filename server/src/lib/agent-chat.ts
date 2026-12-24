@@ -115,6 +115,7 @@ import { boundaryForTool } from "./agent/untrusted.ts";
 import { readAgentPerformance } from "./agent/performance.ts";
 import { recordActivity } from "./activity.ts";
 import { counters } from "./metrics.ts";
+import type { SpendProgress } from "./spend-progress.ts";
 import { reservedSpend } from "./spending-cap.ts";
 import { getAgentPortfolio } from "./agent-portfolio.ts";
 import { waitUntil } from "@vercel/functions";
@@ -1929,11 +1930,11 @@ async function executeTool(
         if (refusal) throw new Error(refusal);
         // SEC-010b — reserve the leg's spend before it is sent, so parallel
         // baskets cannot each pass the cap. No ledger row here: a revert
-        // hands it back; a receipt timeout keeps it (fails closed).
+        // hands it back; an unknown outcome keeps it (SC-10, fails closed).
         const result = await reservedSpend(
           wallet.address,
           leg.amount,
-          () =>
+          (spend) =>
             agentMarketTrade({
               walletId: wallet.circleWalletId,
               providerEventId: leg.providerEventId,
@@ -1941,6 +1942,7 @@ async function executeTool(
               direction: "buy",
               amountRaw: BigInt(Math.round(leg.amount * 1e6)),
               chainId,
+              spend,
             }),
           { finalizerSettles: false },
         );
@@ -2150,7 +2152,7 @@ async function executeTool(
         // keeps the reservation on success and reverses it on a revert.
         ...(direction === "buy" ? { provisionalSpendingUsd: amountNum } : {}),
       };
-      const trade = (onSubmitted?: () => void) =>
+      const trade = (spend?: SpendProgress) =>
         agentMarketTrade({
           walletId: wallet.circleWalletId,
           providerEventId: args.providerEventId,
@@ -2168,7 +2170,7 @@ async function executeTool(
             circleWalletId: wallet.circleWalletId,
             payload,
           },
-          ...(onSubmitted ? { onSubmitted } : {}),
+          ...(spend ? { spend } : {}),
         });
       let result: AgentTradeResult;
       try {

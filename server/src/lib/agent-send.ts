@@ -14,6 +14,8 @@ import {
   recordSendPortfolioTx,
 } from "./circle/finalize.ts";
 import { assertCustodySend } from "./custody/custody-gate.ts";
+import { logger } from "./logger.ts";
+import { isCreateRefusal } from "./spend-progress.ts";
 import { reserveSpending, reverseSpending } from "./spending-cap.ts";
 import { getToken, type TokenSymbol } from "./tokens.ts";
 import { tokenAmountUsdStrict } from "./usd-pricing.ts";
@@ -159,8 +161,16 @@ export async function sendFromAgentWallet(
       abiParameters: [to, amountAtomic.toString()],
     });
   } catch (err) {
-    // Never created → nothing can move: hand the reservation back.
-    await deps.reverse(wallet.address, usdValue);
+    // SC-10 — hand the reservation back only when Circle certainly refused.
+    // A lost response may hide a created transfer: keep it until the reset.
+    if (isCreateRefusal(err)) {
+      await deps.reverse(wallet.address, usdValue);
+    } else {
+      logger.warn(
+        { err, address: wallet.address, usdValue },
+        "agent-send: creation outcome unknown, reservation kept until the UTC reset",
+      );
+    }
     throw err;
   }
   await deps.recordPending({

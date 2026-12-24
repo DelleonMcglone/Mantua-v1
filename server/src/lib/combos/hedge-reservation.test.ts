@@ -78,7 +78,7 @@ void describe("SEC-010b residual — scheduled hedge buys reserve the cap", () =
     const hedge = ((call: HedgeCall) => {
       log.push("swap");
       seen = call;
-      call.onSubmitted?.();
+      call.spend?.submitted();
       return Promise.resolve({ txHash: "0xh", marketId: "0xm", finalizedBy: "poll" });
     }) as unknown as HedgeLeg;
     await reservedHedgeBuy(ARGS, hedge, io);
@@ -116,7 +116,7 @@ void describe("SEC-010b residual — scheduled hedge buys reserve the cap", () =
   void it("a failure after submission leaves the reservation to the finalizer", async () => {
     const { log, io } = fakeIo();
     const hedge = ((call: HedgeCall) => {
-      call.onSubmitted?.();
+      call.spend?.submitted();
       return Promise.reject(new Error("receipt reverted"));
     }) as unknown as HedgeLeg;
     await assert.rejects(reservedHedgeBuy(ARGS, hedge, io), /reverted/);
