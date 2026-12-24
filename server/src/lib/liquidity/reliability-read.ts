@@ -15,6 +15,7 @@ import { readOnce } from "../venue-data/read-once.ts";
 import type { Reliability } from "./label.ts";
 import { LOOKBACK_MS, sizedTops, tradesOf } from "./read.ts";
 import { bucketOf, type Bucket } from "../uncertainty/price.ts";
+import { contractsWithTops, TOPS_BATCH } from "../uncertainty/read.ts";
 import {
   quoteStability,
   resilience,
@@ -48,17 +49,12 @@ const LEVELS: readonly Bucket[] = ["tight", "medium", "wide"];
 const levelOf = (s: SizedTop): Bucket =>
   bucketOf(s.bid === null || s.bid === undefined || s.ask === null ? null : s.ask - s.bid);
 
-function measure(
-  tops: ReadonlyMap<string, readonly SizedTop[]>,
-  trades: ReadonlyMap<string, Trade[]>,
-  asOf: number,
-  only?: EventFilter,
-) {
+/** One level's measures, added contract by contract; the rows are not kept. */
+function measure(asOf: number, only?: EventFilter) {
   let [appear, fragile, events, refill, pulled, tradeCount, dented] = [0, 0, 0, 0, 0, 0, 0];
   let [same, move] = [0, 0];
   const recoveries: number[] = [];
-  for (const [id, rows] of tops) {
-    const tr = trades.get(id) ?? [];
+  const add = (rows: readonly SizedTop[], tr: readonly Trade[]): void => {
     const q = quoteStability(rows, tr, asOf, only);
     const z = resilience(rows, tr, asOf, only);
     appear += q.appearances;
@@ -71,19 +67,22 @@ function measure(
     same += (z.samePriceRefillShare ?? 0) * z.events;
     move += (z.medianPriceMove ?? 0) * z.events;
     if (z.medianRecoveryMs !== null) recoveries.push(z.medianRecoveryMs);
-  }
-  recoveries.sort((a, b) => a - b);
-  const level: LevelReliability = {
-    fragileShare: appear >= MIN_EVENTS ? r4(fragile / appear) : null,
-    refillShare: events >= MIN_EVENTS ? r4(refill / events) : null,
-    appearances: appear,
-    refillEvents: events,
-    dentedEvents: dented,
-    medianRecoveryMs: recoveries.at(Math.floor(recoveries.length / 2)) ?? null,
-    samePriceRefillShare: events >= MIN_EVENTS ? r4(same / events) : null,
-    medianPriceMove: events >= MIN_EVENTS ? r4(move / events) : null,
   };
-  return { level, pulledBeforeTrade: tradeCount >= MIN_EVENTS ? r4(pulled / tradeCount) : null };
+  const result = () => {
+    recoveries.sort((a, b) => a - b);
+    const level: LevelReliability = {
+      fragileShare: appear >= MIN_EVENTS ? r4(fragile / appear) : null,
+      refillShare: events >= MIN_EVENTS ? r4(refill / events) : null,
+      appearances: appear,
+      refillEvents: events,
+      dentedEvents: dented,
+      medianRecoveryMs: recoveries.at(Math.floor(recoveries.length / 2)) ?? null,
+      samePriceRefillShare: events >= MIN_EVENTS ? r4(same / events) : null,
+      medianPriceMove: events >= MIN_EVENTS ? r4(move / events) : null,
+    };
+    return { level, pulledBeforeTrade: tradeCount >= MIN_EVENTS ? r4(pulled / tradeCount) : null };
+  };
+  return { add, result };
 }
 
 /**
@@ -98,18 +97,28 @@ export function venueReliability(db: DB, venue: string, asOf: number): Promise<V
 }
 
 async function measureVenue(db: DB, venue: string, asOf: number): Promise<VenueReliability> {
-  const [tops, trades] = await Promise.all([
-    sizedTops(db, venue, asOf - LOOKBACK_MS, asOf),
-    tradesOf(db, venue, asOf - LOOKBACK_MS, asOf),
+  const from = asOf - LOOKBACK_MS;
+  const [ids, trades] = await Promise.all([
+    contractsWithTops(db, venue, from, asOf),
+    tradesOf(db, venue, from, asOf),
   ]);
-  const all = measure(tops, trades, asOf);
-  const at = (b: Bucket) => measure(tops, trades, asOf, (s) => levelOf(s) === b).level;
-  const out: VenueReliability = {
-    ...all.level,
-    pulledBeforeTrade: all.pulledBeforeTrade,
-    byLevel: { tight: at("tight"), medium: at("medium"), wide: at("wide") },
+  const all = measure(asOf);
+  const at = (b: Bucket) => measure(asOf, (s) => levelOf(s) === b);
+  const by = { tight: at("tight"), medium: at("medium"), wide: at("wide") };
+  // Bounded (2026-12-24): a batch of contracts' changes in memory at a time
+  for (let i = 0; i < ids.length; i += TOPS_BATCH)
+    for (const [id, rows] of await sizedTops(db, venue, from, asOf, ids.slice(i, i + TOPS_BATCH)))
+      for (const m of [all, by.tight, by.medium, by.wide]) m.add(rows, trades.get(id) ?? []);
+  const pooled = all.result();
+  return {
+    ...pooled.level,
+    pulledBeforeTrade: pooled.pulledBeforeTrade,
+    byLevel: {
+      tight: by.tight.result().level,
+      medium: by.medium.result().level,
+      wide: by.wide.result().level,
+    },
   };
-  return out;
 }
 
 /**
@@ -142,8 +151,8 @@ export { LEVELS };
  */
 export async function recentActivity(db: DB, venue: string, contractId: string, asOf: number) {
   const [tops, trades] = await Promise.all([
-    sizedTops(db, venue, asOf - DAY, asOf),
-    tradesOf(db, venue, asOf - LOOKBACK_MS, asOf),
+    sizedTops(db, venue, asOf - DAY, asOf, [contractId]),
+    tradesOf(db, venue, asOf - LOOKBACK_MS, asOf, [contractId]),
   ]);
   const mine = trades.get(contractId) ?? [];
   const day = mine.filter((t) => t.t >= asOf - DAY);

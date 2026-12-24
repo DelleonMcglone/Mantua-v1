@@ -550,3 +550,43 @@ produced again.
 | Commit recorded | Migrations         | Database tests                                  | Recovery drill          | Temporary database             |
 | --------------- | ------------------ | ----------------------------------------------- | ----------------------- | ------------------------------ |
 | `8c7af481`      | 92 applied cleanly | 96 of 96 pass; 14 of 14 truncate guards enabled | Exit 0, both PASS lines | Stopped and deleted; port free |
+
+## 11. Gate 0 evidence · 2026-12-23
+
+Authorized by the founder: verification and documentation only. No code,
+migration, flag or production setting was changed.
+
+### Production
+
+| Check                 | Result                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| Deployments           | `2cfd1d02` (#580) and `0d1b31bc` (#581): Production, success                                            |
+| Health, `/api/health` | HTTP 200; status ok; kill switch false; sports schema present                                           |
+| Migrations            | 92 recorded; the newest three match the journal entries for 0089, 0090 and 0091                         |
+| Session               | Read-only, forced by the `gate-audit` workflow (run 51475324118)                                        |
+| Live forecast store   | Immutability triggers enabled; 0 forecasts recorded after kickoff; market consensus serving             |
+| Noted                 | The audit lists stored rows from an unregistered model version (`+f38c46c57189`); not part of this work |
+| Not done              | A signed-in workflow; the 0091 triggers were not listed by this audit                                   |
+
+### Local database evidence
+
+| Commit     | Migrations         | Database tests                               | Truncate guards           | Recovery drill          | Temporary database |
+| ---------- | ------------------ | -------------------------------------------- | ------------------------- | ----------------------- | ------------------ |
+| `0d1b31bc` | 92 applied cleanly | 28 files, serial: 103 of 103 pass, 0 skipped | 14 of 14 before and after | Exit 0, both PASS lines | Deleted; port free |
+
+Run by the implementer, twice. The first run used a worktree in which another
+session later began editing files, so it was repeated in a separate clean
+checkout of the same commit; the results were identical, and the table records
+the repeat. A repeat by an independent reviewer is open. The full server suite
+was not re-run locally; CI ran it on #580 and #581.
+
+### Corrections and additions to section 8
+
+- F-1, F-4 and AI-10 are described there as needing a frozen path.
+  `lib/inference-gate` is not in `scripts/security/review-freeze.paths`.
+- F-2 is fixed by PR #580.
+- Three findings from the capability audit join the register: AU-1
+  (`noOutcomeHandling` not compared), AU-2 (`expiresAt` not checked by
+  `authorizeExecution`), AU-3 (`SIMULATION_DRIFT` names the wrong cause).
+- Owner, severity and gate for every residual are in section 12 of
+  `docs/strategy/capability-activation-plan.md`, which is the one register.

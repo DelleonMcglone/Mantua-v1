@@ -372,6 +372,65 @@ Evidence on the merged code: a fresh throwaway PostgreSQL 16 migrated through 00
 
 Merging this branch runs migration 0091 against production. It is not labelled for automatic merge and waits for explicit founder authorization. About 13,000 lines in the four new directories have not had a complete line-by-line review; passing CI does not establish production readiness for them.
 
+## Data rights inventory · 2026-12-23
+
+Gate 0 item 0.5. Printed from `data-sources/registry.ts` and
+`rights-registry.ts` at `0d1b31bc`. This records what the registries say; it
+is not legal advice and grants nothing. "Unverified" is never allowed.
+
+A authorized, U unverified, S suspended, P prohibited.
+
+| Source            | Commercial use  | Store | Train | Display | Redistribute | Settle | Evaluate | Simulate | Model provider |
+| ----------------- | --------------- | ----- | ----- | ------- | ------------ | ------ | -------- | -------- | -------------- |
+| ESPN site API     | unverified      | A     | S     | A       | U            | U      | U        | U        | S              |
+| Sportradar NFL    | permitted       | A     | A     | A       | U            | U      | U        | U        | S              |
+| nflverse          | unverified      | A     | A     | U       | U            | U      | U        | U        | S              |
+| The Odds API      | permitted       | A     | A     | U       | U            | U      | U        | U        | U              |
+| Polymarket (intl) | with conditions | U     | U     | A       | U            | U      | U        | U        | U              |
+| Kalshi            | not permitted   | P     | U     | A       | U            | U      | P        | U        | U              |
+| NWS               | permitted       | U     | U     | A       | U            | U      | U        | U        | U              |
+| X API, Reddit API | unverified      | U     | U     | U       | U            | U      | U        | U        | U              |
+
+The registry holds 42 sources. The other 33 are nine approved historical
+datasets (store and train only: six SportsDataverse sets, two openfootball
+sets, Retrosheet) and 24 with no authorized use. **No source is authorized for
+a model provider.**
+
+### Uses running today without an authorized right
+
+| Source                                           | Use            | Permission | Where                                                           |
+| ------------------------------------------------ | -------------- | ---------- | --------------------------------------------------------------- |
+| ESPN, Sportradar, nflverse                       | Model provider | Suspended  | Chat tools; research agents (ESPN also the analytics assistant) |
+| The Odds API, Polymarket, Kalshi, NWS, X, Reddit | Model provider | Unverified | Chat tools and price comparisons                                |
+| ESPN, Sportradar                                 | Settlement     | Unverified | `routes/cron-resolution.ts`                                     |
+| Polymarket, Kalshi                               | Simulation     | Unverified | Paper fills (D-182)                                             |
+| ESPN, Sportradar, The Odds API, nflverse         | Evaluation     | Unverified | Assistant eval set (quarantined)                                |
+
+These are the registry's own "existing" entries; whether each path ran
+recently was not measured.
+
+### Enforcement in production
+
+| Switch               | State                                               | Effect                                                   |
+| -------------------- | --------------------------------------------------- | -------------------------------------------------------- |
+| `INFERENCE_GATE`     | Not set in Vercel production                        | Gate off: nothing is withheld from the model provider    |
+| `DATA_USE_ENFORCE`   | Set; value unreadable (recorded as 1 on 2026-12-16) | Blocks unregistered store and display uses where checked |
+| `VENUE_DATA_ENABLED` | Not set in Vercel production                        | No venue recording by the application                    |
+
+### Conflicts that need a ruling (founder and counsel)
+
+1. **Kalshi.** Display reads authorized (D-139, D-164, D-182) while commercial
+   use reads not permitted, no licence check is recorded, and the 2026-12-23
+   evaluation review reads the Developer Agreement (sections 3 and 3.1) as
+   limiting API use to the member's own trading. Prices and history are on the
+   live Compare page. Until ruled, new work treats Kalshi as denied.
+2. **Model provider use.** D-191 permits only verified data; none is verified
+   and the gate is off.
+3. **ESPN.** Displayed and stored under D-168 with no contract; the only
+   source for sixteen leagues and the primary settlement source.
+4. **The Odds API.** Paid terms cover storing and training. Display is not
+   recorded, so new comparison rows cannot show it.
+
 ## Model usage records (A9) · 2026-12-24
 
 Capability plan section 10, item A9. **Nothing is active.** No route, page, tool, job, setting or live surface uses this code. The assistant, home chat, Sports Agent, support chat and research agents still record no model spend; connecting them is a later, separately authorized step.
