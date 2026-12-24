@@ -169,7 +169,8 @@ function checkedAccount(x: RouterExposure): void {
  * together (`OrderLeg.worstMicro`): whatever part fills, at whatever prices
  * the legs' limits allow, uses no more of a limit than this. A second check
  * puts the order together with what the account already holds of the same
- * contracts, because the per-position limit is counted per entry.
+ * and equivalent contracts, because the first counts only the holding in the
+ * order's own contract against the per-position limit.
  *
  * It answers for one order against the account as given. Two orders decided
  * from one account can each pass and together break a limit.

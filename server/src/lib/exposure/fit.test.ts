@@ -70,6 +70,31 @@ void describe("the exposure check as sizing and trade quality use it (Task 024)"
     assert.equal(r.sized.at(0)?.contracts, 300);
     assert.equal(sizeSlate([opp()], held, loose).sized.at(0)?.contracts === 300, false);
   });
+  void it("a size on a contract already held counts what is held: 150 held and 140 more is 290 of 200, refused", () => {
+    const t = exposureTools(inputs());
+    const o = opp({ contractId: "held" });
+    const over = t.checkAt(o, held, 280);
+    assert.deepEqual(
+      [over.ok, over.reasons],
+      [false, ["maximum per position (held): 290 of 200 dollars"]],
+    );
+    assert.deepEqual(asFact(over).breaches, over.reasons);
+    // 50 more dollars fill the limit exactly; one dollar past it does not pass
+    assert.deepEqual([t.checkAt(o, held, 100).ok, t.checkAt(o, held, 102).ok], [true, false]);
+    // the same order on a contract not held has the whole limit
+    assert.equal(t.checkAt(opp(), held, 280).ok, true);
+  });
+  void it("a recommended size on a held contract is what it was: Task 018's cap already counts what is held", () => {
+    const t = exposureTools(inputs());
+    const o = opp({ contractId: "held" });
+    const s = settings({ maxPctPerPosition: LIMITS.maxPctPerPosition });
+    const free = sizeOne(o, held, s);
+    assert.deepEqual(
+      [free.contracts, free.bindingLimit],
+      [100, "limited by maximum per position at 100 contracts"],
+    );
+    assert.deepEqual(sizeOne(o, held, s, undefined, t.fitFor(o, held)), free);
+  });
   void it("the weekly risk budget binds when it is set", () => {
     const budget = { ...inputs().settings, weeklyRiskBudgetPct: 0.02 };
     const t = exposureTools(
