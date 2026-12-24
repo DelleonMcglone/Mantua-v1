@@ -16,7 +16,7 @@ import { paramsFor, scheduleAt } from "../costs/schedule.ts";
 import { versionsOf } from "../costs/store.ts";
 import type { ExecutablePrice } from "../venue-data/executable.ts";
 import { getExecutablePrice } from "../venue-data/read-executable.ts";
-import { markPosition, type Mark, type Quote } from "./mark.ts";
+import { markKey, markPosition, type Mark, type MarkKey, type Quote } from "./mark.ts";
 import { statusAt } from "./read.ts";
 import type { LedgerPosition } from "./types.ts";
 
@@ -71,13 +71,14 @@ export async function markAt(db: DB, position: LedgerPosition, asOf: number): Pr
   });
 }
 
-/** Marks for several positions, by contract. */
+/** Marks for several positions, by account and contract (`markKey`): each values its own quantity. */
 export async function marksAt(
   db: DB,
   positions: readonly LedgerPosition[],
   asOf: number,
-): Promise<Map<string, Mark>> {
-  const out = new Map<string, Mark>();
-  for (const p of positions) if (p.quantity > 0) out.set(p.contractId, await markAt(db, p, asOf));
+): Promise<Map<MarkKey, Mark>> {
+  const out = new Map<MarkKey, Mark>();
+  for (const p of positions)
+    if (p.quantity > 0) out.set(markKey(p.accountId, p.contractId), await markAt(db, p, asOf));
   return out;
 }

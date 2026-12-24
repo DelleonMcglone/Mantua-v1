@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { reversal } from "../ledger/events.ts";
-import { buy, ev, fee, HOUR, LIVE, sell, T0 } from "../ledger/ledger-fake.ts";
+import { buy, ev, fee, HOUR, LIVE, PAPER, sell, T0 } from "../ledger/ledger-fake.ts";
+import { markKey } from "../ledger/mark.ts";
 import { accountPnl } from "./account-pnl.ts";
 import { micro, num } from "./dec.ts";
 import { dollarView } from "./dollars.ts";
@@ -52,7 +53,9 @@ void describe("realized, unrealized and pending P&L by hand (Task 023)", () => {
     assert.deepEqual([c1()?.unrealized.stale, c1()?.unrealized.markAt], [false, END - HOUR]);
   });
   void it("a stale mark gives a stale figure from the last good value and its time; no value gives no figure", () => {
-    const stale = c1({ marks: new Map([["c1", mark("c1", 60, 43.2, 41.4, 0.6, true)]]) });
+    const stale = c1({
+      marks: new Map([[markKey(PAPER.id, "c1"), mark("c1", 60, 43.2, 41.4, 0.6, true)]]),
+    });
     assert.deepEqual(
       [
         stale?.unrealized.stale,
@@ -131,7 +134,10 @@ void describe("realized, unrealized and pending P&L by hand (Task 023)", () => {
         input({
           method,
           events: [...EVENTS, ...extremes],
-          marks: new Map([...MARKS, ["c7", mark("c7", 667, 6.67, 6.003, 0.000667)]]),
+          marks: new Map([
+            ...MARKS,
+            [markKey(PAPER.id, "c7"), mark("c7", 667, 6.67, 6.003, 0.000667)],
+          ]),
         }),
       );
       const all = [
@@ -177,7 +183,11 @@ void describe("the tie-out to balances (Task 023)", () => {
   void it("for a period inside the history, under both methods, and for a period with no activity", () => {
     for (const method of ["fifo", "average"] as const) {
       const start = accountPnl(
-        input({ method, asOf: f1.venueTime, marks: new Map([["c1", mark("c1", 100, 51, 49, 1)]]) }),
+        input({
+          method,
+          asOf: f1.venueTime,
+          marks: new Map([[markKey(PAPER.id, "c1"), mark("c1", 100, 51, 49, 1)]]),
+        }),
       );
       const p = periodPnl(start, accountPnl(input({ method })));
       // start equity 949.5 + 49 = 998.5; the period earned 1020.2 − 998.5 = 21.7 with no flow
@@ -223,7 +233,7 @@ void describe("the tie-out to balances (Task 023)", () => {
     const a = accountPnl(
       input({
         events: [...EVENTS, ...extra],
-        marks: new Map([["c1", mark("c1", 60, 43.2, 41.4, 0.6, true)]]),
+        marks: new Map([[markKey(PAPER.id, "c1"), mark("c1", 60, 43.2, 41.4, 0.6, true)]]),
       }),
     );
     const p = periodPnl(null, a);
