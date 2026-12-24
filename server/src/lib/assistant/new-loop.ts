@@ -38,7 +38,7 @@ import type { UsageRecorder } from "../agent-infra/usage-recorder.ts";
 import { deniedSources, type Violation, WITHHELD_TEXT } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
 import { logger } from "../logger.ts";
-import { actionsLine } from "./actions-line.ts";
+import { actionsLine, keptOf } from "./actions-line.ts";
 import {
   errorText,
   GAME_ID,
@@ -150,7 +150,12 @@ function neutral(t: AssistantTool, ctx: ToolContext, focus: Focus, limitMs: numb
       result = { error: errorText(e) };
     }
     const chars = JSON.stringify(result ?? null).length;
-    return withInput(input, chars > MAX_RESULT_CHARS ? tooLarge(chars) : result);
+    if (chars <= MAX_RESULT_CHARS) return withInput(input, result);
+    // An action whose result is too large did run, and the operator needs its link.
+    return withInput(input, {
+      ...tooLarge(chars),
+      ...(t.kind === "action" ? keptOf(result) : {}),
+    });
   };
   return {
     name: t.name,

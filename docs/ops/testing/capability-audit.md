@@ -476,7 +476,7 @@ With `AGENT_INFRA=operator`, `POST /api/ops/assistant` runs its turn through `ag
 - **Provider failures** are logged with status, code and request id, and no text of the provider's. No answer in time and no connection count as an outage.
 - **Usage.** One record per call of the model client, under `ops_assistant`; evaluations are booked to `eval`, in a file beside their results because their database connection is read-only. When a record may be lost, the reply says so to the operator, which works with the database down.
 
-Differences from the existing loop with the same replies, each with a test in `new-loop-parity.test.ts`: the focus line stays as the turn began; a line on the actions is added to the answer; a reply cut off at the output limit is not shown as an answer; an empty or blank reply is asked for again and blank text is not sent back; with nothing read, the text no longer promises a table; a call whose input is not an object ends the turn; a tool that throws at once gives an error result instead of ending the turn; the table shows a date as text and a number that is none as a dash; a repeated tool-call id ends the turn; the same action twice runs once, and none runs on the rewrite pass; a result JSON cannot hold is an error instead of ending the turn; a provider's failure is shown in Mantua's words.
+Differences from the existing loop with the same replies, each with a test in `new-loop-parity.test.ts`: the focus line stays as the turn began; a line on the actions is added to the answer; an action's result that is too large keeps its link; a reply cut off at the output limit is not shown as an answer; an empty or blank reply is asked for again and blank text is not sent back; with nothing read, the text no longer promises a table; a call whose input is not an object ends the turn; a tool that throws at once gives an error result instead of ending the turn; the table shows a date as text and a number that is none as a dash; a repeated tool-call id ends the turn; the same action twice runs once, and none runs on the rewrite pass; a result JSON cannot hold is an error instead of ending the turn; a provider's failure is shown in Mantua's words.
 
 Before it is switched on:
 
@@ -485,5 +485,8 @@ Before it is switched on:
 - The model name in a real reply. The provider's documentation gives `claude-opus-5-5` as the whole id, with no dated form; another name is logged and unpriced.
 - Whether the provider accepts a turn in which the gate left thinking out. Documented, never tried.
 - Work already started cannot be stopped: a tool past its time, or an action, may still finish after the reply. The line says "may still take effect".
+- A tool that never ends keeps its place in the queue for up to 240 seconds. Calls of a second request wait behind it, so it can use up that request's time as well.
+- A turn that ends on its time limit writes no log line of its attempts. Its model calls are in the usage records.
+- With `INFERENCE_GATE=enforce` as well, the route's client screens each request a second time, without the exception for Mantua's own refusals: the model then reads "not available" for them. Nothing more reaches it.
 - An aborted model call may still be billed. It is recorded as failed, with no token counts.
 - The operator's line names each action, not its inputs, and says "may still take effect" also for one that waited past its time and never began.

@@ -10,11 +10,11 @@
  *    model call on the new loop and none on the existing one; the switch
  *    turned off again; the notice when records cannot be written.
  */
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import inspector from "node:inspector";
 import type { Server } from "node:http";
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { eq } from "drizzle-orm";
 import express from "express";
 import type { PoolClient } from "pg";
@@ -198,6 +198,52 @@ void describe(
       const again = await converse();
       assert.deepEqual(again, old);
       assert.equal(await records(), start + 5);
+    });
+
+    void it("the client is given the turn's abort signal, and nothing more when the switch is off", async () => {
+      const create = mock.method(Anthropic.Messages.prototype, "create");
+      try {
+        for (const value of [undefined, "operator"] as const) {
+          set(value);
+          steps = [billed(msg([text("Which game do you mean?")], "end_turn"))];
+          assert.equal((await post({ message: "and that one?" })).status, 200);
+          const options = create.mock.calls.at(-1)?.arguments[1] as
+            | { signal?: unknown }
+            | undefined;
+          if (value === undefined) assert.equal(options, undefined);
+          else assert.ok(options?.signal instanceof AbortSignal);
+        }
+      } finally {
+        set(undefined);
+        create.mock.restore();
+      }
+    });
+
+    void it("a turn that cannot be stored: the error still says what was done", async () => {
+      const insert = db.insert.bind(db);
+      const failing = (table: unknown) => {
+        if (table === schema.assistantTurns) throw new Error("no space left");
+        return insert(table as typeof schema.modelUsage);
+      };
+      Object.assign(db, { insert: failing });
+      set("operator");
+      try {
+        // A step of a decision that does not exist writes nothing.
+        const decisionId = "D-00000000-0000-4000-8000-000000000000";
+        steps = [
+          billed(msg([toolUse("decision_step", { decisionId, kind: "call" }, "t1")], "tool_use")),
+          billed(msg([text("Which game do you mean?")], "end_turn")),
+        ];
+        const r = await post({ message: "Run it" });
+        assert.equal(r.status, 503);
+        assert.match(
+          String(r.body["error"]),
+          /no space left Actions in this request: decision step "call" \(R1\): reported an error/,
+        );
+      } finally {
+        set(undefined);
+        Object.assign(db, { insert });
+      }
     });
 
     void it("records that cannot be written: the answer is given, and the operator is told in the reply", async () => {

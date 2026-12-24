@@ -549,6 +549,30 @@ void describe("both loops, the same replies: the intended differences", () => {
     );
   });
 
+  void it("an action whose result is too large: its link is kept, and the line says that it ran", async () => {
+    const openIn = "/ops/flow?d=D-1";
+    const { old, now } = await onBoth({
+      over: {
+        decision_step: () => Promise.resolve({ result: "x".repeat(MAX_RESULT_CHARS), openIn }),
+      },
+      steps: [
+        use(
+          "decision_step",
+          { decisionId: `D-${"0".repeat(8)}-0000-4000-8000-${"0".repeat(12)}`, kind: "call" },
+          "t1",
+        ),
+        say("Which game?"),
+      ],
+    });
+    const data = (r: Ran) => r.answer?.sources[0]?.data as Record<string, unknown>;
+    assert.match(String(data(old)["error"]), /too large to show/);
+    assert.deepEqual(data(now), { ...data(old), ran: true, openIn });
+    assert.match(
+      String(now.answer?.text),
+      /decision step "call" \(R1\): done, but its result was too large to show, open \/ops\/flow\?d=D-1\./,
+    );
+  });
+
   void it("the same action twice runs once; an action on the rewrite pass does not run", async () => {
     const make = (id: string) => use("create_preview", { contractId: "c-1", size: 5 }, id);
     const a = await onBoth({ steps: [make("t1"), make("t2"), say(GOOD)] });

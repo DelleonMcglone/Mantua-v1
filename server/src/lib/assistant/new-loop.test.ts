@@ -7,7 +7,8 @@
 
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { describe, it } from "node:test";
+import { readFileSync } from "node:fs";
+import { describe, it, mock } from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
 
 process.env["NODE_ENV"] = "test";
@@ -20,12 +21,14 @@ const { memoryRecorder } = await import("../agent-infra/usage-fake.ts");
 const { deniedSources, WITHHELD_RECEIPT, WITHHELD_RESULT, WITHHELD_TEXT } =
   await import("../inference-gate/gate.ts");
 const { diagnosticOf } = await import("../agent-infra/provider.ts");
-const { MODEL_GRACE_MS } = await import("../agent-infra/tool-loop.ts");
+const { ACTION_TIMED_OUT, MODEL_GRACE_MS, runTurn } = await import("../agent-infra/tool-loop.ts");
+const { logger } = await import("../logger.ts");
+const { actionsLine, keptOf } = await import("./actions-line.ts");
 const { msg, scripted, text, toolUse } = await import("../research/agent-fake.ts");
 const { evalAnswer } = await import("./eval-new-loop.ts");
 const { assistantProvider } = await import("./model-provider.ts");
 const { operatorTurn, toolsOf } = await import("./operator-turn.ts");
-const { assistantModel, converseOnNewLoop, operatorApprovals, toldOf } =
+const { assistantModel, converseOnNewLoop, operatorApprovals, toldOf, TURN_TIMEOUT_MS } =
   await import("./new-loop.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
 const { ASSISTANT_MODEL } = await import("./prompt.ts");
@@ -325,6 +328,69 @@ void describe("what the model and the operator are told of an action", () => {
     await new Promise((r) => setTimeout(r, 40));
   });
 
+  void it("each action's words: what ran, what failed inside a step, and what only reads", () => {
+    const step = (kind: string) => ({ decisionId: "D-1", kind, contractId: null });
+    const openIn = "/ops/flow?d=D-1";
+    const cases: [string, unknown, unknown, string][] = [
+      [
+        "decision_step",
+        step("call"),
+        { result: { id: 1 }, openIn },
+        `decision step "call" (R1): done, open ${openIn}`,
+      ],
+      // runStep answers ok with the module's failure inside.
+      [
+        "decision_step",
+        step("preview"),
+        { step: "preview", result: { error: "no book" }, openIn },
+        `decision step "preview", which makes a trade preview (R1): reported an error and may be partly done, open ${openIn}`,
+      ],
+      [
+        "decision_step",
+        step("size"),
+        { result: { error: null }, openIn },
+        `decision step "size" (R1): done, open ${openIn}`,
+      ],
+      [
+        "decision_step",
+        step("size"),
+        { refused: "no contract" },
+        'decision step "size" (R1): was not done, its own checks refused it',
+      ],
+      [
+        "decision_step",
+        step("thesis"),
+        { error: ACTION_TIMED_OUT },
+        'decision step "thesis" (R1): did not finish in time and may still take effect',
+      ],
+      [
+        "start_paper_order",
+        {},
+        { confirmIn: LINK },
+        `paper order (R1): ready for you to confirm, open ${LINK}`,
+      ],
+      [
+        "start_paper_order",
+        {},
+        { error: "no trade preview x" },
+        "paper order (R1): not ready, and nothing was placed",
+      ],
+      [
+        "start_paper_order",
+        {},
+        { error: ACTION_TIMED_OUT },
+        "paper order (R1): did not finish in time, and nothing was placed",
+      ],
+    ];
+    for (const [tool, input, data, words] of cases)
+      assert.equal(
+        actionsLine([{ resultId: "R1", tool, input, data }]),
+        `Actions in this request: ${words}. Check these before you ask for one again.`,
+      );
+    assert.deepEqual(keptOf({ result: { error: "x" }, openIn, note: "y" }), { openIn });
+    assert.deepEqual(keptOf({ confirmIn: LINK, note: "y" }), { ran: true, confirmIn: LINK });
+  });
+
   void it("two sizes are two actions, as on the existing loop: both run and both are named", async () => {
     const { answer } = ask([preview("a", 5), preview("b", 6), say("Done.")], { tools: made });
     const a = await answer;
@@ -435,6 +501,36 @@ void describe("what the model and the operator are told of an action", () => {
 });
 
 void describe("one operator request", () => {
+  void it("its 240 seconds are counted from when it came in, and end well inside the function's limit", async () => {
+    assert.equal(TURN_TIMEOUT_MS, 240_000);
+    const limits = [
+      ...readFileSync(new URL("../../../../vercel.json", import.meta.url), "utf8").matchAll(
+        /"maxDuration": (\d+)/g,
+      ),
+    ].map((m) => Number(m[1]) * 1_000);
+    assert.ok(limits.length > 0);
+    for (const l of limits) assert.ok(TURN_TIMEOUT_MS + MODEL_GRACE_MS + 45_000 <= l);
+
+    const down = {
+      insert: () => {
+        throw new Error("down");
+      },
+    } as never;
+    const turn = operatorTurn(down, { create: () => Promise.resolve(say("Which game?")) });
+    await new Promise((r) => setTimeout(r, 60));
+    const spy = mock.method(globalThis, "setTimeout");
+    try {
+      await turn.loop({ message: "hi", turns: [], historyTurns: 5, focus: NONE, ctx });
+      const waits = spy.mock.calls.map((c) => Number(c.arguments[1])).filter((ms) => ms > 100_000);
+      // The model call's own limit, and the loop's a little after it.
+      assert.equal(waits.length, 2, String(waits));
+      const least = Math.min(...waits);
+      assert.ok(least <= 240_000 - 55 && least > 230_000, String(least));
+    } finally {
+      spy.mock.restore();
+    }
+  });
+
   void it("has a time limit, and a failure after the answer still names what was done", async () => {
     const signals: unknown[] = [];
     const steps = [
@@ -519,6 +615,31 @@ void describe("the time of a whole turn", () => {
         ["failed", "outage"],
       ],
     );
+  });
+
+  void it("a model that ignores its limit is left behind 3 seconds after it", async () => {
+    assert.equal(MODEL_GRACE_MS, 3_000);
+    mock.timers.enable({ apis: ["setTimeout"] });
+    try {
+      let end: string | null = null;
+      const turn = runTurn({
+        model: { complete: () => new Promise(() => undefined) },
+        tools: [],
+        system: "s",
+        message: "x",
+        turnTimeoutMs: 1_000,
+      }).then((r) => (end = r.end));
+      const settle = () => new Promise((r) => setImmediate(r));
+      await settle();
+      mock.timers.tick(3_900);
+      await settle();
+      assert.equal(end, null);
+      mock.timers.tick(100);
+      await turn;
+      assert.equal(end, "time_limit");
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   void it("a tool is held to the time left, and nothing more is started after it", async () => {
@@ -614,6 +735,44 @@ void describe("a provider failure, from the real client", () => {
       assert.equal(r.code, "provider_outage");
       assert.equal(r.attempts[0]?.diagnostic?.name, name);
       assert.ok(!JSON.stringify(r).includes(SECRET));
+    }
+  });
+
+  void it("the log line of a failed turn: each attempt, with what the model was not given", async () => {
+    const warn = mock.method(logger, "warn", () => undefined);
+    try {
+      let n = 0;
+      const model = assistantModel(
+        {
+          create: () =>
+            n++ === 0
+              ? Promise.resolve(
+                  msg([toolUse("create_preview", { contractId: "c-1", size: 5 }, "a")], "tool_use"),
+                )
+              : Promise.reject(Object.assign(new Error(SECRET), { status: 529 })),
+        },
+        memoryRecorder({ surface: "ops_assistant" }).recorder,
+      );
+      await assert.rejects(
+        converseOnNewLoop("x", { history: [], focus: NONE }, NONE, fakes(), ctx, {
+          model,
+          authorizeAction: operatorApprovals(),
+        }),
+      );
+      const line = warn.mock.calls.at(-1)?.arguments[0] as {
+        attempts: { outcome: string; withheld: number; diagnostic?: { status: number } }[];
+      };
+      // The receipt is a withheld result, though the gate never saw the result.
+      assert.deepEqual(
+        line.attempts.map((a) => [a.outcome, a.withheld, a.diagnostic?.status]),
+        [
+          ["sent", 0, undefined],
+          ["failed", 1, 529],
+        ],
+      );
+      assert.ok(!JSON.stringify(line).includes(SECRET));
+    } finally {
+      warn.mock.restore();
     }
   });
 
