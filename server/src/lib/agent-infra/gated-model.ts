@@ -33,6 +33,10 @@
  *    destination is tried again, so the later rounds of one turn (tool
  *    inputs, a rewrite request) are not sent to a second destination
  *    (review AI-10).
+ *
+ * Usage: with a `usage` recorder, every call made to a provider leaves one
+ * record, whether it answered, refused or failed. A request refused here was
+ * never sent, so it leaves none. Without a recorder nothing is recorded.
  */
 
 import { INFERENCE_DESTINATIONS } from "../data-sources/rights-registry.ts";
@@ -49,6 +53,7 @@ import {
   type ProviderFailureKind,
   USER_MESSAGES,
 } from "./provider.ts";
+import type { CallInProgress, UsageRecorder } from "./usage-recorder.ts";
 
 export interface Attempt {
   provider: string;
@@ -104,6 +109,8 @@ export interface GatedModelOptions {
   approvedFailover?: readonly string[];
   /** Sources of content the caller put straight into the system or user text. */
   inputSources?: readonly string[];
+  /** Records each call made to a provider. Default: none. */
+  usage?: UsageRecorder;
 }
 
 export const NOT_APPROVED_MESSAGE = "The analyst is not available right now.";
@@ -172,7 +179,24 @@ interface Route {
   approved: readonly string[];
   /** Checked again for each candidate immediately before it is sent anything. */
   permitted?: (provider: ModelProvider) => boolean;
+  usage?: UsageRecorder | undefined;
 }
+
+/** A recorder must not throw; if one does, the turn goes on as if there were none. */
+const begin = (route: Route, c: Candidate): CallInProgress | undefined => {
+  try {
+    return route.usage?.begin(c.id, c.destination);
+  } catch {
+    return undefined;
+  }
+};
+const settled = async (write: () => Promise<void> | undefined): Promise<void> => {
+  try {
+    await write();
+  } catch {
+    // The recorder reports its own failures; the turn is not one of them.
+  }
+};
 
 async function run(
   route: Route,
@@ -241,8 +265,10 @@ async function run(
         return { ok: false, code: "data_not_cleared", message: NOT_CLEARED_MESSAGE, attempts };
       continue;
     }
+    const call = begin(route, { provider, id, destination });
     try {
       const response = await provider.complete(outbound);
+      await settled(() => call?.answered(response));
       attempts.push({ ...base, outcome: "sent", withheld });
       return {
         ok: true,
@@ -254,6 +280,7 @@ async function run(
       };
     } catch (e) {
       const failure = classifyFailure(e);
+      await settled(() => call?.failed(failure, e));
       attempts.push({
         ...base,
         outcome: "failed",
@@ -279,6 +306,7 @@ export function createGatedModel(opts: GatedModelOptions): GatedModel {
     failover: (opts.failover ?? []).map(candidateOf),
     failoverIds: [...(opts.approvedFailover ?? [])],
     approved: INFERENCE_DESTINATIONS.filter((d) => only === undefined || only.includes(d)),
+    usage: opts.usage,
   };
   const screen: Screen = (request, destination) =>
     screenRequest(request, {

@@ -9,6 +9,10 @@
  * with `tool_use_id` and `content`), so the gate screens exactly the
  * request a provider is given, with no translation step in between that
  * could hide a tool result from it.
+ *
+ * Classifying an error never throws, even if some of its fields cannot be
+ * read. One that still shows a 429, a 5xx or a billing failure is classified
+ * by that, so it can fail over like any other, to an approved provider only.
  */
 
 import { analystFailure } from "../analyst-failure.ts";
@@ -43,7 +47,21 @@ export type ModelRequest = {
 export type ToolCall = { id: string; name: string; input: Record<string, unknown> };
 export const STOP_REASONS = ["end", "tool_calls", "max_tokens", "refusal"] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
-export type Usage = { inputTokens: number; outputTokens: number };
+/**
+ * Token counts as an adapter reports them. `inputTokens` is input that was
+ * neither read from nor written to a cache. An adapter reports every count,
+ * 0 included: one left out makes the call's usage record unpriced
+ * (`usage-record.ts`), because an unreported cache count is not zero.
+ */
+export type Usage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  /** Written to the 5-minute cache. */
+  cacheWrite5mTokens?: number;
+  /** Written to the 1-hour cache, which costs more. */
+  cacheWrite1hTokens?: number;
+};
 export type ModelResponse = {
   text: string;
   toolCalls: ToolCall[];
@@ -98,11 +116,20 @@ export const USER_MESSAGES: Readonly<Record<ProviderFailureKind, string>> = {
 export class ProviderError extends Error {
   readonly kind: ProviderFailureKind;
   readonly providerId: string;
-  constructor(providerId: string, kind: ProviderFailureKind) {
+  /** What the provider had already counted, and for which model, when it failed part-way. */
+  readonly usage?: Usage;
+  readonly model?: string;
+  constructor(
+    providerId: string,
+    kind: ProviderFailureKind,
+    billed: { usage?: Usage; model?: string } = {},
+  ) {
     super(USER_MESSAGES[kind]);
     this.name = "ProviderError";
     this.kind = kind;
     this.providerId = providerId;
+    if (billed.usage !== undefined) this.usage = billed.usage;
+    if (billed.model !== undefined) this.model = billed.model;
   }
 }
 
@@ -144,9 +171,18 @@ function statusOf(error: unknown): number | null {
  *
  * A caller's own abort (`AbortError`) is deliberately left `unknown`: it
  * is not a provider failure, and `unknown` never fails over, so a request
- * the caller cancelled is not sent on to another provider.
+ * the caller cancelled is not sent on to another provider. Never throws: an
+ * error whose fields cannot be read is `unknown` too.
  */
 export function classifyFailure(error: unknown): ProviderFailureKind {
+  try {
+    return kindOf(error);
+  } catch {
+    return "unknown";
+  }
+}
+
+function kindOf(error: unknown): ProviderFailureKind {
   if (error instanceof ProviderError) return error.kind;
   if (analystFailure(error).code === "provider_credit_exhausted") return "billing_exhausted";
   const status = statusOf(error);
@@ -184,13 +220,18 @@ const token = (v: unknown): string | null =>
  * @returns what kind of error a provider call threw, redacted to its
  *   class name, HTTP status and error code. The provider's own text
  *   (message, body, headers) is never copied, so the record can be kept.
+ *   Never throws: all null when the error's fields cannot be read.
  */
 export function diagnosticOf(error: unknown): FailureDiagnostic {
-  return {
-    name: token(field(error, "name")),
-    status: statusOf(error),
-    code: token(field(error, "code") ?? field(field(error, "cause"), "code")),
-  };
+  try {
+    return {
+      name: token(field(error, "name")),
+      status: statusOf(error),
+      code: token(field(error, "code") ?? field(field(error, "cause"), "code")),
+    };
+  } catch {
+    return { name: null, status: null, code: null };
+  }
 }
 
 /** @returns the classified error an adapter throws in place of the provider's own */

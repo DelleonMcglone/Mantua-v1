@@ -56,4 +56,5 @@ export * from "./event-lines.ts";
 export * from "./seeder-capital.ts";
 export * from "./override-authorizations.ts";
 export * from "./ops-heartbeats.ts";
+export * from "./model-usage.ts";
 export * from "./simulated-order-events.ts";
