@@ -10,7 +10,10 @@
  * prefix and a replayed tool result are all screened again.
  *
  *  - A tool result is attributed to the tool that produced it
- *    (provenance.ts). An unclassified tool is unverified.
+ *    (provenance.ts), by position and id: only a call in the assistant
+ *    turn right before it counts, and an id used twice there, by two calls
+ *    or two results, names no tool (F-1). An unclassified tool, or a
+ *    result with no single call behind it, is unverified.
  *  - Assistant text written after an unauthorized tool result is treated
  *    as derived from it (a summary carries what it summarizes).
  *  - A caller that puts source content straight into the system or user
@@ -116,6 +119,46 @@ export function surfaceOf(request: OutboundRequest): Surface | "unknown" {
 }
 
 /**
+ * The tool behind each tool result, keyed `message:block`. A result with no
+ * entry has no single call it can belong to: its id is missing, is not in
+ * the assistant turn right before it, or is used more than once there.
+ */
+function toolsBehindResults(messages: readonly Message[]): Map<string, string> {
+  const tools = new Map<string, string>();
+  /** Calls of the last assistant turn; null once an id is seen twice. */
+  let calls = new Map<string, string | null>();
+  let results = new Map<string, string[]>();
+  const settle = () => {
+    for (const [id, at] of results) {
+      const tool = calls.get(id);
+      const [only, ...more] = at;
+      if (tool && only && more.length === 0) tools.set(only, tool);
+    }
+    results = new Map();
+  };
+  let last = "";
+  messages.forEach((m, i) => {
+    if (m.role === "assistant" && last !== "assistant") {
+      settle();
+      calls = new Map();
+    }
+    last = m.role;
+    if (typeof m.content === "string") return;
+    m.content.forEach((b, j) => {
+      if (m.role === "assistant" && b.type === "tool_use" && b.id)
+        calls.set(b.id, calls.has(b.id) ? null : (b.name ?? null));
+      if (m.role === "user" && b.type === "tool_result" && b.tool_use_id) {
+        const at = results.get(b.tool_use_id) ?? [];
+        at.push(`${String(i)}:${String(j)}`);
+        results.set(b.tool_use_id, at);
+      }
+    });
+  });
+  settle();
+  return tools;
+}
+
+/**
  * Screen one outbound request. In `enforce` the returned request has the
  * unauthorized content replaced; in `audit` and `off` it is the input.
  */
@@ -138,21 +181,17 @@ export function screenRequest<R extends OutboundRequest>(
       size: sizeOf(request.messages),
     });
 
-  const toolOf = new Map<string, string>();
+  const toolBehind = toolsBehindResults(request.messages);
   let tainted = false;
-  const messages = request.messages.map((m): Message => {
+  const messages = request.messages.map((m, i): Message => {
     if (typeof m.content === "string") {
       if (m.role !== "assistant" || !tainted || m.content.length === 0) return m;
       violations.push({ kind: "derived_text", tool: null, sources: [], size: m.content.length });
       return enforce ? { ...m, content: WITHHELD_TEXT } : m;
     }
-    const content = m.content.map((b): Block => {
-      if (b.type === "tool_use" && b.id && b.name) {
-        toolOf.set(b.id, b.name);
-        return b;
-      }
+    const content = m.content.map((b, j): Block => {
       if (b.type === "tool_result") {
-        const tool = (b.tool_use_id && toolOf.get(b.tool_use_id)) || null;
+        const tool = toolBehind.get(`${String(i)}:${String(j)}`) ?? null;
         const denied = tool === null ? ["unclassified"] : deniedSources(tool, opts.destination);
         if (denied.length === 0) return b;
         // A result the gate already withheld carries nothing.

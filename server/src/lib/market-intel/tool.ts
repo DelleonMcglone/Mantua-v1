@@ -26,9 +26,8 @@
  * not-comparable result with a fixed reason; the error's own text is not
  * repeated.
  *
- * WIRING PREREQUISITE (not done here, outside this directory): before the
- * tool is added to any allowlist, `compare_venue_prices` must be given its
- * sources in `inference-gate/provenance.ts` `TOOL_SOURCES`.
+ * `compare_venue_prices` has its sources in `inference-gate/provenance.ts`
+ * `TOOL_SOURCES`: a venue or reference source added here is added there too.
  *
  * Where the contracts, books and fee schedules come from is the caller's:
  * `ComparisonLoader` is injected. No loader over the stores is written
