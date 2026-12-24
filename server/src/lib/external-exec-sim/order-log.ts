@@ -408,14 +408,20 @@ export interface Baseline {
   readonly positions: Readonly<Record<string, bigint>>;
   /**
    * Recorded before the first intent. Only such cash is capital the policy's
-   * limits are shares of: a venue added later cannot raise them.
+   * limits are shares of (the executor counts it for allowlisted venues
+   * only): a venue added later cannot raise them. An order that was refused
+   * leaves no intent, so it does not fix the capital.
    */
   readonly isCapital: boolean;
 }
 
 /** A fill, and the time it counts against the day and the week. */
 export interface RecordedFill extends VenueFill {
-  /** The later of the venue's time and the time it was logged: a slow venue clock cannot move it to an earlier day. */
+  /**
+   * The later of the venue's time and the time it was logged: a slow venue
+   * clock cannot move it to an earlier day. A clock far ahead moves it to a
+   * later one, and the fill counts against every day and week until then.
+   */
   readonly countsAt: number;
 }
 

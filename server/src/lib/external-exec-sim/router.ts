@@ -27,7 +27,8 @@
  *  - a decision time ahead of the router's own clock, or behind it by more
  *    than a quote may be old: a time given a day ahead would read today's
  *    spending as yesterday's;
- *  - a quote that has expired, is older than allowed, or has no fee rules;
+ *  - a quote that, by the router's own clock, has expired or is older than
+ *    allowed, one from after the decision time, or one with no fee rules;
  *  - a request or a quote whose times are not finite numbers, and a venue
  *    whose free cash or position is negative: an invalid input is a
  *    no-trade or an unused venue with its reason, never an exception.
@@ -512,12 +513,13 @@ function decide(r: RouteRequest, clockNow: unknown): RouteDecision {
       q.settlementMs < 0
     )
       say("quote", id, "quote_times_invalid", "a time on the quote is not a finite number");
-    else if (q.expiresAt <= r.now)
+    // By the clock, not the decision time: a quote can expire between the two.
+    else if (q.expiresAt <= clockNow)
       say("quote", id, "quote_expired", `expired at ${String(q.expiresAt)}`);
     else if (q.quotedAt > r.now)
       say("quote", id, "quote_from_future", "quoted after the decision time");
-    else if (r.now - q.quotedAt > r.maxQuoteAgeMs)
-      say("quote", id, "quote_stale", `${String(r.now - q.quotedAt)} ms old`);
+    else if (clockNow - q.quotedAt > r.maxQuoteAgeMs)
+      say("quote", id, "quote_stale", `${String(clockNow - q.quotedAt)} ms old`);
     else if (q.feeParams === null) say("quote", id, "no_fee_rules", "no fee rules on record");
     else if (r.maxSettlementMs !== null && q.settlementMs > r.maxSettlementMs)
       say("venue", id, "settlement_too_slow", `${String(q.settlementMs)} ms to settle`);

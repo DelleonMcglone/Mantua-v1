@@ -24,6 +24,8 @@ export interface ParsedCode {
   readonly loads: readonly Load[];
   /** Every name used as itself: not a property after a dot, nor a key in an object or a type. */
   readonly names: ReadonlySet<string>;
+  /** Every member name, with the code it stands in: `deps.fetch`, `net["fetch"]`, or the key `fetch` in `{ fetch: f }`. */
+  readonly members: readonly { readonly name: string; readonly in: string }[];
   /** The code with its comments removed; strings are kept, whatever they hold. */
   readonly code: string;
 }
@@ -53,6 +55,7 @@ export function parseCode(text: string): ParsedCode {
   const file = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const loads: Load[] = [];
   const names = new Set<string>();
+  const members: { name: string; in: string }[] = [];
   let code = "";
   const visit = (n: ts.Node): void => {
     if (ts.isImportDeclaration(n)) {
@@ -83,7 +86,14 @@ export function parseCode(text: string): ParsedCode {
       });
     else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword)
       loads.push({ spec: textOf(n.arguments.at(0)), names: ["*"], typeOnly: false });
-    if (ts.isIdentifier(n) && !isMemberName(n)) names.add(n.text);
+    if (ts.isIdentifier(n)) {
+      if (isMemberName(n)) members.push({ name: n.text, in: n.parent.getText(file) });
+      else names.add(n.text);
+    }
+    if (ts.isElementAccessExpression(n)) {
+      const name = textOf(n.argumentExpression);
+      if (name !== null) members.push({ name, in: n.getText(file) });
+    }
     const parts = n.getChildren(file).filter((x) => !ts.isJSDoc(x));
     if (parts.length === 0) {
       // A token: whatever stands before it is space or comments.
@@ -93,7 +103,7 @@ export function parseCode(text: string): ParsedCode {
     for (const x of parts) visit(x);
   };
   visit(file);
-  return { loads, names, code };
+  return { loads, names, members, code };
 }
 
 /** The absolute paths of the relative modules a file loads at run time. */

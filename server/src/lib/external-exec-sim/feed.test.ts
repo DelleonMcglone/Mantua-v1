@@ -90,3 +90,42 @@ void test("a record that becomes readable is taken then, once; the ones taken be
   const c = read([{ ...fill(2), seq: 6 }], b.cursor, b.readTo);
   assert.deepEqual([ids(c), c.repeats, c.cursor], [[], 1, 6]);
 });
+
+void test("R4: records out of order are taken by their place, and the position stays before one that cannot be read", () => {
+  const bad = (n: number) => fill(n, { at: Number.NaN });
+  for (const events of [
+    [fill(5), bad(3)],
+    [bad(3), fill(5)],
+    [fill(5), bad(3), fill(1), fill(2)],
+    [bad(4), fill(5), fill(2), bad(3)],
+  ]) {
+    const known = new Set<string>();
+    const a = readFeed(events, 0, 0, known);
+    const good = events.filter((e) => !Number.isNaN(e.fill.at)).map((e) => e.seq);
+    good.sort((x, y) => x - y);
+    assert.deepEqual(
+      ids(a),
+      good.map((n) => `f${String(n)}`),
+    );
+    assert.equal(a.cursor, good.filter((n) => n < 3).at(-1) ?? 0);
+    for (const f of a.fills) known.add(f.fillId);
+    // What the venue returns after that position, now readable: each record once in all.
+    const rest = events.map((e) => fill(e.seq)).filter((e) => e.seq > a.cursor);
+    const b = readFeed(rest, a.cursor, a.readTo, known);
+    assert.equal(a.fills.length + b.fills.length, events.length);
+    assert.deepEqual([b.repeats, b.cursor], [0, 5]);
+  }
+  // One with no place among records out of order can lie anywhere: the position does not move.
+  const none = { ...fill(2), seq: Number.NaN };
+  assert.equal(readFeed([fill(5), none, fill(3)], 1, 1, new Set()).cursor, 1);
+  assert.equal(readFeed([fill(5), fill(3), none], 1, 1, new Set()).cursor, 1);
+  assert.equal(readFeed([fill(3), fill(5), none], 1, 1, new Set()).cursor, 5);
+});
+
+void test("an acknowledgement delivered twice is a repeat once, not again on every read that starts before it", () => {
+  const events = [fill(1, { at: Number.NaN }), ack(2, "o"), ack(3, "o")];
+  const a = readFeed(events, 0, 0, new Set());
+  assert.deepEqual([a.repeats, a.cursor, a.readTo], [1, 0, 3]);
+  assert.equal(readFeed(events, a.cursor, a.readTo, new Set()).repeats, 0);
+  assert.equal(readFeed([...events, ack(4, "o")], a.cursor, a.readTo, new Set()).repeats, 1);
+});

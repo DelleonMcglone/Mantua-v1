@@ -39,8 +39,14 @@
  *    `limits` are the caller's own and apply beside them, so a caller can
  *    only be stricter. The per-game and per-team limits need the games, which
  *    an order does not carry: the router's exposure check applies them.
- *    The capital is the simulated starting cash of the venues recorded
- *    before the first order, not equity: gains and losses do not move it.
+ *    The capital is the simulated starting cash of the allowlisted venues
+ *    recorded before the first order, not equity: gains and losses do not
+ *    move it. What is spent and held counts on every venue in the log. A
+ *    refused order is not a first order: it does not fix the capital.
+ *  - **A venue's faults make room for nothing.** A fill dated in the future
+ *    counts against every day and week until its date has passed, so a venue
+ *    clock far ahead can stop all buying for that long. A feed record that
+ *    cannot be read is read again, with everything after it, on every pass.
  *    Loss limits and drawdown responses are not applied.
  *  - **An order need not come from the router.** The executor takes any
  *    intent and cannot tell a routed one. It also counts each contract id
@@ -50,10 +56,14 @@
  *    decided against an account snapshot taken after the last one was sent.
  *  - **The log is trusted for its order of events.** Each event is checked
  *    (`order-log.ts`); that the events of a log follow from each other is not.
- *  - **Emergency stop.** Logged first (so it survives a restart), then no
- *    new submission is accepted, every working order is cancelled, and every
- *    order open at the venue that the executor does not hold as open is
- *    cancelled too. There is no resume in this module, and `state()` is a
+ *  - **Emergency stop.** From the call on no new submission is accepted,
+ *    every working order is cancelled, and every order open at the venue that
+ *    the executor does not hold as open is cancelled too. The stop is logged
+ *    first, and once logged it survives a restart. If the log cannot be
+ *    written this executor is stopped all the same, reports
+ *    `log:stop_not_recorded`, and tries again on every stop call and before
+ *    any other event: an executor started from the log before that succeeds
+ *    does not know of the stop. There is no resume in this module, and `state()` is a
  *    copy: nothing handed out can clear the stop.
  *
  * SIMULATION ONLY: the executor refuses any venue that was not created by
@@ -323,6 +333,8 @@ export class Executor {
   /** The last feed record looked at, by venue: ahead of the logged position while a record cannot be read. */
   readonly #readTo = new Map<string, number>();
   #s: ExecState;
+  /** A stop in force that the log does not hold yet, because writing it failed. */
+  #unlogged: ExecEvent | null = null;
 
   /**
    * @param d the clock, the log (state is rebuilt from it), the simulated venues, the allowlist and the limits
@@ -379,8 +391,8 @@ export class Executor {
   }
 
   /**
-   * A copy of the state held in memory, which equals `fold(log)` at all
-   * times. Changing the copy changes nothing in the executor: in particular
+   * A copy of the state held in memory, which equals `fold(log)` except
+   * while a stop could not be logged. Changing the copy changes nothing in the executor: in particular
    * it cannot clear the stop.
    */
   state(): ExecState {
@@ -544,7 +556,7 @@ export class Executor {
    * Halt: refuse new submissions from now on, abandon every order not yet
    * placed, cancel every working order, and cancel every order open at a
    * venue that is not held here as open. Safe to call again to retry cancels
-   * that were not confirmed. An error on one order or venue is reported as
+   * that were not confirmed and a log write that failed. An error on one order or venue is reported as
    * unconfirmed and does not stop the rest.
    */
   async emergencyStop(reason: string): Promise<StopReport> {
@@ -555,19 +567,15 @@ export class Executor {
     if (!this.#s.stopped) {
       // Stored as text, whatever was passed: the state holds no object a caller can change.
       const given: unknown = reason;
-      const e: ExecEvent = {
-        type: "stop",
-        reason: textOf(given),
-        at: this.#now(),
-      };
-      // The stop takes effect in memory even if it cannot be written; that is reported.
-      try {
-        this.#d.log.append(e);
-      } catch {
-        unconfirmed.push("log:stop_not_recorded");
-      }
+      const e = copyEvent({ type: "stop", reason: textOf(given), at: this.#now() });
+      // The stop takes effect in memory even if it cannot be written.
       apply(this.#s, e);
+      this.#unlogged = e;
     }
+    this.#logStop();
+    // Reported when this call could not write it at first, also if a later event of the call then
+    // carried it into the log: the next call confirms it.
+    if (this.#unlogged) unconfirmed.push("log:stop_not_recorded");
     for (const o of [...this.#s.orders.values()]) {
       try {
         if ((o.status === "pending" || o.status === "not_placed") && o.abandoned === null)
@@ -648,9 +656,25 @@ export class Executor {
     }
   }
 
+  /**
+   * Write a stop the log does not hold yet. A failure is not thrown: the stop
+   * stays owed, is tried again before the next event, and is in every stop report.
+   */
+  #logStop(): void {
+    if (!this.#unlogged) return;
+    try {
+      this.#d.log.append(this.#unlogged);
+      this.#unlogged = null;
+    } catch {
+      // Still owed.
+    }
+  }
+
   #record(given: ExecEvent): void {
     // Checked before it is written: a malformed event reaches neither the log nor the state.
     const e = copyEvent(given);
+    // A stop that is owed goes first. If only the stop is refused, a cancel is still worth recording.
+    this.#logStop();
     this.#d.log.append(e);
     apply(this.#s, e);
   }
@@ -716,10 +740,11 @@ export class Executor {
   #policyRefusal(i: OrderIntent, others: readonly LocalOrder[], now: number): string | null {
     const ids = this.#logged();
     // Cash only: what a starting position is worth is not known, so it adds no room. And only what
-    // was there before the first order: a venue added later is spent from, but raises no limit.
-    const capital = [...this.#s.baselines.values()]
-      .filter((b) => b.isCapital)
-      .reduce((a, b) => a + b.cashMicro, 0n);
+    // was there before the first order: a venue added later is spent from, but raises no limit. Nor
+    // does cash no order may be sent to.
+    const capital = [...this.#s.baselines]
+      .filter(([id, b]) => b.isCapital && this.#allow.has(id))
+      .reduce((a, [, b]) => a + b.cashMicro, 0n);
     let caps: ReturnType<typeof capsOf>;
     try {
       caps = capsOf(policyLimitsAt(this.#policy, now), capital);

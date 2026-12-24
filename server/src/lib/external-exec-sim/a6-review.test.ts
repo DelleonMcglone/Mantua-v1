@@ -13,7 +13,14 @@ import { terms } from "../market-intel/fixtures-fake.ts";
 import type { ContractTerms } from "../market-intel/terms.ts";
 import { Executor, type ExecLimits, type SubmitOutcome } from "./executor.ts";
 import { exposureAnswer, type RouterExposure } from "./order-gate.ts";
-import { copyEvent, fold, memoryLog, snapshotIntent, type ExecEvent } from "./order-log.ts";
+import {
+  copyEvent,
+  fold,
+  memoryLog,
+  snapshotIntent,
+  type ExecEvent,
+  type ExecLogStore,
+} from "./order-log.ts";
 import { gatherVenueInputs, intentsFor } from "./plan.ts";
 import { plainCopy } from "./plain-copy.ts";
 import { capsOf, committedPolicy, policyLimitsAt } from "./policy-limits.ts";
@@ -596,7 +603,7 @@ void test("N8: a decision time ahead of the router's clock, or long behind it, i
         req({
           now,
           exposure: e,
-          venues: [quote("sim-a", ASKED, undefined, { quotedAt: now - 1, expiresAt: now + 10 })],
+          venues: [quote("sim-a", ASKED, undefined, { quotedAt: now, expiresAt: now + 5_000 })],
         }),
         wrong({ now: () => clock }),
       ),
@@ -1017,4 +1024,152 @@ void test("the log refuses a fill quantity above the most there can be, and a fi
   assert.throws(() => copyEvent({ ...event, fill: { ...fill, qty: 1_000_000_001n } }), /refused/);
   assert.throws(() => copyEvent({ ...event, key: "" }), /refused/);
   assert.ok(copyEvent({ ...event, key: null }));
+});
+
+// ── The second review ────────────────────────────────────────────────────
+
+/** A log whose writes fail while `down` is set. */
+const faultyLog = () => {
+  const inner = memoryLog();
+  const state = { down: false };
+  const log: ExecLogStore = {
+    append: (e) => {
+      if (state.down) throw new Error("the disk is full");
+      inner.append(e);
+    },
+    readAll: () => inner.readAll(),
+  };
+  return { log, state };
+};
+const kinds = (l: ExecLogStore): string[] => l.readAll().map((x) => x.type);
+
+void test("R1: a stop the log refused is written by a later stop call, and reported until then", async () => {
+  const { log, state } = faultyLog();
+  const v = venue(manualClock());
+  const e = await executor(manualClock(), [v], log);
+  state.down = true;
+  for (let n = 0; n < 2; n++) {
+    const r = await e.emergencyStop("halt");
+    assert.deepEqual(
+      [r.unconfirmed, r.reason, e.stopped],
+      [["log:stop_not_recorded"], "halt", true],
+    );
+  }
+  assert.ok(!kinds(log).includes("stop"));
+  state.down = false;
+  assert.deepEqual((await e.emergencyStop("another reason")).unconfirmed, []);
+  await e.emergencyStop("halt");
+  assert.deepEqual(
+    log.readAll().filter((x) => x.type === "stop"),
+    [{ type: "stop", reason: "halt", at: T0 }],
+  );
+  assert.deepEqual(e.state(), fold(log.readAll()));
+  const next = await executor(manualClock(), [v], memoryLog(log.readAll()));
+  assert.equal(why(await next.submit(intent("z"))), "emergency_stop");
+  assert.equal(v.truth().orders.length, 0);
+});
+
+void test("R1: a stop the log refused is written before the next event of any other kind", async () => {
+  const { log, state } = faultyLog();
+  const v = venue(manualClock());
+  const e = await executor(manualClock(), [v], log);
+  state.down = true;
+  await e.emergencyStop("halt");
+  await assert.rejects(e.submit(intent("a")), /disk is full/);
+  assert.ok(e.stopped);
+  state.down = false;
+  assert.equal(why(await e.submit(intent("b"))), "emergency_stop");
+  assert.deepEqual(kinds(log), ["baseline", "stop", "blocked"]);
+  assert.deepEqual((await e.emergencyStop("halt")).unconfirmed, []);
+  assert.deepEqual(kinds(log), ["baseline", "stop", "blocked"]);
+});
+
+void test("R3: a quote's expiry and age are judged by the router's clock, not by the decision time given", () => {
+  const at = (late: number, over: Partial<RouterVenueInput["quote"]>): string => {
+    const d = routeAt(req({ venues: [quote("sim-a", ASKED, undefined, over)] }), {
+      now: () => T0 + late,
+    });
+    return d.kind === "route" ? "route" : (d.reasons.find((r) => r.stage === "quote")?.code ?? "");
+  };
+  assert.equal(at(1_500, { expiresAt: T0 + 1 }), "quote_expired");
+  assert.equal(at(1_500, { expiresAt: T0 + 1_500 }), "quote_expired");
+  assert.equal(at(1_500, { expiresAt: T0 + 1_501 }), "route");
+  // Within the age at the decision time, over it by the clock.
+  assert.equal(at(1_500, { quotedAt: T0 - 501 }), "quote_stale");
+  assert.equal(at(1_500, { quotedAt: T0 - 500 }), "route");
+});
+
+void test("R5: cash on a venue no order may be sent to raises no limit; what is spent and held there still counts", async () => {
+  const clock = manualClock();
+  const a = venue(clock, { cash: CASH });
+  const rich = venue(clock, { venueId: "rich", cash: 1_000_000n * USD });
+  for (const v of [a, rich]) v.setBook(C, [], deep(300_000));
+  const on = (venueAllowlist: string[], log = memoryLog()) =>
+    executor(clock, [a, rich], log, { ...loose, venueAllowlist });
+  const buy = (venueId: string, qty: bigint) => ({ venueId, qty, limitPriceMicro: 300_000n });
+  const e = await on(["sim-a"]);
+  assert.equal(why(await e.submit(intent("over", buy("sim-a", 666n)))), "limit:policy_position");
+  assert.equal(why(await e.submit(intent("fits", buy("sim-a", 600n)))), "accepted");
+  // Bought on the other venue while it was allowed: it still counts once only the first one is.
+  const f = await on(["sim-a", "rich"]);
+  assert.equal(why(await f.submit(intent("r", buy("rich", 600n)))), "accepted");
+  const g = await on(["sim-a"], memoryLog(f.log.readAll()));
+  assert.equal(why(await g.submit(intent("s", buy("sim-a", 60n)))), "limit:policy_position");
+});
+
+void test("R5: a refused order does not fix the capital: a venue recorded after it still counts", async () => {
+  const clock = manualClock();
+  const a = venue(clock, { cash: CASH });
+  const e = await executor(clock, [a], memoryLog(), loose);
+  assert.equal(why(await e.submit(intent("no", { qty: 10_000n }))), "limit:policy_position");
+  const b = venue(clock, { venueId: "sim-b", cash: CASH });
+  const f = await executor(clock, [a, b], memoryLog(e.log.readAll()), loose);
+  assert.deepEqual(
+    [...f.state().baselines.values()].map((x) => x.isCapital),
+    [true, true],
+  );
+});
+
+void test("the worst case covers an order filled one contract at a time, each fee rounded up on its own", () => {
+  let closest = 1n << 60n;
+  for (const roundDecimals of [2, 3, 4, 5]) {
+    const p: FeeParams = { ...sportsFees(), roundDecimals };
+    for (let x = 1_000n; x <= 500_000n; x += 137n) {
+      const slack = worstBuyMicro(p, 1_000n, x) - 1_000n * (x + feeMicro(p, 1n, x, "taker"));
+      assert.ok(slack >= 0n, `${String(roundDecimals)} decimals at ${String(x)}`);
+      if (roundDecimals === 2 && slack < closest) closest = slack;
+    }
+  }
+  // At two decimals the allowance is five dollars: some price uses nearly all of it.
+  assert.ok(closest < 100_000n, String(closest));
+});
+
+void test("the caller's own contract limit counts a holding on a venue that is not allowlisted", async () => {
+  const clock = manualClock();
+  const a = venue(clock, { startingPositions: { [C]: 7n } });
+  const b = venue(clock, { venueId: "sim-b" });
+  const e = await executor(clock, [a, b], memoryLog(), {
+    limits: { ...LOOSE, maxPositionContracts: 10n },
+    venueAllowlist: ["sim-b"],
+  });
+  const buy = (key: string, qty: bigint) => e.submit(intent(key, { venueId: "sim-b", qty }));
+  assert.equal(why(await buy("a", 4n)), "limit:max_position");
+  assert.equal(why(await buy("b", 3n)), "accepted");
+});
+
+void test("a fill dated ahead by the venue's clock counts until that day is over: it blocks buying, it never makes room", async () => {
+  const clock = manualClock();
+  const v = venue({ now: () => clock.now() + DAY }, { cash: CASH });
+  const e = await executor(clock, [v], memoryLog(), loose);
+  const buy = (contractId: string) => {
+    v.setBook(contractId, [], deep(300_000));
+    const at = { contractId, qty: 600n, limitPriceMicro: 300_000n, validUntil: clock.now() + 1 };
+    return e.submit(intent(contractId, at));
+  };
+  for (const c of ["a", "b", "c", "d", "e"]) assert.equal(why(await buy(c)), "accepted");
+  assert.equal(why(await buy("f")), "limit:policy_day");
+  clock.advance(DAY);
+  assert.equal(why(await buy("g")), "limit:policy_day");
+  clock.advance(DAY);
+  assert.equal(why(await buy("h")), "accepted");
 });

@@ -54,7 +54,11 @@ const PACKAGES: Readonly<Record<string, { names: readonly string[]; by: readonly
   // The test kit's assertions.
   "node:assert/strict": { names: ["default"], by: ["external-exec-sim/test-kit.ts"] },
 };
-/** Globals no file reached may name, called or not: each is a way to the network, the environment, keys or other code. */
+/**
+ * Globals no file reached may name, called or not, by themselves or as a
+ * member (`deps.fetch`): each is a way to the network, the environment, keys
+ * or other code.
+ */
 const GLOBALS = [
   "fetch",
   "global",
@@ -67,7 +71,22 @@ const GLOBALS = [
   "XMLHttpRequest",
   "WebSocket",
   "EventSource",
+  "sendBeacon",
+  "Worker",
 ];
+
+/** Members that share a global's name and are something else, by file and exact text. */
+const MEMBERS: Readonly<Record<string, readonly string[]>> = {
+  // How often a league's schedule is read: a word in a table, not a function.
+  "schedule/registry.ts": [
+    "fetch: FetchMode;",
+    'fetch: "none"',
+    'fetch: "month"',
+    'fetch: "week"',
+    'fetch: "day"',
+    "l.fetch",
+  ],
+};
 
 /** What no file reached may contain, whatever it imports. */
 const REACHED_BANNED: readonly [string, RegExp][] = [
@@ -108,6 +127,9 @@ function scan(entries: readonly string[]): { reached: string[]; violations: stri
     for (const [what, re] of REACHED_BANNED)
       if (re.test(parsed.code)) violations.push(`${at} touches ${what}`);
     for (const g of GLOBALS) if (parsed.names.has(g)) violations.push(`${at} names ${g}`);
+    for (const m of parsed.members)
+      if (GLOBALS.includes(m.name) && !(MEMBERS[at] ?? []).includes(m.in))
+        violations.push(`${at} names ${m.name} in ${m.in}`);
     for (const { spec, names, typeOnly } of parsed.loads) {
       if (typeOnly) continue;
       if (spec === null) {
@@ -210,6 +232,16 @@ void test("has teeth: a violation planted two imports away is found, one kind at
       ["evaluation", 'eval("1");'],
       ["Function", 'const f = Function; f("return 1")();'],
       ["require", 'const x = require("undici");'],
+      ["fetch as a member", 'await deps.fetch("x");'],
+      ["fetch of self", 'await self.fetch("x");'],
+      ["optional member fetch", 'await deps?.fetch?.("x");'],
+      ["fetch by a written key", 'await deps["fetch"]("x");'],
+      ["fetch given as a member", "export const deps = { fetch: other };"],
+      ["socket as a member", 'new net.WebSocket("x");'],
+      ["require as a member", 'module.require("undici");'],
+      ["beacon", 'navigator.sendBeacon("x", d);'],
+      ["worker", 'new Worker("x");'],
+      ["worker as a member", 'new threads.Worker("x");'],
     ] as const)
       assert.ok(planted(code).length > 0, `${what} was not found`);
   } finally {
