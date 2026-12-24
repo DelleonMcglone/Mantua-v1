@@ -302,40 +302,36 @@ const request = (): ModelRequest => ({
   maxOutputTokens: 64,
 });
 
-for (const [name, make] of Object.entries(MAKERS))
-  for (const destination of [APPROVED, ALTERNATE]) {
-    void test(`${name} → ${destination}: restricted data is withheld before the provider sees the request`, async () => {
-      const p = make("p", destination, [{ text: "ok" }]);
-      const model = createGatedModel({ primary: p, approvedDestinations: [APPROVED, ALTERNATE] });
-      const r = await model.complete(request());
-      assert.equal(p.received.length, 1);
-      assert.ok(!sent(p).includes("Bills 27"), "no restricted content, in any form");
-      assert.ok(sent(p).includes(JSON.stringify(WITHHELD_RESULT).slice(1, -1)));
-      assert.ok(sent(p).includes(WITHHELD_TEXT), "the summary of it is withheld too");
-      assert.ok(sent(p).includes(OWN), "Mantua's own records still pass");
-      assert.ok(r.ok);
-      assert.equal(r.violations.length, 3);
-      assert.ok(!JSON.stringify(r.violations).includes("Bills 27"));
-    });
+for (const [name, make] of Object.entries(MAKERS)) {
+  void test(`${name}: restricted data is withheld before the provider sees the request`, async () => {
+    const p = make("p", APPROVED, [{ text: "ok" }]);
+    const model = createGatedModel({ primary: p, approvedDestinations: [APPROVED] });
+    const r = await model.complete(request());
+    assert.equal(p.received.length, 1);
+    assert.ok(!sent(p).includes("Bills 27"), "no restricted content, in any form");
+    assert.ok(sent(p).includes(JSON.stringify(WITHHELD_RESULT).slice(1, -1)));
+    assert.ok(sent(p).includes(WITHHELD_TEXT), "the summary of it is withheld too");
+    assert.ok(sent(p).includes(OWN), "Mantua's own records still pass");
+    assert.ok(r.ok);
+    assert.equal(r.violations.length, 3);
+    assert.ok(!JSON.stringify(r.violations).includes("Bills 27"));
+  });
 
-    void test(`${name} → ${destination}: a declared restricted input blocks the whole request`, async () => {
-      const p = make("p", destination, [{ text: "ok" }]);
-      const model = createGatedModel({
-        primary: p,
-        approvedDestinations: [APPROVED, ALTERNATE],
-        inputSources: ["espn-site-api"],
-      });
-      const r = await model.complete(request());
-      assert.deepEqual(r.ok ? null : [r.code, r.message], [
-        "data_not_cleared",
-        NOT_CLEARED_MESSAGE,
-      ]);
-      assert.equal(p.received.length, 0);
+  void test(`${name}: a declared restricted input blocks the whole request`, async () => {
+    const p = make("p", APPROVED, [{ text: "ok" }]);
+    const model = createGatedModel({
+      primary: p,
+      approvedDestinations: [APPROVED],
+      inputSources: ["espn-site-api"],
     });
-  }
+    const r = await model.complete(request());
+    assert.deepEqual(r.ok ? null : [r.code, r.message], ["data_not_cleared", NOT_CLEARED_MESSAGE]);
+    assert.equal(p.received.length, 0);
+  });
+}
 
 for (const [name, make] of Object.entries(MAKERS))
-  void test(`${name}: an alternate provider receives nothing at all by default`, async () => {
+  void test(`${name}: an alternate provider receives nothing at all, listed by the caller or not`, async () => {
     const p = make("alt", ALTERNATE, [{ text: "ok" }]);
     // Even a request with no restricted data in it.
     const harmless: ModelRequest = {
@@ -344,13 +340,15 @@ for (const [name, make] of Object.entries(MAKERS))
       tools: [],
       maxOutputTokens: 64,
     };
-    for (const req of [harmless, request()]) {
-      const r = await createGatedModel({ primary: p }).complete(req);
-      assert.deepEqual(r.ok ? null : [r.code, r.message], [
-        "provider_not_approved",
-        NOT_APPROVED_MESSAGE,
-      ]);
-    }
+    // Naming its destination does not approve it: the registry does (AI-10).
+    for (const extra of [{}, { approvedDestinations: [APPROVED, ALTERNATE] }])
+      for (const req of [harmless, request()]) {
+        const r = await createGatedModel({ primary: p, ...extra }).complete(req);
+        assert.deepEqual(r.ok ? null : [r.code, r.message], [
+          "provider_not_approved",
+          NOT_APPROVED_MESSAGE,
+        ]);
+      }
     assert.equal(p.received.length, 0);
   });
 
@@ -403,7 +401,7 @@ for (const kind of ["billing_exhausted", "rate_limited", "outage"] as const)
     const cases = [
       {},
       { approvedFailover: ["alt"] }, // id approved, destination not
-      { approvedDestinations: [APPROVED, ALTERNATE] }, // destination approved, id not
+      { approvedFailover: ["alt"], approvedDestinations: [APPROVED, ALTERNATE] }, // nor does the caller's list approve it
       { approvedFailover: ["someone-else"], approvedDestinations: [APPROVED, ALTERNATE] },
     ];
     for (const extra of cases) {
@@ -424,13 +422,12 @@ for (const kind of ["billing_exhausted", "rate_limited", "outage"] as const)
     assert.equal(alt.received.length, 0, "the alternate was never handed anything");
   });
 
-void test("an approved failover is used, and its request is screened for its own destination", async () => {
-  const alt = plannerProvider({ id: "alt", destination: ALTERNATE, plan: () => ({ text: "ok" }) });
+void test("an approved failover is used, and its request is screened too", async () => {
+  const alt = plannerProvider({ id: "alt", destination: APPROVED, plan: () => ({ text: "ok" }) });
   const r = await createGatedModel({
     primary: failing("billing_exhausted"),
     failover: [alt],
     approvedFailover: ["alt"],
-    approvedDestinations: [APPROVED, ALTERNATE],
   }).complete(request());
   assert.ok(r.ok);
   assert.equal(r.provider, "alt");
@@ -452,12 +449,11 @@ void test("a failure that is not credit, rate limit or outage never fails over, 
     destination: APPROVED,
     complete: () => Promise.reject(new Error("raw provider text with acct-000 in it")),
   };
-  const alt = plannerProvider({ id: "alt", destination: ALTERNATE, plan: () => ({ text: "ok" }) });
+  const alt = plannerProvider({ id: "alt", destination: APPROVED, plan: () => ({ text: "ok" }) });
   const r = await createGatedModel({
     primary: bad,
     failover: [alt],
     approvedFailover: ["alt"],
-    approvedDestinations: [APPROVED, ALTERNATE],
   }).complete(request());
   assert.deepEqual(r.ok ? null : [r.code, r.message], ["provider_unknown", USER_MESSAGES.unknown]);
   assert.ok(!JSON.stringify(r).includes("acct-000"), "the raw provider text is not passed on");

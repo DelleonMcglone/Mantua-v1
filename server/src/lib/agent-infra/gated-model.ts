@@ -2,15 +2,18 @@
  * AGENT-02 — the one way a request reaches a provider. Before anything is
  * sent, to any provider, two checks run in this order:
  *
- *  1. Destination approval. A provider whose destination is not on the
- *     approved list receives nothing at all: not the system text, not the
- *     user's message, not Mantua's own records. The default list is the
- *     rights registry's `INFERENCE_DESTINATIONS`, so an alternate provider
- *     is unapproved until someone passes it in explicitly (D-191).
+ *  1. Destination approval. A provider whose destination is not approved
+ *     receives nothing at all: not the system text, not the user's
+ *     message, not Mantua's own records. The rights registry's
+ *     `INFERENCE_DESTINATIONS` is the only list that approves one; a
+ *     caller's own list can take destinations away and never add one, so
+ *     an alternate provider is refused until the registry holds it (D-191,
+ *     review AI-10). Which source may go to it is the registry's too.
  *  2. The existing outbound inference gate (`screenRequest`), always in
  *     `enforce`, for that provider's own destination. Restricted tool
- *     results and text derived from them are withheld; declared input
- *     sources that are not authorized block the whole request.
+ *     results, and the text and tool inputs written after them, are
+ *     withheld; declared input sources that are not authorized block the
+ *     whole request.
  *
  * Failover: on a classified failure (credit exhausted, rate limit, outage)
  * the result is a clear user-facing error. Another provider is tried only
@@ -95,7 +98,7 @@ export interface GatedModelOptions {
   primary: ModelProvider;
   /** Candidates after the primary, in order. None is used unless approved below. */
   failover?: readonly ModelProvider[];
-  /** Destinations that may receive a request. Default: the rights registry's list. */
+  /** Narrows the rights registry's destinations to these. One the registry does not list stays refused. */
   approvedDestinations?: readonly string[];
   /** Provider ids that may be failed over to. Default: none. */
   approvedFailover?: readonly string[];
@@ -249,7 +252,8 @@ async function run(
 
 /** @returns a model that screens every request with the rights gate before any provider sees it */
 export function createGatedModel(opts: GatedModelOptions): GatedModel {
-  const approved = opts.approvedDestinations ?? INFERENCE_DESTINATIONS;
+  const only = opts.approvedDestinations;
+  const approved = INFERENCE_DESTINATIONS.filter((d) => only === undefined || only.includes(d));
   const screen: Screen = (request, destination) =>
     screenRequest(request, {
       mode: "enforce",

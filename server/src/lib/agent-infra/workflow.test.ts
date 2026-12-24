@@ -222,7 +222,8 @@ void test("behind the real rights gate nothing from the workflow's tools reaches
     assert.ok(!sent.includes(value), value);
   assert.deepEqual(
     r.turn.attempts.map((a) => a.withheld),
-    [0, 1, 2, 3, 4, 5, 6],
+    // Every result so far, and the input of every call written after the first of them.
+    [0, 1, 3, 5, 7, 9, 11],
   );
   assert.equal(r.turn.trace.length, 6, "the services still ran locally and are traced");
 });

@@ -19,18 +19,23 @@
  *    would let a restricted result be read as an own-records one.
  *  - A tool list with a duplicate name, or with a name the provenance
  *    table lists as own records that the tool does not itself declare
- *    (`ownRecords: true`), is refused before any request is made.
- *  - An action tool runs only when the caller's `authorizeAction` says
- *    so (absent: never), and never on the rewrite pass, where action
- *    tools are not offered at all. When an answer is not shown, the text
- *    still lists the actions that were carried out.
+ *    (`ownRecords: true`), is refused before any request is made. The
+ *    declaration grants nothing: the table alone says which tools hold own
+ *    records, and a declaration it does not bear out is refused too (F-5).
+ *  - An action tool runs only when the caller's `authorizeAction` answers
+ *    exactly `true` (absent: never), and never on the rewrite pass, where
+ *    action tools are not offered at all. What was authorized is what
+ *    runs: the hook and the tool are given one frozen copy of the input
+ *    (F-5). When an answer is not shown, the text still lists the actions
+ *    that were carried out; `refusedActions` lists those that were not.
  *  - Evidence for the faithfulness check is successful tool outputs only:
  *    not the model's own inputs, and not error results (which echo them).
  *  - A response cut off at the output limit is not an answer.
  *  - A tool's error always crosses the untrusted envelope.
  *
- * Not decided here: the rights gate itself (`lib/inference-gate`) still
- * keys on the call id and the tool name, and no execution gate
+ * Not decided here: the rights gate (`lib/inference-gate`) knows a tool
+ * by its name, so a tool that takes a listed name is read as that tool;
+ * `kind` is the tool's own word; and no execution gate
  * (`lib/agent/execution-gate.ts`) is wired in: `authorizeAction` is where
  * a caller would put it. Both are outside this directory.
  */
@@ -64,12 +69,13 @@ export interface NeutralTool<I = unknown> {
    */
   external?: boolean;
   /**
-   * Declares that this tool's results are Mantua's own records. Required
-   * when the tool's name is one the provenance table lists as own records
-   * (which the rights gate passes to a provider unscreened); without it
-   * such a tool is not registered.
+   * Confirms that this tool's results are Mantua's own records. It must
+   * agree with the provenance table, which decides: a name the table lists
+   * as own records is not registered without it, and any other name is not
+   * registered with it.
    */
   ownRecords?: true;
+  /** For an action tool the input is frozen, and is plain data only. */
   run(input: I): Promise<unknown>;
 }
 
@@ -87,8 +93,8 @@ export class ToolRegistrationError extends Error {
  *   is read a single time)
  * @throws ToolRegistrationError on a name that is empty or has surrounding
  *   whitespace, a name used twice, a `kind` that is not exactly "read" or
- *   "action", or a name the provenance table lists as own records that
- *   the tool does not declare with `ownRecords: true`
+ *   "action", or an `ownRecords` declaration that does not agree with the
+ *   provenance table (missing on a listed name, or made for any other)
  */
 export function registerTools(tools: readonly NeutralTool[]): Map<string, NeutralTool> {
   const byName = new Map<string, NeutralTool>();
@@ -105,7 +111,12 @@ export function registerTools(tools: readonly NeutralTool[]): Map<string, Neutra
       throw new ToolRegistrationError(`${name}: a tool's kind is "read" or "action"`);
     if (byName.has(name))
       throw new ToolRegistrationError(`two tools are named ${name}: a name is registered once`);
-    if (sourcesOfTool(name)?.length === 0 && ownRecords !== true)
+    const listedAsOwn = sourcesOfTool(name)?.length === 0;
+    if (ownRecords !== undefined && !listedAsOwn)
+      throw new ToolRegistrationError(
+        `${name} declares ownRecords, but the provenance table does not list it as own records`,
+      );
+    if (listedAsOwn && ownRecords !== true)
       throw new ToolRegistrationError(
         `${name} is an own-records name in the provenance table: a tool takes it only by declaring ownRecords`,
       );
@@ -118,8 +129,7 @@ export function registerTools(tools: readonly NeutralTool[]): Map<string, Neutra
         input: given.input,
         // Only an explicit `false` leaves a result unwrapped.
         ...(external === false ? { external: false } : {}),
-        ...(ownRecords === true ? { ownRecords: true as const } : {}),
-        run: (input: unknown) => given.run(input),
+        run: given.run.bind(given),
       }),
     );
   }
@@ -159,6 +169,12 @@ export interface CompletedAction {
   error: boolean;
 }
 
+/** An action tool the model asked for that did not run, and why. */
+export interface RefusedAction {
+  tool: string;
+  reason: string;
+}
+
 export interface TurnResult {
   mode: "model" | "regenerated" | "withheld" | "error";
   text: string;
@@ -173,6 +189,8 @@ export interface TurnResult {
   model: string | null;
   /** Every action tool that ran, in order. Never empty when an action ran, in any mode. */
   actions: CompletedAction[];
+  /** Every call to an action tool that was refused, in order. */
+  refusedActions: RefusedAction[];
 }
 
 export interface TurnOptions {
@@ -186,10 +204,15 @@ export interface TurnOptions {
   maxOutputTokens?: number;
   /**
    * Decides whether an action tool may run for this call. Absent, or
-   * anything but `true`, or a throw: the action does not run. This is
-   * where a caller puts its execution gate; the loop holds none.
+   * anything but `true` (or a promise of it), or a throw: the action does
+   * not run. While it has not answered the turn waits; the loop sets no
+   * time limit. The call is frozen, and its input is the object the tool
+   * is run with. This is where a caller puts its execution gate; the loop
+   * holds none.
    */
-  authorizeAction?: (call: { tool: string; input: unknown }) => boolean | Promise<boolean>;
+  authorizeAction?: (
+    call: Readonly<{ tool: string; input: unknown }>,
+  ) => boolean | Promise<boolean>;
 }
 
 export const WITHHELD_ANSWER =
@@ -212,6 +235,22 @@ export function toJsonSafe(value: unknown): unknown {
     typeof v === "bigint" ? v.toString() : v,
   );
   return (text as string | undefined) === undefined ? null : (JSON.parse(text) as unknown);
+}
+
+/**
+ * @returns a deeply frozen copy of plain data
+ * @throws on anything `Object.freeze` cannot hold still (a Date, a Map, a
+ *   class instance, a function)
+ */
+export function frozenCopy(value: unknown): unknown {
+  if (typeof value === "function") throw new TypeError("not plain data");
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return Object.freeze(value.map(frozenCopy));
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) throw new TypeError("not plain data");
+  return Object.freeze(
+    Object.fromEntries(Object.entries(value).map(([k, v]) => [k, frozenCopy(v)])),
+  );
 }
 
 /**
@@ -374,6 +413,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   const messages: NeutralMessage[] = [...historyCopy, { role: "user", content: opts.message }];
   const trace: TraceEntry[] = [];
   const attempts: Attempt[] = [];
+  const refusedActions: RefusedAction[] = [];
   const usage: Usage = { inputTokens: 0, outputTokens: 0 };
   let provider: string | null = null;
   let model: string | null = null;
@@ -399,6 +439,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       usage,
       model,
       actions,
+      refusedActions,
     };
   };
 
@@ -419,28 +460,40 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   const runTool = async (call: ToolCall, rewriting: boolean): Promise<ToolResultBlock> => {
     const tool = byName.get(call.name);
     if (!tool) return refusal(call, `no tool ${call.name}`);
-    const parsed = tool.input.safeParse(call.input);
-    if (!parsed.success) return refusal(call, "invalid input");
-    // Written so that a limit that is not a number refuses.
-    if (!(trace.length < maxToolCalls)) return refusal(call, "tool-call limit reached");
     const action = tool.kind === "action";
+    const refuse = (reason: string): ToolResultBlock => {
+      if (action) refusedActions.push({ tool: tool.name, reason });
+      return refusal(call, reason);
+    };
+    const parsed = tool.input.safeParse(call.input);
+    if (!parsed.success) return refuse("invalid input");
+    // Written so that a limit that is not a number refuses.
+    if (!(trace.length < maxToolCalls)) return refuse("tool-call limit reached");
+    let input: unknown = parsed.data;
     if (action) {
-      if (rewriting) return refusal(call, "actions are not available while an answer is rewritten");
+      if (rewriting) return refuse("actions are not available while an answer is rewritten");
+      // One frozen copy is authorized, run and traced, so nothing can change it in between.
+      try {
+        input = frozenCopy(input);
+      } catch {
+        return refuse("invalid input");
+      }
+      const asked = Object.freeze({ tool: tool.name, input });
       const authorize = opts.authorizeAction;
       const allowed =
         authorize === undefined
           ? false
           : await Promise.resolve()
-              .then(() => authorize({ tool: tool.name, input: parsed.data }))
+              .then(() => authorize(asked))
               .then(
                 (v: unknown) => v === true,
                 () => false,
               );
-      if (!allowed) return refusal(call, "action not authorized");
+      if (!allowed) return refuse("action not authorized");
     }
     const resultId = `R${String(trace.length + 1)}`;
     const ran = await Promise.resolve()
-      .then(() => tool.run(parsed.data))
+      .then(() => tool.run(input))
       .then(
         (value: unknown) => ({ failed: false, value }),
         (e: unknown) => ({ failed: true, value: { error: errorText(e) } }),
@@ -462,7 +515,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       seq: trace.length + 1,
       resultId,
       tool: tool.name,
-      input: parsed.data,
+      input,
       output,
       error: failed,
       wrapped,

@@ -14,8 +14,15 @@
  *    turn right before it counts, and an id used twice there, by two calls
  *    or two results, names no tool (F-1). An unclassified tool, or a
  *    result with no single call behind it, is unverified.
- *  - Assistant text written after an unauthorized tool result is treated
- *    as derived from it (a summary carries what it summarizes).
+ *  - Whatever the assistant wrote after an unauthorized tool result is
+ *    treated as derived from it: text (a summary carries what it
+ *    summarizes), tool-call inputs (a model can repeat the result in its
+ *    next call) and thinking (AI-10). So is the result of a call whose
+ *    input was withheld, even an own-records one: tools echo their input.
+ *    A result that is already the withheld notice counts too: the request
+ *    cannot show whether the model that wrote what follows read the data
+ *    or the notice.
+ *  - A destination the rights registry does not list is sent nothing.
  *  - A caller that puts source content straight into the system or user
  *    text declares it as `inputSources`.
  *
@@ -28,7 +35,7 @@
  * a size. It never holds the content.
  */
 import { logger } from "../logger.ts";
-import { isAuthorized } from "../data-sources/rights-registry.ts";
+import { INFERENCE_DESTINATIONS, isAuthorized } from "../data-sources/rights-registry.ts";
 import { sourcesOfTool, SURFACES, type Surface, TOOL_SOURCES } from "./provenance.ts";
 
 export type GateMode = "off" | "audit" | "enforce";
@@ -45,6 +52,7 @@ export interface Block {
   name?: string;
   tool_use_id?: string;
   content?: unknown;
+  input?: unknown;
   [k: string]: unknown;
 }
 export interface Message {
@@ -58,8 +66,15 @@ export interface OutboundRequest {
 }
 
 export interface Violation {
-  kind: "tool_result" | "derived_text" | "declared_input";
-  /** The tool whose result it is, when there is one. */
+  kind:
+    | "tool_result"
+    | "derived_text"
+    | "derived_input"
+    | "derived_result"
+    | "derived_thinking"
+    | "declared_input"
+    | "unknown_destination";
+  /** The tool whose result or input it is. Null for a call to a tool that is not classified: its name is the model's text. */
   tool: string | null;
   /** The source ids that are not authorized ("unclassified" for an unknown tool). */
   sources: string[];
@@ -70,7 +85,7 @@ export interface Violation {
 export interface Screened<R extends OutboundRequest> {
   request: R;
   violations: Violation[];
-  /** True when declared input sources are not authorized: the request must not be sent. */
+  /** True when the destination is unknown or a declared input source is not authorized: the request must not be sent. */
   blocked: boolean;
 }
 
@@ -82,6 +97,8 @@ export const WITHHELD_RESULT = JSON.stringify({
     "This data is not available right now. Tell the user this information is unavailable at the moment and do not guess or fill it in from memory.",
 });
 export const WITHHELD_TEXT = "[An earlier answer is not available.]";
+/** What stands in for a withheld tool input. An object, as the provider requires. */
+export const WITHHELD_INPUT: Readonly<Record<string, unknown>> = Object.freeze({ withheld: true });
 
 export class InferenceBlocked extends Error {
   readonly sources: readonly string[];
@@ -94,6 +111,20 @@ export class InferenceBlocked extends Error {
 
 const sizeOf = (v: unknown): number =>
   typeof v === "string" ? v.length : JSON.stringify(v ?? null).length;
+
+/** True when the rights registry lists this external destination. */
+export const isKnownDestination = (destination: string): boolean =>
+  (INFERENCE_DESTINATIONS as readonly string[]).includes(destination);
+
+/** What a tool input holds: nothing (no fields), the stand-in for a withheld one, or content. */
+function inputHolds(input: unknown): "nothing" | "stand_in" | "content" {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return "content";
+  const keys = Object.keys(input);
+  if (keys.length === 0) return "nothing";
+  return keys.length === 1 && (input as Record<string, unknown>)["withheld"] === true
+    ? "stand_in"
+    : "content";
+}
 
 /** Source ids a tool's result may not carry to this destination. */
 export function deniedSources(tool: string, destination: string): string[] {
@@ -118,21 +149,27 @@ export function surfaceOf(request: OutboundRequest): Surface | "unknown" {
             : "unknown";
 }
 
+/** A tool call: its tool, and where it is (`message:block`). */
+interface Call {
+  tool: string;
+  at: string;
+}
+
 /**
- * The tool behind each tool result, keyed `message:block`. A result with no
+ * The call behind each tool result, keyed `message:block`. A result with no
  * entry has no single call it can belong to: its id is missing, is not in
  * the assistant turn right before it, or is used more than once there.
  */
-function toolsBehindResults(messages: readonly Message[]): Map<string, string> {
-  const tools = new Map<string, string>();
+function callsBehindResults(messages: readonly Message[]): Map<string, Call> {
+  const behind = new Map<string, Call>();
   /** Calls of the last assistant turn; null once an id is seen twice. */
-  let calls = new Map<string, string | null>();
+  let calls = new Map<string, Call | null>();
   let results = new Map<string, string[]>();
   const settle = () => {
     for (const [id, at] of results) {
-      const tool = calls.get(id);
+      const call = calls.get(id);
       const [only, ...more] = at;
-      if (tool && only && more.length === 0) tools.set(only, tool);
+      if (call && only && more.length === 0) behind.set(only, call);
     }
     results = new Map();
   };
@@ -149,7 +186,12 @@ function toolsBehindResults(messages: readonly Message[]): Map<string, string> {
     m.content.forEach((b, j) => {
       // A call outside the assistant's turn vouches for nothing, and spoils its id.
       if (b.type === "tool_use" && b.id)
-        calls.set(b.id, m.role !== "assistant" || calls.has(b.id) ? null : (b.name ?? null));
+        calls.set(
+          b.id,
+          m.role !== "assistant" || calls.has(b.id) || !b.name
+            ? null
+            : { tool: b.name, at: `${String(i)}:${String(j)}` },
+        );
       if (m.role === "user" && b.type === "tool_result" && b.tool_use_id) {
         const at = results.get(b.tool_use_id) ?? [];
         at.push(`${String(i)}:${String(j)}`);
@@ -158,7 +200,7 @@ function toolsBehindResults(messages: readonly Message[]): Map<string, string> {
     });
   });
   settle();
-  return tools;
+  return behind;
 }
 
 /**
@@ -173,6 +215,14 @@ export function screenRequest<R extends OutboundRequest>(
   const violations: Violation[] = [];
   const enforce = opts.mode === "enforce";
 
+  const unknownDestination = !isKnownDestination(opts.destination);
+  if (unknownDestination)
+    violations.push({
+      kind: "unknown_destination",
+      tool: null,
+      sources: [],
+      size: sizeOf(request.messages),
+    });
   const deniedInput = (opts.inputSources ?? []).filter(
     (s) => !isAuthorized(s, "external_inference", opts.destination),
   );
@@ -184,43 +234,82 @@ export function screenRequest<R extends OutboundRequest>(
       size: sizeOf(request.messages),
     });
 
-  const toolBehind = toolsBehindResults(request.messages);
+  const callBehind = callsBehindResults(request.messages);
+  /** Where the calls with a withheld input are. */
+  const derivedCalls = new Set<string>();
   let tainted = false;
   const messages = request.messages.map((m, i): Message => {
     if (typeof m.content === "string") {
       if (m.role !== "assistant" || !tainted || m.content.length === 0) return m;
+      if (m.content === WITHHELD_TEXT) return m;
       violations.push({ kind: "derived_text", tool: null, sources: [], size: m.content.length });
       return enforce ? { ...m, content: WITHHELD_TEXT } : m;
     }
-    const content = m.content.map((b, j): Block => {
+    const content = m.content.flatMap((b, j): Block[] => {
       if (b.type === "tool_result") {
-        const tool = toolBehind.get(`${String(i)}:${String(j)}`) ?? null;
+        const call = callBehind.get(`${String(i)}:${String(j)}`);
+        const tool = call?.tool ?? null;
         const denied = tool === null ? ["unclassified"] : deniedSources(tool, opts.destination);
-        if (denied.length === 0) return b;
-        // A result the gate already withheld carries nothing.
-        if (b.content === WITHHELD_RESULT) return b;
+        const derived = call !== undefined && derivedCalls.has(call.at);
+        if (denied.length === 0 && !derived) return [b];
         tainted = true;
-        violations.push({ kind: "tool_result", tool, sources: denied, size: sizeOf(b.content) });
-        return enforce ? { ...b, content: WITHHELD_RESULT } : b;
+        // A result the gate already withheld carries nothing itself.
+        if (b.content === WITHHELD_RESULT) return [b];
+        violations.push({
+          kind: denied.length > 0 ? "tool_result" : "derived_result",
+          tool,
+          sources: denied,
+          size: sizeOf(b.content),
+        });
+        return [enforce ? { ...b, content: WITHHELD_RESULT } : b];
       }
-      if (b.type === "text" && m.role === "assistant" && tainted && (b.text ?? "").length > 0) {
+      if (!tainted) return [b];
+      if (b.type === "tool_use") {
+        const holds = inputHolds(b.input);
+        if (holds === "nothing") return [b];
+        derivedCalls.add(`${String(i)}:${String(j)}`);
+        if (holds === "stand_in") return [b];
+        violations.push({
+          kind: "derived_input",
+          tool: b.name && Object.hasOwn(TOOL_SOURCES, b.name) ? b.name : null,
+          sources: [],
+          size: sizeOf(b.input),
+        });
+        return [enforce ? { ...b, input: WITHHELD_INPUT } : b];
+      }
+      if (b.type === "thinking" || b.type === "redacted_thinking") {
+        // Signed, so it cannot be edited: it is left out. Everything after the
+        // first restricted result goes, so the blocks kept are an unbroken run
+        // from the start, over a history the gate has not changed.
+        violations.push({ kind: "derived_thinking", tool: null, sources: [], size: sizeOf(b) });
+        return enforce ? [] : [b];
+      }
+      if (
+        b.type === "text" &&
+        m.role === "assistant" &&
+        (b.text ?? "").length > 0 &&
+        b.text !== WITHHELD_TEXT
+      ) {
         violations.push({
           kind: "derived_text",
           tool: null,
           sources: [],
           size: (b.text ?? "").length,
         });
-        return enforce ? { ...b, text: WITHHELD_TEXT } : b;
+        return [enforce ? { ...b, text: WITHHELD_TEXT } : b];
       }
-      return b;
+      return [b];
     });
+    // A message that held only thinking still has to hold something.
+    if (content.length === 0 && m.content.length > 0)
+      return { ...m, content: [{ type: "text", text: WITHHELD_TEXT }] };
     return { ...m, content };
   });
 
   return {
     request: enforce ? { ...request, messages } : request,
     violations,
-    blocked: enforce && deniedInput.length > 0,
+    blocked: enforce && (unknownDestination || deniedInput.length > 0),
   };
 }
 
