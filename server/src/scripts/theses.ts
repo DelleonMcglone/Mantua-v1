@@ -89,6 +89,7 @@ async function main(): Promise<void> {
       invalidated: run?.invalidated.length ?? 0,
       reviewed: reviewed.length,
       storedReviews: stored.reviews.length,
+      peakMemoryMb: Math.round(process.resourceUsage().maxRSS / 1024),
     }),
   );
 }
