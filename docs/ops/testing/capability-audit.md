@@ -469,11 +469,14 @@ With `AGENT_INFRA=operator`, `POST /api/ops/assistant` runs its turn through `ag
 
 - **The rights gate always enforces on this path**, whatever `INFERENCE_GATE` says. No source is cleared for the model today, so the model reads the results of one tool of 24, `risk_status`. For the rest it reads "not available right now". The operator still gets the sources, the links and, when an answer fails its check, the results table. **Switched on today, the assistant answers almost nothing in words.**
 - **Conversation.** An earlier answer written after a source that is not cleared is not sent, nor any answer after it, nor a game in focus that came from one unless the user typed it.
-- **Actions.** The four action tools run only through `authorizeAction`: allowlisted, after the operator key is checked, once per input per request. A paper order is still confirmed in the preview screen.
-- **Time.** A tool call has 120 seconds, waiting included. A call that waited past its time does not start.
+- **Actions.** The four action tools run only through `authorizeAction`: allowlisted, after the operator key is checked, once per input per request. A paper order is still confirmed in the preview screen. The same action with another input is another action and runs, as on the existing loop, which allows any number up to 16 calls: two sizes of one contract are two previews, none of the four places an order, and each is named to the operator.
+- **What was done is always told.** For an action that ran, or may have run past its time, the model reads a receipt with nothing of the result in it. The operator reads a line of Mantua's own after every answer, table, refusal and error: each action, how it ended, and its link. It is stored with the turn. A turn that ends in an error is not stored, as today, so there it is in the error alone.
+- **Calls that were not run.** Mantua's own fixed refusals ("invalid input", "action not authorized", the call limit, an unknown tool) reach the model as they are. A tool's own error does not, whatever its words.
+- **Time.** A tool call has 120 seconds, waiting included. A call that waited past its time does not start. A request has 240 seconds from when it is received; then the model call is aborted, nothing more is started, and the reply holds the results table and the line on actions. That leaves 60 of the function's 300 seconds to store the turn.
+- **Provider failures** are logged with status, code and request id, and no text of the provider's. No answer in time and no connection count as an outage.
 - **Usage.** One record per call of the model client, under `ops_assistant`; evaluations are booked to `eval`, in a file beside their results because their database connection is read-only. When a record may be lost, the reply says so to the operator, which works with the database down.
 
-Differences from the existing loop with the same replies, each with a test in `new-loop-parity.test.ts`: the focus line stays as the turn began; a reply cut off at the output limit is not shown as an answer; an empty reply is asked for again; a repeated tool-call id ends the turn; the same action twice runs once, and none runs on the rewrite pass; a result JSON cannot hold is an error instead of ending the turn; a provider's failure is shown in Mantua's words.
+Differences from the existing loop with the same replies, each with a test in `new-loop-parity.test.ts`: the focus line stays as the turn began; a line on the actions is added to the answer; a reply cut off at the output limit is not shown as an answer; an empty or blank reply is asked for again and blank text is not sent back; with nothing read, the text no longer promises a table; a call whose input is not an object ends the turn; a tool that throws at once gives an error result instead of ending the turn; the table shows a date as text and a number that is none as a dash; a repeated tool-call id ends the turn; the same action twice runs once, and none runs on the rewrite pass; a result JSON cannot hold is an error instead of ending the turn; a provider's failure is shown in Mantua's words.
 
 Before it is switched on:
 
@@ -481,4 +484,6 @@ Before it is switched on:
 - What the model may read: a source cleared in the rights registry, or the founder's decision on the gate.
 - The model name in a real reply. The provider's documentation gives `claude-opus-5-5` as the whole id, with no dated form; another name is logged and unpriced.
 - Whether the provider accepts a turn in which the gate left thinking out. Documented, never tried.
-- A model call has no limit of its own below the client's ten minutes, and the function ends at 300 seconds. A request ended there leaves no record.
+- Work already started cannot be stopped: a tool past its time, or an action, may still finish after the reply. The line says "may still take effect".
+- An aborted model call may still be billed. It is recorded as failed, with no token counts.
+- The operator's line names each action, not its inputs, and says "may still take effect" also for one that waited past its time and never began.

@@ -22,7 +22,13 @@ export const msg = (
     usage: { input_tokens: 100, output_tokens: 50 },
   }) as unknown as Anthropic.Message;
 export const toolUse = (name: string, input: Record<string, unknown>, id = "t1") =>
-  ({ type: "tool_use", id, name, input }) as unknown as Anthropic.ContentBlock;
+  ({
+    type: "tool_use",
+    id,
+    name,
+    input,
+    caller: { type: "direct" },
+  }) as unknown as Anthropic.ContentBlock;
 export const text = (t: string) =>
   ({ type: "text", text: t, citations: null }) as unknown as Anthropic.ContentBlock;
 export function scripted(

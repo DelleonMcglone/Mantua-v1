@@ -22,7 +22,8 @@ process.env["PRIVY_APP_SECRET"] ??= "test-stub";
 
 const { msg, text, toolUse } = await import("../research/agent-fake.ts");
 const { converse } = await import("./runtime.ts");
-const { converseOnNewLoop, operatorApprovals } = await import("./new-loop.ts");
+const { converseOnNewLoop, NOTHING_TO_SHOW, operatorApprovals } = await import("./new-loop.ts");
+const { actionsLine } = await import("./actions-line.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
 const { TOOLS } = await import("./tools.ts");
 const { MAX_ROUNDS } = await import("./request.ts");
@@ -120,17 +121,16 @@ async function onBoth(s: Scenario): Promise<{ old: Ran; now: Ran }> {
 /** As stored: the database holds JSON. */
 const stored = (a: Answer | null) => JSON.parse(JSON.stringify(a)) as Answer;
 /**
- * The requests without their two known differences in form: the focus line
- * stays as the turn began (asserted below), and a text block goes back
- * without its empty `citations`.
+ * The requests whole, but for the focus line, which stays as the turn began
+ * (asserted below).
  */
 const comparable = (sent: Params[]) =>
-  JSON.parse(
-    JSON.stringify(
-      sent.map((p) => ({ ...p, system: (p.system as unknown[]).slice(0, 1) })),
-      (k, v: unknown) => (k === "citations" ? undefined : v),
-    ),
-  ) as unknown[];
+  sent.map((p) => ({ ...p, system: (p.system as unknown[]).slice(0, 1) }));
+/** The old loop's answer with Mantua's line on the actions, which only the new loop adds. */
+const withLine = (a: Answer | null): Answer | null => {
+  const line = a === null ? null : actionsLine(a.sources);
+  return a === null || line === null ? a : { ...a, text: `${a.text}\n\n${line}` };
+};
 
 async function same(s: Scenario): Promise<Ran> {
   const { old, now } = await onBoth(s);
@@ -138,7 +138,11 @@ async function same(s: Scenario): Promise<Ran> {
   assert.equal(now.error, null);
   assert.deepEqual(now.ran, old.ran, "the same tool calls");
   assert.deepEqual(comparable(now.sent), comparable(old.sent), "the same requests");
-  assert.deepEqual(stored(now.answer), stored(old.answer), "the same answer, sources and focus");
+  assert.deepEqual(
+    stored(now.answer),
+    stored(withLine(old.answer)),
+    "the same answer, sources and focus",
+  );
   return now;
 }
 
@@ -383,7 +387,7 @@ void describe("both loops, the same replies: the intended differences", () => {
       assert.equal(now.answer, null);
       assert.match(String(old.error), /acct-123/);
       assert.doesNotMatch(String(now.error), /acct-123/);
-      assert.match(String(now.error), /carried out during this request: open_decision \(R1\)/);
+      assert.match(String(now.error), /Actions in this request: decision \(R1\): done/);
       assert.deepEqual(now.ran, old.ran);
     }
   });
@@ -424,12 +428,95 @@ void describe("both loops, the same replies: the intended differences", () => {
     assert.ok(now.sent[1]?.messages.every((m) => m.content.length > 0));
   });
 
+  void it("a reply of blanks is not sent back, nor blank text beside a call or thinking", async () => {
+    for (const blank of [
+      msg([text("")], "end_turn"),
+      msg([text(" \n ")], "end_turn"),
+      msg([thinking("hm"), text(" ")], "end_turn"),
+    ]) {
+      const { old, now } = await onBoth({ steps: [blank, say("Which game?")] });
+      assert.equal(old.answer?.text, "");
+      assert.equal(now.answer?.text, "Which game?");
+      assert.deepEqual(
+        now.sent[1]?.messages.map((m) => m.role),
+        ["user", "user"],
+      );
+    }
+    const beside = msg([thinking("hm"), text(" "), toolUse("risk_status", {}, "t1")], "tool_use");
+    const { now } = await onBoth({ steps: [beside, say("Which game?")] });
+    assert.deepEqual(
+      (now.sent[1]?.messages[1]?.content as { type: string }[]).map((b) => b.type),
+      ["thinking", "tool_use"],
+    );
+  });
+
+  void it("an answer that cannot be checked, with nothing read: no table is promised", async () => {
+    const { old, now } = await onBoth({ steps: [say(BAD), say(BAD)] });
+    assert.match(String(old.answer?.text), /here is the data exactly/);
+    assert.equal(now.answer?.mode, "table");
+    assert.equal(now.answer.text, NOTHING_TO_SHOW);
+    assert.deepEqual({ ...now.answer, text: "" }, { ...old.answer, text: "" });
+  });
+
+  void it("an input that is not an object: the turn ends, where the existing loop answers the call", async () => {
+    for (const input of ["text", null, [1]]) {
+      const call = msg([toolUse("compare_game", input as never, "t1")], "tool_use");
+      const { old, now } = await onBoth({ steps: [call, say("Which game do you mean?")] });
+      assert.equal(old.answer?.mode, "model");
+      assert.match(JSON.stringify(old.sent[1]?.messages), /invalid input/);
+      assert.match(String(now.error), /unexpected error/);
+      assert.equal(now.ran.length + old.ran.length, 0);
+    }
+  });
+
+  void it("a tool that throws before it returns a promise: an error result, where the existing loop stops the turn", async () => {
+    const { old, now } = await onBoth({
+      over: {
+        risk_status: () => {
+          throw new Error("thrown at once");
+        },
+      },
+      steps: [use("risk_status", {}, "t1"), say("Mantua could not read the paper risk status.")],
+    });
+    assert.match(String(old.error), /thrown at once/);
+    assert.equal(now.answer?.mode, "model");
+    assert.match(JSON.stringify(now.sent[1]?.messages), /thrown at once/);
+  });
+
+  void it("a date and a number that is none in the table: as the database holds them", async () => {
+    const at = new Date("2026-11-29T15:00:00Z");
+    const { old, now } = await onBoth({
+      over: { risk_status: () => Promise.resolve([{ at, n: NaN, s: "x" }]) },
+      steps: [use("risk_status", {}, "t1"), say(BAD), say(BAD)],
+    });
+    // A date is no scalar to the existing table, which leaves its column out, and shows NaN.
+    assert.match(String(old.answer?.text), /\| n \| s \|\n.*\n\| NaN \| x \|/);
+    assert.match(
+      String(now.answer?.text),
+      /\| at \| n \| s \|\n.*\n\| 2026-11-29T15:00:00\.000Z \| — \| x \|/,
+    );
+    assert.deepEqual(stored(now.answer).sources, stored(old.answer).sources, "stored alike");
+  });
+
+  void it("Mantua's line on the actions is added; the rest of the answer is the same", async () => {
+    const { old, now } = await onBoth({
+      over: { open_decision: () => Promise.resolve({ ...RESULT, openIn: "/ops/flow?d=D-1" }) },
+      steps: [use("open_decision", { gameId: GAME }, "t1"), say(GOOD)],
+    });
+    assert.equal(old.answer?.text, GOOD);
+    assert.equal(
+      now.answer?.text,
+      `${GOOD}\n\nActions in this request: decision (R1): done, open /ops/flow?d=D-1. Check these before you ask for one again.`,
+    );
+  });
+
   void it("the same action twice runs once; an action on the rewrite pass does not run", async () => {
     const make = (id: string) => use("create_preview", { contractId: "c-1", size: 5 }, id);
     const a = await onBoth({ steps: [make("t1"), make("t2"), say(GOOD)] });
     assert.equal(a.old.ran.length, 2);
     assert.equal(a.now.ran.length, 1);
     assert.match(JSON.stringify(a.now.sent[2]?.messages), /action not authorized/);
+    // Another input is another action: both loops run it, up to the call limit.
     const other = use("create_preview", { contractId: "c-1", size: 6 }, "t2");
     assert.equal((await same({ steps: [make("t1"), other, say(GOOD)] })).ran.length, 2);
     const b = await onBoth({ steps: [say(BAD), make("t1"), say(GOOD)] });

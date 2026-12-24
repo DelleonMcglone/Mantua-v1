@@ -7,10 +7,14 @@
 
 import type { GatedModel } from "../agent-infra/gated-model.ts";
 import { classifyFailure, USER_MESSAGES } from "../agent-infra/provider.ts";
-import type { ModelClient } from "../research/agent/runtime.ts";
-import { assistantProvider, DESTINATION, PROVIDER_ID } from "./model-provider.ts";
+import {
+  assistantProvider,
+  DESTINATION,
+  PROVIDER_ID,
+  type StoppableClient,
+} from "./model-provider.ts";
 
-export function asIfCleared(client: ModelClient): GatedModel {
+export function asIfCleared(client: StoppableClient): GatedModel {
   const provider = assistantProvider(client);
   const at = { provider: PROVIDER_ID, destination: DESTINATION };
   return {

@@ -40,11 +40,18 @@
  */
 
 import { INFERENCE_DESTINATIONS } from "../data-sources/rights-registry.ts";
-import { screenRequest, type Violation } from "../inference-gate/gate.ts";
+import {
+  deniedSources,
+  screenRequest,
+  type Violation,
+  WITHHELD_INPUT,
+  WITHHELD_TEXT,
+} from "../inference-gate/gate.ts";
 import { isInMemoryFake } from "./fake-providers.ts";
 import {
   classifyFailure,
   diagnosticOf,
+  type ContentBlock,
   type FailureDiagnostic,
   FAILOVER_KINDS,
   type ModelProvider,
@@ -53,6 +60,7 @@ import {
   type ProviderFailureKind,
   USER_MESSAGES,
 } from "./provider.ts";
+import { isLoopRefusal } from "./refusals.ts";
 import type { CallInProgress, UsageRecorder } from "./usage-recorder.ts";
 
 export interface Attempt {
@@ -97,6 +105,11 @@ export interface DestinationPin {
 
 export interface GatedModel {
   complete(request: ModelRequest, pin?: DestinationPin): Promise<GatedResult>;
+  /**
+   * The sources for which a result of this tool is not sent to this
+   * destination; none: it is sent. Absent: nothing is withheld.
+   */
+  withholds?(tool: string, destination: string): string[];
 }
 
 export interface GatedModelOptions {
@@ -298,6 +311,17 @@ async function run(
   return { ok: false, code: `provider_${kind}`, message: USER_MESSAGES[kind], attempts };
 }
 
+/**
+ * A block goes back with every field it came with. Where the gate put its own
+ * words in place of the content, the other fields go too: they came with it.
+ */
+const withoutExtras = (b: ContentBlock): ContentBlock => {
+  if (b.type === "text" && b.text === WITHHELD_TEXT) return { type: "text", text: b.text };
+  if (b.type === "tool_use" && b.input === WITHHELD_INPUT)
+    return { type: "tool_use", id: b.id, name: b.name, input: b.input };
+  return b;
+};
+
 /** @returns a model that screens every request with the rights gate before any provider sees it */
 export function createGatedModel(opts: GatedModelOptions): GatedModel {
   const only = opts.approvedDestinations;
@@ -308,13 +332,22 @@ export function createGatedModel(opts: GatedModelOptions): GatedModel {
     approved: INFERENCE_DESTINATIONS.filter((d) => only === undefined || only.includes(d)),
     usage: opts.usage,
   };
-  const screen: Screen = (request, destination) =>
-    screenRequest(request, {
+  const screen: Screen = (request, destination) => {
+    const out = screenRequest(request, {
       mode: "enforce",
       destination,
+      ownRefusal: isLoopRefusal,
       ...(opts.inputSources ? { inputSources: opts.inputSources } : {}),
     });
-  return { complete: (request, pin) => run(route, request, screen, pin) };
+    const messages = out.request.messages.map((m) =>
+      typeof m.content === "string" ? m : { ...m, content: m.content.map(withoutExtras) },
+    );
+    return { ...out, request: { ...out.request, messages } };
+  };
+  return {
+    complete: (request, pin) => run(route, request, screen, pin),
+    withholds: deniedSources,
+  };
 }
 
 /**

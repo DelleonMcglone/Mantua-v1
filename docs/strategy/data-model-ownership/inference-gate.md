@@ -133,7 +133,14 @@ off, and switching it on is a separate, owner-approved step
     and names where an adapter says it sends. It does not prove where the
     adapter does send.
 14. **Time limits are the caller's to set.** The new tool loop has none by
-    default. The ops assistant sets one for tools and one for approvals.
+    default. The ops assistant sets one for tools, one for approvals and one
+    for the whole turn.
+15. **Two things pass on the new loop for a tool that is not cleared.** The
+    loop's own refusal of a call it did not run (`agent-infra/refusals.ts`),
+    recognised by its whole text; the result of a tool that ran always
+    carries a result id and cannot equal one. And for an action that ran or
+    may have run, the receipt above in place of "not available", which holds
+    nothing of the result. Every other caller of the gate is unchanged.
 
 ## Operational impact of this change
 

@@ -33,6 +33,11 @@
  *  - A response cut off at the output limit is not an answer.
  *  - A tool's error always crosses the untrusted envelope.
  *
+ * What the model is told of a call whose result it may not be given: a call
+ * that was not run is answered by the loop's own fixed words
+ * (`refusals.ts`), which the rights gate lets through; an action that ran, or
+ * may have, by a receipt that holds nothing of its result.
+ *
  * Not decided here: the rights gate (`lib/inference-gate`) knows a tool
  * by its name, so a tool that takes a listed name is read as that tool;
  * `kind` is the tool's own word; and no execution gate
@@ -44,7 +49,7 @@ import { z, type ZodType } from "zod";
 import { wrapExternalResult } from "../agent/untrusted.ts";
 import { checkFaithfulness, type Faithfulness } from "../assistant/faithful.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
-import type { Violation } from "../inference-gate/gate.ts";
+import { type Violation, WITHHELD_RECEIPT } from "../inference-gate/gate.ts";
 import type { Attempt, DestinationPin, GatedFailureCode, GatedModel } from "./gated-model.ts";
 import {
   assistantMessage,
@@ -53,12 +58,15 @@ import {
   type NeutralMessage,
   STOP_REASONS,
   type ThinkingBlock,
+  type TextBlock,
   type ToolCall,
   type ToolResultBlock,
   type ToolSpec,
+  type ToolUseBlock,
   type Usage,
   USER_MESSAGES,
 } from "./provider.ts";
+import { noSuchTool, REFUSALS, refusalContent } from "./refusals.ts";
 
 export interface NeutralTool<I = unknown> {
   name: string;
@@ -191,6 +199,7 @@ export type TurnEnd =
   | "not_checked"
   | "round_limit"
   | "cut_off"
+  | "time_limit"
   | "model_refused"
   | "malformed_response"
   | "unexpected_error"
@@ -199,7 +208,9 @@ export type TurnEnd =
 export interface TurnResult {
   mode: "model" | "regenerated" | "withheld" | "error";
   end: TurnEnd;
+  /** What the user reads: `message`, and the actions carried out when the answer is not shown. */
   text: string;
+  message: string;
   trace: TraceEntry[];
   faithfulness: Faithfulness | null;
   /** Why an answer was rewritten or not shown. */
@@ -233,6 +244,13 @@ export interface TurnOptions {
    * ran out of time is listed as carried out with an error. Default: no limit.
    */
   toolTimeoutMs?: number;
+  /**
+   * How long the whole turn may take. Every model call, approval and tool
+   * call is held to the time left, none is started without any, and the turn
+   * then ends as `time_limit`, with the actions done by then listed. It can
+   * run over by `MODEL_GRACE_MS`. Default: no limit.
+   */
+  turnTimeoutMs?: number;
   /** How long `authorizeAction` may take to answer; after it the action does not run. Default: no limit. */
   authorizeTimeoutMs?: number;
   /**
@@ -314,6 +332,11 @@ async function within<T>(work: Promise<T>, ms: number | undefined): Promise<T | 
     clearTimeout(timer);
   }
 }
+
+/** A model call that has not ended this long after the turn's time is left behind. */
+export const MODEL_GRACE_MS = 3_000;
+/** A timer can fire a little early: with this little left, the time is up. */
+const TIME_UP_MS = 20;
 
 /** The error result of a tool whose own result cannot be written as JSON. */
 export const UNSERIALIZABLE_RESULT = "the tool's result could not be serialized";
@@ -425,12 +448,13 @@ function blocksOf(live: unknown, text: string, calls: readonly ToolCall[]): Cont
     const b = raw as Record<string, unknown>;
     if (b["type"] === "text" && typeof b["text"] === "string") {
       texts.push(b["text"]);
-      out.push({ type: "text", text: b["text"] });
+      out.push(b as TextBlock);
     } else if (b["type"] === "tool_use") {
       const call = calls.at(used);
       if (call === undefined || b["id"] !== call.id || b["name"] !== call.name) return null;
       used += 1;
-      out.push({ type: "tool_use", id: call.id, name: call.name, input: call.input });
+      // The input checked is the one sent back.
+      out.push({ ...b, input: call.input } as ToolUseBlock);
     } else if (
       (b["type"] === "thinking" &&
         typeof b["thinking"] === "string" &&
@@ -559,8 +583,23 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
   let model: string | null = null;
   let problems: string[] = [];
   let pin: DestinationPin | undefined;
-  /** What the gate withheld from the last request that was answered. */
+  /** What the model was not given in the last request that was answered. */
   let withheld: readonly Violation[] = [];
+  /** Actions whose result was replaced by a receipt here, before the gate saw it. */
+  const receipts: Violation[] = [];
+  const started = performance.now();
+  /** Infinity without a limit. */
+  const timeLeft = (): number =>
+    opts.turnTimeoutMs === undefined
+      ? Infinity
+      : opts.turnTimeoutMs - (performance.now() - started);
+  // Written so that a limit that is not a number leaves no time.
+  const timeIsUp = (): boolean => !(timeLeft() > TIME_UP_MS);
+  /** A step's own limit, or the time left when that is less. */
+  const held = (ms: number | undefined): number | undefined => {
+    const least = Math.min(ms ?? Infinity, timeLeft());
+    return least === Infinity ? undefined : least;
+  };
   const done = (
     mode: TurnResult["mode"],
     end: TurnEnd,
@@ -575,6 +614,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       mode,
       end,
       text: notice.length > 0 ? `${text} ${notice}` : text,
+      message: text,
       trace,
       faithfulness,
       problems,
@@ -598,7 +638,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     type: "tool_result",
     tool_use_id: call.id,
     is_error: true,
-    content: JSON.stringify({ error: reason }),
+    content: refusalContent(reason),
   });
 
   /** Lists the actions of a response none of whose calls is run. */
@@ -609,7 +649,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
 
   const runTool = async (call: ToolCall, rewriting: boolean): Promise<ToolResultBlock> => {
     const tool = byName.get(call.name);
-    if (!tool) return refusal(call, `no tool ${call.name}`);
+    if (!tool) return refusal(call, noSuchTool(call.name));
     const action = tool.kind === "action";
     const refuse = (reason: string): ToolResultBlock => {
       if (action) refusedActions.push({ tool: tool.name, reason });
@@ -625,16 +665,17 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
     try {
       const parsed = tool.input.safeParse(structuredClone(call.input));
       // An async schema throws here; it is not supported.
-      if (!parsed.success) return refuse("invalid input");
+      if (!parsed.success) return refuse(REFUSALS.input);
       input = action ? frozenCopy(parsed.data) : structuredClone(parsed.data);
       traced = action ? input : structuredClone(input);
     } catch {
-      return refuse("invalid input");
+      return refuse(REFUSALS.input);
     }
     // Written so that a limit that is not a number refuses.
-    if (!(trace.length < maxToolCalls)) return refuse("tool-call limit reached");
+    if (!(trace.length < maxToolCalls)) return refuse(REFUSALS.limit);
+    if (timeIsUp()) return refuse(REFUSALS.time);
     if (action) {
-      if (rewriting) return refuse("actions are not available while an answer is rewritten");
+      if (rewriting) return refuse(REFUSALS.rewriting);
       const asked = Object.freeze({ tool: tool.name, input });
       const allowed = await within(
         Promise.resolve()
@@ -643,9 +684,9 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
             (v: unknown) => v === true,
             () => false,
           ),
-        opts.authorizeTimeoutMs,
+        held(opts.authorizeTimeoutMs),
       );
-      if (allowed !== true) return refuse("action not authorized");
+      if (allowed !== true) return refuse(REFUSALS.unauthorized);
     }
     const resultId = `R${String(trace.length + 1)}`;
     const time = new AbortController();
@@ -656,7 +697,7 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
           (value: unknown) => ({ failed: false, value }),
           (e: unknown) => ({ failed: true, value: { error: errorText(e) } }),
         ),
-      opts.toolTimeoutMs,
+      held(opts.toolTimeoutMs),
     );
     if (settled === "late") time.abort();
     const ran =
@@ -686,6 +727,18 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
       wrapped,
       action,
     });
+    // An action the model may not read the result of: it is told that the call
+    // was made, not that something is "not available", which invites a repeat.
+    const denied = action ? (opts.model.withholds?.(tool.name, pin?.destination ?? "") ?? []) : [];
+    if (denied.length > 0) {
+      receipts.push({
+        kind: "tool_result",
+        tool: tool.name,
+        sources: denied,
+        size: JSON.stringify(output).length,
+      });
+      return { type: "tool_result", tool_use_id: call.id, content: WITHHELD_RECEIPT };
+    }
     return {
       type: "tool_result",
       tool_use_id: call.id,
@@ -724,7 +777,13 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
           problems = [...problems, `no answer within ${String(maxRounds)} model rounds`];
           return done("withheld", "round_limit", WITHHELD_ANSWER);
         }
-        const result = await opts.model.complete(
+        const outOfTime = (): TurnResult => {
+          problems = [...problems, "the turn ran out of time"];
+          return done("withheld", "time_limit", WITHHELD_ANSWER);
+        };
+        if (timeIsUp()) return outOfTime();
+        const limit = held(undefined);
+        const call = opts.model.complete(
           {
             system: opts.system,
             ...(opts.context === undefined ? {} : { context: opts.context }),
@@ -733,17 +792,29 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
             // Past the limit every call would be refused, so none is asked for.
             ...(trace.length < maxToolCalls ? {} : { toolChoice: "none" as const }),
             maxOutputTokens: opts.maxOutputTokens ?? 4096,
+            ...(limit === undefined ? {} : { timeoutMs: limit }),
           },
           pin,
         );
-        attempts.push(...result.attempts);
+        // The adapter gives up in time; this is for one that does not.
+        const result = await within(call, limit === undefined ? undefined : limit + MODEL_GRACE_MS);
+        if (result === "late") return outOfTime();
+        // The gate counts what it withheld itself; the receipts are withheld results too.
+        attempts.push(
+          ...result.attempts.map((a) =>
+            a.outcome === "sent" || a.outcome === "failed"
+              ? { ...a, withheld: a.withheld + receipts.length }
+              : a,
+          ),
+        );
         if (!result.ok) {
+          if (timeIsUp()) return outOfTime();
           problems = [...problems, result.code];
           return done("error", result.code, result.message);
         }
         // The rest of the turn goes to the destination that answered first, or nowhere.
         pin ??= { destination: result.destination };
-        withheld = result.violations;
+        withheld = [...result.violations, ...receipts];
         provider = result.provider;
         // One read of the provider's object; only the copy is used from here on.
         const snapshot = snapshotResponse(result.response);
@@ -774,9 +845,13 @@ export async function runTurn(opts: TurnOptions): Promise<TurnResult> {
           return done("error", "malformed_response", MALFORMED_RESPONSE_ANSWER);
         }
         for (const c of response.toolCalls) usedIds.add(c.id);
-        // A response with nothing in it is not recorded: a provider refuses an empty message.
-        const said = assistantMessage(response);
-        if (said.content.length > 0) messages.push(said);
+        // Blank text is not sent back, nor a response that holds nothing else
+        // but thinking: a provider refuses both.
+        const said = (assistantMessage(response).content as ContentBlock[]).filter(
+          (b) => b.type !== "text" || b.text.trim().length > 0,
+        );
+        if (said.some((b) => b.type === "text" || b.type === "tool_use"))
+          messages.push({ role: "assistant", content: said });
         if (response.toolCalls.length === 0) {
           const text = response.text.trim();
           const { found, faithfulness } = checkAnswer(text);

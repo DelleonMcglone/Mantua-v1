@@ -11,9 +11,11 @@
  */
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { APIConnectionError, APIConnectionTimeoutError } from "@anthropic-ai/sdk";
 import {
   type ContentBlock,
   classifyFailure,
+  diagnosticOf,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -21,7 +23,6 @@ import {
   type StopReason,
   type Usage,
 } from "../agent-infra/provider.ts";
-import type { ModelClient } from "../research/agent/runtime.ts";
 import { ASSISTANT_MODEL } from "./prompt.ts";
 
 export const PROVIDER_ID = "anthropic";
@@ -72,15 +73,12 @@ function stopOf(reason: Anthropic.StopReason | null, calls: number): StopReason 
 }
 
 function toResponse(m: Anthropic.Message): ModelResponse {
-  const blocks: ContentBlock[] = m.content.flatMap((b): ContentBlock[] => {
-    if (b.type === "text") return [{ type: "text", text: b.text }];
-    if (b.type === "tool_use")
-      return [
-        { type: "tool_use", id: b.id, name: b.name, input: b.input as Record<string, unknown> },
-      ];
+  // Each block whole, with the fields the neutral form does not name: the
+  // provider asks for its turns back as it wrote them.
+  const blocks = m.content.filter((b) =>
     // No server tool is offered, so nothing else can come.
-    return b.type === "thinking" || b.type === "redacted_thinking" ? [b] : [];
-  });
+    ["text", "tool_use", "thinking", "redacted_thinking"].includes(b.type),
+  ) as ContentBlock[];
   const toolCalls = blocks.flatMap((b) =>
     b.type === "tool_use" ? [{ id: b.id, name: b.name, input: b.input }] : [],
   );
@@ -94,17 +92,69 @@ function toResponse(m: Anthropic.Message): ModelResponse {
   };
 }
 
+/** A `ModelClient` that can be told to stop. One that ignores it is left behind. */
+export interface StoppableClient {
+  create(
+    params: Anthropic.MessageCreateParamsNonStreaming,
+    options?: { signal: AbortSignal },
+  ): Promise<Anthropic.Message>;
+}
+
+/** What went wrong, with its status, code and request id for the log and never its text. */
+function failureOf(e: unknown): ProviderError {
+  const diagnostic = diagnosticOf(e);
+  // The client's own class for "not reached" and "no answer in time". Neither
+  // carries a status, and the class does not show in the error's name.
+  if (e instanceof APIConnectionError)
+    return new ProviderError(PROVIDER_ID, "outage", {
+      diagnostic: {
+        ...diagnostic,
+        name: e instanceof APIConnectionTimeoutError ? "ConnectionTimeout" : "ConnectionError",
+      },
+    });
+  return new ProviderError(PROVIDER_ID, classifyFailure(e), { diagnostic });
+}
+
+/** The call, given up after `ms`: the request is aborted, retries and all. */
+async function inTime(
+  send: (options?: { signal: AbortSignal }) => Promise<Anthropic.Message>,
+  ms: number | undefined,
+): Promise<Anthropic.Message> {
+  if (ms === undefined) return send();
+  const stop = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new ProviderError(PROVIDER_ID, "outage", {
+          diagnostic: { name: "TurnTimeLimit", status: null, code: null },
+        }),
+      );
+      stop.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([send({ signal: stop.signal }), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** @returns the assistant's model as a neutral provider, over a Messages API client */
-export function assistantProvider(client: ModelClient): ModelProvider {
+export function assistantProvider(client: StoppableClient): ModelProvider {
   return {
     id: PROVIDER_ID,
     destination: DESTINATION,
     async complete(request) {
       let reply: Anthropic.Message;
       try {
-        reply = await client.create(toParams(request));
+        const params = toParams(request);
+        reply = await inTime(
+          (options) => (options ? client.create(params, options) : client.create(params)),
+          request.timeoutMs,
+        );
       } catch (e) {
-        throw new ProviderError(PROVIDER_ID, classifyFailure(e));
+        throw e instanceof ProviderError ? e : failureOf(e);
       }
       try {
         return toResponse(reply);

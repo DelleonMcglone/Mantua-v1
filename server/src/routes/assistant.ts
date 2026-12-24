@@ -7,10 +7,10 @@ import { db } from "../db/client.ts";
 import { assistantTurns } from "../db/schema/assistant.ts";
 import { env } from "../env.ts";
 import { chat } from "../lib/assistant/conversation.ts";
+import type { StoppableClient } from "../lib/assistant/model-provider.ts";
 import type { OperatorTurn } from "../lib/assistant/operator-turn.ts";
 import { capabilityOn } from "../lib/capabilities.ts";
 import { errorText } from "../lib/error-text.ts";
-import type { ModelClient } from "../lib/research/agent/runtime.ts";
 import { requireOpsAuth } from "../middleware/ops-auth.ts";
 
 /**
@@ -50,8 +50,8 @@ const linksOf = (sources: readonly { tool: string; data: unknown }[]) => {
   return out.filter((l, i) => out.findIndex((x) => x.href === l.href) === i);
 };
 
-let client: ModelClient | null = null;
-const modelClient = (): ModelClient => {
+let client: StoppableClient | null = null;
+const modelClient = (): StoppableClient => {
   if (client) return client;
   if (!env.ANTHROPIC_API_KEY)
     throw new Error("the assistant is unavailable: no model key is configured");
@@ -59,7 +59,7 @@ const modelClient = (): ModelClient => {
     destination: "anthropic",
     surface: "assistant",
   });
-  client = { create: (p) => a.messages.create(p) };
+  client = { create: (p, options) => a.messages.create(p, options) };
   return client;
 };
 
@@ -98,7 +98,7 @@ assistantRouter.post("/api/ops/assistant", requireOpsAuth, async (req: Request, 
       notice: turn?.notice() ?? undefined,
     });
   } catch (e) {
-    const notice = turn?.notice();
+    const notice = turn?.failureNotice();
     res
       .status(503)
       .json({ error: errorText(e) + (notice ? ` ${notice}` : ""), code: "UNAVAILABLE" });

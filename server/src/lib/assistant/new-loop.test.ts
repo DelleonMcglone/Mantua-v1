@@ -6,8 +6,9 @@
  */
 
 import assert from "node:assert/strict";
+import { z } from "zod";
 import { describe, it } from "node:test";
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 
 process.env["NODE_ENV"] = "test";
 process.env["DATABASE_URL"] ??= "postgres://stub:stub@localhost:5432/stub";
@@ -16,10 +17,14 @@ process.env["PRIVY_APP_SECRET"] ??= "test-stub";
 
 const { conformanceChecks } = await import("../agent-infra/conformance.ts");
 const { memoryRecorder } = await import("../agent-infra/usage-fake.ts");
-const { deniedSources, WITHHELD_RESULT, WITHHELD_TEXT } = await import("../inference-gate/gate.ts");
+const { deniedSources, WITHHELD_RECEIPT, WITHHELD_RESULT, WITHHELD_TEXT } =
+  await import("../inference-gate/gate.ts");
+const { diagnosticOf } = await import("../agent-infra/provider.ts");
+const { MODEL_GRACE_MS } = await import("../agent-infra/tool-loop.ts");
 const { msg, scripted, text, toolUse } = await import("../research/agent-fake.ts");
 const { evalAnswer } = await import("./eval-new-loop.ts");
 const { assistantProvider } = await import("./model-provider.ts");
+const { operatorTurn, toolsOf } = await import("./operator-turn.ts");
 const { assistantModel, converseOnNewLoop, operatorApprovals, toldOf } =
   await import("./new-loop.ts");
 const { asIfCleared } = await import("./new-loop-fake.ts");
@@ -53,19 +58,30 @@ const billed = (m: Anthropic.Message, model = ASSISTANT_MODEL): Anthropic.Messag
 
 const ask = (
   steps: Anthropic.Message[],
-  over: { tools?: AssistantTool[]; approve?: boolean; message?: string; ms?: number } = {},
+  over: {
+    tools?: AssistantTool[];
+    approve?: boolean;
+    authorize?: () => boolean | Promise<boolean>;
+    message?: string;
+    ms?: number;
+    turnMs?: number;
+    told?: Focus;
+    focus?: Focus;
+  } = {},
 ) => {
   const c = scripted(steps);
   const usage = memoryRecorder({ surface: "ops_assistant" });
   const answer = converseOnNewLoop(
     over.message ?? "What's the call?",
-    { history: [], focus: NONE },
-    NONE,
+    { history: [], focus: over.told ?? NONE },
+    over.focus ?? NONE,
     over.tools ?? fakes(),
     ctx,
     {
       model: assistantModel(c, usage.recorder),
-      ...(over.approve === false ? {} : { authorizeAction: operatorApprovals() }),
+      ...(over.approve === false ? {} : { authorizeAction: over.authorize ?? operatorApprovals() }),
+      ...(over.authorize ? { authorizeTimeoutMs: 20 } : {}),
+      ...(over.turnMs === undefined ? {} : { turnTimeoutMs: over.turnMs }),
       ...(over.ms === undefined ? {} : { toolTimeoutMs: over.ms }),
     },
   );
@@ -172,6 +188,25 @@ void describe("what the model is told of the conversation", () => {
     assert.deepEqual(toldOf([old], 0, NONE, "x").history, []);
   });
 
+  void it("a stored turn whose record cannot be read is taken as not cleared", () => {
+    for (const bad of [null, undefined, {}, "x", [null], [{ tool: 1 }], [{}]])
+      assert.equal(toolsOf(bad), null, JSON.stringify(bad));
+    assert.deepEqual(toolsOf([]), []);
+    assert.deepEqual(toolsOf([{ tool: "costs" }]), ["costs"]);
+  });
+
+  void it("a game withheld from the conversation is not in the system text either", async () => {
+    const kept = ask([say("Which game?")], { focus, told: NONE });
+    const a = await kept.answer;
+    assert.ok(!JSON.stringify(kept.c.calls[0]?.system).includes(GAME));
+    assert.deepEqual(a.focus, focus, "the conversation keeps its focus");
+  });
+
+  void it("a blank stored answer is not told as a blank message", () => {
+    const { history } = toldOf([turn("hi", " ", [])], 5, NONE, "x");
+    assert.deepEqual(history, [{ role: "user", text: "hi" }]);
+  });
+
   void it("a game in focus is told when the conversation is clean, or the user typed it", () => {
     assert.deepEqual(toldOf([turn("hi", "Hi.", [])], 5, focus, "x").focus, focus);
     const old = turn(`Compare ${GAME}`, SECRET, ["compare_game"]);
@@ -216,6 +251,375 @@ void describe("actions", () => {
     const a = await answer;
     assert.equal(ran, 1);
     assert.equal(a.sources.length, 1);
+  });
+});
+
+void describe("what the model and the operator are told of an action", () => {
+  const LINK = "/ops/preview?id=pv-1";
+  const preview = (id = "a", size: unknown = 5) =>
+    msg([toolUse("create_preview", { contractId: "c-1", size }, id)], "tool_use");
+  const made = fakes(() => Promise.resolve({ confirmIn: LINK, note: SECRET }));
+  const LINE = `Actions in this request: trade preview (R1): done, open ${LINK}.`;
+  const results = (c: ReturnType<typeof ask>["c"], n: number) =>
+    (c.calls[n]?.messages.at(-1)?.content as { content: string }[]).map((b) => b.content);
+
+  void it("the model reads a receipt, never that the action is not available", async () => {
+    const { c, answer } = ask([preview(), say("That is not available right now.")], {
+      tools: made,
+    });
+    const a = await answer;
+    assert.deepEqual(results(c, 1), [WITHHELD_RECEIPT]);
+    assert.ok(!JSON.stringify(c.calls).includes(SECRET));
+    assert.ok(!JSON.stringify(c.calls).includes(LINK));
+    assert.equal(a.mode, "model");
+    assert.ok(a.text.includes(LINE), a.text);
+  });
+
+  void it("a figure from the receipted result supports nothing the model says", async () => {
+    const guess = say("The paper EV is $0.42.");
+    const tools = fakes(() => Promise.resolve({ ...RESULT, confirmIn: LINK }));
+    const { c, answer } = ask([preview(), guess, guess], { tools });
+    assert.equal((await answer).mode, "table");
+    assert.doesNotMatch(JSON.stringify(c.calls[2]?.messages.at(-1)), /0\.42/);
+  });
+
+  void it("the operator reads Mantua's line in every ending", async () => {
+    const endings: [string, Anthropic.Message[]][] = [
+      ["model", [say("Nothing was done.")]],
+      ["regenerated", [say("It is 71%."), say("Nothing was done.")]],
+      ["refusal", [msg([], "refusal")]],
+      ["table", [say("It is 71%."), say("It is 71%.")]],
+      ["table", [msg([text("Nothing")], "max_tokens")]],
+    ];
+    for (const [mode, after] of endings) {
+      const a = await ask([preview(), ...after], { tools: made }).answer;
+      assert.equal(a.mode, mode);
+      assert.ok(a.text.includes(LINE), `${mode}: ${a.text}`);
+    }
+    const rounds = Array.from({ length: 25 }, (_, i) =>
+      i === 0 ? preview() : msg([toolUse("risk_status", {}, `r${String(i)}`)], "tool_use"),
+    );
+    const many = await ask(rounds, { tools: made }).answer;
+    assert.equal(many.mode, "table");
+    assert.ok(many.text.includes(LINE));
+    // A repeated id ends the turn without an answer.
+    await assert.rejects(ask([preview(), preview()], { tools: made }).answer, (e: Error) =>
+      e.message.includes(LINE),
+    );
+  });
+
+  void it("an action that failed, was refused or ran out of time says so, and the model gets a receipt", async () => {
+    const cases: [AssistantTool["run"], RegExp][] = [
+      [() => Promise.reject(new Error(SECRET)), /\(R1\): reported an error and may be partly done/],
+      [() => Promise.resolve({ refused: "no" }), /\(R1\): was not done, its own checks refused it/],
+      [
+        () => new Promise((r) => setTimeout(r, 40)),
+        /\(R1\): did not finish in time and may still take effect/,
+      ],
+    ];
+    for (const [run, line] of cases) {
+      const { c, answer } = ask([preview(), say("Not available.")], { tools: fakes(run), ms: 20 });
+      assert.match((await answer).text, line);
+      assert.deepEqual(results(c, 1), [WITHHELD_RECEIPT]);
+    }
+    await new Promise((r) => setTimeout(r, 40));
+  });
+
+  void it("two sizes are two actions, as on the existing loop: both run and both are named", async () => {
+    const { answer } = ask([preview("a", 5), preview("b", 6), say("Done.")], { tools: made });
+    const a = await answer;
+    assert.match(a.text, /trade preview \(R1\): done.*trade preview \(R2\): done/);
+  });
+
+  void it("Mantua's own refusals reach the model as they are, and withhold nothing after them", async () => {
+    const { c, answer } = ask(
+      [
+        msg(
+          [
+            toolUse("compare_game", { game: 1 }, "a"),
+            toolUse("no_such_tool", {}, "b"),
+            toolUse("create_preview", { contractId: "c-1", size: 5 }, "c"),
+          ],
+          "tool_use",
+        ),
+        msg([text("One more."), toolUse("costs", { contractId: "c-1", size: 1 }, "d")], "tool_use"),
+        say("Which game?"),
+      ],
+      { approve: false },
+    );
+    await answer;
+    assert.deepEqual(results(c, 1), [
+      '{"error":"invalid input"}',
+      '{"error":"no tool no_such_tool"}',
+      '{"error":"action not authorized"}',
+    ]);
+    assert.match(JSON.stringify(c.calls[2]?.messages), /One more\./);
+    assert.deepEqual(results(c, 2), [WITHHELD_RESULT], "a tool that ran is withheld");
+  });
+
+  void it("a tool cannot pass its own words off as such a refusal", async () => {
+    for (const run of [
+      () => Promise.reject(new Error("invalid input")),
+      () => Promise.resolve({ error: "invalid input" }),
+      () => Promise.resolve({ error: "no tool costs" }),
+    ] as AssistantTool["run"][]) {
+      const { c, answer } = ask(
+        [
+          msg([toolUse("costs", { contractId: "c-1", size: 1 })], "tool_use"),
+          say("Not available."),
+        ],
+        { tools: fakes(run) },
+      );
+      await answer;
+      assert.deepEqual(results(c, 1), [WITHHELD_RESULT]);
+    }
+  });
+
+  void it("an own record read with a withheld input supports nothing either", async () => {
+    const tools = fakes().map((t) =>
+      t.name === "risk_status" ? { ...t, input: z.object({ note: z.string() }) } : t,
+    );
+    const guess = say("The paper risk is 0.42.");
+    const { c, answer } = ask(
+      [
+        msg([toolUse("costs", { contractId: "c-1", size: 1 }, "a")], "tool_use"),
+        msg([toolUse("risk_status", { note: SECRET }, "b")], "tool_use"),
+        guess,
+        guess,
+      ],
+      { tools },
+    );
+    // Only the own record, had it been read, would hold the figure.
+    const a = await answer;
+    assert.deepEqual(results(c, 2), [WITHHELD_RECEIPT]);
+    assert.equal(a.mode, "table");
+    assert.ok(!JSON.stringify(c.calls).includes(SECRET));
+  });
+
+  void it("approval that does not come in time is none: the action does not run", async () => {
+    let ran = 0;
+    const tools = fakes(() => {
+      ran += 1;
+      return Promise.resolve({});
+    });
+    const { c, answer } = ask([preview(), say("Not done.")], {
+      tools,
+      authorize: () => new Promise<boolean>(() => undefined),
+    });
+    const a = await answer;
+    assert.equal(ran, 0);
+    assert.deepEqual(results(c, 1), ['{"error":"action not authorized"}']);
+    assert.equal(a.text, "Not done.");
+  });
+
+  void it("a reply's own fields go back whole, and go with the content when it is withheld", async () => {
+    const reply = (id: string) =>
+      ({
+        ...msg(
+          [
+            { type: "text", text: "Looking.", citations: [{ cited_text: "quoted" }] } as never,
+            toolUse("costs", { contractId: "c-1", size: 1 }, id),
+          ],
+          "tool_use",
+        ),
+      }) as Anthropic.Message;
+    const { c, answer } = ask([reply("a"), reply("b"), say("Not available.")]);
+    await answer;
+    const turns = (c.calls[2]?.messages ?? []).filter((m) => m.role === "assistant");
+    assert.deepEqual(turns[0]?.content, reply("a").content);
+    assert.deepEqual(turns[1]?.content, [
+      { type: "text", text: WITHHELD_TEXT },
+      { type: "tool_use", id: "b", name: "costs", input: { withheld: true } },
+    ]);
+  });
+});
+
+void describe("one operator request", () => {
+  void it("has a time limit, and a failure after the answer still names what was done", async () => {
+    const signals: unknown[] = [];
+    const steps = [
+      msg([toolUse("open_decision", { gameId: "2026_12_NYJ_MIA" }, "a")], "tool_use"),
+      say("Not available."),
+    ];
+    const down = {
+      insert: () => {
+        throw new Error("down");
+      },
+    } as never;
+    const turn = operatorTurn(down, {
+      create: (_p, options) => {
+        signals.push(options?.signal);
+        return Promise.resolve(steps.shift() ?? say("Not available."));
+      },
+    });
+    assert.equal(turn.failureNotice(), null);
+    const a = await turn.loop({
+      message: "Open one",
+      turns: [],
+      historyTurns: 5,
+      focus: NONE,
+      ctx: { ...ctx, db: down },
+    });
+    assert.ok(signals.length === 2 && signals.every((s) => s instanceof AbortSignal));
+    const line = /Actions in this request: decision \(R1\): reported an error/;
+    assert.match(a.text, line);
+    assert.doesNotMatch(String(turn.notice()), line, "the answer already holds it");
+    // The conversation could not be stored: the answer is lost, what was done is not.
+    assert.match(String(turn.failureNotice()), line);
+    assert.match(String(turn.failureNotice()), /may not have been recorded/);
+  });
+});
+
+void describe("the time of a whole turn", () => {
+  const LINK = "/ops/preview?id=pv-1";
+  const preview = msg([toolUse("create_preview", { contractId: "c-1", size: 5 }, "a")], "tool_use");
+  const go = (
+    create: (n: number, signal: AbortSignal | undefined) => Promise<Anthropic.Message>,
+    tools: AssistantTool[],
+    ms: number,
+  ) => {
+    let n = 0;
+    const usage = memoryRecorder({ surface: "ops_assistant" });
+    const model = assistantModel(
+      { create: (_p, options) => create(n++, options?.signal) },
+      usage.recorder,
+    );
+    const answer = converseOnNewLoop("x", { history: [], focus: NONE }, NONE, tools, ctx, {
+      model,
+      authorizeAction: operatorApprovals(),
+      turnTimeoutMs: ms,
+    });
+    return { usage, answer };
+  };
+  const made = fakes(() => Promise.resolve({ confirmIn: LINK }));
+
+  void it("a model that does not answer: the call is aborted and recorded, what was done is reported", async () => {
+    let aborted = false;
+    const { usage, answer } = go(
+      (n, signal) => {
+        if (n === 0) return Promise.resolve(preview);
+        signal?.addEventListener("abort", () => (aborted = true));
+        return new Promise(() => undefined);
+      },
+      made,
+      150,
+    );
+    const from = performance.now();
+    const a = await answer;
+    assert.ok(performance.now() - from < 150 + MODEL_GRACE_MS);
+    assert.ok(aborted);
+    assert.equal(a.mode, "table");
+    assert.match(a.text, /^This request ran out of time\./);
+    assert.ok(a.text.includes(`done, open ${LINK}`));
+    assert.deepEqual(a.checks.rules, ["the turn ran out of time"]);
+    assert.deepEqual(
+      usage.rows.map((r) => [r.outcome, r.failureKind]),
+      [
+        ["ok", null],
+        ["failed", "outage"],
+      ],
+    );
+  });
+
+  void it("a tool is held to the time left, and nothing more is started after it", async () => {
+    let asked = 0;
+    let ran = 0;
+    // Ends only once the turn has: held to the tool's own 120 seconds, this would wait for them.
+    let release: (v: unknown) => void = () => undefined;
+    const stuck = new Promise<unknown>((resolve) => {
+      release = resolve;
+    });
+    const two = msg(
+      [
+        toolUse("costs", { contractId: "c-1", size: 1 }, "a"),
+        toolUse("create_preview", { contractId: "c-1", size: 5 }, "b"),
+      ],
+      "tool_use",
+    );
+    const tools = fakes(() => {
+      ran += 1;
+      return stuck;
+    });
+    const { answer } = go(() => ((asked += 1), Promise.resolve(two)), tools, 80);
+    const a = await answer;
+    release({});
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual([asked, ran], [1, 1]);
+    assert.equal(a.sources.length, 1);
+    assert.doesNotMatch(a.text, /Actions in this request/);
+  });
+
+  void it("no time at all, or a limit that is not a number: nothing is asked", async () => {
+    for (const ms of [0, -1, NaN]) {
+      let asked = 0;
+      const { answer } = go(() => ((asked += 1), Promise.resolve(preview)), made, ms);
+      assert.match((await answer).text, /ran out of time.*No tool returned any data/);
+      assert.equal(asked, 0);
+    }
+  });
+});
+
+void describe("a provider failure, from the real client", () => {
+  const real = (reply: NonNullable<typeof fetch>, timeout = 1_000) => {
+    const sdk = new Anthropic({ apiKey: "test-key", maxRetries: 0, timeout, fetch: reply });
+    return assistantModel(
+      { create: (p, options) => sdk.messages.create(p, options) },
+      memoryRecorder({ surface: "ops_assistant" }).recorder,
+    );
+  };
+  const request = { system: "s", messages: [], tools: [], maxOutputTokens: 1 };
+  void it("status, code and request id are kept for the log, and no text of the provider's", async () => {
+    const cases = [
+      [400, "invalid_request_error", "invalid_request"],
+      [401, "authentication_error", "auth"],
+      [429, "rate_limit_error", "rate_limited"],
+      [529, "overloaded_error", "outage"],
+    ] as const;
+    for (const [status, type, kind] of cases) {
+      const r = await real(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ type: "error", error: { type, message: SECRET } }), {
+            status,
+            headers: { "content-type": "application/json", "request-id": "req_011Synthetic" },
+          }),
+        ),
+      ).complete(request);
+      assert.ok(!r.ok);
+      assert.equal(r.code, `provider_${kind}`);
+      assert.deepEqual(r.attempts[0]?.diagnostic, {
+        name: "Error",
+        status,
+        code: type,
+        requestId: "req_011Synthetic",
+      });
+      assert.ok(!JSON.stringify(r).includes(SECRET));
+    }
+  });
+
+  void it("no answer in time, or no connection, is an outage", async () => {
+    // As fetch does: it answers an abort, and nothing else here.
+    const silent = (_url: unknown, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    const slow = await real(silent, 20).complete(request);
+    const down = await real(() => Promise.reject(new TypeError(SECRET))).complete(request);
+    for (const [r, name] of [
+      [slow, "ConnectionTimeout"],
+      [down, "ConnectionError"],
+    ] as const) {
+      assert.ok(!r.ok);
+      assert.equal(r.code, "provider_outage");
+      assert.equal(r.attempts[0]?.diagnostic?.name, name);
+      assert.ok(!JSON.stringify(r).includes(SECRET));
+    }
+  });
+
+  void it("a request id that is not one is left out", () => {
+    for (const requestID of ["a b", "req_", SECRET, 7])
+      assert.ok(!("requestId" in diagnosticOf({ requestID })));
   });
 });
 
@@ -393,6 +797,12 @@ void describe("the Anthropic adapter passes the conformance kit", () => {
       usage.rows.map((x) => [x.outcome, x.inputTokens, x.costUsd]),
       [["failed", 1_000, "0.007100000000"]],
     );
+  });
+
+  void it("a reply that filled the context window is cut off, not an answer", async () => {
+    const full = msg([text("Half an ans")], "model_context_window_exceeded" as never);
+    const { answer } = ask([full]);
+    assert.equal((await answer).mode, "table");
   });
 
   void it("a cache count the reply does not split is left out, not guessed", async () => {

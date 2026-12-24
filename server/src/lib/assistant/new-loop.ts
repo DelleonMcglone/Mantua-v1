@@ -10,9 +10,11 @@
  * one added to `tools.ts` needs no change here.
  *
  * What the model may read is decided by the rights gate, which always
- * enforces on this path, whatever `INFERENCE_GATE` says. The operator
- * still sees every result: the withholding is between Mantua and the
- * model. Three things the gate cannot see are kept from the model here:
+ * enforces on this path, whatever `INFERENCE_GATE` says. The operator is
+ * told which tools were read, and sees the results themselves only when an
+ * answer fails its check and the table is shown in its place. What an
+ * action did is always told in Mantua's own words (`actions-line.ts`): the
+ * model is given only a receipt for it. Three things the gate cannot see are kept from the model here:
  *
  *  - an answer in the history that was written from a source not cleared,
  *    and every answer after it (the history is plain text);
@@ -36,7 +38,7 @@ import type { UsageRecorder } from "../agent-infra/usage-recorder.ts";
 import { deniedSources, type Violation, WITHHELD_TEXT } from "../inference-gate/gate.ts";
 import { sourcesOfTool } from "../inference-gate/provenance.ts";
 import { logger } from "../logger.ts";
-import type { ModelClient } from "../research/agent/runtime.ts";
+import { actionsLine } from "./actions-line.ts";
 import {
   errorText,
   GAME_ID,
@@ -47,7 +49,7 @@ import {
   withInput,
 } from "./execute.ts";
 import { checkFaithfulness } from "./faithful.ts";
-import { assistantProvider, DESTINATION } from "./model-provider.ts";
+import { assistantProvider, DESTINATION, type StoppableClient } from "./model-provider.ts";
 import { ASSISTANT_MODEL, ASSISTANT_PROMPT_VERSION, focusLine, SYSTEM } from "./prompt.ts";
 import type { AssistantTool, ToolContext } from "./registry.ts";
 import { MAX_ROUNDS } from "./request.ts";
@@ -58,8 +60,16 @@ import { ACTION_TOOL_NAMES } from "./tools.ts";
 
 /** Longer than a run of queries that each reach the database's own limit; well inside the function's 300 s. */
 export const TOOL_TIMEOUT_MS = 120_000;
+/**
+ * A request's whole time, from when it is received. The function is ended at
+ * 300 seconds (`vercel.json`): the rest is for storing the turn and its usage.
+ */
+export const TURN_TIMEOUT_MS = 240_000;
 const AUTHORIZE_TIMEOUT_MS = 5_000;
 const MAX_OUTPUT_TOKENS = 16_000;
+/** In place of the table when no tool returned anything. */
+export const NOTHING_TO_SHOW =
+  "The answer could not be checked against Mantua's data, so it is not shown. No tool returned any data in this request.";
 
 export type HistoryItem = { role: "user" | "assistant"; text: string };
 /** What the model is told of the conversation so far. */
@@ -93,7 +103,8 @@ export function toldOf(
   return {
     history: recent.flatMap((t) => [
       { role: "user" as const, text: t.message },
-      { role: "assistant" as const, text: t.answer },
+      // A blank message would make the provider refuse the whole request.
+      ...(t.answer.trim().length > 0 ? [{ role: "assistant" as const, text: t.answer }] : []),
     ]),
     focus: {
       gameIds: focus.gameIds.filter((id) => !tainted || typed.includes(id)),
@@ -103,7 +114,7 @@ export function toldOf(
 }
 
 /** The model a turn runs on: every request screened by the rights gate, every call recorded. */
-export const assistantModel = (client: ModelClient, usage: UsageRecorder): GatedModel =>
+export const assistantModel = (client: StoppableClient, usage: UsageRecorder): GatedModel =>
   createGatedModel({ primary: assistantProvider(client), usage });
 
 /**
@@ -192,6 +203,9 @@ export interface NewLoopOptions {
   /** Absent: no action tool runs. */
   authorizeAction?: TurnOptions["authorizeAction"];
   toolTimeoutMs?: number;
+  authorizeTimeoutMs?: number;
+  /** The whole turn. Absent: no limit. */
+  turnTimeoutMs?: number;
 }
 
 /**
@@ -237,7 +251,8 @@ export async function converseOnNewLoop(
     maxToolCalls: MAX_TOOL_CALLS,
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     toolTimeoutMs: limitMs,
-    authorizeTimeoutMs: AUTHORIZE_TIMEOUT_MS,
+    authorizeTimeoutMs: opts.authorizeTimeoutMs ?? AUTHORIZE_TIMEOUT_MS,
+    ...(opts.turnTimeoutMs === undefined ? {} : { turnTimeoutMs: opts.turnTimeoutMs }),
     sameToolsOnRewrite: true,
     ...(opts.authorizeAction ? { authorizeAction: opts.authorizeAction } : {}),
     checkAnswer: (text, trace, withheld) => {
@@ -270,12 +285,15 @@ export async function converseOnNewLoop(
       "assistant: the model answered under another name; check that its price is listed",
     );
   const sources = sourcesOf(turn.trace);
+  const line = actionsLine(sources);
+  /** Mantua's own words come last, whatever the answer is or says. */
+  const withLine = (text: string) => (line === null ? text : `${text}\n\n${line}`);
   switch (turn.end) {
     case "answered":
       return {
         ...base,
         mode: turn.mode === "regenerated" ? "regenerated" : "model",
-        text: turn.text,
+        text: withLine(turn.text),
         sources,
         checks: { faithfulness: turn.faithfulness, rules: [], rewriteReasons },
         focus: next,
@@ -284,7 +302,7 @@ export async function converseOnNewLoop(
       return {
         ...base,
         mode: "refusal",
-        text: MODEL_REFUSED,
+        text: withLine(MODEL_REFUSED),
         sources,
         checks: { faithfulness: null, rules: [] },
         focus: next,
@@ -292,10 +310,14 @@ export async function converseOnNewLoop(
     case "not_checked":
     case "round_limit":
     case "cut_off":
+    case "time_limit":
       return {
         ...base,
         mode: "table",
-        text: resultsTable(sources),
+        text: withLine(
+          (turn.end === "time_limit" ? "This request ran out of time. " : "") +
+            (sources.length > 0 ? resultsTable(sources) : NOTHING_TO_SHOW),
+        ),
         sources,
         checks: {
           faithfulness: null,
@@ -310,6 +332,6 @@ export async function converseOnNewLoop(
         { end: turn.end, problem: turn.problems.at(-1), attempts: turn.attempts },
         "assistant: a turn ended without an answer",
       );
-      throw new Error(turn.text);
+      throw new Error(withLine(turn.message));
   }
 }

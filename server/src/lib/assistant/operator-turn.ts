@@ -14,16 +14,23 @@ import type { DB } from "../../db/client.ts";
 import type { UsageLogLine } from "../agent-infra/usage-recorder.ts";
 import { databaseUsageRecorder } from "../agent-infra/usage-store.ts";
 import { logger } from "../logger.ts";
-import type { ModelClient } from "../research/agent/runtime.ts";
+import { actionsLine } from "./actions-line.ts";
 import type { ChatLoop } from "./conversation.ts";
-import { assistantModel, converseOnNewLoop, operatorApprovals, toldOf } from "./new-loop.ts";
+import type { StoppableClient } from "./model-provider.ts";
+import {
+  assistantModel,
+  converseOnNewLoop,
+  operatorApprovals,
+  toldOf,
+  TURN_TIMEOUT_MS,
+} from "./new-loop.ts";
 import { TOOLS } from "./tools.ts";
 
 export const USAGE_NOTICE =
   "The model usage of this request may not have been recorded, so spending totals may read too low.";
 
 /** The names of the tools a stored turn read; null when its record cannot be read. */
-function toolsOf(sources: unknown): string[] | null {
+export function toolsOf(sources: unknown): string[] | null {
   if (!Array.isArray(sources)) return null;
   const names = (sources as unknown[]).map((s) =>
     s !== null && typeof s === "object" ? (s as { tool?: unknown }).tool : undefined,
@@ -35,11 +42,15 @@ export interface OperatorTurn {
   loop: ChatLoop;
   /** What the operator is told beside the answer, or null. Read it once the turn has ended. */
   notice(): string | null;
+  /** The same, when the request failed: also what an answer that could not be kept had done. */
+  failureNotice(): string | null;
 }
 
 /** @param client the guarded Messages API client the existing loop uses too */
-export function operatorTurn(db: DB, client: ModelClient): OperatorTurn {
+export function operatorTurn(db: DB, client: StoppableClient): OperatorTurn {
+  const started = performance.now();
   let lost = false;
+  let done: string | null = null;
   const usage = databaseUsageRecorder(db, {
     surface: "ops_assistant",
     now: Date.now,
@@ -50,9 +61,10 @@ export function operatorTurn(db: DB, client: ModelClient): OperatorTurn {
   });
   const model = assistantModel(client, usage);
   const authorizeAction = operatorApprovals();
+  const notice = () => (lost ? USAGE_NOTICE : null);
   return {
-    loop: ({ message, turns, historyTurns, focus, ctx }) =>
-      converseOnNewLoop(
+    loop: async ({ message, turns, historyTurns, focus, ctx }) => {
+      const answer = await converseOnNewLoop(
         message,
         toldOf(
           turns.map((t) => ({ ...t, tools: toolsOf(t.sources) })),
@@ -63,8 +75,16 @@ export function operatorTurn(db: DB, client: ModelClient): OperatorTurn {
         focus,
         TOOLS,
         ctx,
-        { model, authorizeAction },
-      ),
-    notice: () => (lost ? USAGE_NOTICE : null),
+        {
+          model,
+          authorizeAction,
+          turnTimeoutMs: TURN_TIMEOUT_MS - (performance.now() - started),
+        },
+      );
+      done = actionsLine(answer.sources);
+      return answer;
+    },
+    notice,
+    failureNotice: () => [done, notice()].filter((n) => n !== null).join(" ") || null,
   };
 }
