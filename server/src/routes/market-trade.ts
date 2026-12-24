@@ -24,8 +24,8 @@ import { getRequestContext } from "../lib/request-context.ts";
 import { counters } from "../lib/metrics.ts";
 import {
   checkSpendingCap,
+  defaultSpendGuardIo,
   guardSpend,
-  recordSpending,
   type SpendGuardIo,
 } from "../lib/spending-cap.ts";
 
@@ -165,7 +165,7 @@ export function createMarketTradeRouter(overrides: Partial<MarketTradeDeps> = {}
   const deps: MarketTradeDeps = {
     build: overrides.build ?? buildMarketTrade,
     checkCap: overrides.checkCap ?? checkSpendingCap,
-    spendIo: overrides.spendIo ?? { check: checkSpendingCap, record: recordSpending },
+    spendIo: overrides.spendIo ?? defaultSpendGuardIo,
   };
   const router = Router();
 
@@ -223,7 +223,8 @@ export function createMarketTradeRouter(overrides: Partial<MarketTradeDeps> = {}
       if (!read) return;
       const { wallet, args, spendUsd } = read;
       try {
-        // A failed check or a failed build leaves no ink (guardSpend).
+        // A refused reservation issues nothing; a failed build gives the
+        // reservation back, so it leaves no ink (guardSpend).
         const built =
           spendUsd === null
             ? await deps.build(args)

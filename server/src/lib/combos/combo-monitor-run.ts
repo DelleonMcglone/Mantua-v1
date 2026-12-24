@@ -61,7 +61,7 @@ export interface HedgeBuyArgs {
  * hedge and a chat trade) running at once can no longer each pass a
  * check-only cap. The payload carries `provisionalSpendingUsd`, so the
  * finalizer keeps the reservation on success and reverses it on a revert;
- * a failure before submission reverses it here.
+ * before that, it is reversed here only if nothing was spent (SC-10).
  */
 export async function reservedHedgeBuy(
   args: HedgeBuyArgs,
@@ -72,7 +72,7 @@ export async function reservedHedgeBuy(
   return reservedSpend(
     args.wallet.address,
     usd,
-    (onSubmitted) =>
+    (spend) =>
       hedgeLeg({
         walletId: args.wallet.circleWalletId,
         providerEventId: args.providerEventId,
@@ -96,7 +96,7 @@ export async function reservedHedgeBuy(
             provisionalSpendingUsd: usd,
           },
         },
-        onSubmitted,
+        spend,
       }),
     { finalizerSettles: true },
     ...(spendIo ? [spendIo] : []),

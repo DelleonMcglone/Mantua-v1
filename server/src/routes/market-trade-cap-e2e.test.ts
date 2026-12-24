@@ -1,4 +1,6 @@
 import { describe, it, after } from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import type { Server } from "node:http";
 import express from "express";
@@ -16,7 +18,7 @@ import express from "express";
  *      `createMarketTradeRouter`; the invariant is ZERO ledger ink — the
  *      user who tries five sizes has spent nothing.
  *   2. CALLDATA — the user commits: `/api/markets/trade/calldata` runs the
- *      real `guardSpend` (C-019: check → issue → record) and inks the
+ *      real `guardSpend` (SC-2: reserve → issue) and inks the
  *      intent exactly once. This is the only ink in the whole journey.
  *   3. SIGN — the wallet submits the calldata; the chain produces a receipt
  *      whose target is our swap router and whose sender is the wallet.
@@ -57,14 +59,13 @@ const WALLET = "0x00000000000000000000000000000000000000aa";
 const SWAP_ROUTER = "0x00000000000000000000000000000000000000f1";
 const MARKET_ID: `0x${string}` = `0x${"11".repeat(32)}`;
 const TX = `0x${"c".repeat(64)}`;
-const REVERTED_TX = `0x${"d".repeat(64)}`;
 /** The pool this market trades in: YES sorts below USDC, so YES is currency0. */
 const USDC = "0x3600000000000000000000000000000000000000" as const;
 const YES = "0x00000000000000000000000000000000000000e2" as const;
 const HOOK = "0x00000000000000000000000000000000000000e3" as const;
 
 /**
- * C-024 — the bytes a wallet actually signs for one of our swaps, encoded
+ * The bytes a wallet actually signs for one of our swaps, encoded
  * through the SAME ABI the builder uses. `side: "buy"` spends USDC (the
  * collateral, currency1, so not zeroForOne); `side: "sell"` spends YES.
  * Exact-input is the negative `amountSpecified` v4-core expects.
@@ -98,39 +99,42 @@ after(() => {
 /** Running daily ledger: check enforces against what record accumulated. */
 function makeLedger(capUsd: number): {
   io: SpendGuardIo;
-  release: MarketFillsDeps["releaseIntent"];
+  check: (address: string, usd: number) => Promise<void>;
   calls: string[];
   spent: () => number;
 } {
   const calls: string[] = [];
   let spent = 0;
-  const io: SpendGuardIo = {
-    check: (_address, usd) => {
-      calls.push(`check:${String(usd)}`);
-      if (spent + usd > capUsd) {
-        return Promise.reject(
-          new SafetyError(
-            "spending_cap_exceeded",
-            `Daily cap $${String(capUsd)} would be exceeded ($${String(spent)} already spent today, +$${String(usd)}).`,
-            { cap: capUsd, spent, usdAmount: usd },
-          ),
-        );
-      }
-      return Promise.resolve();
-    },
-    record: (_address, usd) => {
-      calls.push(`record:${String(usd)}`);
-      spent += usd;
-      return Promise.resolve();
-    },
+  const assertFits = (usd: number) => {
+    if (spent + usd > capUsd) {
+      throw new SafetyError(
+        "spending_cap_exceeded",
+        `Daily cap $${String(capUsd)} would be exceeded ($${String(spent)} already spent today, +$${String(usd)}).`,
+        { cap: capUsd, spent, usdAmount: usd },
+      );
+    }
   };
-  // C-015/C-024 — the reversal side of the same ledger, floored at zero.
-  const release: MarketFillsDeps["releaseIntent"] = (_address, usd) => {
-    calls.push(`release:${String(usd)}`);
-    spent = Math.max(0, spent - usd);
+  /** The quote route's read-only check. */
+  const check = async (_address: string, usd: number): Promise<void> => {
+    calls.push(`check:${String(usd)}`);
+    assertFits(usd);
     return Promise.resolve();
   };
-  return { io, release, calls, spent: () => spent };
+  /** Check and ink as one step, as the real reservation does. */
+  const io: SpendGuardIo = {
+    reserve: async (address, usd) => {
+      calls.push(`reserve:${String(usd)}`);
+      assertFits(usd);
+      spent += usd;
+      return Promise.resolve({ address, usdAmount: usd, spendDate: "2026-12-23" });
+    },
+    release: (reservation) => {
+      calls.push(`giveback:${String(reservation.usdAmount)}`);
+      spent = Math.max(0, spent - reservation.usdAmount);
+      return Promise.resolve();
+    },
+  };
+  return { io, check, calls, spent: () => spent };
 }
 
 /** The builder: 1 YES per 0.5 USDC, calldata targeting our swap router. */
@@ -182,7 +186,7 @@ interface MinedTx {
   to: `0x${string}`;
   from: `0x${string}`;
   status: "success" | "reverted";
-  /** The calldata the wallet signed — what C-024 prices a release from. */
+  /** The calldata the wallet signed. */
   input?: `0x${string}`;
   /** SEC-001 — the receipt's Transfer logs the fill's amounts are read from. */
   logs?: import("viem").Log[];
@@ -246,7 +250,7 @@ function serve(capUsd: number) {
     req.walletAddress = WALLET;
     next();
   });
-  app.use(createMarketTradeRouter({ build, checkCap: ledger.io.check, spendIo: ledger.io }));
+  app.use(createMarketTradeRouter({ build, checkCap: ledger.check, spendIo: ledger.io }));
   app.use(
     createMarketFillsRouter({
       rpc: chain.rpc,
@@ -255,10 +259,8 @@ function serve(capUsd: number) {
       insertFill: fills.insertFill,
       recordArtifacts: fills.recordArtifacts,
       // Task 062 / PF-021 — "execute user trade → activity appears".
-      // C-024 leans on this table's UNIQUE (tx_hash, kind): the real
-      // `recordActivity` returns the row on first insert and null on a
-      // conflict, which is what makes a release exactly-once. The fake
-      // reproduces that, or the replay assertion would prove nothing.
+      // The real table is UNIQUE on (tx_hash, kind): the row comes back on
+      // first insert and null on a conflict.
       recordActivity: (_db, input) => {
         activityEntries.push(input);
         const key = `${input.txHash ?? ""}:${input.kind}`;
@@ -269,7 +271,6 @@ function serve(capUsd: number) {
         } as unknown as import("../db/schema/activity.ts").Activity);
       },
       collateralFor: () => USDC,
-      releaseIntent: ledger.release,
       yesTokenFor: (marketId) => Promise.resolve(marketId === MARKET_ID ? YES : null),
     }),
   );
@@ -342,8 +343,8 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     assert.equal(calldata.to, SWAP_ROUTER);
     assert.deepEqual(
       ledger.calls.slice(5),
-      ["check:60", "record:60"],
-      "C-019: check → issue → record",
+      ["reserve:60"],
+      "SC-2: one atomic reservation, then the calldata",
     );
     assert.equal(ledger.spent(), 60, "one record, at issuance");
 
@@ -384,7 +385,7 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
       "tick + position mirror, once",
     );
     assert.equal(ledger.spent(), 60, "the verified fill does NOT write the ledger a second time");
-    assert.equal(ledger.calls.length, 7, "no new ledger contact on the fill");
+    assert.equal(ledger.calls.length, 6, "no new ledger contact on the fill");
 
     // Stage 5 — replay the same report (double-submit / retry).
     const replay = await postJson(origin, "/api/markets/fills", fillBody);
@@ -392,12 +393,12 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     assert.equal(fills.rows.length, 1, "tx_hash is unique — no second row");
     assert.equal(fills.artifacts.length, 1, "no second tick / position update");
     assert.equal(ledger.spent(), 60, "no second ledger record either");
-    assert.equal(ledger.calls.length, 7);
+    assert.equal(ledger.calls.length, 6);
 
     // The one record is the trade's USDC input — the same number the fill
     // reported and the same number the intent was checked against.
     assert.equal(Number(fills.rows[0].usdcRaw) / 1e6, ledger.spent());
-    assert.equal(ledger.calls.filter((c) => c.startsWith("record:")).length, 1, "exactly once");
+    assert.equal(ledger.calls.filter((c) => c.startsWith("reserve:")).length, 1, "exactly once");
   });
 
   void it("after the trade, the ticket's next re-quote sees the spent headroom — the intent cannot be quoted or signed around", async () => {
@@ -424,7 +425,7 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     const fits = await postJson(origin, "/api/markets/trade/quote", tradeBody("buy", "10000000"));
     assert.equal(fits.status, 200);
     assert.equal(ledger.spent(), 90, "quotes after a trade still leave the ledger unchanged");
-    assert.deepEqual(ledger.calls, ["check:90", "record:90", "check:20", "check:20", "check:10"]);
+    assert.deepEqual(ledger.calls, ["reserve:90", "check:20", "reserve:20", "check:10"]);
   });
 
   void it("sells (exits) go quote → calldata → fill with zero ledger contact", async () => {
@@ -509,7 +510,7 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     assert.equal(fills.rows.length, 0, "nothing the chain didn't confirm is recorded");
     assert.deepEqual(
       ledger.calls,
-      ["check:30", "record:30"],
+      ["reserve:30"],
       "the issuance intent stands; fills never touch the ledger",
     );
     assert.equal(ledger.spent(), 30);
@@ -523,105 +524,59 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
   });
 
   /**
-   * C-024 — the same journey, but the chain REVERTS the trade.
-   *
-   * The intent was inked at calldata issuance and no money moved, so the
-   * headroom has to come back. Two things are load-bearing and both are
-   * asserted here: the released amount is decoded from the bytes the wallet
-   * signed (the client's inflated `usdcRaw` is ignored), and the release
-   * happens exactly once however many times the failure is reported.
+   * P-1 / D-198 — the chain REVERTS the trade and the user reports it. The
+   * report never returns headroom, whatever the transaction is and however
+   * often it is sent. The same cases run against a real ledger in
+   * `market-fills-revert-db.test.ts`.
    */
-  void it("a reverted buy releases its intent once, priced from the signed calldata not the report", async () => {
+  void it("no reported revert returns headroom: genuine, self-built, replayed or a sell", async () => {
     const { origin: originP, ledger, chain, fills } = serve(100);
     const origin = await originP;
-
-    // Commit at 60 USDC — the only ink in this journey.
     const cd = await postJson(origin, "/api/markets/trade/calldata", tradeBody("buy", "60000000"));
     assert.equal(cd.status, 200);
-    const calldata = cd.body as { marketId: string };
-    assert.equal(ledger.spent(), 60, "the intent is held while the tx is in flight");
+    const issued = cd.body as { data: `0x${string}` };
+    const callsBefore = [...ledger.calls];
+    const activityBefore = activityEntries.length;
 
-    // The wallet signs our calldata; the chain mines it REVERTED.
-    chain.mined.set(REVERTED_TX, {
-      to: SWAP_ROUTER,
-      from: WALLET,
-      status: "reverted",
-      input: signedSwapCalldata("buy", 60_000_000n),
-    });
-
-    // The client reports the failure and claims ten times the size.
-    const failure = {
-      chainId: 5042,
-      txHash: REVERTED_TX,
-      marketId: calldata.marketId,
-      direction: "buy",
-      tokensRaw: "120000000",
-      usdcRaw: "600000000",
-    };
-    const first = await postJson(origin, "/api/markets/fills", failure);
-    assert.equal(first.status, 422);
-    assert.equal(first.body["code"], "TX_FAILED");
-    assert.equal(first.body["intentReleased"], true);
-    assert.equal(
-      ledger.calls.at(-1),
-      "release:60",
-      "released what the signed calldata says, not the 600 the report claimed",
-    );
-    assert.equal(ledger.spent(), 0, "the headroom is back");
+    const reverted: [string, `0x${string}`][] = [
+      ["the calldata this server issued", issued.data],
+      ["a self-built buy of the same size", signedSwapCalldata("buy", 60_000_000n)],
+      ["a self-built buy of another size", signedSwapCalldata("buy", 5_000_000_000n)],
+      ["a self-built sell", signedSwapCalldata("sell", 80_000_000n)],
+    ];
+    for (const [i, [what, input]] of reverted.entries()) {
+      const txHash = `0x${String(i + 4).repeat(64)}`;
+      chain.mined.set(txHash, { to: SWAP_ROUTER, from: WALLET, status: "reverted", input });
+      for (const attempt of ["first report", "replay", "second replay"]) {
+        const res = await postJson(origin, "/api/markets/fills", {
+          chainId: 5042,
+          txHash,
+          marketId: MARKET_ID,
+          direction: "buy",
+          tokensRaw: "120000000",
+          usdcRaw: "600000000",
+        });
+        assert.equal(res.status, 422, `${what}, ${attempt}`);
+        assert.deepEqual(res.body, { error: "Transaction did not succeed", code: "TX_FAILED" });
+      }
+    }
+    assert.equal(ledger.spent(), 60, "the intent stands");
+    assert.deepEqual(ledger.calls, callsBefore, "the reports never touched the ledger");
+    assert.equal(activityEntries.length, activityBefore, "and wrote no timeline entry");
     assert.equal(fills.rows.length, 0, "a reverted trade is not a fill");
 
-    // Replay the same failure: the activity spine's unique key blocks it.
-    const replay = await postJson(origin, "/api/markets/fills", failure);
-    assert.equal(replay.status, 422);
-    assert.equal(replay.body["intentReleased"], false, "a replay releases nothing");
-    assert.equal(ledger.spent(), 0, "and cannot drive the ledger negative");
-    assert.equal(
-      ledger.calls.filter((c) => c.startsWith("release:")).length,
-      1,
-      "exactly one release for one reverted trade",
+    const again = await postJson(
+      origin,
+      "/api/markets/trade/calldata",
+      tradeBody("buy", "60000000"),
     );
+    assert.equal(again.status, 400, "the cap still counts the reverted trade");
+    assert.equal(again.body["code"], "spending_cap_exceeded");
   });
 
-  /** A reverted SELL reserved no cap, so there is nothing to give back —
-   *  releasing one would mint headroom out of thin air. */
-  void it("a reverted sell releases nothing", async () => {
-    const { origin: originP, ledger, chain } = serve(100);
+  void it("a reverted transaction to another contract is rejected on its target", async () => {
+    const { origin: originP, chain } = serve(100);
     const origin = await originP;
-
-    const cd = await postJson(origin, "/api/markets/trade/calldata", tradeBody("buy", "40000000"));
-    assert.equal(cd.status, 200);
-    assert.equal(ledger.spent(), 40);
-
-    const sellTx = `0x${"e".repeat(64)}`;
-    chain.mined.set(sellTx, {
-      to: SWAP_ROUTER,
-      from: WALLET,
-      status: "reverted",
-      input: signedSwapCalldata("sell", 80_000_000n),
-    });
-    const res = await postJson(origin, "/api/markets/fills", {
-      chainId: 5042,
-      txHash: sellTx,
-      marketId: MARKET_ID,
-      direction: "sell",
-      tokensRaw: "80000000",
-      usdcRaw: "40000000",
-    });
-    assert.equal(res.status, 422);
-    assert.equal(res.body["intentReleased"], false);
-    assert.equal(ledger.spent(), 40, "the buy's intent is untouched by a reverted sell");
-  });
-
-  /** A reverted transaction to somebody else's contract must never reach the
-   *  release path, whatever it claims to be. */
-  void it("a reverted transaction to another contract is rejected before any release", async () => {
-    const { origin: originP, ledger, chain } = serve(100);
-    const origin = await originP;
-
-    const cd = await postJson(origin, "/api/markets/trade/calldata", tradeBody("buy", "30000000"));
-    assert.equal(cd.status, 200);
-    assert.equal(ledger.spent(), 30);
-
     const foreignTx = `0x${"f".repeat(64)}`;
     chain.mined.set(foreignTx, {
       to: "0x00000000000000000000000000000000000000bb",
@@ -639,6 +594,47 @@ void describe("task 050 market trade E2E — quotes burn no headroom, one trade 
     });
     assert.equal(res.status, 422);
     assert.equal(res.body["code"], "WRONG_TARGET", "target is checked before the receipt status");
-    assert.equal(ledger.spent(), 30, "no release for a transaction that is not ours");
+  });
+});
+
+/**
+ * P-1 / D-198 — headroom comes back only from code that knows, without asking
+ * the user, that nothing moved. A file that starts using a release function or
+ * the ledger table has to be added here, and justified, before CI passes. This
+ * matches names, so an alias exported from `spending-cap.ts` would pass; the
+ * behaviour itself is proven by `market-fills-revert-db.test.ts`.
+ */
+void describe("P-1 — who may return daily cap headroom", () => {
+  const src = fileURLToPath(new URL("..", import.meta.url));
+  const filesNaming = (pattern: RegExp) =>
+    readdirSync(src, { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.ts$/.test(f) && !/\.test\.ts$/.test(f))
+      .filter((f) => pattern.test(readFileSync(`${src}/${f}`, "utf8")))
+      .sort();
+
+  void it("only the server's own spends and the frozen Circle finalizer release", () => {
+    assert.deepEqual(filesNaming(/\b(reverseSpending|releaseSpendIntent)\b/), [
+      "lib/agent-send.ts",
+      "lib/circle/finalize.ts",
+      "lib/spending-cap.ts",
+    ]);
+    assert.deepEqual(filesNaming(/\breservedSpend\b/), [
+      "lib/agent-chat.ts",
+      "lib/agent-commerce.ts",
+      "lib/combos/combo-agent-tools.ts",
+      "lib/combos/combo-monitor-run.ts",
+      "lib/spending-cap.ts",
+    ]);
+  });
+
+  void it("only spending-cap.ts writes the ledger; the rest of these read it", () => {
+    assert.deepEqual(filesNaming(/dailyWalletSpend|daily_wallet_spend/), [
+      "db/schema/safety.ts",
+      "lib/custody/custody-reports.ts",
+      "lib/custody/custody-statement-rows.ts",
+      "lib/custody/custody-store.ts",
+      "lib/spending-cap.ts",
+      "scripts/circle-e2e.ts",
+    ]);
   });
 });

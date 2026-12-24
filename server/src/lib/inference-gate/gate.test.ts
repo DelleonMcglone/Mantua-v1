@@ -115,11 +115,16 @@ function toolNames(path: string): string[] {
         .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
         .map((f) => join(abs, f))
     : [abs];
-  return files.flatMap((f) =>
-    [...readFileSync(f, "utf8").matchAll(/^\s+name: "([a-z_0-9]+)"/gm)].flatMap((m) =>
-      m[1] ? [m[1]] : [],
-    ),
-  );
+  return files.flatMap((f) => {
+    const text = readFileSync(f, "utf8");
+    return [...text.matchAll(/^\s+name: (?:"([a-z_0-9]+)"|([A-Z][A-Z0-9_]*)\b)/gm)].map((m) => {
+      if (m[1]) return m[1];
+      // A name held in a constant is read too; one that cannot be read is a failure, not a pass.
+      const value = new RegExp(`const ${m[2]}(?:: string)? = "([a-z_0-9]+)"`).exec(text)?.[1];
+      assert.ok(value, `${f}: the tool name in ${m[2]} cannot be read`);
+      return value;
+    });
+  });
 }
 
 void test("provenance: every tool of every surface is classified", () => {
@@ -129,6 +134,18 @@ void test("provenance: every tool of every surface is classified", () => {
     for (const n of names)
       assert.ok(Object.hasOwn(TOOL_SOURCES, n), `${surface}: tool ${n} has no provenance entry`);
   }
+});
+
+void test("F-4: the venue comparison is found by the scan and carries every venue's sources", () => {
+  assert.ok(SURFACE_FILES.assistant.flatMap(toolNames).includes("compare_venue_prices"));
+  const sources = TOOL_SOURCES["compare_venue_prices"] ?? [];
+  for (const s of ["polymarket-intl", "kalshi", "the-odds-api", "espn-site-api"])
+    assert.ok(sources.includes(s), s);
+  assert.deepEqual(
+    [...deniedSources("compare_venue_prices", "anthropic")].sort(),
+    [...sources].sort(),
+    "every one of its sources is denied today",
+  );
 });
 
 void test("provenance: every listed source is a registry source", () => {
@@ -206,6 +223,114 @@ void test("enforce: a result with no known tool call, or from an unknown tool, i
     assert.ok(!sent(out.request).includes(SECRET));
     assert.deepEqual(out.violations[0]?.sources, ["unclassified"]);
   }
+});
+
+// ── F-1: a result belongs to one call, in the turn right before it ─────
+
+const enforce = (messages: Message[]) =>
+  screenRequest(req(messages), { mode: "enforce", destination: "anthropic" });
+
+void test("F-1: an id shared by two calls names neither, in both orders", () => {
+  for (const names of [
+    ["get_game", "get_user_wallet"],
+    ["get_user_wallet", "get_game"],
+    ["get_game", "get_game", "get_user_wallet"],
+  ]) {
+    const out = enforce([
+      { role: "assistant", content: names.map((n) => use("same", n)) },
+      { role: "user", content: [result("same", SECRET)] },
+    ]);
+    assert.ok(!sent(out.request).includes(SECRET), names.join(" then "));
+    assert.deepEqual(out.violations[0]?.sources, ["unclassified"]);
+  }
+});
+
+void test("F-1: two results under one id are both withheld", () => {
+  const out = enforce([
+    { role: "assistant", content: [use("a", "get_user_wallet")] },
+    { role: "user", content: [result("a", OWN), result("a", SECRET)] },
+  ]);
+  assert.ok(!sent(out.request).includes("SYNTHETIC-FIXTURE"));
+  assert.equal(out.violations.length, 2);
+});
+
+void test("F-1: an id reused in a later turn is read in its own turn", () => {
+  const messages: Message[] = [
+    { role: "assistant", content: [use("a", "get_game")] },
+    { role: "user", content: [result("a", SECRET)] },
+    { role: "assistant", content: [use("a", "get_user_wallet")] },
+    { role: "user", content: [result("a", OWN)] },
+  ];
+  const out = enforce(messages);
+  assert.ok(!sent(out.request).includes(SECRET));
+  assert.ok(sent(out.request).includes(OWN), "the later turn's own record is kept");
+  const reversed = enforce([...messages.slice(2), ...messages.slice(0, 2)]);
+  assert.ok(!sent(reversed.request).includes(SECRET));
+  assert.ok(sent(reversed.request).includes(OWN));
+});
+
+void test("F-1: a call elsewhere in the request does not vouch for a result", () => {
+  const wallet: Message = { role: "assistant", content: [use("a", "get_user_wallet")] };
+  const secret: Message = { role: "user", content: [result("a", SECRET)] };
+  const cases: Record<string, Message[]> = {
+    "an earlier turn": [
+      wallet,
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "ok" },
+      secret,
+    ],
+    "a later turn": [secret, wallet],
+    "a call written by the user": [
+      { role: "user", content: [use("a", "get_user_wallet")] },
+      secret,
+    ],
+    "a result in the assistant's turn": [
+      { role: "assistant", content: [use("a", "get_user_wallet"), result("a", SECRET)] },
+    ],
+    "a second call written by the user": [
+      wallet,
+      { role: "user", content: [use("a", "get_game"), result("a", SECRET)] },
+    ],
+    "a second call in a system message": [
+      wallet,
+      { role: "system", content: [use("a", "get_game")] },
+      secret,
+    ],
+    "one turn split by an empty message": [
+      { role: "assistant", content: [use("a", "get_game")] },
+      { role: "user", content: [] },
+      wallet,
+      secret,
+    ],
+    "one turn after a user message": [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: [use("a", "get_game")] },
+      wallet,
+      secret,
+    ],
+    "one turn split by a system message": [
+      { role: "assistant", content: [use("a", "get_game")] },
+      { role: "system", content: "x" },
+      wallet,
+      secret,
+    ],
+    "another turn's id": [wallet, { role: "user", content: [result("b", SECRET)] }],
+  };
+  for (const [name, messages] of Object.entries(cases)) {
+    const out = enforce(messages);
+    assert.ok(!sent(out.request).includes(SECRET), name);
+    assert.deepEqual(out.violations[0]?.sources, ["unclassified"], name);
+  }
+});
+
+void test("F-1: one turn split over several messages still pairs its results", () => {
+  const out = enforce([
+    { role: "assistant", content: [use("a", "get_user_wallet")] },
+    { role: "assistant", content: [use("b", "get_portfolio")] },
+    { role: "user", content: [result("b", OWN)] },
+    { role: "user", content: [{ type: "text", text: "and" }, result("a", OWN)] },
+  ]);
+  assert.deepEqual(out.violations, []);
 });
 
 void test("enforce: structured tool results are withheld whole", () => {

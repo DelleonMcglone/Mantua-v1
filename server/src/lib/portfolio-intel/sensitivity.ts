@@ -9,42 +9,60 @@
  *            normal error, many times: the spread of the total stake and
  *            how often each candidate drops out
  *
- * It runs under the committed policy, settings and eligibility list, read
- * here as `optimizer.ts` reads them, and perturbs only the returns that
+ * It takes the optimizer's request and reads its inputs as `optimizer.ts`
+ * does (`request.ts`), and perturbs only the returns that
  * `eligibleProbability` approved. A candidate with no approved return has
  * nothing to perturb: no shift can give it a stake. The number of shifts
  * and draws is bounded. Seeded; no order is placed or prepared.
  */
 
-import { committedContext } from "./context.ts";
+import type { DB } from "../../db/client.ts";
 import {
+  MAX_SHIFTS,
   refusedSensitivity,
   sensitivityFrom,
-  type AllocationRequest,
+  sensitivityOptionsProblem,
   type Sensitivity,
   type SensitivityOptions,
 } from "./optimizer-internal.ts";
+import { accepted, listOnce, once, readRequest, type PortfolioRequest } from "./request.ts";
 
 export { DEFAULT_SHIFTS, MAX_DRAWS, MAX_SHIFTS, SENSITIVITY_SEED } from "./optimizer-internal.ts";
 export type { Sensitivity, SensitivityOptions } from "./optimizer-internal.ts";
 
+/** The caller's options, read once as the request is (`request.ts`). */
+const optionsOnce = (o: unknown) =>
+  accepted((): SensitivityOptions => {
+    const { shifts, ...rest } = once(
+      o,
+      ["draws", "noiseSd", "seed", "shifts"],
+      "the sensitivity options",
+    );
+    return {
+      ...rest,
+      ...(shifts === undefined
+        ? {}
+        : { shifts: listOnce(shifts, MAX_SHIFTS, "the shifts", (x) => x as number) }),
+    };
+  });
+
 /**
+ * @param db the Drizzle client
  * @param req the optimizer's request
  * @param o the shifts, and the size, number and seed of the random errors
- * @returns the sensitivity, or a refusal with the reason when the committed context cannot be read (the responses are missing or malformed)
- * @throws when an option is out of its bounds
+ * @returns the sensitivity, or a refusal with the reason when the request or an option is not accepted or the inputs cannot be read
  */
 export async function probabilitySensitivity(
-  req: AllocationRequest,
+  db: DB,
+  req: PortfolioRequest,
   o: SensitivityOptions = {},
 ): Promise<Sensitivity> {
-  let ctx;
-  try {
-    ctx = committedContext(req.asOf, req.responses);
-  } catch (e) {
-    return refusedSensitivity([
-      `the committed policy, settings and responses could not be read, so nothing is analysed: ${e instanceof Error ? e.message : String(e)}`,
-    ]);
-  }
-  return sensitivityFrom(req, ctx, o);
+  const nothing = (why: string) => refusedSensitivity([`nothing is analysed: ${why}`]);
+  const options = optionsOnce(o);
+  if (!options.ok) return nothing(options.reason);
+  const why = sensitivityOptionsProblem(options.value);
+  if (why !== null) return nothing(why);
+  const r = await readRequest(db, req, Date.now());
+  if (!r.ok) return nothing(r.reason);
+  return sensitivityFrom(r.value.request, r.value.context, options.value);
 }

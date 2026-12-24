@@ -258,6 +258,7 @@ function ledger(cap: number) {
     record: async (_a: string, usd: number) => {
       await sleep();
       spent += usd;
+      return "2026-12-23";
     },
   };
 }
@@ -317,9 +318,10 @@ void describe("SEC-002 — concurrent agent sends cannot exceed the daily cap", 
       priceUsd: () => Promise.resolve(25),
       reserve: (_a, usd) => {
         log.push(`reserve:${String(usd)}`);
-        return Promise.resolve();
+        return Promise.resolve("2026-12-23");
       },
-      reverse: (_a, usd) => {
+      reverse: (_a, usd, spendDate) => {
+        assert.equal(spendDate, "2026-12-23", "SC-4: refunds the row it reserved on");
         log.push(`reverse:${String(usd)}`);
         return Promise.resolve();
       },
@@ -328,7 +330,8 @@ void describe("SEC-002 — concurrent agent sends cannot exceed the daily cap", 
         return Promise.resolve({ id: "circle-tx-1" });
       },
       recordPending: (row) => {
-        const p = row.payload as { provisionalSpendingUsd?: number };
+        const p = row.payload as { provisionalSpendingUsd?: number; provisionalSpendDate?: string };
+        assert.equal(p.provisionalSpendDate, "2026-12-23", "the finalizer needs the ledger date");
         log.push(`pending:provisional=${String(p.provisionalSpendingUsd)}`);
         return Promise.resolve();
       },
@@ -370,16 +373,25 @@ void describe("SEC-002 — concurrent agent sends cannot exceed the daily cap", 
     assert.deepEqual(log, []);
   });
 
-  void it("a transfer Circle never created hands the reservation back", async () => {
-    const log: string[] = [];
+  void it("a transfer Circle refused hands the reservation back; a lost response keeps it", async () => {
+    const refusal = Object.assign(new Error("insufficient funds"), { status: 400 });
+    const refused: string[] = [];
+    await assert.rejects(
+      sendFromAgentWallet(sendArgs, sendDeps({ create: () => Promise.reject(refusal) }, refused)),
+      /insufficient funds/,
+    );
+    assert.deepEqual(refused, ["reserve:25", "reverse:25"]);
+
+    // SC-10 — Circle may have created the transfer before the socket dropped.
+    const lost: string[] = [];
     await assert.rejects(
       sendFromAgentWallet(
         sendArgs,
-        sendDeps({ create: () => Promise.reject(new Error("circle down")) }, log),
+        sendDeps({ create: () => Promise.reject(new Error("socket hang up")) }, lost),
       ),
-      /circle down/,
+      /socket hang up/,
     );
-    assert.deepEqual(log, ["reserve:25", "reverse:25"]);
+    assert.deepEqual(lost, ["reserve:25"]);
   });
 });
 
@@ -645,9 +657,9 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       l,
       io: {
         reserve,
-        reverse: (_a: string, usd: number) => {
+        reverse: async (_a: string, usd: number) => {
           reversed += usd;
-          return l.record(_a, -usd);
+          await l.record(_a, -usd);
         },
       },
       reversed: () => reversed,
@@ -700,8 +712,9 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       reservedSpend(
         "0xAgent",
         40,
-        (markSubmitted) => {
-          markSubmitted();
+        (spend) => {
+          spend.sending();
+          spend.submitted();
           return Promise.reject(new Error("Circle transaction FAILED"));
         },
         { finalizerSettles: true },
@@ -718,7 +731,12 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       reservedSpend(
         "0xAgent",
         30,
-        () => Promise.reject(new Error("reverted")),
+        (spend) => {
+          spend.sending();
+          return Promise.reject(
+            Object.assign(new Error("reverted"), { name: "CircleTransactionFailedError" }),
+          );
+        },
         {
           finalizerSettles: false,
         },
@@ -732,7 +750,10 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       reservedSpend(
         "0xAgent",
         30,
-        () => Promise.reject(timeout()),
+        (spend) => {
+          spend.sending();
+          return Promise.reject(timeout());
+        },
         { finalizerSettles: false },
         b.io,
       ),
@@ -771,13 +792,32 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
     ["combo_trade", comboPayload],
   ] as const) {
     void it(`${kind}: a reserved buy is not recorded twice on confirm, and is reversed on failure`, () => {
-      const p = { ...payload, provisionalSpendingUsd: 25 };
+      const p = { ...payload, provisionalSpendingUsd: 25, provisionalSpendDate: "2026-12-23" };
       const ok = buildFinalizationPlan({ ...base, kind, state: "COMPLETE", payload: p });
       assert.deepEqual(spendEffects(ok), []);
       const failed = buildFinalizationPlan({ ...base, kind, state: "FAILED", payload: p });
       assert.deepEqual(spendEffects(failed), [
-        { type: "reverse_spend", walletAddress: "0xAgent", usdValue: 25 },
+        {
+          type: "reverse_spend",
+          walletAddress: "0xAgent",
+          usdValue: 25,
+          spendDate: "2026-12-23",
+        },
       ]);
+    });
+
+    void it(`${kind}: with no valid date nothing is refunded, but it is still finalized (SC-4)`, () => {
+      for (const date of [undefined, null, "", "2026-13-01", "0000-01-01", "tomorrow", 20261223]) {
+        const failed = buildFinalizationPlan({
+          ...base,
+          kind,
+          state: "FAILED",
+          payload: { ...payload, provisionalSpendingUsd: 25, provisionalSpendDate: date },
+        });
+        assert.equal(failed?.outcome, "failed");
+        assert.deepEqual(spendEffects(failed), []);
+        assert.ok(failed.effects.some((e) => e.type === "audit"));
+      }
     });
 
     void it(`${kind}: an unreserved buy (monitor hedge, older rows) still records at confirm`, () => {
@@ -790,6 +830,38 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
     });
   }
 
+  void it("agent_send: the refund names the stored date, and needs a valid one (SC-4)", () => {
+    const failed = (provisionalSpendDate: unknown) =>
+      buildFinalizationPlan({
+        ...base,
+        kind: "agent_send",
+        state: "FAILED",
+        payload: {
+          to: "0xTo",
+          symbol: "USDC",
+          amountDecimal: "25",
+          amountAtomic: "25000000",
+          usdValue: 25,
+          network: "arc",
+          agentAddress: "0xAgent",
+          provisionalSpendingUsd: 25,
+          provisionalSpendDate,
+        },
+      });
+    assert.deepEqual(spendEffects(failed("2026-12-23")), [
+      {
+        type: "reverse_spend",
+        walletAddress: "0xAgent",
+        usdValue: 25,
+        spendDate: "2026-12-23",
+      },
+    ]);
+    for (const bad of [undefined, null, "", "0000-01-01"]) {
+      assert.equal(failed(bad)?.outcome, "failed");
+      assert.deepEqual(spendEffects(failed(bad)), []);
+    }
+  });
+
   void it("no agent money path uses the racy check-then-record pair any more", () => {
     for (const file of [
       "lib/agent-chat.ts",
@@ -800,6 +872,51 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
       assert.doesNotMatch(src, /\bcheckSpendingCap\(|\brecordSpending\(/, file);
     }
+  });
+
+  void it("SC-2: the user-signed trade routes never write the spending ledger themselves", () => {
+    // They reserve through guardSpend, atomically and before calldata exists.
+    for (const file of ["routes/market-trade.ts", "routes/combos-trade.ts"]) {
+      const src = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
+      assert.match(src, /\bguardSpend\(/, file);
+      assert.doesNotMatch(src, /\brecordSpending\b|\breverseSpending\b/, file);
+    }
+  });
+
+  void it("SC-2: the reservation locks, and reads and writes only on the locked transaction", () => {
+    // CI has no database, so guard-spend-db.test.ts does not run there. This
+    // keeps the properties it proves from being edited away unnoticed.
+    const src = readFileSync(new URL("./lib/spending-cap.ts", import.meta.url), "utf8");
+    const body = src.slice(
+      src.indexOf("const reserve = async (tx: Conn)"),
+      src.indexOf("liveReservations.add(reservation)"),
+    );
+    assert.ok(body.length > 0);
+    const order = [
+      /set_config\('lock_timeout'/,
+      /capAddressGroup\(lower, tx\)/,
+      /for \(const member of \[\.\.\.group\]\.sort\(\)\)/,
+      /tx\.execute\(sql`select pg_advisory_xact_lock\(hashtext\(\$\{capLockName\(member\)\}\)\)`\)/,
+      /const spendDate = utcDate\(\)/,
+      /getDailyCap\(lower, tx\)/,
+      /getDailySpend\(member, spendDate, tx\)/,
+      /assertCapHeadroom\(cap, spends, usdAmount\)/,
+      /writeSpend\(tx, lower, spendDate, usdAmount\)/,
+      /isolationLevel: "read committed"/,
+    ].map((re) => body.search(re));
+    assert.ok(!order.includes(-1), `a step is missing: ${order.join(",")}`);
+    assert.deepEqual(
+      order,
+      [...order].sort((a, b) => a - b),
+      "the steps are in order",
+    );
+    // The institution check runs before the transaction opens.
+    const fn = src.slice(src.indexOf("export async function reserveSpendIntent"));
+    const custody = fn.indexOf("await assertCustodySpend(address, usdAmount)");
+    assert.ok(custody > 0 && custody < fn.indexOf("db.transaction"));
+    // `db` may appear only to open the transaction.
+    assert.equal(body.match(/\bdb\b/g)?.length, 1);
+    assert.match(body, /db\.transaction\(reserve/);
   });
 });
 

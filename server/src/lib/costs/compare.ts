@@ -4,7 +4,7 @@
  * the comparison is the all-in price per contract: the average fill plus
  * fees, delay and other costs. Venues that cannot be priced are listed
  * with the reason, and a single priced venue is said to be no comparison.
- * Pure.
+ * Pure. (`compareVenues` is the market-intel comparison of books.)
  */
 
 import type { CostResult } from "./types.ts";
@@ -15,7 +15,7 @@ const r5 = (x: number): number => Math.round(x * 100_000) / 100_000 + 0;
  * @param entries one costs result per contract of one equivalence class, same size
  * @returns the venues ranked by all-in price, the cheapest, and the unpriced ones
  */
-export function compareVenues(
+export function compareVenueCosts(
   entries: readonly { venue: string; contractId: string; costs: CostResult }[],
 ) {
   const ranked = entries

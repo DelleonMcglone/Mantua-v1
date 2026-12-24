@@ -2,8 +2,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fillFee } from "../costs/fees.ts";
 import type { FeeParams } from "../costs/schedule.ts";
-import { route, type RouteDecision, type RouteRequest, type RouterVenueInput } from "./router.ts";
-import { C, feesWithRate, lv, sportsFees, T0, USD } from "./test-kit.ts";
+import { terms } from "../market-intel/fixtures-fake.ts";
+import type { ContractTerms } from "../market-intel/terms.ts";
+import type { RouteDecision, RouteRequest, RouterVenueInput } from "./router.ts";
+import {
+  account,
+  ASKED,
+  C,
+  EQUIVALENT,
+  feesWithRate,
+  held,
+  lv,
+  routeNow as route,
+  sportsFees,
+  T0,
+  USD,
+} from "./test-kit.ts";
 import type { Level } from "./types.ts";
 import { fromMicro } from "./units.ts";
 
@@ -17,11 +31,14 @@ interface Q {
   settlementMs?: number;
   fees?: FeeParams | null;
 }
+/** Each venue lists its own contract: sim-a the one asked for, the others equivalent ones. */
+const termsAt = (venueId: string): ContractTerms =>
+  venueId === "sim-a" ? ASKED : venueId === "sim-b" ? EQUIVALENT : terms("kalshi", venueId);
 const vin = (venueId: string, q: Q = {}): RouterVenueInput => ({
   quote: {
     venueId,
     mode: "simulation",
-    contractId: C,
+    contractId: termsAt(venueId).spec.identity.contractId,
     bids: q.bids ?? lv([400_000, 500]),
     asks: q.asks ?? lv([420_000, 500]),
     quotedAt: q.quotedAt ?? T0 - 100,
@@ -30,6 +47,7 @@ const vin = (venueId: string, q: Q = {}): RouterVenueInput => ({
     feeScheduleRef: "sports_fees_v3",
     settlementMs: q.settlementMs ?? 2_000,
   },
+  terms: termsAt(venueId),
   freeCashMicro: q.cash ?? 10_000n * USD,
   freePositionContracts: q.position ?? 0n,
 });
@@ -37,6 +55,8 @@ const req = (over: Partial<RouteRequest> = {}): RouteRequest => ({
   user: { id: "u1", eligible: true },
   venueAllowlist: ["sim-a", "sim-b"],
   contractId: C,
+  asked: ASKED,
+  exposure: account(),
   side: "buy",
   qty: 100n,
   limitPriceMicro: 500_000n,
@@ -253,7 +273,16 @@ void test("a sell walks the bids, needs the position, and nets fees out of proce
     vin("sim-b", { bids: lv([395_000, 500]), position: 0n }),
   ];
   const d = routed(
-    route(req({ side: "sell", qty: 80n, limitPriceMicro: 370_000n, venues, allowPartial: true })),
+    route(
+      req({
+        side: "sell",
+        qty: 80n,
+        limitPriceMicro: 370_000n,
+        venues,
+        allowPartial: true,
+        exposure: account(1_000_000, [held({ contracts: 80 })]),
+      }),
+    ),
   );
   assert.deepEqual(
     d.legs.map((l) => [l.venueId, l.qty, l.limitPriceMicro]),

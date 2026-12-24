@@ -78,6 +78,7 @@ async function main(): Promise<void> {
       recorded: recordedThisRun?.recorded ?? 0,
       recordedRows: rows.length,
       replayed: replay.calls,
+      peakMemoryMb: Math.round(process.resourceUsage().maxRSS / 1024),
     }),
   );
 }

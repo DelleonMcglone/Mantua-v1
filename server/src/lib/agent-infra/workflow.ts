@@ -29,7 +29,7 @@
  * step did not happen: the error is toward refusing. `ran`, read from
  * the trace, is the record of what happened; the explanation is not.
  * The number matcher itself is `assistant/faithful.ts`, outside this
- * directory and unchanged.
+ * directory; it also refuses a wrong sign, so both checks may report one.
  */
 
 import { isDeepStrictEqual } from "node:util";
@@ -37,12 +37,15 @@ import { z, type ZodType } from "zod";
 import { checkFaithfulness } from "../assistant/faithful.ts";
 import type { GatedModel } from "./gated-model.ts";
 import {
+  errorText,
   evidenceOf,
   MAX_CHECKED_ANSWER_CHARS,
   type NeutralTool,
   runTurn,
+  toJsonSafe,
   type TraceEntry,
   type TurnResult,
+  UNSERIALIZABLE_RESULT,
 } from "./tool-loop.ts";
 
 export const WORKFLOW_STEPS = [
@@ -243,6 +246,32 @@ export interface WorkflowValidation {
 }
 
 /**
+ * One call made again on the reference services, read as the loop reads a
+ * tool: plain JSON, or an error result. It never rejects, so a service that
+ * fails in any way is a reported difference and not a lost run. Results that
+ * differ only in what JSON drops (NaN and null, an undefined field and a
+ * missing one, a date and its text) count as the same.
+ */
+async function replayOf(
+  tool: WorkflowToolSpec,
+  reference: WorkflowServices,
+  input: unknown,
+): Promise<{ failed: boolean; value: unknown }> {
+  let value: unknown;
+  try {
+    // A copy, so a tool that writes to its input leaves the trace as it was.
+    value = await tool.call(reference, structuredClone(input));
+  } catch (e) {
+    return { failed: true, value: { error: errorText(e) } };
+  }
+  try {
+    return { failed: false, value: toJsonSafe(value) };
+  } catch {
+    return { failed: true, value: { error: UNSERIALIZABLE_RESULT } };
+  }
+}
+
+/**
  * @param input.explanation the final text shown to the user
  * @param input.trace every tool call and result of the run
  * @param input.reference a fresh instance of the deterministic services, in the state the run started from
@@ -267,13 +296,7 @@ export async function validateWorkflow(input: {
       problems.push({ kind: "unknown_tool", detail: `${entry.resultId} ${entry.tool}` });
       continue;
     }
-    const replay = await tool.call(input.reference, entry.input).then(
-      (value: unknown) => ({ failed: false, value }),
-      (e: unknown) => ({
-        failed: true,
-        value: { error: e instanceof Error ? e.message : String(e) },
-      }),
-    );
+    const replay = await replayOf(tool, input.reference, entry.input);
     if (replay.failed !== entry.error || !isDeepStrictEqual(replay.value, entry.output))
       problems.push({
         kind: "tool_result_mismatch",
@@ -282,7 +305,7 @@ export async function validateWorkflow(input: {
     if (!entry.error) ran.push(tool.step);
   }
 
-  // The text checks cost time that grows with the square of the length: bound it first.
+  // Bound the text before any of the checks below reads it.
   const tooLong = input.explanation.length > MAX_CHECKED_ANSWER_CHARS;
   if (tooLong)
     problems.push({

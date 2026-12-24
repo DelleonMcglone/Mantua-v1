@@ -263,7 +263,11 @@ void describe("R-008 in-process spike", () => {
       createMarketTradeRouter({
         build: (args) => build(args),
         checkCap: () => Promise.resolve(),
-        spendIo: { check: () => Promise.resolve(), record: () => Promise.resolve() },
+        spendIo: {
+          reserve: (address, usdAmount) =>
+            Promise.resolve({ address, usdAmount, spendDate: "2026-12-23" }),
+          release: () => Promise.resolve(),
+        },
       }),
     );
     const origin = await listen(app);

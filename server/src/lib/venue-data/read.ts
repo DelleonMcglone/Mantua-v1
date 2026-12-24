@@ -8,7 +8,7 @@
  * condition 2).
  */
 
-import { and, eq, isNull, lte } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import { venueContractMappings, venueContracts } from "../../db/schema/venue-data-contracts.ts";
 import type { MappedOutcome } from "./mapping.ts";
@@ -41,8 +41,14 @@ export interface MarketAsOf {
  * @param db the Drizzle client
  * @param gameId Task 001's canonical game id
  * @param asOf unix ms
+ * @param venues only these venues' contracts; every venue when omitted
  */
-export async function getMarket(db: DB, gameId: string, asOf: number): Promise<MarketAsOf> {
+export async function getMarket(
+  db: DB,
+  gameId: string,
+  asOf: number,
+  venues?: readonly VenueId[],
+): Promise<MarketAsOf> {
   const at = new Date(asOf);
   const c = venueContracts;
   const m = venueContractMappings;
@@ -50,7 +56,14 @@ export async function getMarket(db: DB, gameId: string, asOf: number): Promise<M
     .select({ c, m })
     .from(c)
     .innerJoin(m, and(eq(m.venue, c.venue), eq(m.contractId, c.contractId)))
-    .where(and(eq(m.canonicalGameId, gameId), lte(c.firstSeenAt, at), isNull(c.quarantinedAt)));
+    .where(
+      and(
+        eq(m.canonicalGameId, gameId),
+        lte(c.firstSeenAt, at),
+        isNull(c.quarantinedAt),
+        venues ? inArray(c.venue, [...venues]) : undefined,
+      ),
+    );
   if (rows.length === 0) return { gameId, asOf, contracts: [] };
   const ids = rows.map((r) => r.c.contractId);
   const [tops, trades, statuses, stats, hb] = await Promise.all([

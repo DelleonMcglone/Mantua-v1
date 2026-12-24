@@ -2,12 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom } from "../calibration/random.ts";
 import type { Limits } from "../risk/policy.ts";
+import { committedContext } from "./context.ts";
 import {
   APPROVED,
   AS_OF,
   DAY,
   EVENTS,
   POLICY_LIMITS,
+  calm,
   candidate,
   costsAt,
   edge,
@@ -210,6 +212,15 @@ void test("without an approved signal every one of those instances recommends a 
     assert.equal(a.totals.stakeUsd, 0);
     assert.deepEqual(a.allocations, []);
     assert.deepEqual(a.comparison.proposed, a.comparison.noAction);
+  }
+});
+
+void test("under the committed policy, settings and list, with no response on, every one of them is no action", () => {
+  const ctx = committedContext(AS_OF, calm());
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const a = allocateInjected(input({ ...instance(seed), ...ctx }));
+    assert.equal(a.status, "no_action", `seed ${String(seed)}: ${a.reasons.join("; ")}`);
+    assert.deepEqual([a.totals.stakeUsd, a.allocations], [0, []]);
   }
 });
 

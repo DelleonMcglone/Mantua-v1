@@ -24,6 +24,7 @@ import {
   type ExecutionKind,
 } from "../circle/finalize.ts";
 import { registerDynamicTargets } from "../circle/allowed-targets.ts";
+import { createSpend, type SpendProgress } from "../spend-progress.ts";
 import type { SupportedChainId } from "../chains.ts";
 import { buildMarketTrade } from "./market-trade-build.ts";
 
@@ -50,22 +51,25 @@ export interface AgentTradeLedger {
   payload: Record<string, unknown>;
 }
 
-export async function agentMarketTrade(args: {
-  walletId: string;
-  providerEventId: string;
-  outcomeIndex: 0 | 1 | 2;
-  direction: "buy" | "sell";
-  amountRaw: bigint;
-  chainId?: SupportedChainId;
-  /** Record the swap as a pending execution before the receipt wait. */
-  ledger?: AgentTradeLedger;
-  /**
-   * SEC-010b — called once the swap's pending execution is on the ledger:
-   * from here the webhook finalizer settles any provisional spend.
-   */
-  onSubmitted?: () => void;
-}): Promise<AgentTradeResult> {
-  const built = await buildMarketTrade({
+export async function agentMarketTrade(
+  args: {
+    walletId: string;
+    providerEventId: string;
+    outcomeIndex: 0 | 1 | 2;
+    direction: "buy" | "sell";
+    amountRaw: bigint;
+    chainId?: SupportedChainId;
+    /** Record the swap as a pending execution before the receipt wait. */
+    ledger?: AgentTradeLedger;
+    /**
+     * SEC-010b / SC-10 — a reserved buy reports how far its spending transaction
+     * got, so the reservation is handed back only when nothing was spent.
+     */
+    spend?: SpendProgress;
+  },
+  build: typeof buildMarketTrade = buildMarketTrade,
+): Promise<AgentTradeResult> {
+  const built = await build({
     providerEventId: args.providerEventId,
     outcomeIndex: args.outcomeIndex,
     direction: args.direction,
@@ -89,11 +93,13 @@ export async function agentMarketTrade(args: {
   // Swap leg — create (idempotency-keyed), optionally persist the pending
   // execution, then wait for the receipt. expectedOut is the quote at build
   // time; the webhook finalizer treats it as the close's expected proceeds.
-  const created = await createAgentContractExecution({
-    walletId: args.walletId,
-    to: built.to,
-    callData: built.data,
-  });
+  const created = await createSpend(args.spend, () =>
+    createAgentContractExecution({
+      walletId: args.walletId,
+      to: built.to,
+      callData: built.data,
+    }),
+  );
   if (args.ledger) {
     await recordPendingExecution({
       circleTxId: created.id,
@@ -108,9 +114,10 @@ export async function agentMarketTrade(args: {
         usdcOutRaw: built.quote.amountOut,
         marketId: built.marketId,
         expectedOutRaw: built.quote.amountOut,
+        ...(args.spend ? { provisionalSpendDate: args.spend.spendDate } : {}),
       },
     });
-    args.onSubmitted?.();
+    args.spend?.submitted();
   }
   const receipt = await awaitReceipt(created.id);
 

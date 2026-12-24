@@ -56,7 +56,7 @@ describe("buildFinalizationPlan — agent_send", () => {
       input({
         state: "FAILED",
         errorReason: "execution reverted",
-        payload: sendPayload({ provisionalSpendingUsd: 5 }),
+        payload: sendPayload({ provisionalSpendingUsd: 5, provisionalSpendDate: "2026-12-23" }),
       }),
     );
     assert.ok(plan);

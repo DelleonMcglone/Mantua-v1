@@ -486,26 +486,32 @@ void test("AI-4: a flipped sign, a scaled number, an amount in words and a wrong
         reference: fakeServices(),
       })
     ).problems;
-  // The position is at −0.20.
+  // The position is at −0.20. Since F-3 the number check refuses a wrong sign too, so both report it.
   assert.deepEqual(await check("The unrealized result is −$0.20."), []);
   assert.deepEqual(await check("You are down $0.20 on the position."), []);
   assert.deepEqual(await check("You are up $0.20 on the position."), [
+    { kind: "unsupported_number", detail: "$0.20" },
     { kind: "sign_mismatch", detail: "up $0.20" },
   ]);
   assert.deepEqual(await check("The unrealized result is +$0.20."), [
+    { kind: "unsupported_number", detail: "+$0.20" },
     { kind: "sign_mismatch", detail: "+$0.20" },
   ]);
   // The cost is +5.90.
   assert.deepEqual(await check("The cost is -$5.90."), [
+    { kind: "unsupported_number", detail: "-$5.90" },
     { kind: "sign_mismatch", detail: "-$5.90" },
   ]);
   assert.deepEqual(await check("Cash is $250k."), [
     { kind: "unsupported_number", detail: "$250k" },
+    { kind: "unsupported_number", detail: "$250k" },
   ]);
   assert.deepEqual(await check("Expected return is 3x."), [
     { kind: "unsupported_number", detail: "3x" },
+    { kind: "unsupported_number", detail: "3x" },
   ]);
   assert.deepEqual(await check("Profit of 1e6 dollars."), [
+    { kind: "unsupported_number", detail: "1e6" },
     { kind: "unsupported_number", detail: "1e6" },
   ]);
   assert.deepEqual(await check("The win chance is fifty-eight percent."), [
@@ -928,12 +934,8 @@ void test("AI-10: a turn that one destination has answered is never continued at
     plan: () => ({ text: "ok" }),
   });
   const r = await loop.runTurn({
-    model: gated.createGatedModel({
-      primary,
-      failover: [alt],
-      approvedFailover: ["alt"],
-      approvedDestinations: [APPROVED, ALTERNATE],
-    }),
+    // Two destinations exist only among in-memory fakes: the registry approves one.
+    model: gated.syntheticOnlyModel(primary, [alt], ["alt"]),
     tools: [tool],
     system: "s",
     message: "q",
@@ -951,16 +953,15 @@ void test("AI-10: a turn that one destination has answered is never continued at
   );
   // On the first round of a turn an approved failover is still used.
   const first = await loop.runTurn({
-    model: gated.createGatedModel({
-      primary: fakes.scriptedProvider({
+    model: gated.syntheticOnlyModel(
+      fakes.scriptedProvider({
         id: "primary",
         destination: APPROVED,
         steps: [{ fail: "outage" }],
       }),
-      failover: [alt],
-      approvedFailover: ["alt"],
-      approvedDestinations: [APPROVED, ALTERNATE],
-    }),
+      [alt],
+      ["alt"],
+    ),
     tools: [tool],
     system: "s",
     message: "q",

@@ -204,6 +204,64 @@ void test("(c) a tool that hides a service error, or a tool the validator does n
   assert.deepEqual(unknown.problems, [{ kind: "unknown_tool", detail: "R1 wf_live_order" }]);
 });
 
+void test("(c) a replay that cannot be read is a reported difference, never a rejection", async () => {
+  const good = await run(MAKERS.scripted([...CALLS, { text: EXPLANATION }]));
+  const [first] = good.turn.trace;
+  assert.ok(first);
+  const against = (research: (input: { gameId: string }) => unknown, entry = first) =>
+    validateWorkflow({
+      explanation: "",
+      trace: [entry],
+      reference: { ...fakeServices(), research: research as never },
+    });
+  const cyclic: Record<string, unknown> = {};
+  cyclic["self"] = cyclic;
+  const unreadable = new Proxy(new Error("x"), {
+    get: () => {
+      throw new Error("unreadable");
+    },
+  });
+  for (const service of [
+    () => Promise.resolve(cyclic),
+    () => Promise.reject(unreadable),
+    () => {
+      throw new Error("thrown before a promise");
+    },
+  ])
+    assert.deepEqual(
+      (await against(service)).problems.map((p) => p.kind),
+      ["tool_result_mismatch"],
+    );
+
+  // The run itself recorded the same failure, so the replay agrees with it.
+  const failed = {
+    ...first,
+    error: true,
+    output: { error: "the tool's result could not be serialized" },
+  };
+  assert.deepEqual((await against(() => Promise.resolve(cyclic), failed)).problems, []);
+});
+
+void test("(c) the replay leaves the trace as it was and is read as plain JSON", async () => {
+  const good = await run(MAKERS.scripted([...CALLS, { text: EXPLANATION }]));
+  const [first] = good.turn.trace;
+  assert.ok(first);
+  const entry = { ...first, input: { gameId: GAME }, output: { at: "2026-01-01T00:00:00.000Z" } };
+  const v = await validateWorkflow({
+    explanation: "",
+    trace: [entry],
+    reference: {
+      ...fakeServices(),
+      research: (input) => {
+        input.gameId = "written by the service";
+        return Promise.resolve({ at: new Date("2026-01-01T00:00:00Z"), missing: undefined });
+      },
+    },
+  });
+  assert.deepEqual(v.problems, []);
+  assert.deepEqual(entry.input, { gameId: GAME });
+});
+
 void test("behind the real rights gate nothing from the workflow's tools reaches a provider", async () => {
   // The workflow's tools are not in the provenance table, so the gate withholds every result.
   const provider = scriptedProvider({
@@ -222,7 +280,8 @@ void test("behind the real rights gate nothing from the workflow's tools reaches
     assert.ok(!sent.includes(value), value);
   assert.deepEqual(
     r.turn.attempts.map((a) => a.withheld),
-    [0, 1, 2, 3, 4, 5, 6],
+    // Every result so far, and the input of every call written after the first of them.
+    [0, 1, 3, 5, 7, 9, 11],
   );
   assert.equal(r.turn.trace.length, 6, "the services still ran locally and are traced");
 });

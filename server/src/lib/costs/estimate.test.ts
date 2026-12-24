@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { makeBook } from "../venue-data/book.ts";
 import { estimateCosts } from "./estimate.ts";
 import { BOOK, input } from "./estimate-fake.ts";
+import { fileVersions } from "./schedule.ts";
 import type { CostInput, Costs } from "./types.ts";
 
 const ok = (over: Partial<CostInput> = {}): Costs => {
@@ -118,5 +119,40 @@ void describe("maker and exit paths", () => {
     );
     assert.equal(c.subtractUsd, 0.14317);
     assert.equal(ok().exit, null);
+  });
+  void it("a schedule that rounds up (Kalshi's) gives no estimate instead of a rounded-to-nearest fee", () => {
+    const r = estimateCosts(
+      input({
+        venue: "kalshi",
+        versions: fileVersions("kalshi"),
+        feeType: "quadratic_with_maker_fees",
+        asOf: Date.parse("2026-12-08T00:00:00Z"),
+      }),
+    );
+    assert.equal(r.available, false);
+    assert.match(r.reason, /rounds fees "up"/);
+  });
+  void it("a fee number or a price movement that is not a number gives no estimate", () => {
+    const [v] = fileVersions("polymarket");
+    assert.ok(v);
+    const p = v.feeTypes["sports_fees_v3"];
+    assert.ok(p);
+    for (const takerRate of [Number.NaN, Number.POSITIVE_INFINITY, -0.05, "0.05", undefined]) {
+      const bad = { ...v, feeTypes: { sports_fees_v3: { ...p, takerRate: takerRate as number } } };
+      const r = estimateCosts(input({ versions: [bad] }));
+      assert.equal(r.available, false, String(takerRate));
+      assert.match(r.reason, /takerRate/);
+    }
+    for (const over of [
+      { mean: Number.NaN },
+      { sd: Number.POSITIVE_INFINITY },
+      { pairs: Number.NaN },
+    ])
+      assert.equal(
+        estimateCosts(
+          input({ priceRisk: { sd: 0.01, pairs: 100, mean: 0.002, bucket: "medium", ...over } }),
+        ).available,
+        false,
+      );
   });
 });

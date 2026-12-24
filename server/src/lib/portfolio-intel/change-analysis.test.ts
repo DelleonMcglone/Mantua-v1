@@ -1,23 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeChange, applyChange, type AnalysisInput } from "./change-analysis.ts";
-import { AS_OF, EVENTS, event, pos } from "./intel-fake.ts";
+import {
+  analyzeChangeInjected,
+  applyChange,
+  type InjectedAnalysisInput,
+} from "./change-analysis.ts";
+import { EVENTS, POLICY_LIMITS, analysisInput, event, pos } from "./intel-fake.ts";
 
 const held = [
   pos({ id: "h-b1", eventId: "b1", outcome: "home", costUsd: 55 }),
   pos({ id: "h-h1", eventId: "h1", outcome: "home", costUsd: 50 }),
 ];
-const base = (over: Partial<AnalysisInput> = {}): AnalysisInput => ({
+const base = (over: Partial<InjectedAnalysisInput> = {}): InjectedAnalysisInput => ({
   accountType: "paper",
   capitalUsd: 10_000,
   current: held,
   change: { add: [], reduce: [] },
   events: EVENTS,
-  asOf: AS_OF,
+  limits: POLICY_LIMITS,
   ...over,
 });
-const done = (i: AnalysisInput) => {
-  const a = analyzeChange(i);
+const done = (i: InjectedAnalysisInput) => {
+  const a = analyzeChangeInjected(analysisInput(i));
   if (!a.ok) throw new Error(a.reason);
   return a;
 };
@@ -209,7 +213,7 @@ void test("uncertainty is carried into the comparison, and unusable inputs are r
   // the unknown event is carried at a total loss
   assert.equal(withUnknown.change.worstCaseLossUsd, 30);
   assert.equal(withUnknown.change.badWeekLossUsd, 30);
-  const refusals: [Partial<AnalysisInput>, RegExp][] = [
+  const refusals: [Partial<InjectedAnalysisInput>, RegExp][] = [
     [
       { change: { add: [pos({ id: "x", accountType: "live", accountId: "live-1" })], reduce: [] } },
       /paper and live are never combined/,
@@ -223,7 +227,7 @@ void test("uncertainty is carried into the comparison, and unusable inputs are r
     [{ change: { add: [held[0]], reduce: [] } }, /already a held position/],
   ];
   for (const [over, why] of refusals) {
-    const a = analyzeChange(base(over));
+    const a = analyzeChangeInjected(analysisInput(base(over)));
     assert.equal(a.ok, false);
     assert.match(a.reason, why);
     assert.equal(a.executable, false);

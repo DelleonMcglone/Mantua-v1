@@ -3,16 +3,20 @@ import assert from "node:assert/strict";
 import { Executor } from "./executor.ts";
 import { memoryLog } from "./order-log.ts";
 import { gatherVenueInputs, intentsFor } from "./plan.ts";
-import { route } from "./router.ts";
 import {
+  account,
+  ASKED,
   assertMatchesVenue,
   C,
+  EQUIVALENT,
   executor,
   intent,
   LIMITS,
   lv,
   manualClock,
+  START_CASH,
   T0,
+  routeNow as route,
   USD,
   venue,
 } from "./test-kit.ts";
@@ -36,9 +40,10 @@ void test("simulation only: an adapter not made by createSimulatedVenue is refus
     mode: "simulation",
     venueId: "live-looking",
     uniqueClientOrderIds: true,
+    feeParams: v.feeParams,
     getQuote: (id) => v.getQuote(id),
     submitOrder: (r) => v.submitOrder(r),
-    cancelOrder: (k) => v.cancelOrder(k),
+    withdrawOrder: (k) => v.withdrawOrder(k),
     findOrders: (k) => v.findOrders(k),
     listOpenOrders: () => v.listOpenOrders(),
     listEvents: (n) => v.listEvents(n),
@@ -56,7 +61,7 @@ void test("a filled order: fills come from the venue's feed and cash and positio
   assert.deepEqual([out.order.status, out.order.filledQty, out.order.attempts], ["filled", 10n, 1]);
   // 10 × 0.42 = 4.20; fee 10 × 0.05 × 0.42 × 0.58 = 0.1218
   assert.deepEqual(e.expectedBalances("sim-a"), {
-    cashMicro: 1_000n * USD - 4_200_000n - 121_800n,
+    cashMicro: START_CASH - 4_200_000n - 121_800n,
     positions: { [C]: 10n },
   });
   await clean(e);
@@ -471,12 +476,21 @@ void test("route, then execute: two independent legs; when one is rejected the e
   a.setBook(C, lv([400_000, 100]), lv([420_000, 60]));
   b.setBook(C, lv([400_000, 100]), lv([430_000, 60]));
   const e = await executor(clock, [a, b]);
-  const { inputs, unavailable } = await gatherVenueInputs([a, b], C);
+  const { inputs, unavailable } = await gatherVenueInputs(
+    [a, b],
+    C,
+    new Map([
+      ["sim-a", ASKED],
+      ["sim-b", EQUIVALENT],
+    ]),
+  );
   assert.deepEqual(unavailable, []);
   const d = route({
     user: { id: "u1", eligible: true },
     venueAllowlist: ["sim-a", "sim-b"],
     contractId: C,
+    asked: ASKED,
+    exposure: account(),
     side: "buy",
     qty: 100n,
     limitPriceMicro: 450_000n,
@@ -505,7 +519,7 @@ void test("route, then execute: two independent legs; when one is rejected the e
   assert.equal(e.order("order-1:sim-a")?.filledQty, legA.ifOnlyThisLegFills.filledQty);
   assert.equal(e.order("order-1:sim-b")?.status, "rejected");
   assert.equal(
-    1_000n * USD - (e.expectedBalances("sim-a")?.cashMicro ?? 0n),
+    START_CASH - (e.expectedBalances("sim-a")?.cashMicro ?? 0n),
     legA.ifOnlyThisLegFills.cashMicro,
   );
   await clean(e);

@@ -14,6 +14,8 @@ import {
   recordSendPortfolioTx,
 } from "./circle/finalize.ts";
 import { assertCustodySend } from "./custody/custody-gate.ts";
+import { logger } from "./logger.ts";
+import { isCreateRefusal } from "./spend-progress.ts";
 import { reserveSpending, reverseSpending } from "./spending-cap.ts";
 import { getToken, type TokenSymbol } from "./tokens.ts";
 import { tokenAmountUsdStrict } from "./usd-pricing.ts";
@@ -145,7 +147,7 @@ export async function sendFromAgentWallet(
   }
 
   // SEC-002 — check and record in one locked step, before any money moves.
-  await deps.reserve(wallet.address, usdValue);
+  const spendDate = await deps.reserve(wallet.address, usdValue);
 
   // C-015 — create the transaction (idempotency-keyed), persist the pending
   // execution BEFORE waiting, then poll to a terminal state. If this lambda
@@ -159,8 +161,16 @@ export async function sendFromAgentWallet(
       abiParameters: [to, amountAtomic.toString()],
     });
   } catch (err) {
-    // Never created → nothing can move: hand the reservation back.
-    await deps.reverse(wallet.address, usdValue);
+    // SC-10 — hand the reservation back only when Circle certainly refused.
+    // A lost response may hide a created transfer: keep it until the reset.
+    if (isCreateRefusal(err)) {
+      await deps.reverse(wallet.address, usdValue, spendDate);
+    } else {
+      logger.warn(
+        { err, address: wallet.address, usdValue },
+        "agent-send: creation outcome unknown, reservation kept until the UTC reset",
+      );
+    }
     throw err;
   }
   await deps.recordPending({
@@ -179,6 +189,7 @@ export async function sendFromAgentWallet(
       // SEC-002 — the spend is already on the ledger; the finalizer must
       // keep it on success and reverse it on a revert, never record twice.
       provisionalSpendingUsd: usdValue,
+      provisionalSpendDate: spendDate,
       network: agentNetworkName(chainId),
       agentAddress: wallet.address,
       ...(args.custodyWithdrawalId ? { custodyWithdrawalId: args.custodyWithdrawalId } : {}),
