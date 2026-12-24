@@ -32,6 +32,18 @@ export const ID_DIGITS = 16;
 const MAX_DEPTH = 64;
 
 /**
+ * Takes a formatting mark out. Between a word and an amount it leaves a
+ * space ("is**73%**"), or the amount would read as part of the word.
+ */
+export const dropMark = (mark: string, ...rest: unknown[]): string => {
+  const all = String(rest.at(-1));
+  const at = Number(rest.at(-2));
+  return /\p{L}/u.test(all.charAt(at - 1)) && /[$\d.(-]/.test(all.charAt(at + mark.length))
+    ? " "
+    : "";
+};
+
+/**
  * One written form for text from either side: no invisible characters,
  * no Markdown escapes or HTML tags, one hyphen for every minus and hyphen
  * character, and "$" for "US$" and "USD".
@@ -39,9 +51,9 @@ const MAX_DEPTH = 64;
 export function plainText(s: string): string {
   return s
     .normalize("NFKC")
-    .replace(/[\p{Cf}\uFE00-\uFE0F]/gu, "")
+    .replace(/[\p{Cf}\uFE00-\uFE0F]+/gu, dropMark)
     .replace(/&minus;/gi, "-")
-    .replace(/<\/?(?:b|i|em|strong|u|s|span|br|su[bp]|p|code)\s?\/?>/gi, "")
+    .replace(/<\/?(?:b|i|em|strong|u|s|span|br|su[bp]|p|code)\s?\/?>/gi, dropMark)
     .replace(/\\(?=[!-/:-@[-`{-~])/g, "")
     .replace(/[‐‑‒−﹣－➖]/gu, "-")
     .replace(/[~≈]/g, "")

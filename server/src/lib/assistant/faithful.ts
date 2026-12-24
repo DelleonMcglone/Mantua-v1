@@ -22,6 +22,7 @@
  */
 
 import {
+  dropMark,
   evidenceIn,
   type Evidence,
   ID_DIGITS,
@@ -104,15 +105,18 @@ type Says = Sign | "loss" | "either";
 const words = (...parts: string[]) => new RegExp(parts.join(""), "i");
 /** Small words that may stand between a governing word and its amount. */
 const FILL =
-  "(?::|(?: (?:of|by|about|around|roughly|nearly|approximately|only|just|another|money,?|today|overall|so far|this week)))*";
-const IS = "(?::| (?:is|was|are|were|came to|comes to|totals?|totall?ed))";
+  "(?::|(?: (?:of|by|a total of|about|around|roughly|almost|nearly|approximately|only|just|another|money,?|today|overall|so far|this week)))*";
+const IS =
+  "(?::| (?:is|was|are|were|came to|comes to|came in at|stands at|stood at|amounts? to|amounted to|totals?|totall?ed))";
 const ABOUT =
   "(?: (?:on|in|from|for|to|between|with|versus|over|so far|today|this|per)\\b[^.;,:|()\\d]{0,40}?)?";
 const LOSS_NOUN = "loss(?:es)?|deficit|drops?|declines?|decreases?|falls?";
 const LOSS_VERB =
   "lost|loses?|losing|down|fell|fallen|dropped|declined|decreased|slipped|shrank|in the red|underwater";
-const NEGATIVE =
-  "negative(?: (?:[a-z&]+ ){0,2}(?:p&l|pnl|ev|results?|returns?|edge|value|balance))?(?: at)?";
+const NEGATIVE = "negative (?:[a-z&]+ ){0,2}(?:p&l|pnl|ev|results?|returns?|edge|value|balance)";
+/** "EV is negative: 4.2¢ per contract", but not "negative: 54.3% payout probability". */
+const NEGATIVE_BEFORE = /\bnegative(?:: | \()$/i;
+const ENDS_AMOUNT = /^(?: (?:per|a|each) |[.,;)\n]|$)/;
 const LOSS_BEFORE = words(
   `\\b(?:(?:${LOSS_NOUN}|${LOSS_VERB}|${NEGATIVE})${FILL}|(?:${LOSS_NOUN})${ABOUT}${IS}${FILL}) $`,
 );
@@ -145,13 +149,19 @@ const LAST_DIRECTION =
 
 /** Sizes with no direction of their own: a fee, a drawdown, a gap. Not "P&L after fees". */
 const SIZE_BEFORE = words(
-  "(?<!\\b(?:after|before|of|including|excluding|less|with|plus|minus) (?:the |all |any )?)",
   `\\b(?:fees?|costs?|drawdown|gap|difference|slippage|execution)${ABOUT}(?:${IS})?${FILL} $`,
 );
+/** Earlier in the clause, these make the amount what is left and not the cost: "EV after costs is 4.2¢". */
+const NET_OF =
+  /\b(?:p&l|pnl|ev|equity|edge|total|results?|returns?|profits?|after|before|net of|at|including|excluding|less|with|plus|minus)\b/i;
+/** "EV exceeds costs by 4¢", "equity is $5 higher": what has a sign is said to be above something. */
+const SIGNED_SUBJECT = /\b(?:p&l|pnl|ev|equity)(?: [a-z]+)? (?:is|was|exceed(?:s|ed)|beats?)\b/i;
+const ABOVE_BEFORE = /\b(?:exceed(?:s|ed)|beats?|higher|above)\b.{0,48} by $/i;
+const ABOVE_AFTER = /^ (?:points? )?(?:above|higher|more|better)\b/i;
 const CHANGE_BEFORE =
   /\b(?:exceed(?:s|ed)?|(?:over|under)(?:priced|valued)|favou?red|lower|higher|below|above|ahead|behind|short|off|differs?|trails?|leads?|reduc\w+|cut)(?: [\w'’.-]+){0,5} by $|\b(?:costs?|paid|took(?: away)?|(?:gave|gives?) (?:back|up)|hit)(?: (?:you|us|it|about|the account))? $/i;
 const SIZE_AFTER =
-  /^ (?:points? )?(?:below|under|lower|higher|above|less than|more|behind|ahead|short|worse|better|cheaper|off|away|apart|hit|favou?rites?|underdogs?|from (?:its|the) (?:peak|high)|in (?:fees|costs|slippage)|of (?:fees|costs|slippage|drawdown))\b/i;
+  /^ (?:points? )?(?:below|under|lower|higher|above|less than|more|behind|ahead|short|worse|better|cheaper|off|away|apart|hit|favou?rites?|underdogs?|drawdown|from (?:its|the) (?:peak|high)|in (?:fees|costs|slippage)|of (?:fees|costs|slippage|drawdown))\b/i;
 
 /** Where a spaced minus is a minus and not a dash: "P&L is - $4", "| - $4 |". */
 const SPACED_MINUS = /(?:\b(?:is|was|of|at)|[:|]) ?[-–—] $/i;
@@ -205,6 +215,7 @@ function says(body: string, n: Written, previous: { end: number; say: Says } | n
   }
   if (/\b(?:minus|negative) $/i.test(before)) return "negative";
   if (n.count || SHARE_AFTER.test(next)) return "positive";
+  if (NEGATIVE_BEFORE.test(before) && ENDS_AMOUNT.test(next)) return "loss";
   const loss = LOSS_BEFORE.exec(before);
   if ((loss && !DENIED.test(before.slice(0, loss.index))) || LOSS_AFTER.test(next)) {
     const sentence = before.split(/[.;!?] /).at(-1) ?? "";
@@ -215,7 +226,12 @@ function says(body: string, n: Written, previous: { end: number; say: Says } | n
     if (MONEY_LOSS_AFTER.test(next) || MONEY_LOSS_BEFORE.test(before)) return "loss";
     if (MONEY_GAIN_AFTER.test(next) || MONEY_GAIN_BEFORE.test(before)) return "positive";
   }
-  if (SIZE_AFTER.test(next) || CHANGE_BEFORE.test(before) || SIZE_BEFORE.test(before))
+  const clause = before.split(/[.;:!?] |, /).at(-1) ?? "";
+  if (SIGNED_SUBJECT.test(clause) && (ABOVE_AFTER.test(next) || ABOVE_BEFORE.test(clause)))
+    return "positive";
+  if (SIZE_AFTER.test(next) || CHANGE_BEFORE.test(before)) return "either";
+  const size = SIZE_BEFORE.exec(before);
+  if (size && !NET_OF.test(before.slice(before.length - clause.length, size.index)))
     return "either";
   return "positive";
 }
@@ -272,7 +288,7 @@ function checkNumbers(body: string, e: Evidence, out: Unsupported[]): number {
     const unit: Unit = dollar ? "$" : unitOf(unitText.replace(/^[ \t-]+/, ""));
     const plain = whole && !dollar && unit === "" && !suffix;
     if (plain) {
-      if (NOT_AMOUNT.test(rest)) continue;
+      if (raw.length <= 4 && NOT_AMOUNT.test(rest)) continue;
       // "Task-9", "24-hour": a whole number joined to a word names a thing.
       if (prev === "-" && /\p{L}/u.test(body.charAt(start - 2))) continue;
       if (/^-\p{L}/u.test(rest)) continue;
@@ -325,7 +341,7 @@ function claimsOf(plain: string, e: Evidence): string {
   };
   const month = (name: string) => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
   return plain
-    .replace(/[*`]/g, "")
+    .replace(/[*`]+/g, dropMark)
     .replace(/_+/g, dropEmphasis)
     .replace(LIST_NUMBER, " ")
     .replace(DATE, " ")

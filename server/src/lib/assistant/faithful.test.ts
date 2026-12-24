@@ -577,3 +577,88 @@ test("F-3 a month name is a whole word", () => {
   assert.equal(fails("There are 24 markets.", r).length, 1);
   passes("December 11, Dec 11, March 24 and the 2026 games.", r);
 });
+
+// ── Review round 3 ──────────────────────────────────────────────────────────
+
+test("F-3 what is left after costs keeps its sign", () => {
+  const minus = [{ ev: -0.042, usd: -0.42, pnl: -42.5 }];
+  const plus = [{ ev: 0.042, usd: 0.42, pnl: 42.5 }];
+  for (const t of [
+    "Net EV after trading costs is 4.2¢ per contract.",
+    "Net EV after estimated costs is 4.2¢.",
+    "Net EV after fees and costs is $0.42.",
+    "P&L after fees and slippage is $42.50.",
+    "Net EV at current costs is 4.2¢.",
+    "EV net of trading costs is 4.2¢.",
+    "What is left after fees and costs is $0.42.",
+    "EV exceeds costs by 4.2¢.",
+    "The EV is 4.2 points above zero.",
+    "Paper equity is $42.50 higher than Monday.",
+  ]) {
+    passes(t, plus);
+    assert.equal(fails(t, minus).length, 1, `${t} against a negative`);
+  }
+  passes("The cost is 4.2¢. The gap to the market is 4.2¢. Costs exceed the edge by 4.2¢.", minus);
+});
+
+test("F-3 'negative' speaks of its own amount, not the next number", () => {
+  const r = [{ ev: -0.042, price: 0.585, p: 0.543 }];
+  for (const t of [
+    "Net EV is negative at 58.5¢.",
+    "Net EV is negative at $0.585.",
+    "EV is negative: 54.3% payout probability against a 58.5¢ price.",
+    "The label is negative: 54.3% vs 58.5¢.",
+    "Net EV is negative (4.2¢ per contract).",
+    "Net EV is negative: 4.2¢ per contract.",
+    "Net EV is negative (−4.2¢).",
+  ])
+    passes(t, r);
+  for (const t of ["Net EV is negative (4.2¢ per contract).", "Net EV is negative: 4.2¢."])
+    assert.equal(fails(t, [{ ev: 0.042 }]).length, 1, t);
+});
+
+test("F-3 everyday ways to state a loss", () => {
+  for (const t of [
+    "You lost a total of $42.50.",
+    "This week's paper loss stands at $42.50.",
+    "The paper loss amounts to $42.50.",
+    "The paper account finished down almost $42.50.",
+    "You are behind by $42.50.",
+    "It may rain. You lost $42.50.",
+    "If it settles, fine. You lost $42.50.",
+    "You can see it below, you lost $42.50.",
+  ]) {
+    passes(t, LOST);
+    assert.equal(fails(t, MADE).length, 1, `${t} against a gain`);
+  }
+  passes("The paper drawdown stands at 3.1%, a 3.1% drawdown.", [{ drawdown: -0.031 }]);
+});
+
+test("F-3 an amount next to another inherits its sign only when it restates it", () => {
+  passes("Paper P&L is −$42.50, 0.4% of equity.", [{ pnl: -42.5, share: 0.004 }]);
+  assert.deepEqual(
+    fails("Paper P&L is −$42.50, 0.4% of equity.", [{ pnl: -42.5, share: -0.004 }]),
+    ["0.4%"],
+  );
+  assert.deepEqual(fails("P&L is $42.50, or 0.4%.", [{ pnl: 42.5, share: -0.004 }]), ["0.4%"]);
+  assert.deepEqual(
+    fails("You lost $42.50, and the next trade made $5.80.", [{ a: -42.5, b: -5.8 }]),
+    ["$5.80"],
+  );
+  passes("Miami is 3.5 points behind.", [{ a: 3.5 }]);
+  passes("Miami is 3.5 points behind.", [{ a: -3.5 }]);
+});
+
+test("F-3 a formatting mark between a word and a number does not hide the number", () => {
+  for (const t of [
+    "is**73%**",
+    "is*73%*",
+    "is`73%`",
+    "is<b>73%</b>",
+    "is\u200B73%",
+    "is**<b>$73</b>**",
+    "7,345h",
+  ])
+    assert.equal(fails(`The payout probability ${t}.`, [{ x: 1 }]).length, 1, t);
+  passes("The payout probability is**73%**.", [{ p: 0.73 }]);
+});
