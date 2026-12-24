@@ -370,16 +370,25 @@ void describe("SEC-002 — concurrent agent sends cannot exceed the daily cap", 
     assert.deepEqual(log, []);
   });
 
-  void it("a transfer Circle never created hands the reservation back", async () => {
-    const log: string[] = [];
+  void it("a transfer Circle refused hands the reservation back; a lost response keeps it", async () => {
+    const refusal = Object.assign(new Error("insufficient funds"), { status: 400 });
+    const refused: string[] = [];
+    await assert.rejects(
+      sendFromAgentWallet(sendArgs, sendDeps({ create: () => Promise.reject(refusal) }, refused)),
+      /insufficient funds/,
+    );
+    assert.deepEqual(refused, ["reserve:25", "reverse:25"]);
+
+    // SC-10 — Circle may have created the transfer before the socket dropped.
+    const lost: string[] = [];
     await assert.rejects(
       sendFromAgentWallet(
         sendArgs,
-        sendDeps({ create: () => Promise.reject(new Error("circle down")) }, log),
+        sendDeps({ create: () => Promise.reject(new Error("socket hang up")) }, lost),
       ),
-      /circle down/,
+      /socket hang up/,
     );
-    assert.deepEqual(log, ["reserve:25", "reverse:25"]);
+    assert.deepEqual(lost, ["reserve:25"]);
   });
 });
 
@@ -700,8 +709,9 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       reservedSpend(
         "0xAgent",
         40,
-        (markSubmitted) => {
-          markSubmitted();
+        (spend) => {
+          spend.sending();
+          spend.submitted();
           return Promise.reject(new Error("Circle transaction FAILED"));
         },
         { finalizerSettles: true },
@@ -718,7 +728,12 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       reservedSpend(
         "0xAgent",
         30,
-        () => Promise.reject(new Error("reverted")),
+        (spend) => {
+          spend.sending();
+          return Promise.reject(
+            Object.assign(new Error("reverted"), { name: "CircleTransactionFailedError" }),
+          );
+        },
         {
           finalizerSettles: false,
         },
@@ -732,7 +747,10 @@ void describe("SEC-010b — agent trades, baskets, combos and commerce reserve t
       reservedSpend(
         "0xAgent",
         30,
-        () => Promise.reject(timeout()),
+        (spend) => {
+          spend.sending();
+          return Promise.reject(timeout());
+        },
         { finalizerSettles: false },
         b.io,
       ),

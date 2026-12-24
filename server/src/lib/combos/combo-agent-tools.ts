@@ -183,7 +183,7 @@ export async function executeComboBuy(
   const result = await reservedSpend(
     deps.wallet.address,
     input.stakeUsd,
-    (onSubmitted) =>
+    (spend) =>
       (deps.trade ?? agentComboTrade)({
         walletId: deps.wallet.circleWalletId,
         walletAddress: deps.wallet.address,
@@ -200,7 +200,7 @@ export async function executeComboBuy(
           nowMs: deps.nowMs,
         },
         provisionalSpendingUsd: input.stakeUsd,
-        onSubmitted,
+        spend,
       }),
     { finalizerSettles: true },
     ...(deps.spendIo ? [deps.spendIo] : []),
