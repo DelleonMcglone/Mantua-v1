@@ -598,7 +598,7 @@ void describe("V01 — anonymous callers cannot reach operator or cron routes", 
 // ─── SEC-009: request logs never carry credentials ─────────────────────────
 
 void describe("SEC-009 — the request logger redacts credentials", () => {
-  void it("Authorization, cookies and the load-test secret do not reach a log line", async () => {
+  void it("Authorization, cookies, the load-test secret and the platform's own tokens do not reach a log line", async () => {
     const pino = (await import("pino")).default;
     const pinoHttp = (await import("pino-http")).default;
     const { loggerOptions } = await import("./lib/logger.ts");
@@ -620,6 +620,10 @@ void describe("SEC-009 — the request logger redacts credentials", () => {
           authorization: "Bearer SYNTHETIC-TOKEN-123",
           cookie: "mantua_beta=SYNTHETIC-COOKIE",
           "x-mantua-load-test": "SYNTHETIC-LOAD-SECRET",
+          "x-vercel-oidc-token": "SYNTHETIC-OIDC",
+          "x-vercel-proxy-signature": "Bearer SYNTHETIC-PROXY-SIGNATURE",
+          "x-vercel-sc-headers": '{"Authorization":"Bearer SYNTHETIC-SC"}',
+          forwarded: "for=192.0.2.1;host=example.test;sig=SYNTHETIC-FORWARDED",
         },
       })
     ).arrayBuffer();
@@ -631,6 +635,10 @@ void describe("SEC-009 — the request logger redacts credentials", () => {
       "SYNTHETIC-COOKIE",
       "SYNTHETIC-LOAD-SECRET",
       "SYNTHETIC-SET-COOKIE",
+      "SYNTHETIC-OIDC",
+      "SYNTHETIC-PROXY-SIGNATURE",
+      "SYNTHETIC-SC",
+      "SYNTHETIC-FORWARDED",
     ]) {
       assert.equal(all.includes(secret), false, secret);
     }

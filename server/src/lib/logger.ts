@@ -7,12 +7,18 @@ import { env } from "../env.ts";
  * access tokens, the cron secret cron-job.org sends every few minutes, the
  * operator key) and cookies. Paths are pino redact paths over the
  * serialized request/response and over any object logged directly.
+ * Vercel adds its own to every request it hands on: the deployment's OIDC
+ * token and the signatures of its proxy (also inside `forwarded`).
  */
 export const LOG_REDACT_PATHS = [
   "req.headers.authorization",
   "req.headers.cookie",
   'req.headers["x-mantua-load-test"]',
   'req.headers["x-circle-signature"]',
+  'req.headers["x-vercel-oidc-token"]',
+  'req.headers["x-vercel-proxy-signature"]',
+  'req.headers["x-vercel-sc-headers"]',
+  "req.headers.forwarded",
   'res.headers["set-cookie"]',
   "headers.authorization",
   "headers.cookie",
