@@ -16,6 +16,7 @@ import type { DB } from "../../db/client.ts";
 import { venueBookSnapshots } from "../../db/schema/venue-data-books.ts";
 import { makeBook } from "../venue-data/book.ts";
 import type { BookLevel } from "../venue-data/model.ts";
+import { contractsInWindow } from "../venue-data/read-rows.ts";
 import { level } from "../venue-data/units.ts";
 import { accuracyRows, type AccuracyRow, type StoredBook } from "./accuracy.ts";
 
@@ -42,19 +43,13 @@ const inWindow = (venue: string, from: number, to: number) => {
  * @param to unix ms
  * @returns the contracts with a stored book in the window, in contract-id order
  */
-export async function contractsWithBooks(
+export function contractsWithBooks(
   db: DB,
   venue: string,
   from: number,
   to: number,
 ): Promise<string[]> {
-  const b = venueBookSnapshots;
-  const rows = await db
-    .selectDistinct({ c: b.contractId })
-    .from(b)
-    .where(inWindow(venue, from, to))
-    .orderBy(asc(b.contractId));
-  return rows.map((r) => r.c);
+  return contractsInWindow(db, venueBookSnapshots, venue, from, to);
 }
 
 /**
