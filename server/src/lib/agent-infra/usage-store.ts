@@ -97,7 +97,8 @@ const CLOCK_SKEW_MS = 60_000;
 /**
  * Raises an operator alert unless one with this key was raised already (with
  * `windowMs`, within that long before `nowMs`). Runs at the same moment raise
- * one: the lock belongs to this key alone, and none waits for it.
+ * one: the lock belongs to this key alone, and none waits for it. `link` is
+ * for what is not about model usage (`preview/portfolio-change-activity.ts`).
  */
 export async function alertOnce(
   db: DB,
@@ -105,6 +106,7 @@ export async function alertOnce(
   alert: UsageAlert,
   nowMs: number,
   windowMs?: number,
+  link: string = USAGE_ALERT_LINK,
 ): Promise<AlertOutcome> {
   const runId = `MU-${createHash("sha256").update(key).digest("hex").slice(0, 36)}`;
   return isolated(db, async (tx) => {
@@ -135,7 +137,7 @@ export async function alertOnce(
       userId: OPERATOR,
       gameIds: [],
       eventIds: [],
-      link: USAGE_ALERT_LINK,
+      link,
       createdMs: nowMs,
       deliverAfterMs: nowMs,
       mode: "new",

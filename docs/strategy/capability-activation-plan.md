@@ -763,7 +763,7 @@ None of them has been approved.
 | Capability             | Rollback                                                           | What remains afterwards                                                               |
 | ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | Market intelligence    | `MARKET_INTEL` off.                                                | Nothing stored.                                                                       |
-| Portfolio intelligence | `PORTFOLIO_INTEL` off.                                             | Nothing stored; the readers are read only.                                            |
+| Portfolio intelligence | `PORTFOLIO_INTEL` off.                                             | One line per preview and answer on `/ops/events`; the readers are read only.          |
 | Simulated routing      | `EXEC_SIM_ROUTING` off.                                            | Rows in the 0092 table. They are simulation records, are not in the ledger and stay.  |
 | Agent infrastructure   | `AGENT_INFRA` off: the existing loop, which is why it is retained. | Usage records in the 0093 table stay. Usage recording continues on the existing loop. |
 
