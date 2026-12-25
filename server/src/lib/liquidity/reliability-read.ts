@@ -98,10 +98,9 @@ export function venueReliability(db: DB, venue: string, asOf: number): Promise<V
 
 async function measureVenue(db: DB, venue: string, asOf: number): Promise<VenueReliability> {
   const from = asOf - LOOKBACK_MS;
-  const [ids, trades] = await Promise.all([
-    contractsWithTops(db, venue, from, asOf),
-    tradesOf(db, venue, from, asOf),
-  ]);
+  const ids = await contractsWithTops(db, venue, from, asOf);
+  // only these contracts' trades are looked up below; naming them lets the read use the index
+  const trades = await tradesOf(db, venue, from, asOf, ids);
   const all = measure(asOf);
   const at = (b: Bucket) => measure(asOf, (s) => levelOf(s) === b);
   const by = { tight: at("tight"), medium: at("medium"), wide: at("wide") };
