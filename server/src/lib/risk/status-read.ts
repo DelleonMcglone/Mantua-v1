@@ -12,6 +12,7 @@ import { exposureInputs } from "../exposure/positions-read.ts";
 import { keyOf } from "../exposure/types.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
+import { lossBase } from "./loss-base.ts";
 import { limitsAt } from "./policy.ts";
 import { drawdownsAt } from "./series-read.ts";
 import { riskStatus } from "./status.ts";
@@ -45,7 +46,12 @@ export async function riskStatusAt(
     const p = await getPnl(db, type, k, null, asOf, "exit", now);
     return {
       pnl: p.accounts.reduce((s, a) => s + a.total, 0),
-      startEquity: p.accounts.reduce((s, a) => s + a.startCapital, 0),
+      startEquity: await lossBase(
+        db,
+        type,
+        p.period,
+        p.accounts.reduce((s, a) => s + a.startCapital, 0),
+      ),
     };
   };
   const dd = await drawdownsAt(db, type, asOf, now);

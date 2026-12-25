@@ -54,6 +54,13 @@ void describe("risk_status (Task 026)", () => {
     ]);
     assert.equal(s.policyVersion, 2);
   });
+  void it("a loss on no money at all is a breach, not ok; no loss is ok", () => {
+    const day = (pnl: number) => {
+      const s = riskStatus(input({ losses: { ...input().losses, day: { pnl, startEquity: 0 } } }));
+      return s.limits.find((l) => l.limit === "daily loss limit")?.status;
+    };
+    assert.deepEqual([day(-1), day(0), day(1)], ["breached", "ok", "ok"]);
+  });
   void it("each drawdown level passed turns its response on", () => {
     const at = (dd: number) =>
       riskStatus(input({ drawdownPct: dd })).responses.map((r) => r.response);

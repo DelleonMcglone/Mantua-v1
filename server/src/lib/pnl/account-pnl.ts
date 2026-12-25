@@ -37,7 +37,8 @@ export interface AccountInput {
   expectedPayout: ReadonlyMap<string, number>;
   decisionMid: ReadonlyMap<number, number>;
 }
-const FLOWS = ["deposit", "withdrawal", "transfer", "adjustment"] as const;
+/** Money moved in or out: never P&L. */
+export const FLOWS = ["deposit", "withdrawal", "transfer", "adjustment"] as const;
 
 /** @param i the account's events, marks and settings at as_of */
 export function accountPnl(i: AccountInput) {
