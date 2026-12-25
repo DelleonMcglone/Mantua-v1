@@ -4289,3 +4289,15 @@ Not granted: any merge, any production setting or activation, any data right (Ka
 Asked whether new research under D-196 should pause during testing, the founder answered: "Pause research". D-196 is suspended, not withdrawn: QUANT-02 to QUANT-04 stop where they are and nothing is registered, collected or run for them until the founder resumes it. D-193 applies to research again.
 
 Not affected: capability work already authorized and in progress (#603, #604, B3), the scheduled production jobs that were already running, and the rights, holdout and promotion rules. No setting was changed.
+
+## D-201 — Product-first onboarding: build all three parts, hold the launch (founder, 2026-12-25)
+
+The founder specified removing the landing page, letting visitors ask the home chat three questions before signing in, and putting the age attestation before the login. Shown the scope and its blockers, the founder chose: "Build all three PRs; leave the landing page removal unmerged until legal confirms". This is an exception to D-193 for this work only.
+
+1. **Question limit on the server.** Three answered questions per browser, renewing after 30 days, counted in `guest_questions` (migration 0094). It replaces the limit of three a day per IP address, which counted failed requests and, with no shared store configured in production, counted separately in each server instance. Ceilings bound what clearing a cookie can gain: 12 questions per network and 300 in all per 24 hours. If the count cannot be read, the visitor is asked to sign in.
+2. **Sign-in flow, messages and conversation.** Sign-in prompt, age attestation, then the existing login; the conversation belongs to the account that continues it.
+3. **Landing page removal. Held.** It removes the private beta access code, so it opens the site to the public. It is not merged until legal confirms that anonymous research before an age attestation is permitted. D-191 also makes user data deletion a public launch requirement, and that is not built.
+
+**Not granted:** any change to trading, risk or forecasting, phase 5 enforcement of eligibility on trade routes, or any data right. No source is cleared to be sent to Anthropic, and guest questions send the same data the chats already do.
+
+**Frozen paths.** None changed. The old limiter stays unused in `server/src/middleware/rate-limit.ts` until the external review freeze ends.

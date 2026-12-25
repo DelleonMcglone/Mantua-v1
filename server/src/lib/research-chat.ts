@@ -213,6 +213,11 @@ async function executeTool(name: string, input: Record<string, unknown>): Promis
   }
 }
 
+/** Said when every round called tools and none was an answer. Not an answer
+ *  itself, so it does not use up a guest question. */
+export const UNFINISHED_LOOKUP =
+  "I could not finish that lookup. Try again, or narrow the question.";
+
 export interface ResearchHistoryTurn {
   role: "user" | "assistant";
   text: string;
@@ -383,7 +388,7 @@ export async function* runResearchChat(
   // Every round called tools and none was the answer: say so rather than
   // ending on silence.
   if (assistantText === "") {
-    assistantText = "I could not finish that lookup. Try again, or narrow the question.";
+    assistantText = UNFINISHED_LOOKUP;
     yield { type: "text", delta: assistantText };
   }
 

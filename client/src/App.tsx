@@ -192,7 +192,7 @@ function sanitizeRouteForStorage(route: Route): Route | null {
     return null;
   if (route.kind === "agent") return { kind: "agent" };
   // A stored question would be re-asked on every refresh, spending one of
-  // the three free analyst questions each time.
+  // the visitor's three questions each time.
   if (route.kind === "analyze") return { kind: "analyze" };
   return route;
 }
@@ -688,7 +688,7 @@ export default function App() {
   // re-detects intent and reaches the right conversation or page.
   const handleCommand = (text: string, spoken = false) => {
     // Freemium chat (owner decision 2026-08-18): logged-out users may ask
-    // the ANALYST, three free questions enforced server-side, but any
+    // the ANALYST, three questions counted by the server, but any
     // actionable command (trade, agent, portfolio…) demands login here.
     const intent = detectIntent(text);
     // One continuous thread, signed in or not: a question asked while the
@@ -841,9 +841,7 @@ export default function App() {
           openAssistant(pageContext.view, pageContext.prompt);
         }}
         placeholder={
-          authenticated
-            ? undefined
-            : "Ask the analyst — 3 free questions. Log in to trade and do more"
+          authenticated ? undefined : "Ask up to 3 questions without creating an account"
         }
       />
     </>
@@ -872,7 +870,7 @@ function LeftColumn({ route, setRoute }: { route: Route; setRoute: (r: Route) =>
   return (
     <Board
       onAnalyze={(question) => {
-        // Free for everyone — the server meters 3 anonymous questions/day.
+        // Open to everyone: a signed-out visitor has three questions.
         setRoute({ kind: "analyze", question });
       }}
       onOpenLeague={(sport) => {
