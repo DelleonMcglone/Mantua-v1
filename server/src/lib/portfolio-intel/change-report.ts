@@ -185,12 +185,19 @@ export function paperNotes(
   const out: string[] = [];
   if (working.buys > 0)
     out.push(
-      `${String(working.buys)} paper buy order(s) are still working. The preview's "Portfolio impact" section counts them as if they had filled; the figures here do not. They hold back ${dollars(working.reservedUsd)}, and if they fill, up to that much more can be lost.`,
+      `${String(working.buys)} paper buy order(s) are still working. The preview's "Portfolio impact" section counts them as if they had filled; the figures here do not. They hold back ${dollars(working.reservedUsd)}${working.archivedUsd > 0 ? ` (${dollars(working.archivedUsd)} of it in accounts a reset archived, whose cash is not counted)` : ""}, and if they fill, up to that much more can be lost.`,
     );
-  if (missing.orders > 0)
+  if (missing.orders > 0) {
+    const cash =
+      missing.archived === 0
+        ? "and cash, available cash and equity still include the money for them."
+        : missing.archived === missing.orders
+          ? "and neither is the money for them: accounts a reset archived made them, and their cash is not counted."
+          : `and cash, available cash and equity still include the money for those of accounts in use. ${String(missing.archived)} of the orders are of accounts a reset archived, whose cash is not counted.`;
     out.push(
-      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts ${missing.usd === null ? "whose cost the recorded fills do not show" : `that cost up to ${atMost(missing.usd)}`} are in none of the figures here, and cash, available cash and equity still include the money for them. "Portfolio impact" counts them.${missing.archived > 0 ? ` ${String(missing.archived)} of them belong to accounts a reset archived, whose cash is not counted.` : ""}`,
+      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts ${missing.usd === null ? "whose cost the recorded fills do not show" : `that cost up to ${atMost(missing.usd)}`} are in none of the figures here, ${cash} "Portfolio impact" counts them.`,
     );
+  }
   if (working.sells > 0)
     out.push(
       `${String(working.sells)} paper sell order(s) are still working: the contracts they offer are counted as held, and a loss they offset would grow if they fill.`,

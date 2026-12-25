@@ -48,8 +48,8 @@ async function read(db: DB, type: AccountType, asOf: number, locked: ReadonlyMap
 
 export interface PaperView {
   view: ViewResult;
-  /** Orders that can still fill, across every paper account. */
-  working: { buys: number; sells: number; reservedUsd: number };
+  /** Orders that can still fill, across every paper account; `archivedUsd` is the part of `reservedUsd` in accounts a reset archived. */
+  working: { buys: number; sells: number; reservedUsd: number; archivedUsd: number };
   /**
    * Ended buys that filled more than the ledger holds, and what the missing part cost at most
    * (exactly, when the ledger holds none of it); null when the recorded fills do not show it.
@@ -115,6 +115,7 @@ export async function storedPaperViewAt(db: DB, asOf: number): Promise<PaperView
       buys: working.size,
       sells: all.reduce((n, w) => n + w.sells, 0),
       reservedUsd: num(all.reduce((s, w) => s + w.reserved, 0n)),
+      archivedUsd: num([...orders].reduce((s, [id, w]) => (old.has(id) ? s + w.reserved : s), 0n)),
     },
     missing: {
       orders: missing.length,

@@ -640,10 +640,13 @@ void describe(
         });
         const c = await report(tx);
         compare(c, [], [], { cash: 4000, peak: 4000, note: "archived, missing fills" });
-        assert.match(
-          c.notes[0],
-          /^1 ended paper buy.*1 of them belong to accounts a reset archived/,
-        );
+        assert.match(c.notes[0], /^1 ended paper buy.*neither is the money for them/);
+        assert.doesNotMatch(c.notes[0], /still include/);
+        // a buy still working there: said, and not in the cash locked
+        await order(tx, { quantity: 100, reserve: "46.2375" });
+        const more = await report(tx);
+        compare(more, [], [], { cash: 4000, peak: 4000, note: "archived, working" });
+        assert.match(more.notes[0], /\$46\.24 \(\$46\.24 of it in accounts a reset archived/);
       }));
 
     void it("missing fills with no recorded cost: said without a figure", async () =>
