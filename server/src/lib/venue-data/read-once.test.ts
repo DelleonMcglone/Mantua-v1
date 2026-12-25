@@ -63,6 +63,12 @@ void describe("a venue-wide measure over a week", () => {
     assert.equal(await m.at(NOW + 6 * MIN, NOW + 6 * MIN, "other"), NOW + 6 * MIN);
     assert.equal(m.reads(), 3);
   });
+  void it("none older answers, not even one kept for the same minute", async () => {
+    const m = setup();
+    await m.at(NOW);
+    assert.equal(await m.at(NOW + 5 * MIN), NOW);
+    assert.equal(await m.at(NOW + 5 * MIN + 59_000), NOW + 5 * MIN + 59_000);
+  });
   void it("a past as_of is measured for its own minute, and never answers for now", async () => {
     const m = setup();
     await m.at(NOW);

@@ -9,6 +9,7 @@
 
 import { and, asc, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
+import { addMakerWindows, makerFillOf } from "../costs/fill-prob.ts";
 import { MINUTE, venueMeasure, WEEK_MEASURE_REUSE_MS } from "../venue-data/read-once.ts";
 import { contractsInWindow } from "../venue-data/read-rows.ts";
 import { noVigProbabilities } from "../../db/schema/odds-snapshots.ts";
@@ -45,8 +46,10 @@ export async function bookProbsAt(
 }
 
 /** In-flight and settled reads: parallel tool calls at one as_of share one query. */
-const series = venueMeasure<TopRow[][]>(MINUTE, WEEK_MEASURE_REUSE_MS);
-const risks = venueMeasure<PriceRisk | null>(MINUTE, WEEK_MEASURE_REUSE_MS);
+const measures = venueMeasure<{
+  risk: PriceRisk | null;
+  makerFill: ReturnType<typeof makerFillOf>;
+}>(MINUTE, WEEK_MEASURE_REUSE_MS);
 
 /** Contracts whose top-of-book changes are held in memory at once. */
 export const TOPS_BATCH = 25;
@@ -70,28 +73,23 @@ export function contractsWithTops(
 }
 
 /**
- * Every contract's stored top-of-book changes on the venue over the
- * lookback before as_of, quarantined rows excluded.
- * @param db the Drizzle client
- * @param venue the venue
- * @param asOf unix ms
+ * Drop the cached measures. A batch job that evaluates many as_of times in
+ * one process calls it between them, so each is measured for its own time.
  */
-export function topSeriesAt(db: DB, venue: string, asOf: number): Promise<TopRow[][]> {
-  // one read per venue and minute: a slate evaluates many contracts at one as_of
-  return series.at(venue, asOf, () => readTopSeries(db, venue, asOf));
+export function forgetTopSeries(): void {
+  measures.forget();
 }
 
 /**
- * Drop the cached series. A batch job that evaluates many as_of times in
- * one process calls it between them: each key holds a week of the venue's
- * top-of-book changes, and many of them exhaust the heap.
+ * Contracts' stored top-of-book changes over the lookback before as_of,
+ * quarantined rows excluded. Every contract at once is too much to hold in
+ * a request: the measures below name a batch.
+ * @param db the Drizzle client
+ * @param venue the venue
+ * @param asOf unix ms
+ * @param contractIds the contracts (every one of the venue's when left out)
  */
-export function forgetTopSeries(): void {
-  series.forget();
-  risks.forget();
-}
-
-async function readTopSeries(
+export async function readTopSeries(
   db: DB,
   venue: string,
   asOf: number,
@@ -126,20 +124,35 @@ async function readTopSeries(
 }
 
 /**
+ * The price risk and the resting-order fill share, in one pass over the week.
  * Bounded (2026-12-24): a busy week of the venue's changes held at once ran
  * the trade-calls replay out of memory. Measured a batch of contracts at a
  * time, in the order one read gives them; only the steps are kept.
+ */
+function topMeasuresAt(db: DB, venue: string, asOf: number) {
+  // shared by a slate's many contracts at one as_of (`read-once.ts` says for how long)
+  return measures.at(venue, asOf, async () => {
+    const ids = await contractsWithTops(db, venue, asOf - PRICE_LOOKBACK_MS, asOf);
+    const steps = noSteps();
+    const windows = { filled: 0, pairs: 0 };
+    for (let i = 0; i < ids.length; i += TOPS_BATCH) {
+      const series = await readTopSeries(db, venue, asOf, ids.slice(i, i + TOPS_BATCH));
+      addPriceSteps(steps, series);
+      addMakerWindows(windows, series);
+    }
+    return { risk: ids.length ? priceRiskOf(steps) : null, makerFill: makerFillOf(windows) };
+  });
+}
+
+/**
  * @param db the Drizzle client
  * @param venue the venue
  * @param asOf unix ms
  * @returns the measured price risk by bucket, or null without stored history
  */
-export function priceRiskAt(db: DB, venue: string, asOf: number): Promise<PriceRisk | null> {
-  return risks.at(venue, asOf, async () => {
-    const ids = await contractsWithTops(db, venue, asOf - PRICE_LOOKBACK_MS, asOf);
-    const steps = noSteps();
-    for (let i = 0; i < ids.length; i += TOPS_BATCH)
-      addPriceSteps(steps, await readTopSeries(db, venue, asOf, ids.slice(i, i + TOPS_BATCH)));
-    return ids.length ? priceRiskOf(steps) : null;
-  });
-}
+export const priceRiskAt = async (db: DB, venue: string, asOf: number): Promise<PriceRisk | null> =>
+  (await topMeasuresAt(db, venue, asOf)).risk;
+
+/** Task 016's chance that a resting buy fills, over the same week. */
+export const makerFillAt = async (db: DB, venue: string, asOf: number) =>
+  (await topMeasuresAt(db, venue, asOf)).makerFill;

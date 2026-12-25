@@ -22,7 +22,7 @@ import type { OrderRequest } from "../paper-trading/types.ts";
 import { micro } from "../pnl/dec.ts";
 import { riskStatusAt } from "../risk/status-read.ts";
 import { venueAccuracy } from "../scenarios/read.ts";
-import { forgetTopSeries, priceRiskAt } from "../uncertainty/read.ts";
+import { forgetTopSeries, makerFillAt, priceRiskAt } from "../uncertainty/read.ts";
 import { KICK, setup } from "../venue-data/feed-fake.ts";
 import { pgSink } from "../venue-data/store.ts";
 import { confirmPaperOrder, type Confirmation } from "./confirm.ts";
@@ -237,6 +237,7 @@ void describe(
       seen.length = 0;
       for (const at of [now + 30_000, now + 90_000]) {
         await priceRiskAt(logged, "polymarket", at);
+        await makerFillAt(logged, "polymarket", at); // a limit below the market
         await venueReliability(logged, "polymarket", at);
         await venueAccuracy(logged, "polymarket", at);
       }

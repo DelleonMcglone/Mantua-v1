@@ -76,8 +76,8 @@ type Accuracy = ReturnType<typeof accuracyReport>;
 const HOUR = 3_600_000;
 const accuracies = venueMeasure<Accuracy>(HOUR, HOUR, 64);
 /**
- * Task 016's accuracy comparison for a venue over the last week, read once
- * per venue and hour, a batch of contracts' books at a time.
+ * Task 016's accuracy comparison for a venue over the last week, read at
+ * most once an hour per venue, a batch of contracts' books at a time.
  */
 export function venueAccuracy(db: DB, venue: string, asOf: number): Promise<Accuracy> {
   const read = () =>
