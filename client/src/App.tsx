@@ -23,18 +23,19 @@ import {
   PrivacyPage,
   ProfilePage,
   TermsPage,
-  LandingPage,
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
 import { EligibilityGate } from "@/features/eligibility/EligibilityGate.tsx";
+import { SignInFlow } from "@/features/eligibility/SignInFlow.tsx";
+import { browserStorage, dropDeclaration } from "@/features/eligibility/pending-attestation.ts";
 import { useEligibility } from "@/features/eligibility/use-eligibility.ts";
 import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
+import { useAccountEnd } from "@/features/auth/use-account-end.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
 import { api } from "./lib/api.ts";
 import { detectIntent as detectIntentImpl, leagueNav, type Intent } from "./lib/chat-intent.ts";
-import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
 import { FeaturedMatchup } from "./features/markets/schedule/FeaturedMatchup.tsx";
@@ -81,14 +82,7 @@ import { EVENTS_PATH, isEventsPath } from "./features/events/events-core.ts";
 import { ASSISTANT_PATH, isAssistantPath } from "./features/assistant/assistant-core.ts";
 import { FLOW_PATH, isFlowPath } from "./features/flow/flow-core.ts";
 import { agentHandleFromPath, agentPagePath } from "./features/reputation/reputation-core.ts";
-import {
-  betaGate,
-  isLoginPath,
-  isWaitlistPath,
-  markBeenIn,
-  readBeenIn,
-} from "./features/landing/landing-core.ts";
-import { useBetaAccess } from "./features/landing/use-beta-access.ts";
+import { isLoginPath, isWaitlistPath } from "./lib/entry-paths.ts";
 import { PublicPagePanel } from "./features/reputation/PublicPagePanel.tsx";
 import { SupportPanel } from "./features/support/SupportPanel.tsx";
 import { PanelLoading } from "./components/shell/PanelLoading.tsx";
@@ -192,7 +186,7 @@ function sanitizeRouteForStorage(route: Route): Route | null {
     return null;
   if (route.kind === "agent") return { kind: "agent" };
   // A stored question would be re-asked on every refresh, spending one of
-  // the three free analyst questions each time.
+  // the visitor's three questions each time.
   if (route.kind === "analyze") return { kind: "analyze" };
   return route;
 }
@@ -233,7 +227,7 @@ export default function App() {
     const first = ((): Route => {
       const handle = agentHandleFromPath(window.location.pathname);
       if (handle) return { kind: "agent-public", handle };
-      // The old landing URL opens home (behind the private-beta gate).
+      // The old landing URL opens home.
       if (isWaitlistPath(window.location.pathname)) return { kind: "home" };
       if (isCalibrationPath(window.location.pathname)) return { kind: "calibration" };
       if (isTradePreviewPath(window.location.pathname)) return { kind: "trade-preview" };
@@ -282,17 +276,15 @@ export default function App() {
       window.history.replaceState(null, "", clean);
     }
   }, []);
-  // Private-beta front door (owner, 2026-11-26): every in-app route shows
-  // the landing page until this browser has entered the access code.
-  const beta = useBetaAccess();
-  // PR #159 (owner, 2026-12-01): once this browser has been signed in this
-  // session, signing out keeps it on the home page (its header has Log in)
-  // instead of returning it to the access-code landing page.
-  useEffect(() => {
-    if (authenticated) markBeenIn();
-  }, [authenticated]);
-  const beenIn = readBeenIn();
-  // `/login` opens the login modal — after the access code, when needed.
+  // Nothing an account left behind waits for the next person here: a queued
+  // question, or a confirmation that was never recorded.
+  useAccountEnd(authenticated ? (user?.id ?? null) : null, () => {
+    dropWaiting("agent");
+    dropWaiting("analyze");
+    dropDeclaration(browserStorage("sessionStorage"));
+  });
+
+  // `/login` opens the sign-in over the home page.
   const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
   // Any surface can request the login modal without prop-drilling —
@@ -562,35 +554,6 @@ export default function App() {
     );
   }
 
-  // The private-beta front door. Everything below — home, markets, the
-  // agent, the profile, the login modal — waits for the access code; the
-  // route itself is kept, so a deep link opens where it was headed once
-  // the code is in. The pages above (operator pages, an agent's public
-  // record, calibration) and docs / legal are never held.
-  const gate = betaGate({ access: beta.access, authenticated, routeKind: route.kind, beenIn });
-  if (gate === "checking") {
-    return (
-      <main className="min-h-screen bg-bg text-text flex items-center justify-center">
-        <p className="text-sm text-text-dim">Loading…</p>
-      </main>
-    );
-  }
-  if (gate === "landing") {
-    return (
-      <Suspense fallback={null}>
-        <LandingPage
-          onSubmitCode={beta.submit}
-          onOpenDocs={() => {
-            setRoute({ kind: "docs" });
-          }}
-          onOpenLegal={(doc) => {
-            setRoute({ kind: "legal", doc });
-          }}
-        />
-      </Suspense>
-    );
-  }
-
   if (route.kind === "docs") {
     return (
       <DocsPage
@@ -632,9 +595,6 @@ export default function App() {
   const ask = authenticated ? askStored : withoutAgent(askStored);
 
   const handleDisconnect = () => {
-    // Signing out keeps the user on the home page, not the landing page.
-    markBeenIn();
-    dropWaiting("agent");
     setAsk(withoutAgent);
     void logout();
   };
@@ -688,7 +648,7 @@ export default function App() {
   // re-detects intent and reaches the right conversation or page.
   const handleCommand = (text: string, spoken = false) => {
     // Freemium chat (owner decision 2026-08-18): logged-out users may ask
-    // the ANALYST, three free questions enforced server-side, but any
+    // the ANALYST, three questions counted by the server, but any
     // actionable command (trade, agent, portfolio…) demands login here.
     const intent = detectIntent(text);
     // One continuous thread, signed in or not: a question asked while the
@@ -765,7 +725,7 @@ export default function App() {
         onRetry={eligibility.retry}
         onSignOut={handleDisconnect}
       />
-      <LoginModal
+      <SignInFlow
         open={showLogin}
         onClose={() => {
           setShowLogin(false);
@@ -833,6 +793,7 @@ export default function App() {
         }}
         showAgent={authenticated}
         accountKey={user?.id ?? "signed-out"}
+        cleared={eligibility.gate === "clear"}
         onSubmit={handleCommand}
         context={contextShown(pageContext, askedWith) ? pageContext : null}
         onContext={() => {
@@ -840,11 +801,7 @@ export default function App() {
           usage.contextUsed();
           openAssistant(pageContext.view, pageContext.prompt);
         }}
-        placeholder={
-          authenticated
-            ? undefined
-            : "Ask the analyst — 3 free questions. Log in to trade and do more"
-        }
+        placeholder={authenticated ? undefined : "Ask about a game, a team or a market"}
       />
     </>
   );
@@ -872,7 +829,7 @@ function LeftColumn({ route, setRoute }: { route: Route; setRoute: (r: Route) =>
   return (
     <Board
       onAnalyze={(question) => {
-        // Free for everyone — the server meters 3 anonymous questions/day.
+        // Open to everyone: a signed-out visitor has three questions.
         setRoute({ kind: "analyze", question });
       }}
       onOpenLeague={(sport) => {

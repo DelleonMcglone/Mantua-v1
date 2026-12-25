@@ -12,17 +12,25 @@ import { useSyncExternalStore, type ReactNode } from "react";
 export const E2E_ADDRESS = "0x00000000000000000000000000000000000000aa";
 const E2E_TX_HASH = `0x${"ab".repeat(32)}`;
 
-const store = { authenticated: false, listeners: new Set<() => void>() };
+const USER = "did:privy:e2e";
+/** Set by a spec: the Google login leaves the page and comes back, as the real one does. */
+const REDIRECT_KEY = "e2e:oauth-redirect";
+const RETURNING_KEY = "e2e:oauth-returning";
+
+const store = { user: null as string | null, listeners: new Set<() => void>() };
 
 function emit() {
   for (const l of store.listeners) l();
 }
-function login() {
-  store.authenticated = true;
+function signInAs(user: string) {
+  store.user = user;
   emit();
 }
+function login() {
+  signInAs(USER);
+}
 function logout() {
-  store.authenticated = false;
+  store.user = null;
   emit();
 }
 function subscribe(l: () => void) {
@@ -31,8 +39,8 @@ function subscribe(l: () => void) {
     store.listeners.delete(l);
   };
 }
-const read = () => store.authenticated;
-function useAuthenticated(): boolean {
+const read = () => store.user;
+function useUser(): string | null {
   return useSyncExternalStore(subscribe, read, read);
 }
 
@@ -80,13 +88,12 @@ export function PrivyProvider({
 }
 
 export function usePrivy() {
-  const authenticated = useAuthenticated();
+  const id = useUser();
+  const authenticated = id !== null;
   return {
     ready: true,
     authenticated,
-    user: authenticated
-      ? { id: "did:privy:e2e", wallet: { address: E2E_ADDRESS, chainId: "eip155:5042" } }
-      : null,
+    user: authenticated ? { id, wallet: { address: E2E_ADDRESS, chainId: "eip155:5042" } } : null,
     login,
     logout: () => {
       logout();
@@ -97,7 +104,7 @@ export function usePrivy() {
 }
 
 export function useWallets() {
-  const authenticated = useAuthenticated();
+  const authenticated = useUser() !== null;
   return { ready: true, wallets: authenticated ? [wallet] : [] };
 }
 
@@ -108,7 +115,7 @@ export function useCreateWallet() {
 }
 
 export function getAccessToken(): Promise<string | null> {
-  return Promise.resolve(store.authenticated ? "e2e-token" : null);
+  return Promise.resolve(store.user ? "e2e-token" : null);
 }
 
 export function useLoginWithOAuth() {
@@ -116,7 +123,10 @@ export function useLoginWithOAuth() {
     loading: false,
     state: { status: "initial" },
     initOAuth: () => {
-      login();
+      if (sessionStorage.getItem(REDIRECT_KEY)) {
+        sessionStorage.setItem(RETURNING_KEY, "1");
+        location.reload();
+      } else login();
       return Promise.resolve();
     },
   };
@@ -135,7 +145,12 @@ export function useLoginWithEmail() {
 
 declare global {
   interface Window {
-    __mantuaE2E?: { login: () => void; logout: () => void };
+    __mantuaE2E?: { login: () => void; signInAs: (user: string) => void; logout: () => void };
   }
 }
-window.__mantuaE2E = { login, logout };
+window.__mantuaE2E = { login, signInAs, logout };
+if (sessionStorage.getItem(RETURNING_KEY)) {
+  sessionStorage.removeItem(RETURNING_KEY);
+  // The page paints signed out first.
+  setTimeout(login, 300);
+}

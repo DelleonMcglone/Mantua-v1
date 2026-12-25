@@ -20,6 +20,8 @@ interface TurnProps {
   asked: readonly string[];
   /** Asks a question as the reader's own. Given to the latest turn only. */
   onAsk: ((text: string) => void) | undefined;
+  /** GuestNotice, under this turn, already says why it waits on a sign-in. */
+  noticed: boolean;
 }
 
 export function AnalyzeTurnView({ turn, ...rest }: TurnProps & { turn: Turn }) {
@@ -27,7 +29,7 @@ export function AnalyzeTurnView({ turn, ...rest }: TurnProps & { turn: Turn }) {
   return <ChatTurnView turn={turn} {...rest} />;
 }
 
-function ChatTurnView({ turn, asked, onAsk }: TurnProps & { turn: ChatTurn }) {
+function ChatTurnView({ turn, asked, onAsk, noticed }: TurnProps & { turn: ChatTurn }) {
   // Task 116 — charts come from the tool results this turn already holds.
   // `steps` keeps its identity while text streams, so a chart never redraws
   // or moves under the reader. Task 120 — the question orders them.
@@ -68,7 +70,7 @@ function ChatTurnView({ turn, asked, onAsk }: TurnProps & { turn: ChatTurn }) {
           </div>
         );
       })}
-      {turn.failed && (
+      {turn.failed && !(turn.needsLogin && noticed) && (
         <Banner tone="error" icon="⊘" title="Something went wrong">
           {turn.failed}
         </Banner>

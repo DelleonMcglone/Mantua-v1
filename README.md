@@ -127,8 +127,8 @@ What the MVP is:
   authorization requests and market probability alerts, with opt-in email for the summary
   and failed actions.
 - Mobile-first and installable: bottom-sheet ticket, live-glance cards, Web Push, PWA.
-- A private beta front door: a visitor without the access code sees the landing page; with
-  it, or once signed in, `/` is the home page.
+- Open to look at: `/` is the home page for everyone, and a visitor can browse markets and ask
+  the home chat up to three questions before signing in.
 - Anonymous usage counts for the assistant and the home cards (no user, wallet, address or
   text), stored only when the owner's `USAGE_EVENTS` switch is on.
 - Institutional custody: a segregated Circle wallet set per institution with dual-control
@@ -145,8 +145,8 @@ What the MVP is:
 > run only where the operator's signing key (`MARKET_SIGNER_PRIVATE_KEY`) is set; agent wallets
 > and gas sponsorship need the Circle credentials; the escrow is read from
 > `AGENTIC_COMMERCE_ADDRESS`. Without them the app degrades gracefully (markets are planned, not
-> minted; settlement reports a dry run). The site is in private beta: a visitor who has not
-> entered the access code sees the landing page, and everyone else lands on the home page.
+> minted; settlement reports a dry run). Everyone lands on the home page; trading, paper
+> trading, the portfolio and the agent need an account.
 > [`docs/tasks/v2-roadmap.md`](docs/tasks/v2-roadmap.md) tracks the build plan and
 > [`docs/security/hook-deployments.md`](docs/security/hook-deployments.md) attests the hook
 > deployment.
@@ -265,9 +265,9 @@ with what they found.**
   ticket shows the hook's exact fee (Position / Fee / Fee rate / Total, 0% in the regular
   season), ends in an explicit **Trade executed** card, offers **Add funds** inline (a USDC
   transfer on the Arc network) when the balance is short, and never mentions gas, a network, or an address. Browsing
-  and matchup details are open to everyone; anonymous visitors also get **three free analyst
-  questions a day** (enforced server-side), after which chat and every transaction require
-  login.
+  and matchup details are open to everyone; a signed-out visitor can also ask the
+  analyst **three questions** (counted by the server), after which chat requires login, as
+  every transaction does.
 - **Automated hedging strategies.** Describe one in plain language ("take profit at 80% on the
   Chiefs"), confirm the structured preview, and it arms: evaluated on price and game-state
   ticks, sized under its own USDC cap, armed straight through the game and auto-disarmed when
@@ -468,7 +468,7 @@ a single market.
 ## Architecture
 
 ```
-client/      Vite + React + TypeScript SPA (port 5173): the landing page, the home page, the
+client/      Vite + React + TypeScript SPA (port 5173): the home page, the
              Ask Mantua assistant, schedule and standings pages, market pages, the combo
              builder, the profile and paper portfolio, notifications, docs, legal, the
              public agent page (/agents/<handle>), the support panel, and the operator
@@ -649,9 +649,7 @@ kickoff − 1 h, from free nflverse data (Task 004, D-156).
 and five specialists (Elo, QB, injury, rest, home) for accuracy, information beyond the market and
 diversity (Task 005, D-157).
 
-**Home page and the beta door.** A visitor without beta access sees the landing page
-(`client/src/features/landing/`); the access code is checked only on the server
-(`POST /api/beta-access`). With access, or once signed in, `/` is the home page: today's
+**Home page.** `/` is the home page, signed in or not: today's
 matches, the Featured Matchup and the Mantua Intelligence cards, with the Ask Mantua launcher
 on every page (`client/src/features/ask/`). The Documentation link, social channels and legal
 links live in the footer (`client/src/components/shell/Footer.tsx`).

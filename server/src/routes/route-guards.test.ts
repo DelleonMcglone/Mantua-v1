@@ -20,12 +20,17 @@ const GUARDS = [
   "requireResolutionOpsKey",
   "verifyCircleWebhook",
   "verifyFiatWebhook",
-  "freeAnalystQuota",
   "supportQuota",
 ];
 
 /** Deliberately open registrations, each with its reason. */
 const ALLOWLIST: { file: string; path: string; reason: string }[] = [
+  {
+    file: "analyze-chat.ts",
+    path: "/api/analyze/chat",
+    reason:
+      "read-only research; a signed-out visitor is metered in the handler (lib/guest-access): three answered questions, with per-network and overall ceilings, then sign-in",
+  },
   {
     file: "rpc-proxy.ts",
     path: "/api/rpc",
@@ -48,12 +53,6 @@ const ALLOWLIST: { file: string; path: string; reason: string }[] = [
     path: "/api/usage",
     reason:
       "anonymous usage counts; anonymous by design (no identity may be attached); per-IP usage limiter; stores only a name from a fixed list, phone or desktop and an optional elapsed time, and only while the owner's USAGE_EVENTS switch is on",
-  },
-  {
-    file: "beta-access.ts",
-    path: "/api/beta-access",
-    reason:
-      "the landing page's private-beta code; anonymous by design (it runs before login); per-IP access-code limiter; sets a cookie, stores nothing",
   },
   {
     file: "circle-webhook.ts",
