@@ -156,3 +156,12 @@ a game with no consensus, is valued at its price, and its game is listed
 in `impliedFromPrice`. The weekly risk budget is still unset in policy v2,
 so the check gated nothing before or after; the reported bad-week figures
 change.
+
+## Correction (2026-12-25): one contract in several accounts is one position
+
+The "maximum per position" limit had a row for each account's position, so
+two paper accounts with 150 dollars each in one contract showed no breach of a
+200 dollar limit in the exposure report, the risk status or their alerts. The
+order check already counted the whole. `limitUsage` now gives a contract one
+row (per venue) with what all accounts hold, and the check uses it too. Stored
+reports and snapshots are not changed.

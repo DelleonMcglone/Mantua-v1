@@ -117,7 +117,7 @@ export function limitUsage(
       remainingUsd: r2(Math.max(limitUsd - used, 0)),
       usedShare: Number.isFinite(share) ? r4(share) : 9999,
       status: share > 1 + 1e-9 ? "breached" : share >= warnLevel ? "warning" : "ok",
-      contracts: mine.map((p) => p.contractId),
+      contracts: [...new Set(mine.map((p) => p.contractId))],
     };
   };
   const each = (limit: string, pct: number, key: AllocationKey): LimitUse[] =>
@@ -129,9 +129,17 @@ export function limitUsage(
         positions.filter((p) => keyOf(p, key) === g),
       ),
     );
+  // one row for a contract, whichever accounts hold it, as the order check counts it
+  const contracts = new Map<string, ExposurePosition[]>();
+  for (const p of positions) {
+    const key = JSON.stringify([p.venue, p.contractId]);
+    contracts.set(key, [...(contracts.get(key) ?? []), p]);
+  }
   const dayStart = Math.floor(asOf / DAY) * DAY;
   return [
-    ...positions.map((p) => use("maximum per position", p.contractId, s.maxPctPerPosition, [p])),
+    ...[...contracts.values()].map((ps) =>
+      use("maximum per position", ps[0]?.contractId ?? "", s.maxPctPerPosition, ps),
+    ),
     ...each("maximum per game", s.maxPctPerGame, "game"),
     ...each("maximum per team", s.maxPctPerTeam, "team"),
     use(
