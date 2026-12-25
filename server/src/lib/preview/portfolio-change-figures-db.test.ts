@@ -610,13 +610,32 @@ void describe(
 
     void it("fills an ended order made that the ledger does not hold are said, not counted", async () =>
       undone(async (tx) => {
-        await order(tx, { quantity: 100, reserve: "46.2375", filled: 40, state: "cancelled" });
+        // 50 at 0.78 and a fee of 1: 40, not the 23.12 that is half of the reserve
+        const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
+        const id = await order(tx, { ...ended, fill: [0.78, 1] });
         const c = await report(tx);
         compare(c, [], [], { cash: START, note: "missing fills" });
         assert.match(
           c.notes[0],
-          /^1 ended paper buy order\(s\) filled more than the ledger holds.*\$18\.50/,
+          /^1 ended paper buy order\(s\) filled more than the ledger holds.*up to \$40\.00/,
         );
+        // the cash compared above is the whole start: the note says the money is still in it
+        assert.match(c.notes[0], /cash, available cash and equity still include the money/);
+        // part of it in the ledger: the whole cost, never less than the missing part's
+        const held = [await hold(tx, CID, 20, 0.78, A, id)];
+        const part = await report(tx);
+        compare(part, held, [], { cash: cashAfter(held), note: "part missing" });
+        assert.match(part.notes[0], /up to \$40\.00/);
+      }));
+
+    void it("missing fills with no recorded cost: said without a figure", async () =>
+      undone(async (tx) => {
+        const ended = { quantity: 100, reserve: "46.2375", filled: 50, state: "cancelled" };
+        await order(tx, { ...ended, fill: [0.78, 1] });
+        await order(tx, ended);
+        const [said] = (await report(tx)).notes;
+        assert.match(said, /^2 ended paper buy.*whose cost the recorded fills do not show/);
+        assert.ok(!said.includes("$"), said);
       }));
 
     void it("two accounts at an intraday high: the response is one that could be reached, not one that is", async () =>

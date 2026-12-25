@@ -171,6 +171,8 @@ export function viewProblem(
 }
 
 const dollars = (x: number): string => `$${x.toFixed(2)}`;
+/** A most, rounded up to the cent, so it is never below the amount. */
+const atMost = (x: number): string => dollars(Math.ceil(x * 100 - 1e-6) / 100);
 
 /** What the figures leave out or lean on in this portfolio, said only when it applies. */
 export function paperNotes(
@@ -185,7 +187,7 @@ export function paperNotes(
     );
   if (missing.orders > 0)
     out.push(
-      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts that cost up to ${dollars(missing.usd)} are in none of the figures here. "Portfolio impact" counts them.`,
+      `${String(missing.orders)} ended paper buy order(s) filled more than the ledger holds: contracts ${missing.usd === null ? "whose cost the recorded fills do not show" : `that cost up to ${atMost(missing.usd)}`} are in none of the figures here, and cash, available cash and equity still include the money for them. "Portfolio impact" counts them.`,
     );
   if (working.sells > 0)
     out.push(

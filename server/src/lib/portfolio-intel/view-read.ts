@@ -16,14 +16,16 @@
  * portfolio for sizing then (`ledger/state-read.ts`). Read-only.
  */
 
+import { and, inArray, lte, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
+import { simFills, simOrderEvents } from "../../db/schema/paper-trading.ts";
 import { marksAt } from "../ledger/mark-read.ts";
 import { getBalances, getPositions } from "../ledger/read.ts";
 import type { AccountType } from "../ledger/types.ts";
 import { workingByAccount } from "../paper-trading/account-read.ts";
 import { paperAccountsOf } from "../paper-trading/accounts.ts";
-import { outstandingBuys } from "../paper-trading/outstanding.ts";
-import { num } from "../pnl/dec.ts";
+import { outstandingBuys, spentBy } from "../paper-trading/outstanding.ts";
+import { micro, num, ZERO } from "../pnl/dec.ts";
 import { buildPortfolioView, type ViewResult } from "./portfolio-view.ts";
 
 async function read(db: DB, type: AccountType, asOf: number, locked: ReadonlyMap<string, number>) {
@@ -48,10 +50,37 @@ export interface PaperView {
   view: ViewResult;
   /** Orders that can still fill, across every paper account. */
   working: { buys: number; sells: number; reservedUsd: number };
-  /** Ended buys that filled more than the ledger holds, and the most the missing part cost. */
-  missing: { orders: number; usd: number };
+  /**
+   * Ended buys that filled more than the ledger holds, and what the missing part cost at most
+   * (exactly, when the ledger holds none of it); null when the recorded fills do not show it.
+   */
+  missing: { orders: number; usd: number | null };
   /** Accounts that are not the live paper trading in progress, and what they are worth. */
   apart: { replay: number; archived: number; equityUsd: number };
+}
+
+/**
+ * What all the recorded fills of some orders cost, fees included: never less than the part the
+ * ledger lacks. Null when an order filled more than its recorded fills add up to.
+ */
+async function fillsCost(db: DB, ids: readonly number[], asOf: number): Promise<number | null> {
+  if (ids.length === 0) return 0;
+  const at = new Date(asOf);
+  const e = simOrderEvents;
+  const f = simFills;
+  const filled = await db
+    .select({ id: e.orderId, quantity: sql<string>`max(${e.filled})::text` })
+    .from(e)
+    .where(and(inArray(e.orderId, [...ids]), lte(e.at, at)))
+    .groupBy(e.orderId);
+  const rows = await db
+    .select({ id: f.orderId, quantity: sql<string>`sum(${f.quantity})::text` })
+    .from(f)
+    .where(and(inArray(f.orderId, [...ids]), lte(f.at, at)))
+    .groupBy(f.orderId);
+  const recorded = new Map(rows.map((r) => [r.id, micro(r.quantity)]));
+  if (filled.some((r) => (recorded.get(r.id) ?? ZERO) < micro(r.quantity))) return null;
+  return num([...(await spentBy(db, ids, asOf)).values()].reduce((s, x) => s + x, ZERO));
 }
 
 /**
@@ -83,7 +112,14 @@ export async function storedPaperViewAt(db: DB, asOf: number): Promise<PaperView
       sells: all.reduce((n, w) => n + w.sells, 0),
       reservedUsd: num(all.reduce((s, w) => s + w.reserved, 0n)),
     },
-    missing: { orders: missing.length, usd: missing.reduce((s, o) => s + o.cost, 0) },
+    missing: {
+      orders: missing.length,
+      usd: await fillsCost(
+        db,
+        missing.map((o) => Number(o.orderId)),
+        asOf,
+      ),
+    },
     apart: { replay: replay.length, archived: archived.length, equityUsd: cash + held },
   };
 }

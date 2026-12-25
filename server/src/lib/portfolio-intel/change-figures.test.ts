@@ -171,13 +171,14 @@ void test("notes are said only when they apply", () => {
   const said = paperNotes({
     view: view({ positions: [{ liquidity: "partly exitable" }, { liquidity: "exitable now" }] }),
     working: { buys: 2, sells: 1, reservedUsd: 45 },
-    missing: { orders: 1, usd: 12 },
+    missing: { orders: 1, usd: 12.001 },
     apart: { replay: 0, archived: 1, equityUsd: 60 },
   });
   assert.equal(said.length, 5);
   assert.match(said[0], /2 paper buy order\(s\).*\$45\.00/);
   assert.match(said[0], /"Portfolio impact" section counts them.*the figures here do not/);
-  assert.match(said[1], /1 ended paper buy.*up to \$12\.00/);
+  assert.match(said[1], /1 ended paper buy.*up to \$12\.01 are in none/);
+  assert.match(said[1], /cash, available cash and equity still include the money for them/);
   assert.match(said[2], /1 paper sell/);
   assert.match(said[3], /1 position\(s\) are only partly/);
   assert.match(said[4], /0 replay and 1 archived account\(s\) worth \$60\.00 of the \$100\.00/);
