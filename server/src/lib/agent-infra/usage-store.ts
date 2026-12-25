@@ -98,7 +98,7 @@ const CLOCK_SKEW_MS = 60_000;
  * Raises an operator alert unless one with this key was raised already (with
  * `windowMs`, within that long before `nowMs`). Runs at the same moment raise
  * one: the lock belongs to this key alone, and none waits for it. `link` is
- * for what is not about model usage (`preview/portfolio-change-activity.ts`).
+ * for what is not about model usage (`ops-activity.ts`).
  */
 export async function alertOnce(
   db: DB,

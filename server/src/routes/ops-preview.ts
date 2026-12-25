@@ -12,6 +12,7 @@ import { currentOf } from "../lib/preview/current-read.ts";
 import { validity } from "../lib/preview/freeze.ts";
 import { recordChange } from "../lib/preview/portfolio-change-activity.ts";
 import { portfolioChangeOf, type SentPreview } from "../lib/preview/portfolio-change.ts";
+import { recordRouting } from "../lib/preview/routing-activity.ts";
 import { runRouting, storedRouting } from "../lib/preview/routing.ts";
 import { previewSettingsAt, readPreviewSettings } from "../lib/preview/settings.ts";
 import { decisionsOf, getPreview } from "../lib/preview/store.ts";
@@ -241,6 +242,8 @@ opsPreviewRouter.post(
           error: r.reason,
           code: r.status === "unknown" ? "NOT_FOUND" : r.status === "busy" ? "BUSY" : "CONFLICT",
         });
+      // its line on /ops/events; the answer does not wait for it
+      waitUntil(recordRouting(db, id(req), r, Date.now()));
     } catch (e) {
       failRouting(res, e);
     }

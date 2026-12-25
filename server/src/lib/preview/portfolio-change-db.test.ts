@@ -44,7 +44,7 @@ const { monitorAlerts } = await import("../../db/schema/event-alerts.ts");
 const { behindAlertedSince, dueAlerts, priorAlerts } = await import("../events/log-read.ts");
 const { deliverDue } = await import("../events/deliver.ts");
 const { operatorView } = await import("../events/view-read.ts");
-const { CHANGE_LINK, kindOf, recordChange } = await import("./portfolio-change-activity.ts");
+const { kindOf, recordChange } = await import("./portfolio-change-activity.ts");
 const { getPreview } = await import("./store.ts");
 type PortfolioChange = import("./portfolio-change.ts").PortfolioChange;
 /** A preview as the API sent it, with the change the screen then asked for. */
@@ -306,7 +306,7 @@ void describe(
         happened: [`preview ${p.id}: the portfolio change was worked out`],
         affects: ["nothing: it reads the paper portfolio and changes no preview, order or limit"],
         mantuaDid: ["showed it beside the preview"],
-        link: CHANGE_LINK,
+        link: "/ops/events?about=portfolio-change",
         mode: "new",
         createdAt: new Date(now).toISOString(),
         deliverAfter: new Date(now).toISOString(),

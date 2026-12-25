@@ -16,6 +16,7 @@ const { readRehearsal } = await import("../assistant/tools-paper.ts");
 const { drizzleLeaseStore } = await import("../job-lease.ts");
 const { book, heartbeat, status } = await import("../paper-trading/paper-db-fake.ts");
 const { runRouting, TURN } = await import("./routing.ts");
+const { operatorView } = await import("../events/view-read.ts");
 const { HOUR } = F;
 
 void describe("the simulated routing of a confirmed preview (plan B3)", { skip: F.SKIP }, () => {
@@ -108,6 +109,50 @@ void describe("the simulated routing of a confirmed preview (plan B3)", { skip: 
     freeze(clock.now + 24 * HOUR);
     assert.deepEqual(await ran(p.id), run, "a stored run is given whatever has changed since");
     assert.deepEqual(await log(p.id), events);
+  });
+
+  void it("on /ops/events: one line for a run and one for a refusal, without its reason; off, none", async () => {
+    await seed();
+    on();
+    const lines = async (id: string) =>
+      (await operatorView(db, clock.now - HOUR)).alerts.filter((a) => a.happened[0]?.includes(id));
+    /** The line is written after the answer. */
+    const written = async (id: string, n: number) => {
+      for (let k = 0; k < 200 && (await lines(id)).length < n; k += 1)
+        await new Promise((r) => setTimeout(r, 10));
+      return lines(id);
+    };
+    const p = await create();
+    await refused(p.id, /was not confirmed/);
+    const [no] = await written(p.id, 1);
+    assert.ok(no);
+    assert.deepEqual(
+      [no.priority, no.title, no.happened, no.link],
+      [
+        "low",
+        "Simulated routing refused",
+        [`Simulation, preview ${p.id}: the run was refused; the page said why at the time`],
+        "/ops/events?about=simulated-routing",
+      ],
+    );
+    await call(`/${p.id}/confirm`, { ...p.confirm, acknowledgePass: true });
+    await ran(p.id);
+    await written(p.id, 2);
+    await ran(p.id);
+    await call(`/${p.id}/routing`); // reading the stored run leaves none
+    await refused("pv-none", /unknown trade preview/, 404);
+    await new Promise((r) => setTimeout(r, 300));
+    const both = await lines(p.id);
+    assert.equal(both.length, 2);
+    assert.deepEqual(both.find((a) => a.id !== no.id)?.happened, [
+      `Simulation, preview ${p.id}: the simulated order was filled`,
+    ]);
+    assert.deepEqual(await lines("pv-none"), []);
+    const q = await confirmed();
+    set("EXEC_SIM_ROUTING", undefined);
+    assert.equal((await call(`/${q.id}/routing`, {})).status, 404);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(await lines(q.id), []);
   });
 
   void it("refuses what the preview's own rules refuse, and says what is missing; nothing is logged", async () => {
