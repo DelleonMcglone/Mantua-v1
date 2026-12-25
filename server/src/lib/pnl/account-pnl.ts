@@ -29,8 +29,12 @@ export interface AccountInput {
   method: LotMethod;
   /** Each open position's mark, by account and contract (`markKey`). */
   marks: ReadonlyMap<MarkKey, Mark>;
-  /** By contract, for the held positions whose mark has no exit value. */
+  /** By contract, for the held positions whose mark has no exit value or is the settlement payout. */
   lastExits?: ReadonlyMap<string, LastExit>;
+  /** By contract, what the venue paid, for the payouts stored by as_of. */
+  storedPayouts?: ReadonlyMap<string, number>;
+  /** By contract, what the final score stored by as_of pays. */
+  knownPayouts?: ReadonlyMap<string, number>;
   /** Contracts whose market has closed and not yet paid at as_of. */
   pending: ReadonlySet<string>;
   /** What one contract is expected to pay, by contract. */
@@ -68,6 +72,8 @@ export function accountPnl(i: AccountInput) {
       method: i.method,
       mark: i.marks.get(markKey(i.account.id, id)) ?? null,
       lastExit: i.lastExits?.get(id),
+      storedPayout: i.storedPayouts?.get(id),
+      knownPayout: i.knownPayouts?.get(id),
       pendingSettlement: i.pending.has(id),
       expectedPayout: i.expectedPayout.get(id) ?? null,
       decisionMid: i.decisionMid,

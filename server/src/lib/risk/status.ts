@@ -6,9 +6,10 @@
  *   factor, signal,    capital on each value against its share of equity,
  *   venue, settlement  when the policy sets one
  *   loss limits        the day's, week's and season's realized plus
- *                      unrealized loss against its share of the equity at
- *                      the period's start (Task 023), or the money the
- *                      accounts opened with when there was none
+ *                      unrealized loss, as `recognized.ts` recognizes the
+ *                      open positions, against its share of the
+ *                      equity at the period's start (Task 023), or the money
+ *                      the accounts opened with when there was none
  *                      (`loss-base.ts`); a loss on no money is a breach
  *   drawdown           today's drawdown (time-weighted) and the levels it
  *                      has passed
