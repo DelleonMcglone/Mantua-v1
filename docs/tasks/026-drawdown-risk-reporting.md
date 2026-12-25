@@ -118,15 +118,33 @@ after 1 March no season limit until the next season.
 - **A loss measured on no money at all** reads as breached, not ok.
 - **Taking money out after the first trade does not lower the limits** until the
   next period either: they stay a share of the money the period opened with.
-- **Not corrected yet.** The loss is Task 023's P&L, which puts a position back
-  at its cost when its market closes or has no buyers left. A breached limit can
-  read ok until the position is paid. The drawdown does not have this gap.
+- **Positions with no buyers or not yet paid** were a separate gap: see the next
+  correction.
 - **What to expect.** A limit that was silently off can now read as breached,
   which stops new Actionable calls and new paper buys until the period ends
   or the loss is won back. A replay opens its account at the replay's start, so
   its buys are now held to the loss limits too.
   The policy file is unchanged, and nothing recorded was changed: status
   snapshots already stored keep what they said.
+
+## Correction (2026-12-24): loss limits and positions with no buyers or not yet paid
+
+Finding SF-017. Task 023's P&L carries a position at its cost once its market has
+closed or it has no buyers left. The loss on it left the loss limits until it was
+paid, and a breached limit could read ok.
+
+- **The loss limits now count such a position at its last value,** as the drawdown
+  already did: its last exit value (its cost with none), or what it is offered at
+  or expected to pay when that is less.
+- **Each loss counts once, in the period it was made in.** When the position is
+  paid later, that day counts only the difference from its last value.
+- **The equity a period starts from** includes the same values, so the next day's
+  limits are a share of what was left.
+- **A gain is treated the same way.** A winner whose market closes keeps its last
+  value, where it used to read as if the gain had been lost that day. So a limit
+  that read as breached for that reason alone reads ok.
+- **Not changed:** P&L, equity, the tie-out and every report still carry the
+  position at its cost, and the policy file and stored records are as they were.
 
 ## What is not built
 

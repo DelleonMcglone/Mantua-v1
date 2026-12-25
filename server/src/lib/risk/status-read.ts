@@ -3,6 +3,10 @@
  * 024's exposure and limit use, Task 023's P&L of the day, the NFL week
  * and the season, today's drawdown, and the policy in force. Read-only:
  * a breach is reported, never acted on.
+ *
+ * The P&L carries a position at its cost once its market has closed or
+ * nobody buys it. The loss limits count its last value instead
+ * (`uncounted`, Task 023), as the drawdown does, so a loss stays a loss.
  */
 
 import type { DB } from "../../db/client.ts";
@@ -11,6 +15,7 @@ import { getExposure } from "../exposure/get-exposure.ts";
 import { exposureInputs } from "../exposure/positions-read.ts";
 import { keyOf } from "../exposure/types.ts";
 import type { AccountType } from "../ledger/types.ts";
+import { num } from "../pnl/dec.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
 import { lossBase } from "./loss-base.ts";
 import { limitsAt } from "./policy.ts";
@@ -44,13 +49,25 @@ export async function riskStatusAt(
     }));
   const loss = async (k: "day" | "nfl_week" | "season") => {
     const p = await getPnl(db, type, k, null, asOf, "exit", now);
+    const waiting = new Map(p.states.periods.map((x) => [x.accountId, x.uncounted]));
+    const at = (id: string, end: "start" | "end") => num(waiting.get(id)?.[end] ?? 0n);
     return {
-      pnl: p.accounts.reduce((s, a) => s + a.total, 0),
+      pnl: p.accounts.reduce(
+        (s, a) => s + a.total + at(a.accountId, "end") - at(a.accountId, "start"),
+        0,
+      ),
       startEquity: await lossBase(
         db,
         type,
         p.period,
-        p.accounts.reduce((s, a) => s + a.startCapital, 0),
+        // an account a reset had archived by then gave no capital, so neither does what it held
+        p.accounts.reduce(
+          (s, a) =>
+            s +
+            a.startCapital +
+            (p.states.archivedAtStart.has(a.accountId) ? 0 : at(a.accountId, "start")),
+          0,
+        ),
       ),
     };
   };

@@ -98,7 +98,8 @@ export async function getPnl(
     /** Final only when nothing below is listed. */
     final: reasons.length === 0,
     notFinalBecause: reasons,
-    states: { ends, periods },
+    /** `archivedAtStart`: the accounts a reset had already replaced when the period began. */
+    states: { ends, periods, archivedAtStart: start.archived },
   };
 }
 

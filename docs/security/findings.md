@@ -161,6 +161,7 @@ The previous fee-band statements in this file and in `sign-off.md`
 **Status:** Open
 **Reporter:** independent review of PR #606 and PR #610
 **Reported:** 2026-12-24
+**Correction:** the loss limits count such a position at its last value, as the drawdown does ([Task 026](../tasks/026-drawdown-risk-reporting.md)); tests in `server/src/lib/paper-trading/loss-limit-unpaid-db.test.ts`
 
 ### Description
 

@@ -1,0 +1,276 @@
+/**
+ * SF-017: a loss counts against the day's, week's and season's loss limits
+ * while its position has no buyers, or its market has closed and not paid.
+ * It is counted once, in the period it was made in. Through the real path:
+ * ledger, marks, P&L, risk status and the pre-trade checks.
+ */
+
+import { after, before, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import type { DB } from "../../db/client.ts";
+import * as schema from "../../db/schema/index.ts";
+import { appendEvents } from "../ledger/store.ts";
+import type { NewEvent } from "../ledger/types.ts";
+import { vaultFrom } from "../ledger/vault.ts";
+import { micro } from "../pnl/dec.ts";
+import { riskStatusAt } from "../risk/status-read.ts";
+import { createPaperAccount, resetPaperAccount } from "./accounts.ts";
+import {
+  book,
+  CID,
+  heartbeat,
+  seedContract,
+  settle,
+  status as market,
+  WIPE,
+} from "./paper-db-fake.ts";
+import { placeOrder } from "./place.ts";
+import { confirmedPreview } from "./preview-fixture.ts";
+import { runPaperEngine } from "./tick.ts";
+import type { OrderRequest } from "./types.ts";
+
+const url = process.env["VENUE_TEST_DATABASE_URL"];
+const vault = vaultFrom(Buffer.alloc(32, 27).toString("base64"));
+/** A Wednesday: the days after it are in the same NFL week. */
+const T = Date.parse("2026-12-02T15:00:00Z");
+const DAY = 86_400_000;
+const MIN = 60_000;
+
+void describe(
+  "loss limits and positions that wait to be paid or have no buyers",
+  { skip: !url && "VENUE_TEST_DATABASE_URL not set" },
+  () => {
+    const pool = new pg.Pool({ connectionString: url });
+    const db: DB = drizzle({ client: pool, schema });
+    let lock: pg.PoolClient | null = null;
+    const open = (id: string, capital: string, at: number) =>
+      createPaperAccount(db, vault, {
+        id,
+        mode: "live_paper",
+        strategy: id,
+        capital: micro(capital),
+        venue: "polymarket",
+        at,
+      });
+    const add = (
+      e: Pick<NewEvent, "accountId" | "type" | "amount" | "venueTime"> & Partial<NewEvent>,
+    ) =>
+      appendEvents(db, vault, [
+        {
+          venue: "polymarket",
+          contractId: null,
+          side: null,
+          quantity: null,
+          price: null,
+          currency: "USD",
+          source: "paper",
+          venueRecordId: null,
+          reverses: null,
+          estimated: false,
+          note: "test",
+          links: null,
+          ...e,
+        },
+      ]);
+    const lose = (accountId: string, amount: number, venueTime: number) =>
+      add({ accountId, type: "fee", amount: -amount, venueTime });
+    /** Buys contracts of the seeded market at 0.50. */
+    const holds = (accountId: string, quantity: number, venueTime: number) =>
+      add({
+        accountId,
+        type: "fill",
+        contractId: CID,
+        side: "buy",
+        quantity,
+        price: 0.5,
+        amount: -quantity / 2,
+        venueTime,
+      });
+    const priced = async (t: number, bid: string) => {
+      await book(db, t, [[bid, "90000"]], [["0.99", "90000"]]);
+      await heartbeat(db, t);
+    };
+    const unsold = async (t: number, ask: string | null) => {
+      await book(db, t, [], ask === null ? [] : [[ask, "90000"]]);
+      await heartbeat(db, t);
+    };
+    const paid = async (t: number, payout: "0" | "1") => {
+      await settle(db, t, payout);
+      await runPaperEngine(db, vault, "live_paper", t + MIN);
+    };
+    /** The day, week and season: dollars used, dollars allowed, status. */
+    const limits = async (t: number) => {
+      const s = await riskStatusAt(db, "paper", t, t);
+      return ["daily", "NFL-week", "season"].map((n) => {
+        const l = s.limits.find((x) => x.limit === `${n} loss limit`);
+        assert.ok(l);
+        return { used: Math.round(l.usedUsd), limit: Math.round(l.limitUsd), status: l.status };
+      });
+    };
+    const used = async (t: number) => (await limits(t)).map((l) => l.used);
+
+    /** 10,000 dollars, 1,000 contracts bought for 500, now sold for no more than 0.01. */
+    const fallen = async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 1000, T + 2 * MIN);
+      await priced(T + 3 * MIN, "0.01");
+    };
+
+    before(async () => {
+      lock = await pool.connect();
+      await lock.query("select pg_advisory_lock(12012)");
+    });
+    beforeEach(async () => {
+      await db.execute(WIPE);
+    });
+    after(async () => {
+      await db.execute(WIPE);
+      await lock?.query("select pg_advisory_unlock(12012)");
+      lock?.release();
+      await pool.end();
+    });
+
+    for (const [name, change] of [
+      ["the book empties", (t: number) => unsold(t, "0.99")],
+      ["the book empties on both sides", (t: number) => unsold(t, null)],
+      ["the market closes", (t: number) => market(db, t, "closed")],
+    ] as const)
+      void it(`a breached limit stays breached when ${name}, and when it is paid nothing`, async () => {
+        await fallen();
+        const before = await limits(T + 4 * MIN);
+        assert.equal(before[0]?.status, "breached");
+        await change(T + 5 * MIN);
+        assert.deepEqual(await limits(T + 6 * MIN), before);
+        await market(db, T + 7 * MIN, "closed");
+        await paid(T + 8 * MIN, "0");
+        assert.deepEqual(await limits(T + 10 * MIN), [
+          { used: 500, limit: 300, status: "breached" },
+          { used: 500, limit: 600, status: "warning" },
+          { used: 500, limit: 1500, status: "ok" },
+        ]);
+      });
+
+    void it("a new buy is still refused once the book has emptied", async () => {
+      await fallen();
+      await unsold(T + 5 * MIN, "0.60");
+      const o: OrderRequest = {
+        accountId: "paper-a",
+        contractId: CID,
+        side: "buy",
+        kind: "limit",
+        quantity: micro("100"),
+        limitPrice: micro("0.35"),
+        tif: "GTC",
+        expiresAt: null,
+        links: null,
+        previewId: null,
+      };
+      const t = T + 5 * MIN + 1000;
+      const p = await placeOrder(
+        db,
+        { ...o, previewId: await confirmedPreview(db, o, t) },
+        t,
+        "live_paper",
+      );
+      assert.equal(p.state, "rejected");
+      assert.match(p.reasons.join("; "), /the daily loss limit is breached/);
+    });
+
+    void it("counts it at what it is offered at, when that is less than its last value", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 1000, T + 2 * MIN);
+      await unsold(T + 3 * MIN, "0.02");
+      assert.deepEqual((await limits(T + 4 * MIN))[0], {
+        used: 480,
+        limit: 300,
+        status: "breached",
+      });
+    });
+
+    void it("a loss is counted on the day it was made, and only the rest of it when it is paid", async () => {
+      await fallen();
+      await market(db, T + 5 * MIN, "closed");
+      const [first, week, season] = await used(T + 6 * MIN);
+      assert.ok(first > 480, String(first));
+      const next = await limits(T + DAY);
+      assert.equal(next[0]?.used, 0);
+      assert.deepEqual([next[1]?.used, next[2]?.used], [week, season]);
+      await paid(T + DAY + MIN, "0");
+      const [day, ...rest] = await used(T + DAY + 3 * MIN);
+      assert.equal(day, 500 - week);
+      assert.deepEqual(rest, [500, 500]);
+    });
+
+    void it("the next day's limits are a share of what was left, not of the cost", async () => {
+      await fallen();
+      await market(db, T + 5 * MIN, "closed");
+      const [day] = await used(T + 6 * MIN);
+      assert.ok(day > 480, String(day));
+      assert.equal((await limits(T + DAY))[0]?.limit, Math.round((10_000 - day) * 0.03));
+    });
+
+    void it("buyers who come back overnight at the old price are no gain that hides a new loss", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 1000, T + 2 * MIN);
+      await priced(T + 3 * MIN, "0.90");
+      await unsold(T + 4 * MIN, null);
+      await priced(T + DAY, "0.90");
+      await lose("paper-a", 400, T + DAY + MIN);
+      const [day] = await limits(T + DAY + 2 * MIN);
+      assert.deepEqual([day.used, day.status], [400, "breached"]);
+    });
+
+    void it("a winner whose market closes keeps its last value, and a winner's payout is a gain", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await lose("paper-a", 200, T + 1000);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 1000, T + 2 * MIN);
+      await priced(T + 3 * MIN, "0.65");
+      const before = await limits(T + 4 * MIN);
+      await market(db, T + 5 * MIN, "closed");
+      assert.deepEqual(await limits(T + 6 * MIN), before);
+      await paid(T + 7 * MIN, "1");
+      assert.deepEqual(await used(T + 9 * MIN), [0, 0, 0]);
+    });
+
+    void it("a void gives the money back: the loss counts until then, and no longer", async () => {
+      await fallen();
+      await market(db, T + 5 * MIN, "closed");
+      assert.equal((await limits(T + 6 * MIN))[0]?.status, "breached");
+      await add({
+        accountId: "paper-a",
+        type: "refund",
+        contractId: CID,
+        quantity: 1000,
+        amount: 500,
+        venueTime: T + 7 * MIN,
+      });
+      assert.deepEqual(await used(T + 8 * MIN), [0, 0, 0]);
+    });
+
+    void it("a position left in an archived account counts the same after a reset", async () => {
+      await fallen();
+      await market(db, T + 5 * MIN, "closed");
+      const before = await limits(T + 6 * MIN);
+      assert.equal(before[0]?.status, "breached");
+      await resetPaperAccount(db, vault, "paper-a", {
+        newId: "paper-a2",
+        at: T + 7 * MIN,
+        note: "test",
+        capital: micro("50000"),
+      });
+      assert.deepEqual(await limits(T + 8 * MIN), before);
+      // the next day it gives no capital, so the limit is the new account's alone
+      assert.deepEqual((await limits(T + DAY))[0], { used: 0, limit: 1500, status: "ok" });
+    });
+  },
+);
