@@ -56,7 +56,8 @@ const isNewest = (t: Rows, at: AnyPgColumn, ids: readonly string[], asOf: Date, 
 /**
  * The venue's contracts with a usable row received in a window, in contract-id
  * order. Steps through the index from one contract to the next and asks each
- * for one row in the window; `select distinct` reads the whole table.
+ * for one row in the window; `select distinct` reads the whole table. A
+ * subquery of a select: Postgres refuses any change to a row in there.
  */
 export async function contractsInWindow(
   db: DB,
@@ -69,7 +70,7 @@ export async function contractsInWindow(
     sql`(select ${t.contractId} from ${t}
       where ${and(eq(t.venue, venue), after && sql`${t.contractId} > ${after}`)}
       order by ${t.contractId} limit 1)`;
-  const r = await db.execute<{ id: string }>(sql`
+  const listed = sql`(
     with recursive every (id) as (
       select ${first()}
       union all
@@ -85,8 +86,12 @@ export async function contractsInWindow(
         isNull(t.quarantinedAt),
       )}
     )
-    order by every.id`);
-  return r.rows.map((x) => x.id);
+  ) as listed`;
+  const rows = await db
+    .select({ id: sql<string>`listed.id` })
+    .from(listed)
+    .orderBy(sql`listed.id`);
+  return rows.map((r) => r.id);
 }
 
 /** numeric column (string) → number, null kept. */
