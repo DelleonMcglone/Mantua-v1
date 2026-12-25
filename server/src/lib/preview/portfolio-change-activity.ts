@@ -8,8 +8,8 @@
  * writer the model usage alerts use: insert-only, shown in the app and
  * never sent to a phone. Low priority. A preview has at most one line for
  * each of the two answers, however often it is opened. No figure is stored: a
- * reason can quote an amount, so the line names its kind in fixed words and
- * the section itself gives the reason.
+ * reason can quote an amount, so the line names its kind in fixed words. The
+ * section gives the reason itself until the preview expires or is decided.
  *
  * It never throws: an answer is not lost because its line could not be
  * written. That is logged.
@@ -33,6 +33,8 @@ const KINDS: readonly (readonly [RegExp, string])[] = [
   [/is not a paper account/, "it is not for a paper account"],
   [/not a whole number/, "its size is not a whole number of contracts"],
   [/cannot fill that size/, "the stored order book cannot fill its size"],
+  [/is unavailable:/, "its contract could not be used"],
+  [/risk state is unknown/, "the paper account's risk state is not known"],
   [/does not reconcile/, "the paper ledger does not reconcile"],
   [
     /have not been paid into the paper ledger/,
@@ -44,7 +46,7 @@ const KINDS: readonly (readonly [RegExp, string])[] = [
 /** @returns why there was no change, in words that hold no figure, id or outside text */
 export const kindOf = (reason: string): string =>
   KINDS.find(([p]) => p.test(reason))?.[1] ??
-  "the portfolio could not be analysed; the section says why";
+  "the portfolio could not be analysed; the section said why at the time";
 
 /**
  * @param db the Drizzle client

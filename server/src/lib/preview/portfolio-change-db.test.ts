@@ -331,7 +331,7 @@ void describe(
         ],
         [
           "the MIA contract (2026_12_MIA_BUF) is unavailable: closed at 0.49",
-          /the section says why$/,
+          /: its contract could not be used$/,
         ],
         [
           "the ledger could not be read: password authentication failed for x",
@@ -346,7 +346,19 @@ void describe(
         assert.match(line.happened.join(" "), said);
         assert.doesNotMatch(JSON.stringify([line.title, line.happened, line.mantuaDid]), /\d/);
       }
-      assert.equal(kindOf(""), "the portfolio could not be analysed; the section says why");
+      assert.equal(
+        kindOf("a reason nobody listed, $5"),
+        "the portfolio could not be analysed; the section said why at the time",
+      );
+      assert.equal(
+        kindOf("the account's risk state is unknown: no price on 2026-11-28"),
+        "the paper account's risk state is not known",
+      );
+      // the more exact kind goes first
+      assert.match(
+        kindOf("the MIA contract is unavailable: the book cannot fill that size"),
+        /cannot fill its size$/,
+      );
     });
 
     void it("the monitor is not misled by such a line, and it is never sent to a phone", async () => {
