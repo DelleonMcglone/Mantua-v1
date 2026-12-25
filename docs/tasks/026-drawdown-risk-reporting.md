@@ -116,6 +116,11 @@ after 1 March no season limit until the next season.
 - **With money at the period's start** nothing changed: the limits are a
   share of it, and money added during the period does not count.
 - **A loss measured on no money at all** reads as breached, not ok.
+- **Taking money out does not lower the limits** until the next period either:
+  they stay a share of the money the period opened with.
+- **Not corrected yet.** The loss is Task 023's P&L, which puts a position back
+  at its cost when its market closes or has no buyers left. A breached limit can
+  read ok until the position is paid. The drawdown does not have this gap.
 - **What to expect.** A limit that was silently off can now read as breached,
   which stops new Actionable calls and new paper buys until the period ends
   or the loss is won back. A replay opens its account at the replay's start, so
