@@ -11,10 +11,14 @@
  *
  * So a holding's recognized gain or loss at a time is:
  *
- *   - its stored payout or its exit value now, less its basis, where it has one;
+ *   - with a stored payout, what that pays less its basis;
  *   - otherwise what had been recognized when the period began, for the part
  *     still held, or less when the market or the final score has shown less.
- *     Buyers leaving is then no new loss, and what they last bid no new gain.
+ *     Buyers leaving is then no new loss, and what they last bid no new gain;
+ *   - and, with a price somebody offers now, what that price has added since
+ *     the period began. A gain the market showed before then, but that had no
+ *     price when it was to be recognized, is no gain of this period when the
+ *     price comes back: it counts when it is sold or paid.
  *
  * A period counts the change from its start to its end, and starts from the
  * figure the one before it ended on. Its days (weeks, seasons) therefore add
@@ -57,8 +61,11 @@ export function recognizedAt(states: readonly State[]): Recognized {
       if (pnl.open.quantity <= ZERO) continue;
       const was = last?.positions.find((p) => p.contractId === contractId)?.pnl;
       const carried = was ? kept(before.get(contractId) ?? ZERO, was, pnl) : ZERO;
-      const { firm, most } = pnl.recognize;
-      next.set(contractId, firm ?? (most < carried ? most : carried));
+      const shown = was ? kept(was.recognize.most, was, pnl) : ZERO;
+      const { paid, price, most } = pnl.recognize;
+      const added = price !== null && price > shown ? price - shown : ZERO;
+      const now = price ?? most;
+      next.set(contractId, paid ?? (now < carried + added ? now : carried + added));
     }
     before = next;
     last = account;
@@ -78,16 +85,16 @@ export const capitalBeyondPnl = (a: AccountPnl, r: Recognized): Micro =>
   sum(
     a.positions.map(({ contractId, pnl }) => {
       const x = r.get(contractId) ?? ZERO;
-      return pnl.recognize.firm === null && x > ZERO ? ZERO : x;
+      return pnl.recognize.paid === null && pnl.recognize.price === null && x > ZERO ? ZERO : x;
     }),
   ) - a.unrealized.exit.total;
 
-/** Whether what an account had recognized earlier still matters: a holding with no price and no payout. */
+/** Whether what an account had recognized earlier still matters: a holding from before then with no payout. */
 const needsEarlier = (a: AccountPnl, start: number): boolean =>
   a.positions.some(
     ({ pnl }) =>
       pnl.open.quantity > ZERO &&
-      pnl.recognize.firm === null &&
+      pnl.recognize.paid === null &&
       pnl.lots.some((l) => l.openedAt <= start),
   );
 

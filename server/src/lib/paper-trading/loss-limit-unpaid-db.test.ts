@@ -347,16 +347,29 @@ void describe(
         assert.equal((await used(T + 2 * DAY))[0], 0);
       });
 
-    void it("the gain counts again, once, when it can be sold again", async () => {
-      await winning(0.01);
-      await unsold(T + 4 * MIN, null);
-      await lose("paper-a", 1000, T + 5 * MIN);
-      assert.equal((await used(T + 6 * MIN))[0], 1000);
-      await priced(T + DAY, "0.90");
-      await lose("paper-a", 1000, T + DAY + MIN);
-      const [day, week] = await used(T + DAY + 2 * MIN);
-      assert.deepEqual([day, week], [605, 1605]);
-    });
+    for (const [name, leave] of [
+      ["a buyer", (t: number) => unsold(t, null)],
+      // the book is only left to go stale
+      ["the feed", () => Promise.resolve()],
+    ] as const)
+      void it(`when ${name} comes back at yesterday's price, the old gain hides no new loss, day after day`, async () => {
+        await winning(400);
+        for (const day of [1, 2, 3]) {
+          await leave(T + (day - 1) * DAY + HOUR);
+          assert.equal((await used(T + (day - 1) * DAY + 8 * HOUR))[0], 400);
+          await priced(T + day * DAY, "0.90");
+          await lose("paper-a", 400, T + day * DAY + 1000);
+          assert.equal((await used(T + day * DAY + MIN))[0], 400, `day ${String(day)}`);
+        }
+        // a rise since the day began is that day's gain
+        await priced(T + 3 * DAY + 2 * MIN, "0.95");
+        assert.equal((await used(T + 3 * DAY + 3 * MIN))[0], 348);
+        // the rest of it counts once, when it is paid
+        await market(db, T + 4 * DAY, "closed");
+        await lose("paper-a", 1000, T + 4 * DAY + 1000);
+        await paid(T + 4 * DAY + 2000, "1");
+        assert.equal((await used(T + 4 * DAY + 2 * MIN))[0], 500);
+      });
 
     for (const [name, boundary, quantity, index, limit] of [
       ["midnight", Date.parse("2026-12-03T00:00:00Z"), 1000, 0, 300],

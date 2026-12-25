@@ -133,14 +133,14 @@ export function positionPnl(i: PositionInput) {
      */
     uncounted: atCost ? worth - cost - fees : ZERO,
     /**
-     * What the loss limits may recognize of the holding above its basis (Task
-     * 026, `risk/recognized.ts`). `firm` is a gain or loss that stands: what the
-     * stored payout pays, or the exit value somebody offers now. Null when there
-     * is neither; then it is worth at most `most`, from what the market last
-     * showed and the payout of a result stored by as_of.
+     * The holding's worth above its basis, for the loss limits (Task 026,
+     * `risk/recognized.ts`): what the stored payout pays; the exit value somebody
+     * offers now; and the most it is worth, from what the market last showed and
+     * the payout of a result stored by as_of. Null where there is none.
      */
     recognize: {
-      firm: paid !== null ? paid - cost - fees : sellable ? carried.total : null,
+      paid: paid === null ? null : paid - cost - fees,
+      price: sellable ? carried.total : null,
       most: (known !== null && known < priced ? known : priced) - cost - fees,
     },
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */

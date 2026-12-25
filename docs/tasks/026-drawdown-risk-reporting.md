@@ -146,8 +146,11 @@ unrealized loss" (`server/src/lib/risk/recognized.ts`):
 - **What comes later recognizes only what is left.** A settlement, payout, refund or
   correction counts the difference from what had been recognized. A payout counts
   from the moment it is stored, though the engine books it later.
-- **Buyers leaving is not a loss.** A gain counted on an earlier day is kept until the
-  market or a payout shows less, but it adds nothing to a later day.
+- **Buyers leaving is not a loss, and buyers coming back is not a gain.** A gain
+  counted on an earlier day is kept until the market or a payout shows less. One the
+  market showed before a period began, but that nobody would buy when that period
+  began, adds nothing when the price returns: only a rise since then does. The rest
+  counts once, when the position is sold or its payout is stored.
 
 A period starts from the figure the one before it ended on, so a position's days,
 weeks and seasons each add up to its final result. The time a score was learned comes
