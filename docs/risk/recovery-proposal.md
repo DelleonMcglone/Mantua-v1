@@ -18,6 +18,9 @@ Scope: the paper accounts of Task 027. Live accounts are not covered.
 - **Recommendation: option C, if a way back is wanted.** A restart that only
   the founder can authorize, with an offline signature, after 24 hours. The
   full drawdown stays on record and on screen, and trading returns in two steps.
+- **It would not be quick.** A loss that reaches 30% in one season also breaks
+  the 15% season loss limit, and that limit is never lifted. So a restart could
+  usually be requested only after 1 March.
 - **It can wait.** Until it is built, the stop is simply final (option A), which
   is safe. The last audit relayed to this work found no live paper order in
   production, so nothing is known to be waiting on it.
@@ -133,7 +136,8 @@ Its cost:
 **Step 1, the restart.** All of these must hold, or the request is refused:
 
 - the drawdown **in force** is at its stop. After an earlier restart that is the
-  drawdown since that restart, so a working restart cannot be renewed early;
+  drawdown since that restart, so a working restart cannot be renewed early. A
+  restart that has ended or was cancelled counts as at its stop;
 - the paper accounts, archived ones included, hold nothing, and no order is
   working. The ordinary recovery is then impossible;
 - the ledger ties out today;
