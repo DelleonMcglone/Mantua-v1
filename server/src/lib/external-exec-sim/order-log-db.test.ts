@@ -796,9 +796,13 @@ else {
       await waiting(app, 1);
       const stopped = log.appendStop(halt, {});
       await waiting(app, 2);
-      const after = [2, 3, 4].map((n) => log.append(other, n, {}));
+      // Each is queued before the next is asked for: started together, they queue in any order.
+      const after: Promise<void>[] = [];
+      for (const n of [2, 3, 4]) {
+        after.push(log.append(other, n, {}));
+        await waiting(app, n + 1);
+      }
       const all = Promise.allSettled(after);
-      await waiting(app, 5);
       const began = Date.now();
       await databaseLog(run(), p).append(other, 0, {});
       assert.ok(Date.now() - began < 1_000, "another run waited");
