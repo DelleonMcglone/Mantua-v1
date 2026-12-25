@@ -153,3 +153,41 @@ The previous fee-band statements in this file and in `sign-off.md`
 | ID   | Title                                                                                                                                                                                                                                                 | Severity | Status                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | K-01 | No keeper writes `MarketStateRegistry.updateMarket`; every pool is permanently stale (§22) — playoff rate pinned at `MAX_RATE`, trade cap at `MIN_TRADE_CAP`, the data-driven `FINAL` halt never fires (only the 12 h backstop + `Resolver.freeze()`) | Medium   | Fixed in code 2026-10-01 (`registry-keeper.ts` on the live-sync tick: probability/confidence/state kept inside §22, FINAL written on observation before the resolution freeze) — **fork-proven 2026-10-01** (`npm run keeper:fork-proof`, six steps against the deployed registry on an `arc-anvil` fork: opening → refresh → LIVE → FINAL → never rewritten); the on-chain half rides G-017 with the signer |
+
+## SF-017 — A breached loss limit can read "ok" when a position has no buyers or its market closes
+
+**Component:** risk status, `server/src/lib/risk/status-read.ts`, on the P&L of `server/src/lib/pnl/position-pnl.ts`
+**Severity:** Medium (proposed; the founder has not rated it)
+**Status:** Open
+**Reporter:** independent review of PR #606 and PR #610
+**Reported:** 2026-12-24
+
+### Description
+
+The daily, weekly and season loss limits count the P&L of Task 023. That P&L puts
+an open position back at its cost once its market has closed or it has no buyers
+left. The loss on it then disappears from the limits until the position is paid,
+and new paper buys that the limit had stopped are allowed again. The drawdown does
+not have this gap. The fault is older than PR #610, which does not correct it.
+
+### Reproducer
+
+A paper account of 10,000 dollars, daily limit 300, with 150 already lost and one
+losing position still open:
+
+| State of the position | Daily loss counted | Status       | Drawdown |
+| --------------------- | -----------------: | ------------ | -------: |
+| Best bid at 0.01      |             341.14 | **breached** |    3.41% |
+| No bids left          |             150.00 | ok           |    3.41% |
+| Market closed, unpaid |             150.00 | ok           |    3.41% |
+
+### Recommendation
+
+Count such a position in the loss limits at a value that does not hide the loss,
+with tests for an emptied book, a closed market, and the later payout or void.
+
+### Restriction while open
+
+The founder's decision, 2026-12-24: the signed restart
+([proposal](../risk/recovery-proposal.md)) may not rely on these loss limits until
+this finding is resolved and tested.
