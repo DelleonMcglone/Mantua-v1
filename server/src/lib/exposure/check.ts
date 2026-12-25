@@ -25,8 +25,6 @@ import { byGameOutcome } from "./outcomes.ts";
 import { portfolioRisk, type RiskContext } from "./risk.ts";
 import type { ExposurePosition } from "./types.ts";
 
-const PER_POSITION = "maximum per position";
-
 export interface CheckContext extends RiskContext {
   limits: RiskSettings;
   asOf: number;
@@ -44,25 +42,12 @@ export function checkExposure(
 ) {
   const before = portfolio.positions;
   const after = [...before, proposed];
-  const sameContract = (p: ExposurePosition) =>
-    p.venue === proposed.venue && p.contractId === proposed.contractId;
-  const usage = (ps: readonly ExposurePosition[]) =>
+  const use = (ps: readonly ExposurePosition[]) =>
     limitUsage(c.capitalUsd, ps, c.limits, c.asOf, c.settings.warnLevel);
-  // `limitUsage` gives every position its own "per position" row. Here the proposed contract has one
-  // row for all that is held and proposed of it, or an order could pass a limit the holding has used.
-  const use = (ps: readonly ExposurePosition[]) => {
-    const own = ps.filter(sameContract);
-    const whole = { ...proposed, cost: own.reduce((t, p) => t + p.cost, 0) };
-    const rows = [...ps.filter((p) => !sameContract(p)), ...(own.length > 0 ? [whole] : [])];
-    return [
-      ...usage(rows).filter((l) => l.limit === PER_POSITION),
-      ...usage(ps).filter((l) => l.limit !== PER_POSITION),
-    ];
-  };
   const was = use(before);
   const seen = new Map<string, number>();
   const limits = use(after).map((a) => {
-    // two accounts holding another contract give two "per position" rows of one scope, in the
+    // two venues with one contract id give two "per position" rows of one scope, in the
     // portfolio's order both times: the n-th after is the n-th before, not the first one found
     const key = JSON.stringify([a.limit, a.scope]);
     const n = seen.get(key) ?? 0;

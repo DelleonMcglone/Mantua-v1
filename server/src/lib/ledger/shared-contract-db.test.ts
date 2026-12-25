@@ -33,6 +33,7 @@ import {
 import { confirmedPreview } from "../paper-trading/preview-fixture.ts";
 import { micro } from "../pnl/dec.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
+import { riskPart } from "../preview/sources-parts.ts";
 import { portfolioReport } from "../risk/report-read.ts";
 import { buy, ev, HOUR, PAPER } from "./ledger-fake.ts";
 import { marksAt } from "./mark-read.ts";
@@ -187,6 +188,28 @@ void describe(
         const risk = JSON.stringify(await riskTool.run({}, ctx));
         assert.ok(risk.includes(String(cap?.limitUsd)), "risk_status uses the same limit");
       });
+
+    void it("150 dollars in each of two accounts is one breach of the 2% limit, in the exposure and the risk report", async () => {
+      await seed([300, 300]);
+      const e = await getExposure(db, "paper", T);
+      const rows = e.limits.use.filter((l) => l.limit === "maximum per position");
+      assert.deepEqual(
+        rows.map((l) => [l.scope, l.usedUsd, l.status, l.contracts]),
+        [[CID, 300, "breached", [CID]]],
+      );
+      assert.ok(e.alerts.some((a) => a.title.startsWith("maximum per position")));
+      const report = await portfolioReport(db, "paper", "daily", T, T);
+      assert.equal(
+        report.risk.breaches.filter((b) => b.limit === "maximum per position").length,
+        1,
+      );
+      // Task 028: a preview of any contract is blocked by it
+      assert.ok(
+        riskPart(report.risk)?.breaches.some((b) =>
+          b.startsWith(`maximum per position (${CID}): 300 of `),
+        ),
+      );
+    });
 
     void it("one account holding the contract: the figures are what they were", async () => {
       await seed([1000]);

@@ -194,7 +194,10 @@ void describe("check_exposure (Task 024)", () => {
         c.limits
           .filter((l) => l.limit === "maximum per position")
           .map((l) => [l.scope, l.usedBefore, l.usedAfter]),
-        [...positions.map((p) => ["shared", p.cost, p.cost]), ["sf", 0, 10]],
+        [
+          ["shared", 255, 255],
+          ["sf", 0, 10],
+        ],
       );
     }
     // a third order on the contract has one row, with what both accounts hold, whichever is read first

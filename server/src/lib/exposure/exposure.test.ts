@@ -75,6 +75,20 @@ void describe("capital allocation and limits (Task 024)", () => {
         key,
       );
   });
+  void it("one contract held in two accounts is one position against its limit; on two venues it is two", () => {
+    const held = PORTFOLIO.filter((p) => p.contractId === "buf").map((p) => ({ ...p, cost: 150 }));
+    const [one] = held;
+    assert.ok(one);
+    const rows = (other: Partial<typeof one>) =>
+      limitUsage(10_000, [one, { ...one, ...other }], LIMITS, AS_OF, 0.8)
+        .filter((l) => l.limit === "maximum per position")
+        .map((l) => [l.scope, l.usedUsd, l.status, l.contracts]);
+    assert.deepEqual(rows({ accountId: "paper-2" }), [["buf", 300, "breached", ["buf"]]]);
+    assert.deepEqual(rows({ venue: "another" }), [
+      ["buf", 150, "ok", ["buf"]],
+      ["buf", 150, "ok", ["buf"]],
+    ]);
+  });
   void it("each Task 018 limit: used, remaining, share and status, by hand", () => {
     const use = limitUsage(10_000, PORTFOLIO, LIMITS, AS_OF, 0.8);
     const of = (limit: string, scope: string) =>
