@@ -193,6 +193,8 @@ export interface Tradeoff {
 
 const usd = (x: number): string => `$${String(r2(Math.abs(x)))}`;
 const pct = (x: number): string => `${String(Math.round(x * 1000) / 10)}%`;
+/** To the hundredth of a percent, which is how finely a drawdown is held against the policy's levels. */
+const pct2 = (x: number): string => `${String(Math.round(x * 10000) / 100)}%`;
 
 function stressOf(groups: readonly EventGroup[], capital: number): Stress[] {
   const pick = (
@@ -447,7 +449,7 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
   out.push({
     topic: "drawdown",
     direction: dir(cur.drawdown.afterBadWeekPct, pro.drawdown.afterBadWeekPct, 0.00005),
-    text: `A bad week would leave the portfolio ${pct(pro.drawdown.afterBadWeekPct)} below its peak (${pct(cur.drawdown.afterBadWeekPct)} as it is now). ${pro.drawdown.responseAfterBadWeek === null ? "That reaches none of the risk policy's drawdown responses." : `That reaches the risk policy's response ${pro.drawdown.responseAfterBadWeek}.`}${pro.drawdown.responseAfterWorstCase !== null && pro.drawdown.responseAfterWorstCase !== pro.drawdown.responseAfterBadWeek ? ` The worst case reaches ${pro.drawdown.responseAfterWorstCase}.` : ""}`,
+    text: drawdownText(cur.drawdown, pro.drawdown),
   });
   out.push({
     topic: "uncertainty",
@@ -458,6 +460,29 @@ function tradeoffs(cur: PortfolioAnalysis, pro: PortfolioAnalysis, reduces: bool
         : pro.flags.join(" "),
   });
   return out;
+}
+
+/**
+ * "Could reach", never "reaches": the peak here counts what the portfolio is worth now, and the
+ * policy's daily record holds a high only when a day ends on it.
+ */
+function drawdownText(
+  cur: PortfolioAnalysis["drawdown"],
+  pro: PortfolioAnalysis["drawdown"],
+): string {
+  const [week, worst] = [pro.responseAfterBadWeek, pro.responseAfterWorstCase];
+  return [
+    `A bad week would leave the portfolio ${pct2(pro.afterBadWeekPct)} below its peak (${pct2(cur.afterBadWeekPct)} as it is now).`,
+    week === null
+      ? "That reaches none of the risk policy's drawdown responses."
+      : `That could reach the risk policy's response ${week}.`,
+    ...(worst !== null && worst !== week ? [`The worst case could reach ${worst}.`] : []),
+    ...(week === null && worst === null
+      ? []
+      : [
+          "Whether it does depends on the peak: this one counts today's value, and the policy counts it only if the day ends on it.",
+        ]),
+  ].join(" ");
 }
 
 const changeOnce = (req: unknown): Read<ChangeRequest> =>

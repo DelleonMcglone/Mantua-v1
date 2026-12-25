@@ -112,6 +112,16 @@ void describe(
       assert.equal(c.status, 200, JSON.stringify(c.body));
       return { ...p, portfolioChange: c.body as unknown as PortfolioChange };
     };
+    const changeOf = async (p: SentPreview, o: { limitMs?: number }) => {
+      const { portfolioChangeOf } = await import("./portfolio-change.ts");
+      const c = await portfolioChangeOf(
+        db,
+        async (one) => (await getPreview(one, p.id))?.preview ?? null,
+        o,
+      );
+      assert.ok(c);
+      return c;
+    };
     const reopened = async (id: string) => withChange((await call(`/${id}`)).body["preview"]);
     const shown = (p: SentPreview) => {
       const c = p.portfolioChange;
@@ -268,7 +278,6 @@ void describe(
     void it("given up: nothing more is read, and however many are asked for only one slot is taken", async () => {
       setSwitch(undefined);
       const { dbPoolSnapshot } = await import("../../db/client.ts");
-      const { portfolioChangeOf } = await import("./portfolio-change.ts");
       const p = await create();
       const proto = pg.Client.prototype as unknown as { query: (...a: unknown[]) => unknown };
       const real = proto.query;
@@ -284,7 +293,7 @@ void describe(
           most = Math.max(most, busy() + dbPoolSnapshot().waiting);
         }, 1);
         const many = await Promise.all(
-          Array.from({ length: 6 }, () => portfolioChangeOf(db, p, { limitMs: 60 })),
+          Array.from({ length: 6 }, () => changeOf(p, { limitMs: 60 })),
         );
         clearInterval(watch);
         assert.ok(
@@ -308,14 +317,13 @@ void describe(
 
     void it("a table that is locked costs the limit and no more, and the database ends the statement", async () => {
       setSwitch(undefined);
-      const { portfolioChangeOf } = await import("./portfolio-change.ts");
       const p = await create();
       const holder = await pool.connect();
       try {
         await holder.query("begin");
         await holder.query("lock table canonical_games in access exclusive mode");
         const t0 = performance.now();
-        const c = await portfolioChangeOf(db, p, { limitMs: 400 });
+        const c = await changeOf(p, { limitMs: 400 });
         assert.ok(c.status === "unavailable", JSON.stringify(c));
         assert.ok(performance.now() - t0 < 5000);
         // the wait in the database is ended by the statement timeout, while the lock is still held
@@ -331,6 +339,43 @@ void describe(
       } finally {
         await holder.query("rollback");
         holder.release();
+      }
+    });
+
+    void it("a database that hangs from the first read: the request is answered at the limit, with the reason", async () => {
+      setSwitch("operator");
+      const p = await create();
+      const holder = await pool.connect();
+      try {
+        await holder.query("begin");
+        await holder.query("lock table trade_previews in access exclusive mode");
+        const t0 = performance.now();
+        const c = await call(`/${p.id}/portfolio-change`);
+        assert.deepEqual(
+          [c.status, c.body["reason"]],
+          [200, "the analysis took too long"],
+          JSON.stringify(c.body),
+        );
+        assert.ok(performance.now() - t0 < 9000, String(performance.now() - t0));
+      } finally {
+        await holder.query("rollback");
+        holder.release();
+      }
+      assert.equal((await call("/pv-none/portfolio-change")).status, 404);
+    });
+
+    void it("a reason names the team and the game, never the venue's 77-digit id", async () => {
+      setSwitch("operator");
+      const p = await create();
+      await status(db, now, "closed");
+      try {
+        const c = (await reopened(p.id)).portfolioChange;
+        assert.ok(c?.status === "unavailable", JSON.stringify(c));
+        assert.match(c.reason, /^the \w+ contract \(2026_12_MIA_BUF\) is unavailable: /);
+        assert.doesNotMatch(JSON.stringify(c), /\d{20}/);
+      } finally {
+        freeze(now + 1000);
+        await fresh(now);
       }
     });
 
@@ -351,10 +396,19 @@ void describe(
       });
       assert.equal(seen[0], seen[1]);
       assert.equal(seen[2], 0);
-      // and it cannot write
+      // and it cannot write: a preview nobody has decided on, refused for that reason alone
+      const open = await create();
       await assert.rejects(
-        inOneSlot(db, new AbortController().signal, 5000, (one) => abandonPreview(one, p.id, now)),
+        inOneSlot(db, new AbortController().signal, 5000, (one) =>
+          abandonPreview(one, open.id, now),
+        ),
+        (e: unknown) => {
+          const cause = (e as { cause?: { message?: string } }).cause;
+          assert.match(cause?.message ?? String(e), /read-only transaction/);
+          return true;
+        },
       );
+      assert.equal((await decisionsOf(db, open.id)).length, 0);
     });
 
     void it("paper only: a live account changes nothing here, and a preview naming one has no figures", async () => {
