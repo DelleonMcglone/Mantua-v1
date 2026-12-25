@@ -7,6 +7,7 @@ import {
   dropDeclaration,
   heldDeclaration,
   markDevice,
+  markUnderage,
 } from "./pending-attestation.ts";
 
 /**
@@ -105,6 +106,7 @@ export function useEligibility(): {
         setEligibility({ ...eligibility, attestation: { state: "valid" } });
       } catch (err) {
         if (err instanceof ApiError && err.code === "AGE_INELIGIBLE") {
+          if (underage) markUnderage(browserStorage("sessionStorage"));
           setEligibility({ ...eligibility, attestation: { state: "underage" } });
         } else if (err instanceof ApiError && err.code === "STALE_VERSION") {
           // The wording changed since this page loaded: read it again.

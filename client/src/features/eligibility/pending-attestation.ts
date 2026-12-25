@@ -22,7 +22,7 @@ const PENDING_TTL_MS = 60 * 60 * 1000;
 type Declaration = EligibilityWire["required"];
 export type AttestationStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** What a visitor confirms before signing in. The server refuses it if any version has moved on. */
+/** What a visitor confirms before signing in: the wording and versions this page shows. */
 export const CURRENT_DECLARATION: Declaration = {
   ageThreshold: 18,
   attestationVersion: AGE_ATTESTATION_VERSION,
@@ -32,7 +32,7 @@ export const CURRENT_DECLARATION: Declaration = {
 
 export function keepDeclaration(session: AttestationStorage, now: number): void {
   try {
-    session.setItem(PENDING_KEY, JSON.stringify({ at: now, version: AGE_ATTESTATION_VERSION }));
+    session.setItem(PENDING_KEY, JSON.stringify({ at: now, ...CURRENT_DECLARATION }));
   } catch {
     // No storage: the signed-in gate asks instead.
   }
@@ -43,9 +43,13 @@ export function heldDeclaration(session: AttestationStorage, now: number): Decla
   try {
     const raw = session.getItem(PENDING_KEY);
     if (!raw) return null;
-    const held = JSON.parse(raw) as { at?: unknown; version?: unknown } | null;
+    const held = JSON.parse(raw) as ({ at?: unknown } & Partial<Declaration>) | null;
     const fresh = typeof held?.at === "number" && now >= held.at && now - held.at < PENDING_TTL_MS;
-    return fresh && held.version === AGE_ATTESTATION_VERSION ? CURRENT_DECLARATION : null;
+    // A page updated since then may show other Terms: those were not accepted.
+    const same = (Object.keys(CURRENT_DECLARATION) as (keyof Declaration)[]).every(
+      (k) => held?.[k] === CURRENT_DECLARATION[k],
+    );
+    return fresh && same ? CURRENT_DECLARATION : null;
   } catch {
     return null;
   }

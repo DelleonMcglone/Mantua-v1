@@ -5,6 +5,7 @@ import { EligibilityGate } from "./EligibilityGate.tsx";
 import {
   browserStorage,
   CURRENT_DECLARATION,
+  dropDeclaration,
   firstSignInStep,
   keepDeclaration,
   markUnderage,
@@ -19,8 +20,8 @@ const firstStep = (): SignInStep =>
  * the usual login. The confirmation is recorded once there is an account
  * (`use-eligibility.ts`). Someone who says they have an account goes
  * straight to the login; if theirs has no confirmation on record, the
- * signed-in gate asks. Declining closes the dialog and leaves the visitor
- * browsing.
+ * signed-in gate asks. Declining, at either step, withdraws the confirmation
+ * and leaves the visitor browsing.
  *
  * The login modal stays mounted throughout: its hooks finish a Google
  * sign-in when the page comes back.
@@ -63,7 +64,14 @@ export function SignInFlow({ open, onClose }: { open: boolean; onClose: () => vo
           }}
         />
       )}
-      <LoginModal open={showing && step === "login"} onClose={onClose} />
+      <LoginModal
+        open={showing && step === "login"}
+        onClose={onClose}
+        onDismiss={() => {
+          dropDeclaration(browserStorage("sessionStorage"));
+          onClose();
+        }}
+      />
     </>
   );
 }

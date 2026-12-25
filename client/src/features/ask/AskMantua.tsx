@@ -43,6 +43,9 @@ const VIEWS: { id: AskView; label: string }[] = [
   { id: "agent", label: "Sports Agent" },
 ];
 
+/** The account key of a visitor who has not signed in. */
+export const SIGNED_OUT = "signed-out";
+
 /**
  * The floating Ask Mantua assistant: a labeled launcher in the bottom
  * right corner of every page, and the panel it opens. The panel holds the
@@ -101,6 +104,14 @@ export function AskMantua({
       clearTimeout(timer);
     };
   }, [state.open]);
+
+  // A visitor's unsent text goes with them into their account; an account's
+  // is cleared when it signs out or another takes its place.
+  const [drafts, setDrafts] = useState({ account: accountKey, count: 0 });
+  if (drafts.account !== accountKey) {
+    const kept = drafts.account === SIGNED_OUT;
+    setDrafts({ account: accountKey, count: drafts.count + (kept ? 0 : 1) });
+  }
 
   const controls = (
     <>
@@ -246,7 +257,7 @@ export function AskMantua({
               </button>
             </div>
           )}
-          <InputBar onSubmit={onSubmit} placeholder={placeholder} />
+          <InputBar key={drafts.count} onSubmit={onSubmit} placeholder={placeholder} />
         </section>
       )}
     </>

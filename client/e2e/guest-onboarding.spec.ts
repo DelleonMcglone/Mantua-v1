@@ -182,4 +182,153 @@ test("a visitor can read the Terms from the age step and comes back to it", asyn
   await gate(page).getByRole("button", { name: "Terms of Service" }).click();
   await expect(gate(page)).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/Terms/i);
+  await page.getByRole("button", { name: /back/i }).first().click();
+  await expect(gate(page)).toBeVisible();
+});
+
+const logIn = (page: Page) => page.getByRole("button", { name: /log in/i }).first();
+const google = (page: Page) => page.getByRole("button", { name: /google/i });
+const haveAccount = (page: Page) =>
+  gate(page).getByRole("button", { name: "I already have an account" });
+const panel = (page: Page) => page.getByTestId("ask-mantua-panel");
+const logout = (page: Page) => page.evaluate(() => window.__mantuaE2E?.logout());
+
+test("one person's confirmation is never recorded for the next", async ({ page }) => {
+  const { state } = await mockApi(page, { noAgeAttestation: true });
+  await launchApp(page);
+  let down = true;
+  await page.route("**/api/eligibility", (route) =>
+    down ? route.fulfill({ status: 500, json: {} }) : route.fallback(),
+  );
+  await logIn(page).click();
+  await confirmAge(page);
+  await google(page).click();
+  await expect(page.getByTestId("eligibility-unavailable")).toBeVisible();
+  await gate(page).getByRole("button", { name: "Sign out" }).click();
+  down = false;
+  await logIn(page).click();
+  await expect(page.getByTestId("confirm-age")).not.toBeChecked();
+  // Closing the login withdraws the confirmation too.
+  await confirmAge(page);
+  await expect(google(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(google(page)).toHaveCount(0);
+  await logIn(page).click();
+  await expect(gate(page)).toBeVisible();
+  expect(state.attestations).toEqual([]);
+});
+
+test("an under-age disclosure after signing in stops another sign-in in the tab", async ({
+  page,
+}) => {
+  await mockApi(page, { noAgeAttestation: true });
+  await launchApp(page);
+  await page.evaluate(() => window.__mantuaE2E?.login());
+  await page.getByTestId("eligibility-underage").click();
+  await expect(page.getByTestId("eligibility-blocked")).toBeVisible();
+  await gate(page).getByRole("button", { name: "Sign out" }).click();
+  await logIn(page).click();
+  await expect(page.getByTestId("eligibility-blocked")).toBeVisible();
+});
+
+test("a login that leaves the page keeps the thread and asks the waiting question once", async ({
+  page,
+}) => {
+  const { state } = await mockApi(page, { noAgeAttestation: true });
+  const asked = await analyst(page, { left: 1 });
+  await launchApp(page);
+  await page.evaluate(() => {
+    sessionStorage.setItem("e2e:oauth-redirect", "1");
+  });
+  await ask(page, "first");
+  await expect(page.getByText("Answer to first.")).toBeVisible();
+  await ask(page, "last");
+  await confirmAge(page);
+  await google(page).click();
+  await expect(page.getByText("Answer to last.")).toBeVisible();
+  await expect(page.getByText("Answer to first.")).toBeVisible();
+  await expect(gate(page)).toHaveCount(0);
+  expect(state.attestations).toHaveLength(1);
+  expect(asked.filter((a) => a.signedIn)).toHaveLength(1);
+});
+
+test("the same question refused again is asked after the second sign-in", async ({ page }) => {
+  await mockApi(page);
+  await analyst(page, { left: 0 });
+  await launchApp(page);
+  for (const first of [true, false]) {
+    await ask(page, "same");
+    if (first) await haveAccount(page).click();
+    await google(page).click();
+    await expect(page.getByText("Answer to same.")).toBeVisible();
+    await logout(page);
+    await expect(page.getByText("Answer to same.")).toHaveCount(0);
+  }
+});
+
+test("a signed-in reader the chat refuses is told so", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/analyze/chat", (route) =>
+    route.fulfill({ status: 401, json: { error: SIGN_IN, code: "LOGIN_REQUIRED" } }),
+  );
+  await launchApp(page);
+  await page.evaluate(() => window.__mantuaE2E?.login());
+  await ask(page, "mine");
+  await expect(panel(page)).toContainText("Something went wrong");
+});
+
+for (const next of [null, "did:privy:bob"]) {
+  test(`an answer in flight never reaches ${next ? "the next account" : "a visitor"}`, async ({
+    page,
+  }) => {
+    await mockApi(page);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const asked: { message: string; history?: unknown }[] = [];
+    await page.route("**/api/analyze/chat", async (route) => {
+      const body = route.request().postDataJSON() as { message: string; history?: unknown };
+      asked.push(body);
+      if (body.message === "secret") await held;
+      const events = [{ type: "text", delta: `Answer to ${body.message}.` }, { type: "done" }];
+      await route
+        .fulfill({
+          contentType: "text/event-stream",
+          body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+        })
+        .catch(() => undefined); // the page gave up on it, as it should
+    });
+    await launchApp(page);
+    await page.evaluate(() => window.__mantuaE2E?.signInAs("did:privy:alice"));
+    await ask(page, "secret");
+    await expect.poll(() => asked.length).toBe(1);
+    await (await openAsk(page)).fill("alice's draft");
+    if (next) await page.evaluate((u) => window.__mantuaE2E?.signInAs(u), next);
+    else await logout(page);
+    await expect(panel(page)).not.toContainText("secret");
+    await expect(await openAsk(page)).toHaveValue("");
+    release();
+    await ask(page, "fresh");
+    await expect(page.getByText("Answer to fresh.")).toBeVisible();
+    await expect(panel(page)).not.toContainText("secret");
+    expect(asked[1]?.history).toBeUndefined();
+    const stored = await page.evaluate(() => sessionStorage.getItem("mantua:analyze-thread"));
+    expect(stored).not.toContain("secret");
+  });
+}
+
+test("the login does not show the last person's email address", async ({ page }) => {
+  await mockApi(page);
+  await launchApp(page);
+  await logIn(page).click();
+  await haveAccount(page).click();
+  await page.getByLabel("Email address").fill("alice@example.test");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("6-digit code").fill("123456");
+  await page.getByRole("button", { name: "Verify" }).click();
+  await logout(page);
+  await logIn(page).click();
+  await expect(google(page)).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveValue("");
 });

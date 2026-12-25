@@ -28,9 +28,11 @@ import {
 import { usePrivy } from "@privy-io/react-auth";
 import { EligibilityGate } from "@/features/eligibility/EligibilityGate.tsx";
 import { SignInFlow } from "@/features/eligibility/SignInFlow.tsx";
+import { browserStorage, dropDeclaration } from "@/features/eligibility/pending-attestation.ts";
 import { useEligibility } from "@/features/eligibility/use-eligibility.ts";
 import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
+import { useAccountEnd } from "@/features/auth/use-account-end.ts";
 import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
 import { api } from "./lib/api.ts";
@@ -292,6 +294,14 @@ export default function App() {
     if (authenticated) markBeenIn();
   }, [authenticated]);
   const beenIn = readBeenIn();
+  // Nothing an account left behind waits for the next person here: a queued
+  // question, or a confirmation that was never recorded.
+  useAccountEnd(authenticated ? (user?.id ?? null) : null, () => {
+    dropWaiting("agent");
+    dropWaiting("analyze");
+    dropDeclaration(browserStorage("sessionStorage"));
+  });
+
   // `/login` opens the login modal — after the access code, when needed.
   const [showLogin, setShowLogin] = useState(() => isLoginPath(window.location.pathname));
 
@@ -634,8 +644,6 @@ export default function App() {
   const handleDisconnect = () => {
     // Signing out keeps the user on the home page, not the landing page.
     markBeenIn();
-    dropWaiting("agent");
-    dropWaiting("analyze");
     setAsk(withoutAgent);
     void logout();
   };

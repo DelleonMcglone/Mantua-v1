@@ -113,6 +113,8 @@ export function AnalyzePanel({
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, owner]);
 
+  const retriedRef = useRef<string | null>(null);
+
   // Another account's answer still arriving is stopped with its thread.
   const heldFor = useRef<ThreadOwner>(owner);
   useEffect(() => {
@@ -120,6 +122,7 @@ export function AnalyzePanel({
       abortRef.current?.abort();
       busyRef.current = false;
     }
+    if (heldFor.current !== owner) retriedRef.current = null;
     heldFor.current = owner;
   }, [owner]);
 
@@ -263,8 +266,8 @@ export function AnalyzePanel({
 
   // After sign-in, the question that was refused is asked again in
   // place, so the thread continues instead of ending on "log in".
-  // Once per question: a second refusal stays on screen rather than looping.
-  const retriedRef = useRef<string | null>(null);
+  // Once per question and sign-in: a second refusal stays on screen rather
+  // than looping.
   useEffect(() => {
     if (!cleared || !authenticated || busyRef.current) return;
     const question = questionAwaitingLogin(messagesRef.current);
@@ -312,6 +315,7 @@ export function AnalyzePanel({
               turn={m}
               asked={asked}
               onAsk={i === messages.length - 1 ? ask : undefined}
+              noticed={!authenticated && i === messages.length - 1}
             />
           ))
         )}

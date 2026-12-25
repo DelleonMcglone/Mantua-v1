@@ -21,8 +21,6 @@ const PRIVATE = [
   /^\/api\/(portfolio|paper|activity|notifications|ops|agent)(\/|$)/,
   /^\/api\/(markets|combos)\/(trade|positions|redeem)(\/|$)/,
 ];
-/** What each family refuses a stranger with: sign in, not allowed, or not there at all. */
-const REFUSED = new Set([401, 403, 404]);
 
 /** Public on purpose: the uptime monitor's probe, which gives alert ids and counts only. */
 const PUBLIC = new Set(["/api/ops/alerts/probe"]);
@@ -64,7 +62,7 @@ void describe("a visitor who has not signed in", () => {
             : { headers: { "content-type": "application/json" }, body: "{}" }),
         });
         await res.body?.cancel();
-        if (!REFUSED.has(res.status)) open.push(`${method} ${path} ${String(res.status)}`);
+        if (res.status !== 401) open.push(`${method} ${path} ${String(res.status)}`);
       }
       assert.deepEqual(open, []);
     } finally {

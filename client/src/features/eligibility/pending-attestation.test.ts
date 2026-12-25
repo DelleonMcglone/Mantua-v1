@@ -49,8 +49,11 @@ void describe("a declaration made before signing in", () => {
     const s = memory();
     keepDeclaration(s, 0);
     const [key, value] = [...s.map][0] ?? ["", ""];
-    s.map.set(key, value.replace(/"version":"[^"]+"/, '"version":"2020-01-01"'));
-    assert.equal(heldDeclaration(s, 1), null);
+    for (const field of ["ageThreshold", "attestationVersion", "termsVersion", "privacyVersion"]) {
+      const held = JSON.parse(value) as Record<string, unknown>;
+      s.map.set(key, JSON.stringify({ ...held, [field]: "2020-01-01" }));
+      assert.equal(heldDeclaration(s, 1), null, field);
+    }
     for (const junk of ["{", "null", "[]", '"x"']) {
       s.map.set(key, junk);
       assert.equal(heldDeclaration(s, 1), null);
