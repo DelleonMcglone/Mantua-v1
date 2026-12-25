@@ -33,6 +33,7 @@ import {
 import { confirmedPreview } from "../paper-trading/preview-fixture.ts";
 import { micro } from "../pnl/dec.ts";
 import { getPnl } from "../pnl/get-pnl.ts";
+import { riskPart } from "../preview/sources-parts.ts";
 import { portfolioReport } from "../risk/report-read.ts";
 import { buy, ev, HOUR, PAPER } from "./ledger-fake.ts";
 import { marksAt } from "./mark-read.ts";
@@ -201,6 +202,12 @@ void describe(
       assert.equal(
         report.risk.breaches.filter((b) => b.limit === "maximum per position").length,
         1,
+      );
+      // Task 028: a preview of any contract is blocked by it
+      assert.ok(
+        riskPart(report.risk)?.breaches.some((b) =>
+          b.startsWith(`maximum per position (${CID}): 300 of `),
+        ),
       );
     });
 

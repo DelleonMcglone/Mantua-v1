@@ -165,3 +165,7 @@ two paper accounts with 150 dollars each in one contract showed no breach of a
 order check already counted the whole. `limitUsage` now gives a contract one
 row (per venue) with what all accounts hold, and the check uses it too. Stored
 reports and snapshots are not changed.
+
+The preview blocks on any risk status breach (Task 028), so a contract that is
+over the limit only across accounts now also blocks new paper previews, on
+every contract, as the same breach in one account always did.
