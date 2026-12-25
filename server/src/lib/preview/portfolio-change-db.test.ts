@@ -44,7 +44,7 @@ const { monitorAlerts } = await import("../../db/schema/event-alerts.ts");
 const { behindAlertedSince, dueAlerts, priorAlerts } = await import("../events/log-read.ts");
 const { deliverDue } = await import("../events/deliver.ts");
 const { operatorView } = await import("../events/view-read.ts");
-const { CHANGE_LINK, recordChange } = await import("./portfolio-change-activity.ts");
+const { CHANGE_LINK, kindOf, recordChange } = await import("./portfolio-change-activity.ts");
 const { getPreview } = await import("./store.ts");
 type PortfolioChange = import("./portfolio-change.ts").PortfolioChange;
 /** A preview as the API sent it, with the change the screen then asked for. */
@@ -319,8 +319,34 @@ void describe(
       const both = await linesOf(p.id);
       assert.equal(both.length, 2);
       const refused = both.find((a) => a.id !== line.id);
-      assert.deepEqual(refused?.happened, [`preview ${p.id}: this preview was already decided`]);
+      assert.deepEqual(refused?.happened, [`preview ${p.id}: it was already decided`]);
       assert.deepEqual(refused.mantuaDid, ["showed the reason instead"]);
+    });
+
+    void it("a reason that quotes an amount, an id or a database error is stored as its kind only", async () => {
+      const reasons: [string, RegExp][] = [
+        [
+          "the paper ledger does not reconcile: cash differs from available + locked in resting orders by -10000 dollars",
+          /: the paper ledger does not reconcile$/,
+        ],
+        [
+          "the MIA contract (2026_12_MIA_BUF) is unavailable: closed at 0.49",
+          /the section says why$/,
+        ],
+        [
+          "the ledger could not be read: password authentication failed for x",
+          /: stored data could not be read$/,
+        ],
+      ];
+      for (const [k, [reason, said]] of reasons.entries()) {
+        const id = `pv-kind-${"abc"[k] ?? ""}`;
+        await recordChange(db, id, { status: "unavailable", reason }, now);
+        const [line] = await linesOf(id);
+        assert.ok(line);
+        assert.match(line.happened.join(" "), said);
+        assert.doesNotMatch(JSON.stringify([line.title, line.happened, line.mantuaDid]), /\d/);
+      }
+      assert.equal(kindOf(""), "the portfolio could not be analysed; the section says why");
     });
 
     void it("the monitor is not misled by such a line, and it is never sent to a phone", async () => {
@@ -343,7 +369,12 @@ void describe(
         await holder.query("lock table monitor_alerts in access exclusive mode");
         const p = await create();
         assert.equal(shown(p).status, "available");
+        const t0 = performance.now();
         await recordChange(db, p.id, { status: "available" }, now);
+        assert.ok(performance.now() - t0 > 500, "the write was tried and waited for the table");
+        assert.equal(dbPoolSnapshot().total, dbPoolSnapshot().idle);
+        await holder.query("rollback");
+        assert.deepEqual(await linesOf(p.id), []);
       } finally {
         await holder.query("rollback");
         holder.release();
