@@ -16,11 +16,15 @@ import {
 } from "./analyze-stream.ts";
 import { AnalyzeTurnView } from "./AnalyzeTurnView.tsx";
 import { questionsAsked, type ChatTurn, type Turn, type UserTurn } from "./analyze-turns.ts";
+import { GuestNotice } from "./GuestNotice.tsx";
+import { guestAllowance, noteGuestAllowance } from "./guest-allowance.ts";
 import {
   loadThread,
+  mayContinue,
   questionAwaitingLogin,
   saveThread,
   withoutLastExchange,
+  type ThreadOwner,
   type ThreadStorage,
 } from "./thread-store.ts";
 
@@ -50,6 +54,9 @@ interface AnalyzePanelProps {
   initialQuestion?: string;
   /** Window controls of the floating assistant, beside "New chat". */
   headerRight?: ReactNode;
+  /** The signed-in account may use the app: a question that waited for the
+   *  sign-in is asked only once it has confirmed its age and the Terms. */
+  cleared: boolean;
 }
 
 /**
@@ -61,14 +68,39 @@ interface AnalyzePanelProps {
  * forwards submissions here via the `mantua:analyze-input` event (so the thread
  * persists instead of remounting per query).
  */
-export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: AnalyzePanelProps) {
+export function AnalyzePanel({
+  onClose,
+  onBack,
+  initialQuestion,
+  headerRight,
+  cleared,
+}: AnalyzePanelProps) {
+  const { authenticated, user } = usePrivy();
+  const reader: ThreadOwner = authenticated ? (user?.id ?? null) : null;
+  const [owner, setOwner] = useState<ThreadOwner>(reader);
   // The thread is kept for the tab, so signing in (which can reload the page
   // or remount this panel) returns to the same conversation.
   const [messages, setMessages] = useState<Turn[]>(() => {
     const storage = threadStorage();
-    return storage ? loadThread(storage) : [];
+    return storage ? loadThread(storage, reader) : [];
   });
-  const { authenticated } = usePrivy();
+  // A visitor's thread goes with them into their account. An account's never
+  // reaches anyone else: it is gone before the next reader's first paint.
+  if (owner !== reader) {
+    setOwner(reader);
+    if (!mayContinue(owner, reader)) setMessages([]);
+  }
+  const [remaining, setRemaining] = useState<number | null>(null);
+  useEffect(() => {
+    if (authenticated) return;
+    let current = true;
+    void guestAllowance().then((n) => {
+      if (current) setRemaining(n);
+    });
+    return () => {
+      current = false;
+    };
+  }, [authenticated]);
   const busyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -77,9 +109,19 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
   useEffect(() => {
     messagesRef.current = messages;
     const storage = threadStorage();
-    if (storage) saveThread(storage, messages);
+    if (storage) saveThread(storage, owner, messages);
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
+  }, [messages, owner]);
+
+  // Another account's answer still arriving is stopped with its thread.
+  const heldFor = useRef<ThreadOwner>(owner);
+  useEffect(() => {
+    if (!mayContinue(heldFor.current, owner)) {
+      abortRef.current?.abort();
+      busyRef.current = false;
+    }
+    heldFor.current = owner;
+  }, [owner]);
 
   const patch = useCallback((id: string, fn: (t: Turn) => Turn) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? fn(m) : m)));
@@ -123,6 +165,9 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
                     }
                   : m,
               );
+            } else if (ev.type === "guest_allowance") {
+              noteGuestAllowance(ev.remaining);
+              setRemaining(ev.remaining);
             } else if (ev.type === "error") {
               patch(id, (m) => (m.role === "chat" ? { ...m, failed: ev.message } : m));
             }
@@ -138,8 +183,8 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
               ? "Research is unavailable right now."
               : err.message
             : "The analyst hit an unexpected error.";
-        // Free-quota exhausted (owner's 3-free-questions funnel): surface
-        // the message AND open the login modal in the same beat. The
+        // The visitor's questions are used up: surface the message AND open
+        // the sign-in in the same beat. The
         // question is kept and asked again once the visitor has signed in.
         const needsLogin = err instanceof AnalyzeStreamError && err.status === 401;
         if (needsLogin) window.dispatchEvent(new Event("mantua:open-login"));
@@ -216,12 +261,12 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
     }
   }, [initialQuestion]);
 
-  // After sign-in, the question the free quota refused is asked again in
+  // After sign-in, the question that was refused is asked again in
   // place, so the thread continues instead of ending on "log in".
   // Once per question: a second refusal stays on screen rather than looping.
   const retriedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!authenticated || busyRef.current) return;
+    if (!cleared || !authenticated || busyRef.current) return;
     const question = questionAwaitingLogin(messagesRef.current);
     if (question === null || retriedRef.current === question) return;
     retriedRef.current = question;
@@ -229,7 +274,7 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
     messagesRef.current = kept;
     setMessages(kept);
     askRef.current(question);
-  }, [authenticated, messages]);
+  }, [authenticated, cleared, messages]);
 
   const newChat = useCallback(() => {
     abortRef.current?.abort();
@@ -251,6 +296,9 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
       />
 
       <div className="px-5 py-3.5 flex-1 overflow-auto flex flex-col gap-3.5">
+        {!authenticated && messages.length === 0 && (
+          <GuestNotice turns={messages} remaining={remaining} />
+        )}
         {messages.length === 0 ? (
           <EmptyState
             onSend={(text) => {
@@ -266,6 +314,9 @@ export function AnalyzePanel({ onClose, onBack, initialQuestion, headerRight }: 
               onAsk={i === messages.length - 1 ? ask : undefined}
             />
           ))
+        )}
+        {!authenticated && messages.length > 0 && (
+          <GuestNotice turns={messages} remaining={remaining} />
         )}
         <div ref={endRef} />
       </div>

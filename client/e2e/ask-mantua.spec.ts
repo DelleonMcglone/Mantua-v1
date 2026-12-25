@@ -109,6 +109,8 @@ test("signed out, the agent card offers Create Agent and asks for login", async 
   const card = page.getByTestId("agent-card");
   await expect(card).toContainText("Create Your Sports Agent");
   await card.getByRole("button", { name: "Create Agent" }).click();
+  // The age step comes before the login (D-201).
+  await page.getByRole("button", { name: "I already have an account" }).click();
   await expect(page.getByText("Log in or sign up")).toBeVisible();
   // Signed out there is no Sports Agent conversation to switch to.
   await page.keyboard.press("Escape");

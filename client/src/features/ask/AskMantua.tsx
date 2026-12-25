@@ -20,6 +20,8 @@ interface Props {
   showAgent: boolean;
   /** Changes with the account, so one account never sees another's chat. */
   accountKey: string;
+  /** The signed-in account has confirmed its age and the Terms. */
+  cleared: boolean;
   onSubmit: (text: string, spoken?: boolean) => void;
   placeholder?: string | undefined;
   /** What the page behind offers the assistant (see ask-context.ts). */
@@ -61,6 +63,7 @@ export function AskMantua({
   onView,
   showAgent,
   accountKey,
+  cleared,
   onSubmit,
   placeholder,
   context,
@@ -214,7 +217,7 @@ export function AskMantua({
           )}
           {state.used.includes("analyze") && (
             <Conversation shown={state.view === "analyze"}>
-              <AnalyzePanel onClose={onClose} headerRight={controls} />
+              <AnalyzePanel onClose={onClose} headerRight={controls} cleared={cleared} />
               <Listening view="analyze" />
             </Conversation>
           )}

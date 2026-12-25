@@ -68,7 +68,8 @@ function ChatTurnView({ turn, asked, onAsk }: TurnProps & { turn: ChatTurn }) {
           </div>
         );
       })}
-      {turn.failed && (
+      {/* A question waiting on a sign-in is not a failure: GuestNotice says what to do. */}
+      {turn.failed && !turn.needsLogin && (
         <Banner tone="error" icon="⊘" title="Something went wrong">
           {turn.failed}
         </Banner>

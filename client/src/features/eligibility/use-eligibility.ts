@@ -2,6 +2,38 @@ import { useCallback, useEffect, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { api, ApiError } from "@/lib/api.ts";
 import { eligibilityGate, type EligibilityWire, type GateState } from "./eligibility-core.ts";
+import {
+  browserStorage,
+  dropDeclaration,
+  heldDeclaration,
+  markDevice,
+} from "./pending-attestation.ts";
+
+/**
+ * Record what this tab's visitor confirmed before signing in, when the
+ * account that signed in still needs it. Anything short of a recorded
+ * confirmation leaves the standing as read, so the gate asks.
+ */
+async function withHeldDeclaration(read: EligibilityWire): Promise<EligibilityWire> {
+  const session = browserStorage("sessionStorage");
+  const held = heldDeclaration(session, Date.now());
+  dropDeclaration(session);
+  if (
+    !held ||
+    eligibilityGate({ authenticated: true, loaded: true, eligibility: read }) !== "required"
+  )
+    return read;
+  try {
+    await api.post("/api/eligibility/age-attestation", {
+      ageConfirmed: true,
+      termsAccepted: true,
+      ...held,
+    });
+    return { ...read, attestation: { state: "valid" } };
+  } catch {
+    return read;
+  }
+}
 
 /**
  * Age gating spec, section 7 — the signed-in user's eligibility standing
@@ -33,6 +65,7 @@ export function useEligibility(): {
     let cancelled = false;
     api
       .get<EligibilityWire>("/api/eligibility")
+      .then((res) => (cancelled ? res : withHeldDeclaration(res)))
       .then((res) => {
         if (!cancelled) setResult({ key, eligibility: res });
       })
@@ -46,6 +79,10 @@ export function useEligibility(): {
 
   const loaded = key !== null && result?.key === key;
   const eligibility = loaded ? result.eligibility : null;
+  const confirmed = eligibility?.attestation.state === "valid";
+  useEffect(() => {
+    if (confirmed) markDevice(browserStorage("localStorage"));
+  }, [confirmed]);
   const setEligibility = useCallback(
     (next: EligibilityWire) => {
       if (key !== null) setResult({ key, eligibility: next });

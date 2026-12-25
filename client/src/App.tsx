@@ -27,6 +27,7 @@ import {
 } from "./app-lazy.ts";
 import { usePrivy } from "@privy-io/react-auth";
 import { EligibilityGate } from "@/features/eligibility/EligibilityGate.tsx";
+import { SignInFlow } from "@/features/eligibility/SignInFlow.tsx";
 import { useEligibility } from "@/features/eligibility/use-eligibility.ts";
 import { authView } from "@/lib/auth-view.ts";
 import { continuesAnalystThread } from "@/lib/command-route.ts";
@@ -34,7 +35,6 @@ import { useEnsureWallet } from "@/features/auth/use-ensure-wallet.ts";
 import type { TokenSymbol } from "./lib/tokens.ts";
 import { api } from "./lib/api.ts";
 import { detectIntent as detectIntentImpl, leagueNav, type Intent } from "./lib/chat-intent.ts";
-import { LoginModal } from "./components/auth/LoginModal.tsx";
 import { Footer } from "./components/shell/Footer.tsx";
 import { TodayOtherLeagues } from "./features/markets/schedule/TodayOtherLeagues.tsx";
 import { FeaturedMatchup } from "./features/markets/schedule/FeaturedMatchup.tsx";
@@ -635,6 +635,7 @@ export default function App() {
     // Signing out keeps the user on the home page, not the landing page.
     markBeenIn();
     dropWaiting("agent");
+    dropWaiting("analyze");
     setAsk(withoutAgent);
     void logout();
   };
@@ -765,7 +766,7 @@ export default function App() {
         onRetry={eligibility.retry}
         onSignOut={handleDisconnect}
       />
-      <LoginModal
+      <SignInFlow
         open={showLogin}
         onClose={() => {
           setShowLogin(false);
@@ -833,6 +834,7 @@ export default function App() {
         }}
         showAgent={authenticated}
         accountKey={user?.id ?? "signed-out"}
+        cleared={eligibility.gate === "clear"}
         onSubmit={handleCommand}
         context={contextShown(pageContext, askedWith) ? pageContext : null}
         onContext={() => {
@@ -840,9 +842,7 @@ export default function App() {
           usage.contextUsed();
           openAssistant(pageContext.view, pageContext.prompt);
         }}
-        placeholder={
-          authenticated ? undefined : "Ask up to 3 questions without creating an account"
-        }
+        placeholder={authenticated ? undefined : "Ask about a game, a team or a market"}
       />
     </>
   );

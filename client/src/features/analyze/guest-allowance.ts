@@ -30,3 +30,8 @@ export function guestAllowance(): Promise<number | null> {
   });
   return ready;
 }
+
+/** Keep the count that came with an answer, for the next panel that asks. */
+export function noteGuestAllowance(remaining: number): void {
+  ready = Promise.resolve(remaining);
+}
