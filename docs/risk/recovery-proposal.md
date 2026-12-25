@@ -401,8 +401,10 @@ override code is frozen too, so its pattern is copied, not edited.
 **Order of work.** #606 comes first: without it, a reset could clear the drawdown
 since a restart. The loss limit fix comes before use. It gives accounts opened
 during a season a working season limit. One gap remains in it: a breached loss
-limit can read "ok" while a losing position has no buyers. That gap must be
-closed first, because the restart relies on those limits.
+limit can read "ok" while a losing position has no buyers or its market has
+closed. It is open as finding SF-017 in [findings.md](../security/findings.md).
+By the founder's decision of 2026-12-24, a restart may not be authorized on those
+limits until it is resolved and tested.
 
 ## What the founder decided (2026-12-24)
 
