@@ -12,6 +12,7 @@ import { venueTopOfBook, venueTrades } from "../../db/schema/venue-data-books.ts
 import { venueContractMappings } from "../../db/schema/venue-data-contracts.ts";
 import { venueFeedIncidents } from "../../db/schema/venue-data-feed.ts";
 import type { CanonicalGame } from "../odds/schedule.ts";
+import { anyVenue } from "../venue-data/read-rows.ts";
 import type { ContractFeed, Incident } from "./detect-market.ts";
 import type { MonitorSettings } from "./settings.ts";
 
@@ -60,6 +61,7 @@ export async function marketFeeds(
       .from(venueTopOfBook)
       .where(
         and(
+          anyVenue(venueTopOfBook.venue),
           eq(venueTopOfBook.contractId, m.contractId),
           gte(venueTopOfBook.receivedAt, from),
           lte(venueTopOfBook.receivedAt, until),
@@ -71,6 +73,7 @@ export async function marketFeeds(
       .from(venueTrades)
       .where(
         and(
+          anyVenue(venueTrades.venue),
           eq(venueTrades.contractId, m.contractId),
           gte(venueTrades.receivedAt, from),
           lte(venueTrades.receivedAt, until),

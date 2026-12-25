@@ -11,6 +11,7 @@ import type { DB } from "../../db/client.ts";
 import { simFills, simOrderRests, simOrders } from "../../db/schema/paper-trading.ts";
 import { venueBookSnapshots, venueTrades } from "../../db/schema/venue-data-books.ts";
 import { micro } from "../pnl/dec.ts";
+import { anyVenue } from "../venue-data/read-rows.ts";
 import { storedBook } from "./market-read.ts";
 import type { FillEvidence } from "./optimism.ts";
 import type { Mode } from "./types.ts";
@@ -52,6 +53,7 @@ export async function fillEvidence(db: DB, mode: Mode, horizonMs: number): Promi
         .from(b)
         .where(
           and(
+            anyVenue(b.venue),
             eq(b.contractId, f.contractId),
             gte(b.receivedAt, h),
             lte(b.receivedAt, new Date(at + horizonMs + TEN_MINUTES)),
@@ -69,6 +71,7 @@ export async function fillEvidence(db: DB, mode: Mode, horizonMs: number): Promi
       .from(tr)
       .where(
         and(
+          anyVenue(tr.venue),
           eq(tr.contractId, f.contractId),
           gt(tr.receivedAt, start),
           lte(tr.receivedAt, h),

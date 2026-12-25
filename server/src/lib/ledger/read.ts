@@ -17,6 +17,7 @@ import {
   venueContractMappings,
   venueContractStatus,
 } from "../../db/schema/venue-data-contracts.ts";
+import { anyVenue } from "../venue-data/read-rows.ts";
 import { archivedAt } from "./archived.ts";
 import { balancesAt, totalsByType, type Rate } from "./balances.ts";
 import type { ContractInfo } from "./portfolio-state.ts";
@@ -63,7 +64,7 @@ export async function statusAt(
       await db
         .select({ status: s.status })
         .from(s)
-        .where(and(eq(s.contractId, id), lte(s.observedAt, new Date(t))))
+        .where(and(anyVenue(s.venue), eq(s.contractId, id), lte(s.observedAt, new Date(t))))
         .orderBy(desc(s.observedAt))
         .limit(1)
     ).at(0);
