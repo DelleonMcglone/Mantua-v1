@@ -114,14 +114,14 @@ void describe(
         [r.accountType, r.kind, r.final, r.incomplete],
         ["paper", "daily", true, []],
       );
-      // 1000 − 150 = 850: 15% down from the peak
+      // 1000 − 150 = 850: 15% down from the peak, and past the 6% the week allows of the 1000 it opened with
       assert.deepEqual(
         [
           r.risk.drawdown.currentPct,
           r.risk.drawdown.level,
           r.risk.responses.map((x) => x.response),
         ],
-        [0.15, 0.1, ["reduce_kelly"]],
+        [0.15, 0.1, ["reduce_kelly", "stop_actionable"]],
       );
       assert.equal(r.risk.drawdownHistory.max?.depthPct, -0.15);
       const md = renderReport(r, "test-run");

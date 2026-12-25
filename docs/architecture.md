@@ -3267,15 +3267,15 @@ contract with `settlePerContract` (`sizing/backtest.ts`, the rule inside
 
 `docs/risk/policy.json` is the one place every limit is defined:
 
-| Field                                                                                   | Meaning                                                              |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `maxPctPerPosition`, `…PerGame`, `…PerTeam`, `…PerDay`, `…PerWeek`, `maxPctNflExposure` | Task 018's position limits, shares of equity                         |
-| `maxPctPerFactor`, `…PerSignal`, `…PerVenue`, `…PerSettlementSource`                    | Capital on one value, a share of equity; null when not set           |
-| `warnLevel`, `weeklyRiskBudgetPct`, `badWeekPercentile`, `concentration`                | Task 024's warning level, weekly budget and concentration thresholds |
-| `maxLossPctPerDay`, `…PerWeek`, `…PerSeason`                                            | Realized + unrealized loss, a share of the period's starting equity  |
-| `drawdownResponses`                                                                     | Levels with a response each                                          |
-| `capitalFloorUsd`                                                                       | Below it, no new Actionable calls                                    |
-| `drawdownListThreshold`                                                                 | Drawdowns deeper than this are listed with their drivers             |
+| Field                                                                                   | Meaning                                                                                                          |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `maxPctPerPosition`, `…PerGame`, `…PerTeam`, `…PerDay`, `…PerWeek`, `maxPctNflExposure` | Task 018's position limits, shares of equity                                                                     |
+| `maxPctPerFactor`, `…PerSignal`, `…PerVenue`, `…PerSettlementSource`                    | Capital on one value, a share of equity; null when not set                                                       |
+| `warnLevel`, `weeklyRiskBudgetPct`, `badWeekPercentile`, `concentration`                | Task 024's warning level, weekly budget and concentration thresholds                                             |
+| `maxLossPctPerDay`, `…PerWeek`, `…PerSeason`                                            | Realized + unrealized loss, a share of the period's starting equity, or of the opening money when there was none |
+| `drawdownResponses`                                                                     | Levels with a response each                                                                                      |
+| `capitalFloorUsd`                                                                       | Below it, no new Actionable calls                                                                                |
+| `drawdownListThreshold`                                                                 | Drawdowns deeper than this are listed with their drivers                                                         |
 
 Tasks 018 and 024 read their limits from it; their own settings files
 hold none, and their readers refuse a file that does.

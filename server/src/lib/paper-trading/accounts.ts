@@ -5,7 +5,8 @@
  * side by side. "Reset" cancels the old account's working orders, creates
  * a new account with the same strategy, and records that it replaces the
  * old one, which is then archived: it takes no new orders, and nothing in
- * its history is deleted (its open positions still settle). Live paper and
+ * its history is deleted (its open positions still settle). A reset takes the
+ * paper order book's turn (`turn.ts`) and is saved whole. Live paper and
  * replay accounts never mix: an account has one mode for life.
  */
 
@@ -19,6 +20,7 @@ import { micro, text, ZERO, type Micro } from "../pnl/dec.ts";
 import { depositEvent } from "./ledger-events.ts";
 import { workingOrders } from "./orders-read.ts";
 import { requestCancel } from "./store.ts";
+import { latestPaperTime, paperTurn } from "./turn.ts";
 import type { Mode } from "./types.ts";
 
 export interface PaperAccount {
@@ -94,11 +96,13 @@ export async function createPaperAccount(
 }
 
 /**
- * Reset: archive the old account and open a new one with the same strategy.
+ * Reset: archive the old account and open a new one with the same strategy. It
+ * waits for any order being placed, whose cancel is then requested too, and an
+ * order that waits for the reset finds the account archived.
  * @param db the Drizzle client
  * @param vault seals record ids
  * @param oldId the account to archive
- * @param r the new account's id, its starting capital (the old one's by default), when, and why
+ * @param r the new account's id, its starting capital (the old one's by default), when (the latest order or engine run recorded, if that is later), and why
  */
 export async function resetPaperAccount(
   db: DB,
@@ -109,18 +113,21 @@ export async function resetPaperAccount(
   const old = (await db.select().from(simAccounts).where(eq(simAccounts.accountId, oldId))).at(0);
   if (!old) throw new Error(`no paper account ${oldId}`);
   const mode = old.mode as Mode;
-  const done = (await paperAccountsOf(db, mode)).find((x) => x.account.id === oldId)?.replacedBy;
-  if (done) throw new Error(`${oldId} was already reset into ${done}`);
-  for (const w of await workingOrders(db, mode))
-    if (w.order.accountId === oldId) await requestCancel(db, w.order.id, r.at, "account reset");
-  return createPaperAccount(db, vault, {
-    id: r.newId,
-    mode,
-    strategy: old.strategy,
-    capital: r.capital ?? micro(old.startingCapital),
-    venue: "polymarket",
-    at: r.at,
-    replaces: oldId,
-    note: r.note,
+  return paperTurn(db, mode, async (tx) => {
+    const done = (await paperAccountsOf(tx, mode)).find((x) => x.account.id === oldId)?.replacedBy;
+    if (done) throw new Error(`${oldId} was already reset into ${done}`);
+    const at = await latestPaperTime(tx, mode, r.at);
+    for (const w of await workingOrders(tx, mode))
+      if (w.order.accountId === oldId) await requestCancel(tx, w.order.id, at, "account reset");
+    return createPaperAccount(tx, vault, {
+      id: r.newId,
+      mode,
+      strategy: old.strategy,
+      capital: r.capital ?? micro(old.startingCapital),
+      venue: "polymarket",
+      at,
+      replaces: oldId,
+      note: r.note,
+    });
   });
 }

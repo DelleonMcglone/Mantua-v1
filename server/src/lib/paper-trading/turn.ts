@@ -1,8 +1,8 @@
 /**
  * One writer at a time on the paper order book. Placing an order (check the
- * limits, then record it) and saving an engine run (order states, fills and
- * ledger events) each take the mode's turn: a transaction holding an
- * advisory lock. So no order is checked against a portfolio another order
+ * limits, then record it), saving an engine run (order states, fills and
+ * ledger events) and resetting an account each take the mode's turn: a
+ * transaction holding an advisory lock. So no order is checked against a portfolio another order
  * is about to change, and an order's capacity never leaves the order log
  * before the holding is in the ledger. The lock ends with the transaction.
  */
