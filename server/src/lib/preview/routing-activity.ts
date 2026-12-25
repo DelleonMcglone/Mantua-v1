@@ -6,47 +6,66 @@
  */
 
 import type { DB } from "../../db/client.ts";
-import { recordActivity } from "../ops-activity.ts";
+import { recordActivity, type Activity } from "../ops-activity.ts";
 import type { RoutingAnswer } from "./routing.ts";
 import type { RoutingStatus } from "./routing-view.ts";
 
+/** How a run stands. `partly_filled` is measured against the preview's size, not the order's. */
 const ENDED: Record<RoutingStatus, string> = {
-  filled: "the simulated order was filled",
-  partly_filled: "the simulated order was filled in part",
-  not_filled: "the simulated order was not filled",
+  filled: "the preview's whole size was filled",
+  partly_filled: "part of the preview's size was filled",
+  not_filled: "nothing was filled",
   not_routed: "nothing was routed",
   unfinished: "the run was interrupted and can be asked for again",
 };
+const NOTHING = "nothing: no simulated fill, and no venue, ledger or paper order";
+const ROOM =
+  "it may count towards the limits for later simulated runs; no venue, ledger or paper order";
+const AFFECTS: Record<RoutingStatus, string> = {
+  filled: ROOM,
+  partly_filled: ROOM,
+  not_filled: NOTHING,
+  not_routed: NOTHING,
+  unfinished: ROOM,
+};
 
-/** @param a the answer that was sent for this preview */
+/**
+ * @param a the answer that was sent for this preview
+ * @returns its line, or null when it leaves none. A refusal can also be of an
+ *   earlier run that cannot be finished, so it does not say that none is stored.
+ */
+export function routingLine(previewId: string, a: RoutingAnswer): Activity | null {
+  if (a.status === "busy" || a.status === "unknown") return null;
+  const about = "simulated-routing";
+  if (a.status === "refused")
+    return {
+      about,
+      key: `${previewId} refused`,
+      title: "Simulated routing refused",
+      happened: [
+        `Simulation, preview ${previewId}: the request was refused; the page said why at the time`,
+      ],
+      affects: ["nothing: the request started no new simulated run"],
+      mantuaDid: ["showed the reason"],
+    };
+  const { status } = a.run;
+  return {
+    about,
+    key: `${previewId} ${status}`,
+    title: "Simulated routing of a preview",
+    happened: [`Simulation, preview ${previewId}: ${ENDED[status]}`],
+    affects: [AFFECTS[status]],
+    mantuaDid: ["stored the simulated run and showed it"],
+  };
+}
+
+/** Writes the line of an answer, when it has one. Never throws. */
 export async function recordRouting(
   db: DB,
   previewId: string,
   a: RoutingAnswer,
   nowMs: number,
 ): Promise<void> {
-  if (a.status === "busy" || a.status === "unknown") return;
-  const ran = a.status === "ran";
-  await recordActivity(
-    db,
-    {
-      about: "simulated-routing",
-      key: `${previewId} ${ran ? a.run.status : "refused"}`,
-      title: ran ? "Simulated routing of a preview" : "Simulated routing refused",
-      happened: [
-        ran
-          ? `Simulation, preview ${previewId}: ${ENDED[a.run.status]}`
-          : `Simulation, preview ${previewId}: the run was refused; the page said why at the time`,
-      ],
-      affects: [
-        ran
-          ? "room under the limits for later simulated runs; no venue, ledger or paper order"
-          : "nothing: no order was simulated",
-      ],
-      mantuaDid: [
-        ran ? "stored the simulated run and showed it" : "showed the reason and stored no run",
-      ],
-    },
-    nowMs,
-  );
+  const line = routingLine(previewId, a);
+  if (line) await recordActivity(db, line, nowMs);
 }

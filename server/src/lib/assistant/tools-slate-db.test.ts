@@ -18,7 +18,9 @@ const { env } = await import("../../env.ts");
 const { db } = await import("../../db/client.ts");
 const { operatorView } = await import("../events/view-read.ts");
 const { testWipe } = await import("../test-wipe.ts");
-const { compareGame } = await import("./tools-slate.ts");
+const { compareGame, comparisonLine } = await import("./tools-slate.ts");
+const { runStep } = await import("../decisions/steps.ts");
+const { openDecision } = await import("../decisions/store.ts");
 const pg = (await import("pg")).default;
 
 const NOW = Date.parse("2026-11-20T12:00:00Z");
@@ -31,7 +33,10 @@ void describe(
   () => {
     const pool = new pg.Pool({ connectionString: url });
     let lock: pgTypes.PoolClient | null = null;
-    const wipe = () => db.execute(testWipe(["monitor_alert_deliveries", "monitor_alerts"]));
+    const wipe = () =>
+      db.execute(
+        testWipe(["monitor_alert_deliveries", "monitor_alerts", "decision_steps", "decisions"]),
+      );
     const ask = (conversationId?: string) =>
       compareGame.run(
         { gameId: GAME },
@@ -62,6 +67,37 @@ void describe(
       assert.deepEqual(await lines(), []);
     });
 
+    void it("a step of the decision flow leaves one for its decision; another game, another one", async () => {
+      settings.MARKET_INTEL = "operator";
+      await wipe();
+      const o = {
+        gameId: GAME,
+        contractId: null,
+        side: null,
+        origin: "test",
+        conversationId: null,
+      };
+      const { decision } = await openDecision(db, o, NOW);
+      const ctx = { now: NOW, actor: "user", accountId: "none" } as const;
+      for (let k = 0; k < 2; k += 1) {
+        const r = await runStep(db, decision, "comparison", null, ctx);
+        assert.ok(r.ok);
+        await settle();
+      }
+      await compareGame.run(
+        { gameId: "2026_12_NYJ_NE" },
+        { db, now: NOW, accountId: "none", decisionId: decision.id },
+      );
+      await settle();
+      assert.deepEqual(
+        (await lines()).map((l) => l.happened[0]).sort(),
+        ["2026_12_NYJ_MIA", "2026_12_NYJ_NE"].map(
+          (g) => `decision ${decision.id}, game ${g}: every venue row was restricted`,
+        ),
+      );
+      await wipe();
+    });
+
     void it("on: one per conversation and game, which says that every row was withheld", async () => {
       settings.MARKET_INTEL = "operator";
       await ask("C-1");
@@ -77,10 +113,25 @@ void describe(
         [
           "low",
           [`conversation C-1, game ${GAME}: every venue row was restricted`],
-          ["named the restriction and withheld prices, sources and match verdicts"],
+          ["withheld prices, sources and match verdicts"],
           "/ops/events?about=venue-comparison",
         ],
       );
     });
   },
 );
+
+void describe("the line of a venue comparison (plan B1)", () => {
+  const row = (restriction: "restricted" | "cleared") =>
+    ({ restriction }) as unknown as Parameters<typeof comparisonLine>[2][number];
+  void it("says that rows were read only when one is not restricted, and none for no row or no asker", () => {
+    const asker = { conversationId: "C-1" };
+    const some = comparisonLine(GAME, asker, [row("restricted"), row("cleared")]);
+    assert.match(some?.happened[0] ?? "", /venue rows were read$/);
+    assert.match(some?.mantuaDid[0] ?? "", /withheld any that is restricted/);
+    const none = comparisonLine(GAME, asker, [row("restricted")]);
+    assert.match(none?.happened[0] ?? "", /every venue row was restricted$/);
+    assert.equal(comparisonLine(GAME, asker, []), null);
+    assert.equal(comparisonLine(GAME, {}, [row("restricted")]), null);
+  });
+});

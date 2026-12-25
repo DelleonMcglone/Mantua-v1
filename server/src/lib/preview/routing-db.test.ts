@@ -131,7 +131,7 @@ void describe("the simulated routing of a confirmed preview (plan B3)", { skip: 
       [
         "low",
         "Simulated routing refused",
-        [`Simulation, preview ${p.id}: the run was refused; the page said why at the time`],
+        [`Simulation, preview ${p.id}: the request was refused; the page said why at the time`],
         "/ops/events?about=simulated-routing",
       ],
     );
@@ -145,7 +145,7 @@ void describe("the simulated routing of a confirmed preview (plan B3)", { skip: 
     const both = await lines(p.id);
     assert.equal(both.length, 2);
     assert.deepEqual(both.find((a) => a.id !== no.id)?.happened, [
-      `Simulation, preview ${p.id}: the simulated order was filled`,
+      `Simulation, preview ${p.id}: the preview's whole size was filled`,
     ]);
     assert.deepEqual(await lines("pv-none"), []);
     const q = await confirmed();

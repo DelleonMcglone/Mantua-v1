@@ -760,12 +760,12 @@ None of them has been approved.
 
 **Per capability**
 
-| Capability             | Rollback                                                           | What remains afterwards                                                               |
-| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Market intelligence    | `MARKET_INTEL` off.                                                | One line per conversation and game on `/ops/events`.                                  |
-| Portfolio intelligence | `PORTFOLIO_INTEL` off.                                             | One line per preview and answer on `/ops/events`; the readers are read only.          |
-| Simulated routing      | `EXEC_SIM_ROUTING` off.                                            | Rows in the 0092 table. They are simulation records, are not in the ledger and stay.  |
-| Agent infrastructure   | `AGENT_INFRA` off: the existing loop, which is why it is retained. | Usage records in the 0093 table stay. Usage recording continues on the existing loop. |
+| Capability             | Rollback                                                           | What remains afterwards                                                                                             |
+| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Market intelligence    | `MARKET_INTEL` off.                                                | One line per conversation or decision and game on `/ops/events`, which stays.                                       |
+| Portfolio intelligence | `PORTFOLIO_INTEL` off.                                             | One line per preview and answer on `/ops/events`; the readers are read only.                                        |
+| Simulated routing      | `EXEC_SIM_ROUTING` off.                                            | Rows in the 0092 table and its lines on `/ops/events`. They are simulation records, are not in the ledger and stay. |
+| Agent infrastructure   | `AGENT_INFRA` off: the existing loop, which is why it is retained. | Usage records in the 0093 table stay. Usage recording continues on the existing loop.                               |
 
 **Migrations are forward only.** 0092 and 0093 add tables and nothing else:
 no change to an existing table, so the previous code runs unchanged against
