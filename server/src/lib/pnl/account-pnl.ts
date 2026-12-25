@@ -29,7 +29,7 @@ export interface AccountInput {
   method: LotMethod;
   /** Each open position's mark, by account and contract (`markKey`). */
   marks: ReadonlyMap<MarkKey, Mark>;
-  /** By contract, for the held positions whose mark has no exit value. */
+  /** By contract, for the held positions whose mark has no exit value or is the settlement payout. */
   lastExits?: ReadonlyMap<string, LastExit>;
   /** Contracts whose market has closed and not yet paid at as_of. */
   pending: ReadonlySet<string>;
@@ -112,6 +112,8 @@ export function accountPnl(i: AccountInput) {
     },
     /** What positions carried at cost are worth above it, for the drawdown: in no equity or P&L figure. */
     uncounted: sum(positions.map((p) => p.pnl.uncounted)),
+    /** The same for a period that starts at as_of, for the loss limits (`position-pnl.ts`). */
+    uncountedAtStart: sum(positions.map((p) => p.pnl.uncountedAtStart)),
     flows,
     cash,
     equity: cash + sum(positions.map((p) => p.pnl.equityValue)),

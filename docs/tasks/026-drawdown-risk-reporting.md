@@ -136,13 +136,21 @@ paid, and a breached limit could read ok.
 - **The loss limits now count such a position at its last value,** as the drawdown
   already did: its last exit value (its cost with none), or what it is offered at
   or expected to pay when that is less.
-- **Each loss counts once, in the period it was made in.** When the position is
+- **A loss counts in the period the market showed it in.** When the position is
   paid later, that day counts only the difference from its last value.
+- **A period starts from what the market last showed,** never from a result or a
+  payout, which can be stored after the period began. So a loss learned from a
+  late score counts in the period it was learned in, and is never in neither.
+  The other side of this is strict: a loss known from the score before midnight
+  counts again each day until it is paid.
 - **The equity a period starts from** includes the same values, so the next day's
   limits are a share of what was left.
 - **A gain is treated the same way.** A winner whose market closes keeps its last
   value, where it used to read as if the gain had been lost that day. So a limit
-  that read as breached for that reason alone reads ok.
+  that read as breached for that reason alone reads ok. While nobody buys the
+  winner, its last value also offsets losses made elsewhere, as it does in the
+  drawdown and as any open position's gain does; if it then pays nothing, the
+  whole loss counts at once.
 - **Not changed:** P&L, equity, the tie-out and every report still carry the
   position at its cost, and the policy file and stored records are as they were.
 

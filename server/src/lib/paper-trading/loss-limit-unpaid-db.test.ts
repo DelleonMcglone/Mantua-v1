@@ -11,6 +11,9 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import type { DB } from "../../db/client.ts";
 import * as schema from "../../db/schema/index.ts";
+import { canonicalGames } from "../../db/schema/odds-games.ts";
+import { contractSettlements } from "../../db/schema/contract-spec.ts";
+import { getSpec } from "../contract-spec/store.ts";
 import { appendEvents } from "../ledger/store.ts";
 import type { NewEvent } from "../ledger/types.ts";
 import { vaultFrom } from "../ledger/vault.ts";
@@ -26,17 +29,20 @@ import {
   status as market,
   WIPE,
 } from "./paper-db-fake.ts";
+import { testWipe } from "../test-wipe.ts";
 import { placeOrder } from "./place.ts";
 import { confirmedPreview } from "./preview-fixture.ts";
 import { runPaperEngine } from "./tick.ts";
 import type { OrderRequest } from "./types.ts";
 
+const GAMES = testWipe(["canonical_games"], { cascade: true });
 const url = process.env["VENUE_TEST_DATABASE_URL"];
 const vault = vaultFrom(Buffer.alloc(32, 27).toString("base64"));
 /** A Wednesday: the days after it are in the same NFL week. */
 const T = Date.parse("2026-12-02T15:00:00Z");
 const DAY = 86_400_000;
 const MIN = 60_000;
+const HOUR = 60 * MIN;
 
 void describe(
   "loss limits and positions that wait to be paid or have no buyers",
@@ -100,6 +106,11 @@ void describe(
       await settle(db, t, payout);
       await runPaperEngine(db, vault, "live_paper", t + MIN);
     };
+    /** The market settled at one time and its payout was stored at a later one. */
+    const settledLate = async (settledAt: number, storedAt: number, payout: "0" | "1") => {
+      await settle(db, storedAt, payout);
+      await db.update(contractSettlements).set({ settledAt: new Date(settledAt) });
+    };
     /** The day, week and season: dollars used, dollars allowed, status. */
     const limits = async (t: number) => {
       const s = await riskStatusAt(db, "paper", t, t);
@@ -120,15 +131,47 @@ void describe(
       await priced(T + 3 * MIN, "0.01");
     };
 
+    /** The final score is stored: the held team has lost, or won. */
+    const scored = async (won: boolean) => {
+      const spec = (await getSpec(db, CID, Date.parse("2027-06-01")))?.spec;
+      const o = spec?.identity.outcome;
+      const gameId = spec?.identity.canonicalGameId;
+      const { homeTeamKey, awayTeamKey } = spec?.identity ?? {};
+      assert.ok(gameId && homeTeamKey && awayTeamKey && o?.kind === "winner");
+      const home = (o.teamKey === homeTeamKey) === won;
+      await db.insert(canonicalGames).values({
+        gameId,
+        season: 2026,
+        week: 13,
+        seasonType: "REG",
+        homeTeamKey,
+        awayTeamKey,
+        kickoffAt: new Date(T),
+        homeScore: home ? 30 : 10,
+        awayScore: home ? 10 : 30,
+      });
+    };
+    /** 10,000 dollars and contracts bought and still sold at 0.50; the market closes an hour before `boundary`. */
+    const closedBefore = async (boundary: number, quantity: number) => {
+      const t = boundary - 5 * HOUR;
+      await seedContract(db, t - DAY);
+      await open("paper-a", "10000", t);
+      await priced(t + MIN, "0.50");
+      await holds("paper-a", quantity, t + 2 * MIN);
+      await market(db, boundary - HOUR, "closed");
+    };
+
     before(async () => {
       lock = await pool.connect();
       await lock.query("select pg_advisory_lock(12012)");
     });
     beforeEach(async () => {
       await db.execute(WIPE);
+      await db.execute(GAMES);
     });
     after(async () => {
       await db.execute(WIPE);
+      await db.execute(GAMES);
       await lock?.query("select pg_advisory_unlock(12012)");
       lock?.release();
       await pool.end();
@@ -240,6 +283,68 @@ void describe(
       assert.deepEqual(await limits(T + 6 * MIN), before);
       await paid(T + 7 * MIN, "1");
       assert.deepEqual(await used(T + 9 * MIN), [0, 0, 0]);
+    });
+
+    for (const [name, boundary, quantity, index, limit] of [
+      ["midnight", Date.parse("2026-12-03T00:00:00Z"), 1000, 0, 300],
+      ["the start of an NFL week", Date.parse("2026-12-08T08:00:00Z"), 1400, 1, 600],
+      ["the start of a season", Date.parse("2027-03-01T00:00:00Z"), 3200, 2, 1500],
+    ] as const) {
+      const lost = quantity / 2;
+      /** What the period before counted: the fee to sell, and nothing of the loss itself. */
+      const seen = async () => {
+        const l = (await limits(boundary - MIN))[index];
+        assert.ok(l.used < lost / 10, JSON.stringify(l));
+        return l.used;
+      };
+      const breached = async (t: number, before: number) => {
+        const l = (await limits(t))[index];
+        assert.ok(
+          Math.abs(l.used - (lost - before)) <= 1,
+          `${JSON.stringify(l)}, before ${String(before)}`,
+        );
+        assert.ok(l.limit <= limit);
+        assert.equal(l.status, "breached");
+      };
+      void it(`a score stored after ${name} does not move the loss into the period before`, async () => {
+        await closedBefore(boundary, quantity);
+        const before = await seen();
+        await scored(false);
+        await breached(boundary + HOUR, before);
+        await paid(boundary + 2 * HOUR, "0");
+        await breached(boundary + 3 * HOUR, before);
+      });
+      void it(`nor does a payout stored after ${name} for a market settled before it`, async () => {
+        await closedBefore(boundary, quantity);
+        await market(db, boundary - 30 * MIN, "settled");
+        const before = await seen();
+        await settledLate(boundary - 30 * MIN, boundary + HOUR, "0");
+        await breached(boundary + HOUR + MIN / 2, before);
+        await runPaperEngine(db, vault, "live_paper", boundary + HOUR + MIN);
+        await breached(boundary + 2 * HOUR, before);
+      });
+    }
+
+    void it("a loss known before midnight and not yet paid stays in every day's limit until it is paid", async () => {
+      const midnight = Date.parse("2026-12-03T00:00:00Z");
+      await closedBefore(midnight, 1000);
+      await scored(false);
+      for (const t of [midnight - MIN, midnight + HOUR, midnight + DAY + HOUR])
+        assert.equal((await limits(t))[0]?.status, "breached", new Date(t).toISOString());
+      await paid(midnight + DAY + 2 * HOUR, "0");
+      assert.equal((await limits(midnight + DAY + 3 * HOUR))[0]?.status, "breached");
+      const [day, week, season] = await used(midnight + 2 * DAY + HOUR);
+      assert.deepEqual([day, week, season], [0, 500, 500]);
+    });
+
+    void it("a win known late, or paid late, does not hide the new day's loss more than the win itself", async () => {
+      const midnight = Date.parse("2026-12-03T00:00:00Z");
+      await closedBefore(midnight, 1000);
+      await market(db, midnight - 30 * MIN, "settled");
+      await settledLate(midnight - 30 * MIN, midnight + HOUR, "1");
+      await lose("paper-a", 400, midnight + HOUR + 1000);
+      // the payout counts at the period's start, so it is no gain of this day
+      assert.deepEqual((await limits(midnight + HOUR + MIN / 2))[0]?.used, 400);
     });
 
     void it("a void gives the money back: the loss counts until then, and no longer", async () => {

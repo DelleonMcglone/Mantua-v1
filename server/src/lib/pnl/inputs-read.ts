@@ -78,7 +78,8 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
     const lastExits = new Map<string, LastExit>();
     for (const p of open) {
       const m = marks.get(markKey(p.accountId, p.contractId));
-      if (((m?.current ?? m?.lastGood)?.exitValue ?? null) === null)
+      const value = (m?.current ?? m?.lastGood)?.exitValue ?? null;
+      if (value === null || m?.basis === "settlement payout")
         lastExits.set(
           p.contractId,
           await lastExitAt(

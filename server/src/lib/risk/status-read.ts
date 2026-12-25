@@ -6,7 +6,9 @@
  *
  * The P&L carries a position at its cost once its market has closed or
  * nobody buys it. The loss limits count its last value instead
- * (`uncounted`, Task 023), as the drawdown does, so a loss stays a loss.
+ * (`uncounted`, Task 023), as the drawdown does, so a loss stays a loss. A
+ * period starts from what the market showed, never from a result or payout
+ * that may have been stored since: that loss is in the period it was learned in.
  */
 
 import type { DB } from "../../db/client.ts";

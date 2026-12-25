@@ -73,11 +73,16 @@ export function positionPnl(i: PositionInput) {
   /** Held and carried at cost: waiting to be paid, or with no exit value. */
   const atCost = held && (pending || exit === null);
   const marked = (i.mark?.current ?? i.mark?.lastGood)?.exitValue ?? null;
-  const last = marked ?? i.lastExit?.value ?? null;
-  const most = marked === null ? (i.lastExit?.atMost ?? null) : null;
-  const worth = [last === null ? cost + fees : micro(last), most === null ? null : micro(most), due]
-    .filter((x) => x !== null)
-    .reduce((a, x) => (x < a ? x : a));
+  /** What the market last showed, from a mark's value where it has one. */
+  const lastPriced = (value: number | null): Micro => {
+    const last = value ?? i.lastExit?.value ?? null;
+    const most = value === null ? (i.lastExit?.atMost ?? null) : null;
+    const v = last === null ? cost + fees : micro(last);
+    return most !== null && micro(most) < v ? micro(most) : v;
+  };
+  const shown = lastPriced(marked);
+  const worth = due !== null && due < shown ? due : shown;
+  const priced = lastPriced(i.mark?.basis === "settlement payout" ? null : marked);
   return {
     method: i.method,
     asOf: i.asOf,
@@ -115,6 +120,13 @@ export function positionPnl(i: PositionInput) {
      * pay when that is less.
      */
     uncounted: atCost ? worth - cost - fees : ZERO,
+    /**
+     * The same for a period that starts at as_of, for the loss limits. A result
+     * or a payout can be stored after the period began, so it never makes the
+     * holding worth less here than the market last showed: a loss that nobody
+     * could see yet belongs to the period it was learned in.
+     */
+    uncountedAtStart: atCost ? (priced > worth ? priced : worth) - cost - fees : ZERO,
     /** What the holding counts for in equity: its exit value; its cost basis when pending or unmarked. */
     equityValue: !held ? ZERO : exit !== null && !pending ? exit : cost + fees,
     /** The unrealized P&L that equity reflects: zero when the holding is carried at cost. */
