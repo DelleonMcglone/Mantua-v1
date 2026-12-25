@@ -17,8 +17,9 @@
  *    preview, and no order is sent after its preview's expiry: a process that
  *    was held up cannot send on a turn it has lost. If it died just after it
  *    logged a send, and the database recorded that after the expiry, the send
- *    counts for nobody (`databaseLate`): not for other runs, not when the run
- *    is finished.
+ *    counts for nobody, and neither does one closed by "not sent". One rule
+ *    (`databaseUnsent`) says so for other runs and when the run is finished,
+ *    so what is counted is what can still fill.
  *  - Only a routed plan reaches the executor: a new order comes from
  *    `intentsFor` alone, a resumed one from the log that it was written to.
  *  - A simulated venue lives in memory, so a process that dies takes it with
@@ -71,7 +72,7 @@ import {
   type ExecState,
   type SimulatedVenue,
 } from "../external-exec-sim/index.ts";
-import { databaseLate, databaseLog } from "../external-exec-sim/order-log-db.ts";
+import { databaseUnsent, databaseLog } from "../external-exec-sim/order-log-db.ts";
 import { drizzleLeaseStore } from "../job-lease.ts";
 import { MAX_STALE_MS } from "../market-intel/compare.ts";
 import { storedComparisonLoader } from "../market-intel/loader.ts";
@@ -405,8 +406,8 @@ async function finish(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
   if ("reason" in book) return book.reason;
   const fees = await feesAt(w, at);
   if ("reason" in fees) return fees.reason;
-  const late = await databaseLate(w.runId, w.db.$client);
-  const lost = orders.find((o) => o.attemptOpen && late.has(o.key));
+  const unsent = await databaseUnsent(w.runId, w.db.$client);
+  const lost = orders.find((o) => o.attemptOpen && unsent.has(o.key));
   if (lost) {
     // Its venue went with the process that wrote it, and it is not given to a new one.
     await add(w, { type: "not_sent", key: lost.key, at: Date.now() }, events.length);
@@ -419,7 +420,7 @@ async function finish(w: Work, events: readonly ExecEvent[], s: ExecState): Prom
   });
   for (const o of orders) {
     const sent =
-      !late.has(o.key) &&
+      !unsent.has(o.key) &&
       o.attempts > 0 &&
       (o.status !== "not_placed" || o.inDoubt || o.attemptOpen);
     if (!sent) continue;

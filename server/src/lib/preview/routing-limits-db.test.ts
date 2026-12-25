@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { sql } from "drizzle-orm";
+import type { ExecEvent } from "../external-exec-sim/index.ts";
 import type { RoutingRun } from "./routing-view.ts";
 
 const F = await import("./routing-db-fake.ts");
@@ -292,6 +293,122 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
       assert.deepEqual([r.status, r.filled], ["not_filled", 0]);
       assert.match(r.reason ?? "", /expired before the simulated order was sent/);
       assert.equal(heldOf(await account()), 300);
+    } finally {
+      clock.now = T + 1000 * HOUR;
+    }
+  });
+
+  /** Set when the database recorded some attempts of a run, which it does by its own clock. */
+  const recordedAt = (id: string, attempts: string, ms: number) =>
+    force(
+      "simulated_order_events",
+      `UPDATE simulated_order_events SET recorded_at = to_timestamp(${String(ms / 1000)})
+       WHERE run_id = 'routing:${id}' AND event->>'type' = 'attempt'
+         AND seq IN (SELECT seq FROM simulated_order_events WHERE run_id = 'routing:${id}'
+           AND event->>'type' = 'attempt' ORDER BY seq ${attempts})`,
+    );
+
+  void it("a second attempt recorded after the expiry counts for nobody, when the first in time was not sent", async () => {
+    clock.now = Date.parse("2026-11-29T15:00:00Z");
+    try {
+      await seed();
+      on();
+      const a = await stored({ size: 380 });
+      const start = clock.now;
+      const got: { b?: RoutingRun } = {};
+      let tries = 0;
+      let dead = false;
+      const gone = () => Promise.reject(new Error("the process is gone"));
+      await runRouting(db, a.id, true, {
+        log: (l) => ({
+          ...l,
+          append: async (e, after, ticket) => {
+            if (dead) await gone();
+            if (e.type === "attempt" && (tries += 1) === 1) {
+              await l.append(e, after, ticket);
+              await recordedAt(a.id, "LIMIT 1", start);
+              // the write took longer than a send may follow it
+              freeze(start + 1_100);
+              return;
+            }
+            if (e.type === "attempt") {
+              freeze(start + TURN.ttlMs + 1_200);
+              await status(db, clock.now - 1, "open");
+              await book(db, clock.now - 1, [["0.49", "2000"]], [["0.50", "2000"]]);
+              await heartbeat(db, clock.now - 1);
+              got.b = await ran((await stored({ size: 380 })).id);
+              await l.append(e, after, ticket);
+              dead = true;
+              await gone();
+            }
+            await l.append(e, after, ticket);
+          },
+          wrote: (after, ticket) => (dead ? gone() : l.wrote(after, ticket)),
+          readAll: () => (dead ? gone() : l.readAll()),
+        }),
+      }).catch(() => null);
+      assert.deepEqual([tries, got.b?.filled], [2, 380]);
+      assert.equal(heldOf(await account()), 380, "only the second run bought");
+      const r = await ran(a.id);
+      assert.deepEqual([r.status, r.filled], ["not_filled", 0]);
+      assert.match(r.reason ?? "", /expired before the simulated order was sent/);
+      assert.equal(heldOf(await account()), 380);
+    } finally {
+      clock.now = T + 1000 * HOUR;
+    }
+  });
+
+  void it("whatever became of its attempts, a run counts for what it can still fill", async () => {
+    clock.now = Date.parse("2026-11-29T15:00:00Z");
+    try {
+      await seed();
+      on();
+      const p = await stored({ size: 300 });
+      await ran(p.id);
+      const head = (await log(p.id)).filter((e) => e.type === "baseline" || e.type === "intent");
+      const intent = head.at(1);
+      assert.ok(head.length === 2 && intent?.type === "intent");
+      const { key, at } = intent;
+      freeze(p.expiresAt + 1);
+      const ends = [[], ["not_sent"], ["timed_out"], ["timed_out", "absent"], ["absent"]] as const;
+      type Try = { late: boolean; end: (typeof ends)[number] };
+      const one = (late: boolean): Try[] => ends.map((end) => ({ late, end }));
+      const all: Try[][] = [];
+      // in time first, then late: the database's clock does not go back
+      const grow = (seq: Try[]) => {
+        if (seq.length > 0) all.push(seq);
+        if (seq.length === 3) return;
+        const next = seq.at(-1)?.late ? one(true) : [...one(false), ...one(true)];
+        // three are enough to see if only the first and the last are looked at
+        for (const t of next) if (seq.length < 2 || t.end.length === 0) grow([...seq, t]);
+      };
+      grow([]);
+      assert.equal(all.length, 10 + 75 + 100);
+      for (const seq of all) {
+        await wipeRuns();
+        const events: ExecEvent[] = [
+          ...head,
+          ...seq.flatMap((t, i): ExecEvent[] => [
+            { type: "attempt", key, attempt: i + 1, windowMs: 1_000, at },
+            ...t.end.map((type): ExecEvent => ({ type, key, at })),
+          ]),
+        ];
+        const l = databaseLog(`routing:${p.id}`);
+        for (const [i, e] of events.entries()) await l.append(e, i, {});
+        const inTime = seq.filter((t) => !t.late).length;
+        if (inTime > 0) await recordedAt(p.id, `LIMIT ${String(inTime)}`, p.expiresAt - 1);
+        const name = JSON.stringify(seq);
+        const may = seq.some((t) => !t.late && t.end[0] !== "not_sent");
+        assert.equal(heldOf(await account()), may ? 300 : 0, `counted: ${name}`);
+        const r = await ran(p.id);
+        // A late attempt left in doubt, which the executor does not write: it is never called ended.
+        const doubt = seq.some(
+          (t, i) => t.end[0] === "timed_out" || (i < seq.length - 1 && t.end[0] !== "not_sent"),
+        );
+        const none = doubt ? "unfinished" : "not_filled";
+        assert.deepEqual([r.status, r.filled], may ? ["filled", 300] : [none, 0], name);
+        assert.equal(heldOf(await account()), may ? 300 : 0, `counted after: ${name}`);
+      }
     } finally {
       clock.now = T + 1000 * HOUR;
     }

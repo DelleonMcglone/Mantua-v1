@@ -268,7 +268,7 @@ interface Head extends Row {
 }
 const HEADS = `SELECT run_id, seq, event, date_part('epoch', recorded_at) * 1000 AS ms,
     date_part('epoch', clock_timestamp()) * 1000 AS now_ms
-  FROM simulated_order_events WHERE event->>'type' IN ('intent', 'attempt', 'acked')`;
+  FROM simulated_order_events WHERE event->>'type' IN ('intent', 'attempt', 'not_sent', 'timed_out', 'acked')`;
 
 const read = ({ run_id, seq, event }: Row): ExecEvent => {
   try {
@@ -281,25 +281,42 @@ const read = ({ run_id, seq, event }: Row): ExecEvent => {
 };
 
 /**
- * What the heads of one run say of each order: whether it was recorded as
- * sent in time. An attempt that the database recorded after the order's
- * expiry was written by a process that was held up and had lost its turn: it
- * counts only if the venue is known to have taken it.
+ * What the heads of one run say of each order: whether it may have been sent
+ * in time. An attempt that the database recorded after the order's expiry was
+ * written by a process that was held up and had lost its turn, and one closed
+ * by "not sent" reached nothing: neither counts. Any other may have been
+ * sent, whatever was tried after it, and so has an order the venue took. The
+ * outcomes are read as `fold` reads them: each is of the latest attempt, and
+ * an attempt still open when the next is made stays in doubt.
  */
 function sentOf(heads: readonly Head[]) {
   const events = heads.map((h) => ({ e: read(h), ms: h.ms, now: h.now_ms }));
   return events.flatMap(({ e, now }) => {
     if (e.type !== "intent") return [];
     const { validUntil, contractId } = e.intent;
-    const mine = events.filter((x) => x.e.type !== "intent" && "key" in x.e && x.e.key === e.key);
-    const acked = mine.some((x) => x.e.type === "acked");
-    const tried = mine.filter((x) => x.e.type === "attempt");
-    const inTime = acked || tried.some((x) => x.ms <= validUntil);
+    let tried = false;
+    /** An attempt in time whose outcome is not known, or that the venue took. */
+    let sent = false;
+    /** The latest attempt has no outcome yet, and was in time. */
+    let open = false;
+    for (const x of events) {
+      if (!("key" in x.e) || x.e.key !== e.key) continue;
+      if (x.e.type === "attempt") {
+        tried = true;
+        sent ||= open;
+        open = x.ms <= validUntil;
+      } else if (x.e.type === "not_sent") open = false;
+      else if (x.e.type === "timed_out") {
+        sent ||= open;
+        open = false;
+      } else if (x.e.type === "acked") sent = true;
+    }
+    const inTime = sent || open;
     return [
       {
         key: e.key,
         contractId,
-        late: tried.length > 0 && !inTime,
+        unsent: tried && !inTime,
         /** It was not sent and can no longer be. */
         never: !inTime && validUntil <= now,
       },
@@ -307,15 +324,15 @@ function sentOf(heads: readonly Head[]) {
   });
 }
 
-/** The keys of a run's orders whose every attempt was recorded after the order's expiry (`sentOf`). */
-export async function databaseLate(
+/** The keys of a run's orders of which no attempt may have been sent in time (`sentOf`). */
+export async function databaseUnsent(
   runId: string,
   pool: Pool = db.$client,
 ): Promise<ReadonlySet<string>> {
   const { rows } = await transaction(pool, (c) =>
     c.query<Head>(`${HEADS} AND run_id = $1 ORDER BY seq`, [runId]),
   );
-  return new Set(sentOf(rows).flatMap((o) => (o.late ? [o.key] : [])));
+  return new Set(sentOf(rows).flatMap((o) => (o.unsent ? [o.key] : [])));
 }
 
 /**
