@@ -9,15 +9,18 @@ Scope: the paper accounts of Task 027. Live accounts are not covered.
 ## In short
 
 - **The problem is wider than total loss.** Once the drawdown reaches 30% and
-  the account holds nothing, no new buy is allowed, so nothing can win the loss
-  back. The stop is then permanent, at 30% as much as at 100%.
-- **It is on `main` today.** PR #606 did not create it. #606 removes ways a
-  change of account size could shorten a drawdown.
-- **Recommendation: option C.** A restart that only the founder can authorize,
-  with an offline signature, after 24 hours. It keeps the full drawdown on
-  record and on screen, and returns to trading in two steps.
-- **It would not waive the loss limits.** After a loss of 15% or more in a
-  season, buying can stay stopped until 1 March whatever is decided here.
+  the account holds nothing, no new buy is allowed, so no trading can win the
+  loss back. The stop is then permanent, at 30% as much as at 100%.
+- **`main` has it too, with accidental ways out.** On `main`, a reset or a new
+  account on the day of the loss shrinks the drawdown and can lift the stop by
+  mistake. PR #606 closes those. With #606 there is no way back except a policy
+  change or what this document proposes.
+- **Recommendation: option C, if a way back is wanted.** A restart that only
+  the founder can authorize, with an offline signature, after 24 hours. The
+  full drawdown stays on record and on screen, and trading returns in two steps.
+- **It can wait.** Until it is built, the stop is simply final (option A), which
+  is safe. The last audit relayed to this work found no live paper order in
+  production, so nothing is known to be waiting on it.
 
 ## What the restriction is today
 
@@ -40,11 +43,12 @@ Three loss limits also stop buys: 3% a day, 6% an NFL week and 15% a season
 
 At 30% or more, profit can come only from what is already there: positions still
 held, and buys accepted before the stop that have yet to fill. When both are
-gone, nothing can change the figure.
+gone, no trading can change the figure. Only a late ledger event, a correction
+or a policy change can.
 
 Measured on 2026-12-24 with a 10,000 dollar paper account holding nothing, on a
-database migrated from zero. The results were the same on `main` (f4e06367) and
-on #606 (89669868):
+database migrated from zero. Money was moved 100 days after the loss. The
+results were the same on `main` (f4e06367) and on #606 (89669868):
 
 | Lost | After 100 days, in a new season | After a reset to 50,000, a 40,000 deposit and a 90,000 side account | New buy                     |
 | ---- | ------------------------------- | ------------------------------------------------------------------- | --------------------------- |
@@ -52,6 +56,14 @@ on #606 (89669868):
 | 30%  | 30%, stopped                    | 30%, stopped                                                        | refused                     |
 | 50%  | 50%, stopped                    | 50%, stopped                                                        | refused                     |
 | 100% | 100%, stopped                   | 100%, stopped                                                       | refused                     |
+
+When money moves on the day of the loss, the two differ (found by the
+independent reviewer):
+
+| 10,000 dollar account                               | `main`          | #606         |
+| --------------------------------------------------- | --------------- | ------------ |
+| Loses 30%, a 90,000 side account opens the same day | 3%, stop gone   | 30%, stopped |
+| Loses 50%, is reset to 100,000 the same day         | 4.5%, stop gone | 50%, stopped |
 
 What it would take to leave the stop, if the account could still trade (#606's
 rule, the same 10,000 dollar account):
@@ -87,18 +99,18 @@ From the founder's instruction of 2026-12-24:
 The stop stays for good. It is the safest choice, needs no work, and suits
 treating 30% as the end of the paper trial.
 
-Its cost: the only ways back are to change the policy for everyone or to start
-from an empty database, which loses the history.
+Its cost, once #606 is in: the only ways back are to change the policy, or to
+start from an empty database, which loses the history.
 
 ### B. Loosen the policy
 
 Possible today with no code: a new policy version, confirmed by the owner, in
-force 24 hours after it is recorded.
+force 24 hours after it is recorded. For a loss below 100%, the 30% level could
+be raised for a time and tightened again at once afterwards.
 
-**Not recommended.** After a total loss, only removing the 30% response would
-allow a buy, because a 100% drawdown passes every level. That removes the
-protection from every later loss too. It is also not tied to one event, and it
-lasts until somebody tightens the policy again.
+**Not recommended.** It is not tied to one loss, protects less against the next
+one, and lasts until somebody tightens it again. After a total loss it would
+mean removing the stop altogether, because 100% passes every level.
 
 ### C. An owner-authorized restart (recommended)
 
@@ -106,19 +118,48 @@ The founder signs a statement for one drawdown. From then on the **responses**
 are measured from the restart. The **full drawdown** is still measured from the
 true peak and is always shown first. It never improves because of a restart.
 
+Its cost:
+
+- **It is new feature work:** a key, a table, a policy section and a signing
+  step, for simulated money. D-193 pauses new features, so it needs the
+  founder's exception.
+- **It is a new rule.** On 2026-12-24 the founder required that a restriction is
+  lifted "only through the established recovery rules". This would add one.
+
 ## How option C would work
 
 ### 1. When it can be asked for
 
-All of these must hold, or the request is refused:
+**Step 1, the restart.** All of these must hold, or the request is refused:
 
-- the drawdown is 30% or more;
-- the paper accounts, archived ones included, hold nothing and no order is
-  working, so the ordinary recovery is impossible;
-- no day in the drawdown rests on a missing or old price, and the ledger ties
-  out;
-- no other request is open, and no restart has been used in this season
-  (1 March to 1 March).
+- the drawdown **in force** is at its stop. After an earlier restart that is the
+  drawdown since that restart, so a working restart cannot be renewed early;
+- the paper accounts, archived ones included, hold nothing, and no order is
+  working. The ordinary recovery is then impossible;
+- the ledger ties out today;
+- neither the weekly nor the season loss limit is breached. Otherwise a
+  signature given now would let buying resume by itself weeks later;
+- no other request is open;
+- at least 180 days have passed since the last restart, and fewer than two
+  restarts have ever been used.
+
+Days in the past that rest on an old price do not refuse it, because they can
+never be repaired. The request lists them, and the founder signs that list.
+
+**Step 2** has its own conditions:
+
+- step 1 is in force and has not ended;
+- at least 28 days have passed, and at least 20 positions of 10 dollars or more
+  have settled since;
+- the drawdown since the restart is under 10%;
+- the ledger ties out, and neither loss limit above is breached.
+
+**Two cases to plan for:**
+
+- **Total loss:** there is no capital left, so new money must be added before the
+  request. A deposit during the request voids it.
+- **A position that never settles** refuses a request until its payout or its
+  void is recorded through the normal settlement route. There is no shortcut.
 
 ### 2. Who authorizes it, and how that is proven
 
@@ -130,50 +171,73 @@ It follows the pattern already used for settlement overrides (review F-11):
 3. **Sign.** The founder signs the exact text offline, with a key whose password
    only they type. Neither the server nor an agent holds the key.
 4. **Use.** The signed request is recorded within the next 24 hours, or lapses.
+   All its conditions are checked again at that moment.
 
 The signed text names:
 
 - the step (1 or 2), and which restart this is;
-- the drawdown in percent and dollars, and the peak it is measured from;
-- the accounts, their capital and the last ledger event;
+- the last ledger event, and a fingerprint (hash) of every event up to it;
+- the drawdown in percent and dollars, its peak, and the days that rest on an old
+  price, as they read at signing;
 - the most capital that may count in step 1;
 - the policy version, the restart moment, the last valid moment and a one-time
   number.
 
 **The restart moment is the end of the 24 hours,** fixed when the request is
-made. Whoever records the signature cannot choose a later one to leave out a
-loss.
+made. The restart takes effect only when recorded, but measures from that
+moment. Whoever records it cannot choose a later one to leave out a loss.
 
-**The signature is checked on every read,** against the database's own ledger.
-A row written straight into the table without the founder's key does nothing.
+**The signature and the fingerprint are checked on every read.** A row written
+straight into the table without the founder's key does nothing. The percentage
+is a statement of what was read at signing, and is not checked again, because a
+late correction may change it.
 
 A typed statement at a terminal, as used for restoring a model, is weaker: a
 program can imitate a terminal. A setting or a workflow button is weaker still.
 
 ### 3. Two steps back
 
-|                                    | Step 1                                                                         | Step 2                                                         |
-| ---------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| Authorized by                      | a first signature                                                              | a second signature                                             |
-| Earliest                           | 24 hours after the request                                                     | 28 days after step 1, with at least 20 positions settled since |
-| The stop at 30%                    | lifted                                                                         | measured from the restart                                      |
-| Half Kelly and Investigate         | **stay on**                                                                    | measured from the restart                                      |
-| A new stop at                      | 10% lost since the restart, or 10% of the capital named, whichever comes first | 30% since the restart, as in the policy                        |
-| Capital that counts for the limits | no more than the amount named                                                  | all of it                                                      |
+|                                    | Step 1                                                                                                                           | Step 2                                  |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Authorized by                      | a first signature                                                                                                                | a second signature                      |
+| Half Kelly and Investigate         | **stay on**                                                                                                                      | measured from the restart               |
+| The stop                           | 10% down from the best point since the restart, or that loss in dollars reaching 10% of the capital named, whichever comes first | 30% since the restart, as in the policy |
+| Capital that counts for the limits | no more than the amount named                                                                                                    | all of it                               |
 
-Step 2 is never automatic. Without it, step 1's limits stay for good.
+"The restart" is always the moment of step 1. Step 2 does not start the count
+again, so losses made in step 1 still count.
 
-In step 1 no call is Actionable, because Investigate stays on. The founder can
-still place a paper order by hand, through a confirmed preview.
+**How a restart ends:**
+
+- **At its 10% stop in step 1.** It is over. Buying stays stopped until a new
+  authorization or a full recovery, **even if the full drawdown is by then under
+  30%**.
+- **At a full recovery,** when the full drawdown is back at zero. This is the
+  established rule. The ordinary policy applies again, with no limits left over.
+- **By cancellation.** The full drawdown applies again at once, and buying stays
+  stopped whatever it reads. A cancelled restart still counts as used.
+
+Step 2 is never automatic. Without it, step 1's limits stay until the restart
+ends.
+
+**The end is written down.** The first status, order check or engine run that
+sees the 10% stop records it, and it cannot be undone. A dip that recovers before
+anything reads it is not caught, because the drawdown is read at the close of
+past days and at the present moment.
+
+**Step 1 is lighter than it looks for orders placed by hand.** Half Kelly and
+Investigate shape Mantua's sizes and calls, but only warn on a hand-placed
+order. For those the real limits are the position limits on the named capital,
+the 10% stop and the loss limits.
 
 **The loss limits are never lifted.** A breached daily, weekly or season limit
-stops buys until its period ends, even after a restart.
+stops buys until its period ends, whatever a restart says.
 
 ### 4. What is recorded
 
 One new insert-only table, protected against change, deletion and emptying, as
 the other record tables are. It holds the request, the signature, its use, and
-any cancellation, each with its time and reason, the drawdown and the dollars
+any cancellation or end, each with its time and reason, the drawdown and the dollars
 lost at that moment.
 
 Ledger events, accounts, policy versions and stored risk statuses are not
@@ -196,36 +260,49 @@ Wherever the drawdown is shown:
 
 | Situation                                                                              | Result                                                                                   |
 | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| A further loss in step 1                                                               | The stop returns at 10%. The restart is over and cannot be used again.                   |
+| A further loss in step 1                                                               | The stop returns at 10% and the restart is over.                                         |
 | A further loss after step 2                                                            | The policy's 10%, 20% and 30% levels apply, measured from the restart.                   |
-| A second restart in one season                                                         | Refused.                                                                                 |
-| Any ledger event between the request and its use                                       | The request is void. Ask again.                                                          |
+| Another restart too soon, or a third one ever                                          | Refused.                                                                                 |
+| Any ledger event between a step 1 request and its use                                  | The request is void. Ask again.                                                          |
+| Trading between a step 2 request and its use                                           | Allowed. The request lapses if the restart ends or a condition no longer holds.          |
 | Two requests, or a request and an order, at once                                       | They take the order book's turn, one at a time. The second is checked against the first. |
 | The same signature twice                                                               | Refused: the one-time number is unique.                                                  |
-| A fee or correction dated before the restart but recorded after it                     | Counts as a loss since the restart.                                                      |
-| The founder, or anyone who can stop trading, cancels                                   | The full drawdown applies again at once. Stopping needs no signature and no delay.       |
-| The table, key or policy section is missing or cannot be read, or a signature is wrong | The full drawdown applies: stopped.                                                      |
+| A loss dated before the restart but recorded after it                                  | Counts as a loss since the restart, and in the full history.                             |
+| A gain dated before the restart but recorded after it                                  | Counts in the full history only, never as a gain since the restart.                      |
+| The founder, or an operator with the ops key, cancels                                  | The stop applies again at once. Stopping needs no signature and no delay.                |
+| The founder's key is changed in the policy                                             | A restart signed with the old key no longer counts: stopped.                             |
+| A replay                                                                               | Ignores restarts and uses the full drawdown.                                             |
+| The table, key or policy section is missing or cannot be read, or a signature is wrong | Stopped.                                                                                 |
 
 ### 7. Why nothing else can set it off
 
-| Attempt                                                   | Why it fails                                                                                                                        |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| A reset, resize, deposit, withdrawal, new or side account | None of them writes a signed request. Between the request and its use, each one voids it.                                           |
-| The same after a restart                                  | The drawdown since the restart follows #606's rules, and the named amount caps the capital that counts.                             |
-| An agent or the assistant                                 | It has no tool for this and no key. The assistant can only read the status.                                                         |
-| A scheduled job                                           | No workflow would have the command. There is no timer that starts or completes a step.                                              |
-| Someone with database access                              | Can write a row, but not the founder's signature. (They could still falsify the ledger itself; this proposal does not change that.) |
-| A change to the policy file naming another key            | Counts as a loosening: the owner's confirmation and 24 hours. See the limit below.                                                  |
+| Attempt                                                   | Why it fails                                                                                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| A reset, resize, deposit, withdrawal, new or side account | None of them writes a signed request. Between the request and its use, each one voids it.               |
+| The same after a restart                                  | The drawdown since the restart follows #606's rules, and the named amount caps the capital that counts. |
+| An agent or the assistant                                 | It has no tool for this and no key. The assistant can only read the status.                             |
+| A scheduled job                                           | No workflow would have the command. There is no timer that starts or completes a step.                  |
+| Someone with database access                              | Can write a row, but not the founder's signature. See the limits below.                                 |
+| A change to the policy file naming another key            | Counts as a loosening: the owner's confirmation and 24 hours. See the limit below.                      |
 
-**A limit to know about.** `ownerConfirmed` in the policy file is a word in a
-file, not a proof. It is protected by review of each pull request and by the
-founder's merge approval. The restart's own signature does not rely on it, but
-the choice of key does.
+**Limits to know about:**
+
+- **The policy file is protected by review, not by proof.** `ownerConfirmed` and
+  `recordedAt` are typed into it. The signature does not rely on them, but the
+  choice of key does. The protection is the review of each pull request and the
+  founder's approval of each merge.
+- **A signature that was given but never used** could be recorded late, with a
+  false time, by someone with database access. Cancel a request that will not be
+  used.
+- **Someone with database access could falsify the ledger itself.** This
+  proposal does not change that.
+- **The command needs the production database credentials** on the founder's own
+  computer, because no workflow would hold it.
 
 ## What it would need
 
-**A policy change, for the founder to approve word for word.** A version 4 equal
-to version 3 with this added to `limits`:
+**A policy change, for the founder to approve word for word.** A version 4 with
+version 3's `limits` unchanged, and this section beside them:
 
 ```json
 "recovery": {
@@ -233,31 +310,38 @@ to version 3 with this added to `limits`:
   "ownerAddress": "<the founder's public address>",
   "delayHours": 24,
   "validHours": 24,
-  "perSeason": 1,
+  "minDaysBetween": 180,
+  "maxRestarts": 2,
   "stepOneStopPct": 0.1,
   "stepTwoAfterDays": 28,
-  "stepTwoMinSettled": 20
+  "stepTwoMinSettled": 20,
+  "stepTwoMinStakeUsd": 10
 }
 ```
 
-With this note: "Allows one restart a season of the drawdown responses for paper
-accounts, each step signed by the owner. The levels, the loss limits and the
-recorded drawdown do not change." It loosens the policy, so it needs the owner's
-confirmation and takes effect 24 hours after it is recorded.
+With this note: "Allows a restart of the drawdown responses for paper accounts, at
+most twice and 180 days apart, each step signed by the owner. The levels, the
+loss limits and the recorded drawdown do not change." It loosens the policy, so
+it needs the owner's confirmation and takes effect 24 hours after it is recorded.
 
-**Code.**
+**Code, before the policy version is written:**
 
-- `risk/changes.ts` must learn that adding `recovery`, or making any of its
-  values easier, is a loosening. **Today it ignores fields it does not know, so
-  this version would be accepted without the owner's confirmation.** That has to
-  be fixed and tested before the policy version is written.
+- The policy reader must know `recovery`, and `risk/changes.ts` must treat adding
+  it, or making any value easier, as a loosening. **Today fields it does not know
+  are ignored, so this version would be accepted without the owner's
+  confirmation.**
+- The section stays outside `limits`. Inside, the portfolio optimizer would meet
+  a limit it does not know and refuse to size anything.
 - One function that decides the responses in force. Sizing, calls, previews,
   orders, the forward simulation, the portfolio view and alerts all use it.
 - `risk/responses-read.ts` treats a missing table as "no account, no
-  restriction". A missing recovery table must not do that: the read has to fail
-  to the full drawdown.
+  restriction". For the recovery table the read has to fail to stopped.
+- `preview/current-read.ts` and `preview/sources-read.ts` show no response when
+  the risk status cannot be read. Orders are still refused then, but the preview
+  should say so.
 
-**A migration:** one new table. The next free number is 0094 today.
+**A migration:** one new table. The next free number is 0094
+on 2026-12-24.
 
 **Frozen paths: none, if built as described.** `server/src/env.ts` and
 `server/package.json` are frozen, so the key's public address goes in the policy
@@ -266,30 +350,37 @@ override code is frozen too, so its pattern is copied, not edited.
 
 **Tests, written first:**
 
-- every row of the two tables above, on a real database;
+- every rule and row above, on a real database;
 - random histories: without a valid signature the responses never differ from
   today's;
 - the full drawdown is the same with and without a restart, in every history;
-- the table missing, the key missing, and a wrong, late, early, repeated or
-  altered signature;
+- no size of reset, deposit or side account, at any moment, changes the
+  responses during or after a restart;
+- a missing table, section or key, and a wrong, late, early, repeated or altered
+  signature;
 - a request and an order, a reset and a second request at the same moment.
 
-**Order of work.** #606 comes first: without it, a restart's own drawdown could
-be cleared by a reset. The loss limit fix comes before use too. It gives accounts
-opened during a season a working season limit, and one gap remains in it: a
-breached loss limit can read "ok" while a losing position has no buyers. Step 1
-relies on those limits.
+**Order of work.** #606 comes first: without it, a reset could clear the drawdown
+since a restart. The loss limit fix comes before use. It gives accounts opened
+during a season a working season limit. One gap remains in it: a breached loss
+limit can read "ok" while a losing position has no buyers. That gap must be
+closed first, because the restart relies on those limits.
 
 ## Decisions for the founder
 
-1. **Which option:** A (the stop is final), B or C. Recommended: C.
-2. **Total loss:** may a restart follow a 100% loss, or is that final?
+1. **Is 30% the end, or is a way back wanted?** A (the stop is final), B or C.
+   Recommended: C if a way back is wanted.
+2. **When to build it.** Choosing C needs an exception to D-193. Recommended:
+   settle the rules now, build later, and leave the stop final until then.
+3. **Total loss:** may a restart follow a 100% loss, or is that final?
    Recommended: allowed, on the same terms.
-3. **The values:** 24 hours, one restart a season, a 10% stop in step 1, 28 days
-   and 20 settled positions before step 2. They are judgements, not measured.
-4. **The key:** a new offline key for this, or the one for settlement overrides.
+4. **The values:** 24 hours, 180 days between restarts, two in all, a 10% stop in
+   step 1, then 28 days and 20 settled positions of 10 dollars. They are
+   judgements, not measurements.
+5. **The key:** a new offline key, or the one for settlement overrides.
    Recommended: a new one, so that one lost key does not open both.
-5. **The policy text above,** if option C is chosen.
-6. **PR #606:** hold it until a mechanism is built, or merge it first. The
-   permanent stop is the same with or without it, and the restart needs it.
-   Recommended: merge it first, once this proposal is decided.
+6. **The policy text above,** if C is chosen.
+7. **PR #606:** merge it before the mechanism exists, or keep holding it. Merging
+   closes the accidental ways out, so a 30% stop with nothing held becomes final
+   until C is built. Holding keeps a drawdown that a same-day reset can erase.
+   Recommended: merge it first, once decision 1 is made.
