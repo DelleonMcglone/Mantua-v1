@@ -443,6 +443,48 @@ void describe(
       near(closed.dd, 0.288);
       assert.ok(paid.dd > 0.288, JSON.stringify(paid));
     });
+    void it("a small buy after the last bid leaves what was held before at its last value", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.09");
+      await holds("paper-a", 10_000, T + 2 * MIN, 0.1);
+      await priced(T + 3 * MIN, "0.60");
+      assert.deepEqual(await status(T + 4 * MIN), { dd: 0, on: [] });
+      // the next day, one contract dearer than the last bid
+      const t = T + DAY;
+      await priced(t, "0.60");
+      await holds("paper-a", 1, t + MIN, 0.61);
+      await unsold(t + 2 * MIN, "0.62");
+      const { dd, on } = await status(t + 3 * MIN);
+      assert.ok(dd < 0.001 && on.length === 0, JSON.stringify({ dd, on }));
+      await market(db, t + 4 * MIN, "closed");
+      assert.deepEqual(await status(t + 5 * MIN), { dd, on });
+    });
+    void it("a contract held since before does not bring the old price back for what is bought later", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.60");
+      await holds("paper-a", 1, T + 2 * MIN, 0.6);
+      await lose("paper-a", 3_000, T + 3 * MIN);
+      await unsold(T + 4 * MIN, null);
+      await holds("paper-a", 5000, T + 5 * MIN, 0.1);
+      near((await status(T + 6 * MIN)).dd, 0.3);
+    });
+    void it("a day of books with offers and no bids is read whole", async () => {
+      await seedContract(db, T - DAY);
+      await open("paper-a", "10000", T);
+      await priced(T + MIN, "0.50");
+      await holds("paper-a", 6000, T + 2 * MIN);
+      const asks = Array.from({ length: 999 }, (_, k): [string, string] => [
+        String((k + 1) / 1000),
+        "10",
+      ]);
+      for (let k = 0; k < 160; k++)
+        await book(db, T + 3 * MIN + k * 1000, [], k === 80 ? asks : asks.slice(19));
+      await heartbeat(db, T + 6 * MIN);
+      // offered once at 0.001
+      near((await status(T + 6 * MIN)).dd, 0.2994);
+    });
     void it("bought where the last bid was low, it is not worth its cost once the book empties", async () => {
       await seedContract(db, T - DAY);
       await open("paper-a", "10000", T);

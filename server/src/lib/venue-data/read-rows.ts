@@ -5,7 +5,7 @@
  * Quarantined rows are never read (D-139 condition 6).
  */
 
-import { and, desc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { DB } from "../../db/client.ts";
 import {
   venueBookSnapshots,
@@ -85,21 +85,28 @@ export async function latestBook(
   return rows.at(0) ?? null;
 }
 
-/** The asks of every stored book of one contract received after `after` and at or before `asOf`. */
-export async function asksBetween(db: DB, contractId: string, after: Date, asOf: Date) {
+/**
+ * The lowest price one contract was offered at, in the newest stored book at
+ * or before `asOf` and every one received after `after`; null when it was not.
+ * Taken in the database: a day of books can hold more levels than fit a call.
+ */
+export async function lowestAsk(db: DB, contractId: string, after: Date, asOf: Date) {
+  const newest = await latestBook(db, contractId, asOf);
+  if (!newest) return null;
   const t = venueBookSnapshots;
   const rows = await db
-    .select({ asks: t.asks })
+    .select({ price: sql<string | null>`min((ask ->> 0)::numeric)` })
     .from(t)
+    .crossJoin(sql`jsonb_array_elements(${t.asks}) as ask`)
     .where(
       and(
         eq(t.contractId, contractId),
-        gt(t.receivedAt, after),
+        or(eq(t.id, newest.id), gt(t.receivedAt, after)),
         lte(t.receivedAt, asOf),
         isNull(t.quarantinedAt),
       ),
     );
-  return rows.map((r) => r.asks as [string, string][]);
+  return n(rows.at(0)?.price ?? null);
 }
 
 /** The feed's last heartbeat at or before `asOf`. */

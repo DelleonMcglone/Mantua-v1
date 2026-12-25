@@ -79,7 +79,15 @@ export async function accountInputs(db: DB, type: AccountType, asOf: number, met
     for (const p of open) {
       const m = marks.get(markKey(p.accountId, p.contractId));
       if (((m?.current ?? m?.lastGood)?.exitValue ?? null) === null)
-        lastExits.set(p.contractId, await lastExitAt(db, p, asOf));
+        lastExits.set(
+          p.contractId,
+          await lastExitAt(
+            db,
+            p,
+            events.filter((e) => e.contractId === p.contractId),
+            asOf,
+          ),
+        );
     }
     inputs.push({
       account,

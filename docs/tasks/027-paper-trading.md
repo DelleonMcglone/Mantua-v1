@@ -203,7 +203,8 @@ a buy of 380 dollars passed a per-position limit that should be 200.
   on a much larger one is a small percentage, and so a small drawdown.
 - **A market that closes, or has no buyers left, is no recovery.** Until it is
   paid, a position keeps its last value in the drawdown, or what it was since offered
-  at or is expected to pay when that is less. Before, it went back to its cost, so
+  at or is expected to pay when that is less. Contracts bought after the
+  last buyer left count for no more than they cost. Before, it went back to its cost, so
   a drawdown could end, and its restrictions with it, while the loss was still
   to be booked.
 - **Losing everything is 100% for good:** all the money in use, or a loss
