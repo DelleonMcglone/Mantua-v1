@@ -271,9 +271,9 @@ export function routingBench(switches: readonly string[]) {
       ),
     );
 
-  /** What a new run would be decided against. */
-  const account = async () => {
-    const a = await routingAccount(db, "pv-new", ACCOUNT, GAME, FEES, clock.now);
+  /** What a new run would be decided against, on the bench's account or another. */
+  const account = async (id = ACCOUNT) => {
+    const a = await routingAccount(db, "pv-new", id, GAME, FEES, clock.now);
     assert.ok(a.ok, a.ok ? "" : a.reason);
     return a;
   };

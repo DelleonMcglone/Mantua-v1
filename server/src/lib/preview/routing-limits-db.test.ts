@@ -14,6 +14,7 @@ const F = await import("./routing-db-fake.ts");
 const { db } = await import("../../db/client.ts");
 const { databaseLog } = await import("../external-exec-sim/order-log-db.ts");
 const { buy } = await import("../ledger/ledger-fake.ts");
+const { portfolioStateAt } = await import("../ledger/state-read.ts");
 const { appendEvents } = await import("../ledger/store.ts");
 const { MAX_STALE_MS } = await import("../market-intel/compare.ts");
 const { createPaperAccount, resetPaperAccount } = await import("../paper-trading/accounts.ts");
@@ -133,6 +134,95 @@ void describe("what a simulated run is decided against (plan B3)", { skip: F.SKI
       note: "test",
     });
     await refused(p.id, new RegExp(ARCHIVED.replace(/[()]/g, "\\$&")));
+  });
+
+  /** The account of 10,000 is replaced by another of 10,000. */
+  const NEXT = "paper-b3-next";
+  const reset = () =>
+    resetPaperAccount(db, vault, F.ACCOUNT, {
+      newId: NEXT,
+      at: clock.now,
+      note: "test",
+      capital: micro("10000"),
+    });
+  /** The new account has all its cash, and a run is given what the preview's own check is. */
+  const asInThePreview = async (held: number) => {
+    const a = await account(NEXT);
+    assert.deepEqual([a.equityMicro, a.freeMicro], [10_000_000_000n, 10_000_000_000n]);
+    assert.equal(a.exposure.capital.available, 10_000);
+    const s = await portfolioStateAt(db, "paper", clock.now);
+    assert.ok(s.ok);
+    assert.deepEqual([s.state.capitalUsd(), s.state.availableUsd()], [10_000, 10_000]);
+    const contracts = s.state.positions().reduce((n, p) => n + p.contracts, 0);
+    assert.deepEqual([heldOf(a), contracts], [held, held]);
+  };
+  /** The preview's own check and the run refuse a size for the same limit, or both let it through. */
+  const sameVerdict = async (contractId: string, size: number, fits: boolean) => {
+    const p = await create({ accountId: NEXT, contractId, size });
+    const r = await ran((await stored({ accountId: NEXT, contractId, size })).id);
+    const why = p.blocked.join("; ");
+    if (fits) {
+      assert.deepEqual([why, r.status, r.filled], ["", "filled", size]);
+      return;
+    }
+    assert.match(why, /maximum per position/);
+    assert.equal(r.status, "not_routed");
+    assert.match(r.reason ?? "", /maximum per position/);
+  };
+
+  void it("after a reset the limits are shares of the new account's 10,000, not of 20,000", async () => {
+    await seed();
+    on();
+    await reset();
+    await asInThePreview(0);
+    // about 256 dollars: over 2% of 10,000, under 2% of 20,000
+    await sameVerdict(CID, 500, false);
+    await sameVerdict(CID, 380, true);
+  });
+
+  void it("what an archived account holds uses up the limits, and none of the new account's cash", async () => {
+    await seed();
+    await seedSecond();
+    on();
+    const { orderId } = await placed({ size: 380 });
+    await fillState(orderId);
+    await post(orderId);
+    await reset();
+    await asInThePreview(380);
+    await sameVerdict(CID, 100, false);
+    await sameVerdict(CID2, 100, true);
+  });
+
+  void it("an archived account's order that can still fill uses up the limits, and none of the new account's cash", async () => {
+    await seed();
+    await seedSecond();
+    on();
+    await placed({ size: 380 });
+    await reset();
+    await asInThePreview(380);
+    await sameVerdict(CID, 100, false);
+    await sameVerdict(CID2, 100, true);
+  });
+
+  void it("so does a simulated run of an archived account; one whose account is not known takes cash as well", async () => {
+    await seed();
+    on();
+    const p = await stored({ size: 380 });
+    assert.equal((await ran(p.id)).filled, 380);
+    await reset();
+    const a = await account(NEXT);
+    assert.deepEqual([heldOf(a), a.freeMicro], [380, 10_000_000_000n]);
+    assert.equal(a.exposure.capital.available, 10_000);
+    const next = await ran((await stored({ accountId: NEXT, size: 100 })).id);
+    assert.match(next.reason ?? "", /maximum per position/);
+    await force(
+      "simulated_order_events",
+      `UPDATE simulated_order_events SET run_id = 'routing:pv-gone' WHERE run_id = 'routing:${p.id}'`,
+    );
+    const b = await account(NEXT);
+    assert.equal(heldOf(b), 380);
+    assert.ok(b.freeMicro < 9_811_000_000n && b.freeMicro > 9_790_000_000n, String(b.freeMicro));
+    assert.ok(b.exposure.capital.available < 9_811, String(b.exposure.capital.available));
   });
 
   void it("a fill saved while the account is read counts once: the orders and the ledger are of one moment", async () => {

@@ -18,9 +18,13 @@
  * meanwhile is seen as an order or as a holding, never as both or neither.
  *
  * Capital is read as the preview's own check reads it (`exposure/fit-read.ts`):
- * the limits are shares of the equity of all paper accounts together. What
- * may be spent is the free cash of all of them together, and no more than the
- * cash of the preview's own account (`paper-trading/checks.ts`).
+ * the limits are shares of the equity of all paper accounts together, except
+ * those a reset has archived, which give no capital (`ledger/archived.ts`).
+ * What may be spent is the free cash of the same accounts together, and no
+ * more than the cash of the preview's own account (`paper-trading/checks.ts`).
+ * What an archived account holds, and what an order or a run of it bought or
+ * may still buy, counts against the limits like any other. It is paid from
+ * that account's own cash, so it takes nothing off what may be spent.
  *
  * It counts one way only: the paper engine's own checks do not know of
  * simulated runs, so a paper order placed later may use the same room.
@@ -345,7 +349,9 @@ export async function routingAccount(
     });
   }
   const spoken = (es: readonly Extra[]): number => es.reduce((a, e) => a + e.cost, 0);
-  const available = Math.max(0, Math.min(x.capital.available, x.capital.equity) - spoken(extra));
+  // An archived account's cash is not in `available`, so what it pays for is not taken off.
+  const shared = extra.filter((e) => e.accountId === null || !x.archived.has(e.accountId));
+  const available = Math.max(0, Math.min(x.capital.available, x.capital.equity) - spoken(shared));
   // An order whose account is not known may be of this one.
   const ownCash =
     mine.cash * (mine.usdRate?.usd ?? 1) -

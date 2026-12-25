@@ -516,7 +516,7 @@ Before it is switched on:
 Limits:
 
 - **It counts one way only.** A run counts unfilled paper buys as every other check does (`paper-trading/outstanding.ts`), and earlier simulated runs. A paper order whose outstanding part cannot be determined refuses every run, and the reason names it. The paper engine's own checks do not know of simulated runs, so a later paper order may use the same room.
-- **Capital is that of all paper accounts together**, as in the preview's own check: the limits are shares of their joint equity. A run spends no more than the joint free cash, nor more than its own account's cash.
+- **Capital is that of all paper accounts together**, as in the preview's own check: the limits are shares of their joint equity. A run spends no more than the joint free cash, nor more than its own account's cash. An account archived by a reset gives neither equity nor cash; what it holds, and what an order or a simulated run of it bought or may still buy, counts against the limits.
 - A run of an account that was reset since is refused, as a paper order on it is.
 - A run that ended without reaching the simulated venue, with nothing in doubt, counts for nothing. One with an attempt that may have been sent before the preview expired counts whole, whatever was tried after it. A run that was not sent and is not asked for again holds its room until 15 seconds after the expiry, since an attempt recorded in time may be committed that much later. An attempt the database recorded after the expiry counts for nothing, and is not filled when the run is asked for again.
 - What the preview's own paper order has already filled is counted, so a run asked for after it can be refused. The refusal says so.
